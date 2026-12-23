@@ -28,6 +28,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "getxapi": ("credits", "manual", "api"),
     "datalegion": ("credits", "manual", "manual"),
     "virloai": ("credits", "manual", "api"),
+    "tastelabs": ("credits", "subscription", "api"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),

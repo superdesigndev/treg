@@ -658,7 +658,6 @@ proposed_capabilities:
   # Brand assets are a genuine gap: the enrichment platform has companies.enrich for firmographics,
   # but nothing for the visual identity an agent can actually render.
   companies.brand.assets: "Logos, brand colors and imagery for a company domain"
-  companies.brand.styleguide: "Extract a site's design system — colors, type scale, spacing, components"
   companies.brand.fonts: "Detect the fonts a company's website uses"
   companies.website.screenshot: "Capture a screenshot of a company's website"
   companies.website.extract: "Extract named, caller-defined datapoints from a company's website"

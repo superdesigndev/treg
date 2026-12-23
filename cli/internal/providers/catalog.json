@@ -1,5 +1,5 @@
 {
- "version": 29,
+ "version": 30,
  "providers": [
   {
    "provider": "Google Ads",
@@ -676,6 +676,19 @@
     "shape": "bearer"
    },
    "probe": "account/balance"
+  },
+  {
+   "provider": "Taste Labs",
+   "tokens": [
+    "TASTELABS",
+    "TASTE"
+   ],
+   "base_url": "https://api.tastelabs.com/v2",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "account"
   },
   {
    "provider": "ComputeSDK",

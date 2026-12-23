@@ -1,0 +1,236 @@
+provider: tastelabs
+source:
+  docs: https://docs.tastelabs.com
+  openapi: https://docs.tastelabs.com/api-reference/openapi.json
+  curated: '2026-12-23'
+pricing_url: https://tastelabs.com/search#plans
+# Credit-priced. GET /v2/account answers the balance and the credit price of every tool, so it is
+# both the key check and a rate card. Extractions and brand adherence checks are jobs: the start
+# call answers 202 with an id, the matching GET answers the result once `status` is completed. A
+# failed job and a search with no results are refunded.
+proposed_capabilities:
+  web.design.search: "Search curated websites, graphics, slides and app flows for design inspiration"
+  companies.brand.styleguide.status: "Check a design extraction's progress and read its result"
+  web.design.adherence: "Check how well a web page follows a reference brand"
+  web.design.adherence.status: "Check a brand adherence check's progress and read its verdict"
+proposed_people_data:
+  web.design.search: false
+  companies.brand.styleguide.status: true
+  web.design.adherence: true
+  web.design.adherence.status: true
+defaults:
+  provenance: {source: rate_card_api, source_url: 'https://api.tastelabs.com/v2/account', checked: '2026-12-23', confidence: verified}
+  error: {when: {path: response.error.code, op: present}}
+endpoints:
+  # --- search --------------------------------------------------------------------------------------
+  - id: tastelabs.web.design.search
+    added: '2026-12-23'
+    capability: web.design.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v2/search
+    body_allowlist: true
+    name: "Search curated design inspiration"
+    summary: "Find websites, graphic assets, slide decks and web app flows that fit a description, a past result or an image. Each card has a screenshot or image link, palette, typography and tags."
+    note: "Answers in the same response. Send `query`, `result` or `image`; `image` and `result` cannot go together."
+    input:
+      body:
+        query: {type: string, required: false, minLength: 2, maxLength: 16000, note: "words, up to 400 characters, or a pasted result (a website URL, a sha256:, deck: or webapp_flow: id)", example: "dark brutalist developer tools"}
+        result: {type: object, required: false, note: "a card from a past search, or {media_type, id}: finds designs that look like it", example: {media_type: "website", id: "https://unkey.dev/"}}
+        image: {type: object, required: false, note: "{image_b64}: a JPEG, PNG, WebP or GIF up to 8 MB, base64 or a data URL"}
+        media_type: {type: string, required: false, enum: [website, graphic_asset, slides, webapp_flow], note: "without it the words pick the kind, a little slower", example: "website"}
+        top_k: {type: integer, required: false, min: 1, max: 30, default: 6, note: "cards in all, best fit first", example: 6}
+        website:
+          type: object
+          required: false
+          note: "options for website results"
+          example: {depth: "fast"}
+          properties:
+            depth: {type: string, required: false, enum: [fast, deep], default: fast, note: "deep has a model look at each page and fills `reason`; same price, up to about 3 minutes, and it needs words in `query`"}
+            discovery: {type: boolean, required: false, default: false, note: "true adds one free card, in `discovery`, for the visual style the query names"}
+            filters:
+              type: object
+              required: false
+              note: "every website card meets every filter; a value outside these lists matches nothing"
+              example: {page_type: "pricing", hue: "purple"}
+              properties:
+                page_type: {type: string, required: false, enum: [homepage, about, pricing, careers, case_study, features, customer_stories, portfolio, product, collections, solutions, blog, landing_page, team, services]}
+                industry: {type: string, required: false, enum: [saas, ai, design, creative_agency, fintech, branding, developer_tools, fashion, venture_capital, entertainment, beverage, food, cybersecurity, e_commerce, architecture, cloud_infrastructure, ai_infrastructure, healthcare, edtech, web_development, productivity, beauty, photography, hr_tech, media, hospitality, gaming, financial_services, wellness, investment, real_estate, proptech, web3, restaurant, insurtech, insurance, nonprofit]}
+                hue: {type: string, required: false, enum: [red, orange, yellow, green, teal, blue, purple, pink, brown]}
+                layout: {type: string, required: false, enum: [grid_based_strict, asymmetric_broken_grid, generous_whitespace, dense_packed, centered_symmetric, left_aligned_flush, card_based, overlapping_layered]}
+    test_request:
+      body: {query: "dark developer tools landing page", media_type: "website", top_k: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "deep costs the same; an empty result is refunded"}
+    miss: {when: {path: response.results, op: empty}}
+    docs_url: https://docs.tastelabs.com/concepts/search
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.web.design.search.json
+
+  # --- extractions ---------------------------------------------------------------------------------
+  - id: tastelabs.companies.brand.styleguide
+    added: '2026-12-23'
+    capability: companies.brand.styleguide
+    people_data: true
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /v2/extract/website
+    body_allowlist: true
+    async: &extraction_async
+      id_from: id
+      poll:
+        endpoint: tastelabs.companies.brand.styleguide.status
+        param: {in: pathParams, name: id}
+      status: {path: status, progress: [queued, running], success: [completed], failure: [failed]}
+      result: {path: result}
+      interval: 5
+      max_age: 1800
+    name: "Extract a website's design system"
+    summary: "Extract one page's design system as JSON: brand profile, layout, colors, typography, surfaces, components, icons and assets."
+    note: "A job: poll tastelabs.companies.brand.styleguide.status with the returned id; a fresh one takes 3 to 5 minutes. The newest extraction of the same URL from the last 90 days is reused at the same price unless `refresh` is true."
+    input:
+      body:
+        url: {type: string, required: true, format: url, example: "https://linear.app"}
+        refresh: {type: boolean, required: false, default: false, note: "skip the 90-day cache and extract again"}
+        depth: {type: string, required: false, enum: [fast, deep], default: fast, note: "deep adds a review against the page's HTML and CSS, same price; not with sections"}
+        sections: {type: array, items: {type: string, enum: [profile, layout, colors, typography, surfaces, elevation, interactions, actions, navigation, data_display, structure, icons, assets, sections, brand_assets]}, required: false, minItems: 1, note: "extract only these sections, same price", example: ["colors", "typography"]}
+    test_request:
+      body: {url: "https://linear.app", sections: ["colors"]}
+    price: {value: '20', currency: credit, per: 1, unit: call, note: "a failed extraction is refunded"}
+    settle: {usage: {path: response.credits_charged, unit: credit}, worst_case: '20'}
+    docs_url: https://docs.tastelabs.com/concepts/website
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.companies.brand.styleguide.json
+    terminal_example_response: examples/tastelabs.companies.brand.styleguide.status.json
+
+  - id: tastelabs.companies.brand.styleguide.status
+    added: '2026-12-23'
+    kind: utility
+    capability: companies.brand.styleguide.status
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v2/extractions/{id}
+    name: "Check a Taste Labs extraction and read its result"
+    summary: "Read one extraction of any kind: status (queued, running, completed or failed), credits charged, and the result and file links once completed."
+    note: "A completed extraction with error.code RESULT_UNAVAILABLE has no result: start it again."
+    resource_ownership:
+      requires: {kind: "poll:tastelabs.companies.brand.styleguide.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "b56dfb93-3295-46cf-9f3d-68ad7d182a87"}
+      queryParams:
+        sections: {type: string, required: false, note: "comma-separated sections of a website or brand kit to return, e.g. colors,typography", example: "colors"}
+    test_request: {pathParams: {id: "b56dfb93-3295-46cf-9f3d-68ad7d182a87"}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: null
+    docs_url: https://docs.tastelabs.com/api-reference/extractions/get-extraction
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.companies.brand.styleguide.status.json
+
+  # --- brand adherence -------------------------------------------------------------------------------
+  - id: tastelabs.web.design.adherence
+    added: '2026-12-23'
+    capability: web.design.adherence
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v2/verify/brand-adherence
+    body_allowlist: true
+    async: &verification_async
+      id_from: id
+      poll:
+        endpoint: tastelabs.web.design.adherence.status
+        param: {in: pathParams, name: id}
+      status: {path: status, progress: [queued, running], success: [completed], failure: [failed]}
+      result: {path: findings}
+      interval: 5
+      max_age: 1800
+    name: "Check a page against a brand (fast)"
+    summary: "Compare a page with a reference brand page on colors, typography, surfaces, gradients and logo, and list what to fix by priority."
+    note: "A job of about a minute: poll tastelabs.web.design.adherence.status with the returned id. Both URLs must be public. A page that cannot be loaded ends `completed` with a `skip_reason` and no findings: check it before reading that as a pass."
+    input:
+      body:
+        reference_url: {type: string, required: true, format: url, note: "the page that defines the brand", example: "https://linear.app"}
+        candidate_url: {type: string, required: true, format: url, note: "the page to check", example: "https://linear.app/pricing"}
+        mode: {type: string, required: false, enum: [fast], default: fast, example: "fast"}
+    test_request:
+      body: {reference_url: "https://linear.app", candidate_url: "https://linear.app/pricing", mode: "fast"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "a failed check is refunded; one with a `skip_reason` is charged"}
+    docs_url: https://docs.tastelabs.com/concepts/brand-adherence
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.web.design.adherence.json
+    terminal_example_response: examples/tastelabs.web.design.adherence.status.json
+
+  - id: tastelabs.web.design.adherence.full
+    added: '2026-12-23'
+    capability: web.design.adherence
+    platform: web
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v2/verify/brand-adherence
+    body_allowlist: true
+    async:
+      <<: *verification_async
+      result: {path: score}
+    name: "Score a page against a brand, with fixes (full)"
+    summary: "Every fast check plus a model review of both pages: a 0 to 1 score, up to 20 recommendations and up to 20 structured fixes."
+    note: "A job of 3 to 5 minutes: poll tastelabs.web.design.adherence.status with the returned id. Scores of runs on the same pages differ by up to 0.08."
+    input:
+      body:
+        reference_url: {type: string, required: true, format: url, note: "the page that defines the brand", example: "https://linear.app"}
+        candidate_url: {type: string, required: true, format: url, note: "the page to check", example: "https://linear.app/pricing"}
+        mode: {type: string, required: true, enum: [full], example: "full"}
+    test_request:
+      body: {reference_url: "https://linear.app", candidate_url: "https://linear.app/pricing", mode: "full"}
+    price: {value: '30', currency: credit, per: 1, unit: call, note: "a failed check is refunded; one with a `skip_reason` is charged"}
+    docs_url: https://docs.tastelabs.com/concepts/brand-adherence
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.web.design.adherence.full.json
+
+  - id: tastelabs.web.design.adherence.status
+    added: '2026-12-23'
+    kind: utility
+    capability: web.design.adherence.status
+    platform: web
+    scope: any_account
+    method: GET
+    path: /v2/verifications/{id}
+    name: "Read a Taste Labs brand adherence check and its verdict"
+    summary: "Read one brand adherence check: status, then the verdict once completed (overall adherence and findings, or score, recommendations and fixes)."
+    note: "A completed check with error.code RESULT_UNAVAILABLE has no verdict: start a new one."
+    resource_ownership:
+      requires: {kind: "poll:tastelabs.web.design.adherence.status", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "04033162-c9d0-4830-b0e9-129c9d028e5e"}
+    test_request: {pathParams: {id: "04033162-c9d0-4830-b0e9-129c9d028e5e"}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: null
+    docs_url: https://docs.tastelabs.com/api-reference/verifications/get-verification
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.web.design.adherence.status.json
+
+  # --- account -------------------------------------------------------------------------------------
+  - id: tastelabs.account.usage
+    added: '2026-12-23'
+    capability: account.usage
+    platform: account
+    scope: own_account
+    kind: account
+    domain: account
+    method: GET
+    path: /v2/account
+    name: "Check your Taste Labs credit balance and prices"
+    summary: "Check the credit balance, the plan, the credit price of each tool and the last 30 days of spend by tool."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance: null
+    docs_url: https://docs.tastelabs.com/api-reference/account/get-account
+    verified: '2026-12-23'
+    example_response: examples/tastelabs.account.usage.json

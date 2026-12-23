@@ -482,6 +482,7 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
     "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
     "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
     "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
