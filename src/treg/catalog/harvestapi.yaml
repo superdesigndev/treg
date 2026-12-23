@@ -1541,8 +1541,10 @@ endpoints:
     source_url: https://docs.harvestapi.io
     checked: '2026-09-10'
     confidence: verified
+  error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+  miss: {when: {any: [{path: response.elements, op: absent}, {path: response.elements, op: empty}]}}
   docs_url: https://docs.harvestapi.io/linkedin-api-reference/openapi.json
-  verified: '2026-09-10'
+  verified: '2026-12-23'
   added: '2026-09-14'
   example_response: examples/harvestapi.linkedin.post.reactions.json
 - id: harvestapi.linkedin.post.comment_replies

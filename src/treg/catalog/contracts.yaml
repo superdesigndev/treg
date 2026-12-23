@@ -1573,6 +1573,7 @@ contracts:
       - {post_id: string}
     filters:
       limit: {type: integer, default: 10}
+      cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     output:
       reactions: {type: array, items: {type: object}, required: true}
       count: {type: integer}
