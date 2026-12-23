@@ -93,7 +93,7 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
     assert await _hold_and_charge(clients, before) == (10 * 179, 10 * 179)
 
 
-@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 49_000), (20, 2 * 49_000), (21, 3 * 49_000)])
+@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 19_800), (20, 2 * 19_800), (21, 3 * 19_800)])
 async def test_a_block_priced_row_holds_whole_blocks(
     clients: AsyncClient, monkeypatch, platform, limit, hold,
 ):
@@ -112,7 +112,7 @@ async def test_a_block_priced_row_holds_whole_blocks(
         before = len(await _entries(clients))
         r = await clients.post(f"/call/{LOOKALIKE}", json={"seed": "stripe.com", "limit": limit})
     assert r.status_code == 200, r.text
-    assert await _hold_and_charge(clients, before) == (hold, credits * 49_000)
+    assert await _hold_and_charge(clients, before) == (hold, credits * 19_800)
 
 
 @pytest.mark.parametrize(("returned", "charge"), [(0, 0), (1, 179), (5, 179)])

@@ -172,6 +172,25 @@ def test_a_reserve_plugin_preserves_the_unit_of_a_reported_charge(unit, settle, 
     assert (view["type"], view["unit"], view["usd"]) == (expected, unit, 0.002)
 
 
+@pytest.mark.parametrize(("cost", "expected"), [
+    ({"value": 1, "currency": "credit", "checked": "2026-11-14"}, "2026-12-22"),
+    ({"value": 1, "currency": "credit", "checked": "2026-12-23"}, "2026-12-23"),
+    ({"value": 1, "currency": "unit", "unit": "row", "checked": "2026-11-14"}, "2026-12-01"),
+    ({"value": 1, "currency": "USD", "checked": "2026-11-14"}, "2026-11-14"),
+    ({"value": 0, "currency": "credit", "checked": "2026-11-14"}, "2026-11-14"),
+])
+def test_a_served_price_is_dated_by_the_later_of_its_row_and_its_rate(tmp_path, cost, expected):
+    (tmp_path / "fx.yaml").write_text("""
+rates_to_usd: {USD: 1.0}
+credit_rates_usd:
+  demo: {usd: 0.5, basis: b, source: s, checked: "2026-12-22"}
+unit_rates_usd:
+  demo:
+    row: {usd: 0.5, basis: b, source: s, checked: "2026-12-01"}
+""")
+    assert store.load(directory=tmp_path).cost_view(cost, "demo")["checked"] == expected
+
+
 def test_the_merge_rule_replaces_whole_inherits_the_absent_and_opts_out_on_null():
     defaults = {"expect": {"path": "response.code", "op": "equals", "value": 0},
                 "bill": {"miss": "charged", "error": "charged"}}

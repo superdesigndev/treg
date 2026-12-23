@@ -727,7 +727,7 @@ $("dir").innerHTML = DIR.map(([cat, n, rows], g) => `<div class="drow"><div clas
 
 // ---- the till roll ----
 // [capability, provider, $ per call, logo]: live catalog prices on 4 December 2026
-const CALLS = [["people.enrich", "Apollo", 0.026, "logos/apollo.svg"], ["people.email.find", "Hunter", 0.0245, "logos/hunter.svg"], ["web.extract", "Firecrawl", 0.005, "logos/firecrawl.svg"], ["web.backlinks.list", "Moz", 0.0067, "p/moz.svg"], ["companies.enrich", "BlitzAPI", 0.001, "b/blitzapi.png"], ["google.serp.maps", "SerpApi", 0.025, "p/serpapi.svg"], ["tiktok.video.comments", "ScrapeCreators", 0.0019, "p/scrapecreators.svg"], ["people.email.verify", "Hunter", 0.01225, "logos/hunter.svg"]];
+const CALLS = [["people.enrich", "Apollo", 0.026, "logos/apollo.svg"], ["people.email.find", "Hunter", 0.0245, "logos/hunter.svg"], ["web.extract", "Firecrawl", 0.005, "logos/firecrawl.svg"], ["web.backlinks.list", "Moz", 0.0067, "p/moz.svg"], ["companies.enrich", "BlitzAPI", 0.001, "b/blitzapi.png"], ["google.serp.maps", "SerpApi", 0.015, "p/serpapi.svg"], ["tiktok.video.comments", "ScrapeCreators", 0.0019, "p/scrapecreators.svg"], ["people.email.verify", "Hunter", 0.01225, "logos/hunter.svg"]];
 function tape(node, n) {
   const rh = parseFloat(getComputedStyle(node).getPropertyValue("--rh"));
   node.innerHTML = `<div class="hd"><span>CALL</span><span>PROVIDER PRICE</span></div><div class="rows" style="height:${n * rh}px"><div class="roll"></div></div><div class="sum"><span>SO FAR</span><b></b></div>`;

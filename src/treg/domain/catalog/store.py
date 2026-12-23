@@ -110,6 +110,8 @@ class Catalog:
     # Credits are PROVIDER-scoped, never a currency: one scrapecreators credit and one lusha credit
     # are unrelated, so this cannot live in `fx` alongside CNY.
     credit_rates: dict[str, float | None] = field(default_factory=dict)
+    # service -> meter -> the day its rate was confirmed; the meter of a credit is "".
+    rates_checked: dict[str, dict[str, str]] = field(default_factory=dict)
     # service -> {"usd", "fee_usd_month"} for rates TREG SET (fx.yaml `kind: treg_shared_plan`).
     # Kept separately because two consumers need the distinction: the reconcile recovery report
     # computes fee-vs-collected from it, and any surface explaining provenance must say whose price
@@ -274,6 +276,10 @@ class Catalog:
         usd = (round(value * rate / per, 9)
                if isinstance(value, (int, float)) and rate is not None and per > 0 else None)
         out = {**cost, "usd": usd}
+        meter = str(cost.get("unit")) if cur == "unit" else "" if cur == "credit" else None
+        rate_checked = self.rates_checked.get(provider or "", {}).get(meter)
+        if usd and rate_checked and cost.get("checked"):
+            out["checked"] = max(str(cost["checked"]), rate_checked)
         # Optional presentation metadata describes the charge unit without changing billing.
         display = cost.get("display") or {}
         if usd is not None and display:
@@ -742,13 +748,19 @@ def _parse(directory: Path) -> Catalog:
                        for meter, v in (meters or {}).items()}
         for service, meters in (fx_doc.get("unit_rates_usd") or {}).items()
     }
+    rates_checked: dict[str, dict[str, str]] = {}
+    for section in ("credit_rates_usd", "unit_rates_usd"):
+        for service, entry in (fx_doc.get(section) or {}).items():
+            for meter, v in ({"": entry} if section == "credit_rates_usd" else entry or {}).items():
+                if isinstance(v, dict) and v.get("checked"):
+                    rates_checked.setdefault(str(service), {})[str(meter)] = str(v["checked"])
     # A title renames a job for people only, so one naming no job is a typo: fail the load, loudly.
     capability_titles = dict(taxonomy.get("capability_titles") or {})
     if unknown := sorted(set(capability_titles) - set(capabilities)):
         raise ValueError(f"capability_titles name no capability: {', '.join(unknown)}")
     if unknown := sorted(set(capability_people_data) - set(capabilities)):
         raise ValueError(f"capability_people_data names no capability: {', '.join(unknown)}")
-    cat = Catalog(fx=fx, credit_rates=credit_rates, unit_rates=unit_rates,
+    cat = Catalog(fx=fx, credit_rates=credit_rates, rates_checked=rates_checked, unit_rates=unit_rates,
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
                   capabilities=capabilities, capability_titles=capability_titles,
                   capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
