@@ -638,6 +638,10 @@ treg issues OAuth tokens for [`/mcp/`](../architecture/mcp-oauth.md). The retire
 path reaches the same transport without a redirect. Both forms of its protected-resource
 metadata URL return the `/mcp/` document. Reconnect at `/mcp/` to replace a legacy grant.
 Approval at `/oauth/authorize` is a POST, never a GET.
+`POST /auth/revoke-tokens` invalidates the user's OAuth access tokens, retires refresh tokens
+across all teams and resources and cancels pending authorization codes. The grants disappear from
+`GET /oauth/grants`. Clients must authorize again. Other keys in use and prior team calls still
+count toward `connected` on `GET /orgs/{id}/first-call`.
 
 ## Referrals
 

@@ -87,7 +87,9 @@ client, so an MCP token never works here and this token never works on MCP.
   leaving every team ends the grant. `GET /table-account` lists every team the OAuth sign-in may use
   (respecting SSO scope and required SSO), or the key's one team with a team key.
 
-Lifetimes and refresh rotation are the MCP ones (`mcp_oauth.ACCESS_TTL_SECONDS`, `REFRESH_TTL_S`). Sign-out is `POST /oauth/revoke`.
+Lifetimes and refresh rotation are the MCP ones (`mcp_oauth.ACCESS_TTL_SECONDS`, `REFRESH_TTL_S`).
+Sheets signs out with `POST /oauth/revoke`. Account-wide `POST /auth/revoke-tokens` also ends
+Sheets access and refresh and cancels pending Sheets codes. The add-on must sign in again.
 
 ## The free column preview (`GET /table-columns/<tool id>`)
 

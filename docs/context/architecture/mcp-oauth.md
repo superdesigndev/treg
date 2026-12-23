@@ -741,13 +741,17 @@ Lifecycle rules:
 
 ## Codes and refresh
 
-Authorization codes are single-use and deleted before validation, not flagged: holding one while
-checking leaves a window where two redemptions both read it. Let the database arbitrate.
+Consent, code exchange, refresh and `POST /auth/revoke-tokens` take the same user lock through
+commit. Approval checks the browser session and team access under that lock. Only the exchange
+that deletes the code can issue tokens. The deletion commits with issuance on success and still
+commits if validation refuses the exchange.
 
-Refresh tokens rotate, and the retired row is kept so a replay is recognizable: a deleted token looks
-merely unknown, a retired one proves a spent credential was reused. A retrying client and a thief are
-then indistinguishable, so the whole `family_id` is revoked. Being wrong that way costs one sign-in;
-the other way costs somebody's balance.
+Account revocation increments `token_version`, deletes the user's pending codes and retires their
+remaining refresh tokens across all teams and resources in one transaction. It preserves
+`OAuthGrant` and prior retirement reasons. Refresh reads the token again under the lock. Reusing
+a token retired by rotation ends the remaining family and records `oauth.refresh_reuse` against
+the token's original team. An explicitly revoked token or an already closed family gets
+`invalid_grant` without a reuse event.
 
 ## Tokens are exchanged, not forwarded
 
