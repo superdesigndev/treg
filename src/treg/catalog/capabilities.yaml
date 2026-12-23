@@ -119,6 +119,7 @@ platforms:
 
   # --- Communication: phone numbers, calls and text messages ----------------------------------
   telephony: {label: "Phone calls & SMS", category: "Communication", featured: 1, summary: "Give an AI agent its own phone number, then have it place and answer calls and send texts."}
+  forms: {label: "Forms & surveys", category: "Communication", summary: "Build an online form, survey or quiz, share its link, and read the answers people send."}
 
   # --- Advertising: own-account ad platforms ---------------------------------------------------
   microsoft-ads: {label: "Microsoft Advertising (Bing Ads)", category: "Advertising", summary: "Your Microsoft Advertising campaigns, spend and performance on the Bing network."}
