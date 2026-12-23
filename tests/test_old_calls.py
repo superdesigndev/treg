@@ -351,6 +351,45 @@ async def test_every_row_of_several_references_is_read(database, ch, monkeypatch
 
 
 @needs_clickhouse
+@pytest.mark.parametrize("days, at_once, queries", [
+    (14, 200, [("far edge late b a none", 4)]),
+    (5, 200, [("far edge", 2), ("late b a none", 2)]),                 # too many days for one query
+    (2, 200, [("far", 1), ("edge", 1), ("late", 1), ("b", 1), ("a none", 1)]),
+    (14, 3, [("far edge late", 3), ("b a none", 1)]),
+])
+async def test_only_references_missed_near_their_ledger_entry_are_looked_for_everywhere(
+        database, ch, monkeypatch, days, at_once, queries):
+    """`edge` has a row just inside its window and one just outside; `late` was charged days after its
+    call, `bare` never. What is near in time shares a window, and no window reaches the rest."""
+    monkeypatch.setattr(old_calls, "_NEAR_AT_ONCE", timedelta(days=days, minutes=1))
+    monkeypatch.setattr(old_calls, "_REFS", at_once)
+    day = 86400
+    calls = {"a": -60, "b": -day, "far": -50 * day, "late": -30 * day, "bare": -40 * day}
+    rows = [call(1, at, call_ref=ref) for ref, at in calls.items()]
+    rows += [call(1, at, call_ref="edge") for at in (-21 * day + 5, -21 * day - 5)]
+    entries = {"a": -30, "b": -day + 30, "far": -50 * day + 30, "late": -5 * day, "edge": -20 * day, "none": -60}
+    await store(*rows, *(LedgerEntry(id=ref, org_id=1, kind="settle", amount_micro=-1, call_id=ref,
+                                     created_at=LINE + timedelta(seconds=at)) for ref, at in entries.items()))
+    await copy(ch)
+    asked, real = [], clickhouse.query
+
+    async def watch(sql, params, *, max_rows):
+        asked.append(({v for k, v in params.items() if k.startswith("ref")},
+                      sum(k.startswith("until") for k in params), params["since"]))
+        return await real(sql, params, max_rows=max_rows)
+
+    monkeypatch.setattr(clickhouse, "query", watch)
+    found = await old_calls.by_refs(scope(), LINE, [*entries, "bare"])
+    assert [c.id for c in found] == sorted(c.id for c in rows)
+    near = [(refs, windows) for refs, windows, _ in asked if windows]
+    assert near == [(set(refs.split()), windows) for refs, windows in queries]
+    assert asked[0][2] == LINE - timedelta(seconds=51 * day - 30)
+    everywhere = asked[len(near):]
+    assert set().union(*(refs for refs, _, _ in everywhere)) == {"late", "edge", "none", "bare"}
+    assert {since for _, _, since in everywhere} == {SINCE}
+
+
+@needs_clickhouse
 @pytest.mark.parametrize("limit", [1, 2, 3, 100])
 async def test_a_search_walks_every_old_call_once(database, ch, limit):
     """Of every kind, also several of one moment over the end of a page, and erased where one was."""

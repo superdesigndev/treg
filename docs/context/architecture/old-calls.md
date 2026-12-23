@@ -78,7 +78,7 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   team: it holds only erased calls and deleted teams, and is read only when old calls were returned.
 - **A reference carries no date.** The call's first ledger entry gives a window to look in first. An
   entry can be missing, and a queued charge is settled however late, so a miss there is looked for
-  everywhere. Only a `reserve` at or after the line proves that a call is not old: it is written
+  everywhere. Of several references only the missed ones are. Only a `reserve` at or after the line proves that a call is not old: it is written
   before the call is made. It verifies nothing. A sponsored reference is never looked for: such a call
   is kept nowhere.
 - **An end user is its id here.** SQLite gives a deleted one's id to the next, whose calls then include

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -50,6 +50,7 @@ _LOCAL_RUN = "kind = 'local_run' AND method = 'GRANT'"
 _MAX_WHOLE = 5_000   # rows of a set that is read whole: past it the answer is a failure, not a part
 _REFS = 200          # references that one query looks for
 _NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
+_NEAR_AT_ONCE = timedelta(days=14)   # days that one query for several references covers near their entries
 _PER_TEAM = 2   # simultaneous reads of one team in this process: fewer than all of ClickHouse's slots
 _reading: Counter[int] = Counter()
 
@@ -149,13 +150,46 @@ async def by_ref(scope: Scope, line: datetime, call_ref: str) -> CallRecord | No
 
 async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[CallRecord]:
     """Every old call with one of these references, by id. More than one row can have the same: an
-    overflow answer and its direct attempt."""
-    possible = list(await _can_be_old(scope, line, call_refs))
-    found = []
-    for start in range(0, len(possible), _REFS):
-        names, params = _refs(possible[start:start + _REFS])
-        found += await _read_whole(scope, line, [f"call_ref IN ({names})"], params)
-    return sorted(found, key=lambda call: call.id)
+    overflow answer and its direct attempt.
+
+    Looked for near their ledger entries first and then everywhere, as `by_ref` does. A row at the
+    very edge of its window is looked for again: the other row of its reference can be outside."""
+    possible = await _can_be_old(scope, line, call_refs)
+    entries = {ref: entry for ref, entry in possible.items() if entry is not None and entry - _NEAR_LEDGER < line}
+    found, settled = {}, set()
+    for refs, windows in _near(entries):
+        names, params = _refs(refs)
+        for i, (since, until) in enumerate(windows):
+            params |= {f"since{i}": since, f"until{i}": until}
+        near = " OR ".join(f"created_at BETWEEN {{since{i}:DateTime64(6, 'UTC')}} AND {{until{i}:DateTime64(6, 'UTC')}}"
+                           for i in range(len(windows)))
+        for call in await _read_whole(scope, line, [f"call_ref IN ({names})", near], params, since=windows[0][0]):
+            found[call.id] = call
+            if abs(call.created_at - entries[call.call_ref]) <= _NEAR_LEDGER - audit.CHILD_ROWS_MAX:
+                settled.add(call.call_ref)
+    rest = [ref for ref in possible if ref not in settled]
+    for start in range(0, len(rest), _REFS):
+        names, params = _refs(rest[start:start + _REFS])
+        found |= {c.id: c for c in await _read_whole(scope, line, [f"call_ref IN ({names})"], params)}
+    return [found[call_id] for call_id in sorted(found)]
+
+
+def _near(entries: dict[str, datetime]) -> Iterator[tuple[list[str], list[tuple[datetime, datetime]]]]:
+    """What each query looks for near the ledger entries: some of the references, by time, and their
+    windows, with those that meet made one."""
+    refs: list[str] = []
+    windows: list[tuple[datetime, datetime]] = []
+    for ref in sorted(entries, key=entries.__getitem__):
+        since, until = entries[ref] - _NEAR_LEDGER, entries[ref] + _NEAR_LEDGER
+        meets = bool(windows) and since <= windows[-1][1]
+        wider = [*windows[:-1], (windows[-1][0], until)] if meets else [*windows, (since, until)]
+        if len(refs) == _REFS or refs and sum((b - a for a, b in wider), timedelta(0)) > _NEAR_AT_ONCE:
+            yield refs, windows
+            refs, wider = [], [(since, until)]
+        refs.append(ref)
+        windows = wider
+    if refs:
+        yield refs, windows
 
 
 async def on_file(scope: Scope, line: datetime, call_refs: list[str]) -> set[str]:
