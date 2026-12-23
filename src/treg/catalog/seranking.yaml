@@ -109,18 +109,25 @@ endpoints:
     test_request:
       queryParams: {source: us}
       body: {keywords: ["seo platform"]}
-    cost:
-      type: per_result
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: keyword
-      bills_miss: true
+      note: 10 credits per keyword RETURNED, 0 per request. Batching 5,000 keywords into one call costs the same as 5,000 single-keyword calls (50,000 credits) but saves the round trips — batch for latency, not for price.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 10 credits per keyword RETURNED, 0 per request. Batching 5,000 keywords into one call costs the same as 5,000 single-keyword calls (50,000 credits) but saves the round trips — batch for latency, not for price.
+    reserve: {entities: {from: body.keywords}}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.0, op: absent}, {path: response.0, op: empty}]}
+    miss: {plugin: seranking.no_keyword_data}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.keywords.volume.json
@@ -302,18 +309,25 @@ endpoints:
       note: "returns a `summary` object. This is the most expensive per-target backlinks call in the file, so read it once per domain rather than per page."
     test_request:
       queryParams: {target: seranking.com, mode: domain}
-    cost:
-      type: per_result
-      value: 100
+    price:
+      value: '100'
       currency: credit
       per: 1
       unit: target
-      bills_miss: true
+      note: 100 credits per TARGET, 0 per request. Ten times the price of /v1/backlinks/metrics (10 credits), which returns the headline counts without the full breakdown — use metrics when you only need totals.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 100 credits per TARGET, 0 per request. Ten times the price of /v1/backlinks/metrics (10 credits), which returns the headline counts without the full breakdown — use metrics when you only need totals.
+    reserve: {entities: {from: query.target}}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.summary, op: absent}, {path: response.summary, op: empty}]}
+    miss: {when: [{path: response.summary, op: present}, {path: response.summary, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.backlinks.summary.json
@@ -445,22 +459,25 @@ endpoints:
       note: "returns a `pages` array carrying the authority scores — SE Ranking's answer to Moz's Domain Authority and Majestic's Trust Flow, and the join point for cross-provider authority comparison. /v1/backlinks/authority/page and /v1/backlinks/authority/domain are the cheaper 5-credit variants when you only need one side."
     test_request:
       queryParams: {target: seranking.com}
-    cost:
-      type: per_result
-      value: 15
+    price:
+      value: '15'
       currency: credit
       per: 1
       unit: target
-      bills_miss: true
+      note: '15 credits per TARGET, 0 per request. OBSERVED 2026-07-31 — one isolated call on a fresh target moved units_left by exactly 15, twice-settled. The docs list 10, and the 10 is the DOMAIN half alone: /v1/backlinks/authority/domain is 10 and /v1/backlinks/authority/page is 5, and this combined route returns both and charges their sum. Ask for the half you need if you only need one side — the combined call is 50% more than the domain score by itself.'
+    provenance:
       source: observed
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-31'
       confidence: verified
-      note: '15 credits per TARGET, 0 per request. OBSERVED 2026-07-31 — one isolated call on a
-        fresh target moved units_left by exactly 15, twice-settled. The docs list 10, and the 10 is
-        the DOMAIN half alone: /v1/backlinks/authority/domain is 10 and /v1/backlinks/authority/page
-        is 5, and this combined route returns both and charges their sum. Ask for the half you need
-        if you only need one side — the combined call is 50% more than the domain score by itself.'
+    reserve: {entities: {from: query.target}}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.pages, op: absent}, {path: response.pages, op: empty}]}
+    miss: {when: [{path: response.pages, op: present}, {path: response.pages, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.url.metrics.json

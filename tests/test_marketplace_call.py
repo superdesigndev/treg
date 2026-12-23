@@ -31,7 +31,6 @@ from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
 from treg.domain.money import settlement as settlement_basis
 from treg.domain.catalog import store as catalog_store
-from treg.application.call import octen
 from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
@@ -1315,50 +1314,6 @@ async def test_openmart_byok_lookup_preserves_the_documented_get_array_body(
     assert json.loads(response.json()["body"]) == ids
 
 
-def test_observed_cost_only_trusts_a_real_number():
-    """A missing, non-numeric or negative charge means "we never learned it" — settle at the estimate.
-    A reported ZERO is different: the provider is saying it did not charge, and is honoured."""
-    assert call_settle._observed_cost_micro(_mk("tikhub"), b'{"cost": 0.5}') is None, "tikhub doesn't report a charge"
-    # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
-    # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0}') == 0, "a reported zero is honoured"
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_charged": 2}') is None, "wrong field name means we never learned it"
-
-
-def test_valyu_empty_search_releases_the_result_reserve():
-    mk = _mk("valyu", endpoint_id="valyu.markets.predictions.search", cost_type="per_call")
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": [], "total_deduction_dollars": null}'
-    ) == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"total_deduction_dollars": null}'
-    ) == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": null, "total_deduction_dollars": null}'
-    ) is None  # malformed results are not proof of an empty search
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": [{"id": "event"}], "total_deduction_dollars": 0.005}'
-    ) is None  # the declarative usage basis reads the reported amount
-
-
-# Providers whose body carries no billing field report the call's charge in a response header.
-# cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
-# which settles as unreported rather than as zero.
-_CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
-_CREDIT_HEADERS = [
-    (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
-    (_CLORO, {"X-Credits-Charged": "?"}, None),
-]
-
-
-@pytest.mark.parametrize(("call", "headers", "expected"), _CREDIT_HEADERS)
-def test_settles_from_the_response_credit_header(call, headers, expected):
-    provider, fields, body = call
-    mk = _mk(provider, **fields)
-    assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
-
-
 @pytest.fixture
 def hunter_platform_on(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "PLATFORM-HUNTER-KEY")
@@ -1629,27 +1584,6 @@ def test_platform_estimate_counts_input_entities_not_a_page():
     # row-priced routes keep the page semantics
     assert est({"type": "per_result", "unit": "row", "usd": 0.0001}, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
     assert est({"type": "per_result", "unit": "quota_row", "usd": 0.006667}, {}, b'{"target":"x.com","limit":1}') == 6_667
-
-
-def test_cloro_state_targeting_rider_is_reserved():
-    """`state` is a top-level body field priced by a `cost.modifiers` rule (+2 credits on the
-    engines that support it). The reserve must carry it; before the modifiers path was opened to
-    providers other than Aviato it silently did not (found reviewing #349)."""
-    cat = A.catalog_store.load()
-
-    def price(endpoint_id, body):
-        ep = cat.by_id[endpoint_id]
-        cv = cat.cost_view(ep["cost"], "cloro")
-        return call_resolution._marketplace_pricing("cloro", endpoint_id, cv, {}, json.dumps(body).encode())
-
-    plain = {"prompt": "what is a stock split", "country": "US"}
-    assert price("cloro.ai-search.gemini.scrape", plain) == (1_600, 0)                # 4 credits × $0.0004
-    assert price("cloro.ai-search.gemini.scrape", {**plain, "state": "CA"}) == (2_400, 0)      # 6
-    assert price("cloro.ai-search.chatgpt.scrape", {**plain, "state": "CA"}) == (2_800, 0)     # 7
-    assert price("cloro.ai-search.chatgpt.shopping", {**plain, "state": "CA"}) == (3_600, 0)   # 9
-    # AI Mode has no state rider and no modifiers block: the plain estimate, untouched. As a
-    # per_success row it also carries its price as the unit; X-Credits-Charged still settles.
-    assert price("cloro.google.serp.ai_mode", {"prompt": "x", "gl": "US"}) == (1_600, 1_600)
 
 
 def test_brightdata_estimate_counts_the_body_array():
@@ -3151,107 +3085,6 @@ async def test_octen_platform_key_serves_then_own_key_wins_unmetered(
         assert await _balance(clients) == before
 
     assert seen == ["PLATFORM-OCTEN", "OWN-OCTEN"]
-
-
-_OCTEN_RATES = {
-    "octen.web.search": {"call": 5000, "full_content_extra": 500},
-    "octen.web.search.broad": {"subquery": 5000, "full_content_extra": 500},
-    "octen.web.search.news": {"call": 3000, "full_content_extra": 500},
-    "octen.web.extract": {"standard": 1000, "advanced": 2500},
-}
-
-
-@pytest.mark.parametrize("endpoint,payload,hold,usage,settled", [
-    ("octen.web.search", {"query": "x", "count": 11}, 5000,
-     {"num_search_queries": 1, "full_content_extra_count": 0}, 5000),
-    ("octen.web.search", {"query": "x", "count": 11, "full_content": {"enable": True}}, 5500,
-     {"num_search_queries": 1, "full_content_extra_count": 1}, 5500),
-    ("octen.web.search.broad", {"query": "x", "max_queries": 4,
-                                "search_options": {"count": 12, "full_content": {"enable": True}}},
-     24000, {"num_search_queries": 2, "full_content_extra_count": 1}, 10500),
-    ("octen.web.search.news", {"query": "x", "count": 11,
-                               "subjects": {"enable": False}, "full_content": {"enable": True}},
-     3500, {"num_search_queries": 1, "num_subject_search_queries": 0,
-            "full_content_extra_count": 1}, 3500),
-    ("octen.web.extract", {"urls": ["https://example.com", "https://example.invalid"],
-                           "mode": "auto"}, 5000,
-     {"total_urls": 2, "successful_urls": 1,
-      "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}, 1000),
-])
-def test_octen_hold_and_actual_usage(endpoint, payload, hold, usage, settled):
-    body = json.dumps(payload).encode()
-    assert octen.invalid_platform_parameter(endpoint, body) is None
-    assert octen.estimate_micro(endpoint, _OCTEN_RATES[endpoint], body) == hold
-    doc = {"code": 0, "meta": {"usage": usage}}
-    assert octen.observed_micro(endpoint, _OCTEN_RATES[endpoint], {"body": payload}, doc, hold) == settled
-
-
-def test_octen_news_hold_covers_subject_full_content():
-    request = {"query": "x", "count": 100, "subjects": {"count": 5, "max_sub_news": 20},
-               "full_content": {"enable": True}}
-    assert octen.estimate_micro("octen.web.search.news", _OCTEN_RATES["octen.web.search.news"],
-                                json.dumps(request).encode()) == 98000
-
-
-@pytest.mark.parametrize("endpoint,payload,field", [
-    ("octen.web.search", {"query": "x", "count": 101}, "body.count"),
-    ("octen.web.search", {"query": "x", "full_content": {"enable": "yes"}},
-     "body.full_content"),
-    ("octen.web.search.broad", {"query": "x", "max_queries": 31}, "body.max_queries"),
-    ("octen.web.search.broad", {"query": "x", "search_options": {"count": 101}},
-     "body.search_options.count"),
-    ("octen.web.search.news", {"query": "x", "subjects": {"max_sub_news": 21}},
-     "body.subjects.max_sub_news"),
-    ("octen.web.extract", {"urls": ["https://example.com"] * 21}, "body.urls"),
-])
-def test_octen_platform_rejects_unbounded_request(endpoint, payload, field):
-    assert octen.invalid_platform_parameter(endpoint, json.dumps(payload).encode()) == field
-
-
-def test_octen_missing_or_impossible_usage_falls_back_to_hold():
-    endpoint = "octen.web.search.broad"
-    request = {"body": {"query": "x", "max_queries": 1}}
-    rates = _OCTEN_RATES[endpoint]
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0}, 5000) is None
-    assert octen.observed_micro(endpoint, rates, request, {"code": 400}, 5000) == 0
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0, "meta": {"usage": {
-        "num_search_queries": 2, "full_content_extra_count": 0}}}, 5000) is None
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0, "meta": {"usage": {
-        "num_search_queries": True, "full_content_extra_count": 0}}}, 5000) is None
-
-
-def test_octen_rate_table_is_complete_and_micro_precise():
-    endpoint = "octen.web.extract"
-    assert octen.rates_micro(endpoint, {"octen_rates": {
-        "standard": 0.001, "advanced": 0.0025}}) == _OCTEN_RATES[endpoint]
-    for rates in ({"standard": 0.001}, {"standard": 0, "advanced": 0.0025},
-                  {"standard": 0.0010001, "advanced": 0.0025}):
-        with pytest.raises(ValueError):
-            octen.rates_micro(endpoint, {"octen_rates": rates})
-
-    with pytest.raises(ResolutionFailed) as missing:
-        call_resolution._marketplace_pricing("octen", endpoint, None, {}, b'{"urls":["https://example.com"]}')
-    assert missing.value.kind == "catalog_price_invalid"
-    assert missing.value.status_code == 503
-
-
-def test_octen_runtime_uses_frozen_rates_and_checks_platform_shape():
-    endpoint = "octen.web.extract"
-    payload = {"urls": ["https://example.com"], "mode": "auto"}
-    body = json.dumps(payload).encode()
-    cost = {"octen_rates": {"standard": 0.001, "advanced": 0.0025}}
-    assert call_resolution._marketplace_pricing("octen", endpoint, cost, {}, body) == (2500, 0)
-    mk = _mk("octen", endpoint_id=endpoint, cost_type="per_success",
-        estimate_micro=2500, request_data={"body": payload},
-        settlement_basis={"octen_rates_micro": _OCTEN_RATES[endpoint]},
-    )
-    result = {"code": 0, "meta": {"usage": {"successful_urls": 1,
-              "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}}}
-    assert call_settle._observed_cost_micro(mk, json.dumps(result).encode()) == 1000
-    with pytest.raises(ResolutionFailed) as caught:
-        call_resolution._enforce_platform_request({"provider": "octen", "id": endpoint},
-                                          json.dumps({"urls": ["https://example.com"] * 21}).encode())
-    assert caught.value.kind == "catalog_parameter_invalid"
 
 
 def test_strict_query_accepts_only_declared_path_parameters():

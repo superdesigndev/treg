@@ -145,7 +145,7 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
     try:
         monkeypatch.setattr(
             call_service, 'relay',
-            _fake_relay(200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+            _fake_relay(200, b'{"error":{"code":"upstream_timeout"}}'),
         )
         monkeypatch.setattr(review_targets, 'sampled', lambda *_: True)
         monkeypatch.setattr(hints, 'sampled', lambda *_: True)
@@ -167,24 +167,6 @@ async def test_classified_2xx_provider_error_skips_invitation(clients, monkeypat
         assert all(name not in response.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
         take.assert_not_awaited()
         assert 'hint_attached' not in [entry.args[1] for entry in capture.call_args_list]
-
-        monkeypatch.setattr(
-            call_service, 'relay',
-            _fake_relay(
-                200,
-                b'{"results":[{"url":"https://example.com","final_url":"https://example.com","text":"hello"}],'
-                b'"errors":[{"url":"https://b.example","error":"page_not_found"}]}',
-            ),
-        )
-        partial_err = await clients.post(
-            '/call/tinyfish.web.fetch',
-            json={'urls': ['https://example.com']},
-            headers={'X-Treg-Hints': kind},
-        )
-        assert partial_err.status_code == 200
-        assert 'X-Treg-Result-State' not in partial_err.headers
-        assert all(name not in partial_err.headers for name in ('X-Treg-Hint', 'X-Treg-Hint-Text', 'X-Treg-Review'))
-        take.assert_not_awaited()
 
         monkeypatch.setattr(
             call_service, 'relay',
@@ -217,7 +199,7 @@ async def test_own_key_fallback_2xx_provider_error_skips_invitation(clients, mon
         assert created.status_code in (200, 201), created.text
         provider = Provider(
             (401, b'{"detail":"expired key"}'),
-            (200, b'{"errors":[{"error":"upstream_timeout"}]}'),
+            (200, b'{"error":{"code":"upstream_timeout"}}'),
         )
         monkeypatch.setattr(call_service, 'relay', provider.relay)
         monkeypatch.setattr(hints, 'sampled', lambda kind, _ref: kind == 'mark')

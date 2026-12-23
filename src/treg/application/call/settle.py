@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
 import tempfile
 import time
 import weakref
@@ -37,7 +36,7 @@ from .idempotency import _release_idempotent_claim
 from . import allowance as allowance_runtime
 from . import cost as call_cost
 from . import keyslots, trial
-from .resolve import MarketplaceCall, _usd_to_micro
+from .resolve import MarketplaceCall
 from .types import GatewayFailed, UpstreamResponse
 
 
@@ -112,13 +111,6 @@ def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None) -
     return min(rows * per_row, mk.estimate_micro)
 
 
-# Providers whose exact charge rides a response header, in provider credits (fx.yaml rate).
-# The multiplier makes the provider's sign convention explicit: a negative debit takes -1.
-_CREDIT_HEADERS = {
-    "cloro": ("x-credits-charged", 1),
-}
-
-
 def _usage_document(body: bytes):
     """The document a `settle: usage` path reads: the JSON body, or, for an NDJSON stream, its LAST
     line (a stream that closes with a summary line totalling the call)."""
@@ -133,131 +125,20 @@ def _usage_document(body: bytes):
         return None
 
 
-# A provider reader's answer when it has nothing to say about this answer: the settle's next rule
-# decides.
-_NEXT = object()
-
-
-def _valyu_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    if (mk.endpoint_id.endswith(".search")
-            and isinstance(doc, dict)
-            and ("results" not in doc or doc["results"] == [])
-            and doc.get("total_deduction_dollars") is None):
-        # Search can answer 206 with no results and a null deduction (observed live).
-        # An omitted results key is also no evidence of a billable retrieval.
-        # A usage basis would otherwise settle at the reserved result count.
-        return 0
-    return _NEXT
-
-
-def _you_contents_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    if mk.cost_type == "per_result":
-        # Contents returns one object per fetched page as a bare array. The request's URL count
-        # bounds the hold; count only pages the provider actually returned.
-        return _rows_billed_micro(mk, ep, len(doc) if isinstance(doc, list) else None)
-    return _NEXT
-
-
-def _octen_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    from . import octen
-    rates = mk.settlement_basis.get("octen_rates_micro")
-    if not isinstance(rates, dict):
-        return None
-    return octen.observed_micro(
-        mk.endpoint_id, rates, mk.request_data, doc, mk.estimate_micro)
-
-
-def _credits_consumed_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
-    credits = doc.get("credits_consumed")
-    rate = catalog_store.load().credit_rates.get(mk.provider)
-    if isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0 and rate:
-        return int(credits * rate * 1_000_000 + 0.5)
-    return None
-
-
-# The provider rules of the settle for a row in today's spelling, each reading the provider's own
-# answer for a charge, a count of billed rows, or a free verdict, keyed by the one endpoint it
-# decides for, else by the provider whose rows it decides for. A reader answers the charge in
-# micro-USD, None for an answer it cannot read (the estimate), or `_NEXT` to leave it to the next
-# rule. `_READ_FIRST` is asked before the row's own `reported_charge` or `settle` rule, on any JSON
-# answer; `_READ_LATER` after them, on a JSON object only.
-_READ_FIRST = {
-    "valyu": _valyu_charge,
-    "you.web.contents": _you_contents_charge,
-    "octen": _octen_charge,
-}
-_READ_LATER = {
-    "akta": _credits_consumed_charge,
-}
-
-
-def _reader(readers: dict, provider: str, endpoint_id: str):
-    return readers.get(endpoint_id) or readers.get(provider)
-
-
-def _read(readers: dict, mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    reader = _reader(readers, mk.provider, mk.endpoint_id)
-    return _NEXT if reader is None else reader(mk, ep, cost, doc)
-
-
-def reads_provider_answer(provider: str, endpoint_id: str) -> bool:
-    """Whether a provider rule of the settle reads the answers to `endpoint_id`, a row of
-    `provider` in today's spelling: a credit header (`_CREDIT_HEADERS`) or a reader (`_READ_FIRST`,
-    `_READ_LATER`)."""
-    return provider in _CREDIT_HEADERS or any(
-        _reader(readers, provider, endpoint_id) is not None for readers in (_READ_FIRST, _READ_LATER))
-
-
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
     """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say.
-
-    Providers that volunteer the number, in two different denominations:
-      - akta (`credits_consumed`): provider credits, converted through the
-        provider's credit rate (fx.yaml) — the same conversion `cost_view` uses, so a settle can't
-        disagree with the catalog's price. Akta NEEDS this: its enrich route is
-        priced per SECTION requested and its news route adds a per-article rider, so the catalog's
-        single estimate can only be an upper bound — the actual charge lives here.
-      - cloro: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
-        the only place the charge exists. cloro's ChatGPT/Google routes price their include flags
-        and US state targeting per request, so the catalog value is an upper bound and the header
-        is the bill.
-      - you.com contents, and a row whose `cost.settle` counts its list:
-        DERIVED by counting the rows the vendor bills for, priced at the row's credits and capped
-        at the hold (`_rows_billed_micro`): an empty answer never costs the requested page.
-    These provider rules are `_CREDIT_HEADERS`, `_READ_FIRST` and `_READ_LATER`, asked in that
-    order around the row's own rules; everyone else settles at the estimate. A v2 row reads its own
-    `settle.reported` instead."""
+    A v2 row reads its own `settle.reported`."""
     if mk.cost_terms is not None:
         return call_cost.reported(mk.cost_terms, call_cost.document(body), headers)
-    provider = mk.provider
-    catalog = catalog_store.load()
-    ep = catalog.by_id.get(mk.endpoint_id)
-    cost = catalog.cost_view(ep.get("cost"), provider) if ep else None
-    header_spec = _CREDIT_HEADERS.get(provider)
-    if header_spec and headers is not None:
-        header_name, charge_multiplier = header_spec
-        # REPORTED in a response HEADER rather than the body: cloro's X-Credits-Charged.
-        # cloro omits the header on its free routes and on a failed extraction, both of which it
-        # does not bill. An absent header settles as unreported, at the estimate, not at zero.
-        raw = headers.get(header_name)
-        rate = catalog_store.load().credit_rates.get(provider)
-        try:
-            charged_credits = float(raw) * charge_multiplier
-        except (TypeError, ValueError):
-            charged_credits = -1
-        if math.isfinite(charged_credits) and charged_credits >= 0 and rate:
-            return _usd_to_micro(charged_credits * rate)
     if not body:
         return None
     try:
         doc = json.loads(body)
     except (ValueError, UnicodeDecodeError):
         return None
-    found = _read(_READ_FIRST, mk, ep, cost, doc)
-    if found is not _NEXT:
-        return found
     if not isinstance(doc, dict):
         return None
+    ep = catalog_store.load().by_id.get(mk.endpoint_id)
     reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
     if reported:
         amount = _dig(doc, reported["path"])
@@ -281,9 +162,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     if isinstance(counted, dict) and mk.unit_micro > 0:
         rows = _dig(doc, counted["count"]["path"])
         return _rows_billed_micro(mk, ep, len(rows) if isinstance(rows, list) else None)
-    found = _read(_READ_LATER, mk, ep, cost, doc)
-    if found is not _NEXT:
-        return found
     # GENERIC miss rule: a `per_success` endpoint bills only when it found something, and the
     # routing adapter (catalog/adapters.yaml, fixture-verified at load) already knows what "nothing"
     # looks like in this provider's body. A miss its `billed_miss` names is one the provider charged

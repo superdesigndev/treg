@@ -1611,7 +1611,6 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-    miss: "brand.title == null"
   branddev.brand.retrieve-by-email:
     accepts: [[email]]
     in:  {email: queryParams.email}
@@ -1969,7 +1968,6 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.query}
     out: {companies: data, count: count}
-    miss: "data == []"
   datalegion.companies.search:
     accepts: [[industry], [domain]]
     in: {industry: body.filters.industry, domain: body.filters.domain}
@@ -2102,7 +2100,6 @@ adapters:
     cost_units: "len(list(keywords))"
     out: {rows: "."}
     # A miss when the body is a list and no row has is_data_found: true.
-    miss: "choose(. == list(.), flagged(., 'is_data_found') == null, false)"
   dataforseo.keywords-data-dataforseo-trends-explore-live:
     accepts: [[keywords]]
     in:  {keywords: body.keywords}
@@ -2145,7 +2142,6 @@ adapters:
     in_expr: {body.gl: "upper(country)", body.hl: language}
     const: {body.pages: 1}
     out: {results: result.newsResults, count: "len(result.newsResults)"}
-    miss: "coalesce(result.newsResults, []) == []"
 
   # ---- instagram.search.reels (batch 5) --------------------------------------------------------
   justoneapi.instagram-search-reels-v1:
@@ -2444,7 +2440,6 @@ adapters:
     in:  {domain: queryParams.company}
     in_expr: {queryParams.limit: limit, queryParams.start_date: from}
     out: {articles: data, count: total}
-    miss: "data == []"
   predictleads.companies.news_events:
     accepts: [[domain]]
     in:  {domain: pathParams.company_id_or_domain}
@@ -2508,7 +2503,6 @@ adapters:
     in:  {target: queryParams.target}
     const: {queryParams.mode: domain}
     out: {summary: "summary[0]", backlinks: "summary[0].backlinks", referring_domains: "summary[0].refdomains"}
-    miss: "summary == []"
   moz.web.backlinks.summary:
     accepts: [[target]]
     in:  {target: body.targets}
@@ -2705,7 +2699,6 @@ adapters:
     accepts: [[target]]
     in:  {target: queryParams.target}
     out: {metrics: "pages[0]"}
-    miss: "pages == []"
 
   justoneapi.twitter-search-v1:
     accepts: [[q]]
@@ -3693,7 +3686,6 @@ adapters:
     in: {q: queryParams.query}
     const: {queryParams.domain_type: news}
     out: {results: results, count: "coalesce(total_results, len(results))"}
-    miss: "coalesce(results, []) == []"
   exa.web.search.news:
     accepts: [[q]]
     in: {q: body.query}
@@ -3711,7 +3703,6 @@ adapters:
     in: {q: queryParams.query}
     const: {queryParams.domain_type: research_paper}
     out: {results: results, count: "coalesce(total_results, len(results))"}
-    miss: "coalesce(results, []) == []"
   serper.google.serp.scholar:
     accepts: [[q]]
     in: {q: body.q}
@@ -3727,7 +3718,6 @@ adapters:
     in: {q: body.query}
     in_expr: {body.max_results: limit}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   diffbot.web-search:
     accepts: [[q]]
     in: {q: queryParams.text}
@@ -3751,7 +3741,6 @@ adapters:
     in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))"}
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
-    miss: "coalesce(result.text, result.markdown, null) == null"
   dataforseo.ai-optimization-chat-gpt-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
@@ -3767,7 +3756,6 @@ adapters:
     in_expr: {body.country: "upper(country_code(coalesce(country, 'US')))"}
     const: {body.include.markdown: true}
     out: {answer: "coalesce(result.text, result.markdown)", markdown: result.markdown, sources: result.sources}
-    miss: "coalesce(result.text, result.markdown, null) == null"
   dataforseo.ai-optimization-gemini-llm-scraper-live-advanced:
     accepts: [[q]]
     in_expr: {body.keyword: "dfs_keyword(q)", body.location_code: "dfs_location(country)", body.language_code: language}
@@ -3796,13 +3784,11 @@ adapters:
     in_expr: {body.max_num_results: limit}
     const: {body.search_type: web, body.max_price: 6.25, body.response_length: short}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   tinyfish.web.search:
     accepts: [[q]]
     in: {q: queryParams.query}
     const: {queryParams.domain_type: web}
     out: {results: results, count: "coalesce(total_results, len(results))"}
-    miss: "coalesce(results, []) == []"
   keenable.web.search:
     accepts: [[q]]
     max: {limit: 50}
@@ -3810,7 +3796,6 @@ adapters:
     in_expr: {body.max_results: limit}
     const: {body.mode: pro}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   tavily.web.search:
     accepts: [[q]]
     in: {q: body.query}
@@ -3830,7 +3815,6 @@ adapters:
     in_expr: {body.maxResults: limit}
     const: {body.depth: flash, body.outputType: searchResults}
     out: {results: results, count: "len(results)"}
-    miss: "choose(results == null, false, results == [])"
   exa.web.search:
     accepts: [[q]]
     in: {q: body.query}
@@ -3847,7 +3831,6 @@ adapters:
     in_expr: {body.limit: limit}
     const: {body.fast_mode: true}
     out: {results: result.links, count: "len(result.links)"}
-    miss: "coalesce(result.links, []) == []"
   scrapegraphai.web.search:
     accepts: [[q]]
     max: {limit: 20}
@@ -3855,7 +3838,6 @@ adapters:
     in_expr: {body.numResults: limit}
     const: {body.format: markdown, body.allowedTypes: [text/html]}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   serper.web.search:
     accepts: [[q]]
     in: {q: body.q}
@@ -3863,7 +3845,6 @@ adapters:
     # Caller may receive the provider minimum page when asking for fewer rows.
     in_expr: {body.gl: "lower(country)", body.hl: language, body.num: "at_least(limit, 10)"}
     out: {results: organic, count: "len(organic)"}
-    miss: "coalesce(organic, []) == []"
   spidercloud.web.search:
     accepts: [[q]]
     max: {limit: 10}
@@ -3876,7 +3857,6 @@ adapters:
     in: {q: body.query}
     in_expr: {body.count: limit}
     out: {results: data.results, count: "len(data.results)"}
-    miss: "coalesce(data.results, []) == []"
   parallel.web.search:
     accepts: [[q]]
     in_expr: {body.search_queries: "list(q)", body.advanced_settings.max_results: "at_most(limit, 20)"}
@@ -3893,7 +3873,6 @@ adapters:
     in: {q: body.query}
     in_expr: {body.limit: limit}
     out: {results: data.web, count: "len(data.web)"}
-    miss: "choose(coalesce(data.web, []) == [], creditsUsed == 0, false)"
   branddev.web.search:
     accepts: [[q]]
     in: {q: body.query}
@@ -3904,14 +3883,12 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     out: {pages: "list(results)", count: "len(list(results))"}
-    miss: "choose(wall_page(results.content), true, choose(error_page(results.content), true, coalesce(results.content, '') == ''))"
   you.web.contents:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     const: {body.formats: [markdown]}
     out: {pages: ".", count: "len(.)"}
-    miss: "choose([1] == null, choose(coalesce([0].markdown, [0].html, '') == '', true, wall_page(.)), pages_miss(., 'markdown', 'html'))"
   tinyfish.web.fetch:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -3919,7 +3896,6 @@ adapters:
     const: {body.format: markdown, body.links: true, body.ttl: 0}
     out: {pages: results, count: "len(results)"}
     # final_url is where the page was finally read: a redirect to the home page is not the page
-    miss: "pages_miss(results, 'text', 'url->final_url')"
   exa.web.contents.get:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -3934,20 +3910,17 @@ adapters:
     out: {pages: results, count: "len(results)"}
     # One page decides alone. With several, an explicitly empty usage[] is the free miss; an
     # absent usage field is unobserved and keeps the base-price fallback.
-    miss: "choose(results[1] == null, choose(wall_page(results[0].full_content), true, coalesce(results[0].full_content, results[0].excerpts, '') == ''), usage == [])"
   olostep.web.scrape:
     accepts: [[url]]
     in: {url: body.url_to_scrape}
     const: {body.formats: [markdown], body.max_age: 604800}
     out: {pages: "list(result)", count: "len(list(result))"}
-    miss: "choose(coalesce(result.markdown_content, '') == '', true, wall_page(result))"
   scrapegraphai.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
     test_identity: {url: "https://example.com"}
     const: {body.formats: [{type: markdown}], body.allowedTypes: [text/html]}
     out: {pages: "results.markdown.data", count: "len(results.markdown.data)"}
-    miss: "choose(wall_page(results.markdown.data), true, coalesce(results.markdown.data[0], '') == '')"
   tavily.web.extract:
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
@@ -3960,19 +3933,16 @@ adapters:
     test_identity: {url: "https://example.com"}
     const: {body.mode: standard, body.renderJs: false}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(wall_page(markdown), true, coalesce(markdown, '') == '')"
   keenable.web.fetch:
     accepts: [[url]]
     in: {url: queryParams.url}
     const: {queryParams.live: false}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(coalesce(content, '') == '', true, wall_page(.))"
   serper.web.extract:
     accepts: [[url]]
     in: {url: body.url}
     const: {body.includeMarkdown: true}
     out: {pages: "list(.)", count: "len(list(.))"}
-    miss: "choose(coalesce(text, '') == '', true, choose(wall_page(.), true, error_page(.)))"
   anyapi.web.scrape:
     accepts: [[url]]
     in: {url: body.url}
@@ -4006,7 +3976,6 @@ adapters:
     in: {url: body.url}
     const: {body.formats: [markdown], body.parsers: []}
     out: {pages: "list(data)", count: "len(list(data))"}
-    miss: "choose(wall_page(data.markdown), true, pages_miss(list(data), 'markdown', 'html', 'links'))"
     billed_miss: "http_error(data.metadata.statusCode)"
   branddev.web.scrape:
     accepts: [[url]]
@@ -4038,7 +4007,6 @@ adapters:
     in_expr: {body.top_n: limit}
     test_identity: {url: "https://docs.olostep.com", q: "billing and credits"}
     out: {results: urls, count: "len(urls)"}
-    miss: "coalesce(urls, []) == []"
   firecrawl.web.map:
     accepts: [[url, q], [url]]
     in: {url: body.url, q: body.search}
@@ -4073,14 +4041,12 @@ adapters:
           about: description, linkedin_url: url,
           title: "jobTitle",
           company: "companyName"}
-    miss: "coalesce(firstName, lastName) == null"
   fetchinio.linkedin.company.profile:
     accepts: [[linkedin_url], [linkedin_handle]]
     in: {linkedin_url: queryParams.companyUrlOrUrn, linkedin_handle: queryParams.companyUrlOrUrn}
     out: {name: name, description: description, website: websiteUrl, followers: followerCount,
           employees: "fmt('{0}', employeeCount)", location: "join(headquarter.city, headquarter.country)",
           linkedin_url: url}
-    miss: "name == null"
   fetchinio.linkedin.user.posts:
     accepts: [[linkedin_url], [linkedin_handle]]
     in: {linkedin_url: queryParams.profileUrlOrUrn, linkedin_handle: queryParams.profileUrlOrUrn}
@@ -4091,7 +4057,6 @@ adapters:
     const: {queryParams.includeReposts: "true"}
     out: {posts: posts, next_cursor: paginationToken, has_more: hasMore}
     paging: {cursor: queryParams.paginationToken}
-    miss: "posts == []"
   # FetchIn's postUrlOrUrn is a post URL or an activity/share URN, not a bare numeric id.
   # A numeric post_id is sent as an activity URN; a caller post_urn is forwarded unchanged.
   fetchinio.linkedin.post.comments:
@@ -4100,13 +4065,11 @@ adapters:
     in_expr: {queryParams.postUrlOrUrn: "fmt('urn:li:activity:{}', post_id)", queryParams.count: limit}
     out: {comments: comments, count: "len(comments)", next_cursor: paginationToken}
     paging: {cursor: queryParams.paginationToken}
-    miss: "comments == []"
   fetchinio.linkedin.post.reactions:
     accepts: [[post_urn], [post_id]]
     in: {post_urn: queryParams.postUrlOrUrn}
     in_expr: {queryParams.postUrlOrUrn: "fmt('urn:li:activity:{}', post_id)", queryParams.count: limit}
     out: {reactions: reactions, count: "len(reactions)"}
-    miss: "reactions == []"
 
   # The posts contract needs multiple independently verified children before its synthetic route
   # exists. These two established providers expose the same provider-native list contract.
@@ -4239,14 +4202,12 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     out: {pages: "list(json)", count: "len(list(json))"}
-    miss: "json == null"
   valyu.web.contents:
     route: false
     accepts: [[url]]
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     out: {pages: results, count: "len(results)"}
-    miss: "pages_miss(results, 'content')"
   limadata.web.extract:
     route: false
     accepts: [[url]]
@@ -4258,7 +4219,6 @@ adapters:
     accepts: [[url]]
     in: {url: body.url}
     out: {pages: ".", count: "len(.)"}
-    miss: "coalesce([0].content, '') == ''"
   crawl4ai.web.search.rich:
     route: false
     accepts: [[q]]
@@ -4287,7 +4247,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query}
     out: {results: results, count: "len(results)"}
-    miss: "coalesce(results, []) == []"
   you.web.search.highlights:
     route: false
     accepts: [[q]]
@@ -4303,7 +4262,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.query}
     out: {results: result.organicResults, count: "len(result.organicResults)"}
-    miss: "coalesce(result.organicResults, []) == []"
   limadata.google.serp.organic:
     route: false
     accepts: [[q]]
@@ -4326,7 +4284,6 @@ adapters:
     in_expr: {body.urls: "list(url)"}
     test_identity: {url: "https://example.com"}
     out: {pages: data.results, count: "len(data.results)"}
-    miss: "pages_miss(data.results, 'full_content', 'highlights')"
 
   # ---- Crawl4AI site tools (POST /tools/{name}: {rows: [...]}) -------------------------------
   crawl4ai.google.serp.maps:
@@ -4902,7 +4859,6 @@ adapters:
     accepts: [[q]]
     in: {q: body.prompt, country: body.gl}
     out: {answer: "coalesce(result.markdown, result.text)", sources: result.sources}
-    miss: "coalesce(result.markdown, result.text, null) == null"
   crawl4ai.google.serp.ai_mode:
     route: false
     accepts: [[q]]
@@ -4939,21 +4895,18 @@ adapters:
     accepts: [[q]]
     in: {q: body.task}
     out: {answer: result.json_content, sources: result.sources}
-    miss: "coalesce(result.json_content, null) == null"
   perplexity.web.answer.fast:
     route: false
     accepts: [[q]]
     in: {q: body.input}
     const: {body.preset: fast}
     out: {answer: "get(assistant_text_block(output), 'text')", sources: "get(assistant_text_block(output), 'annotations')"}
-    miss: "assistant_text_block(output) == null"
   perplexity.web.answer.low:
     route: false
     accepts: [[q]]
     in: {q: body.input}
     const: {body.preset: low}
     out: {answer: "get(assistant_text_block(output), 'text')", sources: "get(assistant_text_block(output), 'annotations')"}
-    miss: "assistant_text_block(output) == null"
   # ---- people.search.count (call events only) ----
   dropleads.people.search.count:
     route: false

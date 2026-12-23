@@ -673,16 +673,6 @@ def test_a_usage_row_declares_the_worst_case_its_hold_covers(mutate, error, warn
     assert any("worst_case" in w for w in warnings) is warned
 
 
-@pytest.mark.parametrize(("provider", "accepted"), [("cloro", True), ("openrouter", False)])
-def test_a_worst_case_stands_on_a_provider_whose_charge_rides_a_header(provider, accepted):
-    cost = {"type": "per_success", "value": 1.76, "worst_case": 50, "currency": "credit", "per": 1,
-            "unit": "call", "source": "observed", "source_url": "https://example.com/pricing",
-            "checked": "2026-12-16", "confidence": "verified"}
-    errors: list[str] = []
-    validator.check_cost(cost, "x", errors, [], provider=provider)
-    assert (not any("worst_case" in e for e in errors)) is accepted
-
-
 def test_flat_price_usage_settlement_is_accepted():
     """A synchronous per-call price may settle the reply's own charge (`_platform_settle` hands
     the buffered body to the usage basis), so no async descriptor or table is required."""
@@ -860,20 +850,6 @@ def test_caller_email_names_declared_text_fields(rule, valid):
     validator.check_caller_email(rule, {**_LABEL_INPUT, 'body': {**_LABEL_INPUT['body'], 'notify': {
         'type': 'object', 'properties': {'email': {'type': 'string'}}}}}, 'test', errors)
     assert (not errors) is valid
-
-
-def test_octen_rate_table_matches_displayed_base_and_requires_every_meter():
-    base = {"currency": "USD", "value": 5, "per": 1000,
-            "octen_rates": {"call": 0.005, "full_content_extra": 0.0005}}
-    errors = []
-    validator.check_octen_rates("octen.web.search", base, "test", errors)
-    assert errors == []
-    for cost in (base | {"octen_rates": {"call": 0.005}},
-                 base | {"octen_rates": {"call": 0.005, "full_content_extra": -0.0005}},
-                 base | {"value": 1}):
-        errors = []
-        validator.check_octen_rates("octen.web.search", cost, "test", errors)
-        assert errors
 
 
 # ---- ContactOut ----

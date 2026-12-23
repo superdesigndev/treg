@@ -15,8 +15,6 @@ endpoint_keys:
   strict_body: {provider: getleadsio}
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
-cost_keys:
-  octen_rates: {provider: octen}
 
 # Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing
 # reads, until the provider's batch rewrites them.

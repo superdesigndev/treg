@@ -49,6 +49,23 @@ class Answer:
     body: object
 
 
+def at(document: object, *steps: str | int) -> object:
+    """The value under `document` at `steps` (object keys and list indexes), or None."""
+    for step in steps:
+        if isinstance(document, dict) and isinstance(step, str):
+            document = document.get(step)
+        elif isinstance(document, list) and isinstance(step, int) and step < len(document):
+            document = document[step]
+        else:
+            return None
+    return document
+
+
+def blank(value: object) -> bool:
+    """No text and no items: null, an empty string or an empty list."""
+    return value is None or value == "" or value == []
+
+
 def rows_billed(rows: object, asked: object) -> int | None:
     """How many listed `rows` a call pays for: never more than the count the request names. None
     without a list, so the hold decides; an absent or unreadable count sets no limit."""

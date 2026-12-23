@@ -2,19 +2,12 @@
 from dataclasses import dataclass
 import json
 import logging
-import math
-import re
 from typing import Literal
 
 from .. import plugins
 from . import outcome
 from .routing import health
 from .schema.v2 import is_v2
-
-
-STRICT_ENDPOINTS = frozenset({
-    "seranking.google.keywords.volume",
-})
 
 
 @dataclass(frozen=True)
@@ -33,14 +26,6 @@ class Result:
         if self.state == "error" and self.empty:
             return False
         return {"found": True, "empty": False}.get(self.state)
-
-
-def _text(value) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _email(value) -> bool:
-    return isinstance(value, str) and bool(re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", value))
 
 
 def has_result_rules(endpoint_id: str) -> bool:
@@ -217,33 +202,15 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
         # is not an answer to the question, found or empty. Neither cached nor counted.
         return Result("error", "expect_failed")
     if isinstance(doc, dict) and (doc.get("error") or doc.get("errors")):
-        empty = False
-        if endpoint_id not in STRICT_ENDPOINTS:
-            try:
-                empty = bool(load().adapters[endpoint_id].is_miss(doc))
-            except Exception:  # noqa: BLE001 - a predicate failure is no verdict
-                empty = False
-        return Result("error", "provider_error", empty=empty)
-    if endpoint_id not in STRICT_ENDPOINTS:
-        if not isinstance(doc, (dict, list)):
-            return Result("unknown", "invalid_shape")
         try:
-            miss = load().adapters[endpoint_id].is_miss(doc)
-        except Exception:  # noqa: BLE001 - a predicate failure is not evidence of a business change
-            return Result("unknown", "predicate_error")
-        return Result("empty", "adapter_miss") if miss else Result("found", "adapter_hit")
-    if endpoint_id == "seranking.google.keywords.volume":
-        if not isinstance(doc, list):
-            return Result("unknown", "invalid_shape")
-        found = False
-        for row in doc:
-            if not isinstance(row, dict) or type(row.get("is_data_found")) is not bool:
-                return Result("unknown", "invalid_shape")
-            if row["is_data_found"]:
-                volume = row.get("volume")
-                if (not _text(row.get("keyword")) or type(volume) not in (int, float)
-                        or (isinstance(volume, float) and not math.isfinite(volume)) or volume < 0):
-                    return Result("unknown", "invalid_shape")
-                found = True
-        return Result("found", "keyword_data") if found else Result("empty", "no_keyword_data")
-    return Result("unknown", "unsupported_endpoint")
+            empty = bool(load().adapters[endpoint_id].is_miss(doc))
+        except Exception:  # noqa: BLE001 - a predicate failure is no verdict
+            empty = False
+        return Result("error", "provider_error", empty=empty)
+    if not isinstance(doc, (dict, list)):
+        return Result("unknown", "invalid_shape")
+    try:
+        miss = load().adapters[endpoint_id].is_miss(doc)
+    except Exception:  # noqa: BLE001 - a predicate failure is not evidence of a business change
+        return Result("unknown", "predicate_error")
+    return Result("empty", "adapter_miss") if miss else Result("found", "adapter_hit")

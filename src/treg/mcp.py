@@ -2708,10 +2708,7 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
     metered = cost.get("type") not in (None, "free") and (
         cost.get("type") == "per_result"
         or cost.get("unit") in ("character", "utf8_byte")
-        or any(cost.get(key) for key in (
-            "usage", "reserve", "reported_charge", "octen_rates",
-            "modifiers",
-        ))
+        or any(cost.get(key) for key in ("usage", "reserve", "reported_charge", "modifiers"))
         or cost.get("settle") == "modifiers"
         or contactout.get("job") not in (None, "reverse")
         or bool(price.get("rates"))

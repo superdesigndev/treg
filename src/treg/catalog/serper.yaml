@@ -38,18 +38,30 @@ endpoints:
         autocorrect: {type: boolean, required: false, default: true}
       note: "Answers arrive primarily in organic. A successful HTTP 200 costs one credit even when organic is empty; HTTP failures are unbilled. Catalog calls accept one query, while Serper's array mini-batch remains available through a team's raw BYOK tool."
     test_request: {body: {q: "OpenAI API documentation", gl: us, hl: en}}
-    cost: &one_credit
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits.
+    provenance:
       source: observed
       source_url: https://serper.dev/playground
       checked: '2026-09-24'
       confidence: verified
-      note: "One credit per successful response. Live response.credits and before/after GET /account balance deltas agreed; malformed and unauthorized requests used zero credits."
-      reported_charge: &reported_credits {path: credits, unit: credit}
+    settle: {reported: {path: response.credits, unit: credit}}
+    # A failure sent as a 200 carries a `status` and no `credits`: nothing was billed.
+    bill:
+      miss: charged
+      error: charged
+      free_when:
+        - {path: response.status, op: present}
+        - {path: response.credits, op: absent}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.organic, op: absent}, {path: response.organic, op: empty}]}
+    miss: {when: {any: [{path: response.organic, op: absent}, {path: response.organic, op: empty}]}}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.web.search.json
@@ -516,20 +528,34 @@ endpoints:
         includeVideos: {type: boolean, required: false, default: false}
       note: "This endpoint uses scrape.serper.dev rather than google.serper.dev. Serper reports the exact charge in response.credits: most pages cost 2 credits, with harder pages costing 6 or 10."
     test_request: {body: {url: "https://example.com", includeMarkdown: true, includeLinks: true}}
-    cost:
-      type: per_call
+    price:
       table:
-        - {when: {body.includeMarkdown: true}, value: 10}
-        - {when: {body.includeMarkdown: false}, value: 10}
-      fallback: {value: 10, note: "Serper documents 10 credits as the hardest-page ceiling; page difficulty is unknowable before relay, so every platform call reserves that ceiling."}
+        - {when: [{path: body.includeMarkdown, op: equals, value: true}], value: '10'}
+        - {when: [{path: body.includeMarkdown, op: equals, value: false}], value: '10'}
+      fallback:
+        value: '10'
+        note: Serper documents 10 credits as the hardest-page ceiling; page difficulty is unknowable before relay, so every platform call reserves that ceiling.
       currency: credit
       unit: call
+      note: Serper documents 2, 6, or 10 credits by scrape difficulty and returns the exact value in response.credits. treg reserves 10, settles the reported value, and releases the rest; the live example.com probe cost 2 credits.
+    provenance:
       source: observed
       source_url: https://serper.dev/playground
       checked: '2026-09-24'
       confidence: verified
-      note: "Serper documents 2, 6, or 10 credits by scrape difficulty and returns the exact value in response.credits. treg reserves 10, settles the reported value, and releases the rest; the live example.com probe cost 2 credits."
-      reported_charge: *reported_credits
+    settle: {reported: {path: response.credits, unit: credit}}
+    # A failure sent as a 200 carries a `status` and no `credits`: nothing was billed.
+    bill:
+      miss: charged
+      error: charged
+      free_when:
+        - {path: response.status, op: present}
+        - {path: response.credits, op: absent}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.text, op: absent}, {path: response.text, op: empty}]}
+    miss: {plugin: serper.no_page}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/serper.web.extract.json

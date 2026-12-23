@@ -4,20 +4,21 @@ source:
   curated: 2026-09-14
 pricing_url: https://reapi.ai/models
 limits: "Every generation is asynchronous: submission answers with a task id; poll GET /tasks/{id} every 10 seconds (polling is free). Output URLs stay valid for about 7 days. Reference media must be public HTTPS URLs that return raw media bytes with a media content-type; the pre-flight probe rejects HTML file pages and short-lived paste hosts, and the task fails unbilled with a generic 'upstream unreachable' error."
-async:
-  id_from: id
-  poll:
-    endpoint: reapi.tasks.get
-    param: {in: pathParams, name: id}
-  status:
-    path: status
-    success: [completed]
-    failure: [failed]
-    progress: [processing]
-  result:
-    path: output.video_urls
-    ttl_note: "7d"
-  interval: 10
+defaults:
+  async:
+    id_from: id
+    poll:
+      endpoint: reapi.tasks.get
+      param: {in: pathParams, name: id}
+    status:
+      path: status
+      success: [completed]
+      failure: [failed]
+      progress: [processing]
+    result:
+      path: output.video_urls
+      ttl_note: "7d"
+    interval: 10
 endpoints:
   - id: reapi.tasks.get
     kind: utility
@@ -30,12 +31,12 @@ endpoints:
     summary: "Read a generation task's status, output URLs and the credits it consumed (1 credit = $0.001)."
     resource_ownership:
       requires: {kind: "poll:reapi.tasks.get", param: id}
-    async: false
     input:
       pathParams:
         id: {type: string, required: true, example: "task_01a09ddf13f8745c85ee3aaea0529e2a"}
     test_request: {pathParams: {id: "task_01a09ddf13f8745c85ee3aaea0529e2a"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling does not consume credits."}
+    price: {value: '0', currency: USD, unit: call, note: Polling does not consume credits.}
+    async: null
     verified: 2026-09-14
     added: '2026-09-14'
     example_response: examples/reapi.tasks.get.json

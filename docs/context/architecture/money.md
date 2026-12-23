@@ -37,7 +37,6 @@ sources:
   - src/treg/application/call/idempotency.py
   - src/treg/application/call/intake.py
   - src/treg/application/call/resolve.py
-  - src/treg/application/call/octen.py
   - src/treg/application/call/service.py
   - src/treg/application/call/async_bridge.py
   - src/treg/application/call/route.py
@@ -1390,7 +1389,8 @@ unspent credit; a deleted team's block goes with it, so that count can be below 
 with `when: response|terminal` and `amount.kind: table|usage|observed|terminal_presence`;
 `settle(basis, evidence)` returns integer micro-USD and never writes the ledger. Provider differences
 stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the field's declared range
-(always positive): an out-of-range value prices at the fallback.
+(always positive): an out-of-range value, or a list where the field takes one value, prices at the
+fallback.
 
 - An async row settles at the terminal answer when its price is a table, a `usage` meter, or a plain
   `per_call` price (`observed`, fixed price as fallback). A provider that bills on submission has

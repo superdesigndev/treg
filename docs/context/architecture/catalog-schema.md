@@ -226,8 +226,7 @@ A `provenance.checked` older than 90 days warns, as `cost.checked` does.
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
-usage` or `reported_charge`, or on a provider whose charge rides a response header,
-`settle._CREDIT_HEADERS`) or `settle.worst_case` (money in the price's currency, beside
+usage` or `reported_charge`) or `settle.worst_case` (money in the price's currency, beside
 `settle.usage` or `settle.reported`; the model refuses it elsewhere, since a count or plugin settle is
 already capped). The hold is the higher of the estimate and the worst case
 ([money](money.md)); a missing figure still settles at the estimate. The validator refuses a worst

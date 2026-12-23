@@ -556,11 +556,12 @@ def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) is None
 
 
-def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides():
+def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides(monkeypatch):
     """`judged_outcome` speaks for a v2 row's declaration and for nothing else: a row in today's
     spelling and a status the declaration does not name stay with the status rule."""
     import json
 
+    from treg.domain.catalog import store
     from treg.domain.catalog.results import judged_outcome
     scrape = "branddev.web.scrape"
 
@@ -579,6 +580,7 @@ def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides():
     assert judged_outcome(scrape, 429, b'{"message": "slow down"}') is None
     assert judged_outcome("greenhouse.companies.jobs", 404, b'{"status": 404}') == "miss"   # declared
     assert judged_outcome("greenhouse.companies.jobs", 500, b'{}') is None
+    monkeypatch.delitem(store.load().by_id["tinyfish.web.fetch"], "bill")
     assert judged_outcome("tinyfish.web.fetch", 200, b'{"results": []}') is None
 
 
@@ -589,7 +591,7 @@ def test_an_error_named_inside_a_200_is_a_miss_for_the_hit_verdict():
     page = b'{"results":[{"url":"https://x.test/a","text":"' + b"word " * 50 + b'"}],"errors":[{"url":"https://x.test/b","error":"page_not_found"}]}'
     gone = b'{"results":[],"errors":[{"url":"https://x.test/b","error":"page_not_found","status":404}]}'
     assert classify("tinyfish.web.fetch", 200, gone).hit is False
-    assert classify("tinyfish.web.fetch", 200, page).hit is None
+    assert classify("tinyfish.web.fetch", 200, page).hit is True, "a failed URL beside a page is still a page found"
     assert Result("error", "http_error").hit is None           # a failed call has no verdict
     assert Result("found", "adapter_hit").hit is True and Result("empty", "adapter_miss").hit is False
 
