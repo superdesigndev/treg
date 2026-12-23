@@ -7651,6 +7651,23 @@
         "summary": "Catalog Platform"
       }
     },
+    "/catalog/pricing": {
+      "get": {
+        "description": "Public provider rates in USD, grouped by capability. Each ungrouped tool has its own row.\nEstimated unit prices can differ from final charges. Rates exclude team allowances and discounts.",
+        "operationId": "catalog_pricing_catalog_pricing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Pricing"
+      }
+    },
     "/catalog/providers/{service}": {
       "get": {
         "description": "Open: every tool one provider serves, filed by platform. A tool that is one of several\nproviders doing the same capability on its platform (`Catalog.compared`) carries `compare`: the capability, its\nURL key and how many providers do it, so a page listing a provider's tools can link to the\ncomparison. Plumbing is listed, tagged by `kind`.",

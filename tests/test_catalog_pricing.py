@@ -180,3 +180,55 @@ async def test_catalog_get_enriches_only_the_server_rendered_text(clients, endpo
     assert {k: direct[k] for k in ("price_table", "settle") if k in direct} == views.price_table_view(ep["cost"])
     empty, _ = views.endpoint(body, **args, price_table={})
     assert {"price_table", "settle"}.isdisjoint(empty)
+
+
+@pytest.mark.parametrize("fields, expected", [
+    ({"reported_charge": {"path": "usage", "unit": "usd"}},
+     {"kind": "estimated", "unit": "call", "usd": 1}),
+    ({"usd": 0.000000001, "type": "per_result"},
+     {"kind": "fixed", "unit": "result", "usd": 0.000000001}),
+    ({"usd": 0, "trial_calls_per_team_day": 12},
+     {"kind": "trial", "usd": 0, "unit": "call", "calls_per_team_day": 12}),
+    ({"usd_min": 0.02}, {"kind": "range", "usd": None, "unit": "call", "min_usd": 0.02, "max_usd": 1}),
+    ({"display_unit": "page", "display_usd": 0.002}, {"kind": "fixed", "unit": "page", "usd": 0.002}),
+    ({"rate_unit": "s", "rate_usd_min": 0.02, "rate_usd": 0.03},
+     {"kind": "range", "unit": "second", "usd": None, "min_usd": 0.02, "max_usd": 0.03}),
+    ({"settle": "usage"}, {"kind": "up_to", "unit": "call", "usd": None, "max_usd": 1}),
+    ({"display_unit": "page", "display_usd": 0.1, "display_suffix": "+"},
+     {"kind": "from", "unit": "page", "usd": None, "min_usd": 0.1}),
+])
+def test_rate_card_unit(fields, expected):
+    cost = {"usd": 1, "type": "per_call", **fields}
+    assert pricing.unit_price(cost, True) == expected
+    assert pricing.unit_price(cost, False) == {"kind": "own_key", "usd": None}
+
+
+async def test_public_pricing(clients, monkeypatch):
+    clients.headers.pop("X-Treg-Token")
+    clients.cookies.clear()
+    response = await clients.get("/catalog/pricing")
+    assert response.status_code == 200
+    assert "public" in response.headers["cache-control"]
+    data = response.json()
+    assert data["currency"] == "USD"
+    cat = store.load()
+    expected = {e["id"] for e in cat.endpoints if store.browsable(e) and not store.paused(e)
+                and not e.get("status")}
+    ids = []
+    for group in data["groups"]:
+        assert group["platform"] in data["platforms"]
+        parent = cat.by_id.get(group["route_id"], {})
+        for row in group["endpoints"]:
+            ids.append(row["id"])
+            assert row["provider"] in data["providers"]
+            assert row["routed"] == (row["id"] in parent.get("routed_children", []))
+            assert set(row) == {"id", "provider", "name", "routed", "price"}
+            assert group["capability"] == cat.by_id[row["id"]].get("capability")
+    assert sorted(ids) == sorted(expected)
+    tag = {"If-None-Match": response.headers["etag"]}
+    assert (await clients.get("/catalog/pricing", headers=tag)).status_code == 304
+    paused = next(iter(data["providers"]))
+    monkeypatch.setattr(store, "paused_providers", lambda: frozenset({paused}))
+    updated = await clients.get("/catalog/pricing", headers=tag)
+    assert updated.status_code == 200
+    assert paused not in updated.json()["providers"]

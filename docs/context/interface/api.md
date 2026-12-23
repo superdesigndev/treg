@@ -248,6 +248,18 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
 
+## Catalog pricing
+
+`GET /catalog/pricing` is public and independent of the caller. The rate card groups active,
+browsable endpoints by capability. An endpoint without one has a group of its own. A group's
+`route_id` delegates to its `routed` members. Charge only the chosen provider. Rows reference
+`providers` and `platforms` by slug. Team allowances and private prices do not enter the response.
+
+`price.kind: fixed` gives `usd` per `unit`. Use `estimated` for budgeting only because the
+provider reports the final charge. A `range`, `from` or `up_to`
+provides the applicable `min_usd` or `max_usd` bounds. A `trial` quotes zero with a
+`calls_per_team_day` allowance. An `own_key` row has no platform price. Revalidate with the ETag.
+
 ## Catalog endpoint access
 
 `GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and

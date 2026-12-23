@@ -22,6 +22,11 @@ const r = await treg.call("google-search-console.sites");
 console.log(r.data, r.callId, r.costMicro);
 ```
 
+`await treg.catalog.pricing()` returns the public USD rate card. Each group lists its direct
+endpoints and, when available, a routed ID. Multiply `price.usd` by billable
+units for `fixed` rates. For `estimated` rates, the provider reports the final charge.
+Other values of `price.kind` describe ranges, usage limits and own-key access.
+
 For a call that starts a slow job, `costMicro` is the amount treg reserved, not the final charge. When the job
 is done, read `charged_micro` from `treg.calls.get(callId)`.
 

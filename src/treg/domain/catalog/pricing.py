@@ -137,3 +137,30 @@ def price_table(ep: dict, cost: dict | None) -> dict:
         ceiling = all(float(row["value"]) <= float(fallback) for row in price["table"])
         rows.append({"when": "fallback (ceiling)" if ceiling else "fallback", "price": _money(fallback, currency)})
     return {"price_table": rows, "settle": _settle_text(ep, price)}
+
+
+def unit_price(cost: dict | None, eligible: bool) -> dict:
+    """Public USD per billable unit. A provider-reported charge can differ from the estimate."""
+    if not eligible or not cost or cost.get("usd") is None:
+        return {"kind": "own_key", "usd": None}
+    unit = {"per_success": "success", "per_result": "result"}.get(cost["type"], "call")
+    high = cost["usd"]
+    if high == 0 and (limit := cost.get("trial_calls_per_team_day")):
+        return {"kind": "trial", "usd": 0, "unit": unit, "calls_per_team_day": limit}
+    low = cost.get("usd_min", high)
+    if cost.get("rate_unit") and cost.get("rate_usd") is not None:
+        unit = "second" if cost["rate_unit"] == "s" else cost["rate_unit"]
+        low, high = cost["rate_usd_min"], cost["rate_usd"]
+    elif cost.get("display_unit") and cost.get("display_usd") is not None:
+        unit = cost["display_unit"]
+        if cost.get("display_suffix"):
+            return {"kind": "from", "unit": unit, "usd": None, "min_usd": cost["display_usd"]}
+        if cost.get("display_prefix"):
+            return {"kind": "up_to", "unit": unit, "usd": None, "max_usd": cost["display_usd"]}
+        low = high = cost["display_usd"]
+    elif cost.get("settle") == "usage" and unit != "result":
+        return {"kind": "up_to", "unit": unit, "usd": None, "max_usd": high}
+    if low != high:
+        return {"kind": "range", "unit": unit, "usd": None, "min_usd": low, "max_usd": high}
+    kind = "estimated" if cost.get("reported_charge") else "fixed"
+    return {"kind": kind, "unit": unit, "usd": high}

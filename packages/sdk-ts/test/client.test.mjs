@@ -285,3 +285,10 @@ test("a routed result keeps the served answer and its source on one read", async
   assert.deepEqual(await new Treg({ token: "t", fetch }).calls.result("c"), body);
   assert.deepEqual(sent.map((r) => r.url.pathname), ["/calls/c/result"]);
 });
+
+test("catalog pricing gets the public rate card", async () => {
+  const body = { groups: [] };
+  const { fetch, sent } = fake({ status: 200, body });
+  assert.deepEqual(await new Treg({ token: "t", fetch }).catalog.pricing(), body);
+  assert.equal(sent[0].url.pathname, "/catalog/pricing");
+});
