@@ -547,9 +547,12 @@ the plain `callrecord`; this section is the preparation only.
    id when it started; run again, it resumes, and first copies what was written since.
    An id is handed out before its row commits, so after reading that highest id a run waits, at
    most `WRITERS_WAIT_SECONDS`, until every transaction that began before then has ended
-   (`tag_spend_rollup.open_writers`; a session the run's role cannot see counts as open, so the
-   role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
-   not `done`; a row committing below the copied ids would otherwise be missed for good. The
+   (`tag_spend_rollup.open_writers`; a session that the run's role cannot see, or that has
+   `track_activities` off, counts as open, so the role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
+   not `done`; a row committing below the copied ids would otherwise be missed for good. Each batch
+   notes the id up to which every row is copied (`NOTE_COPIED_UPTO`, in a JSON comment on the table),
+   and the next run starts there, never at the highest copied id: an upgrade that stopped may have
+   copied past an open writer. The
    proof needs a sequence with `CACHE 1`, and a run refuses another. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
    batch on. By default a batch is 5,000 rows followed by a 0.5 s pause (`--batch-rows`,
@@ -566,23 +569,20 @@ the plain `callrecord`; this section is the preparation only.
      (`delete_rows_of_deleted_teams`: the distinct teams walked through the `(org_id, id)` index,
      each kept only `NOT EXISTS` in `org`, deleted in committed batches with the same pause and
      replica brake between them): what a deletion outside `cascade_delete_org` left.
-   - Each run last resyncs late `hit`/`verdict`/`cost_charged_micro` values (an async call's settled charge lands late too) (`_resync_late_verdicts`): a row copied
-     before its verdict landed is stale, and a verdict lands at most a day after its row (an async
-     task's answer is kept 24 h). A pass covers the rows created from `RESYNC_LOOK_BACK` (25 hours)
-     before the previous pass began (before the first run began, while no pass has completed) up
-     to the top copied id, then
-     one short pass up to the top id copied meanwhile. It writes its cursor (`resync_pass`) to the
-     note after each batch, so a stopped run resumes, and on completion `resynced_upto` and
-     `resynced_at` (when the pass began), which the swap reads. A resumed pass is followed by one
-     from 25 hours before it began, for the values that landed behind its cursor while it was
-     stopped; `resync_pass` stays until that one is through.
+   - Each run last takes the late `hit`/`verdict`/`cost_charged_micro` values: a row copied before
+     its async task ended is stale. `AsyncTaskRecord.completed_at` says when a task ended, so a run
+     looks up the calls of the tasks that ended since the first run began, or since the moment the
+     last one noted (`NOTE_LATE_VALUES_UPTO`), less `LATE_VALUE_LAG` for the audit queue. The age of
+     the call does not matter: a task can wait for a worker for days. A pass that a time budget stops goes
+     on where it stopped (`NOTE_LATE_VALUES_PASS`). `done` means that every task which ended before the run
+     began was looked at, so the last run before the swap needs a budget that is long enough, or none.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a
 column or an index to `callrecord` must add it to `callrecord_partitioned` too, in the same
 revision (on the partitioned table an index is created `ON ONLY` the parent, then built
 concurrently per partition and attached). `test_the_staged_table_has_the_live_tables_columns` and
-`test_the_staged_table_has_the_live_tables_indexes` fail until it does They build their database with every revision (`upgrade head`), so a later revision
+`test_the_staged_table_has_the_live_tables_indexes` fail until it does. They build their database with every revision (`upgrade head`), so a later revision
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
 While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it
@@ -623,14 +623,32 @@ and refuses every later run. The audit writer returns no id for that reason ("Au
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
 `maintain()` creates the current week and the next `WEEKS_AHEAD` of a partitioned
-`callrecord`, and with `TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week)
-detaches and drops the weeks whose rows are all older than that. Neither touches the partitions of
+`callrecord`. `drop_expired` detaches and drops the weeks whose rows are all older than
+`TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week), but `maintain()` refuses that setting
+on a partitioned `callrecord` until a dropped week moves `whole_from` too. Neither touches the partitions of
 `callrecord_partitioned`, which only the backfill creates. It runs at every release (`maintenance.RELEASE_TASKS`), in the
 `treg-worker usage rollup` cron and as `treg-worker admin callrecord-partitions`, and is a no-op
 while `callrecord` is the plain table, as it is on SQLite. A partition is created as a plain table
 and attached, which takes SHARE UPDATE EXCLUSIVE on its parent, so inserts and reads do not wait;
 `CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There is no default partition: every
 attach would lock and scan it, and `DETACH ... CONCURRENTLY` refuses to run beside one.
+
+**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+`call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
+call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
+transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
+transaction that writes, after it read the calls: asked before, the table could be replaced in between.
+
+- A catalog day repair leaves the counts of a day before that alone, and so does the daily recount of
+  the spend: what was counted then is right.
+- A usage or spend history that is still being built begins there. The spend history and its recount
+  begin a day later still, since a call can settle a day after it was made and a charge whose call
+  record is gone is "not attributed" for good.
+
+Some readers only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the
+weeks of a newly approved Showcase app (4) are short until that many days have passed. A new reader of a
+long window belongs on a rollup.
 
 Why a copy and not a view or two reads: a view over both tables must cast the plain table's
 `integer` id to `bigint`, and a cast column cannot use its indexes, so every read by id would scan

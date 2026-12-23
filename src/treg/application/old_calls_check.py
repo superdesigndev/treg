@@ -4,9 +4,9 @@
 from __future__ import annotations
 
 from collections import Counter
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from sqlalchemy import case, func
+from sqlalchemy import case, func, literal_column
 from sqlalchemy.orm import load_only
 from sqlmodel import select
 
@@ -15,6 +15,7 @@ from ..models import CallRecord, Org
 from . import old_calls
 from .old_calls import COLUMNS, OldCallsUnavailable, Scope
 
+_WRITTEN_LATE = timedelta(hours=1)   # more than a row waits between its `created_at` and its id
 _SINGLE_CALLS = 3   # looked up by id and by reference, per team
 
 
@@ -23,12 +24,22 @@ async def _ours(scope: Scope, line: datetime, limit: int, *, by_time: bool) -> l
     kept = [CallRecord.kind != "async_poll"]
     if by_time:
         kept.append((CallRecord.kind != "local_run") | (CallRecord.method == "GRANT"))
-    order = (CallRecord.created_at.desc(), rank.desc(), CallRecord.id.desc()) if by_time else (CallRecord.id.desc(),)
+    old = [CallRecord.org_id == scope.org_id, CallRecord.created_at < line, *kept]
+    since = scope.team_since
     async with read_session_maker() as db:
+        if not by_time:
+            # The newest ids are among the newest times, give or take how late a row was written, and
+            # those are found on (org_id, created_at). `id + 0`: a bare `id` order is planned as a walk
+            # of the primary key back over every team's newer calls.
+            newest = (await db.execute(
+                select(CallRecord.created_at).where(CallRecord.created_at >= since, *old)
+                .order_by(CallRecord.created_at.desc()).offset(limit - 1).limit(1))).scalar()
+            since = max(since, newest - _WRITTEN_LATE) if newest else since
+        order = ((CallRecord.created_at.desc(), rank.desc(), CallRecord.id.desc()) if by_time
+                 else ((CallRecord.id + literal_column("0")).desc(),))
         return list((await db.execute(
             select(CallRecord).options(load_only(*(getattr(CallRecord, c) for c in COLUMNS)))
-            .where(CallRecord.org_id == scope.org_id, CallRecord.created_at >= scope.team_since,
-                   CallRecord.created_at < line, *kept)
+            .where(CallRecord.created_at >= since, *old)
             .order_by(*order).limit(limit))).scalars())
 
 
