@@ -2022,6 +2022,8 @@ adapters:
     const: {queryParams.maxTotalChargeUsd: "0.12", queryParams.timeout: "90", queryParams.memory: "1024",
             body.maxCrawledPlacesPerSearch: 10, body.maxCrawledPlaces: 10, body.scrapeContacts: false,
             body.scrapePlaceDetailPage: false, body.maxReviews: 0}
+    # Each place is billed, and a hit holds up to ten.
+    cost_units: "10"
     out: {places: ".", count: "len(.)"}
 
   # ---- tiktok.user.videos (batch 5) ------------------------------------------------------------
@@ -4469,7 +4471,8 @@ adapters:
   crawl4ai.youtube.channel.videos:
     accepts: [[channel_id]]
     in: {channel_id: body.channel}
-    out: {videos: rows}
+    out: {videos: rows, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
   # The recipe takes the post's feed URL, the form its live request sends.
   crawl4ai.linkedin.post.comments:
     accepts: [[post_urn], [post_id]]

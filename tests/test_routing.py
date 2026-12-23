@@ -1099,7 +1099,14 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
     for eid, adapter in sorted(cat.adapters.items()):
         ep = cat.by_id[eid]
         caps = [c for c in (ep["capability"], *adapter.verified_capabilities) if c in routed]
-        if not adapter.route or not adapter.verified or "next_cursor" not in adapter.out_map or not caps:
+        if not adapter.route or not adapter.verified or not caps:
+            continue
+        if "next_cursor" not in adapter.out_map:
+            path = catalog_store.example_path(eid)
+            sample = json.loads(path.read_text()) if path and path.exists() else None
+            if (isinstance(sample, dict) and sample.get("next_cursor")
+                    and any("cursor" in cat.contracts[c].filters for c in caps)):
+                failures[eid] = "its answer carries next_cursor and the adapter does not map it"
             continue
         if not adapter.paging:
             failures[eid] = "maps out.next_cursor without paging: the provider's own token leaks"
@@ -5345,6 +5352,58 @@ async def test_a_routed_limit_inside_its_declared_range_is_served(
     assert seen
     async with session_maker() as db:
         assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all()
+
+
+@pytest.mark.parametrize("sent, status", [(5, 200), (6, 400)])
+async def test_a_routed_list_longer_than_declared_is_refused_before_any_hold(
+    clients: AsyncClient, monkeypatch, platform_on, sent, status,
+):
+    """Every google.keywords.trends provider refuses a sixth keyword, which read as a miss."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_DATAFORSEO", "DFS-KEY")
+    get_settings.cache_clear()
+    seen = []
+    doc = {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [{"type": "dataforseo_trends_graph"}]}]}]}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"dataforseo": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.google.keywords.trends", json={"keywords": [f"k{i}" for i in range(sent)]})
+    get_settings.cache_clear()
+    assert r.status_code == status, r.text
+    assert len(seen) == (1 if status == 200 else 0)
+    if status == 400:
+        assert r.json()["detail"] == {
+            "error": "catalog_parameter_invalid", "endpoint_id": "treg.google.keywords.trends", "parameter": "body.keywords",
+            "message": "treg.google.keywords.trends takes at most 5 keywords in one call. Nothing was charged.", "charged_micro": 0}
+        async with session_maker() as db:
+            assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all() == []
+
+
+async def test_a_full_maps_page_billed_per_place_stays_inside_the_quoted_range(
+    clients: AsyncClient, monkeypatch, platform_on,
+):
+    """The route asks this provider for ten places and it bills each one."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apify")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APIFY", "APIFY-KEY")
+    get_settings.cache_clear()
+    ep = catalog_store.load().by_id["treg.google.serp.maps"]
+    quoted = next(row["usd"] for row in (await clients.get("/catalog/endpoints/treg.google.serp.maps")).json()["routing"]["plan"]
+                  if row["endpoint_id"] == "apify.google.serp.maps")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"apify": [(201, [{"title": f"Cafe {i}"} for i in range(10)])]}, seen))
+    r = await clients.post("/call/treg.google.serp.maps", json={"q": "coffee"})
+    get_settings.cache_clear()
+    assert r.status_code == 200 and seen, r.text
+    charged = int(r.headers["X-Treg-Cost-Micro"]) / 1_000_000
+    assert charged == quoted <= ep["cost_range_usd"][1]
+
+
+@pytest.mark.parametrize("routed", ["treg.google.serp.maps", "treg.companies.similar"])
+def test_a_routed_range_tops_out_at_the_dearest_child_the_router_quotes(routed):
+    """Both ask a per-row provider for ten rows on every call."""
+    cat = catalog_store.load()
+    ep = cat.by_id[routed]
+    quotes = [call_route.quote_child(cat, cat.by_id[eid], cat.adapters[eid], cat.adapters[eid].accepts[0])[0]
+              for eid in ep["routed_children"]]
+    assert round(ep["cost_range_usd"][1] * 1_000_000) == max(quotes)
 
 
 async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: AsyncClient, monkeypatch):

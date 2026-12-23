@@ -36,6 +36,27 @@ def _placeholder(declared: object) -> object:
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
 
 
+def _fixed_units(adapter: Adapter) -> int:
+    """The priced units an adapter asks for on every call (`cost_units: "10"`), else one."""
+    units = (adapter.cost_units or "").strip()
+    return int(units) if units.isdecimal() else 1
+
+
+def _child_usd(ep: dict, adapter: Adapter, view: dict, table_price) -> float | None:
+    """What one call the router sends this child costs, its per-call fee included. A price table is
+    read at the adapter's own request; with no `table_price` it stays at its ceiling."""
+    usd, units = view.get("usd"), _fixed_units(adapter)
+    if usd is None:
+        return None
+    price = ep.get("price") or {}
+    if units > 1 and price.get("table") and table_price:
+        query, body = adapter.to_upstream(dict.fromkeys(adapter.accepts[0], "…"), adapter.accepts[0])
+        value = table_price(ep, {"queryParams": query, "body": body})
+        if value is not None:
+            usd *= float(value) / float(price["fallback"]["value"])
+    return round(usd * units + call_fee_micro(view) / 1_000_000, 9)
+
+
 def _declared(spec: dict | None) -> dict:
     spec = spec or {"type": "string"}
     return {k: spec[k] for k in _DECLARED if k in spec}
@@ -51,7 +72,8 @@ def _best_variant(contract: Contract, kids: list[dict], adapters: dict[str, Adap
     return max(contract.identity, key=lambda v: (_n(v), -len(v)))
 
 
-def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view) -> dict | None:
+def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view,
+                    table_price=None) -> dict | None:
     """One row per capability with ≥ 2 verified-adapter children (one, when the contract says
     `single_provider`). Price = the children's range."""
     kids = [e for e in children if adapters.get(e["id"]) and adapters[e["id"]].verified
@@ -59,8 +81,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     if len(kids) < (1 if contract.single_provider else 2):
         return None
     priced = {e["id"]: cost_view(e.get("cost"), e["provider"]) or {} for e in kids}
-    usd = {i: None if v.get("usd") is None else round(v["usd"] + call_fee_micro(v) / 1_000_000, 9)
-           for i, v in priced.items()}
+    usd = {e["id"]: _child_usd(e, adapters[e["id"]], priced[e["id"]], table_price) for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)
     billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost"), endpoint=e))
@@ -77,6 +98,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                                               + ([f"default {spec['default']!r}"] if (spec or {}).get("default") is not None else [])
                                               + ([spec["note"]] if (spec or {}).get("note") else []))})
     cap = contract.capability
+    pro_checks = cap == "people.email.find" and bool(contract.check and contract.check.accept)
     # The section its providers file under, so the platform page shows the row beside theirs.
     domains = [e["domain"] for e in children if e.get("domain")]
     return {
@@ -100,10 +122,15 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                            + (" When you sent a domain, _treg.domain_match says whether the hit's mailbox domain "
                               "matches it; X-Treg-Route-Domain-Match: strict keeps looking past an off-domain hit, "
                               "each attempt at its own price." if contract.advice_domain_mismatch else "")
+                           + (" Where Treg Router Pro runs (the id with no suffix, on the inputs Pro covers), each hit is "
+                              f"checked with {contract.check.endpoint} at that call's own price, and any completed verdict "
+                              f"but {' or '.join(contract.check.accept)} asks the next provider; :flash skips that check. "
+                              "Elsewhere," if pro_checks else "")
                            + (f" X-Treg-Route-Verify: true also checks a hit with {contract.check.endpoint}, "
                               "at that call's own price, in _treg.verification." if contract.check else "")
                            + (f" X-Treg-Route-Verify: strict asks the next provider when that check says "
-                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes."
+                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes"
+                              + (", a looser bar than Pro's." if pro_checks else ".")
                               if contract.check and contract.check.reject else "")
                            + (f" X-Treg-Route-Verify: name does the same with {contract.check_name.endpoint}: is the person's name on record for it (its owner, or someone on the same plan). "
                               "Send full_name too, or it is looked up at that call's price."

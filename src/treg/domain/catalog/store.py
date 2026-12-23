@@ -770,7 +770,7 @@ def _parse(directory: Path) -> Catalog:
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
             continue
-        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
+        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view, _table_price)
         if row is not None and row["id"] not in by_id:
             _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row

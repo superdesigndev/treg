@@ -698,7 +698,8 @@ the [call-time SSRF guard](#call-time-ssrf-guard) with its address-space list.
 
 A `kind: routed` row (`treg.<capability>`, [catalog](catalog.md) § Routing) never reaches the
 credential ladder itself. `service._execute_call` hands it to `application/call/route.py`, which
-first reads the identity (`invalid_identity`) and filter ranges (`_require_ranges`), then holds each
+first reads the identity (`invalid_identity`), the size of an identity list that declares `maxItems`
+(`_require_list_sizes`) and filter ranges (`_require_ranges`), in either parameter-check mode, then holds each
 identity and filter field the caller sent to its contract spec (the parameter check, in its mode:
 a 400 `catalog_parameter_invalid` naming the field before any child is planned or held, or a
 `catalog_parameter_would_refuse` line), then runs each child endpoint through this same use

@@ -692,7 +692,9 @@ contracts:
   google.keywords.trends:
     summary: "Google Trends interest over time for one or more keywords — provider-native series in `series`"
     identity:
-      - {keywords: {type: array, items: {type: string}}}
+      - {keywords: {type: array, items: {type: string}, maxItems: 5}}
+    identity_notes:
+      keywords: "at most 5 in one call"
     filters:
       country: {type: string, default: us, note: "ISO country code; mapped to geo / location code"}
     output:

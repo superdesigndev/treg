@@ -5098,6 +5098,10 @@ endpoints:
           required: true
           note: a channel id (UC…), a handle (@name or name) or a channel URL
           example: UCHnyfMqiRRG1u-2MsSQLbXA
+        cursor:
+          type: string
+          required: false
+          note: 'the next page: the previous answer''s next_cursor, sent with the same channel; valid for 7 days'
         limit:
           type: integer
           required: false
@@ -5111,7 +5115,7 @@ endpoints:
     provenance:
       source: observed
       source_url: https://api.crawl4ai.com/recipes
-      checked: '2026-10-31'
+      checked: '2026-12-23'
       confidence: verified
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
@@ -5119,7 +5123,7 @@ endpoints:
     test_request:
       body:
         channel: UCHnyfMqiRRG1u-2MsSQLbXA
-    verified: '2026-12-07'
+    verified: '2026-12-23'
     example_response: examples/crawl4ai.youtube.channel.videos.json
     added: '2026-10-11'
   - id: crawl4ai.youtube.search.videos
