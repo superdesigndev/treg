@@ -8,6 +8,7 @@ sources:
   - src/treg/application/call_history.py
   - src/treg/routers/activity.py
   - src/treg/api.py
+  - src/treg/application/feedback.py
   - tests/test_old_calls.py
 related:
   - architecture/data-model.md
@@ -100,3 +101,7 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   also for a call whose row is not written yet and that has no `reserve` entry. The children of a
   routed call are read from both sides when its run can have begun before the line.
 - **`GET /runs`** takes the local runs its page lacks from there; server runs (`RunRecord`) have no line.
+- **`/reviews`, `/marks` and `/feedback`** can name an old call: its endpoint, a routed call's answering
+  attempt and whether a named reference is the team's are read from there. The allowance is
+  checked first, given back while ClickHouse answers and spent with the row that is saved, so no
+  connection is held and a 503 spends nothing.

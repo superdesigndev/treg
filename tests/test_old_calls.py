@@ -19,7 +19,7 @@ from sqlalchemy import delete, func, select, update
 
 from conftest import seed_teams
 from treg import archive
-from treg.application import call_history, old_calls
+from treg.application import call_history, feedback, old_calls
 from treg.application.old_calls import OldCallsUnavailable, Scope
 from treg.application.onboard import demo
 from treg.config import Settings, get_settings
@@ -27,7 +27,8 @@ from treg.domain.identity.access import Caller
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import reset_db, session_maker
-from treg.models import CallRecord, CallRecordRemoval, EndUser, LedgerEntry, Org, RunRecord, User
+from treg.models import (CallMark, CallRecord, CallRecordRemoval, CallReview, EndUser, Ephemeral, Feedback,
+                         LedgerEntry, Org, RunRecord, User)
 from test_mcp_directory import _rpc, paired_mcp_session
 from test_tag_billing import _mint_agent
 
@@ -872,6 +873,74 @@ async def test_the_run_list_asks_clickhouse_only_for_what_it_lacks(clients, team
         _unavailable(await clients.get("/runs", params={"limit": 3}))
 
 
+@needs_clickhouse
+@pytest.mark.parametrize("at, children", [(-5, [-20, -10, -6]), (5, [-20, -10, 1]), (5, [-20, -10, -6])])
+async def test_an_old_routed_call_is_reviewed_and_marked_as_a_recent_one(clients, team, ch, monkeypatch, at, children):
+    kids = routed(team, "aa", at, children, tags={"customer": "a"})
+    kids[2].status_code = 500                      # the last attempt failed: the one before it answered
+    poll = call(team, -5.5, call_ref="aa:r1:p1", endpoint_id="serp.job", provider="serp", credential_tier="platform")
+    await store(*kids, poll, call(team, -30, call_ref="other", tags={"customer": "b"}))
+    pinned = {"X-Treg-Token": await _mint_agent(clients, team, "a", role="viewer", pinned_tags={"customer": "a"})}
+    await copy(ch)
+    await drop_old_calls()
+
+    r = await clients.post("/reviews", json={"call_id": "aa", "usefulness": "useful"}, headers=pinned)
+    assert r.status_code == 201, r.text
+    assert (await clients.post("/reviews", json={"call_id": "other", "usefulness": "useful"}, headers=pinned)).status_code == 404
+    mark = {"call_id": "aa", "basis": "impression", "items": [{"index": 0, "verdict": "correct"}]}
+    for evidence, headers in (("aa", {}), ("other", {}), ("nobody", {}), ("other", pinned)):
+        r = await clients.post("/marks", json={**mark, "evidence_call_id": evidence}, headers=headers)
+        assert r.status_code == 201, r.text
+    r = await clients.post("/feedback", json={"category": "other", "message": "m", "call_ids": ["other", "aa", "nobody"]})
+    pinned_report = await clients.post("/feedback", headers=pinned, json={
+        "category": "other", "message": "m", "call_ids": ["other", "aa"]})
+    assert (r.status_code, pinned_report.status_code) == (201, 201)
+    async with session_maker() as db:
+        review = (await db.execute(select(CallReview))).scalar_one()
+        marks = (await db.execute(select(CallMark).order_by(CallMark.id))).scalars().all()
+        reports = (await db.execute(select(Feedback).order_by(Feedback.id))).scalars().all()
+    assert (review.endpoint_id, review.provider, review.routed_via) == ("serp.1", "serp", "treg.search")
+    assert [m.evidence_verified for m in marks] == [True, True, False, False]
+    assert [f.verified_call_ids for f in reports] == [["other", "aa"], ["aa"]]
+
+
+async def test_nothing_is_recorded_about_a_call_that_cannot_be_looked_up(clients, team, failing):
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"))
+    mark = {"basis": "impression", "items": [{"index": 0, "verdict": "correct"}]}
+    for path, body in (("/reviews", {"call_id": "old", "usefulness": "useful"}), ("/marks", {"call_id": "old", **mark}),
+                       ("/marks", {"call_id": "recent", "evidence_call_id": "old", **mark}),
+                       ("/feedback", {"category": "other", "message": "m", "call_ids": ["old"]})):
+        _unavailable(await clients.post(path, json=body))
+    async with session_maker() as db:
+        for table in (CallReview, CallMark, Feedback):
+            assert (await db.execute(select(table))).first() is None
+    for path, body in (("/reviews", {"call_id": "recent", "usefulness": "useful"}), ("/marks", {"call_id": "recent", **mark}),
+                       ("/feedback", {"category": "other", "message": "m", "call_ids": ["recent"]})):
+        assert (await clients.post(path, json=body)).status_code == 201
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="SQLite shares one connection")
+async def test_no_request_holds_a_connection_while_clickhouse_answers(clients, team, monkeypatch):
+    await store(call(team, 5, call_ref="aa", endpoint_id="treg.search", credential_tier="routed"))
+    mark = {"call_id": "aa", "basis": "impression", "items": [{"index": 0, "verdict": "correct"}], "evidence_call_id": "old"}
+    held, engines = [], (infra_db._engine, infra_db._admin_engine)
+
+    async def look(*_args, **_kwargs):
+        held.append(sum(engine.pool.checkedout() for engine in engines))
+        raise clickhouse.ClickHouseUnavailable
+
+    async with server(monkeypatch, b""):
+        monkeypatch.setattr(clickhouse, "query", look)
+        for ask in (clients.get("/activity"), clients.get("/calls"), clients.get("/runs"), clients.get("/calls/old"),
+                    clients.get("/calls/old/result"), clients.get("/calls/aa/result"), clients.post("/marks", json=mark),
+                    clients.post("/reviews", json={"call_id": "aa", "usefulness": "useful"}),
+                    clients.post("/reviews", json={"call_id": "old", "usefulness": "useful"}),
+                    clients.post("/feedback", json={"category": "other", "message": "m", "call_ids": ["old"]})):
+            await ask
+    assert held == [0] * 10
+
+
+
 LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r, "/runs": lambda r: r}
 
 
@@ -916,7 +985,11 @@ async def test_a_team_made_after_the_line_gets_its_404_while_clickhouse_fails(cl
 
 
 # A tool that needs an old call, and its field for the HTTP status.
-MCP_READS = [("call_result", {}, "status"), ("call_result", {"call_id": "old"}, "status")]
+MCP_READS = [("call_result", {}, "status"), ("call_result", {"call_id": "old"}, "status"),
+             ("review", {"call_id": "old", "usefulness": "useful"}, "status_code"),
+             ("mark", {"call_id": "old", "basis": "impression", "items": [{"index": 0, "verdict": "wrong"}]},
+              "status_code"),
+             ("feedback", {"category": "other", "message": "m", "call_ids": ["old"]}, "status_code")]
 
 
 @pytest.mark.parametrize("tool, arguments, status", MCP_READS)
@@ -932,3 +1005,85 @@ async def test_an_mcp_tool_says_when_to_ask_again(clients, team, monkeypatch, to
     said = result["structuredContent"]
     assert (said["detail"], said[status], said["retry_after"]) == (
         old_calls.UNAVAILABLE, 503, str(old_calls.RETRY_AFTER_S))
+
+
+async def spent(org: int) -> list[int]:
+    """What is used of the team's feedback and mark allowances."""
+    async with session_maker() as db:
+        rows = [await db.get(Ephemeral, (name, str(org))) for name in (feedback.RATE_NAMESPACE, feedback.MARK_NAMESPACE)]
+        return [len(row.v["hits"]) if row else 0 for row in rows]
+
+
+def naming(ref: str) -> list[tuple[str, dict]]:
+    """A report and a mark of a recent call that name `ref` as evidence."""
+    return [("/feedback", {"category": "other", "message": "m", "call_ids": [ref]}),
+            ("/marks", {"call_id": "recent", "evidence_call_id": ref, "basis": "impression",
+                        "items": [{"index": 0, "verdict": "correct"}]})]
+
+
+@needs_clickhouse
+async def test_a_503_spends_no_allowance_and_a_saved_row_spends_one(clients, team, ch, monkeypatch):
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"),
+                call(team, -60, call_ref="old"))
+    await copy(ch)
+    url = get_settings().old_calls_url
+    async with server(monkeypatch, FAILURES["error"]):
+        for path, body in naming("old") * 2:
+            _unavailable(await clients.post(path, json=body))
+        _unavailable(await clients.post("/reviews", json={
+            "call_id": "old", "usefulness": "useful", "rows": [{"index": 0, "verdict": "wrong"}]}))
+    assert await spent(team) == [0, 0]
+    _configure(monkeypatch, url, ch)
+    for path, body in naming("old"):
+        assert (await clients.post(path, json=body)).status_code == 201
+    assert await spent(team) == [1, 1]
+
+
+async def test_a_team_out_of_allowance_does_not_ask_clickhouse(clients, team, monkeypatch):
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"))
+    monkeypatch.setattr(feedback, "RATE_MAX", 0)
+    monkeypatch.setattr(feedback, "MARK_RATE_MAX", 0)
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        for path, body in naming("old"):
+            assert (await clients.post(path, json=body)).status_code == 429
+    assert asked == []
+
+
+@needs_clickhouse
+async def test_evidence_that_is_old_is_not_taken_from_this_database(clients, team, ch, monkeypatch):
+    """It is still here, and not there: the answer is the one after the rows are dropped."""
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"),
+                call(team, -60, call_ref="old"))
+    for path, body in naming("old"):
+        assert (await clients.post(path, json=body)).status_code == 201
+    async with session_maker() as db:
+        assert (await db.execute(select(CallMark.evidence_verified))).scalar_one() is False
+        assert (await db.execute(select(Feedback.verified_call_ids))).scalar_one() == []
+
+
+@pytest.mark.parametrize("ref", ["sf1_ref", "waiting"])
+async def test_evidence_that_cannot_be_old_needs_no_clickhouse(clients, team, monkeypatch, ref):
+    """A sponsored call, and a recent one whose row is not written yet: neither is verified."""
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"),
+                LedgerEntry(id="e", org_id=team, kind="reserve", amount_micro=-1, call_id="waiting", created_at=LINE))
+    [_, (path, mark)] = naming(ref)
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        assert (await clients.post(path, json=mark)).status_code == 201
+        assert asked == []
+    async with session_maker() as db:
+        assert (await db.execute(select(CallMark.evidence_verified))).scalar_one() is False
+
+
+@needs_clickhouse
+async def test_what_a_deleted_team_left_is_no_evidence(clients, team, ch):
+    await store(call(team, 5, call_ref="recent", endpoint_id="serp.0", provider="serp", credential_tier="platform"),
+                call(team, -120, call_ref="left"))
+    await copy(ch)
+    await drop_old_calls()
+    await made(team, LINE - timedelta(seconds=90))
+    assert (await clients.post("/reviews", json={"call_id": "left", "usefulness": "useful"})).status_code == 404
+    for path, body in naming("left"):
+        assert (await clients.post(path, json=body)).status_code == 201
+    async with session_maker() as db:
+        assert (await db.execute(select(CallMark.evidence_verified))).scalar_one() is False
+        assert (await db.execute(select(Feedback.verified_call_ids))).scalar_one() == []
