@@ -2190,6 +2190,34 @@ TYPESAFE = OAuthProvider(
     probe_path="/v1/models",
 )
 
+MAILDIGNITY = OAuthProvider(
+    service="maildignity",
+    display_name="MailDignity",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="md_live_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://maildignity.com/auth",
+    setup_action_label="Get your MailDignity API key",
+    setup_steps=(
+        "Sign up at maildignity.com: 50 free checks for 7 days, no card.",
+        "Open the dashboard, create an API key and copy it (it starts with md_live_).",
+    ),
+    setup_note="Each audit uses one check from the plan; the account check on /me is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Judge an outgoing email draft before it is sent: a PASS / REVIEW / FAIL verdict on "
+        "pressure, presumption and flattery, with the flagged lines and fixes."
+    ),
+    base_url="https://maildignity.com/api/public/v1",
+    docs_url="https://maildignity.com/docs",
+    # Free: 200 with the account's plan and quota for a good key; 401 for a bad one.
+    probe_path="/me",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -2519,35 +2547,6 @@ SCRAPECREATORS = OAuthProvider(
     # with 0 credits also fails, which is right: such a key gets 402 on every data endpoint anyway.
     probe_path="/v1/account/credit-balance",
     token_verify_field="creditCount",
-)
-
-
-VIRLOAI = OAuthProvider(
-    service="virloai",
-    display_name="Virlo",
-    auth_kind="key",
-    token_label="API key",
-    token_placeholder="virlo_tkn_...",
-    # token_header / token_format default to Authorization: Bearer {secret}
-    setup_url="https://virlo.ai",
-    setup_action_label="Get your Virlo API key",
-    setup_steps=(
-        "Sign in to Virlo and open Settings, then API.",
-        "Create a key and copy it.",
-    ),
-    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
-                "one credit even when they return nothing."),
-    auth_uri="", token_uri="",
-    scopes={},
-    client_id_setting="", client_secret_setting="",
-    category="Social media",
-    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
-             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
-             "videos, comments, transcripts and Meta ads."),
-    base_url="https://api.virlo.ai/v1",
-    docs_url="https://dev.virlo.ai/docs",
-    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
-    probe_path="/account/balance",
 )
 
 
@@ -5018,11 +5017,11 @@ REGISTRY: dict[str, OAuthProvider] = {
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
-        TYPESAFE,
+        TYPESAFE, MAILDIGNITY,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS, VIRLOAI,
+        SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
