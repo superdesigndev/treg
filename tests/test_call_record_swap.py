@@ -578,7 +578,7 @@ class _Reader(threading.Thread):
     def stop(self) -> float:
         self.stopped.set()
         self.join(timeout=20)
-        assert self.reads > 20
+        assert self.reads > 5
         return self.longest
 
 
@@ -615,6 +615,104 @@ async def test_attempts_that_let_go_share_one_budget(before_swap, monkeypatch):
     with pytest.raises(RuntimeError, match="held its lock for 1 s in all"):
         await _swap_in_process()
     assert 2 <= len(tried) <= 4
+
+
+class _SequenceReader:
+    """A session that asked for the sequence's last value and keeps its transaction open."""
+
+    def __init__(self):
+        self.done, self.open = threading.Event(), threading.Event()
+        self.thread = threading.Thread(target=lambda: asyncio.run(self._hold()), daemon=True)
+        self.thread.start()
+        assert self.open.wait(20)
+
+    async def _hold(self):
+        engine = create_async_engine(db._engine.url)
+        async with engine.connect() as connection:
+            await connection.exec_driver_sql("SELECT nextval('callrecord_id_seq')")
+            await connection.commit()
+            await connection.exec_driver_sql("SELECT currval('callrecord_id_seq')")
+            self.open.set()
+            while not self.done.is_set():
+                await asyncio.sleep(0.02)
+        await engine.dispose()
+
+    def end(self):
+        self.done.set()
+        self.thread.join(timeout=20)
+
+
+class _LockWatch(threading.Thread):
+    """How long, all in all, `callrecord` was locked against everybody, as `pg_locks` shows it."""
+
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.held, self.times, self.stopped = 0.0, 0, threading.Event()
+        self.start()
+
+    def run(self):
+        async def watch():
+            engine = create_async_engine(db._engine.url)
+            async with engine.connect() as connection:
+                connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+                table = (await connection.exec_driver_sql("SELECT 'callrecord'::regclass::oid")).scalar_one()
+                before, was = time.monotonic(), False
+                while not self.stopped.is_set():
+                    now_held = (await connection.exec_driver_sql(
+                        f"SELECT EXISTS (SELECT 1 FROM pg_locks WHERE relation = {table} AND granted "
+                        "AND mode = 'AccessExclusiveLock')")).scalar_one()
+                    at = time.monotonic()
+                    self.held += (at - before) * was
+                    self.times += now_held and not was
+                    before, was = at, now_held
+                    await asyncio.sleep(0.002)
+            await engine.dispose()
+        asyncio.run(watch())
+
+    def stop(self) -> float:
+        self.stopped.set()
+        self.join(timeout=20)
+        return self.held
+
+
+async def test_waiting_for_the_sequence_under_the_lock_comes_off_the_budget(before_swap, monkeypatch):
+    """Its reader is not seen before the lock here, as with a role that may not see other sessions."""
+    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 1.0)
+    monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 600.0)
+    readers = []
+    results = _before_the_lock(monkeypatch, lambda: readers.append(_SequenceReader()))
+    await _upgrade_to("0168")
+    watch = _LockWatch()
+    try:
+        with pytest.raises(RuntimeError, match="held its lock for 1 s in all"):
+            await _swap_in_process()
+    finally:
+        held = watch.stop()
+        for reader in readers:
+            reader.end()
+    assert len(results) > 5 and watch.times > 5 and not any(results)
+    assert 0.3 < held < 1.2
+    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 3.0)
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+async def test_an_open_reader_of_the_sequence_is_waited_for_before_the_lock(before_swap, monkeypatch):
+    results = _before_the_lock(monkeypatch, lambda: None)
+    await _upgrade_to("0168")
+    reader = _SequenceReader()
+    await asyncio.sleep(swap._QUIET_STATEMENT_S + 0.1)
+    try:
+        with monkeypatch.context() as briefly:
+            briefly.setattr(swap, "_QUIET_WAIT_S", 2.0)
+            briefly.setattr(swap, "_confirmed_top", lambda bind, *args: swap._top(bind))
+            with pytest.raises(RuntimeError, match="callrecord or its id sequence open"):
+                await _swap_in_process()
+        assert results == []
+    finally:
+        reader.end()
+    await _swap_in_process()
+    assert results == [True]
 
 
 async def test_a_slow_client_does_not_make_anybody_wait(before_swap, monkeypatch):

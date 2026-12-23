@@ -31,8 +31,9 @@ The steps, of which only the last blocks anyone:
    it finds copied: step 3 copies past open writers.
 2. `ANALYZE` the new table, which has no statistics of its own.
 3. **The swap**, tried for `_QUIET_WAIT_S`: wait, without queuing, until no visible session has run a
-   statement on `callrecord`, or kept a transaction open on it, for longer than `_QUIET_STATEMENT_S`
-   (a lock request queues every later statement behind the one it waits for); copy what came in;
+   statement on `callrecord` or its id sequence, or kept a transaction open on them, for longer than
+   `_QUIET_STATEMENT_S` (a lock request queues every later statement behind the one it waits for, and the
+   sequence is asked for with the table already locked); copy what came in;
    then take the locks, copy the rows still missing and the last late values, trade the names of the
    tables and their indexes, move the id sequence, repeat the grants. Audit inserts wait for this and
    then land in the new table.
@@ -42,8 +43,9 @@ server runs by itself: `statement_timeout` is `_LOCK_BUDGET_S`, and no round tri
 adds to it. The commit waits for no disk and no replica (`synchronous_commit` off); the stamp after it
 does, so an upgrade that ended is durable. Each request for a lock waits at most `_LOCK_TRY`. With
 the locks held the work is counted before it is done (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`,
-`_MAX_LATE_TASKS`); over a count everything is undone and the loop starts over. What such attempts held
-the lock for comes off the budget of the next, and once it is spent the revision refuses.
+`_MAX_LATE_TASKS`); over a count everything is undone and the loop starts over, as when a second lock is
+taken by somebody. What an attempt that had locked `callrecord` took comes off the budget of the next,
+whatever ended it, and once it is spent the revision refuses.
 
 An autovacuum of a large table runs for hours, and PostgreSQL cancels it only for a request that
 waits for `deadlock_timeout` (1 s). So SHARE UPDATE EXCLUSIVE on both tables is asked for and let go
@@ -460,7 +462,7 @@ def _late_since(bind) -> datetime:
 _LONG_STATEMENTS = sa.text("""
     SELECT DISTINCT a.pid
     FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
-    WHERE l.relation = to_regclass(:name) AND l.granted AND a.pid <> pg_backend_pid()
+    WHERE l.relation IN (to_regclass(:name), to_regclass(pg_get_serial_sequence(:name, 'id'))) AND l.granted AND a.pid <> pg_backend_pid()
       AND a.backend_type IS DISTINCT FROM 'autovacuum worker'
       AND ((a.state = 'active' AND clock_timestamp() - a.query_start > make_interval(secs => :limit))
         OR (a.state LIKE 'idle in transaction%'
@@ -487,8 +489,8 @@ def _vacuum_note(bind) -> str:
 
 
 def _wait_until_quiet(bind, table: str, deadline: float) -> None:
-    """Return once no visible session holds a lock on `table` through a statement or a
-    transaction older than `_QUIET_STATEMENT_S`; refuse at `deadline`. An autovacuum does not count:
+    """Return once no visible session holds a lock on `table` or its id sequence through a statement or
+    a transaction older than `_QUIET_STATEMENT_S`; refuse at `deadline`. An autovacuum does not count:
     `_take_locks` makes PostgreSQL cancel it. Sessions of other roles show no `query_start` without
     `pg_read_all_stats` and are not waited for."""
     while True:
@@ -501,7 +503,7 @@ def _wait_until_quiet(bind, table: str, deadline: float) -> None:
         if time.monotonic() >= deadline:
             raise RuntimeError(
                 f"Refusing the callrecord swap: sessions {sorted(busy)} kept a statement on {table} "
-                f"open for more than {_QUIET_STATEMENT_S} s throughout {_QUIET_WAIT_S:.0f} s; a "
+                f"or its id sequence open for more than {_QUIET_STATEMENT_S} s throughout {_QUIET_WAIT_S:.0f} s; a "
                 "lock request would queue every audit insert behind them. Pause the jobs that read "
                 "callrecord (rollups, reports) and upgrade again." + _vacuum_note(bind))
         time.sleep(_QUIET_POLL_S)
@@ -578,6 +580,7 @@ def _take_locks() -> list[str]:
 
 
 _TOO_MUCH = "callrecord swap: more came in than may be copied under the lock"
+_SECOND_LOCK = "callrecord swap: another lock was taken while callrecord was locked"
 
 
 def _copy_under_lock(columns: str, reached: int, copied: int, late_since: datetime) -> list[str]:
@@ -615,13 +618,14 @@ def _swap_under_lock(bind, columns: str, reached: int, copied: int, late_since: 
 
     The server runs it to its end or to `budget_s`, whatever this client does meanwhile. Its commit waits
     for no disk and no replica; the revision's stamp, committed after it, does."""
+    work = "; ".join([*_copy_under_lock(columns, reached, copied, late_since), *names])
     swap = _as_one(["SET LOCAL synchronous_commit = off", *_take_locks(),
-                    *_copy_under_lock(columns, reached, copied, late_since), *names])
+                    f"BEGIN {work}; EXCEPTION WHEN lock_not_available THEN RAISE EXCEPTION '{_SECOND_LOCK}'; END"])
     try:
         with _statement_timeout(bind, f"{math.ceil(budget_s * 1000)}ms"):
             bind.exec_driver_sql(swap)
     except DBAPIError as exc:
-        for reason in ("lock timeout", "statement timeout", _TOO_MUCH):
+        for reason in ("lock timeout", "statement timeout", _TOO_MUCH, _SECOND_LOCK):
             if reason in str(exc.orig or exc):
                 return reason
         raise
@@ -657,7 +661,7 @@ def _swap(bind, columns: str, reached: int) -> None:
                                        _LOCK_BUDGET_S - held_s)
                 if why is None:
                     return
-                if why != "lock timeout":
+                if why != "lock timeout":   # that one never held `callrecord`
                     held_s += time.monotonic() - began
                 if why == "statement timeout" or held_s >= _LOCK_BUDGET_S:
                     raise RuntimeError(
@@ -666,7 +670,7 @@ def _swap(bind, columns: str, reached: int) -> None:
                         "try again at once: calls waited. Find what was slow, or choose a quieter hour.")
         if time.monotonic() >= deadline:
             raise RuntimeError(
-                f"Refusing the callrecord swap: for {_QUIET_WAIT_S:.0f} s each attempt found its lock taken "
+                f"Refusing the callrecord swap: for {_QUIET_WAIT_S:.0f} s each attempt found a lock taken "
                 f"for {_LOCK_TRY}, or more to copy under it than {_MAX_TAIL_IDS} new ids, "
                 f"{_MAX_UNCONFIRMED_IDS} unconfirmed ones or {_MAX_LATE_TASKS} late values. Pause the jobs that "
                 "read callrecord, or choose a quieter hour, and upgrade again." + _vacuum_note(bind))

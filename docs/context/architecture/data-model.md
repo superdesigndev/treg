@@ -652,7 +652,9 @@ so no reader ever sees a table with part of its history, and only the rename blo
      `statement_timeout` bounds how long others wait, whatever the client does. A second round trip
      under the lock would undo that. It is bounded by count too (`_MAX_TAIL_IDS`,
      `_MAX_UNCONFIRMED_IDS`, `_MAX_LATE_TASKS`), counted again with the lock held: over a count it lets
-     go and catches up outside; out of time it refuses, and never asks for the lock again. Waiting for
+     go and catches up outside; out of time it refuses, and never asks for the lock again. Any other lock
+     asked for with the table locked must be waited for before too (the id sequence is); if it is taken all
+     the same, the attempt counts as time held. Waiting for
      the oldest open transaction again before each attempt would never end under steady traffic, so rows
      between the confirmed id and the top are found by an anti-join. Plans that read a whole table are
      off meanwhile.
