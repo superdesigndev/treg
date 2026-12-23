@@ -1,0 +1,290 @@
+provider: adveron
+source:
+  docs: https://adveron.com/docs
+  openapi: https://api.adveron.com/v1/openapi.json
+  curated: '2026-12-16'
+pricing_url: https://adveron.com/pricing
+limits: Allow 175 seconds for live analysis plus network time.
+proposed_capabilities:
+  research.threads.opportunities: Find conversations where a brand can help
+  creators.post.benchmark: Compare a post with the account’s usual reach
+  creators.creator.vetting: Assess a creator for a partnership
+  people.employment.rolecheck: Check whether someone still holds a role
+  companies.reviews.digest: Find recurring praise and complaints in reviews
+endpoints:
+- id: adveron.research.threads.opportunities
+  added: '2026-12-17'
+  capability: research.threads.opportunities
+  platform: research
+  scope: any_account
+  method: POST
+  path: /v1/ops/threads-to-join
+  body_allowlist: true
+  name: Find conversations where a brand can help
+  summary: Match recent questions to a product capability and see the original wording and thread link.
+  input:
+    body:
+      domain:
+        type: string
+        note: The brand's own site, as a bare domain (e.g. `ramp.com`).
+        required: true
+        example: notion.so
+      platform:
+        default: reddit
+        type: string
+        enum:
+        - reddit
+        - x
+        - linkedin
+        note: Where to look. Measured on Reddit; X and LinkedIn answer but find few threads.
+        required: false
+      days:
+        default: 7
+        type: integer
+        min: 1
+        max: 14
+        note: Days back from today, 1 to 14. Default 7.
+        required: false
+      languages:
+        default:
+        - en
+        minItems: 1
+        maxItems: 10
+        type: array
+        note: Language codes of the threads to keep. Default `["en"]`.
+        items:
+          type: string
+        required: false
+      markets:
+        minItems: 1
+        maxItems: 50
+        type: array
+        note: 'Country codes: authors who show they are elsewhere are left out.'
+        items:
+          type: string
+        required: false
+  test_request:
+    body:
+      domain: notion.so
+  price:
+    value: '6'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: docs
+    source_url: https://adveron.com/pricing
+    checked: '2026-12-16'
+    confidence: documented
+  docs_url: https://adveron.com/docs
+  miss:
+    status:
+    - 404
+    means: The requested domain or profile was not found.
+- id: adveron.creators.post.benchmark
+  added: '2026-12-17'
+  capability: creators.post.benchmark
+  platform: creators
+  scope: any_account
+  method: POST
+  path: /v1/ops/post-vs-usual
+  body_allowlist: true
+  name: Compare a post with the account’s usual reach
+  summary: See whether a post is breaking out, with the reach ratio and comparison figures.
+  input:
+    body:
+      profile:
+        type: string
+        minLength: 1
+        maxLength: 300
+        note: The account's address (X, LinkedIn, Instagram, TikTok, YouTube, Threads or Facebook).
+        required: true
+        example: https://www.youtube.com/@Notion
+      post:
+        type: string
+        maxLength: 2000
+        note: The post's address.
+        required: true
+        example: https://www.youtube.com/watch?v=cpGUz4a8W1A
+      limit:
+        default: 30
+        type: integer
+        min: 10
+        max: 30
+        note: The account's latest posts read to find the post and its usual, 10 to 30. Default 30.
+        required: false
+        example: 10
+  test_request:
+    body:
+      profile: https://www.youtube.com/@Notion
+      post: https://www.youtube.com/watch?v=cpGUz4a8W1A
+      limit: 10
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: docs
+    source_url: https://adveron.com/pricing
+    checked: '2026-12-16'
+    confidence: documented
+  docs_url: https://adveron.com/docs
+  miss:
+    status:
+    - 404
+    means: The requested domain or profile was not found.
+- id: adveron.creators.creator.vetting
+  added: '2026-12-17'
+  capability: creators.creator.vetting
+  platform: creators
+  scope: any_account
+  method: POST
+  path: /v1/ops/creator-vet
+  body_allowlist: true
+  name: Assess a creator for a partnership
+  summary: Review recent topics, paid promotions, affiliate activity and potential brand risks with supporting
+    posts.
+  input:
+    body:
+      profile:
+        type: string
+        minLength: 1
+        maxLength: 300
+        note: The creator's profile address (X, LinkedIn, Instagram, TikTok, YouTube, Threads or Facebook).
+        required: true
+        example: https://x.com/jasonzhou1993
+      limit:
+        default: 30
+        type: integer
+        min: 10
+        max: 30
+        note: Latest posts read, 10 to 30. Default 30.
+        required: false
+        example: 10
+  test_request:
+    body:
+      profile: https://x.com/jasonzhou1993
+      limit: 10
+  price:
+    value: '5'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: docs
+    source_url: https://adveron.com/pricing
+    checked: '2026-12-16'
+    confidence: documented
+  docs_url: https://adveron.com/docs
+  miss:
+    status:
+    - 404
+    means: The requested domain or profile was not found.
+- id: adveron.people.employment.rolecheck
+  added: '2026-12-17'
+  capability: people.employment.rolecheck
+  platform: people
+  scope: any_account
+  method: POST
+  path: /v1/ops/exec-current
+  body_allowlist: true
+  name: Check whether someone still holds a role
+  summary: Check current public evidence for a role at a company and see the source behind the answer.
+  input:
+    body:
+      person:
+        type: string
+        minLength: 2
+        maxLength: 120
+        note: The person's name.
+        required: true
+        example: Satya Nadella
+      company:
+        type: string
+        minLength: 2
+        maxLength: 120
+        note: The company's name.
+        required: true
+        example: Microsoft
+      domain:
+        type: string
+        note: The company's site, as a bare domain.
+        required: false
+      role:
+        type: string
+        minLength: 2
+        maxLength: 120
+        note: One title to ask about (e.g. `CEO`). Someone now in another role there has left it.
+        required: false
+        example: CEO
+  test_request:
+    body:
+      person: Satya Nadella
+      company: Microsoft
+      role: CEO
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: docs
+    source_url: https://adveron.com/pricing
+    checked: '2026-12-16'
+    confidence: documented
+  docs_url: https://adveron.com/docs
+- id: adveron.companies.reviews.digest
+  added: '2026-12-17'
+  capability: companies.reviews.digest
+  platform: companies
+  scope: any_account
+  method: POST
+  path: /v1/ops/reviews-digest
+  body_allowlist: true
+  name: Find recurring praise and complaints in reviews
+  summary: Compare ratings by review page and see what customers praise or criticize in recent reviews.
+  input:
+    body:
+      domain:
+        type: string
+        note: The brand's own site, as a bare domain (e.g. `ramp.com`).
+        required: true
+        example: notion.so
+      review_pages:
+        default: []
+        maxItems: 4
+        type: array
+        note: Up to four review pages to read first (Trustpilot, App Store, Google Play, Google Maps, G2 or
+          Capterra addresses).
+        items:
+          type: string
+          maxLength: 300
+        required: false
+  test_request:
+    body:
+      domain: notion.so
+  price:
+    value: '6'
+    currency: credit
+    per: 1
+    unit: call
+  provenance:
+    source: docs
+    source_url: https://adveron.com/pricing
+    checked: '2026-12-16'
+    confidence: documented
+  docs_url: https://adveron.com/docs
+  miss:
+    status:
+    - 404
+    means: The requested domain or profile was not found.
+proposed_people_data:
+  creators.post.benchmark: true
+  creators.creator.vetting: true
+  people.employment.rolecheck: true
+defaults:
+  settle:
+    reported:
+      header: x-credits-charged
+      unit: credit

@@ -3564,6 +3564,32 @@ OCEANIO = OAuthProvider(
 )
 
 
+ADVERON = OAuthProvider(
+    service="adveron",
+    display_name="Adveron",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="Your Adveron API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.adveron.com/keys",
+    setup_action_label="Get your Adveron API key",
+    setup_steps=(
+        "Sign in to Adveron and open API keys.",
+        "Under Advanced, select Read Adveron data (data:read) and Run analyses (ops:run).",
+        "Create the key and copy it.",
+    ),
+    setup_note="Live analyses use credits. Checking your balance is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Find conversations to join, assess creators, check executive roles and compare customer reviews.",
+    base_url="https://api.adveron.com",
+    docs_url="https://adveron.com/docs",
+    probe_path="/v1/balance",
+)
+
 ADYNTEL = OAuthProvider(
     service="adyntel",
     display_name="Adyntel",
@@ -4992,7 +5018,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        ADVERON, TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
