@@ -11175,7 +11175,7 @@ endpoints:
       resolve_goto_urls:
         type: boolean
         required: false
-        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds, and the slowest calls time out, uncharged'
+        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price, slower answer (dataforseo.google.serp.organic takes 45 seconds to 3 minutes with it): allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing'
       location_name:
         type: string
         required: false

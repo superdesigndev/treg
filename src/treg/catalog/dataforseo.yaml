@@ -349,7 +349,7 @@ endpoints:
         depth: {type: integer, required: false, note: "results to return, default 10, max 200 — billed per 10 results", example: 10}
         device: {type: string, required: false, note: "desktop (default) | mobile"}
         os: {type: string, required: false, note: "windows/macos for desktop, android/ios for mobile"}
-        resolve_goto_urls: {type: boolean, required: false, note: "true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds, and the slowest calls time out, uncharged"}
+        resolve_goto_urls: {type: boolean, required: false, note: "true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds: allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing"}
       note: |
         POST body is an array with exactly 1 task object (Live endpoints do not support multi-task arrays).
         `/live/regular` is the cheap variant used here: plain organic + a few SERP feature types.
