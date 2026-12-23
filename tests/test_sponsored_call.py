@@ -39,8 +39,8 @@ SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
 EP_MICRO = 25_000                     # $0.025 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
-PER_ROW = "icypeas.companies.search"   # a price per company returned
-PER_ROW_MICRO = 380                    # $0.00038 a company
+PER_ROW = "icypeas.companies.search"   # a price per started 50 companies returned
+PER_BLOCK_MICRO = 19_000               # $0.019 a block
 REPORTED = "crawl4ai.wikipedia.search.articles"   # POST, the provider reports its charge
 QUERY = {"engine": "google", "q": "coffee"}
 
@@ -296,17 +296,17 @@ def icypeas_on(monkeypatch):
 
 
 @pytest.mark.parametrize("sponsor", [[PER_ROW]], indirect=True)
-@pytest.mark.parametrize("size", [10, 100])
+@pytest.mark.parametrize("size,blocks", [(10, 1), (100, 2)])
 async def test_a_per_row_price_is_admitted_at_the_rows_asked_for_and_finished_at_the_rows_returned(
-        clients, free, icypeas_on, sponsor, monkeypatch, size):
+        clients, free, icypeas_on, sponsor, monkeypatch, size, blocks):
     rows = {"success": True, "leads": [{"name": "Acme"}, {"name": "Bolt"}], "total": 2}
     monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, rows)]}, []))
     r = await free.post(f"/call/{PER_ROW}", json={"query": {}, "pagination": {"size": size}})
     assert r.status_code == 200, r.text
     assert r.headers["X-Treg-Cost-Micro"] == "0"
-    assert [ctx.estimate_micro for ctx in sponsor["asked"]] == [PER_ROW_MICRO * size]
+    assert [ctx.estimate_micro for ctx in sponsor["asked"]] == [PER_BLOCK_MICRO * blocks]
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
-    assert sponsor["costs"] == [PER_ROW_MICRO * 2]
+    assert sponsor["costs"] == [PER_BLOCK_MICRO]
     await _nothing_recorded(await _org_id(clients))
 
 

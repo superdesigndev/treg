@@ -1,4 +1,4 @@
-"""The team MCP tool-list experiments, as seen by the caller and the event queue."""
+"""The team MCP schema title experiment, as seen by the caller and the event queue."""
 from __future__ import annotations
 
 import json
@@ -17,10 +17,8 @@ from treg.config import get_settings
 from treg.domain.identity import session
 
 
-def _config(*, lean=False, strip=False, enabled=True):
+def _config(*, strip=False, enabled=True):
     return json.dumps({
-        "mcp_call_desc": {"arms": {"control": 0 if lean else 100, "lean": 100 if lean else 0},
-                          "salt": "description", "enabled": enabled},
         "mcp_schema_titles": {"arms": {"control": 0 if strip else 100, "strip": 100 if strip else 0},
                               "salt": "titles", "enabled": enabled},
     })
@@ -42,21 +40,18 @@ async def test_control_lists_are_byte_identical_on_both_paths(monkeypatch, posth
             return reply.content
 
         before = await listing("")
-        treated = await listing(_config(lean=True, strip=True))
+        treated = await listing(_config(strip=True))
         assert treated != before
-        for config in ("", OUTPUT_AA, _config(), _config(lean=True, strip=True, enabled=False)):
+        for config in ("", OUTPUT_AA, _config(), _config(strip=True, enabled=False)):
             assert await listing(config) == before
     events = await posthog_events("mcp_tools_list_served")
     props = [event["properties"] for event in events]
-    assert [(p["exp_mcp_call_desc"], p["exp_mcp_schema_titles"]) for p in props] == [
-        ("lean", "strip"), ("control", "control"),
-    ]
+    assert [p["exp_mcp_schema_titles"] for p in props] == ["strip", "control"]
     assert all(p["projection_arm"] is None and p["response_fields_exposed"] is False for p in props)
 
 
-@pytest.mark.parametrize("factor", ["mcp_call_desc", "mcp_schema_titles"])
-async def test_either_list_factor_records_the_served_schema_even_in_control(monkeypatch, posthog_events, factor):
-    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps({factor: json.loads(_config())[factor]}))
+async def test_titles_control_records_the_served_schema_for_bearers(monkeypatch, posthog_events):
+    monkeypatch.setattr(get_settings(), "output_experiments", _config())
     monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
     original = ListToolsResult(tools=await mcp.mcp.list_tools())
 
@@ -70,13 +65,13 @@ async def test_either_list_factor_records_the_served_schema_even_in_control(monk
         assert await gate(ctx, listed) is original
     event, = await posthog_events("mcp_tools_list_served")
     p = event["properties"]
-    assert {k: v for k, v in p.items() if k.startswith("exp_")} == {f"exp_{factor}": "control"}
+    assert {k: v for k, v in p.items() if k.startswith("exp_")} == {"exp_mcp_schema_titles": "control"}
     assert p["mcp_user_agent"] == "test-client" and p["tool_count"] == len(original.tools)
     assert p["projection_arm"] is None and p["response_fields_exposed"] is True
 
 
 async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_events):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(lean=True, strip=True))
+    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
     attempts = []
 
     def fail(event, *args, **kwargs):
@@ -87,7 +82,7 @@ async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_ev
     async with paired_mcp_session() as client:
         response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
     call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
-    assert call["description"] == mcp._lean_call_description() and "title" not in call["inputSchema"]
+    assert "title" not in call["inputSchema"]
     assert attempts == ["mcp_tools_list_served"]
 
 
@@ -100,13 +95,13 @@ async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_ev
 async def test_tools_list_served_sampling_preserves_shaping(
     monkeypatch, posthog_events, percent, draw, weights,
 ):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(lean=True, strip=True))
+    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
     monkeypatch.setattr(get_settings(), "mcp_tools_list_event_sample_percent", percent)
     monkeypatch.setattr(analytics.random, "random", lambda: draw)
     async with paired_mcp_session() as client:
         response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
     call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
-    assert call["description"] == mcp._lean_call_description() and "title" not in call["inputSchema"]
+    assert "title" not in call["inputSchema"]
     events = await posthog_events("mcp_tools_list_served")
     assert [e["properties"]["sample_weight"] for e in events] == weights
 
@@ -129,8 +124,8 @@ async def test_only_the_selected_parts_of_the_visible_list_change(monkeypatch, p
     monkeypatch.setattr(settings, "hub_users", "")
     headers = {"User-Agent": "openai-mcp/1" if openai else "test"}
     async with paired_mcp_session() as client:
-        async def listing(**arms):
-            monkeypatch.setattr(settings, "output_experiments", _config(**arms))
+        async def listing(*, strip=False):
+            monkeypatch.setattr(settings, "output_experiments", _config(strip=strip))
             return await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/", extra_headers=headers)
 
         control = await listing()
@@ -144,54 +139,15 @@ async def test_only_the_selected_parts_of_the_visible_list_change(monkeypatch, p
         assert ("response_fields" in call["inputSchema"]["properties"]) is bool(projection)
         assert ("projection" in call["outputSchema"]["properties"]) is bool(projection)
 
-        for lean, strip in [(True, False), (False, True), (True, True)]:
-            reply = await listing(lean=lean, strip=strip)
-            expected = control.json()
-            for tool in expected["result"]["tools"]:
-                if lean and tool["name"] == "call":
-                    tool["description"] = mcp._lean_call_description()
-                    assert len(call["description"].encode()) - len(tool["description"].encode()) >= 1300
-                if strip:
-                    for field in ("inputSchema", "outputSchema"):
-                        tool[field] = json.loads(json.dumps(tool[field]), object_hook=_remove_title)
-            assert reply.json() == expected
-            if strip and not lean:
-                saved = _input_bytes(tools) - _input_bytes(reply.json()["result"]["tools"])
-                assert saved >= (1000 if openai else 1300)
-                assert len(control.content) - len(reply.content) >= 4500
-
-
-@pytest.mark.parametrize("hub", [False, True])
-def test_lean_call_keeps_the_guardrails_before_host_truncation(monkeypatch, hub):
-    monkeypatch.setattr(get_settings(), "hub_enabled", hub)
-    text = mcp._lean_call_description()
-    data = text.encode("utf-8")
-    assert data.isascii() and 1650 <= len(data) <= 1950
-    assert ("Hub" in text) is hub and ("<team-slug>.<name>" in text) is hub
-    core = [
-        "`endpoint_id`", "`catalog_search`", "'<tool-name>/<path>'", "`my_tools`",
-        "`params` is the query string for GET or the JSON body (object or array) for POST",
-        "injects credentials", "prepaid balance", "tools and keys are unmetered", "`catalog_get`",
-        mcp._CALL_PRICE_NOTICE, "`max_cost_usd`", "`idempotency_key`", "timeout or disconnect",
-        "without a second charge", "Never reuse a key for new work",
-        "without a key, check `call_result` first. Do not call again.",
-        "type and size of a binary response", "For raw audio use `call_media`.",
-    ]
-    if hub:
-        core.append("'<team-slug>.<name>' with its inputs in `params`")
-    for rule in core:
-        start = data.index(rule.encode())
-        assert start < 1000 and start + len(rule.encode()) <= 1000, rule
-    for rule in (
-        "`query` always sets the query string", "List values expand to repeated keys",
-        'null query value is omitted. Send "" explicitly', "`body` always sets the request body",
-        "implies POST", "Objects and arrays become JSON", "Strings are sent raw",
-        "`content_type`", "`Content-Type` header", "detects JSON", "path or query parameters",
-        "`query` + `body`", "`headers` for routing controls and upstream headers",
-        "Injected credentials always win", "`form`", "`uploads`", "`name`", "`filename`", "`data_base64`",
-    ):
-        assert rule in text
-    assert mcp._SEARCH_CALL_GUIDANCE not in text
+        reply = await listing(strip=True)
+        expected = control.json()
+        for tool in expected["result"]["tools"]:
+            for field in ("inputSchema", "outputSchema"):
+                tool[field] = json.loads(json.dumps(tool[field]), object_hook=_remove_title)
+        assert reply.json() == expected
+        saved = _input_bytes(tools) - _input_bytes(reply.json()["result"]["tools"])
+        assert saved >= (1000 if openai else 1300)
+        assert len(control.content) - len(reply.content) >= 4500
 
 
 def test_strip_only_visits_schema_nodes():
@@ -215,7 +171,7 @@ def test_strip_only_visits_schema_nodes():
 
 
 async def test_gate_preserves_sdk_models_and_only_deals_for_lists(monkeypatch):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(lean=True, strip=True))
+    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
     original = ListToolsResult(tools=await mcp.mcp.list_tools())
     before = original.model_dump_json()
 
@@ -229,7 +185,6 @@ async def test_gate_preserves_sdk_models_and_only_deals_for_lists(monkeypatch):
     shown = await gate(ctx, next_handler)
     assert isinstance(shown, ListToolsResult)
     call = next(t for t in shown.tools if t.name == "call")
-    assert call.description == mcp._lean_call_description()
     for schema in (call.input_schema, call.output_schema):
         assert schema and "title" not in schema
     assert original.model_dump_json() == before
@@ -272,7 +227,7 @@ async def test_team_events_share_the_deal_without_exposing_the_bearer(monkeypatc
     token = "opaque-test-token"
     props = {"tool": "balance", "outcome": "ok"}
     event = "mcp_balance_called"
-    for config in ("", _config(), _config(lean=True, strip=True)):
+    for config in ("", _config(), _config(strip=True)):
         monkeypatch.setattr(get_settings(), "output_experiments", config)
         mcp._capture_mcp_event(event, token, props)
     mcp._capture_mcp_event(event, "", props)
@@ -280,39 +235,34 @@ async def test_team_events_share_the_deal_without_exposing_the_bearer(monkeypatc
     events = await posthog_events(event)
     assert token not in json.dumps(events)
     assert [{k: v for k, v in e["properties"].items() if k.startswith("exp_")} for e in events] == [
-        {}, {"exp_mcp_call_desc": "control", "exp_mcp_schema_titles": "control"},
-        {"exp_mcp_call_desc": "lean", "exp_mcp_schema_titles": "strip"}, {}, {},
+        {}, {"exp_mcp_schema_titles": "control"}, {"exp_mcp_schema_titles": "strip"}, {}, {},
     ]
 
 
 async def test_the_same_bearer_gets_the_same_list_and_refusal_arms(monkeypatch, posthog_events):
     config = json.loads(_config())
-    for factor in config.values():
-        factor["arms"] = dict.fromkeys(factor["arms"], 50)
+    config["mcp_schema_titles"]["arms"] = {"control": 50, "strip": 50}
     monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(config))
-    cells = {}
+    tokens = {}
     for uid in range(100):
         token = session.make_identity(uid)
-        arms = output_experiments.arms(token)
-        cells[arms["mcp_call_desc"], arms["mcp_schema_titles"]] = token
-        if len(cells) == 4:
+        tokens[output_experiments.arms(token)["mcp_schema_titles"]] = token
+        if len(tokens) == 2:
             break
-    assert len(cells) == 4
+    assert tokens.keys() == {"control", "strip"}
     async with paired_mcp_session() as client:
-        for (desc, titles), token in cells.items():
+        for titles, token in tokens.items():
             listed = await _rpc(client, "tools/list", token=token, path="/mcp/")
             call = next(t for t in listed.json()["result"]["tools"] if t["name"] == "call")
-            assert (call["description"] == mcp._lean_call_description()) is (desc == "lean")
             assert ("title" in call["inputSchema"]) is (titles == "control")
             await _rpc(client, "tools/call", {"name": "call", "arguments": {"unknown": 1}}, token, path="/mcp/")
     events = await posthog_events("mcp_call_refused")
-    assert [(e["properties"]["exp_mcp_call_desc"], e["properties"]["exp_mcp_schema_titles"])
-            for e in events] == list(cells)
+    assert [e["properties"]["exp_mcp_schema_titles"] for e in events] == list(tokens)
 
 
 @pytest.mark.parametrize("source", ["mcp", "claude-connector", "cli"])
 def test_discovery_only_attributes_the_tool_list_to_team_mcp(source):
-    arms = {"aa": "a", "mcp_call_desc": "lean", "mcp_schema_titles": "strip"}
+    arms = {"aa": "a", "mcp_schema_titles": "strip"}
     asker = discovery_events.Asker(source, "token", None, arms=arms)
     assert {k: v for k, v in asker.properties().items() if k.startswith("exp_")} == (
         output_experiments.properties(arms) if source == "mcp" else {"exp_aa": "a"})

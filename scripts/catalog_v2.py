@@ -29,7 +29,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import yaml
-from treg.application.call import settle as call_settle
 from treg.domain.catalog.schema import CatalogSchemaError, merge, parse_row, read_yaml, spelling
 from treg.domain.catalog.schema.v2 import cost_type
 from treg.domain.catalog.schema.paths import holds, leaf_paths
@@ -136,8 +135,6 @@ def _branches(provider: str, endpoint_id: str) -> str | None:
                     or re.search(rf'^\s*"{re.escape(provider)}":\s*\(', line)) \
                     and not re.search(r'"[a-z0-9_-]+\.[a-z0-9_.-]+"', line):
                 return f"{source.name} decides {provider}'s bills in Python"
-    if call_settle.reads_provider_answer(provider, endpoint_id):
-        return f"settle.py decides {endpoint_id}'s bill in Python"
     return None
 
 
@@ -371,11 +368,12 @@ def _cost(row: dict, provider: str, out: Rewrite, check_branches: bool) -> tuple
         out.warnings.append("null items no longer count (cost G3)")
     elif settle_word == "usage":
         usage = cost["usage"]
-        if "missing" in usage:
-            raise Refused("usage.missing says what an answer without the figure costs; v2 settles it at the hold")
+        if usage.get("missing", 0) != 0:
+            raise Refused("v2 reads an answer without the figure as 0 used or at the hold, no other amount")
         keys["settle"] = {"usage": {"unit": usage["unit"], **(
             {"terms": [{"path": response_path(t["path"]), "rate": money(t["rate"])} for t in usage["terms"]]}
-            if usage.get("terms") else {"path": response_path(usage["path"])})}}
+            if usage.get("terms") else {"path": response_path(usage["path"])}),
+            **({"missing": 0} if "missing" in usage else {})}}
     if cost.get("worst_case") is not None:
         if "reported" not in keys.get("settle", {}) and "usage" not in keys.get("settle", {}):
             raise Refused("cost.worst_case beside neither a reported charge nor a usage settle")

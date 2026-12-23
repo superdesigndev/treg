@@ -5,13 +5,14 @@ from __future__ import annotations
 
 import functools
 import json
-
 import re
 from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import unquote, unquote_plus
 
-from ....page_text import (error_page, fold, instagram_mentions, lost_path, pages_miss, wall_page)
+from ....free_mail import email_domain
+from ....page_text import (assistant_text_block, error_page, fold, http_error, instagram_mentions, lost_path,
+                          pages_miss, wall_page)
 from ....phones import drop_trunk_zero, e164_digits, first_usable, off_plan, with_country_code
 
 _MISSING = object()
@@ -302,25 +303,6 @@ def of_type(items: Any, kind: Any) -> dict | None:
     return next((i for i in items if isinstance(i, dict) and i.get("type") == kind), None)
 
 
-def assistant_text_block(output: Any) -> dict | None:
-    """The first nonblank `output_text` block in the last assistant message with text."""
-    if not isinstance(output, list):
-        return None
-    for message in reversed(output):
-        if not isinstance(message, dict) or message.get("type") != "message":
-            continue
-        content = message.get("content")
-        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
-            continue
-        for block in content:
-            if not isinstance(block, dict) or block.get("type") != "output_text":
-                continue
-            text = block.get("text")
-            if isinstance(text, str) and text.strip():
-                return block
-    return None
-
-
 def year(v: Any) -> int | None:
     """`year('2016-01-01T00:00:00Z')` → 2016: the year of a number, of text that is only a four-digit
     year, or of an ISO date or date-time. A year outside 1000-9999 (a provider's `0`, `0000-00-00`) and
@@ -509,68 +491,6 @@ def linkedin_url(v: Any, page: str = "in") -> str | None:
     if not re.search(r"[^\W_]", handle) or re.search(r"[/?#\s]", handle):
         return None
     return f"https://www.linkedin.com/{'company' if page == 'company' else 'in'}/{handle}"
-
-
-def free_mail(domain: Any) -> bool:
-    """True for a mailbox domain anyone can open (gmail.com, outlook.com, ...)."""
-    return isinstance(domain, str) and _is_free_mail(domain.lower())
-
-
-def _is_free_mail(domain: str) -> bool:
-    return domain in _FREE_MAIL or _REGIONAL_MAIL.fullmatch(domain) is not None
-
-
-def personal_email(v: Any) -> bool:
-    """True for an address at a free mailbox (`free_mail`)."""
-    return isinstance(v, str) and "@" in v and free_mail(v.rsplit("@", 1)[1].strip())
-
-
-def email_domain(v: Any) -> str | None:
-    if not isinstance(v, str) or "@" not in v:
-        return None
-    d = v.rsplit("@", 1)[1].lower()
-    return None if _is_free_mail(d) else d
-
-
-# yahoo.ca, hotmail.com.ar. Not outlook or live: some of those country domains are other companies'.
-_REGIONAL_MAIL = re.compile(r"(?:yahoo|hotmail)\.(?:com?\.)?[a-z]{2}")
-# Mailboxes anyone can open (global and regional free mail, ISP mail, common disposable and alias services):
-# their domain says nothing about the person's company.
-_FREE_MAIL = frozenset({
-    # global free mail
-    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com",
-    "ymail.com", "rocketmail.com", "aol.com", "aim.com", "icloud.com", "me.com", "mac.com",
-    "proton.me", "protonmail.com", "protonmail.ch", "pm.me", "tutanota.com", "tuta.io", "zoho.com",
-    "zohomail.com", "gmx.com", "gmx.net", "mail.com", "email.com", "hey.com", "fastmail.com",
-    "yandex.com", "yandex.ru", "ya.ru", "mail.ru", "inbox.ru", "list.ru", "bk.ru", "rambler.ru",
-    # regional free mail
-    "qq.com", "foxmail.com", "163.com", "126.com", "yeah.net", "sina.com", "sina.cn", "sohu.com",
-    "aliyun.com", "139.com", "naver.com", "daum.net", "hanmail.net", "nate.com", "yahoo.co.jp",
-    "yahoo.co.uk", "yahoo.fr", "yahoo.de", "yahoo.es", "yahoo.it", "yahoo.com.br", "yahoo.co.in",
-    "hotmail.co.uk", "hotmail.fr", "hotmail.de", "hotmail.it", "hotmail.es", "outlook.de", "outlook.fr",
-    "outlook.es", "outlook.jp", "outlook.at", "outlook.be", "outlook.cl", "outlook.co.id", "outlook.co.il",
-    "outlook.co.th", "outlook.com.ar", "outlook.com.au", "outlook.com.br", "outlook.com.gr", "outlook.com.tr",
-    "outlook.com.vn", "outlook.cz", "outlook.dk", "outlook.hu", "outlook.ie", "outlook.in", "outlook.it",
-    "outlook.kr", "outlook.my", "outlook.ph", "outlook.pt", "outlook.sa", "outlook.sg", "outlook.sk",
-    "live.at", "live.be", "live.ca", "live.cl", "live.cn", "live.co.za", "live.com.ar", "live.com.au",
-    "live.com.mx", "live.com.pt", "live.de", "live.dk", "live.ie", "live.in", "live.it", "live.jp", "live.nl",
-    "live.no", "live.se", "live.co.uk", "live.fr", "web.de", "gmx.de", "gmx.at", "gmx.ch",
-    "t-online.de", "freenet.de", "orange.fr", "wanadoo.fr", "free.fr", "laposte.net", "sfr.fr",
-    "libero.it", "virgilio.it", "tiscali.it", "seznam.cz", "wp.pl", "onet.pl", "o2.pl", "interia.pl",
-    "uol.com.br", "bol.com.br", "terra.com.br", "rediffmail.com",
-    # ISP mail
-    "comcast.net", "verizon.net", "att.net", "sbcglobal.net", "bellsouth.net", "cox.net", "charter.net",
-    "earthlink.net", "optonline.net", "btinternet.com", "sky.com", "virginmedia.com", "talktalk.net",
-    "shaw.ca", "rogers.com", "sympatico.ca", "bigpond.com", "optusnet.com.au", "xtra.co.nz",
-    # disposable
-    "mailinator.com", "guerrillamail.com", "10minutemail.com", "temp-mail.org", "tempmail.com",
-    "yopmail.com", "trashmail.com", "sharklasers.com", "getnada.com", "dispostable.com",
-    "maildrop.cc", "throwawaymail.com", "mohmal.com", "emailondeck.com", "fakeinbox.com",
-    # forwarding aliases: a real company's site, but anyone can get an address there
-    "duck.com", "privaterelay.appleid.com", "mozmail.com", "relay.firefox.com", "simplelogin.com",
-    "simplelogin.co", "simplelogin.fr", "slmail.me", "aleeas.com", "8alias.com", "addy.io", "anonaddy.com",
-    "anonaddy.me", "passmail.net", "passmail.com", "passinbox.com", "33mail.com",
-})
 
 
 def host(v: Any) -> str | None:
@@ -1412,16 +1332,6 @@ def quoted_absent(q: Any, rows: Any) -> bool:
     return not any(" " + p + " " in t for p in phrases for t in texts)
 
 
-
-
-def http_error(v: Any) -> bool:
-    """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
-    answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
-    so the target's error page is not an extracted page."""
-    try:
-        return 400 <= int(v) <= 599
-    except (TypeError, ValueError):
-        return False
 
 
 def x_post_id(v: Any) -> str | None:

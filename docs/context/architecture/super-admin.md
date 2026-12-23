@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/api.py
   - src/treg/routers/admin.py
+  - src/treg/application/account_deletion.py
   - src/treg/application/evidence_retention.py
   - src/treg/domain/identity/access.py
   - src/treg/config.py
@@ -67,9 +68,22 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   Counts and memberships are read for the page only; the whole table never loads.
 - **Reconciliation** (`admin_reconcile_*`, `src/treg/reconcile.py`) aggregates platform-tier spend
   across orgs, hence super-admin; query-time, read-only, no scheduler.
-- **Deleting a user** removes memberships, deletes any org left with no members via
-  `cascade_delete_org` (`domain/governance/teams.py`, shared with the owner's own delete) and promotes a
-  survivor to owner in any org left without one.
+- **Deleting an account** (`application/account_deletion.py`) takes two requests.
+  `GET /admin/users/{id}/deletion-plan` changes nothing and returns the teams that go, the teams that
+  stay, unspent paid credit, blockers and a `fingerprint`. `DELETE /admin/users/{id}?fingerprint=`
+  carries out exactly that plan.
+  - A team goes when no other **person** is in it; an agent does not keep it alive and goes with it. It
+    leaves through `cascade_delete_org` (`domain/governance/teams.py`, shared with the owner's own
+    delete), its archive objects first. In a team that stays without an owner, the most senior person
+    left becomes owner.
+  - The fingerprint covers the account, the teams and their members, never activity, so an ordinary
+    call does not void a reviewed plan and a new member does (409 `plan_changed`).
+  - The account and every team it takes along must be suspended first (409 `not_suspended`): deletion
+    has no undo and suspension does. Suspending the account alone leaves a team's agent keys working.
+  - The rows go in one transaction with a time limit. 503 `deletion_unfinished` means it was rolled
+    back and the same request may be sent again; 404 on a repeat means it had succeeded.
+  - A table that names a person must be listed in that module as deleted or kept;
+    `tests/test_account_deletion.py` fails until it is.
 - **Org credit** (`POST /admin/orgs/{org_id}/credit`, HTTP twin of `scripts/manual_grant.py`) grants
   through `money.grant()` with `kind="promotional"` so it burns before purchased balance; `ref` is the
   idempotency key (duplicate for the same org is 409).

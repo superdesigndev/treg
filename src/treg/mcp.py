@@ -81,7 +81,7 @@ from .application import catalog_find as find_app
 from .application import daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events, output_experiments
+from .application import discovery_events, old_calls, output_experiments
 from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
@@ -113,7 +113,7 @@ from .feedback_contract import (
     MarkVerdict, ReviewUsefulness,
 )
 from .domain.catalog.stats import EndpointObservationReader
-from .infra import org_traffic
+from .infra import org_traffic, request_cpu
 
 _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False,
                          idempotent_hint=True)
@@ -380,6 +380,20 @@ class _UnknownCallArguments:
                               structured_content=refusal, is_error=True)
 
 
+class _NameRequestCpu:
+    """Name the message for the `request_cpu` log, from the methods and tools this server has."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        if ctx.method == "tools/call":
+            tool = (ctx.params or {}).get("name")
+            request_cpu.name(f"mcp {tool}" if isinstance(tool, str) and tool in _V1_TOOL_SCOPES else "mcp tools/call")
+        elif ctx.method in ("initialize", "tools/list"):
+            request_cpu.name(f"mcp {ctx.method}")
+        return await call_next(ctx)
+
+
 class _CallValidationTelemetry:
     def __init__(self, tools: dict[str, str]) -> None:
         self._tools = tools
@@ -605,21 +619,21 @@ class _CallSchemaGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call":
-            headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
-            hide_projection = not _shows_projection(ctx)
-            omit_nulls = output_experiments.arms(_experiment_bearer(headers)).get("mcp_call_nulls") == "omit"
+        if ctx.method == "tools/call":
+            name = (ctx.params or {}).get("name")
+            if name not in ("call", "catalog_get"):
+                return result
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if not isinstance(content, dict) or not (hide_projection or omit_nulls):
+            if not isinstance(content, dict):
                 return result
-            # The SDK pads optional fields with null. A null body can be the upstream answer.
-            required = TeamCallOut.__required_keys__
-            stripped = {
-                k: v for k, v in content.items()
-                if not (hide_projection and k == "projection")
-                and (not omit_nulls or v is not None or k == "body" or k in required)
-            }
+            if name == "catalog_get":
+                # The SDK pads optional fields with null. Only a capped list carries a total.
+                stripped = {k: v for k, v in content.items() if k != "siblings_total" or v is not None}
+            else:
+                if _shows_projection(ctx) or "projection" not in content:
+                    return result
+                stripped = {k: v for k, v in content.items() if k != "projection"}
             if len(stripped) == len(content):
                 return result
             if isinstance(result, dict):
@@ -749,20 +763,15 @@ class _LeanSchemaGate:
         headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
         token = _experiment_bearer(headers)
         arms = output_experiments.arms(token)
-        lean = arms.get("mcp_call_desc") == "lean"
-        strip = arms.get("mcp_schema_titles") == "strip"
 
         def shape(tool: Any) -> Any:
             wire = isinstance(tool, dict)
             updates = {}
-            if lean and (tool.get("name") if wire else tool.name) == "call":
-                updates["description"] = _lean_call_description()
-            if strip:
-                fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
-                for field in fields:
-                    schema = tool.get(field) if wire else getattr(tool, field, None)
-                    if isinstance(schema, dict):
-                        updates[field] = _strip_schema_titles(schema)
+            fields = ("inputSchema", "outputSchema") if wire else ("input_schema", "output_schema")
+            for field in fields:
+                schema = tool.get(field) if wire else getattr(tool, field, None)
+                if isinstance(schema, dict):
+                    updates[field] = _strip_schema_titles(schema)
             if not updates:
                 return tool
             return {**tool, **updates} if wire else tool.model_copy(update=updates)
@@ -770,7 +779,7 @@ class _LeanSchemaGate:
         tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
         if not isinstance(tools, list):
             return result
-        if lean or strip:
+        if arms.get("mcp_schema_titles") == "strip":
             tools = [shape(tool) for tool in tools]
             result = ({**result, "tools": tools} if isinstance(result, dict)
                       else result.model_copy(update={"tools": tools}))
@@ -786,7 +795,7 @@ def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any
             return
         arm = _call_projection_arm(token)
         if arm not in ("treatment", "control"):
-            if "mcp_call_desc" not in arms and "mcp_schema_titles" not in arms:
+            if "mcp_schema_titles" not in arms:
                 return
             arm = None
         weight = analytics.sample_weight(get_settings().mcp_tools_list_event_sample_percent)
@@ -863,7 +872,7 @@ mcp = MCPServer(
     ),
     instructions=_INSTRUCTIONS,
     extensions=[mcp_skills.extension],
-    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
+    middleware=[_NameRequestCpu(), _StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS), _CallBodyLast(),
@@ -1063,6 +1072,7 @@ class CatalogGetOut(TypedDict, total=False):
                                            # and `reviews` (what other teams' agents said after using it)
     provider: dict[str, Any] | None
     siblings: list[dict[str, Any]] | None  # other providers of the same capability, for comparison
+    siblings_total: int | None             # full count when the sibling limit applies
     routing: dict[str, Any] | None
     related_capabilities: list[dict[str, Any]] | None
     observed_pending: bool | None
@@ -1774,18 +1784,22 @@ def _refusal(exc: HTTPException) -> dict:
 
 
 def _db_tool(tool, *, status_key="status"):
-    """Answer a refused DB connection before the SDK turns the exception into tool error text.
+    """Answer a refused DB connection, or unreadable old calls, before the SDK turns the exception into tool error text.
     A CallToolResult preserves the error fields outside the tool's success schema."""
     @wraps(tool)
     async def run(*args, **kwargs):
         try:
             return await tool(*args, **kwargs)
         except Exception as exc:
-            if not answers_db_busy(exc):
+            if isinstance(exc, old_calls.OldCallsUnavailable):
+                out = {"detail": old_calls.UNAVAILABLE, "error": "old_calls_unavailable", status_key: 503,
+                       "whose_error": "treg", "retry_after": str(old_calls.RETRY_AFTER_S)}
+            elif answers_db_busy(exc):
+                analytics.capture_fault(exc, component="db_pool")
+                out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
+                       "retry_after": SATURATED_HEADERS["Retry-After"]}
+            else:
                 raise
-            analytics.capture_fault(exc, component="db_pool")
-            out = {**SATURATED, "error": "treg_saturated", status_key: 503, "whose_error": "treg",
-                   "retry_after": SATURATED_HEADERS["Retry-After"]}
             return CallToolResult(content=[TextContent(type="text", text=json.dumps(out))],
                                   structured_content=out, is_error=True)
     return run
@@ -1979,6 +1993,32 @@ def _team_org_problem(problem: dict) -> dict:
         "connection. Ask the user to re-authenticate and restart the MCP client. "
         + problem["hint"]
     )}
+
+
+def _compact_team_tool(*, description: str, annotations: ToolAnnotations):
+    """Register compact JSON text while preserving the Python tool's signature and dict return."""
+    def register[F: Callable[..., Awaitable[Any]]](fn: F) -> F:
+        output = get_type_hints(fn)["return"]
+        adapter = TypeAdapter(output)
+        defaults = dict.fromkeys(get_type_hints(output))
+
+        @wraps(fn)
+        async def invoke(*args, **kwargs) -> CallToolResult:
+            out = await fn(*args, **kwargs)
+            if isinstance(out, CallToolResult):
+                return out
+            try:
+                text = to_json(out, fallback=str).decode()
+            except PydanticSerializationError:
+                text = jsontext.dumps(out, separators=(",", ":"), default=str)
+                out = jsontext.scrub_surrogates(out)
+            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
+            structured = adapter.validate_python(defaults | out)
+            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
+
+        mcp.add_tool(invoke, description=description, annotations=annotations, structured_output=True)
+        return fn
+    return register
 
 
 def _read_tool_with_org_hint(*, description: str):
@@ -2605,7 +2645,7 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         out["next"] = _SEARCH_CALL_GUIDANCE
 
 
-@mcp.tool(
+@_compact_team_tool(
     description=(
         f"Search {_ENDPOINTS} API endpoints by WHAT YOU WANT TO DO. Use plain task words: "
         "'work email', 'backlinks for a domain', 'tiktok comments', 'keyword search volume'; a "
@@ -2622,7 +2662,6 @@ def _attach_search_templates(out: TeamSearchOut, *, end_user: bool = False) -> N
         f" {_SEARCH_CALL_GUIDANCE}"
     ),
     annotations=_READS,
-    structured_output=True
 )
 async def catalog_search(query: str, ctx: Context, limit: int = 8, added_within_days: int | None = None,
                          sort: str | None = None, free: bool = False) -> TeamSearchOut:
@@ -2673,10 +2712,7 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
     metered = cost.get("type") not in (None, "free") and (
         cost.get("type") == "per_result"
         or cost.get("unit") in ("character", "utf8_byte")
-        or any(cost.get(key) for key in (
-            "usage", "reserve", "reported_charge", "octen_rates",
-            "modifiers", "enrichlayer",
-        ))
+        or any(cost.get(key) for key in ("usage", "reserve", "reported_charge", "modifiers"))
         or cost.get("settle") == "modifiers"
         or contactout.get("job") not in (None, "reverse")
         or bool(price.get("rates"))
@@ -3130,7 +3166,7 @@ async def _catalog_request_impl(
     return body
 
 
-@mcp.tool(
+@_compact_team_tool(
     description=(
         "One endpoint in full: its parameters, the exact price per call, whether treg serves it on "
         "its own key, and the other providers that answer the same capability - with the success "
@@ -3139,7 +3175,6 @@ async def _catalog_request_impl(
         "or when you need optional parameters or the full provider ranking."
     ),
     annotations=_READS,
-    structured_output=True
 )
 async def catalog_get(
     endpoint_id: str, ctx: Context,
@@ -3181,6 +3216,22 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
     if media and (headers := (ep.get("test_request") or {}).get("headers")):
         args["headers"] = headers
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
+
+
+_CATALOG_GET_SIBLING_LIMIT = 10
+
+
+def _cap_siblings(siblings: list[dict[str, Any]], *, ranked: bool) -> tuple[list[dict[str, Any]], int | None]:
+    """Keep the leading alternatives and every routed option for this capability."""
+    total = len(siblings)
+    limit = _CATALOG_GET_SIBLING_LIMIT
+    if total <= limit:
+        return siblings, None
+    if not ranked:
+        siblings = sorted(siblings, key=lambda row: row.get("kind") != "routed")
+    while limit < total and siblings[limit].get("kind") == "routed":
+        limit += 1
+    return siblings[:limit], total
 
 
 def _compact_siblings(siblings: list[dict[str, Any]], cat: catalog_store.Catalog) -> list[dict[str, Any]]:
@@ -3392,7 +3443,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             ep.pop("call_template", None)
     if isinstance(out, dict):
-        out.pop("siblings_ranked", None)
+        ranked = bool(out.pop("siblings_ranked", None))
         if raw_ep is not None and "call_template" in out:
             shown_ep = raw_ep
             if isinstance(offer, dict):
@@ -3407,7 +3458,12 @@ async def _catalog_get_impl(
             out.pop("siblings", None)
             out["routing"] = _compact_routing(out["routing"])
         elif isinstance(out.get("siblings"), list):
-            out["siblings"] = _compact_siblings(out["siblings"], cat)
+            siblings = out["siblings"]
+            if arms.get("mcp_get_siblings") == "cap_10":
+                siblings, total = _cap_siblings(siblings, ranked=ranked)
+                if total is not None:
+                    out["siblings_total"] = total
+            out["siblings"] = _compact_siblings(siblings, cat)
         hints = _mcp_catalog_hints(out, raw_ep) if raw_ep is not None and "call_template" in out else []
         if isinstance(offer, dict) and offer.get("unavailable_until"):
             hints.insert(0, catalog_views.pause_hint(offer))
@@ -3475,9 +3531,9 @@ MAX_COST_USD_DESCRIPTION = (
 
 CALL_RESPONSE_FIELDS_DESCRIPTION = (
     'Keep only these paths in this 2xx JSON reply, e.g. ["items[].title","items[].url"] '
-    "(up to 20, call_result syntax). Include only stable required paths. Avoid optional blocks like "
-    "answerBox because any missing path returns the full answer. Item positions, price and stored copy "
-    "stay unchanged. Put a provider's own fields parameter in params, query, or body."
+    "(up to 20, call_result syntax). projection.missing_fields lists unmatched paths. If none match, "
+    "you get the full body. Item positions, price and stored copy stay unchanged. "
+    "Put a provider's own fields parameter in params, query, or body."
 )
 
 
@@ -3496,63 +3552,8 @@ def _projection_refusal(endpoint_id: str, response_fields: Any) -> TeamCallOut |
     return None
 
 
-def _lean_call_description() -> str:
-    hub = (" For a Hub tool, use '<team-slug>.<name>' with its inputs in `params`."
-           if get_settings().hub_enabled else "")
-    return (
-        "Set `endpoint_id` to a catalog id from `catalog_search` or '<tool-name>/<path>' from "
-        f"`my_tools` for your team's own tools.{hub} "
-        "`params` is the query string for GET or the JSON body (object or array) for POST. "
-        "treg injects credentials. Calls on treg's key use the team's prepaid balance. Your own "
-        "tools and keys are unmetered. Check prices in `catalog_search` or `catalog_get`. "
-        f"{_CALL_PRICE_NOTICE} Set `max_cost_usd` to cap the cost per call.\n\n"
-        "Reuse `idempotency_key` only to retry the same request after a timeout or disconnect. "
-        "treg replays the result without a second charge. Never reuse a key for new work. "
-        "After a timeout without a key, check `call_result` first. Do not call again.\n\n"
-        "Returns JSON, text or the type and size of a binary response. For raw audio use `call_media`.\n\n"
-        "`query` always sets the query string. List values expand to repeated keys unless the "
-        "catalog specifies another encoding. A null query value is omitted. Send \"\" explicitly "
-        "when the upstream distinguishes an empty string from a missing parameter.\n\n"
-        "`body` always sets the request body and implies POST. Objects and arrays become JSON. "
-        "Strings are sent raw. Set `content_type` or keep your `Content-Type` header. With neither, "
-        "treg detects JSON and otherwise uses text/plain. For a POST with path or query parameters "
-        "and a body, use `query` + `body`. Do not also use `params` for the same slot.\n\n"
-        "Use `headers` for routing controls and upstream headers. Injected credentials always win. "
-        "For multipart requests, put fields in `form` and files in `uploads`, each with `name`, "
-        "`filename`, `content_type` and `data_base64`."
-    )
-
-
-def _register_team_call(*, description: str):
-    """Keep call's Python signature and dict result while letting the SDK accept a custom text block."""
-    adapter = TypeAdapter(TeamCallOut)
-    defaults = dict.fromkeys(get_type_hints(TeamCallOut))
-
-    def register[F: Callable[..., Awaitable[TeamCallOut]]](fn: F) -> F:
-        @wraps(fn)
-        async def invoke(*, ctx: Context, **kwargs: Any) -> TeamCallOut | CallToolResult:
-            out = await fn(ctx=ctx, **kwargs)
-            if output_experiments.arms(_bearer(ctx)).get("mcp_call_text") != "compact":
-                return out
-            try:
-                text = to_json(out, fallback=str).decode()
-            except PydanticSerializationError:
-                text = jsontext.dumps(out, separators=(",", ":"), default=str)
-                out = jsontext.scrub_surrogates(out)
-            # For an explicit CallToolResult the SDK validates but skips its usual null padding.
-            structured = adapter.validate_python(defaults | out)
-            return CallToolResult(content=[TextContent(type="text", text=text)], structured_content=structured)
-
-        result = Annotated[CallToolResult, TeamCallOut]
-        invoke.__annotations__ = {**get_type_hints(fn, include_extras=True), "return": result}
-        invoke.__signature__ = inspect.signature(fn, eval_str=True).replace(return_annotation=result)
-        del invoke.__wrapped__
-        mcp.add_tool(invoke, description=description, annotations=_CALLS, structured_output=True)
-        return fn
-    return register
-
-
-@_register_team_call(
+@_compact_team_tool(
+    annotations=_CALLS,
     description=(
         "Call something through treg. "
         f"{user_notice.RULE} "
@@ -4087,17 +4088,29 @@ def _projection_skip_reason(out: dict, r: httpx.Response) -> str | None:
 
 
 def _project_call_body(body: dict | list, fields: list[str], ep: dict | None, full_bytes: int) -> tuple[Any, dict]:
-    projected, missing, _ = jsonshape.project_json(body, fields=fields, keep_positions=True, max_nodes=200_000)
+    has_body_key = isinstance(body, dict) and "body" in body
+    original: dict[str, str] = {}
+    for name in fields:
+        path = name if has_body_key else name.removeprefix("body.")
+        original.setdefault(path, name)
+    paths = list(original)
+    projected, missing, _ = jsonshape.project_json(body, fields=paths, keep_positions=True, max_nodes=200_000)
+    if not body:
+        missing = paths
+    if len(missing) == len(paths):
+        projected = body
+        meta = {"applied": False, "reason": "missing_fields"}
+    else:
+        meta = {"applied": True, "full_bytes": full_bytes}
+        if (ep is not None and ep.get("kind") == "routed" and isinstance(body, dict)
+                and "_treg" in body and isinstance(projected, dict)):
+            projected["_treg"] = body["_treg"]
     if missing:
-        meta = {"applied": False, "reason": "missing_fields", "missing_fields": missing}
+        meta["missing_fields"] = [original[path] for path in missing]
         while len(jsontext.dumps_bytes(meta, indent=2)) > _MAX_PAGE_PROJECTION_BYTES:
-            missing.pop()
+            meta["missing_fields"].pop()
             meta["missing_fields_omitted"] = meta.get("missing_fields_omitted", 0) + 1
-        return body, meta
-    if (ep is not None and ep.get("kind") == "routed" and isinstance(body, dict)
-            and "_treg" in body and isinstance(projected, dict)):
-        projected["_treg"] = body["_treg"]
-    return projected, {"applied": True, "full_bytes": full_bytes}
+    return projected, meta
 
 
 def _projection_request_fp(token: str, method: str, endpoint_id: str, query: list[tuple[str, str]], body: Any) -> str:
@@ -5620,12 +5633,11 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
 async def _call_history(caller: Caller, end_user: str | None, call_id: str | None, **page) -> tuple[int, Any]:
     """The caller's GET /calls/{call_id}/result or GET /calls answer."""
     from .application import call_history
-    from .infra.db import ReportBusy, get_report_session
+    from .infra.db import ReportBusy
 
     if call_id is None:
         try:
-            async with asynccontextmanager(get_report_session)() as db:
-                return 200, await call_history.recent(db, caller, end_user=end_user, **page)
+            return 200, await call_history.recent(caller, end_user=end_user, **page)
         except ReportBusy as exc:
             return 429, report_busy(exc)
     try:

@@ -43,6 +43,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "routers/sponsored.py": {API},
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
     "application/end_users.py": {API},
+    "application/old_calls.py": {API},
+    "application/old_calls_check.py": {"read_session_maker"},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},
@@ -152,6 +154,9 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request-shaped: the owner delete route and `treg-worker admin erase-archive`, in short
     # transactions with the connection released around object I/O (archive.md, "Opting out").
     "application/archive_erasure.py": {API},
+    # Runs only behind `/admin/users/{id}`, one staff request at a time, with no session open
+    # around object I/O.
+    "application/account_deletion.py": {ADMIN},
     # Runs only inside `treg-worker admin erase-call-data`; same reasoning as `worker.py`.
     "application/call_data_erasure.py": {API},
     "application/archive_retention.py": {API},

@@ -80,6 +80,10 @@ async def turn_off(user_id: int, token: str) -> bool:
     return True
 
 
+async def erase_user(db, user_id: int) -> None:
+    await db.execute(delete(LifecycleEmail).where(LifecycleEmail.user_id == user_id))
+
+
 def _api_key(sender: str) -> str:
     s = get_settings()
     if s.updates_resend_api_key:

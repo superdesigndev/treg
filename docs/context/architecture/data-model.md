@@ -72,7 +72,10 @@ sources:
   - src/treg/alembic/versions/0073_org_flow_control_version.py
   - src/treg/alembic/versions/0164_call_record_id_references_bigint.py
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
+  - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/application/call_record_partitions.py
+  - src/treg/domain/governance/call_removals.py
+  - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
@@ -166,6 +169,7 @@ Single writers (AGENTS.md lists the money, audit and showcase ones):
 | `ArchiveKey`, `ArchiveSnapshot`, `ArchiveKeyOrg`, `ArchiveEndpointStat` | `archive.py`; deletes through `governance.teams` for erasure and row retention ([archive](archive.md)) |
 | `ArchiveRetentionCursor` | `application/archive_retention.py` (`treg-worker archive retain`) |
 | `ArchiveObjectPending` | `domain/governance/archive_objects.py`, for row retention (`treg-worker archive retain`) and every erasure of archive rows; the recorder locks the row of the hash it is about to name, and reopens it when a delete had started |
+| `CallRecordRemoval` | `domain/governance/call_removals.py`, called by `cascade_delete_org` and `evidence_retention.erase_for_calls`; rows outlive their team ("Removals of call records") |
 | `Media` | `application.media` ([media](media.md)) |
 | `Feedback` | `domain.feedback` inserts, `application.feedback` commits ([feedback](feedback.md)) |
 | `FeedbackHandling`, `FeedbackHandlingEvent` | the private admin service only |
@@ -484,6 +488,37 @@ statements ahead of the deploy, one table at a time; `upgrade()` reads `pg_class
 (`_already_set`) and sends no statement, so takes no lock, for a table that already holds every
 value. Downgrade resets what the revision added and keeps `idempotentcall`'s values, which were in
 place before it.
+
+## Removals of call records
+
+A copy of `callrecord` kept outside this database cannot see what is deleted or erased here, so
+`callrecordremoval` lists it:
+
+- `cascade_delete_org` writes one row with the team's id and no `call_ref`: every call of that
+  team is gone.
+- `evidence_retention.erase_for_calls` writes one row per call whose archive pointers it was asked
+  to clear; `trimmed` says that its stored request was cut too. A call that only lost error
+  evidence has no row.
+
+A row is written in the transaction of the removal, so it commits or rolls back with it, and it
+has no foreign key to `org`, since it must outlive the team. It holds ids only, never an email,
+path or other personal data.
+
+For a reader of the table:
+
+- Match on `(org_id, call_ref)`; a team row covers every call of the team, with all its fields.
+- Keep applying every row, also to call records copied later: a queued audit row can commit after
+  the erasure. A call can be listed more than once, and is trimmed if any of its rows says so.
+- A listed call loses `archive_key_hash`, `archive_content_hash` and `served_content_hash`; a trimmed
+  one also loses `params_hash` and all of `path` but its origin.
+- A lower `id` can become visible after a higher one, and `created_at` is no commit order either: do
+  not read by the highest `id` or time alone.
+- SQLite can give a deleted team's id to a new team, so there this table alone cannot tell the two
+  apart.
+- Removals by a process of an older build are not listed: a copy needs one full comparison after
+  every process runs this build.
+- Weeks dropped by retention (`call_record_partitions.drop_expired`) and error evidence blanked by
+  age (`evidence_retention.purge`) are not listed: a copy applies its own retention.
 
 ## `CallRecord`: preparing weekly partitions and a 64-bit id
 
@@ -896,7 +931,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -912,16 +947,19 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
-`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
-preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
-compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
-enabled, including controls, even if a host cached its tool list. CLI discovery events omit
-all four MCP factors.
+On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
+With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
+sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
+including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
+factors.
+Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
+text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
+`structuredContent` padding and MCP framing.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
-It requires a bearer enrolled in either tool-list factor or the projection experiment, including
-controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+It requires a bearer enrolled in `mcp_schema_titles` or the projection experiment, including
+controls. Enrollment in `mcp_get_siblings` alone never triggers this event.
 Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at

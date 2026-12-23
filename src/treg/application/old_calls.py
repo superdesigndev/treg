@@ -1,0 +1,252 @@
+"""Every read of old calls: those made before the line, kept in an operator's ClickHouse
+(docs/context/architecture/old-calls.md).
+
+A read names its team and its filters in a `Scope`, and gets the line its request computed once. It
+opens database sessions of its own and closes them before it asks ClickHouse; the caller must hold
+no connection either. It returns `CallRecord` objects of no session, which the row builders take as
+they take a recent call."""
+
+from __future__ import annotations
+
+import json
+from collections import Counter
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+
+from sqlalchemy import case, func
+from sqlmodel import select
+
+from .. import audit
+from ..config import get_settings
+from ..domain.governance.usage import day_start_utc
+from ..ids import is_sponsored_call_id
+from ..infra import clickhouse
+from ..infra.db import session_maker
+from ..domain.identity.access import Caller
+from ..models import CallRecord, CallRecordRemoval, LedgerEntry
+from . import end_users, evidence_retention
+
+UNAVAILABLE = "Older call records are temporarily unavailable. Try again in a moment."
+RETRY_AFTER_S = 5
+
+# What is read of a call: all that a reader filters or answers by. Error evidence is not kept there.
+COLUMNS = (
+    "id", "org_id", "user_email", "tool_name", "method", "path", "status_code", "created_at", "kind",
+    "client", "endpoint_id", "provider", "credential_tier", "cost_estimated_micro",
+    "cost_observed_micro", "cost_charged_micro", "duration_ms", "response_bytes", "params_hash",
+    "refused_by", "call_ref", "budget_dim", "budget_val", "tags", "cached", "archive_key_hash",
+    "archive_content_hash", "api_key_id", "api_key_name", "api_key_prefix", "served_call_ref",
+    "served_content_hash", "route_cost_hit", "end_user_id",
+)
+# The order of the activity feed among rows of one moment (routers/activity.py): a call is above a
+# local run. Audited polling and a local run's report are no rows of it.
+_RANK = "if(kind = 'local_run', 1, 2)"
+_IN_FEED = "kind != 'async_poll' AND (kind != 'local_run' OR method = 'GRANT')"
+_LOCAL_RUN = "kind = 'local_run' AND method = 'GRANT'"
+
+_MAX_CHILDREN = 5_000
+_NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
+_PER_TEAM = 2   # simultaneous reads of one team in this process: fewer than all of ClickHouse's slots
+_reading: Counter[int] = Counter()
+
+
+class OldCallsUnavailable(Exception):
+    """The old part of an answer cannot be read now. Answered as 503, never as a shorter answer."""
+
+
+@dataclass(frozen=True)
+class Scope:
+    """Whose calls, since when, with the reader's pins and end user. None has a default: leaving a
+    filter out is a decision the caller writes down.
+
+    `team_since` bounds every read. An id can be a deleted team's, whose calls are still there
+    (SQLite gives the last id again), and a team made after the line has no old call to ask for."""
+    org_id: int
+    team_since: datetime
+    pinned_tags: dict | None
+    end_user: str | None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.org_id, int) or self.org_id < 1:   # 0 stands for no team there
+            raise ValueError("old calls are read for one team")
+
+    @classmethod
+    def of(cls, caller: Caller, end_user: str | None) -> Scope:
+        return cls(caller.org_id, caller.org.created_at, caller.membership.pinned_tags, end_user)
+
+
+def line() -> datetime | None:
+    """The moment that splits the two sources: a call made at or after it is read from this database
+    only, an earlier one from ClickHouse only. None when no ClickHouse is configured."""
+    s = get_settings()
+    return day_start_utc() - timedelta(days=s.old_calls_after_days) if s.old_calls_url else None
+
+
+async def newest_by_time(scope: Scope, line: datetime, *, limit: int, api_key_id: int | None = None,
+                         before: tuple[datetime, int, int] | None = None,
+                         only_local_runs: bool = False) -> list[CallRecord]:
+    """The feed's order: (created_at, rank, id), newest first, after `before`."""
+    where, params = [_LOCAL_RUN if only_local_runs else _IN_FEED], {}
+    if before is not None:
+        where += ["created_at <= {at:DateTime64(6, 'UTC')}",
+                  f"(created_at, {_RANK}, id) < "
+                  "({at:DateTime64(6, 'UTC')}, {rank:UInt8}, {before_id:Int64})"]
+        params.update(at=before[0], rank=before[1], before_id=before[2])
+    return await _read(scope, line, where, params, order=f"created_at DESC, {_RANK} DESC, id DESC",
+                       limit=limit, api_key_id=api_key_id)
+
+
+async def newest_by_id(scope: Scope, line: datetime, *, limit: int, since: datetime | None = None,
+                       before_id: int | None = None, api_key_id: int | None = None) -> list[CallRecord]:
+    """The order and filters of `GET /calls`."""
+    where, params = ["kind != 'async_poll'"], {}
+    if before_id is not None:
+        where.append("id < {before_id:Int64}")
+        params["before_id"] = before_id
+    return await _read(scope, line, where, params, order="id DESC", limit=limit, since=since,
+                       api_key_id=api_key_id)
+
+
+async def by_id(scope: Scope, line: datetime, call_id: int) -> CallRecord | None:
+    return next(iter(await _read(scope, line, ["id = {id:Int64}"], {"id": call_id}, order="id", limit=1)), None)
+
+
+async def by_ref(scope: Scope, line: datetime, call_ref: str) -> CallRecord | None:
+    """The call with this reference. Looked for near its ledger entry first, which reads a few days
+    instead of the team's history, then everywhere: the entry can be missing, and a settlement can
+    come any time after its call."""
+    possible = await _can_be_old(scope, line, [call_ref])
+    if call_ref not in possible:
+        return None
+    entry = possible[call_ref]
+    windows: list[tuple[datetime | None, datetime]] = [(None, line)]
+    if entry is not None and entry - _NEAR_LEDGER < line:
+        windows.insert(0, (entry - _NEAR_LEDGER, min(line, entry + _NEAR_LEDGER)))
+    for since, until in windows:
+        if found := await _read(scope, until, ["call_ref = {ref:String}"], {"ref": call_ref},
+                                order="id", limit=1, since=since):
+            return found[0]
+    return None
+
+
+async def on_file(scope: Scope, line: datetime, call_refs: list[str]) -> set[str]:
+    """Which of these references name an old call."""
+    possible = await _can_be_old(scope, line, call_refs)
+    params = {f"ref{i}": ref for i, ref in enumerate(possible)}
+    if not params:
+        return set()
+    names = ", ".join(f"{{{name}:String}}" for name in params)
+    # A reference can name more than one row (an overflow answer and its direct attempt).
+    rows = await _select(scope, line, ["call_ref"], [f"call_ref IN ({names})"], params,
+                         tail="GROUP BY call_ref", limit=len(params))
+    return {ref for ref, in rows}
+
+
+async def _can_be_old(scope: Scope, line: datetime, call_refs: list[str]) -> dict[str, datetime | None]:
+    """Those of these references that can name an old call, each with its first ledger entry's time.
+
+    Not one of a sponsored call, which is kept nowhere, and not one with a reserve from the line on:
+    that is written before its call's own row, so the row is not old. It says nothing of whether
+    the row exists. '' stands for no reference there."""
+    refs = {ref for ref in call_refs if ref and not is_sponsored_call_id(ref)}
+    if not refs:
+        return {}
+    async with session_maker() as db:
+        entries = {ref: (first, reserved) for ref, first, reserved in (await db.execute(
+            select(LedgerEntry.call_id, func.min(LedgerEntry.created_at),
+                   func.min(case((LedgerEntry.kind == "reserve", LedgerEntry.created_at))))
+            .where(LedgerEntry.org_id == scope.org_id, LedgerEntry.call_id.in_(refs))
+            .group_by(LedgerEntry.call_id))).all()}
+    return {ref: first for ref in refs
+            for first, reserved in [entries.get(ref, (None, None))] if reserved is None or reserved < line}
+
+
+async def children(scope: Scope, line: datetime, parent: CallRecord, since: datetime) -> list[CallRecord]:
+    """The old children of a routed call, by id: the attempts and polls whose reference extends its."""
+    if not parent.call_ref:
+        return []
+    found = await _read(scope, line, ["startsWith(call_ref, {prefix:String})",
+                                      "created_at <= {until:DateTime64(6, 'UTC')}"],
+                        {"prefix": f"{parent.call_ref}:", "until": parent.created_at},
+                        order="id", limit=_MAX_CHILDREN + 1, since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
+    if len(found) > _MAX_CHILDREN:
+        raise OldCallsUnavailable
+    return found
+
+
+async def _read(scope: Scope, line: datetime, where: list[str], params: dict, *, order: str, limit: int,
+                since: datetime | None = None, api_key_id: int | None = None) -> list[CallRecord]:
+    rows = await _select(scope, line, list(COLUMNS), where, params, tail=f"ORDER BY {order}", limit=limit,
+                         since=since, api_key_id=api_key_id)
+    calls = [_call(row) for row in rows]
+    if any(call.org_id != scope.org_id for call in calls):
+        raise RuntimeError("old calls of another team were read")
+    await _apply_removals(scope.org_id, calls)
+    return calls
+
+
+async def _select(scope: Scope, line: datetime, columns: list[str], where: list[str], params: dict, *,
+                  tail: str, limit: int, since: datetime | None = None,
+                  api_key_id: int | None = None) -> list[list]:
+    """The one statement every read is made of: the team, its time, the pins and the end user first.
+
+    `FINAL` keeps the newest copy of a call that is stored more than once."""
+    since = max(since or scope.team_since, scope.team_since)
+    if since >= line:
+        return []
+    scoped = ["org_id = {org_id:Int32}", "created_at < {line:DateTime64(6, 'UTC')}",
+              "created_at >= {since:DateTime64(6, 'UTC')}"]
+    values = {"org_id": scope.org_id, "line": line, "since": since}
+    for i, (key, value) in enumerate((scope.pinned_tags or {}).items()):
+        # A missing tag reads as '' there, so the type is asked too: a missing tag matches no pin.
+        scoped.append(f"JSONType(tags, {{pin_key{i}:String}}) = 'String' AND "
+                      f"JSONExtractString(tags, {{pin_key{i}:String}}) = {{pin_value{i}:String}}")
+        values |= {f"pin_key{i}": key, f"pin_value{i}": value}
+    if scope.end_user is not None:
+        async with session_maker() as db:
+            end_user_id = await end_users.internal_id(db, scope.org_id, scope.end_user)
+        if end_user_id is None:
+            return []
+        scoped.append("end_user_id = {end_user_id:Int32}")
+        values["end_user_id"] = end_user_id
+    if api_key_id is not None:
+        scoped.append("api_key_id = {api_key_id:Int32}")
+        values["api_key_id"] = api_key_id
+    sql = (f"SELECT {', '.join(columns)} FROM callrecord FINAL "
+           f"WHERE {' AND '.join(f'({part})' for part in [*scoped, *where])} {tail} LIMIT {limit:d}")
+    if _reading[scope.org_id] >= _PER_TEAM:
+        raise OldCallsUnavailable
+    _reading[scope.org_id] += 1
+    try:
+        return await clickhouse.query(sql, values | params, max_rows=limit)
+    except clickhouse.ClickHouseUnavailable:
+        raise OldCallsUnavailable from None
+    finally:
+        _reading[scope.org_id] -= 1
+        if not _reading[scope.org_id]:
+            del _reading[scope.org_id]
+
+
+def _call(row: list) -> CallRecord:
+    values = dict(zip(COLUMNS, row, strict=True))
+    values["created_at"] = datetime.fromisoformat(values["created_at"])
+    values["tags"] = json.loads(values["tags"]) if values["tags"] is not None else None
+    return CallRecord(**values)
+
+
+async def _apply_removals(org_id: int, calls: list[CallRecord]) -> None:
+    """An erasure reaches ClickHouse later than it is recorded here, so it is applied to what was
+    read. The row of a deleted team is left out: its id can be another team's now, whose reads
+    begin after it (`Scope.team_since`)."""
+    refs = {call.call_ref for call in calls if call.call_ref}
+    if not refs:
+        return
+    async with session_maker() as db:
+        removals = (await db.execute(select(CallRecordRemoval.call_ref, CallRecordRemoval.trimmed).where(
+            CallRecordRemoval.org_id == org_id, CallRecordRemoval.call_ref.in_(refs)))).all()
+    trimmed: dict[str, bool] = {}
+    for ref, trim in removals:   # a call can be listed more than once
+        trimmed[ref] = trim or trimmed.get(ref, False)
+    for call in calls:
+        if call.call_ref in trimmed:
+            evidence_retention.erase_from(call, trim=trimmed[call.call_ref])

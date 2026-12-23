@@ -18,7 +18,6 @@ function mountField(hero,closing=false,benefits=false){
  attribute vec3 aPoint;
  uniform vec2 uSize,uDrift;
  uniform float uTime,uDpr,uCell;
- uniform vec3 uOpening;
  uniform mediump float uClosing;
  uniform float uBenefits;
  uniform vec3 uPointer;
@@ -42,17 +41,6 @@ function mountField(hero,closing=false,benefits=false){
    proximity=exp(-pow(d/155.,2.))*uPointer.z;
    p+=away/max(d,1.)*proximity*16.;
   }
-  float ripple=0.,reveal=1.;
-  if(uOpening.z>=0.){
-   vec2 radial=p-uOpening.xy*uSize;
-   float distance=length(radial),speed=length(uSize)*.17;
-   float radius=max(0.,uOpening.z-.12)*speed;
-   // One broad, quiet wave; no second pulse or repeated cycle.
-   float ring=exp(-pow((distance-radius)/70.,2.));
-   ripple=ring*(1.-smoothstep(3.8,5.7,uOpening.z));
-   reveal=mix(1.-smoothstep(radius-110.,radius+110.,distance),1.,smoothstep(3.6,5.3,uOpening.z));
-   p+=radial/max(distance,1.)*ripple*4.;
-  }
   float w=0.5+0.30*sin(p.x*.010+p.y*.009-uTime*.65)+0.20*sin(p.x*-.006+p.y*.013-uTime*.43);
   float heat=0.;
   for(int i=0;i<23;i++){
@@ -64,8 +52,8 @@ function mountField(hero,closing=false,benefits=false){
   }
   float edge=smoothstep(70.,200.,p.y)*(1.-smoothstep(uSize.y-160.,uSize.y,p.y));
   float quiet=1.-.55*exp(-pow((p.x-uSize.x*.5)/(uSize.x*.24),2.)-pow((p.y-uSize.y*.23)/120.,2.));
-  vAlpha=((.035+.24*pow(w,1.65))*quiet*reveal+ripple*.07)*edge*step(.10,aPoint.z);
-  vHeat=max(heat,min(1.,ripple*.12))*edge*step(.10,aPoint.z);vKind=mod(floor(aPoint.z*31.),3.);
+  vAlpha=((.035+.24*pow(w,1.65))*quiet)*edge*step(.10,aPoint.z);
+  vHeat=heat*edge*step(.10,aPoint.z);vKind=mod(floor(aPoint.z*31.),3.);
   // Feather only the point field behind copy; retain the underlying colour wash.
   if(uClosing<.5 && uBenefits<.5){
    float readability=1.;
@@ -81,7 +69,7 @@ function mountField(hero,closing=false,benefits=false){
    vAlpha*=readability;vHeat*=readability;
   }
   gl_Position=vec4(p.x/uSize.x*2.-1.,1.-p.y/uSize.y*2.,0.,1.);
-  gl_PointSize=(min(uCell*.82,5.0)+ripple*.35)*uDpr;
+  gl_PointSize=min(uCell*.82,5.0)*uDpr;
   if(uClosing>.5){
    float depth=clamp(aPoint.y/uSize.y,0.,1.);
    float current=.5+.5*sin(aPoint.x*.008+aPoint.y*.011-uTime*.7+sin(aPoint.x*.003+uTime*.2));
@@ -138,12 +126,11 @@ function mountField(hero,closing=false,benefits=false){
  }catch(error){if(vs)gl.deleteShader(vs);if(fs)gl.deleteShader(fs);if(program)gl.deleteProgram(program);canvas.remove();console.warn('Particle background unavailable; retained gradient.',error);return;}
  gl.useProgram(program);buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  const attribute=gl.getAttribLocation(program,'aPoint');gl.enableVertexAttribArray(attribute);gl.vertexAttribPointer(attribute,3,gl.FLOAT,false,0,0);
- const uniforms=Object.fromEntries(['uSize','uDrift','uTime','uDpr','uCell','uOpening','uClosing','uBenefits','uPointer','uTrail[0]','uTextAreas[0]','uTextMotion[0]'].map(n=>[n,gl.getUniformLocation(program,n)]));
+ const uniforms=Object.fromEntries(['uSize','uDrift','uTime','uDpr','uCell','uClosing','uBenefits','uPointer','uTrail[0]','uTextAreas[0]','uTextMotion[0]'].map(n=>[n,gl.getUniformLocation(program,n)]));
  gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),coarse=matchMedia('(pointer: coarse)'),events=new AbortController(),signal=events.signal;
  let width=1,height=1,count=0,dpr=1,cell=7,visible=true,lost=false,disposed=false,dirty=true,last=0,time=0;
  let dx=0,dy=0,tx=0,ty=0,trail=[];const packed=new Float32Array(72);
- let opening=-1,openingX=.5,openingY=.43;
  const textAreas=new Float32Array(32);let textDirty=true;
  const textMotion=new Float32Array(16);let textNodes=[];
  const textShift=node=>parseFloat((node.style.translate||'').split(/\s+/)[1])||0;
@@ -200,10 +187,9 @@ function mountField(hero,closing=false,benefits=false){
   const moving=enabled();if(!moving&&!dirty)return;
   if(textDirty)measureText();
   if(!closing&&!benefits){
-   const pending=document.documentElement.classList.contains('opening-pending');
    textNodes.forEach((node,i)=>{
     // Reuse the UI's actual entrance values, without per-frame layout reads.
-    textMotion[i*2]=pending?0:node.style.opacity===''?1:Number(node.style.opacity);
+    textMotion[i*2]=node.style.opacity===''?1:Number(node.style.opacity);
     textMotion[i*2+1]=textShift(node);
    });
   }
@@ -230,7 +216,6 @@ function mountField(hero,closing=false,benefits=false){
   gl.uniform1f(uniforms.uBenefits,benefits?1:0);
   gl.uniform4fv(uniforms['uTextAreas[0]'],textAreas);
   gl.uniform2fv(uniforms['uTextMotion[0]'],textMotion);
-  gl.uniform3f(uniforms.uOpening,openingX,openingY,moving?opening:-1);
   gl.uniform1f(uniforms.uTime,time);gl.uniform1f(uniforms.uDpr,dpr);gl.uniform1f(uniforms.uCell,cell);gl.uniform3fv(uniforms['uTrail[0]'],packed);
   gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.drawArrays(gl.POINTS,0,count);dirty=false;
   const state=moving?'running':'paused';if(canvas.dataset.state!==state)canvas.dataset.state=state;
@@ -239,7 +224,7 @@ function mountField(hero,closing=false,benefits=false){
  function dispose(){disposed=true;events.abort();resize.disconnect();observe.disconnect();prefs.disconnect();textObserver.disconnect();gl.deleteBuffer(buffer);gl.deleteProgram(program);gl.deleteShader(vs);gl.deleteShader(fs);canvas.remove();}
  window.addEventListener('pagehide',event=>{if(!event.persisted)dispose();},{signal});
  window.addEventListener('pageshow',event=>{if(event.persisted){last=0;dirty=true;textDirty=true;size();}},{signal});size();
- const api={tick,dispose,setOpening:(time,x=.5,y=.43)=>{opening=time;openingX=x;openingY=y;dirty=true;}};
+ const api={tick,dispose};
  if(benefits){window.tregBenefitParticles=api;}
  else if(closing){window.tregEndingParticles=api;hero.classList.add('has-particles');}
  else{window.tregParticles=api;mountField(document.querySelector('.ending-layer'),true);mountField(document.querySelector('.bens'),false,true);}

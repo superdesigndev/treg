@@ -7,6 +7,7 @@ sources:
   - src/treg/domain/catalog/routing/segments.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/free_mail.py
   - src/treg/catalog/contracts.yaml
   - src/treg/application/call/call_errors.py
   - scripts/call_events_actionable_errors.sql

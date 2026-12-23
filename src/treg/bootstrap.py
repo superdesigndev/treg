@@ -25,6 +25,7 @@ from starlette.routing import BaseRoute, Mount
 from . import adsconv, analytics, archive, audit, call_events
 from .application.call import route as routed_call
 from .application import arena, find_index, images, media
+from .application.old_calls import OldCallsUnavailable
 from . import bootstrap_handlers, page_media, policy
 from .bootstrap_http import (
     _BodyDecodeMiddleware,
@@ -35,7 +36,7 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, turnstile
+from .infra import kv, money_timing, org_traffic, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
@@ -489,6 +490,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/kv', ('GET',), 'admin_kv'),
     ('/admin/users/{user_id}/superadmin', ('POST',), 'admin_set_superadmin'),
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
+    ('/admin/users/{user_id}/deletion-plan', ('GET',), 'admin_user_deletion_plan'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
@@ -918,7 +920,8 @@ def upstream_http_client() -> httpx.AsyncClient:
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with archive_object_store(getattr(app.state, "archive_object_store", None)):
+        async with (request_cpu.metering(get_settings().request_cpu_log),
+                    archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             await verify_db()
             log_connection_budget()
@@ -1093,6 +1096,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
     app.add_middleware(_AdminPortMiddleware)
+    app.add_middleware(request_cpu.RequestCpuMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)
@@ -1103,6 +1107,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     for wrapper in DB_BUSY_WRAPPERS:
         app.add_exception_handler(wrapper, bootstrap_handlers._db_error)
     app.add_exception_handler(ReportBusy, bootstrap_handlers._report_busy)
+    app.add_exception_handler(OldCallsUnavailable, bootstrap_handlers._old_calls_unavailable)
     app.add_exception_handler(StarletteHTTPException, bootstrap_handlers._mark_treg_own_errors)
 
     _include_role_routes(app, api_module, role)

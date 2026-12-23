@@ -32,7 +32,7 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
-    membership_by_token,
+    membership_and_key,
     resolve_org,
     sso_team_allowed,
     user_from_identity_token,
@@ -966,9 +966,9 @@ async def complete_google_login(
 
 async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIdentity:
     async with database.session_maker() as db:
-        membership = None
+        membership = key = None
         if x_treg_token:
-            membership = await membership_by_token(x_treg_token, db)
+            membership, key = await membership_and_key(x_treg_token, db)
             user = (await db.get(User, membership.user_id) if membership
                     else await user_from_identity_token(x_treg_token, db))
             if user is not None and user.suspended:
@@ -990,10 +990,11 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                     ))).scalar_one_or_none()
                     if membership is not None:
                         key = await managed_keys.ensure_default_key(db, membership, user)
-                        if key is not None and key.state != managed_keys.ACTIVE:
+                        if key is not None and (
+                            key.state != managed_keys.ACTIVE
+                            or int(claims.get("kg", 0)) != key.default_generation
+                        ):
                             raise IdentityLookupError
-                        await db.commit()
-                        managed_keys.touch(key)
         else:
             user = await user_from_session(session_cookie, db)
         if user is None:
@@ -1010,6 +1011,9 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
             org_id = membership.org_id
             org_slug = org.slug if org else None
             role = membership.role
+        if key is not None:
+            await db.commit()
+            managed_keys.touch(key)
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,

@@ -10,9 +10,13 @@ export default {
   watch: { activeOrgId(){ this.pollFirstCall() } },
   mounted(){
     this.loadPlatforms()  // the catalog size in the copy
+    document.addEventListener('visibilitychange', this.resumeFirstCallPoll)
     this.pollFirstCall()
   },
-  unmounted(){ this.stopFirstCallPoll() },
+  unmounted(){
+    document.removeEventListener('visibilitychange', this.resumeFirstCallPoll)
+    this.stopFirstCallPoll()
+  },
 }
 </script>
 

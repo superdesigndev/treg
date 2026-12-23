@@ -33,7 +33,21 @@ endpoints:
         time_range: {type: string, required: false, enum: [day, week, month, year]}
       note: "Single search only. Full-page result crawling uses the BYOK tool because its successful-page charge is not reported per call."
     test_request: {body: {query: "site:example.com Example Domain", max_results: 1}}
-    cost: &one_credit {type: per_success, value: 1, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "One credit on HTTP 200, including zero results; errors consume no credit."}
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One credit on HTTP 200, including zero results; errors consume no credit.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.search.json
@@ -166,7 +180,21 @@ endpoints:
         enableFallback: {type: boolean, required: false, default: true}
       note: "A target page's 404 or 410 costs Search1API one credit; treg cannot prove that charge from the error body, so its shared tier absorbs it."
     test_request: {body: {url: "https://example.com"}}
-    cost: *one_credit
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: One credit on HTTP 200, including zero results; errors consume no credit.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results.content, op: absent}, {path: response.results.content, op: empty}]}
+    miss: {plugin: search1api.no_page}
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.crawl.json
@@ -341,7 +369,16 @@ endpoints:
         type: {type: string, required: false, enum: [sitemap, all]}
       note: "The 20-credit charge is incurred when Search1API accepts the task, even if its later workflow fails."
     test_request: {body: {url: "https://example.com", type: sitemap}}
-    cost: {type: per_success, value: 20, currency: credit, unit: call, source: docs, source_url: https://s1.dev/docs/essentials/credits-and-limits, checked: '2026-09-30', confidence: documented, note: "Twenty credits at accepted submission; status checks are free."}
+    price:
+      value: '20'
+      currency: credit
+      unit: call
+      note: Twenty credits at accepted submission; status checks are free.
+    provenance:
+      source: docs
+      source_url: https://s1.dev/docs/essentials/credits-and-limits
+      checked: '2026-09-30'
+      confidence: documented
     verified: '2026-09-30'
     added: '2026-09-30'
     example_response: examples/search1api.web.deepcrawl.json

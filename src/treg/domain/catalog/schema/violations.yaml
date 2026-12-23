@@ -15,9 +15,6 @@ endpoint_keys:
   strict_body: {provider: getleadsio}
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
-cost_keys:
-  enrichlayer: {provider: enrichlayer}
-  octen_rates: {provider: octen}
 
 # Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing
 # reads, until the provider's batch rewrites them.
@@ -44,7 +41,6 @@ unread_input_words:
 rejected:
   - {at: datagma.yaml, path: proposed_capabilities, reason: an empty mapping; drop the key}
   - {at: zerobounce.yaml, path: proposed_capabilities, reason: an empty mapping; drop the key}
-  - {at: findymail.search.company, path: input.body, reason: 'body.domain holds an example value where a parameter spec belongs'}
   - {at: aviato.people.email.find.personal, path: states, reason: verified and untestable at once; one state per row}
   - {at: fiber-ai.people.contacts.reveal.personal, path: states, reason: verified and untestable at once; one state per row}
 

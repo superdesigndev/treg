@@ -1100,6 +1100,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -1210,6 +1213,35 @@ class Settings(BaseSettings):
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
     # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
     callrecord_retention_days: int = 0
+
+    # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
+    # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of
+    # `callrecord`, through its HTTP interface. Empty = every call is read from this database.
+    old_calls_url: str = ""
+    old_calls_user: str = ""
+    old_calls_password: str = ""
+    old_calls_after_days: int = 0
+
+    @model_validator(mode="after")
+    def _old_calls_configuration(self):
+        if not self.old_calls_url:
+            if self.old_calls_after_days:
+                raise ValueError("old_calls_after_days needs old_calls_url")
+            return self
+        try:
+            url = urlsplit(self.old_calls_url)
+            valid = (url.scheme in {"http", "https"} and bool(url.hostname)
+                     and "@" not in url.netloc and not url.query)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("old_calls_url must be an http(s) address without a login or a query")
+        if self.old_calls_after_days < 1 or not self.old_calls_user:
+            raise ValueError("old_calls_url needs old_calls_user and old_calls_after_days of at least 1")
+        if 0 < self.callrecord_retention_days < self.old_calls_after_days:
+            raise ValueError("callrecord_retention_days drops calls that old_calls_after_days still "
+                             "reads from this database: keep at least as many days")
+        return self
 
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False

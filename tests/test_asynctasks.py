@@ -2023,6 +2023,7 @@ def test_a_catch_all_row_prices_by_a_number_or_a_list_length_inside_its_bounds()
 
     assert price(by_limit, {"limit": 2}) == 2_000 and price(by_limit, {"limit": 300}) == 300_000
     assert price(by_limit, {"limit": 301}) == price(by_limit, {}) == 300_000
+    assert price(by_limit, {"limit": [2]}) == 300_000  # a list where one number belongs is no count
     assert price(by_rows, {"rows": ["a", "b"]}) == 2_000
     assert price(by_rows, {"rows": []}) == price(by_rows, {"rows": ["a"] * 4}) == 3_000
 
@@ -2557,3 +2558,42 @@ def test_a_partner_setting_that_is_not_plain_names_stops_startup(monkeypatch, en
     monkeypatch.setenv(env, value)
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize("control, status", [("cancel", "cancelled"), ("stop", "completed")])
+async def test_an_exa_agent_run_control_is_free_and_the_run_settles_its_accrued_cost_once(
+        clients: AsyncClient, monkeypatch, control, status):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_EXA", "PLATFORM-EXA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "exa")
+    get_settings.cache_clear()
+    run_id = "agent_run_6cfa527105d341929eb78e7b5f60a328"
+    cancelled = {"id": run_id, "object": "agent_run", "status": status, "stopReason": control,
+                 "output": None, "costDollars": {"total": 0.04}}
+    try:
+        async def submit(*args, **kwargs):
+            return _response(200, {"id": run_id, "status": "queued", "costDollars": {"total": 0}})
+
+        monkeypatch.setattr(call_service, "relay", submit)
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        balance_url = f"/orgs/{org_id}/balance"
+        before = (await clients.get(balance_url)).json()["balance_micro"]
+        submitted = await clients.post("/call/exa.agent.run", json={
+            "query": "seed-stage AI infra startups", "effort": "high", "budget": {"maxCostDollars": 1}})
+        assert submitted.status_code == 200, submitted.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 1_000_000
+
+        async def answer(*args, **kwargs):
+            return _response(200, cancelled)
+
+        monkeypatch.setattr(call_service, "relay", answer)
+        stopped = await clients.post(f"/call/exa.agent.run.{control}?id={run_id}")
+        assert stopped.status_code == 200, stopped.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 1_000_000
+        other = await clients.post(f"/call/exa.agent.run.{control}?id=agent_run_not_this_teams")
+        assert other.status_code == 403, other.text
+
+        polled = await clients.get(f"/call/exa.agent.run.get?id={run_id}")
+        assert polled.status_code == 200, polled.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 40_000
+    finally:
+        get_settings.cache_clear()

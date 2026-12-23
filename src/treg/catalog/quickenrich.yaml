@@ -47,18 +47,23 @@ endpoints:
   test_request: &id002
     queryParams:
       linkedin_url: https://linkedin.com/in/treg-nonexistent-probe-20260908
-  cost:
-    type: per_success
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: call
+    note: One credit when an email is returned. QuickEnrich also bills a phone-only answer; treg absorbs that credit, so a no-email answer is free here. Verification date is not a fresh SMTP verification.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: One credit when an email is returned. QuickEnrich also bills a phone-only answer; treg absorbs that
-      credit, so a no-email answer is free here. Verification date is not a fresh SMTP verification.
+  settle: {plugin: quickenrich.email_credits}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {plugin: quickenrich.no_email}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
@@ -76,17 +81,23 @@ endpoints:
   summary: Search for employee phone numbers.
   input: *id001
   test_request: *id002
-  cost:
-    type: per_success
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: call
+    note: One credit when a phone is returned; zero on miss. Both observed live.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: One credit when a phone is returned; zero on miss. Both observed live.
+  settle: {reported: {path: response.meta.credits_used, unit: credit, ok_only: true}}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {plugin: quickenrich.no_phone}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
@@ -109,17 +120,23 @@ endpoints:
   test_request:
     queryParams:
       email: nobody-quickenrich-treg-20260908@stripe.com
-  cost:
-    type: per_success
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: call
+    note: One credit on match, zero on miss. Prefer meta.credits_used.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: One credit on match, zero on miss. Prefer meta.credits_used.
+  settle: {reported: {path: response.meta.credits_used, unit: credit, ok_only: true}}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {plugin: quickenrich.no_name}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
@@ -161,18 +178,24 @@ endpoints:
     queryParams:
       company_url: stripe.com
       title: CEO
-  cost:
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: 'Without title: one credit per nonempty page. With title: one per employee with email and/or phone (both together still one). Empty pages are free. Holds reserve at most 20 credits with title, one without.'
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: 'Without title: one credit per nonempty page. With title: one per employee with email and/or phone (both
-      together still one). Empty pages are free. Holds reserve at most 20 credits with title, one without.'
+  reserve: {plugin: quickenrich.domain_credits_held, max: '20'}
+  settle: {plugin: quickenrich.domain_credits}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
@@ -314,17 +337,22 @@ endpoints:
         exclude: []
       has_email: true
       per_page: 1
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Free discovery; meta.credits_used=0. Authentication is still required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Free discovery; meta.credits_used=0. Authentication is still required.
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
@@ -434,18 +462,24 @@ endpoints:
     body:
       company_url: stripe.com
       per_page: 1
-  cost:
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: One credit per company returned; empty results free. Prefer meta.credits_used, including zero for an upstream plan waiver. Web-app-only subscriptions are not an API product.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: One credit per company returned; empty results free. Prefer meta.credits_used, including zero for an upstream
-      plan waiver. Web-app-only subscriptions are not an API product.
+  reserve: {rows: {param: body.per_page, default: {value: 10, source: docs}, max: 100}}
+  settle: {plugin: quickenrich.company_credits}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {path: response.data, op: absent}
+  miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'

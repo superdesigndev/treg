@@ -43,12 +43,21 @@
     {
       "exception": "treg.infra.db.ReportBusy",
       "handler": "treg.bootstrap_handlers._report_busy"
+    },
+    {
+      "exception": "treg.application.old_calls.OldCallsUnavailable",
+      "handler": "treg.bootstrap_handlers._old_calls_unavailable"
     }
   ],
   "middleware": [
     {
       "args": [],
       "class": "treg.mcp.NormalizeMCPPath",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.infra.request_cpu.RequestCpuMiddleware",
       "kwargs": {}
     },
     {

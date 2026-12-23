@@ -21,7 +21,7 @@ from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
 from treg.models import Secret, User
-from conftest import verified_signup, accept_with_code, email_code, seed_teams
+from conftest import accept_with_code, delete_account, email_code, seed_teams, verified_signup
 
 
 def make_upstream() -> FastAPI:
@@ -669,7 +669,7 @@ async def test_deleting_sole_owner_promotes_a_survivor(c, admin_tok):
     # find the owner's user id
     users = (await c.get("/admin/users", headers=_hdr(admin_tok))).json()
     owner_id = next(u["id"] for u in users if u["email"] == "solo@team.com")
-    r = await c.delete(f"/admin/users/{owner_id}", headers=_hdr(admin_tok))
+    r = await delete_account(c, owner_id, _hdr(admin_tok))
     assert r.status_code == 200
     # the org still exists and now has an owner (the promoted survivor)
     detail = (await c.get(f"/admin/orgs/{oid}", headers=_hdr(admin_tok))).json()

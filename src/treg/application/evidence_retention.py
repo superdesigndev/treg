@@ -19,6 +19,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import case, column, func, or_, select, table, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..domain.governance import call_removals
 from ..infra.db import session_maker
 from ..models import CallRecord
 from ..timeutil import utcnow_naive
@@ -123,7 +124,8 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
 
     A copy of `callrecord` (`call_record_partitions.copies`) gets the same statements in the same
     transaction, or the erased values would come back when the copy becomes the table readers
-    read. The counts are the live table's."""
+    read. The counts are the live table's. Copies kept outside this database learn of the unlinked
+    and trimmed calls from `callrecordremoval`, written here too."""
     if not (evidence or unlink or trim):
         return 0, 0, 0
     await call_record_partitions.wait_for_copy_batches(db)
@@ -133,7 +135,16 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     for name in await call_record_partitions.copies(db):
         await _erase_in(db, table(name, *(column(c) for c in _ERASURE_COLUMNS)),
                         org_id, evidence, unlink, trim)
+    await call_removals.record_calls(db, org_id, unlinked=unlink, trimmed=trim)
     return counts
+
+
+def erase_from(call: CallRecord, *, trim: bool) -> None:
+    """What `_erase_in` does to an unlinked and, with `trim`, trimmed row, on a call read from a copy
+    outside this database that its removal may not have reached yet."""
+    call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
+    if trim:
+        call.path, call.params_hash = _origin(call.path or ""), None
 
 
 async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],

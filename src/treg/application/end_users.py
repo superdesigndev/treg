@@ -63,13 +63,22 @@ def _valid(external_id: str) -> str:
         raise EndUserError("invalid_end_user", str(exc)) from None
 
 
+def _internal_id(org_id: int, external_id: str):
+    return select(EndUser.id).where(EndUser.org_id == org_id, EndUser.external_id == external_id.strip())
+
+
+async def internal_id(db, org_id: int, external_id: str) -> int | None:
+    """The id this end user's calls carry (`CallRecord.end_user_id`), None when the team has no such
+    end user: `call_predicates` for calls that are not in this database."""
+    return (await db.execute(_internal_id(org_id, external_id))).scalar_one_or_none()
+
+
 def call_predicates(org_id: int, external_id: str | None) -> list:
     """Keeps only the calls made as this end user; none when the team has no such end user. A request
     that names no end user (None) keeps every call."""
     if external_id is None:
         return []
-    return [CallRecord.end_user_id == select(EndUser.id).where(
-        EndUser.org_id == org_id, EndUser.external_id == external_id.strip()).scalar_subquery()]
+    return [CallRecord.end_user_id == _internal_id(org_id, external_id).scalar_subquery()]
 
 
 async def _find(db, org_id: int, external_id: str) -> EndUser:

@@ -234,15 +234,18 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
-  cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
+  cannot be removed. Deleting a sole owner's account promotes the most senior person left
+  ([super-admin](super-admin.md), "Deleting an account").
 - **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
+  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
   `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
+  It leaves one row behind on purpose, in `callrecordremoval` ([data-model](data-model.md), "Removals
+  of call records").
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
@@ -254,8 +257,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
   table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
-  409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
-  neither view nor accept.
+  409; a new invite supersedes the prior pending one for that email. Every
+  invite, a repeat to the same address included, counts against a daily limit per team and per
+  inviting account (`teams.take_invite_slot`, 429). Suspended users and orgs can neither view nor
+  accept.
 - **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of

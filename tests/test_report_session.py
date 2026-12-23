@@ -26,7 +26,7 @@ from treg.infra.db import (ReportBusy, get_admin_read_session, get_admin_report_
 from treg.models import Membership, Org, User
 
 REPORT_ROUTES = {"/orgs/{org_id}/usage", "/orgs/{org_id}/usage/by-tag",
-                 "/orgs/{org_id}/agents/observed", "/calls"}
+                 "/orgs/{org_id}/agents/observed"}   # `/calls` takes it in `call_history.recent`
 ADMIN_REPORT_ROUTES = {"/admin/archive", "/admin/reconcile/drift", "/admin/reconcile/spend",
                        "/admin/reconcile/repeats", "/admin/reconcile/asynctasks"}
 REPORT_SESSIONS = (get_report_session, get_admin_read_session, get_admin_report_session)

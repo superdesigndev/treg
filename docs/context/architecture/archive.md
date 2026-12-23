@@ -27,7 +27,6 @@ sources:
   - src/treg/alembic/versions/0120_archivekeyorg_natural_key_index.py
   - src/treg/alembic/versions/0121_archivekeyorg_natural_primary_key.py
   - tests/test_archivekeyorg_natural_key_migration.py
-  - scripts/backfill_call_archive_links.py
   - src/treg/api.py
   - src/treg/application/call_history.py
   - src/treg/bootstrap.py
@@ -340,7 +339,9 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure. The three
   call row changes here are also made on every copy of `callrecord` that exists
-  ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id");
+  ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id"), and
+  the calls that lose their archive pointers or stored URL are listed for copies kept outside this
+  database ([data-model](data-model.md), "Removals of call records");
 - the archive pointers on the rows go (`archive_*`, `served_content_hash`), so
   `GET /calls/{id}/result` reports nothing on file;
 - the stored upstream URL keeps only its origin and `params_hash` goes, as on a call recorded with
@@ -534,7 +535,9 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races. A caller's recording, a touch and a running-total flush commit without waiting for the
+races. A question's first answer has no row to lock: the key and version 1 are inserted in one
+transaction, without a second read when the comparison just found no key, and a process that loses
+the race for the key hash retries as a later answer. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
 recording whose body went to object storage (erasure finds the object only through its row), row
@@ -593,8 +596,8 @@ archived by another poller can fail that check. Never substitute another attempt
 a receipt and points to task progress even after settlement. Only an explicit false
 `route_cost_hit` identifies a miss on an unlinked successful parent.
 
-Failure evidence (`error_*`) stays admin-only. `scripts/backfill_call_archive_links.py` links
-older rows best effort (dry run unless `--apply`).
+Failure evidence (`error_*`) stays admin-only. Rows without a link stay that way: matching them to
+answers by size and time could show a team another team's answer, or undo an erasure.
 
 ## Body storage and R2 double writing
 

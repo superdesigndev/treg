@@ -79,7 +79,6 @@ from treg.domain.catalog.store import CONFIDENCES as _CONFIDENCES  # noqa: E402
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
 from treg.domain.catalog.store import _effective_cost, effective_async_descriptor  # noqa: E402
 from treg.application.call.resolve import _ENTITY_UNITS  # noqa: E402
-from treg.application.call.settle import _CREDIT_HEADERS  # noqa: E402
 from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
@@ -595,9 +594,6 @@ def check_caller_email(rule: object, input_schema: object, where: str, errors: l
 RESERVE_DEFAULT_SOURCES = {"docs", "observed"}
 UNDECLARED_RESERVE = frozenset({
     "findymail.intellimatch.search",
-    "seranking.google.keywords.volume",
-    "seranking.web.backlinks.summary",
-    "seranking.web.url.metrics",
 })
 
 
@@ -638,65 +634,6 @@ def check_cost_settle_count(cost: dict, example: object, where: str, errors: lis
         fail(errors, where, "cost.settle.count requires per: 1")
     if example is not None and not isinstance(json_path(example, count["path"]), list):
         fail(errors, where, f"cost.settle.count.path '{count['path']}' is not a list in the example_response")
-
-
-OCTEN_RATE_KEYS = {
-    "octen.web.search": {"call", "full_content_extra"},
-    "octen.web.search.broad": {"subquery", "full_content_extra"},
-    "octen.web.search.news": {"call", "full_content_extra"},
-    "octen.web.extract": {"standard", "advanced"},
-}
-
-
-def check_octen_rates(endpoint_id: str, cost: dict, where: str,
-                      errors: list[str]) -> None:
-    """A platform call needs every Octen component rate before it can reserve."""
-    expected = OCTEN_RATE_KEYS.get(endpoint_id)
-    if expected is None:
-        return
-    rates = cost.get("octen_rates")
-    if not isinstance(rates, dict) or set(rates) != expected:
-        fail(errors, where, "cost.octen_rates must contain exactly " + ", ".join(sorted(expected)))
-        return
-    if any(not _finite_number(value) or value <= 0 or value * 1_000_000 != round(value * 1_000_000)
-           for value in rates.values()):
-        fail(errors, where, "cost.octen_rates values must be positive whole-micro USD rates")
-        return
-    base_key = ("advanced" if endpoint_id == "octen.web.extract" else
-                "subquery" if endpoint_id == "octen.web.search.broad" else "call")
-    if (cost.get("currency") != "USD" or not _finite_number(cost.get("value"))
-            or not _finite_number(cost.get("per")) or cost["per"] <= 0
-            or abs(cost["value"] / cost["per"] - rates[base_key]) > 1e-12):
-        fail(errors, where, "cost.value/per must match the Octen base rate")
-
-
-def check_enrichlayer_rule(cost: dict, input_schema: dict, where: str,
-                           errors: list[str]) -> None:
-    """A response-count price must have a finite hold and only declared option riders."""
-    rule = cost.get("enrichlayer")
-    if cost.get("type") != "per_result":
-        if rule is not None:
-            fail(errors, where, "cost.enrichlayer is only valid on per_result prices")
-        return
-    if (not isinstance(rule, dict) or set(rule) - {"field", "max_page", "extra_per_result"}
-            or set(rule) & {"field", "max_page"} != {"field", "max_page"}
-            or rule.get("field") not in {"results", "employees", "numbers", "emails"}
-            or type(rule.get("max_page")) is not int or not 1 <= rule["max_page"] <= 10
-            or cost.get("currency") != "credit" or cost.get("per") != 1
-            or type(cost.get("value")) is not int or cost["value"] <= 0):
-        fail(errors, where, "cost.enrichlayer needs a result field, bounded page, and positive credit rate")
-        return
-    fields = (input_schema or {}).get("queryParams") or {}
-    if "page_size" not in fields:
-        fail(errors, where, "cost.enrichlayer requires a declared page_size query parameter")
-    extras = rule.get("extra_per_result", {})
-    if not isinstance(extras, dict) or any(
-        name not in fields or not isinstance(prices, dict) or not prices
-        or any(not isinstance(value, str) or type(amount) is not int or amount <= 0
-               for value, amount in prices.items())
-        for name, prices in extras.items()
-    ):
-        fail(errors, where, "cost.enrichlayer.extra_per_result needs declared options with positive credit rates")
 
 
 def _v2_price_is_free(price: object) -> bool:
@@ -1422,7 +1359,7 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
             # the reserve, the reply's `usage.path` the charge (sync body or async terminal document).
             check_cost_fallback(cost, "cost.settle 'usage'", where, errors)
         check_usage_block(cost, settle, where, errors, provider)
-    check_cost_worst_case(cost, where, errors, warnings, charge_header=provider in _CREDIT_HEADERS)
+    check_cost_worst_case(cost, where, errors, warnings)
     modifiers = cost.get("modifiers")
     if modifiers is not None:
         if not isinstance(modifiers, dict) or not modifiers:
@@ -1498,21 +1435,18 @@ def check_cost(cost: dict, where: str, errors: list[str], warnings: list[str],
         check_fresh(day, "cost.checked", where, warnings)
 
 
-def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str],
-                          *, charge_header: bool = False) -> None:
+def check_cost_worst_case(cost: dict, where: str, errors: list[str], warnings: list[str]) -> None:
     """`cost.worst_case` raises the hold of a row whose provider-reported figure settles the call
-    (`settle: usage`, `reported_charge`, or a provider whose charge rides a response header:
-    `charge_header`) to the most one call can cost; without it the hold is the estimate, and calls
-    in flight together may settle above what the team holds."""
+    (`settle: usage` or `reported_charge`) to the most one call can cost; without it the hold is the
+    estimate, and calls in flight together may settle above what the team holds."""
     settle, worst = cost.get("settle"), cost.get("worst_case")
     if worst is None:
         if settle == "usage" and cost.get("type") != "free":
             warnings.append(f"{where}: settle: usage without cost.worst_case holds only the estimate; "
                             "declare the most one call can cost")
         return
-    if settle != "usage" and "reported_charge" not in cost and not charge_header:
-        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge, "
-                            "or on a provider whose charge rides a response header")
+    if settle != "usage" and "reported_charge" not in cost:
+        fail(errors, where, "cost.worst_case belongs beside settle: usage or reported_charge")
         return
     if not _finite_number(worst) or worst <= 0:
         fail(errors, where, "cost.worst_case must be a positive number in the cost's currency")
@@ -1922,8 +1856,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
                  errors: list[str]) -> None:
     """A core v2 row is priced, its miss lives on the row (its adapter only maps fields), its
     plugins import from its own provider's module, each function has a unit test
-    (`tests/plugins/test_<module>.py` names it), and a plugin that prices or judges a call has an
-    example response to read."""
+    (`tests/plugins/test_<module>.py` names it), and a plugin that reads an answer has an example
+    response to read."""
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
@@ -1945,7 +1879,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
         test = PLUGIN_TESTS / f"test_{module}.py"
         if not test.is_file() or function not in test.read_text(encoding="utf-8"):
             fail(errors, where, f"plugin {name} has no unit test in tests/plugins/test_{module}.py")
-    judges = any(name != (ep.get("platform_check") or {}).get("plugin") for name in names)
+    asks = {(ep.get(k) or {}).get("plugin") for k in ("reserve", "platform_check")}
+    judges = any(name not in asks for name in names)
     if judges and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
         fail(errors, where, "a row that names a plugin needs an example_response")
 
@@ -2240,13 +2175,12 @@ def main(argv: list[str]) -> int:
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")
-            # Settlement reads `billed_miss` in the per-success miss rule only, and ranking and the
-            # routed row's disclosure read the charge from `cost.bills_miss`.
-            if (adapter_rows.get(eid) or {}).get("billed_miss") and (
-                    not legacy or (ep.get("cost") or {}).get("type") != "per_success"
-                    or (ep.get("cost") or {}).get("bills_miss") is not True):
-                fail(errors, where, "an adapter's billed_miss needs a row in today's spelling whose "
-                                    "per_success cost declares bills_miss: true")
+            # Ranking and the routed row's disclosure read the charge from the row's `bills_miss`.
+            declared = ep.get("bills_miss") if not legacy else (
+                (ep.get("cost") or {}).get("type") == "per_success" and (ep.get("cost") or {}).get("bills_miss"))
+            if (adapter_rows.get(eid) or {}).get("billed_miss") and declared is not True:
+                fail(errors, where, "an adapter's billed_miss needs a row that declares bills_miss: true "
+                                    "(in today's spelling, a per_success cost)")
             if not legacy:
                 check_v2_row(ep, service, tier, adapter_rows, where, errors)
                 check_v2_cost(row, ep, service, where, errors, async_default=data.get("async"))
@@ -2360,10 +2294,6 @@ def main(argv: list[str]) -> int:
                     elif ("reserve" not in cost and eid not in UNDECLARED_RESERVE
                           and cost.get("type") == "per_result" and cost.get("unit") in _ENTITY_UNITS):
                         fail(errors, where, "a per_result price in an entity unit needs cost.reserve")
-                    if service == "octen":
-                        check_octen_rates(eid, cost, where, errors)
-                    if service == "enrichlayer":
-                        check_enrichlayer_rule(cost, inp, where, errors)
             effective_async = effective_async_descriptor(data.get("async"), ep.get("async"))
             if effective_async is not None:
                 # The price the call settles on: a declared cost, or the provider-reported charge a

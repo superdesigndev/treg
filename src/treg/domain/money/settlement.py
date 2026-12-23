@@ -90,12 +90,16 @@ def spec_for(input_schema: dict, dotted: str) -> dict:
 
 def bounded_multiplier(value: object, spec: dict) -> float | None:
     """A `times` value the table may multiply by: a finite POSITIVE number inside the field's
-    declared range, or a list's length inside its declared item count. Anything else is None - the row does not price that request and the explicit
+    declared range, or the length of a list the field is declared to take, inside its declared item
+    count. Anything else is None - the row does not price that request and the explicit
     fallback does, so a caller cannot reserve zero with `duration: 0` or bill past the validated
     ceiling with `duration: 100`. Positive holds even when the declared minimum is not: a field
     that admits a sentinel (Seedance's `-1` auto duration) has it priced by a flat row of its own,
     never multiplied."""
     if isinstance(value, list):
+        declared = spec.get("type")
+        if "array" not in ([declared] if isinstance(declared, str) else declared or ()):
+            return None
         value, low, high = len(value), spec.get("minItems"), spec.get("maxItems")
     else:
         low, high = spec.get("min"), spec.get("max")

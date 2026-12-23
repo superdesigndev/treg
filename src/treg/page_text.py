@@ -1,6 +1,6 @@
 """What a page's text says, with no catalog knowledge: a wall or an error document standing in for the
-page, and the Instagram accounts a page names. Pure, so routed expressions and provider plugins
-share them."""
+page, a chat answer's text block, and the Instagram accounts a page names. Pure, so routed expressions
+and provider plugins share them."""
 
 from __future__ import annotations
 
@@ -240,3 +240,32 @@ def instagram_mentions(results: list) -> Iterator[tuple[dict, str, str]]:
                 continue
             seen.add(handle.lower())
             yield r, handle, " ".join(text[max(0, m.start() - 40):m.end() + 100].split())
+
+
+def assistant_text_block(output: Any) -> dict | None:
+    """The first nonblank `output_text` block in the last assistant message with text."""
+    if not isinstance(output, list):
+        return None
+    for message in reversed(output):
+        if not isinstance(message, dict) or message.get("type") != "message":
+            continue
+        content = message.get("content")
+        if message.get("role") not in (None, "assistant") or not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "output_text":
+                continue
+            text = block.get("text")
+            if isinstance(text, str) and text.strip():
+                return block
+    return None
+
+
+def http_error(v: Any) -> bool:
+    """True when `v` is an HTTP error status, 400 to 599 (an int or a numeric string). A provider that
+    answers 200 while reporting the TARGET's own status in the body names that field in its miss rule,
+    so the target's error page is not an extracted page."""
+    try:
+        return 400 <= int(v) <= 599
+    except (TypeError, ValueError):
+        return False

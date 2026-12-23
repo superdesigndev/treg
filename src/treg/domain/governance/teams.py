@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 
+from ... import ratestore
 from ...infra import kv, team_guard
 from ...models import (
     AgentPayer,
@@ -76,6 +77,7 @@ from ...models import (
     ProviderResource,
     Referral,
     RunRecord,
+    SearchLog,
     Secret,
     TagBudget,
     TagSpend,
@@ -88,7 +90,7 @@ from ...models import (
     User,
     WebArenaRun,
 )
-from . import archive_objects
+from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity.access import membership_by_token, resolve_org, lock_user
@@ -114,6 +116,19 @@ async def require_owned_team_slot(db: AsyncSession, user_id: int) -> None:
 
 def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "org"
+
+
+INVITE_NS = "invite_send"
+MAX_INVITES_PER_DAY = 20
+
+
+async def take_invite_slot(db: AsyncSession, org_id: int, user_id: int) -> bool:
+    """Count one invite against the team's and the inviting account's daily limit, or return False
+    with nothing counted. The slot is taken when the caller commits."""
+    await ratestore.sweep(db, INVITE_NS)
+    return await ratestore.rate_check(
+        db, INVITE_NS, [(f"org:{org_id}", MAX_INVITES_PER_DAY), (f"u:{user_id}", MAX_INVITES_PER_DAY)],
+        86400, atomic=True)
 
 
 async def _slug_taken(slug: str, db: AsyncSession) -> bool:
@@ -347,6 +362,7 @@ ORG_SCOPED_MODELS = (
     IdempotentCall,            # a remembered answer belongs to the team that paid for it
     ToolRequest,  # attribution rows go with the team; anonymous filings carry no org_id and stay
     Feedback,
+    SearchLog,
     HubListing,   # a tool's search listing goes with the team that asked for it
     HubTool,      # a maker's published tools go with the team that owned them
     CallReview,
@@ -734,9 +750,7 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     if org.id in held:
         await _retire_allowance_counter(org.id, held[org.id])
     for model in ORG_SCOPED_MODELS:
-        for r in (await db.execute(select(model).where(model.org_id == org.id))).scalars().all():
-            await db.delete(r)
-        await db.flush()   # honour the ordering above rather than leaving it to the unit of work
+        await db.execute(delete(model).where(model.org_id == org.id))
     # The archive keys no foreign key at the team (an own answer's reach is its KEY's scope), so
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
@@ -769,6 +783,7 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     # guard, with the call records they copy.
     for name in copies:
         await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
+    await call_removals.record_team(db, org.id)
     if erased is None:
         await finish_archive_erasure(db, owed)
 

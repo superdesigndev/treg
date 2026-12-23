@@ -108,3 +108,27 @@ def test_google_reviews_held_rounds_each_task_up_to_blocks_of_ten(body, reviews)
 ])
 def test_reviews_held_rounds_each_task_up_to_blocks_of_twenty(body, reviews):
     assert dataforseo.reviews_held(_req(body)) == reviews
+
+
+@pytest.mark.parametrize(("hold", "body", "units"), [
+    ("tasks_held", None, 1), ("tasks_held", [{}] * 100, 100), ("tasks_held", [{"priority": 2}, {}], 3),
+    ("pages_of_100_held", [{"depth": 101}], 2), ("pages_of_100_held", [{"keyword": "site:a.com"}], 5),
+    ("pages_of_20_held", [{"depth": 21}], 2), ("pages_of_30_held", [{"depth": 210}, {}], 8),
+    ("pages_of_25_held", [{"depth": 200}], 8), ("pages_of_150_held", [{"depth": 151, "priority": 2}], 4),
+    ("pages_of_10_held", [{"keyword": "site:a.com"}], 1), ("pages_of_10_held", [{"get_website_url": True, "depth": 20}], 20),
+    ("pages_of_10_held", [{"calculate_rectangles": True}, {"get_shops_on_google": True}], 4),
+    ("pages_of_10_held", [{"depth": 100, "max_crawl_pages": 3}], 3),
+    ("tripadvisor_reviews_held", [{"depth": 20, "language_code": "en"}], 3),
+    ("tripadvisor_reviews_held", [{"language_code": "en", "language_name": "English", "priority": 2}], 4),
+])
+def test_batch_holds_price_every_task(hold, body, units):
+    assert getattr(dataforseo, hold)(_req(body)) == units
+
+
+@pytest.mark.parametrize(("hold", "body", "units", "base"), [
+    ("updates_held", None, 1, 1), ("updates_held", [{"depth": 21, "priority": 2}, {}], 7, 3),
+    ("extended_reviews_held", [{"keyword": "tea", "depth": 40}], 2, 2),
+    ("extended_reviews_held", [{"place_id": "x"}], 1, 1), ("extended_reviews_held", [{"keyword": "site:a.com"}], 5, 10),
+])
+def test_batch_holds_add_a_fee_per_task(hold, body, units, base):
+    assert getattr(dataforseo, hold)(_req(body)) == {"units": units, "base": base}

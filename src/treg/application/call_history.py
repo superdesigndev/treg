@@ -2,7 +2,8 @@
 `/calls/{id}/result` returns it, for any surface that reads them."""
 from __future__ import annotations
 
-from datetime import timedelta
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, load_only
@@ -16,14 +17,20 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
+from ..infra.db import get_report_session
 from ..models import AsyncTaskRecord, CallRecord, CallTask
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
+from . import old_calls
 from .call import service as call_service
 from .call import suppression_answer
 
 RESULT_PAGE_MAX_CHARS = 2_097_152
+
+# A call's id is given when its row is written, which can be this long after its `created_at`: only
+# within this of the line can an old call have a higher id than a recent one.
+_WRITTEN_LATE = timedelta(hours=1)
 
 
 class CallNotFound(Exception):
@@ -90,11 +97,11 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
     }
 
 
-async def recent(db: AsyncSession, caller: Caller, *, limit: int = 50, days: int | None = None,
+async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
                  before_id: int | None = None, api_key_id: int | None = None,
                  end_user: str | None = None) -> list[dict]:
     """The caller's team's recent calls, newest first; with `end_user`, only that end user's of the
-    last 7 days. `db` is a report session (`infra.db.get_report_session`)."""
+    last 7 days. Reads on a report session, so it raises `infra.db.ReportBusy`."""
     limit = max(1, min(limit, 500))
     # The failure-evidence columns are not in the response below and are not fetched either: they are
     # the two wide columns on this table, this endpoint returns up to 500 rows, and a column nobody
@@ -106,18 +113,38 @@ async def recent(db: AsyncSession, caller: Caller, *, limit: int = 50, days: int
          .where(CallRecord.org_id == caller.org_id, CallRecord.kind != "async_poll",
                 *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
                 *end_user_app.call_predicates(caller.org_id, end_user)))
+    since = None
     if end_user is not None:
-        q = q.where(CallRecord.created_at >= utcnow_naive() - timedelta(days=end_user_app.CALL_LIST_DAYS))
+        since = utcnow_naive() - timedelta(days=end_user_app.CALL_LIST_DAYS)
+        q = q.where(CallRecord.created_at >= since)
     if days is not None:
-        q = q.where(CallRecord.created_at >= day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1))
+        first_day = day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1)
+        q = q.where(CallRecord.created_at >= first_day)
+        since = max(since or first_day, first_day)
     if before_id is not None:
         q = q.where(CallRecord.id < before_id)
     if api_key_id is not None:
         q = q.where(CallRecord.api_key_id == api_key_id)
-    rows = (await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars().all()
+    async with asynccontextmanager(get_report_session)() as db:
+        rows = list((await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars())
+        await db.close()  # release the request session before terminal archive object I/O
+        line = old_calls.line()
+        # Rows that come before every old call in this order, whatever ClickHouse holds.
+        ahead = 0 if line is None else sum(c.created_at >= line + _WRITTEN_LATE for c in rows)
+        if line is None or ahead == limit or (since is not None and since >= line):
+            return await _call_rows(caller, rows)
+    # Outside the report session: waiting for ClickHouse must not take a slot from other reports. The
+    # query above has no line, which would keep it from stopping at its limit on the id index.
+    rows = [c for c in rows if c.created_at >= line] + await old_calls.newest_by_id(
+        old_calls.Scope.of(caller, end_user), line,
+        limit=limit - ahead, since=since, before_id=before_id, api_key_id=api_key_id)
+    rows.sort(key=lambda c: c.id, reverse=True)
+    return await _call_rows(caller, rows[:limit])
+
+
+async def _call_rows(caller: Caller, rows: list[CallRecord]) -> list[dict]:
     # A metered async submission audited its RESERVE as the charge. The task record is the account
     # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
-    await db.close()  # release the request session before terminal archive object I/O
     stored_terminal: set[str] = set()
     tasks = await async_task_app.views_for(
         caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],
@@ -133,18 +160,24 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
     # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
-    match = (
-        CallRecord.id == row_id
-        if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 and (row_id := int(call_id)) <= PG_INT32_MAX
-        else CallRecord.call_ref == call_id
-    )
+    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 else None
+    if row_id is not None and row_id > PG_INT32_MAX:
+        row_id = None
+    match = CallRecord.id == row_id if row_id is not None else CallRecord.call_ref == call_id
+    line = old_calls.line()
+    old_scope = old_calls.Scope.of(caller, end_user)
     scope = (CallRecord.org_id == caller.org_id,
              *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
-             *end_user_app.call_predicates(caller.org_id, end_user))
+             *end_user_app.call_predicates(caller.org_id, end_user),
+             *([CallRecord.created_at >= line] if line is not None else []))
     row = (await db.execute(
         select(CallRecord)
         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
         .where(*scope, match))).scalars().first()
+    if row is None and line is not None:
+        await db.close()  # no connection while ClickHouse answers
+        row = await (old_calls.by_id(old_scope, line, row_id) if row_id is not None
+                     else old_calls.by_ref(old_scope, line, call_id))
     if row is None:
         raise CallNotFound
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -155,7 +188,7 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     source = row
     routed = row.credential_tier == "routed" and bool(row.call_ref)
     if routed:
-        source = await _served_child(db, caller, row, scope, out)
+        source = await _served_child(db, caller, row, scope, out, line, old_scope)
         if source is None:
             return out
     await _read_answer(db, caller, source, out, keep_reported_charge,
@@ -176,7 +209,7 @@ def _pending_note(ref: str) -> str:
 
 
 async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, scope: tuple,
-                        out: dict) -> CallRecord | None:
+                        out: dict, line: datetime | None, old_scope: old_calls.Scope) -> CallRecord | None:
     """Only a unique, visible child with an intact parent link can supply the routed raw answer."""
     since = await audit.child_rows_since(db, parent)
     children = (await db.execute(
@@ -187,6 +220,10 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
         .where(*scope, CallRecord.created_at >= since, CallRecord.created_at <= parent.created_at,
                CallRecord.call_ref.startswith(f"{parent.call_ref}:", autoescape=True))
         .order_by(CallRecord.id))).scalars().all()
+    if line is not None and since < line:   # the parent is old, or ran across the line
+        await db.close()
+        children = sorted([*children, *await old_calls.children(old_scope, line, parent, since)],
+                          key=lambda c: c.id)
     out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
                         "provider": c.provider, "status_code": c.status_code,
                         "has_result": c.archive_key_hash is not None} for c in children]

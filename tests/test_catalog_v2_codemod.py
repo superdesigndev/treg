@@ -6,7 +6,6 @@ import pytest
 import yaml
 
 from scripts import catalog_v2 as codemod
-from treg.application.call import settle
 from treg.domain.catalog.schema import V2Row
 
 
@@ -175,9 +174,11 @@ def test_an_async_usage_row_with_an_adapter_miss_is_refused():
                         adapter=adapter)
 
 
-def test_a_usage_row_that_prices_a_missing_figure_is_refused():
-    with pytest.raises(codemod.Refused, match="usage.missing"):
-        codemod.rewrite(_usage_row(missing=0), provider="demo", check_branches=False)
+def test_a_usage_row_keeps_a_missing_figure_of_zero_and_no_other_amount():
+    kept = codemod.rewrite(_usage_row(missing=0), provider="demo", check_branches=False)
+    assert kept.keys["settle"] == {"usage": {"unit": "usd", "path": "response.cost", "missing": 0}}
+    with pytest.raises(codemod.Refused, match="without the figure"):
+        codemod.rewrite(_usage_row(missing=1), provider="demo", check_branches=False)
 
 
 @pytest.mark.parametrize("miss", ["items == null", "coalesce(items, []) == []"])
@@ -211,21 +212,13 @@ def test_a_row_with_no_zero_diff_rewrite_stays_as_it_is(row, reason):
                         check_branches=False)
 
 
-def test_a_provider_decided_in_python_waits_for_its_batch():
+def test_a_provider_decided_in_python_waits_for_its_batch(monkeypatch, tmp_path):
+    source = tmp_path / "settle.py"
+    source.write_text('CHARGES = {\n    "demo": (_demo_charge),\n}\n')
+    monkeypatch.setattr(codemod, "BRANCH_SOURCES", (source,))
     with pytest.raises(codemod.Refused, match="settle.py"):
-        codemod.rewrite({"id": "akta.x", "cost": {"type": "per_success", "value": 1}}, provider="akta")
+        codemod.rewrite({"id": "demo.x", "cost": {"type": "per_success", "value": 1}}, provider="demo")
 
-
-
-@pytest.mark.parametrize("key", sorted({*settle._CREDIT_HEADERS, *settle._READ_FIRST, *settle._READ_LATER}))
-def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
-    provider, _, rest = key.partition(".")
-    assert settle.reads_provider_answer(provider, key if rest else f"{provider}.anything") is True
-
-
-def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():
-    assert settle.reads_provider_answer("tomba", "tomba.companies.emails.list") is True
-    assert settle.reads_provider_answer("tomba", "tomba.people.email.find") is False
 
 DEFAULTS = {"bill": {"miss": "charged", "error": "charged"}, "provenance": PROVENANCE}
 

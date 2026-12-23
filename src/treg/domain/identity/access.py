@@ -93,6 +93,11 @@ async def membership_by_token(token: str, db: AsyncSession) -> Membership | None
     return (await _read_token(token, db))[0]
 
 
+async def membership_and_key(token: str, db: AsyncSession) -> tuple[Membership | None, ApiKey | None]:
+    """Look up the membership and any existing key without registering legacy tokens."""
+    return (await _read_token(token, db))[:2]
+
+
 async def _caller_by_token(
     token: str, db: AsyncSession,
 ) -> tuple[Membership | None, ApiKey | None, User | None]:

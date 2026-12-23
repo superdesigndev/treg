@@ -228,17 +228,19 @@ endpoints:
       bodyType: json
       body: [{"type": "Organization", "url": "diffbot.com"}]
     platform_blocked: "Diffbot bills each record of the job when it runs (25 credits, 100 with the job-wide refresh, times the job-wide size), after the 202 treg settles on, and the catalog has no row to poll or download the job. Connect your own Diffbot key."
-    cost:
-      type: per_result
-      value: 25
+    price:
+      value: '25'
       currency: credit
       per: 1
       unit: record
+      note: 25 credits per record in the batch (100 with refresh) — the same rate as a single /enhance call, so batching saves round trips, not credits. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+    provenance:
       source: observed
       source_url: https://www.diffbot.com/pricing/
       checked: '2026-07-31'
       confidence: verified
-      note: 25 credits per record in the batch (100 with refresh) — the same rate as a single /enhance call, so batching saves round trips, not credits. OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The meter counts ENTITIES RETURNED, not calls, so a lookup answering with one record costs 25 and a multi-record response scales; every observed call returned exactly one.
+    reserve: {entities: {from: body.*}}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/diffbot.companies.bulk_enrich.json

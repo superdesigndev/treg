@@ -7,6 +7,8 @@ source:
 limits: "billed per credit from a monthly plan allowance; free plan grants 500 credits/month. Credits are charged only on a successful extraction — a failed request costs nothing. Every billed response carries the exact charge in an X-Credits-Charged header and the running balance in X-Credits-Remaining, so a caller can reconcile per call without a second request. Rate and concurrency limits are per plan and reported in X-RateLimit-* response headers."
 pricing_url: https://cloro.dev/pricing
 
+defaults:
+  settle: {reported: {header: x-credits-charged, unit: credit, ok_only: true}}
 endpoints:
   # --- Account ------------------------------------------------------------------------------
   - id: cloro.account.usage
@@ -26,7 +28,8 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.account.usage.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
     docs_url: https://cloro.dev/docs/api-reference/endpoint/get-credits
 
   - id: cloro.account.coverage.countries
@@ -47,7 +50,8 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.account.coverage.countries.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
     docs_url: https://cloro.dev/docs/api-reference/endpoint/countries
 
   - id: cloro.account.coverage.regions
@@ -68,7 +72,8 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.account.coverage.regions.json
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
     docs_url: https://cloro.dev/docs/api-reference/endpoint/states
 
   # --- AI answer engines ----------------------------------------------------------------------
@@ -102,19 +107,26 @@ endpoints:
     verified: '2026-09-29'
     added: '2026-09-07'
     example_response: examples/cloro.ai-search.chatgpt.scrape.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
-      per: 1
       unit: call
+      note: 5 base. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "5 base. markdown, html, rawResponse, searchQueries and ads are free. include.shopping adds 0.5 for each product whose offers load, which the X-Credits-Charged header bills. `state` adds 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.five_credit_scrape_units, max: '7'}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
+    miss:
+      when:
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.shopping
@@ -157,19 +169,17 @@ endpoints:
     verified: '2026-09-29'
     added: '2026-11-06'
     example_response: examples/cloro.ai-search.chatgpt.shopping.json
-    cost:
-      type: per_success
-      value: 7
+    price:
+      value: '7'
       currency: credit
-      per: 1
       unit: call
+      note: '7 = 5 base + 0.5 for each of 4 products whose offers load. cloro sets no maximum on the number of products, so 7 is an estimate, not a bound: X-Credits-Charged bills every product that loads, and a call can settle above its hold. An answer with none costs 5. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged.'
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "7 = 5 base + 0.5 for each of 4 products whose offers load. cloro sets no maximum on the number of products, so 7 is an estimate, not a bound: X-Credits-Charged bills every product that loads, and a call can settle above its hold. An answer with none costs 5. ads, rawResponse and searchQueries are free. `state` adds 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.seven_credit_scrape_units, max: '9'}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-chatgpt
 
   - id: cloro.ai-search.chatgpt.scrape.task
@@ -197,21 +207,20 @@ endpoints:
         taskType: CHATGPT
         payload: {prompt: "what is a stock split", country: "US", include: {markdown: true}}
       bodyType: json
-    expect: {json_path: success, equals: true}
-    cost:
-      type: per_success
-      value: 5
-      fallback: {value: 13, note: "state, 5 prompts and 4 shopping products"}
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: credits.creditsCharged, unit: credit}
+      note: include.rawResponse, searchQueries and ads are free; include.shopping adds 0.5 credits for each product whose offers load; payload.state adds 2; each prompt after the first adds 1. A FAILED task is free; an answer that is ChatGPT's own refusal is billed.
+    provenance:
       source: observed
-      source_url: 'https://cloro.dev/docs/guides/making-requests/async.md'
+      source_url: https://cloro.dev/docs/guides/making-requests/async.md
       checked: '2026-11-04'
       confidence: verified
-      note: "include.rawResponse, searchQueries and ads are free; include.shopping adds 0.5 credits for each product whose offers load; payload.state adds 2; each prompt after the first adds 1. A FAILED task is free; an answer that is ChatGPT's own refusal is billed."
+    settle: {usage: {path: response.credits.creditsCharged, unit: credit}, worst_case: '13'}
+    expect:
+      any: [{path: response.success, op: equals, value: true}, {path: response.task.status, op: present}]
     docs_url: https://cloro.dev/docs/api-reference/endpoint/create-async-task
     verified: '2026-11-04'
     example_response: examples/cloro.ai-search.chatgpt.scrape.task.json
@@ -246,7 +255,8 @@ endpoints:
       pathParams:
         taskId: {type: string, required: true, example: "933539ca-0fdb-41db-b082-0f322505b547"}
     test_request: {pathParams: {taskId: "933539ca-0fdb-41db-b082-0f322505b547"}}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
     docs_url: https://cloro.dev/docs/api-reference/endpoint/get-task-status
     verified: '2026-11-04'
     example_response: examples/cloro.ai-search.task.status.json
@@ -281,19 +291,19 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.ai-search.copilot.scrape.json
-    cost:
-      type: per_call
-      value: 5
+    price:
+      value: '5'
       currency: credit
-      per: 1
       unit: call
+      note: 5 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "5 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.five_credit_scrape_units, max: '7'}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-copilot
 
   - id: cloro.ai-search.perplexity.answer
@@ -326,19 +336,19 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.ai-search.perplexity.answer.json
-    cost:
-      type: per_call
-      value: 4
+    price:
+      value: '4'
       currency: credit
-      per: 1
       unit: call
+      note: 4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.four_credit_scrape_units, max: '6'}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    bill: {miss: charged, error: charged}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-perplexity
 
   - id: cloro.ai-search.gemini.scrape
@@ -369,19 +379,26 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.ai-search.gemini.scrape.json
-    cost:
-      type: per_success
-      value: 4
+    price:
+      value: '4'
       currency: credit
-      per: 1
       unit: call
+      note: 4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "4 base. Every include flag on this endpoint is free — only `state` moves the price, by 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.four_credit_scrape_units, max: '6'}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
+    miss:
+      when:
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-gemini
 
   - id: cloro.ai-search.meta_ai.scrape
@@ -411,20 +428,18 @@ endpoints:
         include: {markdown: true, html: true}
       bodyType: json
     example_response: examples/cloro.ai-search.meta_ai.scrape.json
-    cost:
-      type: per_success
-      value: 4
+    price:
+      value: '4'
       currency: credit
-      per: 1
       unit: call
+      note: 4 base. include.markdown, html and rawResponse are free. include.placeDetails adds 2 and `state` adds 2, so one call costs at most 8, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai'
+      source_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
       checked: '2026-12-18'
       confidence: documented
-      worst_case: 8
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "4 base. include.markdown, html and rawResponse are free. include.placeDetails adds 2 and `state` adds 2, so one call costs at most 8, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
+    reserve: {plugin: cloro.four_credit_scrape_units, max: '6'}
+    settle: {reported: {header: x-credits-charged, unit: credit, ok_only: true}, worst_case: '8'}
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-meta-ai
 
   # --- Google -----------------------------------------------------------------------------------
@@ -459,17 +474,26 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.google.serp.ai_mode.json
-    cost:
-      type: per_success
-      value: 4
+    price:
+      value: '4'
       currency: credit
       per: 1
       unit: call
+      note: '4 base. markdown, html and googleGoto are free. include.expandProducts is the one flag left out of the test request: it adds 1 credit per product returned, so its total is not knowable before the response — leave it off for a fixed price. A failed extraction is not charged.'
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      note: "4 base. markdown, html and googleGoto are free. include.expandProducts is the one flag left out of the test request: it adds 1 credit per product returned, so its total is not knowable before the response — leave it off for a fixed price. A failed extraction is not charged."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
+    miss:
+      when:
+        - {any: [{path: response.result.text, op: absent}, {path: response.result.text, op: empty}]}
+        - {any: [{path: response.result.markdown, op: absent}, {path: response.result.markdown, op: empty}]}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-aimode
 
   - id: cloro.google.serp.organic
@@ -507,18 +531,29 @@ endpoints:
     verified: '2026-09-29'
     added: '2026-09-07'
     example_response: examples/cloro.google.serp.organic.json
-    cost:
-      type: per_success
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: 3 base, for one page. include.aioverview or paaAioverview adds 2. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so one call costs at most 23, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.com/docs/guides/providers'
+      source_url: https://cloro.com/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      worst_case: 23
-      note: "3 base, for one page. include.aioverview or paaAioverview adds 2. html and googleGoto are free. Each page past the first adds 2. `pages` is capped at 3, or at 10 with infiniteScroll on a phone, so one call costs at most 23, which every call holds; X-Credits-Charged bills the actual charge. A failed extraction is not charged."
+    settle: {reported: {header: x-credits-charged, unit: credit, ok_only: true}, worst_case: '23'}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - any:
+            - {path: response.result.organicResults, op: absent}
+            - {path: response.result.organicResults, op: empty}
+    miss:
+      when:
+        any:
+          - {path: response.result.organicResults, op: absent}
+          - {path: response.result.organicResults, op: empty}
     docs_url: https://cloro.com/docs/api-reference/endpoint/monitor-google
 
   - id: cloro.google.serp.news
@@ -552,17 +587,26 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.google.serp.news.json
-    cost:
-      type: per_success
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: 3 base, for one page. include.html is free. Each page past the first adds 2, and `pages` is capped at 10, so 21 is the ceiling. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/guides/providers'
+      source_url: https://cloro.dev/docs/guides/providers
       checked: '2026-12-18'
       confidence: documented
-      note: "3 base, for one page. include.html is free. Each page past the first adds 2, and `pages` is capped at 10, so 21 is the ceiling. A failed extraction is not charged."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - any:
+            - {path: response.result.newsResults, op: absent}
+            - {path: response.result.newsResults, op: empty}
+    miss:
+      when:
+        any: [{path: response.result.newsResults, op: absent}, {path: response.result.newsResults, op: empty}]
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-google-news
 
   - id: cloro.google.redirect.resolve
@@ -585,17 +629,17 @@ endpoints:
     verified: '2026-09-07'
     added: '2026-09-07'
     example_response: examples/cloro.google.redirect.resolve.json
-    cost:
-      type: per_success
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: call
+      note: 0.1 credit per link resolved; a failed call is free.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/api-reference/endpoint/google/resolve-goto'
+      source_url: https://cloro.dev/docs/api-reference/endpoint/google/resolve-goto
       checked: '2026-12-22'
       confidence: documented
-      note: "0.1 credit per link resolved; a failed call is free."
     docs_url: https://cloro.dev/docs/api-reference/endpoint/google/resolve-goto
 
   # --- Bing -------------------------------------------------------------------------------------
@@ -675,19 +719,17 @@ endpoints:
       bodyType: json
     added: '2026-11-19'
     example_response: examples/cloro.bing.serp.ai_mode.json
-    cost:
-      type: per_success
-      value: 4
+    price:
+      value: '4'
       currency: credit
-      per: 1
       unit: call
+      note: 4 base. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged.
+    provenance:
       source: docs
-      source_url: 'https://cloro.dev/docs/api-reference/endpoint/monitor-bing-aimode'
+      source_url: https://cloro.dev/docs/api-reference/endpoint/monitor-bing-aimode
       checked: '2026-12-18'
       confidence: documented
-      modifiers:
-        state: {location: body, when: present, add_credits: 2}
-      note: "4 base. include.markdown and include.html are free — only `state` moves the price, by 2. A failed extraction is not charged."
+    reserve: {plugin: cloro.four_credit_scrape_units, max: '6'}
     docs_url: https://cloro.dev/docs/api-reference/endpoint/monitor-bing-aimode
 
 proposed_capabilities:

@@ -47,6 +47,8 @@ proposed_people_data:
   companies.funding_rounds: false
   companies.acquisitions: false
 
+defaults:
+  settle: {reported: {path: response.credits_consumed, unit: credit, ok_only: true}}
 endpoints:
   - id: akta.companies.enrich
     people_data: true
@@ -65,17 +67,17 @@ endpoints:
       note: "resolve an unknown company name to its website or UUID with akta.companies.search first — that step is free. Ask for only the sections you need: this endpoint bills per section"
     test_request:
       queryParams: {company: "canva.com", sections: "location"}
-    cost:
-      type: per_success
-      value: 24.5
+    price:
+      value: '24.5'
       currency: credit
       per: 1
       unit: call
+      note: 'Priced per section requested: 2 credits each for firmographic, business_model, company_assessment, product_offering and technology; 1.5 for strategic_signal; 1 for management_profile and customer_profile; 0.5 for trust_signal, company_hierarchy, digital_presence, financial_estimate, location and industry; 3 for funding_detail and 5 for mna_and_investment. value is the upper bound, every section at once = 24.5 credits; the call costs the credits_consumed Akta reports.'
+    provenance:
       source: observed
       source_url: https://agent-docs.akta.pro/getting-started/pricing
       checked: '2026-12-22'
       confidence: verified
-      note: 'Priced per section requested: 2 credits each for firmographic, business_model, company_assessment, product_offering and technology; 1.5 for strategic_signal; 1 for management_profile and customer_profile; 0.5 for trust_signal, company_hierarchy, digital_presence, financial_estimate, location and industry; 3 for funding_detail and 5 for mna_and_investment. value is the upper bound, every section at once = 24.5 credits; the call costs the credits_consumed Akta reports.'
     verified: 2026-12-22
     added: '2026-07-28'
     example_response: examples/akta.companies.enrich.json
@@ -96,7 +98,14 @@ endpoints:
       note: "the trailing slash on the path is required — without it Akta 307-redirects and the key is dropped. This is the registry's health probe as well as the name→UUID resolver for every other endpoint"
     test_request:
       queryParams: {query: "canva.com"}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: 'documented free, and OBSERVED free 2026-07-28 and again 2026-07-31 — the response reports credits_consumed 0.00'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: documented free, and OBSERVED free 2026-07-28 and again 2026-07-31 — the response reports credits_consumed 0.00
+    settle: null
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.search.json
@@ -131,17 +140,24 @@ endpoints:
       note: "at least one of company | industry | query in practice; without any filter you get the whole feed and pay for it"
     test_request:
       queryParams: {company: "canva.com", limit: 1}
-    cost:
-      type: per_call
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: call
+      note: 'the rate card documents the formula exactly: 0.1 credit base fee per call PLUS 0.01 credit per article returned, so `limit` is the dial — limit=1 is 0.11 credits, the max 1,000 is 10.1. value here is the DEFAULT page (10 articles = 0.2 credits); it sizes the hold and the displayed price, while the settle charges the actual `credits_consumed` the response reports (see api._observed_cost_micro). OBSERVED live 2026-07-31: a limit=1 call reported credits_consumed 0.11, confirming the formula.'
+    provenance:
       source: docs
       source_url: https://docs.akta.pro/getting-started/pricing
       checked: '2026-08-07'
       confidence: documented
-      note: 'the rate card documents the formula exactly: 0.1 credit base fee per call PLUS 0.01 credit per article returned, so `limit` is the dial — limit=1 is 0.11 credits, the max 1,000 is 10.1. value here is the DEFAULT page (10 articles = 0.2 credits); it sizes the hold and the displayed price, while the settle charges the actual `credits_consumed` the response reports (see api._observed_cost_micro). OBSERVED live 2026-07-31: a limit=1 call reported credits_consumed 0.11, confirming the formula.'
+    settle: {reported: {path: response.credits_consumed, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.news.json
@@ -163,7 +179,12 @@ endpoints:
       note: "LinkedIn-derived workforce metrics: current headcount, growth across several time windows, and the functional breakdown"
     test_request:
       queryParams: {company: "canva.com"}
-    cost: {type: per_success, value: 2.5, currency: credit, per: 1, unit: call, source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified, note: 2.5 Akta credits per request}
+    price: {value: '2.5', currency: credit, per: 1, unit: call, note: 2.5 Akta credits per request}
+    provenance:
+      source: observed
+      source_url: https://agent-docs.akta.pro/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: verified
     verified: 2026-12-22
     docs_url: https://docs.akta.pro/api-reference/alternative-data/headcount-trends
     example_response: examples/akta.companies.headcount_trend.json
@@ -186,7 +207,20 @@ endpoints:
       note: "sibling alt-data routes share this shape (company + limit + offset): /v1/company/product-reviews/ 1.5 cr per 50, /v1/company/jobs/ 4 cr per 10, /v1/company/posts/ 1 cr per 10, /v1/company/website-traffic/ 1.5 cr"
     test_request:
       queryParams: {company: "canva.com", limit: 1}
-    cost: {type: per_result, value: 1.5, currency: credit, per: 50, unit: review, source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified, reserve: {rows: {param: queryParams.limit, default: {value: 10, source: docs}, max: 100}}, note: 1.5 Akta credits per started block of 50 reviews}
+    price:
+      value: '1.5'
+      currency: credit
+      per: 50
+      round: up
+      unit: review
+      note: 1.5 Akta credits per started block of 50 reviews
+    provenance:
+      source: observed
+      source_url: https://agent-docs.akta.pro/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: verified
+    reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+    bill: {miss: charged, error: charged}
     verified: 2026-12-22
     docs_url: https://docs.akta.pro/api-reference/alternative-data/employee-reviews
     example_response: examples/akta.companies.reviews.json
@@ -206,7 +240,12 @@ endpoints:
       note: "returns ranked industry codes with similarity scores — use it to build the `industry` filter that akta.companies.news accepts"
     test_request:
       queryParams: {query: "graphic design software"}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: 'the endpoint page documents it as free (0 credits) and Akta''s rate card carries no line item for it either way; OBSERVED credits_consumed 0.00 on live calls 2026-07-28 and 2026-07-31, so free is measured here, not just documented'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the endpoint page documents it as free (0 credits) and Akta's rate card carries no line item for it either way; OBSERVED credits_consumed 0.00 on live calls 2026-07-28 and 2026-07-31, so free is measured here, not just documented
+    settle: null
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.industry.resolve.json
@@ -254,6 +293,7 @@ endpoints:
     summary: "List every filter akta.companies.search.list accepts: its path, value shape, description and, for list filters, the dropdown_type to look its values up with."
     test_request: {queryParams: {}}
     price: {value: '0', currency: USD, unit: call}
+    settle: null
     provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
     docs_url: https://agent-docs.akta.pro/api-reference/filters-list
     verified: 2026-12-22
@@ -277,6 +317,7 @@ endpoints:
     test_request:
       body: {dropdowns: [{dropdown_type: firmographic.company_type}]}
     price: {value: '0', currency: USD, unit: call}
+    settle: null
     provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
     docs_url: https://agent-docs.akta.pro/api-reference/filters-options
     verified: 2026-12-22
@@ -462,6 +503,7 @@ endpoints:
     test_request:
       pathParams: {company: "canva.com"}
     price: {value: '0', currency: USD, unit: call}
+    settle: null
     provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
     miss: {status: [404], means: "Akta has no company for this website or id"}
     docs_url: https://agent-docs.akta.pro/api-reference/company-data-logo
