@@ -221,6 +221,7 @@ endpoints:
     reserve: {rows: {param: body.timeoutMs, max: 2147483647, platform_max: 14400000}}
     settle: {reported: {path: response.hold.addedUsd, unit: credit}}
     docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+    test_request: {body: {timeoutMs: 7200000}}
 
   - id: computesdk.sandboxes.destroy
     added: '2026-12-23'
