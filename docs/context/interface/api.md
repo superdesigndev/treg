@@ -574,7 +574,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
   and a signed-in visitor is not redirected to `/app`. The HTML is generated from
-  `marketing/landing/*.md`; never hand-edit it. `/resources` is the only page linking them.
+  `marketing/landing/*.md`; never hand-edit it. The published `/resources` is the only page linking them.
 - `/media` (page assets) serves unversioned scripts, styles and text as `no-cache` and images and
   fonts with a one-day max-age; `/vendor/` serves npm-pinned runtimes as immutable. Page videos
   are not in Git: `web/media-videos.json` maps each `/media/` path to a content-addressed copy

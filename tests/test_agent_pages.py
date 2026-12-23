@@ -479,7 +479,7 @@ async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
     paths = [p for p in paths if not p.startswith(("/catalog/", "/tools/", "/compare"))]
     paths += [p + ".md" for p in paths if p.startswith(("/agents/", "/workflows/", "/use-cases/"))]
     paths += ["/llms.txt"]
-    assert "/blog/work-email-finding-bench" in paths
+    assert "/use-cases/people-search" in paths
     for path in paths:
         r = await clients.get(path)
         if r.status_code == 200:

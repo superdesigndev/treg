@@ -20,10 +20,10 @@ ROOT = WEB.parents[2]
 
 async def test_static_pages_fill_the_catalog_size(clients: AsyncClient):
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    for path in ("/jev", "/resources"):
+    for path in ("/", "/jev"):
         text = (await clients.get(path)).text
         assert f"{endpoints} " in text, path
-    assert f"{providers} providers" in (await clients.get("/resources")).text
+    assert f"{providers} providers" in (await clients.get("/use-cases/seo-data-for-ai-agents")).text
 
 
 async def test_static_page_revalidates_to_a_304(clients: AsyncClient):
