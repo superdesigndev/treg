@@ -2522,6 +2522,35 @@ SCRAPECREATORS = OAuthProvider(
 )
 
 
+VIRLOAI = OAuthProvider(
+    service="virloai",
+    display_name="Virlo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="virlo_tkn_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://virlo.ai",
+    setup_action_label="Get your Virlo API key",
+    setup_steps=(
+        "Sign in to Virlo and open Settings, then API.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
+                "one credit even when they return nothing."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
+             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
+             "videos, comments, transcripts and Meta ads."),
+    base_url="https://api.virlo.ai/v1",
+    docs_url="https://dev.virlo.ai/docs",
+    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
+    probe_path="/account/balance",
+)
+
+
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
     display_name="DataForSEO",
@@ -4993,7 +5022,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

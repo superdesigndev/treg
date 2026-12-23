@@ -666,6 +666,18 @@
    }
   },
   {
+   "provider": "Virlo",
+   "tokens": [
+    "VIRLOAI",
+    "VIRLO"
+   ],
+   "base_url": "https://api.virlo.ai/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "account/balance"
+  },
+  {
    "provider": "Fetchin",
    "tokens": [
     "FETCHINIO"

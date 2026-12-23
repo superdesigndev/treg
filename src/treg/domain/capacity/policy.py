@@ -27,6 +27,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "descovo": ("monthly_quota", "quota_reset", "api"),
     "getxapi": ("credits", "manual", "api"),
     "datalegion": ("credits", "manual", "manual"),
+    "virloai": ("credits", "manual", "api"),
     "upcell": ("credits", "manual", "api"),
     "surfe": ("credits", "manual", "api"),
     "hirebase": ("monthly_quota", "quota_reset", "api"),
@@ -300,6 +301,15 @@ _ENDPOINT_RATE_LIMITS: dict[str, dict] = {
         ("creators.search", 3), ("creators.lookalike", 3), ("creators.profile", 5),
         ("creators.analytics", 2), ("creators.profile.contacts", 2), ("creators.post.details", 3),
         ("creators.post.details.comments", 3), ("creators.post.details.transcript", 3),
+    )},
+    # Virlo counts each endpoint on its own: these allow 50 or 60 a minute, the rest 10,000 a day.
+    **{f"virloai.{name}": {"limit": 50, "window_s": 60, "source": "headers"} for name in (
+        "shortform.videos.top", "shortform.hashtags.stats", "shortform.hashtag.performance",
+        "shortform.trends.topics", "shortform.trends.topics.history",
+    )},
+    **{f"virloai.{name}": {"limit": 60, "window_s": 60, "source": "headers"} for name in (
+        "shortform.trends.topics.emerging", "shortform.trends.formats", "shortform.format.detail",
+        "shortform.search.videos", "creators.search",
     )},
     # Company pages on treg's finder key have their own allowance, apart from finder searches.
     "filtrat-finder.companies.enrich": {"limit": 600, "window_s": 60, "source": "docs"},
