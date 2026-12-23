@@ -61,7 +61,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 'Settles at the reply''s `usage.cost`. VERIFIED 2026-09-23: a ~600-byte request cost $0.0000171. $0.042 per million input tokens, so a 10 KB state is ~$0.0001; the provider''s reported cost settles. The worst case covers a full 262k-token input.'
+      note: 'Settles at the reply''s `usage.cost`. VERIFIED 2026-09-23: a ~600-byte request cost $0.0000171. $0.042 per million input tokens, so a 10 KB state is ~$0.0001; the provider''s reported cost settles. On treg''s key every call holds $0.0111 until it settles, the price of a full 262k-token input, so `X-Treg-Route-Max-Cost` needs at least about 0.0111; a lower one is refused with 402.'
     provenance:
       source: docs
       source_url: https://openrouter.ai/typesafe/jev-1.14
@@ -97,7 +97,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: "$0.10 per million input tokens, no output charge; settles at the reply's `usage.cost`. A 190-token text request cost $0.000019 and one small image request $0.0001232. The worst case covers a full 262K-token input."
+      note: "$0.10 per million input tokens, no output charge; settles at the reply's `usage.cost`. A 190-token text request cost $0.000019 and one small image request $0.0001232. On treg's key every call holds $0.03 until it settles, the price of a full 262k-token input, so `X-Treg-Route-Max-Cost` needs at least about 0.03; a lower one is refused with 402."
     provenance:
       source: docs
       source_url: https://openrouter.ai/google/gemini-decision-1
