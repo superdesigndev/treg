@@ -490,7 +490,8 @@ secret stable: changing it breaks every join across the change.
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
-every provider.
+every provider. ComputeSDK refuses the header until Customer IDs is set to Record or Require on the
+API key; under Require a sandbox is reachable only with the code it was made with.
 
 **Provider partner names.** A provider file's `partner_header` is filled only once
 `TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued

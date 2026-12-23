@@ -167,7 +167,9 @@ Before `relay()`, on the platform tier only (`service`):
    `relay.shared_client_code`: `t_` + the first 24 hex characters of
    HMAC-SHA256(`TREG_CLIENT_ID_SECRET`, provider + team id), replacing a caller value under that
    name. The provider can split usage per customer on treg's account without learning the team, and
-   two providers' codes for one team differ. Unset secret or no declaration: nothing changes.
+   two providers' codes for one team differ. Unset secret or no declaration: nothing changes. A
+   request treg makes itself about a team's resource there (a ComputeSDK status read, the delete of
+   a create it could not record) is tagged the same way.
 9. `relay.tag_partner` sets the header the provider file names in `partner_header` to the
    deployment's partner name for the account the call uses, replacing a caller value under that
    name: the provider's entry in `TREG_PLATFORM_PARTNERS` on the primary account, the account's own

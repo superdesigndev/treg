@@ -174,6 +174,9 @@ create that was paid for.
   each extension (`details.calls`, not shown). It is null when one of those records is missing.
 - **The status read** uses the key of the treg account the row was made on (`key_slot`), not a team
   account, and keeps what it learns. Running out is what was paid for, so it warns of nothing.
+- **Every request about a sandbox carries the team's client code** (`client_header`,
+  [proxy-model](proxy-model.md)), the status read and the delete of a create treg could not record
+  included: ComputeSDK can refuse a request without one, or for another customer's sandbox.
 - **Prices.** ComputeSDK bills by the second for as long as a sandbox runs; treg bills the whole
   lifetime when it starts, at the rate of the host it landed on (`plugins/computesdk.py`), and each
   extension when it is added. Nothing bills a sandbox later, so its lifetime must be bounded:

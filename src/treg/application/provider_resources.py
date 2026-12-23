@@ -15,9 +15,11 @@ from sqlmodel import select
 
 from ..config import PRIMARY_SLOT, get_settings, platform_setting_name
 from ..domain import provider_resources
+from ..domain.catalog import store as catalog_store
 from ..domain.identity.access import Caller
 from ..infra import agentline_accounts, computesdk
 from ..infra.db import session_maker
+from ..infra.upstream.relay import tag_shared_client
 from ..models import CallRecord, ProviderResource
 from ..timeutil import utcnow_naive
 from . import team_accounts
@@ -216,7 +218,9 @@ async def _paid(db, org_id: int, rows: list[ProviderResource]) -> dict[int, int]
 # is a management read, not a call, so it is neither billed nor in the team's call history.
 _STATUS_READS_MAX = 100  # of one kind of resource
 _STATUS_CONCURRENCY = 4
-_StatusReader = Callable[[httpx.AsyncClient, str, str], Awaitable[provider_resources.Reading]]
+# (client, key, upstream id, the team's client code on treg's shared account)
+_StatusReader = Callable[[httpx.AsyncClient, str, str, computesdk.RawHeaders],
+                         Awaitable[provider_resources.Reading]]
 
 
 def _parse_time(raw: object) -> datetime | None:
@@ -241,8 +245,8 @@ def _usd(raw: object) -> Decimal | None:
     return value if value.is_finite() else None
 
 
-async def _agentline_number(client: httpx.AsyncClient, team_key: str,
-                            number_id: str) -> provider_resources.Reading:
+async def _agentline_number(client: httpx.AsyncClient, team_key: str, number_id: str,
+                            _client_code: computesdk.RawHeaders) -> provider_resources.Reading:
     """A number renews by hand: AgentLine releases one not renewed three days after `renews_at`.
     Incoming calls are blocked below one minute of inbound credit."""
     body = await agentline_accounts.number(client, team_key, number_id)
@@ -266,10 +270,10 @@ async def _agentline_number(client: httpx.AsyncClient, team_key: str,
     )
 
 
-async def _computesdk_sandbox(client: httpx.AsyncClient, key: str,
-                              sandbox_id: str) -> provider_resources.Reading:
+async def _computesdk_sandbox(client: httpx.AsyncClient, key: str, sandbox_id: str,
+                              client_code: computesdk.RawHeaders) -> provider_resources.Reading:
     """A sandbox ends when the lifetime the team paid for is over, or when it is destroyed."""
-    body = await computesdk.sandbox(client, key, sandbox_id)
+    body = await computesdk.sandbox(client, key, sandbox_id, client_code)
     facts = resource_facts.read("computesdk", "sandbox", sandbox_id, body)
     if facts is None:
         raise computesdk.SandboxReadError(0)
@@ -319,9 +323,13 @@ async def statuses_for_caller(caller: Caller, *, upstream_client: httpx.AsyncCli
         key = _account_key(provider, key_slot) if provider in _ON_TREGS_ACCOUNT else keys.get(provider)
         if not key:
             return _status_failed(resource_id, "the team's account there could not be read")
+        client_code = tag_shared_client(
+            (), catalog_store.load().client_headers.get(provider), provider, caller.org_id,
+        ) if provider in _ON_TREGS_ACCOUNT else ()
         async with gate:
             try:
-                reading = await _STATUS_READERS[(provider, kind)](upstream_client, key, upstream_id)
+                reading = await _STATUS_READERS[(provider, kind)](
+                    upstream_client, key, upstream_id, client_code)
             except (agentline_accounts.AccountApiError, computesdk.SandboxReadError) as exc:
                 return _status_failed(resource_id, "not found at the provider" if exc.status == 404
                                       else "the provider did not answer")
