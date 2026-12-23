@@ -1,0 +1,155 @@
+provider: getvideoframes
+source:
+  docs: https://getvideoframes.com/developers/
+  openapi: https://getvideoframes.com/openapi.json
+  curated: 2026-12-23
+limits: "Per account: 10 job submissions a minute on the free plan, 60 on Starter, 120 on Pro, 300 on Scale; 600 reads a minute."
+pricing_url: https://getvideoframes.com/pricing/
+proposed_capabilities:
+  video-understand.frames.at_times: "Get still frames of a video at exact times"
+  video-understand.frames.sample: "Get evenly spaced still frames of a video"
+  video-understand.frames.status: "Check a video frame job and get its images"
+proposed_people_data:
+  video-understand.frames.at_times: false
+  video-understand.frames.sample: false
+  video-understand.frames.status: false
+defaults:
+  provenance: {source: docs, source_url: 'https://getvideoframes.com/pricing/', checked: '2026-12-23', confidence: documented}
+endpoints:
+  - id: getvideoframes.video-understand.frames.at_times
+    added: '2026-12-23'
+    capability: video-understand.frames.at_times
+    platform: video-understand
+    scope: any_account
+    method: POST
+    path: /jobs
+    body_allowlist: true
+    name: "Video frames at exact times"
+    summary: "Extract still frames from a public video URL at the exact seconds you list, as image links with their timestamps"
+    note: "Answers with a job: poll getvideoframes.video-understand.frames.status with its id until completed. Frame links expire at expires_at, so download the ones you keep."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "Public video URL: YouTube, Instagram, TikTok, Facebook, X, Vimeo, Google Drive, or a direct .mp4, .mov or .webm link", example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        timestamps: {type: array, items: {type: number}, required: true, minItems: 1, maxItems: 500, note: "Seconds from the start of the video", example: [1, 5.5, 12]}
+        format: {type: string, required: false, default: jpg, enum: [jpg, png, webp], example: jpg}
+        resolution: {type: string, required: false, default: "1080", enum: ["240", "360", "480", "720", "1080", "1440", "2160"], example: "720", note: "Frames are never upscaled: when the video has no stream this large, the next lower one is used and resolution_note says so."}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", timestamps: [5], resolution: "240"}
+    price: {value: '1', currency: credit, per: 10, unit: item, round: up, note: "1 credit per started block of 10 decoded timestamps, whatever the video length. A failed job is free."}
+    reserve: {entities: {from: body.timestamps, max: 500}}
+    settle: {usage: {unit: credit, path: response.credits_charged}}
+    async:
+      id_from: id
+      poll:
+        endpoint: getvideoframes.video-understand.frames.status
+        param: {in: pathParams, name: id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [completed]
+        failure: [failed, expired]
+      result: {path: frames}
+      interval: 3
+      max_age: 3600
+    docs_url: https://getvideoframes.com/developers/
+
+  - id: getvideoframes.video-understand.frames.sample
+    added: '2026-12-23'
+    capability: video-understand.frames.sample
+    platform: video-understand
+    scope: any_account
+    method: POST
+    path: /jobs
+    body_allowlist: true
+    name: "Evenly spaced video frames"
+    summary: "Extract a set number of evenly spaced still frames from a public video URL, as image links with their timestamps"
+    note: "Answers with a job: poll getvideoframes.video-understand.frames.status with its id until completed. Frame links expire at expires_at, so download the ones you keep."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "Public video URL: YouTube, Instagram, TikTok, Facebook, X, Vimeo, Google Drive, or a direct .mp4, .mov or .webm link", example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        count: {type: integer, required: true, min: 1, max: 100, note: "Frames to return, spread over the range", example: 12}
+        start: {type: integer, required: false, min: 0, default: 0, note: "Second where the range starts", example: 0}
+        end: {type: integer, required: true, min: 1, max: 3600, note: "Second where the range ends. It sets the hold, one credit per started minute; past the end of the video it is cut to the video's length.", example: 19}
+        format: {type: string, required: false, default: jpg, enum: [jpg, png, webp], example: jpg}
+        resolution: {type: string, required: false, default: "1080", enum: ["240", "360", "480", "720", "1080", "1440", "2160"], example: "720", note: "Frames are never upscaled: when the video has no stream this large, the next lower one is used and resolution_note says so."}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", count: 1, end: 19, resolution: "240"}
+    price: {value: '1', currency: credit, per: 60, unit: item, round: up, note: "1 credit per started minute of the range processed, start to end. The hold counts from second 0 to end; the finished job settles at its credits_charged. A failed job is free."}
+    reserve: {rows: {param: body.end, max: 3600}}
+    settle: {usage: {unit: credit, path: response.credits_charged}}
+    async:
+      id_from: id
+      poll:
+        endpoint: getvideoframes.video-understand.frames.status
+        param: {in: pathParams, name: id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [completed]
+        failure: [failed, expired]
+      result: {path: frames}
+      interval: 3
+      max_age: 3600
+    docs_url: https://getvideoframes.com/developers/
+
+  - id: getvideoframes.video-understand.frames.sample.interval
+    added: '2026-12-23'
+    capability: video-understand.frames.sample
+    platform: video-understand
+    scope: any_account
+    method: POST
+    path: /jobs
+    body_allowlist: true
+    name: "Video frames at a fixed interval"
+    summary: "Extract one still frame every N seconds from a public video URL, as image links with their timestamps"
+    note: "Answers with a job: poll getvideoframes.video-understand.frames.status with its id until completed. Frame links expire at expires_at, so download the ones you keep. Jobs over 300 frames answer with zip_url."
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "Public video URL: YouTube, Instagram, TikTok, Facebook, X, Vimeo, Google Drive, or a direct .mp4, .mov or .webm link", example: "https://www.youtube.com/watch?v=jNQXAC9IVRw"}
+        every: {type: integer, required: true, min: 1, max: 3600, note: "Seconds between frames", example: 5}
+        start: {type: integer, required: false, min: 0, default: 0, note: "Second where the range starts", example: 0}
+        end: {type: integer, required: true, min: 1, max: 3600, note: "Second where the range ends. It sets the hold, one credit per started minute; past the end of the video it is cut to the video's length.", example: 19}
+        format: {type: string, required: false, default: jpg, enum: [jpg, png, webp], example: jpg}
+        resolution: {type: string, required: false, default: "1080", enum: ["240", "360", "480", "720", "1080", "1440", "2160"], example: "720", note: "Frames are never upscaled: when the video has no stream this large, the next lower one is used and resolution_note says so."}
+    test_request:
+      body: {url: "https://www.youtube.com/watch?v=jNQXAC9IVRw", every: 10, end: 19, resolution: "240"}
+    price: {value: '1', currency: credit, per: 60, unit: item, round: up, note: "1 credit per started minute of the range processed, start to end. The hold counts from second 0 to end; the finished job settles at its credits_charged. A failed job is free."}
+    reserve: {rows: {param: body.end, max: 3600}}
+    settle: {usage: {unit: credit, path: response.credits_charged}}
+    async:
+      id_from: id
+      poll:
+        endpoint: getvideoframes.video-understand.frames.status
+        param: {in: pathParams, name: id}
+      status:
+        path: status
+        progress: [queued, processing]
+        success: [completed]
+        failure: [failed, expired]
+      result: {path: frames}
+      interval: 3
+      max_age: 3600
+    docs_url: https://getvideoframes.com/developers/
+
+  - id: getvideoframes.video-understand.frames.status
+    added: '2026-12-23'
+    kind: utility
+    capability: video-understand.frames.status
+    platform: video-understand
+    scope: any_account
+    method: GET
+    path: /jobs/{id}
+    name: "Video frame job status and images"
+    summary: "Read a frame job: its status, frame image links with timestamps, and the credits it was charged"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "Job id from a frames submission", example: "9065ffd9-df2d-4169-b86d-b31d2b49ed13"}
+    test_request:
+      pathParams: {id: "9065ffd9-df2d-4169-b86d-b31d2b49ed13"}
+    price: {value: '0', currency: USD, unit: call}
+    resource_ownership:
+      requires: {kind: "poll:getvideoframes.video-understand.frames.status", param: id}
+    docs_url: https://getvideoframes.com/developers/
