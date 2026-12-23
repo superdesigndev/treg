@@ -49,6 +49,17 @@ class Answer:
     body: object
 
 
+def rows_billed(rows: object, asked: object) -> int | None:
+    """How many listed `rows` a call pays for: never more than the count the request names. None
+    without a list, so the hold decides; an absent or unreadable count sets no limit."""
+    if not isinstance(rows, list):
+        return None
+    found = sum(row is not None for row in rows)
+    if isinstance(asked, str) and asked.isascii() and asked.isdigit():
+        asked = int(asked)
+    return min(found, asked) if isinstance(asked, int) and not isinstance(asked, bool) and asked > 0 else found
+
+
 def call(name: str, provider: str, *args: object) -> object:
     """A plugin's result, or None when it raises: a raising plugin is a bug, read as missing
     evidence by its hook. Only the exception's type is logged, never its message."""

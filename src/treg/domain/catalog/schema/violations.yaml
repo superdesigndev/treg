@@ -16,7 +16,6 @@ endpoint_keys:
   team_label: {provider: crawl4ai}
   token_type: {provider: instagram}
 cost_keys:
-  enrichlayer: {provider: enrichlayer}
   octen_rates: {provider: octen}
 
 # Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing

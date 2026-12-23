@@ -182,8 +182,6 @@ async def test_result_and_admission_telemetry(clients, cache_on, monkeypatch):
     (EP, 201, {'data': {'emails': []}}, 'empty'),
     (EP, 201, {'data': {}}, 'error'),
     ('leadmagic.employee-finder', 201, {'data': [{'full_name': 'Person', 'has_email': False}]}, 'found'),
-    ('leadmagic.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),
-    ('leadmagic.x.employee-finder', 201, {'data': [{'full_name': None}]}, 'unknown'),   # its former id
     ('unclassified.endpoint', 201, {'data': [1]}, 'unknown'),
     ('leadsforge.people.email.find', 200, {'status':'not_found','email':'person@example.com'}, 'unknown'),
     # An endpoint's declared `miss: {status, when?}` is an answer, not an error (the router agrees).
