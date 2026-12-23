@@ -1,0 +1,296 @@
+# ViewsMax: outlier research (videos on YouTube, TikTok and Instagram that far out-performed their
+# channel's average, with AI breakdowns of why) and publishing to the caller's own connected social
+# accounts. API access is included in every ViewsMax plan; no call is billed per request. Research
+# calls draw on per-account daily caps instead (new searches and new breakdowns).
+#
+# The usual research flow: outliers.list for the featured feed, or outliers.search to start a
+# search for a niche and outliers.list with the same `query` until `status` is "done"; then
+# outlier.breakdown.create and outlier.breakdown until it is "completed".
+#
+# DELIBERATELY ABSENT: the multipart media upload (/posts/media; a row cannot carry a file), the
+# saved-outliers library, saved filters and competitor lists (they manage the caller's own account),
+# and offers and tracking links (a separate monetization product).
+provider: viewsmax
+source:
+  docs: https://api.viewsmax.com/docs
+  openapi: https://api.viewsmax.com/docs.openapi
+  curated: 2026-12-07
+
+limits: "no per-minute throttle on the REST API; new outlier searches and new breakdowns are capped per account per day, and new fetches and breakdowns share a cap of 30 an hour"
+pricing_url: https://viewsmax.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://viewsmax.com/pricing', checked: '2026-12-07', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the connected account's ViewsMax plan"}
+
+proposed_capabilities:
+  viewsmax.outliers.list: "List outlier videos, featured or for a search term"
+  viewsmax.outliers.search: "Start a search for outlier videos on a topic"
+  viewsmax.outlier.fetch: "Add a video by URL and score how far it out-performed"
+  viewsmax.outlier.detail: "Get an outlier video's stats and outlier score"
+  viewsmax.outlier.breakdown: "Get the AI breakdown of why a video worked"
+  viewsmax.outlier.breakdown.create: "Start an AI breakdown of why a video worked"
+  viewsmax.accounts.list: "List your connected social accounts"
+  viewsmax.posts.list: "List your posts by status or date"
+  viewsmax.post.detail: "Get a post and its per-platform publish results"
+  viewsmax.post.create: "Schedule, publish or draft a post to your social accounts"
+  viewsmax.post.update: "Edit or reschedule a post"
+  viewsmax.post.delete: "Delete a post"
+
+endpoints:
+  - id: viewsmax.viewsmax.outliers.list
+    added: '2026-12-22'
+    capability: viewsmax.outliers.list
+    platform: viewsmax
+    scope: any_account
+    method: GET
+    path: /outliers
+    name: "Outlier videos — featured feed or by search term"
+    summary: "List videos that far out-performed their channel's average, with outlier score, views, likes, comments, duration, channel and URL"
+    input:
+      queryParams:
+        query: {type: string, required: false, note: "a search term; sorts by score and adds `status` for the search started with viewsmax.outliers.search", example: "home workouts"}
+        platform: {type: string, required: false, enum: [youtube, tiktok, instagram], example: "youtube"}
+        min_score: {type: number, required: false, min: 0, note: "minimum outlier score (views over the channel's average)", example: 5}
+        min_views: {type: number, required: false, min: 0, example: 10000}
+        max_views: {type: number, required: false, min: 0}
+        min_subs: {type: number, required: false, min: 0}
+        max_subs: {type: number, required: false, min: 0}
+        published_after: {type: string, required: false, note: "a date, YYYY-MM-DD", example: "2026-11-01"}
+        published_before: {type: string, required: false, note: "a date"}
+        sort_by: {type: string, required: false, enum: [score, date, views, recent], note: "default recent, or score when `query` is set", example: "score"}
+        duration_type: {type: string, required: false, enum: [long, shorts]}
+        featured: {type: boolean, required: false, note: "true returns only hand-picked videos"}
+        countries: {type: array, items: {type: string}, required: false, note: "ISO 3166-1 alpha-2 channel countries"}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        per_page: {type: integer, required: false, min: 1, max: 100, default: 20, example: 1}
+      note: "with `query`, `status` reads queued (no search was started for that term: call viewsmax.outliers.search), in_progress, done or failed; stored matches come back before it is done"
+    test_request:
+      queryParams: {platform: "youtube", per_page: 1}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.outliers.search
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.outliers.search
+    platform: viewsmax
+    scope: any_account
+    method: POST
+    path: /outliers/search
+    name: "Start an outlier search by term"
+    summary: "Start a background search of YouTube for outlier videos on a term; read the results with viewsmax.outliers.list and the same `query`"
+    input:
+      body:
+        term: {type: string, required: true, maxLength: 200, note: "a few keywords; at least 2 characters", example: "home workouts"}
+        exact_match: {type: boolean, required: false, default: false}
+      note: "answers at once with status queued. A term searched recently is served from stored results and does not use the daily cap; past the cap the answer is a 429 with code quota_paused and resets_at"
+    test_request:
+      body: {term: "minecraft"}
+    price: {value: '0', currency: USD, unit: call, note: "included with the plan; a new term uses one of the account's daily searches"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.outlier.fetch
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.outlier.fetch
+    platform: viewsmax
+    scope: any_account
+    method: POST
+    path: /outliers/fetch
+    name: "Add a video by URL and score it"
+    summary: "Add a YouTube, TikTok or Instagram video by URL, score how far it out-performed its channel, and queue its AI breakdown"
+    input:
+      body:
+        platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
+        url: {type: string, required: true, note: "the video's public URL on that platform", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+      note: "a stored video answers 200 with `data`; a new one answers 202 with `queued: true` and `video_id`: read it with viewsmax.outlier.detail, which is 404 until it is stored"
+    test_request:
+      body: {platform: "youtube", url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.outlier.detail
+    added: '2026-12-22'
+    capability: viewsmax.outlier.detail
+    platform: viewsmax
+    scope: any_account
+    method: GET
+    path: /outliers/{platform}/{videoId}
+    name: "Outlier video by platform and id — score, stats"
+    summary: "Get one video's outlier score, views, likes, comments, engagement rate, duration, publish date and channel"
+    input:
+      pathParams:
+        platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
+        videoId: {type: string, required: true, note: "the platform's own video id", example: "dQw4w9WgXcQ"}
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
+    test_request:
+      pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
+    miss: {status: [404], means: "ViewsMax has not stored that video; add it with viewsmax.outlier.fetch"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.outlier.breakdown
+    added: '2026-12-22'
+    capability: viewsmax.outlier.breakdown
+    platform: viewsmax
+    scope: any_account
+    method: GET
+    path: /outliers/{platform}/{videoId}/breakdown
+    name: "AI breakdown of a video — hook, structure, why it worked"
+    summary: "Get the AI breakdown of a video: its hook, structure and why it out-performed, with the breakdown's status"
+    input:
+      pathParams:
+        platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
+        videoId: {type: string, required: true, example: "dQw4w9WgXcQ"}
+      note: "`data.status` is none (never started: call viewsmax.outlier.breakdown.create), pending, processing, completed (the analysis is in `data.payload`) or failed (`data.error`)"
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
+    test_request:
+      pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
+    miss: {when: {path: response.data.status, op: equals, value: none}}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.outlier.breakdown.create
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.outlier.breakdown.create
+    platform: viewsmax
+    scope: any_account
+    method: POST
+    path: /outliers/{platform}/{videoId}/breakdown
+    name: "Start an AI breakdown of a stored video"
+    summary: "Start the AI breakdown of a stored video, or get the existing one; poll viewsmax.outlier.breakdown until it is completed"
+    input:
+      pathParams:
+        platform: {type: string, required: true, enum: [youtube, tiktok, instagram], example: "youtube"}
+        videoId: {type: string, required: true, example: "dQw4w9WgXcQ"}
+      note: "an existing or running breakdown is returned without using the daily cap; past the cap the answer is a 429 with code quota_paused, and past the hourly AI cap a 429 with code ai_rate_limited and Retry-After"
+    platform_request: {pathParams.platform: [youtube, tiktok, instagram]}
+    test_request:
+      pathParams: {platform: "youtube", videoId: "dQw4w9WgXcQ"}
+    price: {value: '0', currency: USD, unit: call, note: "included with the plan; a new breakdown uses one of the account's daily breakdowns"}
+    miss: {status: [404], means: "ViewsMax has not stored that video; add it with viewsmax.outlier.fetch"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.accounts.list
+    added: '2026-12-22'
+    capability: viewsmax.accounts.list
+    platform: viewsmax
+    scope: own_account
+    method: GET
+    path: /social/accounts
+    name: "Your connected social accounts — id, platform, status"
+    summary: "List the social accounts connected to your ViewsMax account, with id, platform, name, username, status and whether the token is valid"
+    input:
+      queryParams:
+        platform: {type: string, required: false, note: "tiktok, youtube, x, linkedin, threads, instagram, facebook, bluesky, pinterest or telegram", example: "x"}
+      note: "an account's `id` is the `social_account_id` a post's target takes; an account with `token_valid: false` does not publish until it is reconnected in ViewsMax"
+    test_request: {queryParams: {}}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.posts.list
+    added: '2026-12-22'
+    capability: viewsmax.posts.list
+    platform: viewsmax
+    scope: own_account
+    method: GET
+    path: /posts
+    name: "Your ViewsMax posts by status and date"
+    summary: "List your posts newest first, with caption, media, status, schedule and each platform target's publish state, post id and error"
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, scheduled, posted], example: "scheduled"}
+        from: {type: string, required: false, note: "a date; matches scheduled_at from the start of that day", example: "2026-12-01"}
+        to: {type: string, required: false, note: "a date; matches scheduled_at to the end of that day", example: "2026-12-07"}
+      note: "not paginated: narrow with from and to"
+    test_request:
+      queryParams: {from: "2026-12-01", to: "2026-12-01"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.post.detail
+    added: '2026-12-22'
+    capability: viewsmax.post.detail
+    platform: viewsmax
+    scope: own_account
+    method: GET
+    path: /posts/{id}
+    name: "ViewsMax post by id — per-platform publish results"
+    summary: "Get one post with its caption, media, schedule and each platform target's status (pending, publishing, published, failed), post id and error"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from viewsmax.posts.list or viewsmax.post.create"}
+      note: "publishing runs in the background: read this until every target is published or failed"
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.post.create
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.post.create
+    platform: viewsmax
+    scope: own_account
+    method: POST
+    path: /posts
+    name: "Schedule, publish or draft a ViewsMax post"
+    summary: "Create one post for one or more of your connected accounts, as a draft, scheduled for a time, or published now, with per-account caption and platform options"
+    input:
+      body:
+        caption: {type: string, required: false, example: "Three things I wish I knew before my first marathon."}
+        status: {type: string, required: false, enum: [draft, scheduled, posted], default: draft, note: "posted publishes now; scheduled needs scheduled_at", example: "scheduled"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time, not in the past; offsets are converted to UTC", example: "2026-12-14T10:00:00Z"}
+        targets:
+          type: array
+          required: false
+          items: {type: object}
+          note: "one item per account: {platform, social_account_id, caption_override}; social_account_id from viewsmax.accounts.list"
+          example: [{platform: "x", social_account_id: 123}]
+        platforms: {type: array, items: {type: string}, required: false, note: "platform names, used when targets is not sent"}
+        media:
+          type: array
+          required: false
+          items: {type: object}
+          note: "[{type: image|video, url, path}]; TikTok, Instagram, YouTube and Pinterest posts need media, and YouTube needs a `path` from ViewsMax's own upload"
+        comments: {type: array, items: {type: object}, required: false, note: "up to 10 follow-up comments or thread replies: {body, delay_seconds 0-7200}"}
+        options: {type: object, required: false, note: "per-platform options keyed by platform, e.g. tiktok.privacy_level (required for TikTok), youtube.title (max 100), pinterest.board_id"}
+        brand_id: {type: integer, required: false, note: "post to every account in one of your brands"}
+        shorten_links: {type: boolean, required: false, default: false}
+      note: "answers 201 with the post at the top level. A post that breaks a platform's rules is refused with a 422; code needs_input names what is missing (TikTok privacy_level, media, a Pinterest board), code post_limit means the plan's post allowance is used"
+    unverified: "write action: publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the plan; scheduling or publishing counts against the plan's post allowance"}
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.post.update
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.post.update
+    platform: viewsmax
+    scope: own_account
+    method: PATCH
+    path: /posts/{id}
+    name: "Edit or reschedule a ViewsMax post by id"
+    summary: "Change a post's caption, media, schedule, status, targets or platform options; only the fields sent are changed"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from viewsmax.posts.list"}
+      body:
+        caption: {type: string, required: false}
+        status: {type: string, required: false, enum: [draft, scheduled, posted], note: "posted publishes now; a published post cannot move back"}
+        scheduled_at: {type: string, required: false, note: "ISO 8601 date-time, not in the past", example: "2026-12-15T10:00:00Z"}
+        targets: {type: array, items: {type: object}, required: false, note: "replaces the targets; published targets are kept"}
+        options: {type: object, required: false}
+    unverified: "write action on a post in the connected account"
+    docs_url: https://api.viewsmax.com/docs
+
+  - id: viewsmax.viewsmax.post.delete
+    added: '2026-12-22'
+    kind: action
+    capability: viewsmax.post.delete
+    platform: viewsmax
+    scope: own_account
+    method: DELETE
+    path: /posts/{id}
+    name: "Delete a ViewsMax post by id"
+    summary: "Delete a post from your ViewsMax calendar"
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: "a post id from viewsmax.posts.list"}
+      note: "answers 204 with no body"
+    unverified: "write action: deletes a post in the connected account"
+    docs_url: https://api.viewsmax.com/docs

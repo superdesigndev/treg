@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400">
+  <!-- ViewsMax icon: red square + white "V" whose right arm is an up-right arrow. -->
+  <rect width="400" height="400" fill="#FF0000"/>
+  <path d="M117 114 L189 276 L273 112 M221 130 L273 112 L288 172" fill="none" stroke="#FFFFFF" stroke-width="35" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
