@@ -4,8 +4,6 @@ slug: /use-cases/seo-data-for-ai-agents/
 seo_title: "SEO Data: Google Results, Keywords and Backlinks | treg.to"        # 54 chars
 meta_description: "Give your agent live Google results, keyword volume and backlink data through one key. Pay per call, not per seat. $1.00 free to start."  # 137
 h1: "SEO Data: Google Results, Keywords and Backlinks"
-hub_title: "SEO & search results"
-hub_blurb: "Live Google results, keyword volume, difficulty and backlinks, priced per call."
 price_old: "$214/mo"
 price_old_label: "Semrush + SerpApi, at list"
 price_new: "$0.012"
