@@ -43,7 +43,7 @@ the path that still calls it:
 | `call.route.child_outcome` | the routed child loop in `_run_routed` | `declared_miss`, `not_found`, `rejected`, `error`, `adapter_error`, `miss` (with its reasons) or `hit` (with its rows) |
 | `call.service.submission_state` | the call use case, before settling | whether a `when: terminal` 2xx is a pending task, and why one is not an accepted submission |
 | `asynctasks.terminal_judgement` | `_finish_terminal` | the hit and verdict word a terminal outcome records |
-| `call.cost.settle_terminal` | the worker's `_finish` | what a `success` or `billed_failure` terminal answer settles at, by the frozen basis or a v2 row's frozen terms |
+| `call.cost.settle_terminal` | the worker's `_finish` | what a `success` or `billed_failure` terminal answer settles at, by the row's frozen terms |
 
 The engine itself only mirrors the call site's arguments (including the
 `provider_failed_<status>` reason) and composes the existing pure functions below.
@@ -53,7 +53,7 @@ The engine itself only mirrors the call site's arguments (including the
 One output record per input, grouped as `reserve`, `settle`, `outcome`, `adapter`, `routing`,
 `stats` and `async` (`engine.py`), each from the production function that decides it.
 Every call is replayed as a call on treg's own key (`tier: platform`), with the settings of the
-process running it and a v2 row's frozen cost terms as the call site carries them; a v2 row with
+process running it and the row's frozen cost terms as the call site carries them; a row with
 no rate for its credit or meter is refused there as treg's key refuses it. A step that
 cannot apply is `null`; a step that raises reports only the
 exception's type and typed kind, never its message, which may quote the body. An accepted async
@@ -88,7 +88,7 @@ or IP.
 `fixtures` writes a corpus from the checkout's own catalog, for every priced endpoint (a positive
 price, a request table or a usage meter; routed parents excluded): the committed example answer,
 an answer the adapter judges a miss (the example blanked along the adapter's own miss paths, or a
-v2 row's `miss` rule paths), the declared miss status, a 2xx error envelope, a 400 and a 500, and
+row's `miss` rule paths), the declared miss status, a 2xx error envelope, a 400 and a 500, and
 for an async endpoint terminal success, failure and billed-failure documents. Requests come from `test_request`, so a record's
 request fidelity is `reconstructed` and its response carries no headers. Nothing in it is
 customer data, and it is generated, never committed.

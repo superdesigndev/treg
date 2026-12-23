@@ -4,7 +4,6 @@ from __future__ import annotations
 import httpx
 
 from treg import api as A
-from treg.application.call import settle as call_settle
 from treg.application.call.resolve import MarketplaceCall
 from treg.domain.capacity import collectors, policy
 
@@ -16,13 +15,6 @@ def _mk(unit_micro=22_580, endpoint_id="datagma.people.email.find"):
         tier="platform", estimate_micro=unit_micro, cost_type="per_success",
         unit_micro=unit_micro, reported_charge_unit_micro=22_580, request_data={},
     )
-
-
-def test_datagma_phone_converts_credit_burn_at_one_credit_not_the_call_price():
-    # Phone find costs 30 credits a call, so its unit is the whole call: `creditBurn: 30` once
-    # settled as 30 x 30 credits ($20.32 for a $0.68 lookup).
-    mk = _mk(unit_micro=677_400, endpoint_id="datagma.people.phone.find")
-    assert call_settle._observed_cost_micro(mk, b'{"creditBurn": "30"}') == 677_400
 
 
 async def test_datagma_internal_balance_exposes_only_credit_count(monkeypatch):

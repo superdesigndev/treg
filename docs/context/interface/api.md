@@ -416,8 +416,7 @@ A row that declares `provider_cost` always loses the members it names, and its `
 `/calls` is null; the switch and the header do not apply to it.
 
 With the switch on, a metered 2xx answer, live or an archive hit, reaches the caller without the
-member its row's settlement reads the provider's own charge from (`settle.reported.path`, or
-`cost.reported_charge.path` in today's spelling). Everything else is byte for byte as the provider
+member its row's settlement reads the provider's own charge from (`settle.reported.path`). Everything else is byte for byte as the provider
 sent it; error bodies, non-JSON answers, rows with no such path or a header-reported charge, own-key
 calls, streamed free fetches and spooled answers are relayed as before. The bill, the outcome and
 `X-Treg-Upstream-Failed` are decided first, on the provider's bytes; the archive keeps those bytes.

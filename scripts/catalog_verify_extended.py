@@ -142,12 +142,12 @@ def render_example(doc) -> str:
 def cost_of(ep: dict) -> float:
     """What the next call to this endpoint should be budgeted at.
 
-    The rate card (`cost`, or a v2 row's `price`). Several providers publish prices per API family
+    The rate card (the row's `price`). Several providers publish prices per API family
     rather than per route, so a DataForSEO entry is priced by what the provider charged when it was
     last verified (`observed_price`): measured rather than transcribed, and it makes the cap bind
     from the second run on. A missing price reads as free, which a balance readback still catches.
     """
-    c = ep.get("cost") or ep.get("price") or {}
+    c = ep.get("price") or {}
     try:
         return float(c.get("value") or 0.0)
     except (TypeError, ValueError):

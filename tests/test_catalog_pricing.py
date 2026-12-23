@@ -13,7 +13,6 @@ BASIC = {"path": "body.extract_depth", "op": "equals", "value": "basic"}
 ABSENT = {"path": "body.extract_depth", "op": "absent"}
 EMPTY = {"path": "query.instructions", "op": "empty"}
 PRICE = {"table": [{"when": [BASIC], "value": "0.2"}], "fallback": {"value": "0.5"}}
-COST = {"table": [{"when": {"body.extract_depth": "basic"}, "value": 0.2}], "fallback": {"value": 0.5}}
 
 
 @pytest.mark.parametrize("predicate, expected", [
@@ -36,24 +35,21 @@ def test_condition_text(predicate, expected):
 
 
 def test_no_table():
-    assert pricing.price_table({}, None) == {}
-    assert pricing.price_table({}, {"value": 1}) == {}
-    assert pricing.price_table({"price": {"rates": {"pages": "1"}}}, {"fallback": {"value": 2}}) == {}
+    assert pricing.price_table({}) == pricing.price_table({"price": None}) == {}
+    assert pricing.price_table({"price": {"rates": {"pages": "1"}}}) == {}
 
 
-def test_times_and_minimum_in_either_spelling():
+def test_times_and_minimum():
     row = {"times": "query.limit", "times_min": 0}
     price = {**PRICE, "table": [{**PRICE["table"][0], **row}]}
-    cost = {**COST, "table": [{**COST["table"][0], **row, "times": "queryParams.limit"}]}
     expected = [{"when": "extract_depth=basic", "price": "$0.2 × limit (from 0)"},
                 {"when": "fallback (ceiling)", "price": "$0.5"}]
-    assert pricing.price_table({"price": price}, None)["price_table"] == expected
-    assert pricing.price_table({}, cost)["price_table"] == expected
+    assert pricing.price_table({"price": price})["price_table"] == expected
 
 
 def test_fallback_below_a_matched_price_is_not_a_ceiling():
     price = {**PRICE, "fallback": {"value": "0.1"}, "currency": "credit"}
-    assert pricing.price_table({"price": price}, None)["price_table"][-1] == {"when": "fallback", "price": "0.1 credit"}
+    assert pricing.price_table({"price": price})["price_table"][-1] == {"when": "fallback", "price": "0.1 credit"}
 
 
 @pytest.mark.parametrize("usage, expected", [
@@ -61,9 +57,9 @@ def test_fallback_below_a_matched_price_is_not_a_ceiling():
     ({"terms": [{"path": "response.usage.input", "rate": "1"}, {"path": "response.usage.output", "rate": "2"}]},
      "usage.input, usage.output at their rates"),
 ])
-def test_native_usage_keeps_the_same_words_and_response_relative_paths(usage, expected):
+def test_usage_names_its_meters_relative_to_the_answer(usage, expected):
     ep = {"price": PRICE, "settle": {"usage": {**usage, "unit": "credit"}}}
-    assert pricing.price_table(ep, None)["settle"] == (
+    assert pricing.price_table(ep)["settle"] == (
         f"usage: the matched row is reserved; the provider's reported {expected} is what you pay, "
         "which can exceed the reserve when the provider applies a minimum charge")
 
@@ -80,60 +76,50 @@ def test_native_usage_keeps_the_same_words_and_response_relative_paths(usage, ex
 ])
 def test_reported_charge_takes_priority_over_miss_rules(source, where, missing, miss, fallback):
     ep = {"price": {**PRICE, "unit": "record"}, "bill": {"miss": miss}, "settle": {"reported": source | missing}}
-    assert pricing.price_table(ep, None)["settle"] == (
+    assert pricing.price_table(ep)["settle"] == (
         f"reported: the matched row is reserved. You pay the {where}, found or not. This can exceed the reserve. "
         + ("Without a figure, you pay the reserve on success. If the call finds nothing, " if miss == 1 else "")
         + fallback)
 
 
-def test_legacy_reported_charge_falls_back_to_the_table_fallback():
-    cost = {**COST, "type": "per_call", "reported_charge": {"path": "billing.cost", "unit": "usd"}}
-    assert pricing.price_table({}, cost)["settle"] == (
-        "reported: the matched row is reserved. You pay the USD the provider reports in field billing.cost, "
-        "found or not. This can exceed the reserve. Without a figure, a billable answer costs the fallback price")
-
-
 def test_count_distinguishes_an_empty_list_from_a_missing_list_and_keeps_the_base_fee():
     ep = {"price": PRICE, "settle": {"count": {"path": "response.results"}}}
-    line = pricing.price_table(ep, None)["settle"]
+    line = pricing.price_table(ep)["settle"]
     assert line == ("count: the matched row is reserved per result. You pay for returned results. "
                     "An empty list costs nothing. A billable answer without the list costs the reserve")
-    assert pricing.price_table({}, {**COST, "settle": {"count": {"path": "results"}}})["settle"] == line
     with_base = {**ep, "price": {**PRICE, "base": "0.05"}, "bill": {"miss": "charged"}}
-    line = pricing.price_table(with_base, None)["settle"]
+    line = pricing.price_table(with_base)["settle"]
     assert "plus a base fee of $0.05 per charged answer" in line
     assert "An empty list adds no result charges" in line and "without the list costs the reserve" in line
 
 
 def test_plugin_prices_quantities_at_settlement():
     ep = {"price": PRICE, "settle": {"plugin": "demo.quantities"}}
-    assert pricing.price_table(ep, None)["settle"] == (
+    assert pricing.price_table(ep)["settle"] == (
         "plugin: the matched row is reserved. The provider's quantities are priced at settlement")
 
 
-@pytest.mark.parametrize("miss, legacy, expected", [
-    ("free", {"type": "per_success"}, "reserved at submission and charged when the task succeeds"),
-    ("charged", {"type": "per_call"}, "charged even when the call finds nothing"),
-    ("charged", {"type": "per_success", "bills_miss": True}, "charged even when the call finds nothing"),
-    (1, {"type": "per_result", "bills_miss": True, "miss_units": 1}, "you pay for 1 record, up to the reserve"),
-    (2, {"type": "per_result", "bills_miss": True, "miss_units": 2}, "you pay for 2 records, up to the reserve"),
+@pytest.mark.parametrize("miss, expected", [
+    ("free", "reserved at submission and charged when the task succeeds"),
+    ("charged", "charged even when the call finds nothing"),
+    (1, "you pay for 1 record, up to the reserve"),
+    (2, "you pay for 2 records, up to the reserve"),
 ])
-def test_hold_uses_the_miss_rule(miss, legacy, expected):
+def test_hold_uses_the_miss_rule(miss, expected):
     ep = {"price": {**PRICE, "unit": "record"}, "bill": {"miss": miss}, "settle": None}
-    line = pricing.price_table(ep, None)["settle"]
+    line = pricing.price_table(ep)["settle"]
     assert line.endswith(expected)
-    assert pricing.price_table({}, {**COST, "unit": "record", **legacy})["settle"] == line
 
 
 def test_every_catalog_table_is_shown_and_only_inaccurate_settlement_lines_change():
     cat = store.load()
     for ep in cat.by_id.values():
         cost = cat.cost_view(ep.get("cost"), ep["provider"])
-        price = ep.get("price") or cost or {}
+        price = ep.get("price") or {}
         if not price.get("table"):
             continue
         old = views.price_table_view(cost)
-        new = pricing.price_table(ep, cost)
+        new = pricing.price_table(ep)
         assert len(new["price_table"]) == len(price["table"]) + 1, ep["id"]
         assert new["settle"] and all(row["when"] and row["price"] for row in new["price_table"]), ep["id"]
         if old:

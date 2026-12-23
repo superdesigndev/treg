@@ -1,5 +1,5 @@
 """Reading endpoint files through the strict models: the one YAML reading, the provider's `defaults:`
-header block, the one merge rule, and which spelling a row is written in."""
+header block and the one merge rule."""
 
 from __future__ import annotations
 
@@ -12,13 +12,11 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from . import violations
-from .legacy import EndpointFile, LegacyRow
+from .header import EndpointFile
 from .v2 import V2Row
 
-V2_KEYS = frozenset({"price", "provenance", "reserve", "settle", "bill", "error", "ceiling_param"})
-LEGACY_KEYS = frozenset({"cost", "observed_cost", "tier"})
-# Header keys of today's spelling that a `defaults:` entry would give a second home.
-HEADER_HOMES = ("cache", "expect", "async", "ceiling_param", "response_retention")
+# Header keys that a `defaults:` entry would give a second home.
+HEADER_HOMES = ("cache", "async", "ceiling_param", "response_retention")
 
 
 class CatalogSchemaError(ValueError):
@@ -112,33 +110,8 @@ def merge(row: Mapping[str, Any], defaults: Mapping[str, Any] | None) -> dict[st
     return {**{k: v for k, v in (defaults or {}).items() if k not in row}, **row}
 
 
-def _v2_outcome(key: str, value: object) -> bool:
-    if key == "expect":
-        return isinstance(value, list) or (isinstance(value, Mapping) and "json_path" not in value)
-    if not isinstance(value, Mapping):
-        return False
-    if key == "miss":
-        return not isinstance(value.get("status"), int)
-    return not isinstance(value.get("when"), str | None)
-
-
-def spelling(row: Mapping[str, Any]) -> Literal["legacy", "v2"]:
-    """v2 when a row declares a v2 key; else, with no cost of today's spelling, when one of its
-    outcome keys has the v2 shape."""
-    if V2_KEYS & row.keys():
-        return "v2"
-    if LEGACY_KEYS & row.keys():
-        return "legacy"
-    outcome = any(_v2_outcome(k, row[k]) for k in ("expect", "miss", "not_found") if row.get(k) is not None)
-    return "v2" if outcome else "legacy"
-
-
-def parse_row(row: Mapping[str, Any], where: str,
-              hits: set[tuple[str, str]] | None = None) -> LegacyRow | V2Row | None:
-    at = str(row.get("id") or where)
-    if spelling(row) == "legacy":
-        return _strict(LegacyRow, row, at, hits)
-    if mixed := sorted(LEGACY_KEYS & row.keys()):
-        raise CatalogSchemaError(f"{at}: mixes today's spelling ({', '.join(mixed)}) with v2 keys "
-                                 f"({', '.join(sorted(V2_KEYS & row.keys()))})")
-    return _strict(V2Row, {k: v for k, v in row.items() if v is not None}, at, hits)
+def parse_row(row: Mapping[str, Any], where: str) -> V2Row:
+    try:
+        return V2Row.model_validate({k: v for k, v in row.items() if v is not None})
+    except ValidationError as exc:
+        raise CatalogSchemaError(f"{row.get('id') or where}: {describe(exc.errors(include_url=False))}") from exc

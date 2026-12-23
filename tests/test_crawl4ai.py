@@ -3,27 +3,11 @@
 usage.cost). Prices and wire shapes observed live 2026-10-05; see src/treg/catalog/crawl4ai.yaml."""
 from __future__ import annotations
 
-import json
 
 import pytest
 
-from treg.application.call import settle as call_settle
 from treg.domain.capacity import signatures as S
 from treg.domain.money import settlement as settlement_basis
-
-
-def test_a_batch_stream_settles_at_its_closing_summary_line():
-    """No header can carry a streamed total; the stream's last line does. `_usage_document` reads
-    an NDJSON body's last line, and the endpoint's `usage.path` is `summary.cost`."""
-    stream = b"\n".join(json.dumps(x).encode() for x in (
-        {"url": "https://a.example", "ok": True, "result": {}, "cost": "0.250", "effort": 0},
-        {"url": "https://b.example", "ok": True, "result": {}, "cost": "1.000", "effort": 3},
-        {"summary": {"cost": "1.250", "priced": 2, "urls": 2}},
-    )) + b"\n"
-    doc = call_settle._usage_document(stream)
-    assert doc == {"summary": {"cost": "1.250", "priced": 2, "urls": 2}}
-    assert call_settle._usage_document(b'{"usage": {"cost": "2.000"}}') == {"usage": {"cost": "2.000"}}
-    assert call_settle._usage_document(b"") is None and call_settle._usage_document(b"not json") is None
 
 
 @pytest.mark.parametrize("status, body, kind", [

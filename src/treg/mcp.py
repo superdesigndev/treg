@@ -2708,13 +2708,10 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
     price = ep.get("price") or {}
     table = price.get("table") or cost.get("table") or ()
     settle = ep.get("settle") if isinstance(ep.get("settle"), dict) else {}
-    contactout = cost.get("contactout") if isinstance(cost.get("contactout"), dict) else {}
     metered = cost.get("type") not in (None, "free") and (
         cost.get("type") == "per_result"
         or cost.get("unit") in ("character", "utf8_byte")
-        or any(cost.get(key) for key in ("usage", "reserve", "reported_charge", "modifiers"))
-        or cost.get("settle") == "modifiers"
-        or contactout.get("job") not in (None, "reverse")
+        or any(cost.get(key) for key in ("usage", "reserve", "reported_charge"))
         or bool(price.get("rates"))
         or bool(ep.get("reserve"))
         or bool(settle.keys() & {"count", "reported", "usage", "plugin", "tiers"})

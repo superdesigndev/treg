@@ -737,12 +737,12 @@ class CallRecord(SQLModel, table=True):
     # NULL = the contract records no verdict, the answer carried none, or the provider used a
     # word its adapter does not map. Never content: one word from a closed list.
     verdict: str | None = Field(default=None)
-    # What a v2 row's own declaration judged this answer (`results.judged_outcome`): `hit`,
+    # What the row's own declaration judged this answer (`results.judged_outcome`): `hit`,
     # `miss`, `error` or `not_found`. Reliability reads it before the status code, so a 2xx error
-    # is no success and the target's own 404 counts against nobody. `failed`, on a row in either
-    # spelling: the provider's own failure under a 4xx (its declared failure body, or a 401 or a
+    # is no success and the target's own 404 counts against nobody. `failed`:
+    # the provider's own failure under a 4xx (its declared failure body, or a 401 or a
     # declared 403 that refused treg's own key), counted against the endpoint.
-    # NULL = a row in today's spelling, an async submission, a non-2xx the declaration does not
+    # NULL = an async submission, a non-2xx the declaration does not
     # decide, or a row written before the column existed; those keep the status rule.
     outcome: str | None = Field(default=None)
     # A routed parent's link to the answer its caller received: the `call_ref` of the child attempt
