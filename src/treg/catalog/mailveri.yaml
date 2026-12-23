@@ -1,0 +1,32 @@
+provider: mailveri
+source:
+  docs: https://mailveri.com/docs/api
+  openapi: null
+  curated: 2026-12-17
+limits: "10 requests a second and 5 concurrent checks per account on the standard tier (HTTP 429 above either)"
+pricing_url: https://mailveri.com/pricing
+defaults:
+  # Application errors (bad input, no credits left) answer 200 with a non-zero `error`.
+  expect: {path: response.error, op: equals, value: 0}
+  provenance: {source: docs, source_url: 'https://mailveri.com/pricing', checked: '2026-12-17', confidence: documented}
+endpoints:
+  - id: mailveri.people.email.verify
+    added: '2026-12-17'
+    domain: contacts
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v1/verify-mail/
+    name: "Verify email: catch-all, disposable and quality score"
+    summary: "Check whether an email address is deliverable, with status, quality score and forwarding flag"
+    note: "status is VALID, INVALID, CATCH_ALL, DISPOSABLE, ROLE_ACCOUNT, FULL_INBOX or UNKNOWN. UNKNOWN means the mail server gave no verdict."
+    input:
+      body:
+        email: {type: string, required: true, note: "the email address to verify", example: "support@mailveri.com"}
+    test_request:
+      body: {email: "support@mailveri.com"}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "UNKNOWN is free; every other status, INVALID included, costs one credit"}
+    settle: {reported: {path: response.credits_used, unit: credit}}
+    miss: {when: {path: response.status, op: equals, value: UNKNOWN}}
+    docs_url: https://mailveri.com/docs/api
