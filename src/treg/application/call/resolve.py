@@ -1155,12 +1155,35 @@ def _document_has(document: object, dotted: str) -> bool:
     return True
 
 
+def _enforce_fixed_query(ep: dict, query: QueryValues, has_body: bool) -> None:
+    """Hold each query parameter marked `fixed` to its one value, on every tier and in either mode
+    of the parameter check: it picks the product behind a path several rows share, so another value
+    would run another row's tool under this row's price, outcome rules and people opt-out check.
+    One left out is `required`'s to judge. A body is refused, since a provider may read the
+    parameter from there too, and so is the bracketed spelling of its name (`engine[]`)."""
+    fixed = {name: spec["enum"][0] for name, spec in ((ep.get("input") or {}).get("queryParams") or {}).items()
+             if isinstance(spec, dict) and spec.get("fixed")}
+    if not fixed:
+        return
+    if has_body:
+        raise _parameter_refused(ep, "body", "fixed", "is not taken: send the fields as query parameters")
+    sent: dict[str, list[tuple[str, str]]] = {}
+    for name, value in query.multi_items():
+        if (base := name.partition("[")[0]) in fixed:
+            sent.setdefault(base, []).append((name, value))
+    for name, pairs in sent.items():
+        if pairs != [(name, params.wire(fixed[name]))]:
+            raise _parameter_refused(ep, f"queryParams.{name}", "fixed",
+                                     f"must be {params.wire(fixed[name])}, sent once; another value is another tool")
+
+
 def _enforce_catalog_query(ep: dict, query: QueryValues, has_body: bool) -> None:
     """Opt-in catalog contract on every credential tier; raw own-tool relays are unaffected.
 
     A strict GET tool accepts only its declared query and path fields, once each. No request is rewritten,
     and invalid values are never echoed (they may be accidentally supplied session credentials).
     """
+    _enforce_fixed_query(ep, query, has_body)
     if not ep.get("strict_query"):
         return
     inputs = ep.get("input") or {}

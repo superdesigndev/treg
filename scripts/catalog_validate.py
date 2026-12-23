@@ -336,6 +336,32 @@ def check_param_specs(ep: dict, where: str, errors: list[str]) -> None:
             fail(errors, where, message)
 
 
+def check_fixed(ep: dict, where: str, errors: list[str]) -> None:
+    """`fixed: true` is read only on a top-level query parameter of a row without a body, where it
+    names the one value its enum holds."""
+    def marked(spec: object, at: str) -> list[str]:
+        if not isinstance(spec, dict):
+            return []
+        nested = {**(spec["properties"] if isinstance(spec.get("properties"), dict) else {}), "[]": spec.get("items")}
+        return ([at] if "fixed" in spec else []) + [m for n, s in nested.items() for m in marked(s, f"{at}.{n}")]
+
+    inp = ep.get("input") or {}
+    body = inp.get("body")
+    blocks = [(f"input.{slot}.{name}", spec) for slot in ("queryParams", "pathParams", "headers")
+              for name, spec in (inp.get(slot) or {}).items()]
+    fields, whole = params.body_fields(body)
+    blocks += [(f"input.body.{name}", spec) for name, spec in fields.items()] + [("input.body", whole)]
+    for at in [mark for path, spec in blocks for mark in marked(spec, path)]:
+        name = at.removeprefix("input.queryParams.")
+        spec = (inp.get("queryParams") or {}).get(name)
+        if not isinstance(spec, dict):
+            fail(errors, where, f"{at}: fixed belongs to a top-level query parameter")
+        elif spec["fixed"] is not True or len(spec.get("enum") or []) != 1 or spec.get("type") != "string":
+            fail(errors, where, f"{at}: fixed is true, on a string whose enum holds one value")
+        elif body:
+            fail(errors, where, f"{at}: a row with a fixed query parameter takes no body")
+
+
 def check_strict_query(ep: dict, where: str, errors: list[str]) -> None:
     if "strict_query" not in ep:
         return
@@ -1815,6 +1841,7 @@ def main(argv: list[str]) -> int:
             check_status_marker(ep, where, endpoint_status, errors)
             inp = ep.get("input") or {}
             check_param_specs(ep, where, errors)
+            check_fixed(ep, where, errors)
             check_strict_query(ep, where, errors)
             check_strict_body(ep, where, errors)
             check_body_allowlist(ep, where, errors)

@@ -629,6 +629,26 @@ def test_strict_query_contract_validation(patch, valid):
     assert bool(errors) is not valid
 
 
+FIXED = {'type': 'string', 'enum': ['google'], 'fixed': True}
+
+
+@pytest.mark.parametrize('inputs,valid', [
+    ({'queryParams': {'engine': FIXED}}, True),
+    ({'queryParams': {'engine': FIXED | {'fixed': False}}}, False),
+    ({'queryParams': {'engine': FIXED | {'enum': ['google', 'bing']}}}, False),
+    ({'queryParams': {'engine': {'type': 'string', 'fixed': True}}}, False),
+    ({'queryParams': {'engine': FIXED | {'type': 'array'}}}, False),
+    ({'queryParams': {'engine': FIXED}, 'body': {'q': {'type': 'string'}}}, False),
+    ({'queryParams': {'filter': {'type': 'object', 'properties': {'engine': FIXED}}}}, False),
+    ({'pathParams': {'engine': FIXED}}, False),
+    ({'body': {'engine': FIXED}}, False),
+])
+def test_fixed_marks_one_value_of_a_top_level_query_parameter(inputs, valid):
+    errors = []
+    validator.check_fixed({'method': 'GET', 'path': '/search', 'input': inputs}, 'example', errors)
+    assert bool(errors) is not valid
+
+
 def test_strict_query_accepts_a_declared_path_parameter():
     ep = {'strict_query': True, 'method': 'GET', 'path': '/jobs/{id}',
           'input': {'pathParams': {'id': {'type': 'string', 'required': True}}}}

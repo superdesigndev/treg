@@ -29,6 +29,7 @@ class ParamSpec(Model):
     maxItems: int | None = None
     format: str | None = None
     linkedin: bool | None = None
+    fixed: Literal[True] | None = None
     items: ParamSpec | None = None
     properties: dict[str, ParamSpec] | None = None
     item_required_all: list[str] | None = None
