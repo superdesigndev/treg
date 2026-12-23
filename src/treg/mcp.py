@@ -146,6 +146,11 @@ _BALANCE_HINT = ("Do not retry paid catalog calls until a team admin adds funds 
                  "Switching to another paid catalog provider will also fail. Free tools, available "
                  ":free variants and tools marked own_key: true can still run.")
 
+_BALANCE_AUTOTOPUP_HINT = (
+    "the team's prepaid balance is not enough for this call. Auto top-up is enabled, so wait for "
+    "`retry_after` before retrying paid catalog calls or ask a team admin to check Team → Billing in the "
+    "treg dashboard. Free tools, available :free variants and tools marked own_key: true can still run.")
+
 _TEAM_CALL_TOOLS = {"call": "call", "call_media": "call_media"}
 _EMAIL_DEADLINE_ENDPOINT = "treg.people.email.find"
 _RETIRED_CALL_TOOLS = ("catalog_call_read", "catalog_call_write")
@@ -1306,6 +1311,26 @@ def _refusal_code(body: Any) -> str | None:
     return code if isinstance(code, str) else None
 
 
+def _usd_exact(micro: int) -> str:
+    return f"${micro / 1_000_000:.6f}".rstrip("0").rstrip(".")
+
+
+def _balance_hint(detail: dict) -> str:
+    """What to do after a refusal for the team's balance, from the refusal's own figures: a call
+    larger than what is left does not stop the calls the balance still covers."""
+    need = detail.get("estimated_cost_micro") or detail.get("price_micro")
+    have = detail.get("balance_micro")
+    autotopup = detail.get("autotopup_enabled") is True
+    if not (type(need) is int and type(have) is int and 0 < have < need):
+        return _BALANCE_AUTOTOPUP_HINT if autotopup else _BALANCE_HINT
+    fix = ("Auto top-up is enabled, so wait for `retry_after` before retrying this call or ask a team "
+           "admin to check Team → Billing in the treg dashboard." if autotopup else
+           "Do not retry this call until a team admin adds funds under Team → Billing in the treg dashboard.")
+    return (f"This call needs about {_usd_exact(need)} and the team's prepaid balance is {_usd_exact(have)}. "
+            f"{fix} Paid tools that need no more than the balance still run, and so do free tools, "
+            "available :free variants and tools marked own_key: true.")
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
     if status != 402 and not admitted_no:
@@ -1313,12 +1338,7 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tupl
     # The MCP surface cannot link to purchases of digital goods.
     body = _without_purchase_pointers(body)
     if is_balance_refusal(headers, body):
-        if _balance_autotopup_on(body):
-            return body, ("the team's prepaid balance is not enough for this call. Auto top-up is enabled, "
-                          "so wait for `retry_after` before retrying paid catalog calls or ask a team admin "
-                          "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
-                          "and tools marked own_key: true can still run.")
-        return body, _BALANCE_HINT
+        return body, _balance_hint(body["detail"])
     if (status == 402 and headers.get("X-Treg-Error")
             and not headers.get("X-Treg-Idempotent-Replay") and _refusal_code(body) == "own_key_out_of_credit"):
         return body, ("Do not retry with this team key. The team's own provider account is out of credit. "

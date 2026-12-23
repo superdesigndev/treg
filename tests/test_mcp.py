@@ -1632,6 +1632,56 @@ async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(c
     assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
 
 
+@pytest.mark.parametrize("autotopup", [False, True])
+async def test_a_402_for_one_large_call_says_the_cheaper_ones_still_run(clients, monkeypatch, autotopup):
+    """The team has credit and only this call is larger than it: the agent hears both figures and
+    that other paid calls run, never to stop them all."""
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.balance_micro = 7
+        if autotopup:
+            org.autotopup_enabled = True
+            org.autotopup_consented_at = datetime.now(UTC).replace(tzinfo=None)
+        await db.commit()
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    detail = out["body"]["detail"]
+    assert out["status"] == 402 and detail["balance_micro"] == 7
+    needed = f"{detail['estimated_cost_micro'] / 1_000_000:.6f}".rstrip("0")
+    assert f"needs about ${needed} and the team's prepaid balance is $0.000007." in out["hint"]
+    assert "Paid tools that need no more than the balance still run" in out["hint"]
+    assert "paid catalog calls" not in out["hint"] and "will also fail" not in out["hint"]
+    assert ("wait for `retry_after`" in out["hint"]) is autotopup is ("retry_after" in out)
+
+
+def test_the_balance_hint_reads_a_hub_price_and_keeps_the_empty_text():
+    from treg import mcp
+
+    def hint(**detail):
+        return mcp._payment_refusal(402, {"X-Treg-Error": "1"}, {
+            "detail": {"error": "insufficient_balance", **detail}})[1]
+
+    assert "needs about $2.5 and the team's prepaid balance is $1." in hint(
+        balance_micro=1_000_000, price_micro=2_500_000)
+    for empty in ({}, {"balance_micro": 0, "estimated_cost_micro": 5}, {"balance_micro": -3, "price_micro": 5}):
+        assert hint(**empty) == mcp._BALANCE_HINT
+
+
 async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypatch):
     """`call_media` relays its own error body; a balance refusal there must not link out either."""
     from sqlmodel import select

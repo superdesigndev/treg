@@ -387,6 +387,9 @@ The MCP call result mirrors these as fields (`result_state` and `call_template` 
 a routed call: `pro`, the default, or `flash` for the rules without a variant).
 An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
+Its `hint` stops every paid call only when nothing is left: with a positive `balance_micro` below what
+the call needs, it gives both figures and says the paid calls the balance covers still run
+(`_balance_hint`).
 
 ### `Idempotency-Key` on `/call/`
 
