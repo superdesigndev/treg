@@ -91,16 +91,16 @@ find people or contacts, the bare id runs Pro: keep it for anyone you will conta
   `{output, raw, _treg: {served_by, tried, charged_micro}}`.
 - A miss can be billed, so a routed tool quotes `usd_per_call: null`. `X-Treg-Route-Max-Cost` caps the
   whole call ($1 by default): set it for bulk runs. `catalog_get` shows its price range and
-  the options only that job has.
+  its own options.
 - To page a list, send the answer's `output.next_cursor` back as `cursor` with the same body; `null`
-  means it has no more.
+  means no more.
 - Filters are best-effort: `_treg.ignored_filters` names one the provider could not apply. Check the
   rows.
-- A 202 with `_treg.outcome: pending` may still charge: do not retry or switch provider. Save any
-  `_treg.kept`: a paid answer.
+- A 202 with `_treg.outcome: pending` is still running, may charge, and answers later. Do not
+  retry or switch provider. Save any `_treg.kept`: paid, may not match: read its marks.
 - `X-Treg-Route-*` headers can stop at the first miss, enforce your filters or the domain you sent, or
-  fill every field. Read `https://treg.to/routing.md` before sending one, or when an answer carries a `_treg`
-  field this page does not explain.
+  fill every field. Read `https://treg.to/routing.md` before sending one, or for a `_treg` field not
+  explained here.
 
 **A found contact is not a confirmed one.** Verify every address before it is sent to, rows from a
 people or domain search included, unless the row's `email_status` says the provider verified it.

@@ -299,3 +299,12 @@ async def test_a_skip_with_no_typed_refusal_keeps_the_402(free, verifiers_on, sp
     monkeypatch.setattr(call_service, "relay", _relay({}, []))
     r = await free.post(f"/call/{VERIFY}", json={"email": "patrick@stripe.com"})
     assert (r.status_code, r.json()["detail"]["error"]) == (402, "route_max_cost"), r.text
+
+
+async def test_a_finished_answer_keeps_its_marks_where_callers_found_them(clients, providers, monkeypatch):
+    prefer = providers("tomba")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"tomba": [TOMBA_OFF]}, []))
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**prefer, "X-Treg-Route-Confirm": "true"})
+    assert r.status_code == 200, r.text
+    keys = [k for k in r.json()["_treg"] if k in ("domain_match", "outcome", "charged_micro", "confirmation")]
+    assert keys == ["domain_match", "outcome", "charged_micro", "confirmation"]
