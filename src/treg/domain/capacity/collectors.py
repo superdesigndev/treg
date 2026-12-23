@@ -333,6 +333,15 @@ async def _virloai(c, key):
     return {"value": credits, "unit": "credits", "note": "prepaid credits, shared with the Virlo app"}
 
 
+async def _tastelabs(c, key):
+    d = await _get(c, "https://api.tastelabs.com/v2/account", headers={"X-API-Key": key})
+    body = d.get("credits") if isinstance(d, dict) else None
+    credits = _finite(body.get("balance")) if isinstance(body, dict) else None
+    if credits is None or credits < 0:
+        raise ValueError("Taste Labs returned no valid credit balance")
+    return {"value": credits, "unit": "credits", "note": ""}
+
+
 async def _serpapi(c, key):
     d = await _get(c, "https://serpapi.com/account.json", params={"api_key": key})
     left = d.get("total_searches_left", d.get("plan_searches_left"))
@@ -1334,6 +1343,7 @@ BALANCE_ROUTES = {
     "scrapegraphai": _scrapegraphai,
     "scrapecreators": _scrapecreators,
     "virloai": _virloai,
+    "tastelabs": _tastelabs,
     "serpapi": _serpapi,
     "moz": _moz,
     "seranking": _seranking,
