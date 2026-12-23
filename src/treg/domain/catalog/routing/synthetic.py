@@ -42,6 +42,21 @@ def _fixed_units(adapter: Adapter) -> int:
     return int(units) if units.isdecimal() else 1
 
 
+def _child_usd(ep: dict, adapter: Adapter, view: dict, table_price) -> float | None:
+    """What one call the router sends this child costs, its per-call fee included. A price table is
+    read at the adapter's own request; with no `table_price` it stays at its ceiling."""
+    usd, units = view.get("usd"), _fixed_units(adapter)
+    if usd is None:
+        return None
+    price = ep.get("price") or {}
+    if units > 1 and price.get("table") and table_price:
+        query, body = adapter.to_upstream(dict.fromkeys(adapter.accepts[0], "…"), adapter.accepts[0])
+        value = table_price(ep, {"queryParams": query, "body": body})
+        if value is not None:
+            usd *= float(value) / float(price["fallback"]["value"])
+    return round(usd * units + call_fee_micro(view) / 1_000_000, 9)
+
+
 def _declared(spec: dict | None) -> dict:
     spec = spec or {"type": "string"}
     return {k: spec[k] for k in _DECLARED if k in spec}
@@ -57,7 +72,8 @@ def _best_variant(contract: Contract, kids: list[dict], adapters: dict[str, Adap
     return max(contract.identity, key=lambda v: (_n(v), -len(v)))
 
 
-def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view) -> dict | None:
+def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str, Adapter], cost_view,
+                    table_price=None) -> dict | None:
     """One row per capability with ≥ 2 verified-adapter children (one, when the contract says
     `single_provider`). Price = the children's range."""
     kids = [e for e in children if adapters.get(e["id"]) and adapters[e["id"]].verified
@@ -65,9 +81,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     if len(kids) < (1 if contract.single_provider else 2):
         return None
     priced = {e["id"]: cost_view(e.get("cost"), e["provider"]) or {} for e in kids}
-    usd = {i: None if v.get("usd") is None
-           else round(v["usd"] * _fixed_units(adapters[i]) + call_fee_micro(v) / 1_000_000, 9)
-           for i, v in priced.items()}
+    usd = {e["id"]: _child_usd(e, adapters[e["id"]], priced[e["id"]], table_price) for e in kids}
     prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)
     billed_miss = sorted(e["id"] for e in kids if bills_miss(e.get("cost"), endpoint=e))

@@ -5396,17 +5396,14 @@ async def test_a_full_maps_page_billed_per_place_stays_inside_the_quoted_range(
     assert charged == quoted <= ep["cost_range_usd"][1]
 
 
-def test_a_routed_range_covers_every_child_that_always_asks_for_several_rows():
+@pytest.mark.parametrize("routed", ["treg.google.serp.maps", "treg.companies.similar"])
+def test_a_routed_range_tops_out_at_the_dearest_child_the_router_quotes(routed):
+    """Both ask a per-row provider for ten rows on every call."""
     cat = catalog_store.load()
-    short = {}
-    for ep in cat.by_id.values():
-        for eid in ep.get("routed_children") or ():
-            child, adapter = cat.by_id[eid], cat.adapters[eid]
-            if (adapter.cost_units or "").isdecimal():
-                price = cost_at(cat.cost_view(child["cost"], child["provider"]), {}, adapter)
-                if price > ep["cost_range_usd"][1] * 1_000_000 + 1:
-                    short[ep["id"], eid] = price
-    assert short == {}
+    ep = cat.by_id[routed]
+    quotes = [call_route.quote_child(cat, cat.by_id[eid], cat.adapters[eid], cat.adapters[eid].accepts[0])[0]
+              for eid in ep["routed_children"]]
+    assert round(ep["cost_range_usd"][1] * 1_000_000) == max(quotes)
 
 
 async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: AsyncClient, monkeypatch):
