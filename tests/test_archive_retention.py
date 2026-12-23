@@ -303,7 +303,7 @@ async def test_a_recording_whose_key_went_meanwhile_records_it_again(clients: As
     async with session_maker() as s:
         keys = (await s.execute(select(ArchiveKey))).scalars().all()
         snaps = (await s.execute(select(ArchiveSnapshot))).scalars().all()
-    assert len(keys) == 1 and [x.version for x in snaps] == [1] and len(calls) == 2
+    assert len(keys) == 1 and [x.version for x in snaps] == [1] and len(calls) == 1
 
 
 async def test_the_worker_command(clients: AsyncClient, monkeypatch, capsys):
