@@ -190,6 +190,22 @@ async def test_an_answer_an_old_call_left_in_place_needs_stays(clients, team, ch
 
 
 @needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -10, 5, 3 * HOUR])
+@pytest.mark.parametrize("name, sibling", [("aa:s1", "aa:s0"), ("aa:s0", "aa:s1"), ("aa:s1:r0", "aa:s0"),
+                                           ("aa:s1:r0", "aa:s1:r1")])
+async def test_an_answer_a_sibling_needs_stays_though_the_parents_row_was_shed(
+        clients, team, ch, monkeypatch, bodies, at, name, sibling):
+    await store(call(team, at + 20 * (name > sibling), call_ref=name, archive_key_hash="shared"),
+                call(team, at + 20 * (name < sibling), call_ref=sibling, archive_key_hash="shared"))
+    await answers_on_file(team, "shared")
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, name))
+    assert (plan["errors"], plan["call_refs"], plan["child_call_refs"]) == ([], [name], [])
+    assert (plan["other_calls_on_archive_keys"], plan["archive_key_ids"]) == ([sibling], [])
+    await call_data_erasure.execute(team, [name], plan["fingerprint"])
+    assert (bodies, await keys_left(), await removals()) == ([], ["shared"], [(name, True)])
+
+
+@needs_clickhouse
 async def test_an_old_parent_that_served_the_answer_loses_its_copy(clients, team, ch, bodies):
     """It is listed without `trimmed`: its own request is another question."""
     await store(*routed(team, "aa", -5, [-20, -10]))

@@ -192,21 +192,31 @@ async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -
         if call_id not in named and (call := await _patiently(partial(old_calls.by_id, scope, line, call_id))):
             found[call.id], named[call.id] = call, call.call_ref
     refs |= {ref for ref in named.values() if ref}
-    for family in (refs, _ancestors(refs)):
-        found |= {c.id: c for c in await _old_family(scope, line, sorted(family), session_factory)}
+    calls, at = await _old_family(scope, line, sorted(refs), session_factory)
+    for call in calls + (await _old_family(scope, line, sorted(_ancestors(refs)), session_factory, at))[0]:
+        found[call.id] = call
     return list(found.values())
 
 
-async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_factory) -> list[CallRecord]:
-    """The old rows of these calls and of their children, which can be old when the call is not."""
+def _near_children(refs: Iterable[str], at: dict[str, datetime]) -> dict[str, datetime]:
+    """A time for each of these calls whose row was shed: that of a call made on its behalf."""
+    return {ref: max(times) for ref in refs
+            if (times := [t for child, t in at.items() if child.startswith(f"{ref}:")])}
+
+
+async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_factory,
+                      children_at: dict[str, datetime] | None = None,
+                      ) -> tuple[list[CallRecord], dict[str, datetime]]:
+    """The old rows of these calls and of their children, which can be old when the call is not; and
+    when each of the calls was made. `children_at` says it of calls made on behalf of these."""
     if not refs:
-        return []
+        return [], {}
     async with session_factory() as db:
         await _bounded(db)
         at = dict((await db.execute(select(CallRecord.call_ref, func.max(CallRecord.created_at)).where(
             CallRecord.org_id == scope.org_id, CallRecord.call_ref.in_(refs))
             .group_by(CallRecord.call_ref))).all())
-        guess = await _submitted_at(db, scope.org_id, refs)
+        guess = _near_children(refs, children_at or {}) | await _submitted_at(db, scope.org_id, refs)
     # All of a run that ended this long after the line is in this database.
     refs = [ref for ref in refs if ref not in at or at[ref] < line + audit.CHILD_ROWS_MAX]
     found = await _patiently(partial(old_calls.by_refs, scope, line, refs))
@@ -218,7 +228,7 @@ async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_fac
             found += await _patiently(partial(
                 old_calls.children, scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
                 at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MAX))
-    return found
+    return found, at
 
 
 async def _submitted_at(db, org_id: int, refs: Iterable[str]) -> dict[str, datetime]:
@@ -295,31 +305,35 @@ async def _answering_parents(db, org_id: int, parents: list[str], answered: set[
         found |= more
 
 
-async def _children(db, org_id: int, refs: list[str], old: Sequence[CallRecord]) -> list[str]:
-    """The team's calls made on behalf of `refs` (routed attempts `:r{n}`, hub steps `:s{n}`,
+async def _made_at(db, org_id: int, refs: list[str], old: Sequence[CallRecord]) -> dict[str, datetime]:
+    """When each of these calls was made, for those with a row or a durable task."""
+    at = dict((await db.execute(select(CallRecord.call_ref, func.max(CallRecord.created_at)).where(
+        CallRecord.org_id == org_id, CallRecord.call_ref.in_(refs)).group_by(CallRecord.call_ref))).all())
+    for c in old:
+        if c.call_ref in refs:
+            at[c.call_ref] = max(at.get(c.call_ref, c.created_at), c.created_at)
+    return await _submitted_at(db, org_id, refs) | at
+
+
+async def _children(db, org_id: int, at: dict[str, datetime], old: Sequence[CallRecord]) -> list[str]:
+    """The team's calls made on behalf of those in `at`, made at these times (routed attempts `:r{n}`, hub steps `:s{n}`,
     polls): each holds its own archive answer and evidence. One whose row was shed is found by its
     durable task."""
     found: list[str] = []
-    submitted = await _submitted_at(db, org_id, refs)
-    for ref in refs:
+    for ref, made in at.items():
         # A prefix match cannot use the call_ref index, so the read is bounded by time. Most children
         # are written before their parent's row, but an own-key fallback and the polls of an async
         # submission start after it and can each take a whole upstream timeout.
-        at = (await db.execute(select(func.max(CallRecord.created_at)).where(
-            CallRecord.org_id == org_id, CallRecord.call_ref == ref))).scalar()
-        at = max((t for t in (at, *(c.created_at for c in old if c.call_ref == ref)) if t), default=submitted.get(ref))
-        if at is None:
-            continue
         for name, table_ in ((CallRecord.call_ref, CallRecord), (AsyncTaskRecord.call_id, AsyncTaskRecord)):
             rows = await db.execute(select(name).where(
                 table_.org_id == org_id,
-                table_.created_at >= at - audit.CHILD_ROWS_MAX,
-                table_.created_at <= at + audit.CHILD_ROWS_MAX,
+                table_.created_at >= made - audit.CHILD_ROWS_MAX,
+                table_.created_at <= made + audit.CHILD_ROWS_MAX,
                 name.startswith(f"{ref}:", autoescape=True)))
-            found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
+            found.extend(r[0] for r in rows if r[0] not in at and r[0] not in found)
         found.extend({c.call_ref for c in old if c.call_ref.startswith(f"{ref}:")
-                      and abs(c.created_at - at) <= audit.CHILD_ROWS_MAX}
-                     .difference(refs, found))
+                      and abs(c.created_at - made) <= audit.CHILD_ROWS_MAX}
+                     .difference(at, found))
     return sorted(found)
 
 
@@ -400,7 +414,8 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         plan.call_refs = sorted(refs)
         # Only the named calls bring their descendants: a parent's other children are other
         # questions, with their own answers.
-        plan.child_call_refs = await _children(db, org_id, refs, old)
+        at = await _made_at(db, org_id, refs, old)
+        plan.child_call_refs = await _children(db, org_id, at, old)
         full = sorted(set(refs) | set(plan.child_call_refs))
         plan.parent_call_refs = [r for r in await _parents(db, org_id, refs, old) if r not in full]
         plan.parent_answer_refs = await _answering_parents(
@@ -409,7 +424,10 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
         if around is not None:
             plan.old_call_refs = sorted({c.call_ref for c in old} & answered)
         touched = sorted(set(full) | set(plan.parent_call_refs))
-        siblings = [r for r in await _children(db, org_id, plan.parent_call_refs, old) if r not in touched]
+        # Of a parent whose row was shed too: what its other children point at has to stay.
+        above = sorted(_ancestors(refs) - set(full))
+        siblings = [r for r in await _children(
+            db, org_id, _near_children(above, at) | await _made_at(db, org_id, above, old), old) if r not in touched]
         if full:
             rows = (await db.execute(select(
                 CallRecord.call_ref, CallRecord.endpoint_id, CallRecord.error_request,

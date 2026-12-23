@@ -323,7 +323,7 @@ hub steps, polls, checks, the own-key fallback), read from an hour before to an 
 (`audit.CHILD_ROWS_MAX`), since a prefix match cannot use the `call_ref` index. After it too, because a
 fallback and the polls of an async submission are sent once the call's own row is written. A
 descendant whose own row was shed is found by its `AsyncTaskRecord`; one that has neither is unknown to
-the plan. A named child call brings the calls it was made for
+the plan. The other children of a parent whose row was shed are looked for around the named child. A named child call brings the calls it was made for
 (`a` for `a:r0`) only for what wraps its answer: their replays and error evidence, and, where the
 parent's `served_call_ref` is the named call or one of its descendants, the parent's archive link
 and archive key. A parent's request, its async task and its other children stay: each of those is
