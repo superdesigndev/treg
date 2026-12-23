@@ -638,6 +638,7 @@ are whole. What replaces or starts a stored count asks, because a wrong one woul
 transaction that writes, after it read the calls: asked before, the table could be replaced in between.
 
 - A catalog day repair leaves the counts of a day before that alone: what was counted then is right.
+- A usage history that is still being built begins there.
 
 Some readers only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the
 weeks of a newly approved Showcase app (4) are short until that many days have passed. A new reader of a
