@@ -391,8 +391,9 @@ it converts with `credit_rates_usd[<provider>]`, which is why `cost_view(cost, p
 provider. `currency: unit` is a provider meter (Semrush API units, Majestic's independent
 allowances) priced by `unit_rates_usd[provider][unit]`, one row per meter.
 
-Each `credit_rates_usd` / `unit_rates_usd` entry carries `usd` plus `basis`/`source`/`checked`: the
-cheapest PUBLICLY listed tier, so the figure is an upper bound on real spend. `usd: null` is
+Each `credit_rates_usd` / `unit_rates_usd` entry carries `usd` plus `basis`/`source`/`checked`:
+a PUBLICLY listed tier, named in `basis`. A served cost has one `checked`: the later of the row's own
+and its rate's, so a rate change moves the date with the price. `usd: null` is
 deliberate (no published per-credit price, or an own-key-only provider treg holds no rate for):
 those endpoints keep `cost.usd = null` and display natively, because a guessed dollar figure is
 worse than an honest credit count. An own-key call to such a row still prices (pricing runs on

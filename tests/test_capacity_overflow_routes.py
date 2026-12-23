@@ -158,7 +158,7 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
     assert all(r.startswith(allowed) for r in off.values()), off
     # a route with ratio 6.5 in the seed never enables, and a re-sync without it disables it
     bad = {**seed[0], "endpoint_id": "findymail.search.business-profile", "aggregator": "monid",
-           "agg_price_usd": 0.049 * 6.5, "agg_unit": "call", "verified_at": "2026-08-26"}
+           "agg_price_usd": 0.0198 * 6.5, "agg_unit": "call", "verified_at": "2026-08-26"}
     async with session_maker() as db:
         await R.apply_sync(db, seed + [bad], catalog=cat, now=now)
         await db.commit()

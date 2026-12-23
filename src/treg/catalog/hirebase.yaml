@@ -20,7 +20,7 @@ proposed_capabilities:
   companies.jobs.expired: "List job postings that closed since a date"
   jobs.task.status: "Read an asynchronous job-data task's state and result"
 defaults:
-  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-11-14', confidence: verified}
+  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-12-23', confidence: verified}
 
 endpoints:
   # --- Jobs ---------------------------------------------------------------------------------

@@ -31,3 +31,6 @@ Disallow: /docs/api
 # {BASE}/llms.txt
 
 Sitemap: {BASE}/sitemap.xml
+<!--hosted-->
+Sitemap: {BASE}/sitemap-pages.xml
+<!--/hosted-->

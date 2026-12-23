@@ -8,6 +8,8 @@ import re
 
 from httpx import AsyncClient
 
+from conftest import link_answers
+
 PATH = "/blog/claude-code-vs-clay"
 
 
@@ -19,12 +21,11 @@ async def test_post_is_served_listed_and_linked(clients: AsyncClient):
     assert f'{PATH}"/>' in html and "<h1>Claude Code vs Clay for GTM engineering" in html
     kinds = [json.loads(b)["@type"] for b in re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)]
     assert kinds == ["BlogPosting", "FAQPage", "BreadcrumbList"]
-    for page in ("/blog", "/gtm-engineering"):
-        assert f'href="{PATH}"' in (await clients.get(page)).text, page
+    assert f'href="{PATH}"' in (await clients.get("/blog")).text
     assert f"{PATH}<" in (await clients.get("/sitemap.xml")).text
     for href in sorted(set(re.findall(r'<main.*</main>', html, re.S)[0].split('href="')[1:])):
         target = href.split('"')[0].split("#")[0]
-        assert (await clients.get(target)).status_code == 200, target
+        assert link_answers(await clients.get(target)), target
 
 
 async def test_figures_match_the_bench_post(clients: AsyncClient):

@@ -11,7 +11,7 @@ source:
 #
 # TWO SEPARATE CREDIT POOLS, and they do not convert into each other:
 #   - FINDER credits — every /search/*, /technologies and /lookalike route. Priced (fx.yaml:
-#     Basic $49/mo / 1,000 finder credits = $0.049/credit).
+#     Starter $99/mo / 5,000 finder credits = $0.0198/credit).
 #   - VERIFIER credits - /verify only. A plan grants as many of them as finder credits, as a BONUS on top of the finder
 #     allowance, with no separately published price, so /verify is costed in a `verifier_credit`
 #     meter whose USD rate is null. It displays natively ("1 verifier credit") and is NOT

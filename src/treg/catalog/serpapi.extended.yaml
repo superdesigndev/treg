@@ -45,11 +45,11 @@ endpoints:
         example: ChIJifIePKtZwokRVZ-UdRGkZzs
     note: 'Keyword search answers arrive in `local_results`; a place_id lookup answers in `place_results`. Search: engine=google_maps type=search q=pizza ll=@…. Place lookup: engine=google_maps type=place q=<place name or place_id> place_id=ChIJifIePKtZwokRVZ-UdRGkZzs.'
   price:
-    value: '0.025'
+    value: '0.015'
     currency: USD
     per: 1
     unit: call
-    note: 1 search, at the Starter plan rate
+    note: 1 search, at the Developer plan rate
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.local_results, op: present}, {path: response.local_results, op: empty}]}
   test_request:
@@ -92,7 +92,7 @@ endpoints:
         required: false
         note: city-level origin
     note: answers arrive in `shopping_results` (also `inline_shopping_results`, `categorized_shopping_results`).
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_shopping
@@ -121,7 +121,7 @@ endpoints:
         required: true
         example: biology
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_scholar
@@ -169,7 +169,7 @@ endpoints:
         note: e.g. "today 12-m", "now 7-d"
         example: today 12-m
     note: 'result key depends on data_type: TIMESERIES interest_over_time (single or multiple q); GEO_MAP compared_breakdown_by_region (multiple q only); GEO_MAP_0 interest_by_region (single q); RELATED_TOPICS related_topics (single q); RELATED_QUERIES related_queries (single q).'
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
@@ -217,7 +217,7 @@ endpoints:
         required: false
         note: opaque token to fetch a specific news topic instead of a query
     note: answers arrive in `news_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.news_results, op: present}, {path: response.news_results, op: empty}]}
   test_request:
@@ -248,7 +248,7 @@ endpoints:
         required: true
         example: coffee
     note: answers arrive in `images_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_images
@@ -291,7 +291,7 @@ endpoints:
         required: false
         note: 1 = filter to work-from-home jobs
     note: answers arrive in `jobs_results`, up to 10 per page; `filters` lists available refinements.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_jobs
@@ -330,7 +330,7 @@ endpoints:
         note: 1D (default) | 5D | 1M | 6M | YTD | 1Y | 5Y | MAX
         example: 1Y
     note: answers arrive in `summary` and `graph`; `knowledge_graph` and `financials` when available.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_finance
@@ -376,7 +376,7 @@ endpoints:
         required: false
         note: GRANT | APPLICATION
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_patents
@@ -428,7 +428,7 @@ endpoints:
         required: false
         example: USD
     note: answers arrive in `best_flights` and `other_flights`; `price_insights` gives the typical price range.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_flights
@@ -472,7 +472,7 @@ endpoints:
         required: true
         example: 2
     note: answers arrive in `properties`; sponsored listings in `ads`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_hotels
@@ -515,7 +515,7 @@ endpoints:
         required: false
         example: en
     note: answers arrive in `local_results`; `ads_results` for paid listings.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.local_results, op: present}, {path: response.local_results, op: empty}]}
   test_request:
@@ -550,7 +550,7 @@ endpoints:
         required: false
         note: all (default) | about_this_image | products | exact_matches | visual_matches
     note: answers arrive in `visual_matches`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_lens
@@ -578,7 +578,7 @@ endpoints:
         required: true
         example: coffee
     note: same query grammar as engine=google, restricted to the video vertical; answers arrive in `video_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_videos
@@ -613,7 +613,7 @@ endpoints:
         required: false
         example: us
     note: answers arrive in `events_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_events
@@ -653,7 +653,7 @@ endpoints:
         note: city-level origin of the search — confirmed REQUIRED live (a bare gl/hl call 400s with "Missing `location` parameter")
         example: Austin, Texas, United States
     note: answers arrive in `ads` (not `ads_results`).
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_ads
@@ -690,7 +690,7 @@ endpoints:
         required: false
         example: en
     note: sibling of engine=google (see serpapi.google.serp.organic in core); answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -720,7 +720,7 @@ endpoints:
         required: true
         example: best coffee brewing method
     note: sibling of engine=google, params not independently confirmed beyond `q`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss:
@@ -753,7 +753,7 @@ endpoints:
         required: true
         note: opaque token copied from an `ai_overview.page_token` field of a prior engine=google response — cannot be supplied standalone
     note: 'chained endpoint: only callable after a regular Google search already returned an ai_overview.page_token.'
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   untestable: requires a page_token minted by a prior engine=google response; no standalone value exists to test with
   docs_url: https://serpapi.com/google-ai-overview-api
 - id: serpapi.bing-search
@@ -782,7 +782,7 @@ endpoints:
         required: false
         note: two-letter country code, mutually exclusive with mkt
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -813,7 +813,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_news
@@ -841,7 +841,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_images
@@ -869,7 +869,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_videos
@@ -897,7 +897,7 @@ endpoints:
         required: true
         example: coffee maker
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_shopping
@@ -925,7 +925,7 @@ endpoints:
         required: true
         note: conversational prompt; param name not independently confirmed
     note: conversational engine — request/response shape differs from the classic SERP engines; not independently fetched.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_copilot
@@ -955,7 +955,7 @@ endpoints:
         required: false
         note: 1 = all languages, 2 = Simplified Chinese, 3 = Traditional Chinese
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: baidu
@@ -983,7 +983,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=baidu, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: baidu_news
@@ -1017,7 +1017,7 @@ endpoints:
         note: region code, e.g. us-en
         example: us-en
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo
@@ -1046,7 +1046,7 @@ endpoints:
         required: true
         example: apple
     note: sibling of engine=duckduckgo, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_news
@@ -1074,7 +1074,7 @@ endpoints:
         required: true
         example: apple
     note: sibling of engine=duckduckgo, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_light
@@ -1102,7 +1102,7 @@ endpoints:
         required: true
         note: search keyword; location param name not independently confirmed
     note: 'not independently fetched — maps engines usually need a location param beyond `q` (see serpapi.google-maps'' `ll`) that was not confirmed here. Live test confirms `q` alone is sufficient (DuckDuckGo Maps defaults to a location bias without a separate coordinate param).'
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_maps
@@ -1134,7 +1134,7 @@ endpoints:
         note: two-letter country code
         example: us
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -1165,7 +1165,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yahoo, reuses the same `p` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yahoo_images
@@ -1193,7 +1193,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yahoo, reuses the same `p` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yahoo_videos
@@ -1227,7 +1227,7 @@ endpoints:
         note: defaults to en on yandex.com
         example: en
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex
@@ -1255,7 +1255,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yandex, reuses the same `text` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex_images
@@ -1283,7 +1283,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yandex, reuses the same `text` param confirmed on the parent engine.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex_videos
@@ -1316,7 +1316,7 @@ endpoints:
         required: false
         note: nexearch | web | video | news | image
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: naver
@@ -1344,7 +1344,7 @@ endpoints:
         required: true
         note: param name inferred from sibling engine=naver, not independently confirmed
     note: sibling of engine=naver; not independently fetched. Live test confirms `query` (not `q`) is the correct param name.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: naver_ai_overview
@@ -1377,7 +1377,7 @@ endpoints:
         note: default amazon.com
         example: amazon.com
     note: answers arrive in `organic_results`; sponsored in `product_ads`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -1413,7 +1413,7 @@ endpoints:
         required: false
         example: amazon.com
     note: answers arrive in `product_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss: {when: {path: response.product_results, op: absent}}
@@ -1449,7 +1449,7 @@ endpoints:
         required: false
         note: browse by category instead of keyword
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: ebay
@@ -1481,7 +1481,7 @@ endpoints:
         required: false
         example: ebay.com
     note: answers arrive in `product_results` and `seller_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: ebay_product
@@ -1514,7 +1514,7 @@ endpoints:
         note: default walmart.com
         example: walmart.com
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: walmart
@@ -1542,7 +1542,7 @@ endpoints:
         required: true
         example: '147423982'
     note: answers arrive in `product_result`; `reviews_results` when available.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: walmart_product
@@ -1575,7 +1575,7 @@ endpoints:
         required: false
         note: us (default) | ca
     note: no dedicated 'home_depot' platform exists in capabilities.yaml — filed under web. Answers arrive in `products`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: home_depot
@@ -1608,7 +1608,7 @@ endpoints:
         note: search query, e.g. business type
         example: Coffee
     note: answers arrive in `organic_results`.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yelp
@@ -1642,7 +1642,7 @@ endpoints:
         note: a=All, r=Restaurants, A=Things to Do, h=Hotels, g=Destinations, v=Vacation Rentals, f=Forums
         example: r
     note: answers arrive in `places` (or `forums` when ssrc=f).
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: tripadvisor
@@ -1672,7 +1672,7 @@ endpoints:
         note: Facebook username or numeric id
         example: Modernatx
     note: 'top-level fields: name, id, url, followers, likes, profile_type (PAGE|PROFILE).'
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss: {when: {path: response.profile_results, op: absent}}
@@ -1709,7 +1709,7 @@ endpoints:
         required: false
         note: pagination cursor for posts
     note: profile fields at top level (biography, followers, posts_count); posts in an array with pagination via serpapi_pagination.next_page_token.
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   miss: {when: {path: response.error, op: present}}
   test_request:
     queryParams:
@@ -1737,7 +1737,7 @@ endpoints:
         required: true
         note: param name inferred from the standard SERP convention, not independently confirmed
     note: 'no dedicated ''brave'' platform exists in capabilities.yaml — filed under ai-search (closest existing shelf: aggregated AI-answer-engine data). Not independently fetched. Live test confirms `q` is the correct param name.'
-  price: {value: '0.025', currency: USD, per: 1, unit: call}
+  price: {value: '0.015', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: brave_ai_mode

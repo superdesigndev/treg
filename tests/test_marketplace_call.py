@@ -2412,11 +2412,11 @@ async def test_tomba_domain_search_settles_returned_emails(
     response = await clients.get(f'/call/tomba.companies.emails.list?domain=company.example{query}')
     assert response.status_code == 200
     assert response.content == body
-    assert await _balance(clients) == before - credits * 9_800
+    assert await _balance(clients) == before - credits * 8_900
     telemetry = await _telemetry(clients)
-    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 9_800
-    assert telemetry['cost_observed_micro'] == credits * 9_800
-    assert telemetry['cost_charged_micro'] == credits * 9_800
+    assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
+    assert telemetry['cost_observed_micro'] == credits * 8_900
+    assert telemetry['cost_charged_micro'] == credits * 8_900
 
 
 @pytest.mark.parametrize('endpoint,name,value', [

@@ -115,12 +115,11 @@ async def test_a_424_is_not_retried_on_a_contract_that_is_not_idempotent(clients
 async def test_a_424_never_takes_the_call_past_the_cost_ceiling(clients, enrichment_on, monkeypatch):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"tomba": [FAILED], "hunter": [FAILED], "findymail": [FOUND], "*": [FOUND] * 10}, seen))
+        {"tomba": [FAILED], "findymail": [FAILED], "hunter": [FOUND], "*": [FOUND] * 10}, seen))
     before = await _balance(clients)
-    r = await clients.post(f"/call/{ROUTED}", json=PERSON, headers={
-        "X-Treg-Route-Max-Cost": "0.03", "X-Treg-Route-Exclude": "leadsforge,leadmagic"})
+    r = await clients.post(f"/call/{ROUTED}", json=PERSON, headers={"X-Treg-Route-Max-Cost": "0.02"})
     assert r.status_code == 502 and r.json()["detail"]["error"] == "route_failed", r.text
-    assert [provider for provider, *_ in seen] == ["tomba", "hunter"]
+    assert [provider for provider, *_ in seen] == ["tomba", "findymail"]
     outcomes = [t["outcome"] for t in r.json()["detail"]["tried"]]
     assert outcomes[:2] == ["error", "error"] and set(outcomes[2:]) == {"skipped"}
     assert await _balance(clients) == before
