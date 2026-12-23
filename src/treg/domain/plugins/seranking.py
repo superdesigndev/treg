@@ -15,12 +15,13 @@ def no_keyword_data(request: Request | None, answer: Answer) -> bool:
 
 def ranked_keywords_held(request: Request) -> dict[str, int]:
     """Ranked keywords: one request, or each keyword of the page when `year` and `month` ask for a
-    past month. `limit` is 100 when missing or unreadable, and the vendor caps it at 1,000."""
+    past month, at least the request's price: a month that turns out current bills that. `limit` is
+    100 when missing or unreadable, and the vendor caps it at 1,000."""
     if not (request.query.get("year") and request.query.get("month")):
         return {"request": 1}
     asked = str(request.query.get("limit") or "")
     limit = int(asked[:9]) if asked.isascii() and asked.isdigit() else 100
-    return {"keyword": max(1, min(limit, 1000))}
+    return {"keyword": max(20, min(limit, 1000))}
 
 
 def ranked_keywords_found(request: Request, answer: Answer) -> dict[str, int]:

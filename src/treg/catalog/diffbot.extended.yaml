@@ -479,7 +479,7 @@ endpoints:
   - id: diffbot.crawl-manage
     echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     kind: account
-    tier: extended
+    bill: {miss: free}
     capability: web.scrape.job.status
     platform: web
     host: api.diffbot.com
@@ -505,7 +505,7 @@ endpoints:
   - id: diffbot.crawl-data
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     capability: web.scrape.job.results
     platform: web
     host: api.diffbot.com
@@ -565,7 +565,7 @@ endpoints:
   - id: diffbot.bulk-data
     added: '2026-07-28'
     kind: account
-    tier: extended
+    bill: {miss: free}
     capability: web.scrape.job.results
     platform: web
     host: api.diffbot.com
