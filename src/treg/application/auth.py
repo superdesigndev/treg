@@ -990,7 +990,10 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                     ))).scalar_one_or_none()
                     if membership is not None:
                         key = await managed_keys.ensure_default_key(db, membership, user)
-                        if key is not None and key.state != managed_keys.ACTIVE:
+                        if key is not None and (
+                            key.state != managed_keys.ACTIVE
+                            or int(claims.get("kg", 0)) != key.default_generation
+                        ):
                             raise IdentityLookupError
         else:
             user = await user_from_session(session_cookie, db)
