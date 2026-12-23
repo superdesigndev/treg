@@ -61,12 +61,14 @@ async def test_schemas_match_the_plain_functions(monkeypatch, plain_server):
         assert to_json(tool["outputSchema"]) == to_json(expected["outputSchema"])
 
 
-def _check_compact(result, schema):
+def _check_compact(result, schema, *, omit_null=()):
     text = result["content"][0]["text"]
     out = json.loads(text)
     assert not result["isError"] and "\n" not in text and text == to_json(out).decode()
     structured = result["structuredContent"]
-    assert structured == dict.fromkeys(schema["properties"]) | out
+    expected = {k: v for k, v in (dict.fromkeys(schema["properties"]) | out).items()
+                if k not in omit_null or v is not None}
+    assert structured == expected
     jsonschema.validate(structured, {**schema, "additionalProperties": False})
     return out
 
@@ -167,7 +169,7 @@ async def test_catalog_text_and_response_bytes(
         schema = (await _listed(client, token))[name]["outputSchema"]
         reply = await _rpc(client, "tools/call", {"name": name, "arguments": arguments}, token, path=path)
     result = reply.json()["result"]
-    out = _check_compact(result, schema)
+    out = _check_compact(result, schema, omit_null=("siblings_total",) if name == "catalog_get" else ())
     assert out[field]
     event, = await posthog_events(f"{name}_called")
     assert event["properties"]["response_bytes"] == len(result["content"][0]["text"].encode())
