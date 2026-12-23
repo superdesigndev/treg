@@ -2351,7 +2351,7 @@ X_OWN = re.compile(
 # stranger to it, so a connected member reading their own timeline pays the ordinary Posts rate.
 # Pricing those routes at $0.001 would have under-billed the calls treg is charged the most for.
 X_PRICING_URL = "https://docs.x.com/x-api/getting-started/pricing"
-X_PRICE_CHECKED = "2026-08-18"
+X_PRICE_CHECKED = "2026-12-22"
 
 # (value, cost type, unit) exactly as the card states it. Reads are per RESOURCE RETURNED; the
 # entries marked per_call are the card's own per-REQUEST rows (counts and trends sit in the write
@@ -2387,6 +2387,9 @@ X_RATES = {
 # `api._oauth_billed_estimate` falls back to, so the published price still equals the metered one —
 # `inferred` says we are quoting treg's fallback, not a rate X published.
 X_FALLBACK_READ, X_FALLBACK_WRITE = "posts", "post_create"
+
+# Page sizes X documents in prose and leaves out of the spec.
+X_PAGE_DEFAULTS = {"/2/users/{id}/mentions": 10}
 
 # (methods, path regex, rate key, confidence). FIRST MATCH WINS, so the specific rows precede the
 # families they sit inside. `documented` means the card names this resource; `inferred` means the
@@ -2443,12 +2446,23 @@ X_ROUTE_RATES: list[tuple[str, str, str, str]] = [
 _X_COMPILED = [(set(ms.split("|")), re.compile(rx), key, conf) for ms, rx, key, conf in X_ROUTE_RATES]
 
 
-def _x_cost(method: str, path: str, scope: str = "") -> dict:
-    """The rate `api._oauth_billed_estimate` will actually charge this route, written down.
+def _x_reserve(path: str, query: dict[str, dict]) -> dict | None:
+    """The most resources one read can return, by the page size or the id list its spec declares.
+    A page size without a documented default holds the largest default X documents elsewhere. A
+    route with neither holds, and bills at most, one resource."""
+    if "max_results" in query:
+        size = query["max_results"]
+        return {"rows": {"param": "query.max_results", "max": size["maximum"],
+                         "default": {"value": size.get("default") or X_PAGE_DEFAULTS.get(path, 100), "source": "docs"}}}
+    for name in ("ids", "usernames", "user_ids", "media_keys"):
+        if name in query:
+            return {"entities": {"from": f"query.{name}", "max": 100}}
+    return None
 
-    Never returns `free`: nothing on X's v2 API is free to treg any more, and a `free` block here
-    both misleads the catalog reader and is skipped by the meter (its `usd` is 0, which is falsy),
-    so the two numbers silently disagree — the display says $0 and the balance says otherwise."""
+
+def _x_cost(method: str, path: str, query: dict[str, dict]) -> dict:
+    """The billing keys of one route. Nothing on X's v2 API is free to treg, so a route whose
+    resource the card does not name takes the rate an unlisted route is billed at."""
     key = conf = None
     for methods, rx, k, c in _X_COMPILED:
         if method in methods and rx.search(path):
@@ -2465,11 +2479,15 @@ def _x_cost(method: str, path: str, scope: str = "") -> dict:
                 f"{'per resource' if ctype == 'per_result' else 'per request'} — the same figure "
                 f"the proxy falls back to") if key in (X_FALLBACK_READ, X_FALLBACK_WRITE) else \
                (f"{note}; which row applies is a judgement call, and this takes the dearer reading")
-    if key == "post_create" and conf == "documented":
-        note += " — $0.200 when the text carries a URL, which the proxy prices at the higher rate"
-    return {"type": ctype, "value": value, "currency": "USD", "per": 1, "unit": unit,
-            "source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
-            "confidence": conf, "note": note}
+    out = {"price": {"value": _money(value), "currency": "USD", "per": 1, "unit": unit, "note": note},
+           "provenance": {"source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
+                          "confidence": conf}}
+    if ctype == "per_call":
+        return {**out, "bill": {"miss": "charged", "error": "charged"}}
+    reserve = _x_reserve(path, query)
+    return {**out,
+            **({"reserve": reserve, "settle": {"count": {"path": "response.data"}}} if reserve else {}),
+            "miss": {"when": [{"path": "response", "op": "present"}, {"path": "response.data", "op": "absent"}]}}
 
 
 def _x_scopes(op: dict) -> list[str]:
@@ -2499,13 +2517,13 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
                 "id": slug_id(provider, slug),
-                "tier": "extended",
                 "platform": "x",
                 "method": method,
                 "path": path,
                 "summary": summary[:400],
                 "scope": scope,
-                "cost": _x_cost(method, path, scope),
+                **_x_cost(method, path, {p["name"]: p.get("schema") or {} for p in op.get("parameters") or []
+                                         if p.get("name") and p.get("in") == "query"}),
                 "docs_url": "https://docs.x.com/x-api",
             }
             needed = _x_scopes(op)

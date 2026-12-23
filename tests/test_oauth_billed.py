@@ -198,15 +198,6 @@ async def test_empty_balance_is_an_actionable_402(clients: AsyncClient, billed_o
 
 
 # ---- pricing units -----------------------------------------------------------------------------
-def test_post_has_link_sniffs_only_the_text_field():
-    assert call_resolution._post_has_link(b'{"text": "see https://a.example"}')
-    assert call_resolution._post_has_link(b'{"text": "see www.example.com"}')
-    assert not call_resolution._post_has_link(b'{"text": "no links here"}')
-    assert not call_resolution._post_has_link(b'{"text": "plain", "quote_tweet_id": "123"}')
-    assert not call_resolution._post_has_link(b'not json')
-    assert not call_resolution._post_has_link(b"")
-
-
 def test_billed_endpoint_match_prefers_exact_over_template():
     ep = call_resolution._billed_endpoint_match("x", "GET", "/2/users/me")
     assert ep and ep["id"] == "x.x.user.profile"

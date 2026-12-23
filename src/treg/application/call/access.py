@@ -31,8 +31,9 @@ from .resolve import (
     _enforce_catalog_status,
     _marketplace_pricing,
     _marketplace_secret,
-    _oauth_billed_estimate,
     _oauth_billed_provider,
+    _v2_pricing,
+    billed_row,
     _platform_estimate_micro,
     _platform_offer,
     _preflight_authorization,
@@ -345,7 +346,8 @@ async def _own_key_access(
     billed = _oauth_billed_provider(secrets)
     note = ""
     if billed:
-        estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
+        row = billed_row(billed, endpoint, (endpoint.get("method") or "GET").upper())
+        estimate = _v2_pricing(row, {}).estimate_micro
         price = f"~${ledger.usd(estimate):g}/call: " if estimate else ""
         note = f" — metered from the team balance ({price}{billed.service} bills treg's app per use)"
     return {
