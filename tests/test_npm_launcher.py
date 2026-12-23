@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import json
 import os
+import select
 import shutil
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -40,6 +42,37 @@ mkdir -p "$HOME/.local/bin"
 cp "$REAL_TREG" "$HOME/.local/bin/treg"
 treg config > "$HOME/configured"
 """
+
+
+# A stand-in treg waits for a signal here, and gives up after about 20 s if it was lost.
+LOOP = 'i=0; while [ -z "$go" ] && [ $i -lt 400 ]; do sleep 0.05; i=$((i+1)); done\n'
+
+# Holds the launcher in one step long enough for a signal to arrive there.
+HOLD = """
+const fs = require('node:fs');
+const child = require('node:child_process');
+const hold = () => {
+  fs.writeFileSync(process.env.HELD, '');
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 600);
+};
+const { openSync } = fs;
+const { spawn } = child;
+fs.openSync = (file, ...rest) => {
+  if (process.env.HOLD_AT === 'tty' && file === '/dev/tty') hold();
+  return openSync(file, ...rest);
+};
+child.spawn = (...args) => {
+  if (process.env.HOLD_AT === 'before spawn') hold();
+  const started = spawn(...args);
+  if (process.env.HOLD_AT === 'after spawn') hold();
+  return started;
+};
+"""
+
+
+def _line(proc: subprocess.Popen) -> str:
+    assert select.select([proc.stdout], [], [], 10)[0], "treg said nothing for 10 s"
+    return proc.stdout.readline()
 
 
 def _script(path: Path, text: str) -> Path:
@@ -235,10 +268,10 @@ def test_a_treg_that_cannot_start_is_an_error(box):
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
 def test_a_signal_reaches_treg_and_its_answer_comes_back(box, sig):
     _script(box.real, "#!/bin/sh\ntrap 'echo caught; exit 5' INT TERM HUP\necho ready\n"
-                      "while :; do sleep 0.05; done\n")
+                      f"{LOOP}exit 9\n")
     proc = box.start(box.npx, path=[box.real.parent])
     try:
-        assert proc.stdout.readline() == "ready\n"
+        assert _line(proc) == "ready\n"
         proc.send_signal(sig)
         out, _ = proc.communicate(timeout=20)
         assert (proc.returncode, out) == (5, "caught\n")
@@ -249,6 +282,38 @@ def test_a_signal_reaches_treg_and_its_answer_comes_back(box, sig):
             pass
 
 
+@pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM, signal.SIGHUP])
+@pytest.mark.parametrize("step", ["tty", "before spawn", "after spawn"])
+def test_a_signal_while_treg_is_starting_is_not_lost(box, step, sig):
+    # sh itself puts off a SIGINT while a command it started runs, so sleep takes its place.
+    _script(box.real, "#!/bin/sh\nexec sleep 20\n")
+    (box.root / "hold.js").write_text(HOLD)
+    held = box.root / "held"
+    proc = box.start(box.npx, path=[box.real.parent], HOLD_AT=step, HELD=str(held),
+                     NODE_OPTIONS=f"--require={box.root / 'hold.js'}")
+    try:
+        deadline = time.monotonic() + 10
+        while not held.exists():
+            assert time.monotonic() < deadline
+            time.sleep(0.01)
+        proc.send_signal(sig)
+        # The output closes only when treg, which shares it, has ended too.
+        proc.communicate(timeout=10)
+        assert proc.returncode in (-sig, 128 + sig)
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+@pytest.mark.parametrize("marker", ["x:{now}", "1.5:{now}", ":", "5"])
+def test_a_damaged_marker_counts_as_none(box, marker):
+    _script(box.real, "#!/bin/sh\necho \"${TREG_NPM_LAUNCHER_CHAIN%%:*}\"\n")
+    marker = marker.format(now=int(time.time() * 1000))
+    assert box.run(box.npx, path=[box.real.parent], TREG_NPM_LAUNCHER_CHAIN=marker)[:2] == (0, "1\n")
+
+
 def test_a_treg_killed_by_a_signal_reports_it(box):
     _script(box.real, "#!/bin/sh\nkill -KILL $$\n")
     assert box.run(box.npx, path=[box.real.parent])[0] == 128 + signal.SIGKILL
@@ -256,12 +321,12 @@ def test_a_treg_killed_by_a_signal_reports_it(box):
 
 def test_a_signal_leaves_the_shared_stdin_readable(box):
     _script(box.real, "#!/bin/sh\ntrap 'go=1; echo caught' INT\necho ready\n"
-                      "while [ -z \"$go\" ]; do sleep 0.05; done\nsleep 0.3\nexec cat\n")
+                      f"{LOOP}sleep 0.3\nexec cat\n")
     proc = box.start(box.npx, path=[box.real.parent])
     try:
-        assert proc.stdout.readline() == "ready\n"
+        assert _line(proc) == "ready\n"
         proc.send_signal(signal.SIGINT)
-        assert proc.stdout.readline() == "caught\n"
+        assert _line(proc) == "caught\n"
         with pytest.raises(subprocess.TimeoutExpired):
             proc.wait(timeout=1)
         out, err = proc.communicate("late", timeout=20)

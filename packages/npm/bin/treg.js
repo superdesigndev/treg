@@ -20,7 +20,7 @@ const CHAIN = 'TREG_NPM_LAUNCHER_CHAIN';
 const CHAIN_MS = 60_000;
 const MAX_CHAIN = 12;
 const [count, since] = (process.env[CHAIN] || '').split(':').map(Number);
-const chain = Date.now() - since < CHAIN_MS ? count : 0;
+const chain = Number.isInteger(count) && Date.now() - since < CHAIN_MS ? count : 0;
 const PROBE = 'TREG_NPM_LAUNCHER_PROBE';
 const PROBE_ANSWER = 'treg-npm-launcher';
 // The installer runs `treg` itself, which can be this launcher: it must not install again.
@@ -94,22 +94,32 @@ function run(bin) {
   if (chain >= MAX_CHAIN) {
     fail(`treg: ${bin} keeps starting the npm launcher again. Install treg itself: ${BASE}`);
   }
+  // A terminal sends Ctrl-C to the child as well, whatever stdin is; without one, a signal reaches
+  // only this process.
+  const terminal = hasTerminal();
+  let child;
+  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+    process.on(signal, () => {
+      if (!child) process.exit(128 + os.constants.signals[signal]);
+      if (signal !== 'SIGINT' || !terminal) child.kill(signal);
+    });
+  }
+  // One turn of the event loop first: a signal that came before the child exists ends the launcher.
+  setImmediate(() => {
+    child = start(bin);
+  });
+}
+
+function start(bin) {
   const child = spawn(bin, args, {
     stdio: 'inherit',
     env: { ...process.env, [CHAIN]: `${chain + 1}:${Date.now()}` },
   });
-  // A terminal sends Ctrl-C to the child as well, whatever stdin is; without one, a signal reaches
-  // only this process.
-  const terminal = hasTerminal();
-  for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
-    process.on(signal, () => {
-      if (signal !== 'SIGINT' || !terminal) child.kill(signal);
-    });
-  }
   child.on('error', (err) => fail(`treg: could not start ${bin}: ${err.message}`));
   child.on('exit', (code, signal) => {
     process.exit(signal ? 128 + os.constants.signals[signal] : code);
   });
+  return child;
 }
 
 function install() {
