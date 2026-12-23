@@ -175,6 +175,8 @@ _TABLE: list[Signature] = [
     # RATE_LIMIT_EXCEEDED bursts with X-RateLimit-* headers, never a period quota; the plan
     # allowance resets monthly at `cycleResetsAt` from GET /v1/credits.
     Signature("cloro", 403, r"insufficient_credits", "balance"),
+    Signature("hydrafetch", 402, r"INSUFFICIENT_CREDITS", "balance", tripwire=True),
+    Signature("hydrafetch", 429, r"", "burst"),
     Signature("crawl4ai", 402, r"no_credit", "balance", tripwire=True),
     Signature("crawl4ai", 402, r"spend_cap|plan_cap", "quota"),
     # A plan's period cap is a 429 naming its window ({"metric": "search", "window_secs": 86400,
