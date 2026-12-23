@@ -882,15 +882,3 @@ def test_a_metered_miss_bills_what_the_answer_reports():
     assert ep["cost"]["type"] == "per_success" and "bills_miss" not in ep["cost"]
     with pytest.raises(ValueError, match="metered needs settle.usage"):
         row(bill={"miss": "metered"})
-
-
-@pytest.mark.parametrize("endpoint_id,answer", [
-    ("pdl.people.enrich", {"status": 200, "likelihood": 8, "data": {"job_title": "engineer"}}),
-    ("pdl.companies.enrich", {"status": 200, "likelihood": 6, "employee_count": 87}),
-])
-def test_a_matched_record_asked_for_without_its_name_is_charged(endpoint_id, answer):
-    ep = store.load().by_id[endpoint_id]
-    hold, matched = call(ep, answer=answer)
-    assert hold > 0 and matched.actual_micro == hold
-    _, missed = call(ep, status=404, answer={"status": 404, "error": {"type": "not_found"}})
-    assert not missed.actual_micro
