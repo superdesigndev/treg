@@ -21,6 +21,6 @@ def text_characters(request: Request) -> int:
 
 def text_billed(request: Request, answer: Answer) -> int:
     """The characters of the text sent. Diffbot reports no length for a page it fetched, so that
-    page counts as one character."""
+    page counts as one character: the first block."""
     content = _content(request)
     return len(content) if content is not None else 1
