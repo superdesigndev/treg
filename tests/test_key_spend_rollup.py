@@ -192,6 +192,12 @@ async def _three_teams(clients) -> list[int]:
     return orgs
 
 
+def _whole_from(monkeypatch, day: datetime) -> None:
+    async def whole_from(db):
+        return day
+    monkeypatch.setattr(rollup, "whole_from", whole_from)
+
+
 async def test_an_overlapping_run_never_starts_the_same_recount(clients, monkeypatch):
     orgs = await _three_teams(clients)
     next_day = datetime(2026, 10, 9, 1)
@@ -428,3 +434,22 @@ async def test_the_replay_check_runs_its_sql_on_postgres(clients):
     result = await rollup.refresh(session_maker, now=NOW, read_session_factory=reader)
     assert result["caught_up"] and not result["replica_behind"]
     assert await _rows(org_id) == {("2026-10-05", 19, "exa.search"): (123, 1)}
+
+
+@pytest.mark.parametrize("rows_first", [None, 1])
+async def test_a_new_history_begins_where_the_keys_of_its_charges_are_known(clients, monkeypatch, rows_first):
+    """`callrecord` is whole from the 6th: a charge of the 6th can be of a call it does not hold. Also when
+    it is replaced while the first build is under way."""
+    org_id, _ = await _orgs(clients)
+    await _add(_record(org_id, "c5", 1, datetime(2026, 10, 5, 9)), _entry(org_id, "c5", -3, datetime(2026, 10, 5, 9)),
+               _entry(org_id, "gone", -9, datetime(2026, 10, 6, 1)),
+               _record(org_id, "c7", 1, datetime(2026, 10, 7, 9)), _entry(org_id, "c7", -5, datetime(2026, 10, 7, 9)))
+    if rows_first:
+        assert not (await rollup.refresh(session_maker, now=NOW, max_rows=rows_first))["caught_up"]
+    _whole_from(monkeypatch, datetime(2026, 10, 6))
+    assert (await rollup.refresh(session_maker, now=NOW))["caught_up"]
+    async with session_maker() as db:
+        begins = (await db.get(ApiKeySpendCursor, rollup.CURSOR_ID)).history_from
+    assert begins == "2026-10-07"
+    assert {key: row for key, row in (await _rows(org_id)).items() if key[0] >= begins} \
+        == {("2026-10-07", 1, "exa.search"): (5, 1)}
