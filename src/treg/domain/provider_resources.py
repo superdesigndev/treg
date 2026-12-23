@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -50,6 +51,22 @@ async def owned(
     if not include_deleted:
         query = query.where(ProviderResource.status == ACTIVE)
     return (await db.execute(query)).scalars().one_or_none()
+
+
+async def owns_any(
+    db: AsyncSession, org_id: int, provider: str, resource_kind: str, upstream_ids: Sequence[str],
+    *, include_deleted: bool = False,
+) -> bool:
+    """Whether the team made any of these on treg's account."""
+    query = select(ProviderResource.id).where(
+        ProviderResource.org_id == org_id,
+        ProviderResource.provider == provider,
+        ProviderResource.resource_kind == resource_kind,
+        ProviderResource.upstream_id.in_(upstream_ids),
+    )
+    if not include_deleted:
+        query = query.where(ProviderResource.status == ACTIVE)
+    return (await db.execute(query.limit(1))).first() is not None
 
 
 async def assigned(
