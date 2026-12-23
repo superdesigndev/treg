@@ -60,6 +60,7 @@ platforms:
   shortform: {label: "Short-form video trends", category: "Social", summary: "What is trending across TikTok, Instagram Reels and YouTube Shorts: topics, formats, sounds, hooks and hashtags, plus video and creator search."}
   linkinbio: {label: "Link-in-bio pages (Linktree, Komi, Link.me, Pillar…)", category: "Social", summary: "The links a creator lists on their link-in-bio page, across Linktree-style services."}
   postiz: {label: "Postiz", category: "Social", summary: "Schedule and publish posts to your own social channels from one Postiz workspace, and read their analytics."}
+  trypost: {label: "TryPost", category: "Social", summary: "Open-source social media scheduler built for humans and AI agents."}
 
   # --- Developer: code hosting & developer platforms -------------------------------------------
   github: {label: "GitHub", category: "Developer", summary: "Public repos, users, contributions and trending pages from GitHub."}
