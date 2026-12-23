@@ -351,6 +351,36 @@ async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(befor
     assert await partitions.drop_expired(14) == names[:1]
 
 
+_SPEND_HISTORY = ("INSERT INTO apikeyspendcursor (id, watermark_at, watermark_id, history_from, recount_after_org, "
+                  "updated_at) VALUES ('ledger', now(), '', '2026-01-01', 0, now())")
+_REPAIR = ("INSERT INTO endpointstatdirty (endpoint_id, day, revision, queued_at, retry_at) "
+           "SELECT 'a.b', to_char(now() AT TIME ZONE 'UTC' - interval '{} days', 'YYYY-MM-DD'), 1, now(), now()")
+
+
+@pytest.mark.parametrize("unfinished, ended, says", [
+    (_SPEND_HISTORY, "UPDATE apikeyspendcursor SET caught_up_at = now()", "first spend history is not complete"),
+    (_REPAIR.format(3), "DELETE FROM endpointstatdirty", "1 catalog days before then wait for a repair")])
+async def test_what_still_needs_the_calls_left_behind_must_be_done_first(
+        three_days_copied, monkeypatch, unfinished, ended, says):
+    """The copy is whole from two days ago on. A repair of a day since then can be made after the swap."""
+    _old_calls_after(monkeypatch, 1)
+    await _run(unfinished)
+    with monkeypatch.context() as patch:
+        patch.setattr(swap, "_swap", lambda *args: pytest.fail("it went on to its lock"))
+        with pytest.raises(RuntimeError, match=says):
+            await _swap_in_process()
+    await _run(ended, _REPAIR.format(2))
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
+async def test_an_unfinished_rollup_does_not_hold_up_a_swap_that_leaves_no_call_behind(before_swap):
+    await _upgrade_to("0168")
+    await _run(_SPEND_HISTORY, _REPAIR.format(1))
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
 @pytest.mark.parametrize("old_calls_on", [True, False])
 async def test_retention_takes_nothing_off_the_history_that_must_be_copied(before_swap, monkeypatch, old_calls_on):
     """It has dropped nothing from the plain table yet, so a call it would drop later is still read here."""

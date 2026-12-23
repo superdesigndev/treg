@@ -19,6 +19,8 @@ rows would hide calls that are still read, and give wrong counts to what recount
 - Calls older than the copy stay in `callrecord_legacy`, where no reader looks. That is allowed only
   where ClickHouse answers for them (`TREG_OLD_CALLS_URL`). From which day on every call is there is
   noted on the table (`call_record_partitions.whole_from`).
+- What is still to be worked out from calls that stay behind must be done first: the first build of the
+  spend history, and the catalog's repairs of days before the new table is whole (`_check_rollups`).
 - The new table must have every index of the old one, valid on every partition (`_check_indexes`).
 
 The steps, of which only the last blocks anyone:
@@ -289,6 +291,24 @@ def _whole_from(bind) -> str | None:
     if left_out is None:
         return None
     return f"{(left_out + timedelta(hours=1)).date() + timedelta(days=1)}T00:00:00"
+
+
+def _check_rollups(bind) -> None:
+    """Refuse while a stored count still needs a call that the new table will not have: afterwards a first
+    spend history would have a gap in it, and a day marked for repair would keep its wrong counts."""
+    if (whole_from := _whole_from(bind)) is None:
+        return
+    day = whole_from[:10]
+    building = _scalar(bind, "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor WHERE caught_up_at IS NULL)")
+    repairs = _scalar(bind, "SELECT count(*) FROM endpointstatdirty WHERE day < :day", day=day)
+    if building or repairs:
+        raise RuntimeError(
+            f"Refusing the callrecord swap, which leaves calls before {day} behind: "
+            + " and ".join(["the first spend history is not complete (run `treg-worker spend rollup` until it prints "
+                            "caught_up: true)"] * building
+                           + [f"{repairs} catalog days before then wait for a repair (run `treg-worker catalog stats` "
+                              "until it prints repair_pending: 0)"] * bool(repairs))
+            + ". Nothing was changed by this revision. Then upgrade again.")
 
 
 def _check_rollups(bind) -> None:
@@ -688,6 +708,7 @@ def upgrade() -> None:
     with op.get_context().autocommit_block():
         _check_indexes(bind)
         start = _start(bind)
+        _check_rollups(bind)
         _create_partitions(bind, start)
         reached = _catch_up(bind, columns, start)
         _analyze(bind)
