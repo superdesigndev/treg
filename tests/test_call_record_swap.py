@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from treg import audit
 from treg.application import call_record_partitions as partitions
-from treg.application import evidence_retention
+from treg.application import evidence_retention, old_calls
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
@@ -341,6 +341,10 @@ async def test_the_copy_must_reach_back_as_far_as_retention_keeps(before_swap, m
         await session.commit()
     await partitions.backfill(14, batch_rows=1, pause=0)
 
+    with monkeypatch.context() as with_old_calls:
+        _old_calls_after(with_old_calls, 20)
+        with pytest.raises(RuntimeError, match="N of at least 22"):
+            await _swap_in_process()
     monkeypatch.setattr(get_settings(), "callrecord_retention_days", 20)
     with pytest.raises(RuntimeError, match="N of at least 20"):
         await _swap_in_process()
@@ -1149,6 +1153,46 @@ async def three_days_copied(before_swap, monkeypatch):
         await session.commit()
     await partitions.backfill(3, batch_rows=1, pause=0)
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 3
+
+
+def _old_calls_after(monkeypatch, days: int) -> None:
+    monkeypatch.setattr(get_settings(), "old_calls_url", "http://clickhouse.example.test")
+    monkeypatch.setattr(get_settings(), "old_calls_after_days", days)
+
+
+async def test_days_that_old_calls_leave_to_this_database_must_be_copied(three_days_copied, monkeypatch):
+    """And a whole day more than those: ids and times do not rise in the same order at the line."""
+    _old_calls_after(monkeypatch, 5)
+    with pytest.raises(RuntimeError, match="N of at least 7"):
+        await _swap_in_process()
+    await partitions.backfill(6, batch_rows=1, pause=0)
+    with pytest.raises(RuntimeError, match="N of at least 7"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    await partitions.backfill(7, batch_rows=1, pause=0)
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+    assert await _scalar("SELECT count(*) FROM callrecord") == 7
+
+
+async def test_two_whole_days_are_copied_with_the_shortest_line_and_no_call_is_on_neither_side(
+        three_days_copied, monkeypatch):
+    """The line moves a day at every UTC midnight: what it leaves to this database must be there at the
+    swap and still after the next midnight."""
+    _old_calls_after(monkeypatch, 1)
+    async with db.session_maker() as session:
+        await session.execute(text("DELETE FROM callrecord_partitioned WHERE id = 38"))
+        await session.commit()
+    with pytest.raises(RuntimeError, match="N of at least 3"):   # two whole days and today
+        await _swap_in_process()
+    await partitions.backfill(3, batch_rows=1, pause=0)
+    await _swap_in_process()
+    left_out = await _scalar("SELECT max(created_at) FROM callrecord_legacy o "
+                             "WHERE NOT EXISTS (SELECT 1 FROM callrecord n WHERE n.id = o.id)")
+    today = old_calls.day_start_utc()
+    for midnight in (today, today + timedelta(days=1)):
+        monkeypatch.setattr(old_calls, "day_start_utc", lambda midnight=midnight: midnight)
+        assert left_out < old_calls.line() - timedelta(days=1)
 
 
 async def test_without_old_calls_every_call_must_be_copied(three_days_copied):

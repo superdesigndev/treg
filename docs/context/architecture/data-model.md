@@ -669,8 +669,9 @@ concurrently per partition and attached). `test_the_staged_table_has_the_live_ta
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
 `0169` refuses to swap a large table while a call that somebody must still see is not copied, and
-changes nothing (`_needed_since`): every call that retention keeps, so all of them when it is off.
-Nothing else would show the others.
+changes nothing (`_needed_since`). With [old calls](old-calls.md) that is every call from a whole day
+before their line on, so two days at least (`_MIN_HISTORY_DAYS`). Without them it is every call that
+retention keeps, so all of them when it is off: nothing else would show the others.
 
 A rollback of `0169` is code only, to the build before it, which runs on the partitioned table
 unchanged; its downgrade, for a small database, copies back every row and the three late values in statements that block every audit insert. The

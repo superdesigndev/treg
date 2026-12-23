@@ -17,7 +17,7 @@ rows would hide calls that are still read, and give wrong counts to what recount
   somebody still reads here is not copied (`_check_history`), and while more than `_MAX_CATCH_UP_IDS`
   ids were written since: run the backfill again just before the deploy.
 - Calls older than the copy stay in `callrecord_legacy`, where no reader looks. That is allowed only
-  where retention drops them anyway.
+  where old calls (`TREG_OLD_CALLS_URL`) or retention answer for them.
 
 The steps, of which only the last blocks anyone:
 
@@ -108,6 +108,11 @@ NEW = "callrecord_partitioned"
 LEGACY = "callrecord_legacy"
 
 _INLINE_IDS = 1_000_000
+# Whole UTC days before today that must be copied while ClickHouse answers for older calls, with the
+# shortest line there is (`old_calls_after_days` of 1); a longer line needs as many more. One of them is
+# to spare, since ids and times do not rise in the same order. A task's call can settle, and be looked
+# up here, a day after it was made.
+_MIN_HISTORY_DAYS = 2
 # More ids than this written since the last backfill run: refuse, and ask for the backfill again.
 _MAX_CATCH_UP_IDS = 5_000_000
 _BATCH_ROWS = 20_000
@@ -228,9 +233,14 @@ def _start(bind) -> int:
 
 def _needed_since(bind) -> datetime:
     """From when on every call must be copied: once the names are traded nothing reads one that is not,
-    and nothing copies it any more. That is from the first call on, unless retention drops the older
-    ones."""
-    kept, now = get_settings().callrecord_retention_days, _now(bind)
+    and nothing copies it any more. That is from the first call on, unless ClickHouse answers for the
+    older ones (`application.old_calls.line`) or retention drops them."""
+    settings, now = get_settings(), _now(bind)
+    kept = settings.callrecord_retention_days
+    if settings.old_calls_url:
+        days = settings.old_calls_after_days - 1 + _MIN_HISTORY_DAYS
+        needed = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days)
+        return max(needed, now - timedelta(days=kept)) if kept > 0 else needed
     if kept > 0:
         return now - timedelta(days=kept)
     return _scalar(bind, f"SELECT created_at FROM {LIVE} ORDER BY id LIMIT 1") - timedelta(days=1)
