@@ -37,7 +37,8 @@ When `stored` is false, check `note`. A routed 202 stays a receipt after the tas
 
 ## Managed Auth: your end users' accounts
 
-**1. Once:** ask treg to turn this on for your team. Then a team admin opens
+**1. Once:** Managed Auth is on for every team, for Google Search Console, Analytics, Tag Manager
+and Business Profile (ask dev@treg.to for another platform). A team admin opens
 **Team > Managed Auth** on the dashboard and sets the platforms, the limits for each end user, and the
 domains treg may send end users back to.
 

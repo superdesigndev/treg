@@ -445,7 +445,7 @@ endpoints:
         domain: {type: string, required: true, note: "company domain, no protocol or www", example: "stripe.com"}
         limit: {type: [integer, string], required: false, note: "Start with 10 (the default): 1 and 10 both cost 1 credit. Non-empty pages cost ceil(limit/10) credits even when partially filled. Tested values: 1, 10, 20, 50; 30 is rejected. Check meta.total before requesting more pages", example: 10}
         page: {type: integer, required: false, note: "1-based page number"}
-        department: {type: string, required: false, note: "filter by department, e.g. engineering, sales, executive"}
+        department: {type: string, required: false, note: "Comma-separated. Unknown values are ignored. accounting, administrative, communication, diversity, education, engineering, executive, facilities, finance, healthcare, hr, it, legal, management, marketing, operations, pr, sales, security, software, support, warehouse."}
         type: {type: string, required: false, note: "personal | generic — generic means role addresses like sales@"}
       note: "rps 1 / rpm 2 / daily 5 on the Growth plan. The company enrichment that comes back alongside the emails is free"
     test_request:
@@ -473,7 +473,7 @@ endpoints:
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/tomba.companies.emails.list.json
-    docs_url: https://docs.tomba.io/cli/search
+    docs_url: https://docs.tomba.io/api/finder#domain-search
 
   - id: tomba.companies.emails.count
     domain: companies

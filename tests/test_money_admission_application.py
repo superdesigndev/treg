@@ -426,104 +426,41 @@ def _usage_task(org_id: int, call_id: str, created) -> AsyncTaskRecord:
     )
 
 
-async def test_usage_failure_admits_release_before_checkout(money_db, monkeypatch):
-    """require_usage does not exempt a failure that will return the hold."""
-    org_id = await _fund("async-usage-failure")
-    call_id = "async-usage-failure"
+@pytest.mark.parametrize(("outcome", "age_h", "needs_usage", "status"), [
+    pytest.param("failure", 0, False, "released", id="failure"),
+    # require_usage does not exempt a failure that will return the hold.
+    pytest.param("failure", 0, True, "released", id="usage-failure"),
+    # An expired terminal state is a refund, not an awaiting-usage task-row update.
+    pytest.param("success", 24, True, "timed_out", id="expired-success-without-usage"),
+    pytest.param("failure", 24, True, "timed_out", id="expired-failure-without-usage"),
+    pytest.param(None, 25, False, "timed_out", id="never-finished"),
+])
+async def test_an_async_release_is_admitted_before_checkout(
+        money_db, monkeypatch, outcome, age_h, needs_usage, status):
+    org_id = await _fund("async-release")
+    call_id = "async-release"
     await _reserve(org_id, call_id)
     now = utcnow_naive()
-    row = _usage_task(org_id, call_id, now)
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), "failure", {}, 200, b"{}", now, require_usage=True))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "released"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "released"
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
-
-
-@pytest.mark.parametrize("outcome", ["success", "failure"])
-async def test_expired_terminal_without_usage_admits_release(money_db, monkeypatch, outcome):
-    """An expired terminal state is a refund, not an awaiting-usage task-row update."""
-    org_id = await _fund(f"async-expired-{outcome}")
-    call_id = f"async-expired-{outcome}"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    created = now - timedelta(hours=24)
-    row = _usage_task(org_id, call_id, created)
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), outcome, {}, 200, b"{}", now, require_usage=True))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "timed_out"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "timed_out"
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
-
-
-async def test_async_failure_release_waits_before_checkout(money_db, monkeypatch):
-    org_id = await _fund("async-failure")
-    call_id = "async-failure"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    row = AsyncTaskRecord(
+    created = now - timedelta(hours=age_h)
+    row = _usage_task(org_id, call_id, created) if needs_usage else AsyncTaskRecord(
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
-        reserved_micro=100, created_at=now, next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100},
-    )
+        reserved_micro=100, created_at=created, next_check_at=now,
+        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100})
     async with session_maker() as db:
         db.add(row)
         await db.commit()
     probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._finish_terminal(
-        row.model_copy(), "failure", {}, 200, b"{}", now))
+    task = asyncio.create_task(
+        task_app._process(call_id, None, 0) if outcome is None else task_app._finish_terminal(
+            row.model_copy(), outcome, {}, 200, b"{}", now, require_usage=needs_usage))
     try:
         await asyncio.wait_for(probe.requested.wait(), 5)
         assert probe.calls == [("release", [org_id])]
-        assert probe.checkouts == 0
+        assert not probe.connections, "nothing is checked out while the balance lease is awaited"
+        if outcome is not None:  # `_process` has read its task, and checked that in again
+            assert probe.checkouts == 0
         probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "released"
+        assert await asyncio.wait_for(task, 5) == status
         assert probe.connections_on_exit == [0]
         assert len(probe.calls) == 1
     finally:
@@ -533,6 +470,8 @@ async def test_async_failure_release_waits_before_checkout(money_db, monkeypatch
         await asyncio.gather(task, return_exceptions=True)
         probe.close()
     async with session_maker() as db:
+        stored = await db.get(AsyncTaskRecord, call_id)
+        assert stored is not None and stored.status == status
         assert await db.get(Hold, call_id) is None
         assert await ledger.balance_of(db, org_id) == 1_000
         kinds = (await db.execute(select(LedgerEntry.kind).where(
@@ -1199,45 +1138,6 @@ async def test_hub_price_reserve_and_release_admit_once(money_db, monkeypatch):
             LedgerEntry.call_id == "hub-zero:price",
             LedgerEntry.kind.in_(["settle", "release"])))).scalars().all()
         assert kinds == ["settle"]
-
-
-async def test_async_timeout_release_waits_before_the_balance_session(money_db, monkeypatch):
-    org_id = await _fund("async-timeout")
-    call_id = "async-timeout"
-    await _reserve(org_id, call_id)
-    now = utcnow_naive()
-    row = AsyncTaskRecord(
-        call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
-        reserved_micro=100, created_at=now - timedelta(hours=25), next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100},
-    )
-    async with session_maker() as db:
-        db.add(row)
-        await db.commit()
-    probe = AdmissionProbe(monkeypatch)
-    task = asyncio.create_task(task_app._process(call_id, None, 0))
-    try:
-        await asyncio.wait_for(probe.requested.wait(), 5)
-        assert probe.calls == [("release", [org_id])]
-        assert not probe.connections, "the task read has checked in before the balance lease"
-        probe.allow.set()
-        assert await asyncio.wait_for(task, 5) == "timed_out"
-        assert probe.connections_on_exit == [0]
-        assert len(probe.calls) == 1
-    finally:
-        probe.allow.set()
-        if not task.done():
-            task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-        probe.close()
-    async with session_maker() as db:
-        assert await db.get(Hold, call_id) is None
-        assert await ledger.balance_of(db, org_id) == 1_000
-        stored = await db.get(AsyncTaskRecord, call_id)
-        assert stored is not None and stored.status == "timed_out"
-        kinds = (await db.execute(select(LedgerEntry.kind).where(
-            LedgerEntry.call_id == call_id))).scalars().all()
-        assert kinds.count("release") == 1
 
 
 async def test_session_cleanup_failure_does_not_replace_original_money_error(caplog):

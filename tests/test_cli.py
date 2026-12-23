@@ -1501,10 +1501,11 @@ def test_org_rename_follows_slug_change_locally(monkeypatch, tmp_path):
     assert cfg["active_org"] == "team-b" and cfg["token"] == "TK" and saved["active_org"] == "team-b"
 
 
-def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("ad_link", "sent"), [("k7x2qp", "&ad=k7x2qp"), ("../evil?x=1", None)])
+def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path, ad_link, sent):
     """`curl -fsSL https://treg.to/i/<code> | sh` leaves the code in ~/.treg/ad-link. The next
     `treg login` sends it on the sign-in URL, so /login can restore the ad click in whichever
-    browser opens, and forgets it once the login succeeds."""
+    browser opens, and forgets it once the login succeeds. Anything but a code is not sent."""
     import httpx
 
     class Resp:
@@ -1514,7 +1515,7 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
         def json(self):
             return self._payload
 
-    (tmp_path / "ad-link").write_text("k7x2qp\n", encoding="utf-8")
+    (tmp_path / "ad-link").write_text(f"{ad_link}\n", encoding="utf-8")
     monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
     opened: list[str] = []
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
@@ -1528,34 +1529,12 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
     cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
 
     assert opened and opened[0].startswith("https://treg.to/login?cli=" + "L" * 24)
-    assert opened[0].endswith("&ad=k7x2qp") and "ABCD" not in opened[0]
-    assert not (tmp_path / "ad-link").exists()
-
-
-def test_login_ignores_a_malformed_ad_link_file(monkeypatch, tmp_path):
-    import httpx
-
-    class Resp:
-        def __init__(self, payload):
-            self._payload, self.status_code, self.cookies = payload, 200, {}
-
-        def json(self):
-            return self._payload
-
-    (tmp_path / "ad-link").write_text("../evil?x=1\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
-    opened: list[str] = []
-    monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
-    monkeypatch.setattr(httpx, "post", lambda url, **kw: Resp({"login_id": "L" * 24, "code": "ABCD"}))
-    monkeypatch.setattr(httpx, "get", lambda url, **kw: Resp({"token": "tok", "email": "a@b.c", "active_org": "team-a"}))
-    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
-    monkeypatch.setattr(cli, "_pin_token_to_active_org", lambda cfg, **kw: None)
-    monkeypatch.setattr(cli, "_maybe_offer_onboarding", lambda cfg: None)
-    args = type("A", (), {"token": None, "email": None})()
-
-    cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
-
-    assert opened and "ad=" not in opened[0]
+    assert "ABCD" not in opened[0]
+    if sent is None:
+        assert "ad=" not in opened[0]
+    else:
+        assert opened[0].endswith(sent)
+        assert not (tmp_path / "ad-link").exists()
 
 
 def test_onboard_catalog_never_tells_a_keyless_public_api_to_connect(monkeypatch, capsys):

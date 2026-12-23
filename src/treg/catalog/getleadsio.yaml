@@ -608,7 +608,7 @@ endpoints:
     input:
       body:
         categories: {type: array, items: {type: string}, required: false, example: [Coffee shop], note: Exact names from getleadsio.places.categories.}
-        category_contains: {type: string, required: false}
+        category_contains: {type: array, items: {type: string}, required: false, example: [roofing], note: Match whole words in category names.}
         business_name: {type: string, required: false}
         states: {type: array, items: {type: string}, required: false, example: [FL]}
         cities: {type: array, items: {type: string}, required: false, note: Names from getleadsio.places.cities.}

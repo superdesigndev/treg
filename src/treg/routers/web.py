@@ -4609,7 +4609,7 @@ async def ai_ads_page(request: Request):
 
 @app.get("/ai-ads.md", include_in_schema=False)
 async def ai_ads_md():
-    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_ads_page.py` fails if
+    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_playbook_pages.py` fails if
     a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
@@ -4633,7 +4633,7 @@ async def ai_recruiting_page(request: Request):
 @app.get("/ai-recruiting.md", include_in_schema=False)
 async def ai_recruiting_md():
     """The recruiting playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_ai_recruiting_page.py` fails if a step heading or prompt on one is missing from the
+    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing from the
     other. `noindex`: the HTML page is the indexed copy."""
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
@@ -4658,7 +4658,7 @@ async def ai_job_search_page(request: Request):
 @app.get("/ai-job-search.md", include_in_schema=False)
 async def ai_job_search_md():
     """The job search playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_ai_job_search_page.py` fails if a step heading or prompt on one is missing from the
+    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing from the
     other. `noindex`: the HTML page is the indexed copy."""
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
@@ -4682,7 +4682,7 @@ async def ai_influencer_marketing_page(request: Request):
 @app.get("/ai-influencer-marketing.md", include_in_schema=False)
 async def ai_influencer_marketing_md():
     """The influencer marketing playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_ai_influencer_marketing_page.py` fails if a step heading or prompt on one is missing
+    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing
     from the other. `noindex`: the HTML page is the indexed copy."""
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
@@ -4704,7 +4704,7 @@ async def ai_seo_page(request: Request):
 
 @app.get("/ai-seo.md", include_in_schema=False)
 async def ai_seo_md():
-    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_seo_page.py` fails if
+    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_playbook_pages.py` fails if
     a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
