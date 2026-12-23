@@ -1,14 +1,15 @@
 provider: computesdk
 # On treg's key every team shares treg's one ComputeSDK account. A sandbox belongs to the team that
-# created it (`managed_resource`), every other tool refuses an id of another team's, and whatever
-# acts on the account as a whole (its lists, snapshots, pauses) needs a team's own key. Answers are
-# one team's files and output, hence `cache: forbidden`.
+# created it (`managed_resource`) and every other tool refuses an id of another team's. The account's
+# own lists and totals need a team's own key, because they show every team's sandboxes; so do pauses
+# and snapshots, whose stored files keep costing with no call to charge them to. Answers are one
+# team's files and output, hence `cache: forbidden`.
 source:
   docs: https://docs.computesdk.com
   openapi: https://platform.computesdk.com/openapi.json
   curated: '2026-12-23'
 pricing_url: https://www.computesdk.com/pricing
-limits: "On treg's key a sandbox is xsmall to large, starts with a lifetime of 1 minute to 1 hour and extends to 4 hours in total. You pay the lifetime when it starts; destroying it early refunds nothing."
+limits: "On treg's key a sandbox is xsmall to large, starts with a lifetime of 1 minute to 1 hour and extends to 4 hours in total. You pay the lifetime when it starts; destroying it early refunds nothing. Pausing and snapshots need your own key. Not for hosting a website: the sandbox and its public link are gone when its time ends."
 cache: forbidden
 proposed_capabilities:
   sandboxes.pricing: "List what a cloud sandbox costs per hour on each host, by size"
