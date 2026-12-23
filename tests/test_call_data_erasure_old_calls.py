@@ -94,6 +94,18 @@ async def test_the_plan_is_the_same_wherever_the_calls_are(clients, team, ch, mo
 
 
 @needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -60, 5])
+@pytest.mark.parametrize("child", ["aa:fallback", "aa:p7"])
+async def test_a_child_sent_after_its_parent_was_recorded_is_erased_too(clients, team, ch, monkeypatch, at, child):
+    """It waited for a slow provider. On either side of the line, and with the line between the two."""
+    await store(call(team, at, call_ref="aa"), call(team, at + 250, call_ref=child, archive_key_hash="k"),
+                call(team, at + 250, call_ref="ab:fallback"))
+    await answers_on_file(team, "k")
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, "aa"))
+    assert (plan["errors"], plan["child_call_refs"], len(plan["archive_key_ids"])) == ([], [child], 1)
+
+
+@needs_clickhouse
 async def test_an_old_call_is_named_by_its_number_too(clients, team, ch, monkeypatch):
     await seed_teams(team + 1)
     mine, run, theirs = (call(team, -60, call_ref="mine"), call(team, -60), call(team + 1, -60, call_ref="theirs"))

@@ -215,7 +215,7 @@ async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_fac
         if ref in at:
             found += await _patiently(partial(
                 old_calls.children, scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
-                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MARGIN))
+                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MAX))
     return found
 
 
@@ -292,8 +292,9 @@ async def _children(db, org_id: int, refs: list[str], old: Sequence[CallRecord])
     polls): each holds its own archive answer and evidence."""
     found: list[str] = []
     for ref in refs:
-        # A prefix match cannot use the call_ref index, so the read is bounded by time, as
-        # audit.child_rows_since bounds it: children are written before their parent's own row.
+        # A prefix match cannot use the call_ref index, so the read is bounded by time. Most children
+        # are written before their parent's row, but an own-key fallback and the polls of an async
+        # submission start after it and can each take a whole upstream timeout.
         at = (await db.execute(select(func.max(CallRecord.created_at)).where(
             CallRecord.org_id == org_id, CallRecord.call_ref == ref))).scalar()
         at = max((t for t in (at, *(c.created_at for c in old if c.call_ref == ref)) if t), default=None)
@@ -302,11 +303,11 @@ async def _children(db, org_id: int, refs: list[str], old: Sequence[CallRecord])
         rows = await db.execute(select(CallRecord.call_ref).where(
             CallRecord.org_id == org_id,
             CallRecord.created_at >= at - audit.CHILD_ROWS_MAX,
-            CallRecord.created_at <= at + audit.CHILD_ROWS_MARGIN,
+            CallRecord.created_at <= at + audit.CHILD_ROWS_MAX,
             CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
         found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
         found.extend({c.call_ref for c in old if c.call_ref.startswith(f"{ref}:")
-                      and at - audit.CHILD_ROWS_MAX <= c.created_at <= at + audit.CHILD_ROWS_MARGIN}
+                      and abs(c.created_at - at) <= audit.CHILD_ROWS_MAX}
                      .difference(refs, found))
     return sorted(found)
 
