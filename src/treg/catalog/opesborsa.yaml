@@ -1,0 +1,171 @@
+provider: opesborsa
+source:
+  docs: https://www.opesborsa.com/docs/api-overview
+  openapi: https://api.opesborsa.com/api/v1/programmatic/schema
+  curated: '2026-12-20'
+limits: "Developer plan: 1,000 credits a month, 30 requests a minute, at most 20 credits per request. Growth: 10,000 credits, 120 a minute, 100 per request. Every answer carries X-Credits-Charged and X-Credits-Remaining."
+pricing_url: https://www.opesborsa.com/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://www.opesborsa.com/pricing', checked: '2026-12-20', confidence: verified}
+  error: {when: {path: response.error, op: present}}
+proposed_capabilities:
+  stocks.coverage.list: "List the markets and index codes a provider covers"
+  stocks.signals.list: "Current quant trend signals for symbols or a whole index"
+  stocks.signals.history: "Historical quant trend signals for one symbol"
+  stocks.report.detail: "AI research report for one ticker"
+  stocks.themes.list: "List investment themes"
+  stocks.theme.detail: "One investment theme's basket of constituents"
+  stocks.themes.performance: "Returns of investment themes over standard horizons"
+
+endpoints:
+  - id: opesborsa.stocks.coverage.list
+    added: '2026-12-20'
+    capability: stocks.coverage.list
+    platform: stocks
+    scope: any_account
+    kind: utility
+    method: GET
+    path: /coverage
+    name: "Markets and index codes covered"
+    summary: "List every market (country or asset class) and index code the Trend Model covers, with live member counts and code aliases"
+    note: "Pass an index code as `market` to opesborsa.stocks.signals.list for the whole index."
+    test_request: {queryParams: {}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.tickers.search
+    added: '2026-12-20'
+    capability: stocks.tickers.search
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /search
+    name: "Resolve a company name or ticker"
+    summary: "Resolve a company name, misspelling or partial ticker to the canonical symbols Opes Borsa covers, with name and asset class"
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 2, note: "company name or (partial) ticker", example: "Nvidia"}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 20, example: 1}
+        asset_class: {type: string, required: false, enum: [equity, crypto, commodity, fx], example: "equity"}
+    test_request: {queryParams: {q: "Nvidia", limit: 1}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "an empty result is billed too"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    bill: {miss: charged}
+    miss: {when: {path: response.results, op: empty}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.signals.list
+    added: '2026-12-20'
+    capability: stocks.signals.list
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /trend-signals
+    name: "Current Trend Model signals"
+    summary: "Get the current Trend Model signal (direction, signal date, entry price, target) for listed symbols or every member of an index"
+    input:
+      queryParams:
+        symbols: {type: string, required: false, note: "comma-separated canonical symbols from opesborsa.stocks.tickers.search; give symbols or market", example: "AAPL"}
+        market: {type: string, required: false, note: "an index or market code from opesborsa.stocks.coverage.list; ignored when symbols is given", example: "NDX"}
+        order: {type: string, required: false, enum: [symbol, prominence], default: symbol}
+        limit: {type: integer, required: false, min: 1, max: 500, note: "page size of an index snapshot; default every row"}
+        offset: {type: integer, required: false, min: 0}
+    test_request: {queryParams: {symbols: "AAPL"}}
+    price: {value: '1', currency: credit, per: 10, unit: row, round: up, note: "1 credit per started 10 symbols returned; unknown symbols return nothing and cost 0"}
+    reserve: {entities: {from: query.symbols, max: 500}}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: {path: response, op: empty}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.signals.history
+    added: '2026-12-20'
+    capability: stocks.signals.history
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /trend-signals
+    name: "Trend Model signal history"
+    summary: "Get the daily Trend Model signal series for one symbol over a date range of up to 366 days"
+    input:
+      queryParams:
+        symbols: {type: string, required: true, note: "one canonical symbol", example: "AAPL"}
+        start_date: {type: string, required: true, note: "ISO date", example: "2026-12-01"}
+        end_date: {type: string, required: false, note: "ISO date, default today; the range is capped at 366 days", example: "2026-12-18"}
+    test_request: {queryParams: {symbols: "AAPL", start_date: "2026-12-01", end_date: "2026-12-18"}}
+    price: {value: '1', currency: credit, per: 50, unit: row, round: up, note: "1 credit per started 50 daily rows; a full year of a stock is about 6 credits"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {when: {path: response, op: empty}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.report.detail
+    added: '2026-12-20'
+    capability: stocks.report.detail
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /research/{ticker}
+    name: "AI research report for a ticker"
+    summary: "Get the current AI research report for one ticker: executive summary, technicals, fundamentals, news and risks, with its update time"
+    input:
+      pathParams:
+        ticker: {type: string, required: true, note: "canonical symbol", example: "AAPL"}
+    test_request: {pathParams: {ticker: "AAPL"}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no report generated for this ticker yet"}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.themes.list
+    added: '2026-12-20'
+    capability: stocks.themes.list
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /themes
+    name: "Investment themes"
+    summary: "List the investment-theme taxonomy, main themes with nested sub-themes and their constituent counts"
+    test_request: {queryParams: {}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.theme.detail
+    added: '2026-12-20'
+    capability: stocks.theme.detail
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /themes/{slug}
+    name: "Investment theme basket"
+    summary: "Get one theme's latest dated basket, each constituent joined to its current Trend Model signal"
+    input:
+      pathParams:
+        slug: {type: string, required: true, note: "a slug from opesborsa.stocks.themes.list", example: "surgical-robotics"}
+    test_request: {pathParams: {slug: "surgical-robotics"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, display: {unit: call, variable: true}, note: "1 credit plus 1 per started 10 constituents carrying a signal; X-Credits-Charged reports the actual charge"}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    miss: {status: [404], means: "no theme with this slug"}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview
+
+  - id: opesborsa.stocks.themes.performance
+    added: '2026-12-20'
+    capability: stocks.themes.performance
+    platform: stocks
+    scope: any_account
+    method: GET
+    path: /themes/performance
+    name: "Investment theme returns"
+    summary: "Get equal-weighted returns per theme over today, 1 week, 1 month, 3 months and year to date"
+    test_request: {queryParams: {}}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    settle: {reported: {header: x-credits-charged, unit: credit}}
+    people_data: false
+    docs_url: https://www.opesborsa.com/docs/api-overview

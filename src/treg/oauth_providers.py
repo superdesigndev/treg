@@ -4453,6 +4453,38 @@ TWELVEDATA = OAuthProvider(
     probe_path="/quote?symbol=AAPL",
 )
 
+OPESBORSA = OAuthProvider(
+    service="opesborsa",
+    display_name="Opes Borsa",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ob_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://portal.opesborsa.com/developers/",
+    setup_action_label="Get your Opes Borsa API key",
+    setup_steps=(
+        "Sign in to the Opes Borsa developer portal and choose a plan (Tryout, Developer or Growth).",
+        "Create an API key under Keys and copy it.",
+    ),
+    setup_note=(
+        "Opes Borsa bills prepaid monthly credits. The connection check (GET /key-check) is free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Market data",
+    summary=(
+        "Quant Trend Model signals, AI research reports and investment-theme baskets for "
+        "global equities, crypto, commodities and FX."
+    ),
+    base_url="https://api.opesborsa.com/api/v1/programmatic",
+    docs_url="https://www.opesborsa.com/docs/api-overview",
+    # Free (no credits), 10 calls a minute per key; a valid key answers 200
+    # {"valid": true, "active": ...}, an invalid one 401 {"detail":"Invalid or revoked API key"}.
+    probe_path="/key-check",
+)
+
 FMP = OAuthProvider(
     service="fmp",
     display_name="Financial Modeling Prep",
@@ -5005,7 +5037,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
-        FINANCIALDATASETS,
+        FINANCIALDATASETS, OPESBORSA,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
