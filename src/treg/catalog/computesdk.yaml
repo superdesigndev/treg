@@ -47,6 +47,8 @@ defaults:
 endpoints:
   - id: computesdk.sandboxes.pricing
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.pricing.json
     kind: utility
     capability: sandboxes.pricing
     method: GET
@@ -58,6 +60,8 @@ endpoints:
 
   - id: computesdk.sandboxes.options
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.options.json
     kind: utility
     capability: sandboxes.options
     method: GET
@@ -72,6 +76,8 @@ endpoints:
 
   - id: computesdk.sandboxes.quote
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.quote.json
     kind: utility
     capability: sandboxes.quote
     method: GET
@@ -94,6 +100,8 @@ endpoints:
 
   - id: computesdk.sandboxes.plan
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.plan.json
     kind: utility
     capability: sandboxes.plan
     method: POST
@@ -106,7 +114,7 @@ endpoints:
         dryRun: {type: boolean, required: true, enum: [true], example: true}
         size: *size
         timeoutMs: &lifetime {type: integer, required: false, example: 600000, note: "Lifetime in milliseconds, after which the sandbox ends by itself. On treg's key: required, 60000 (1 minute) to 3600000 (1 hour)."}
-        image: &image {type: string, required: false, maxLength: 500, example: "python:3.12-slim", note: "A public container image; omit for the host's default."}
+        image: &image {type: string, required: false, maxLength: 500, example: "python:3.12-slim", note: "A public container image. Own key only, and only on a host whose account you connected at ComputeSDK: its managed hosts refuse one."}
         ports: &ports {type: array, items: {type: integer}, required: false, minItems: 1, maxItems: 3, example: [3000], note: "Ports you will open with computesdk.sandboxes.url; some hosts open only those named at the start."}
         region: &region {type: [string, array], required: false, example: us-east, note: "An area, or areas in order of preference: us, us-east, us-central, us-south, us-west."}
         regionMode: *region_mode
@@ -146,7 +154,7 @@ endpoints:
         ignore: *ignore
         strategy: *strategy
         requiredCapabilities: *needs
-      note: "treg's key takes only these fields and the sizes xsmall to large; your own key takes every ComputeSDK field. The sandbox ends by itself with its files, so read out what you need first."
+      note: "treg's key takes only these fields, without image, and the sizes xsmall to large; your own key takes every ComputeSDK field. The sandbox ends by itself with its files, so read out what you need first."
     managed_resource:
       operation: create
       kind: sandbox
@@ -185,7 +193,7 @@ endpoints:
     summary: "Read one sandbox: whether it is running, when it started, its lifetime, the host and machine it runs on and its rate."
     input:
       pathParams: &sandbox
-        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox id from computesdk.sandboxes.create."}
+        id: {type: string, required: true, example: "8f3d8b46-3811-4da7-bdc1-daf48a4cf0f5", note: "The sandbox id from computesdk.sandboxes.create."}
     managed_resource: {operation: read, kind: sandbox, id: {in: pathParams, name: id}}
     platform_query: declared
     provider_cost: {hide: [response.sandbox.actor]}
@@ -193,7 +201,6 @@ endpoints:
 
   - id: computesdk.sandboxes.extend
     added: '2026-12-23'
-    untestable: "Adds paid time to a sandbox: a real charge."
     kind: action
     capability: sandboxes.extend
     method: POST
@@ -221,7 +228,7 @@ endpoints:
     reserve: {rows: {param: body.timeoutMs, max: 2147483647, platform_max: 14400000}}
     settle: {reported: {path: response.hold.addedUsd, unit: credit}}
     docs_url: https://docs.computesdk.com/sandboxes/lifecycle
-    test_request: {body: {timeoutMs: 7200000}}
+    test_request: {pathParams: {id: 00000000-0000-4000-8000-000000000000}, body: {timeoutMs: 7200000}}
 
   - id: computesdk.sandboxes.destroy
     added: '2026-12-23'
@@ -323,8 +330,8 @@ endpoints:
     summary: "Read one background process: its status, exit code, and stdout and stderr so far."
     input:
       pathParams: &process
-        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox id from computesdk.sandboxes.create."}
-        jobId: {type: string, required: true, example: "job_abc123", note: "The process's jobId from computesdk.processes.start."}
+        id: {type: string, required: true, example: "8f3d8b46-3811-4da7-bdc1-daf48a4cf0f5", note: "The sandbox id from computesdk.sandboxes.create."}
+        jobId: {type: string, required: true, example: "runtime-1a73bb2fd5a184b5aaa86e589419cc18", note: "The process's `jobId`, not its `id`, from computesdk.processes.start."}
     managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
     platform_query: declared
     docs_url: https://docs.computesdk.com/sandboxes/commands
@@ -343,6 +350,7 @@ endpoints:
       bodyType: json
       body:
         signal: {type: string, required: false, default: SIGTERM, example: SIGKILL}
+      note: "Always send a JSON body, `{}` for the default signal: an empty body is refused."
     managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
     platform_query: declared
     docs_url: https://docs.computesdk.com/sandboxes/commands
@@ -419,6 +427,8 @@ endpoints:
 
   - id: computesdk.sandboxes.list
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.list.json
     kind: utility
     scope: own_account
     capability: sandboxes.list
@@ -438,6 +448,8 @@ endpoints:
 
   - id: computesdk.sandboxes.costs
     added: '2026-12-23'
+    verified: '2026-12-23'
+    example_response: examples/computesdk.sandboxes.costs.json
     kind: utility
     scope: own_account
     capability: sandboxes.costs
@@ -494,7 +506,7 @@ endpoints:
       bodyType: json
       body:
         label: {type: string, required: false, example: "after install"}
-        paths: {type: array, items: {type: string}, required: false, example: [/app], note: "Only these paths."}
+        paths: {type: array, items: {type: string}, required: false, example: [/workspace/app], note: "Only these paths, each inside /root, /home, /opt, /usr/local or /workspace."}
         type: {type: string, required: false, enum: [oci, provider, archil], default: oci, note: "provider uses the host's own snapshots and needs a sandbox placed on your own key for that host."}
         visibility: {type: string, required: false, enum: [private, org], note: "org shares it with your ComputeSDK organization."}
       note: "202 means it is still being made: check its status in computesdk.snapshots.list."
@@ -528,5 +540,5 @@ endpoints:
     summary: "Delete one snapshot of a sandbox."
     input:
       pathParams:
-        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox the snapshot was taken of."}
-        snapshotId: {type: string, required: true, example: "snap_abc123", note: "The snapshot's id from computesdk.snapshots.list."}
+        id: {type: string, required: true, example: "8f3d8b46-3811-4da7-bdc1-daf48a4cf0f5", note: "The sandbox the snapshot was taken of."}
+        snapshotId: {type: string, required: true, example: "5c14712d-dc0b-4ec2-8bf2-a2c00f5338f8", note: "The snapshot's id from computesdk.snapshots.list."}

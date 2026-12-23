@@ -17,7 +17,7 @@ def _answer(sandbox: object) -> Answer:
 
 @pytest.mark.parametrize("extra", [
     {}, {"timeoutMs": 60_000}, {"timeoutMs": 3_600_000}, {"size": "large"}, {"strategy": "cheapest"},
-    {"label": "tests", "image": "python:3.12-slim", "ports": [3000], "region": ["us-east", "us"],
+    {"label": "tests", "ports": [3000], "region": ["us-east", "us"],
      "regionMode": "prefer", "only": ["e2b"], "requiredCapabilities": ["dockerInSandbox"]},
 ])
 def test_a_start_with_a_size_and_a_lifetime_is_served(extra):
@@ -40,7 +40,7 @@ def test_a_start_with_a_size_and_a_lifetime_is_served(extra):
         "secrets": ["OPENAI_API_KEY"], "repos": ["treg/treg"], "modules": ["sub-sandboxes"], "byok": "first",
         "credentialSource": "byok", "snapshotId": "s", "checkpointId": "c", "template": "t", "disk": True,
         "idempotencyKey": "k", "async": True, "prompt": "p", "setupScript": "sleep 1",
-        "maxPrice": {"usd": 1, "per": "hour"}, "orderType": "limit", "resources": {"cpus": 64},
+        "image": "python:3.12-slim", "maxPrice": {"usd": 1, "per": "hour"}, "orderType": "limit", "resources": {"cpus": 64},
         "minLifetimeMs": 86_400_000, "aFieldAddedLater": 1}.items()),
 ])
 def test_a_start_treg_cannot_price_or_isolate_is_refused(extra, parameter):

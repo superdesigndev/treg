@@ -19,10 +19,11 @@ _YEAR_MS = 366 * 24 * _HOUR_MS
 
 # Every other field needs an object of the ComputeSDK account itself (a secret, a repository, a
 # snapshot, a template, a disk, a provider key), changes who pays or when, or starts work a create
-# that fails would leave unpaid. A field ComputeSDK adds later stays off treg's key until it is
-# read and listed here.
+# that fails would leave unpaid. ComputeSDK's managed hosts, the only ones treg's account has,
+# refuse an `image`. A field ComputeSDK adds later stays off treg's key until it is read and listed
+# here.
 _CREATE_FIELDS = frozenset({
-    "size", "timeoutMs", "label", "image", "ports", "region", "regionMode", "provider", "only",
+    "size", "timeoutMs", "label", "ports", "region", "regionMode", "provider", "only",
     "ignore", "strategy", "requiredCapabilities",
 })
 

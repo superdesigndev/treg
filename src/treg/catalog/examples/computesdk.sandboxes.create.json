@@ -1,48 +1,171 @@
 {
   "sandbox": {
-    "id": "sbx_example",
-    "label": "nightly tests",
+    "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+    "label": null,
     "slug": null,
     "provider": "e2b",
-    "providerSandboxId": "example",
+    "providerSandboxId": "iipqlfo1j42z9sn05u5yy",
     "status": "running",
     "placementAttempts": [],
+    "placement": {
+      "source": "house",
+      "size": "small",
+      "rate": {
+        "usd": 0.0828,
+        "per": "hour"
+      },
+      "rateUsd": {
+        "perSecond": 2.3e-05,
+        "perMinute": 0.00138,
+        "perHour": 0.0828
+      }
+    },
     "requestedImage": null,
     "image": null,
     "commandCount": 0,
     "secrets": [],
-    "timeoutMs": 600000,
-    "createdAt": "2026-12-23T10:00:00.000Z",
+    "timeoutMs": 120000,
+    "createdAt": "2026-12-23T13:30:53.783Z",
     "lastCommandAt": null,
     "destroyedAt": null,
     "destroyError": null,
+    "cost": {
+      "rate": {
+        "usd": 0.0828,
+        "per": "hour"
+      },
+      "rateUsd": {
+        "perSecond": 2.3e-05,
+        "perMinute": 0.00138,
+        "perHour": 0.0828
+      },
+      "runtimeSeconds": 0,
+      "costUsd": 1.1e-05,
+      "settled": false
+    },
+    "product": "sandboxes",
+    "actions": null,
+    "parentSandboxId": null,
+    "rootSandboxId": null,
+    "depth": 0,
+    "modules": [],
+    "templateSlug": null,
     "pausedAt": null,
     "pausedMs": 0,
     "pausedStorageUsd": 0,
-    "product": "sandboxes",
-    "actions": null,
-    "placement": {
-      "source": "house",
-      "size": "small",
-      "box": {
-        "provider": "e2b",
-        "sizeName": "small",
-        "resources": {"cpus": 1, "memoryMb": 2048, "ephemeralDiskMb": 10240}
-      },
-      "rate": {"usd": 0.0828, "per": "hour"},
-      "rateUsd": {"perSecond": 0.000023, "perMinute": 0.00138, "perHour": 0.0828}
+    "attach": {
+      "provider": "e2b",
+      "providerSandboxId": "iipqlfo1j42z9sn05u5yy",
+      "region": null
     },
-    "cost": {
-      "rate": {"usd": 0.0828, "per": "hour"},
-      "rateUsd": {"perSecond": 0.000023, "perMinute": 0.00138, "perHour": 0.0828},
-      "runtimeSeconds": 1,
-      "costUsd": 0.000023,
-      "settled": false
-    },
-    "attach": {"provider": "e2b", "providerSandboxId": "example", "region": null},
     "disk": null,
     "egress": null,
-    "capabilities": {"pause": true, "extend": true}
+    "capabilities": {
+      "pause": true,
+      "extend": true
+    }
   },
-  "next": {}
+  "next": {
+    "note": "Use the sandbox by its id. It runs (and bills) until it times out or is destroyed — destroy it when you're done.",
+    "mcp": [
+      {
+        "tool": "run_command",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+          "command": "node -v"
+        },
+        "does": "run a command and get its output"
+      },
+      {
+        "tool": "start_process",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+          "command": "npm run dev"
+        },
+        "does": "start a long-running process (a server)"
+      },
+      {
+        "tool": "write_file",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+          "path": "/workspace/app.js",
+          "content": "…"
+        },
+        "does": "write a file"
+      },
+      {
+        "tool": "read_file",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+          "path": "/workspace/app.js"
+        },
+        "does": "read a file"
+      },
+      {
+        "tool": "sandbox_url",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+          "port": 3000
+        },
+        "does": "get a public URL for a port"
+      },
+      {
+        "tool": "destroy_sandbox",
+        "args": {
+          "id": "8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5"
+        },
+        "does": "destroy it and stop billing"
+      }
+    ],
+    "api": [
+      {
+        "method": "POST",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5/commands",
+        "does": "run a command and get its output"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5/processes",
+        "does": "start a long-running process"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5/files",
+        "does": "write a file"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5/files",
+        "does": "read a file or list a directory"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5/urls",
+        "does": "get a public URL for a port"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/sandboxes/8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+        "does": "destroy it and stop billing"
+      }
+    ],
+    "cli": [
+      {
+        "command": "compute sandboxes exec 8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5 -- node -v",
+        "does": "run a command"
+      },
+      {
+        "command": "compute sandboxes spawn 8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5 -- npm run dev",
+        "does": "start a server"
+      },
+      {
+        "command": "compute sandboxes url 8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5 --port 3000",
+        "does": "get its public URL"
+      },
+      {
+        "command": "compute sandboxes destroy 8f3d8b46-3811-8da7-bdc1-daf48a4cf0f5",
+        "does": "stop billing"
+      }
+    ]
+  }
 }

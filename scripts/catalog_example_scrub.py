@@ -25,6 +25,8 @@ RULES: dict[str, tuple[str, ...]] = {
     "branddev": ("key_metadata.credits_remaining",),
     "crawl4ai": ("data.usage.remaining_before", "data.usage.lines.[].proxy",
                  "[].result.usage.remaining_before", "[].result.usage.lines.[].proxy"),
+    "computesdk": ("sandbox.actor", "sandboxes.[].actor", "quote.creditBalanceUsd", "quote.topUpPath",
+                   "plan.creditBalanceUsd", "plan.topUpPath"),
     "dropcontact": ("credits_left",),
     "fiber-ai": ("chargeInfo.lowCreditAlert",),
     "filtrat-finder": ("credits_remaining",),
@@ -69,6 +71,7 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
     "cloro.account.usage": _auto("remaining", "perCycle", "cycleResetsAt"),
     "companyenrich.account.me": {**_auto("credits", "capabilities"),
                                  "userId": "00000000-0000-0000-0000-000000000000"},
+    "computesdk.sandboxes.costs": _auto("running", "settled", "totalUsd", "byProvider"),
     "crawl4ai.account.usage": {
         **_auto("credit_mc", "free_mc", "spend_cap_mc", "spend_month_mc", "topups"),
         "credit": "100.00", "free": "100.00", "spend_month": "100.00", "free_period": "2026-01",
