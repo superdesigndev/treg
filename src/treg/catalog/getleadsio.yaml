@@ -155,7 +155,6 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/personal-email
     strict_query: true
-    expect: {json_path: success, equals: true, misses: [false]}
     name: Find the person behind a personal email
     summary: Find one person's profile, employer and work email from a personal email address.
     input:
@@ -164,17 +163,19 @@ endpoints:
       note: Returns one contact or success=false.
     test_request:
       queryParams: {email: nobody-treg-20261127@example.invalid}
-    cost:
-      type: per_success
-      value: 0.01
+    price:
+      value: '0.01'
       currency: USD
       per: 1
       unit: call
+      note: GetLeads.io rate card price for a reverse personal email lookup. Charged only when success is true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a reverse personal email lookup. Charged only when success is true; a miss is free.
+    expect: {path: response.success, op: in, value: [true, false]}
+    miss: {when: {path: response.success, op: equals, value: false}}
     docs_url: https://www.getleads.io/docs/#get-apiv1contactslookuppersonal-email
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -478,7 +479,6 @@ endpoints:
     method: GET
     path: /api/v1/companies/lookup
     strict_query: true
-    expect: {json_path: found, equals: true, misses: [false]}
     name: Look up one company
     summary: Get one company's name, industry, size, revenue range, headquarters and LinkedIn page from its domain or name.
     input:
@@ -488,17 +488,19 @@ endpoints:
       note: Send exactly one of domain or company_name. A miss returns found=false.
     test_request:
       queryParams: {domain: treg-nonexistent-20261127.invalid}
-    cost:
-      type: per_success
-      value: 0.0009
+    price:
+      value: '0.0009'
       currency: USD
       per: 1
       unit: call
+      note: GetLeads.io rate card price for company enrichment. Charged only when found is true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for company enrichment. Charged only when found is true; a miss is free.
+    expect: {path: response.found, op: in, value: [true, false]}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://www.getleads.io/docs/#get-apiv1companieslookup
     verified: '2026-11-27'
     added: '2026-11-27'

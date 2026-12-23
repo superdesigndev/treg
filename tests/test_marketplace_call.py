@@ -1061,6 +1061,54 @@ def test_a_table_pin_may_be_absent_on_treg_key_only_when_its_default_is_the_pin(
         assert exc.value.detail["parameter"] == "body.dry_run"
 
 
+async def test_treg_key_holds_every_counted_input_and_refuses_a_request_it_cannot_count(clients, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADSFORGE", "PLATFORM-LEADSFORGE")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadsforge")
+    get_settings.cache_clear()
+    bulk, followers = "leadsforge.people.email.find.bulk", "leadsforge.linkedin.company.followers.search"
+    credit = round(catalog_store.load().credit_rates["leadsforge"] * 1_000_000)
+    seen = []
+
+    def upstream(request):
+        seen.append(request.headers.get("authorization") or request.headers.get("x-api-key"))
+        return _dropleads_response(202, {"jobID": f"job-{len(seen)}", "status": "in_progress"})
+
+    person = {"linkedinURL": "https://www.linkedin.com/in/example"}
+    page = {"linkedinUrl": "https://www.linkedin.com/company/example"}
+    counted = [(bulk, {"people": [person | {"externalID": str(n)} for n in range(3)]}, 3),
+               (bulk, {"personIDs": ["p_1", "p_2"]}, 2),
+               (bulk, {"people": [person]}, 1),
+               (followers, page | {"limit": 4}, 4)]
+    as_json = {"content-type": "application/json"}
+    uncounted = [(bulk, dict(json=body)) for body in (
+        {}, {"people": []}, {"personIDs": None}, {"clientRequestID": "r"}, {"people": person}, {"personIDs": "p_1"},
+        {"PersonIDs": ["p_1", "p_2"]}, {"people": [person], "People": [person] * 9}, [person, person])]
+    uncounted += [(bulk, dict(content=b"people", headers=as_json)), (bulk, dict(data={"personIDs": "p_1"})), (bulk, {})]
+    uncounted += [(followers, dict(json=page | extra)) for extra in ({}, {"Limit": 9}, {"limit": 1, "Limit": 9})]
+    try:
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+            monkeypatch.setattr(A.app.state, "http", vendor)
+            for endpoint, body, count in counted:
+                before = len(await _entries(clients))
+                sent = await clients.post(f"/call/{endpoint}", json=body)
+                assert sent.status_code == 202, sent.text
+                fresh = await _entries(clients)
+                holds = [e["amount_micro"] for e in fresh[:len(fresh) - before] if e["kind"] == "reserve"]
+                assert holds == [-count * credit], (endpoint, body)
+            sends, entries = len(seen), await _entries(clients)
+            for endpoint, request in uncounted:
+                refused = await clients.post(f"/call/{endpoint}", **request)
+                assert refused.status_code == 400, (request, refused.text)
+            assert len(seen) == sends and await _entries(clients) == entries
+
+            own = await clients.post("/secrets", json={"name": "leadsforge", "value": "OWN-LEADSFORGE"})
+            assert own.status_code == 200, own.text
+            assert (await clients.post(f"/call/{bulk}", json={"clientRequestID": "r"})).status_code == 202
+            assert "OWN-LEADSFORGE" in seen[-1] and len(seen) == sends + 1
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(clients, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_LEADOCEAN", "PLATFORM-LEADOCEAN")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadocean")
@@ -1077,12 +1125,13 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
     try:
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
             monkeypatch.setattr(A.app.state, "http", vendor)
-            for params in ({"domain": "stripe.com"}, {"domain": "stripe.com", "limit": "0"},
-                           {"domain": "stripe.com", "limit": "11"},
-                           [("domain", "stripe.com"), ("limit", "10"), ("limit", "1")]):
+            for params, named in (({"domain": "stripe.com"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "0"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "11"}, "query.limit"),
+                                  ([("domain", "stripe.com"), ("limit", "10"), ("limit", "1")], "limit")):
                 refused = await clients.get("/call/leadocean.people.search", params=params)
                 assert refused.status_code == 400, refused.text
-                assert refused.json()["detail"]["parameter"] == "queryParams.limit"
+                assert refused.json()["detail"]["parameter"] == named
             assert seen == []
 
             allowed = await clients.get("/call/leadocean.people.search", params={
@@ -1294,26 +1343,10 @@ def test_valyu_empty_search_releases_the_result_reserve():
 
 
 # Providers whose body carries no billing field report the call's charge in a response header.
-_CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
-# AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
-_AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 18_250}, b'{"data": {"data": [["+15550101000"]]}}')
-_AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
-                           "unit_micro": 3_650}, b'{"error": "unavailable"}')
 # cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
 # which settles as unreported rather than as zero.
 _CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
 _CREDIT_HEADERS = [
-    (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
-    (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 18_250),
-    (_AIARK, {"X-Credit": "-0.5"}, 1_825),
-    (_AIARK, {"X-Credit": "0"}, 0),
-    (_AIARK, {"X-Credit": "5"}, None),
-    (_AIARK, {"X-Credit": "NaN"}, None),
-    (_AIARK, {}, None),
-    (_AIARK_SEARCH, {}, 0),
-    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 1_825),
     (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
     (_CLORO, {"X-Credits-Charged": "?"}, None),
 ]
@@ -1324,18 +1357,6 @@ def test_settles_from_the_response_credit_header(call, headers, expected):
     provider, fields, body = call
     mk = _mk(provider, **fields)
     assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
-
-
-def test_observed_cost_reads_fibers_charge_info():
-    # fiber-ai reports `chargeInfo.creditsCharged` on every envelope at $0.02/credit (fx.yaml):
-    # a 2-credit profile fetch, a free identity resolve, and — the case that matters — an error
-    # body with no `chargeInfo`, which settles as unreported so a per_call 400/404 releases.
-    # A poll's "charged-for-async-process" repeats its job's charge and is NOT honoured.
-    fiber = _mk("fiber-ai")
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 2}}') == 40_000
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 0}}') == 0
-    assert call_settle._observed_cost_micro(fiber, b'{"message": "body/identifier Required", "statusCode": 400}') is None
-    assert call_settle._observed_cost_micro(fiber, b'{"chargeInfo": {"method": "charged-for-async-process", "creditsCharged": 5}}') is None
 
 
 @pytest.fixture
@@ -2871,47 +2892,6 @@ def test_dropleads_request_shapes_reserve_exact_valid_maxima(endpoint, body, exp
         "dropleads", endpoint, cost, {}, json.dumps(body).encode()
     )
     assert estimate == expected
-
-
-def _priced(endpoint_id: str, query: dict | None = None, body: dict | None = None, **kw):
-    """A MarketplaceCall priced the way resolve prices it: the reserve and the per-count unit come
-    from `_marketplace_pricing` over the real catalog row, never from a constant."""
-    catalog = catalog_store.load()
-    ep = catalog.by_id[endpoint_id]
-    cv = catalog.cost_view(ep["cost"], ep["provider"])
-    raw = json.dumps(body).encode() if body is not None else b""
-    estimate, unit = call_resolution._marketplace_pricing(
-        ep["provider"], endpoint_id, cv, call_resolution.QueryValues(tuple((query or {}).items())), raw)
-    mk = _mk(ep["provider"], endpoint_id=endpoint_id, cost_type=ep["cost"]["type"],
-             unit_micro=unit, estimate_micro=estimate, **kw)
-    return mk, estimate, _usd_to_micro_for_test(cv["usd"])
-
-
-def _usd_to_micro_for_test(usd) -> int:
-    return int(round(float(usd) * 1_000_000))
-
-
-@pytest.mark.parametrize(("endpoint_id", "query", "req", "body", "rows"), [
-    # Findymail employee search: one credit per contact, never above the hold.
-    ("findymail.search.employees", None, {"website": "x.io", "job_titles": ["CEO"], "count": 5}, b'[]', 0),
-])
-def test_per_result_search_settles_on_rows_returned_not_rows_requested(endpoint_id, query, req, body, rows):
-    """Each reserves the requested page; the body says how many rows the vendor billed. The unit
-    comes from the real pricing path, where a credit-priced row's unit is ONE credit."""
-    mk, estimate, per_row = _priced(endpoint_id, query, req)
-    observed = call_settle._observed_cost_micro(mk, body)
-    if rows is None:
-        assert observed is None
-    else:
-        assert observed == min(rows * per_row, estimate), (observed, per_row, estimate)
-
-
-def test_row_counts_never_bill_above_the_hold():
-    """A row whose catalog unit names an input entity reserves per thing asked about; counting
-    returned rows may lower that bill, never raise it."""
-    mk, estimate, _ = _priced("findymail.search.employees", None,
-                              {"website": "x.io", "job_titles": ["CEO"], "count": 5})
-    assert call_settle._observed_cost_micro(mk, json.dumps([{"name": str(i)} for i in range(5)]).encode()) == estimate
 
 
 def test_every_catalog_row_prices_an_empty_request():

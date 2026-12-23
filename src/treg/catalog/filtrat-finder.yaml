@@ -79,20 +79,23 @@ endpoints:
         mode: {type: string, required: true, enum: [json], example: json, note: "Fixed to json on this tool."}
       note: "status found or not_found (free). Fields LinkedIn doesn't show for a company come back null. The page is read live, about 4-6 s (at most 10 s, then not_found, free); the same page again within 30 days answers at once, free."
     test_request: {body: {url: "https://www.linkedin.com/company/stripe", mode: json}}
-    cost:
-      type: per_success
-      value: 12
+    price:
+      value: '12'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 12, note: "Twelve credits is what a company page found costs."}
+      note: credits_used settles the call. A page found reduced the balance by 12 credits; not_found and a repeat of the same page within 30 days report 0. Twelve credits is what a company page found costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-11-11'
       confidence: verified
-      note: "credits_used settles the call. A page found reduced the balance by 12 credits; not_found and a repeat of the same page within 30 days report 0."
+    settle: {usage: {unit: credit, path: response.credits_used}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.status, op: absent}
+    miss: {plugin: filtrat_finder.not_found}
     verified: '2026-11-11'
     example_response: examples/filtrat-finder.companies.enrich.json
     docs_url: https://filtrat.io/v1/docs

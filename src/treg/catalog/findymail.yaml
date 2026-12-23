@@ -49,17 +49,20 @@ endpoints:
       note: "returns {contact: {...}} on a hit and a null/empty contact on a miss; a miss is NOT charged. The contact object always carries company, job_title, linkedin_url and city/region/country keys, but they come back empty or null when Findymail has no profile data for the person — only `email`, `name` and `domain` are dependable. Note the returned `domain` can be an alias of the one you asked for (stripe.com -> stri.pe)"
     test_request:
       body: {name: "Patrick Collison", domain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 finder credit, charged only when a deliverable email is returned. Confirmed live 2026-08-20 (finder counter fell by exactly 1).
+    provenance:
       source: docs
       source_url: https://www.findymail.com/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 finder credit, charged only when a deliverable email is returned. Confirmed live 2026-08-20 (finder counter fell by exactly 1)."
+    bill: {error: charged, free_when: {path: response.contact.email, op: absent}}
+    error: {plugin: findymail.finder_unanswered}
+    miss: {when: {path: response.contact.email, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/findymail.search.name.json
@@ -158,18 +161,22 @@ endpoints:
       note: "returns an array of {name, linkedinUrl, companyWebsite, companyName, jobTitle}. Always set an explicit small `count`"
     test_request:
       body: {website: "stripe.com", job_titles: ["Head of Engineering"], count: 1}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
-      reserve: {rows: {param: body.count, default: {value: 1, source: docs}, max: 3}}
+      note: 1 finder credit per contact found; free when none. `count` caps the spend
+    provenance:
       source: docs
       source_url: https://app.findymail.com/docs/
       checked: '2026-10-28'
       confidence: documented
-      note: "1 finder credit per contact found; free when none. `count` caps the spend"
+    reserve: {rows: {param: body.count, default: {value: 1, source: docs}, max: 5}}
+    settle: {plugin: findymail.employees_returned}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.company
@@ -177,9 +184,6 @@ endpoints:
     test_request: {"body": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.enrich
-    miss:
-      status: 404
-      means: "`Company not found.` — an expected outcome and free; do not retry the same domain"
     platform: companies
     scope: any_account
     method: POST
@@ -192,18 +196,25 @@ endpoints:
         name: {type: string, required: false, note: "company name, if you have no domain"}
         linkedin_url: {type: string, required: false, note: "the company's public professional-network page URL"}
       note: "supply at least one of domain / name / linkedin_url. Returns {name, domain, company_size, industry, linkedin_url, description}"
-      body: {domain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 finder credit when a company record is returned; nothing on a miss
+    provenance:
       source: docs
       source_url: https://www.findymail.com/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 finder credit when a company record is returned; nothing on a miss"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.name, op: absent}
+      means: '`Company not found.` — an expected outcome and free; do not retry the same domain'
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.search.phone
@@ -259,19 +270,29 @@ endpoints:
       note: "returns {linkedin_url} by default, or an extended profile object when with_profile is true"
     test_request:
       body: {email: "patrick@stripe.com"}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.with_profile: false}, value: 1}
-      fallback: {value: 2, note: "with the full profile"}
+    price:
+      table: [{when: [{path: body.with_profile, op: equals, value: false}], value: '1'}]
+      fallback: {value: '2', note: with the full profile}
       currency: credit
       per: 1
       unit: call
+      note: 1 finder credit for the profile URL, 2 with with_profile=true; a miss is free.
+    provenance:
       source: docs
       source_url: https://app.findymail.com/docs/
       checked: '2026-11-28'
       confidence: documented
-      note: "1 finder credit for the profile URL, 2 with with_profile=true; a miss is free."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.linkedin_url, op: absent}, {path: response.linkedin_url, op: empty}]}
+        - {any: [{path: response.username, op: absent}, {path: response.username, op: empty}]}
+        - {any: [{path: response.fullName, op: absent}, {path: response.fullName, op: empty}]}
+    miss:
+      when:
+        - {any: [{path: response.linkedin_url, op: absent}, {path: response.linkedin_url, op: empty}]}
+        - {any: [{path: response.username, op: absent}, {path: response.username, op: empty}]}
+        - {any: [{path: response.fullName, op: absent}, {path: response.fullName, op: empty}]}
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.verify
@@ -423,17 +444,18 @@ endpoints:
       note: "ASYNC — returns {hash}. Poll findymail.intellimatch.status with that hash, then read findymail.intellimatch.data. Both of those are free; the whole cost is incurred here"
     test_request:
       body: {query: "Series A fintech startups in the US using Stripe", limit: 10}
-    cost:
-      type: per_result
+    price:
       value: null
       currency: credit
       per: 1
       unit: call
+      note: Findymail documents the cost as varying with `limit` and `config` (enrichment level) and publishes no single rate, so no value is asserted. Budget by reading GET /credits before and after.
+    provenance:
       source: docs
       source_url: https://app.findymail.com/docs/
       checked: '2026-08-20'
       confidence: unknown
-      note: "Findymail documents the cost as varying with `limit` and `config` (enrichment level) and publishes no single rate, so no value is asserted. Budget by reading GET /credits before and after."
+    bill: {miss: charged, error: charged}
     docs_url: https://app.findymail.com/docs/
 
   - id: findymail.intellimatch.status

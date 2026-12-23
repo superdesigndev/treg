@@ -113,12 +113,9 @@ def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None) -
 
 
 # Providers whose exact charge rides a response header, in provider credits (fx.yaml rate).
-# The multiplier makes the provider's sign convention explicit: most report a positive charge,
-# while AI Ark reports debits as negative `X-Credit` values.
+# The multiplier makes the provider's sign convention explicit: a negative debit takes -1.
 _CREDIT_HEADERS = {
-    "crustdata": ("x-credits-used", 1),
     "cloro": ("x-credits-charged", 1),
-    "aiark": ("x-credit", -1),
 }
 
 
@@ -170,50 +167,11 @@ def _octen_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
         mk.endpoint_id, rates, mk.request_data, doc, mk.estimate_micro)
 
 
-def _findymail_employees_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc):
-    # One finder credit per contact RETURNED, and the body is the bare list: an empty `[]` is a
-    # free miss, where the estimate billed the hold.
-    if isinstance(doc, list) and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        return _rows_billed_micro(mk, ep, sum(item is not None for item in doc))
-    return None
-
-
 def _credits_consumed_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
     credits = doc.get("credits_consumed")
     rate = catalog_store.load().credit_rates.get(mk.provider)
     if isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0 and rate:
         return int(credits * rate * 1_000_000 + 0.5)
-    return None
-
-
-def _fiber_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
-    # REPORTED: every Fiber envelope carries `chargeInfo.creditsCharged` (the catalog header
-    # calls it the source of truth after a call), including 0 on a free identity resolve.
-    # Honoured only for `method: charged-now`: a poll answer repeats the credits the async
-    # process it belongs to was charged ("charged-for-async-process" — "polling itself is
-    # free"), and settling the poll at that number would bill the job twice. An error body
-    # (400/404) carries no `chargeInfo` at all and settles as unreported.
-    info = doc.get("chargeInfo")
-    credits = info.get("creditsCharged") if isinstance(info, dict) else None
-    rate = catalog_store.load().credit_rates.get("fiber-ai")
-    if (isinstance(info, dict) and info.get("method") == "charged-now" and rate
-            and isinstance(credits, (int, float)) and not isinstance(credits, bool) and credits >= 0):
-        return int(credits * rate * 1_000_000 + 0.5)
-    return None
-
-
-def _tomba_emails_charge(mk: MarketplaceCall, ep: dict | None, cost: dict | None, doc: dict):
-    # Live billing evidence: a non-empty page costs ceil(pageSize / 10) credits,
-    # even when fewer emails are returned. The catalog supplies the frozen credit price.
-    data = doc.get("data")
-    emails = data.get("emails") if isinstance(data, dict) else None
-    if isinstance(emails, list):
-        if not emails:
-            return 0
-        meta = doc.get("meta")
-        size = meta.get("pageSize") if isinstance(meta, dict) else None
-        if type(size) is int and size > 0 and mk.unit_micro > 0:
-            return ((size + 9) // 10) * mk.unit_micro
     return None
 
 
@@ -227,12 +185,9 @@ _READ_FIRST = {
     "valyu": _valyu_charge,
     "you.web.contents": _you_contents_charge,
     "octen": _octen_charge,
-    "findymail.search.employees": _findymail_employees_charge,
 }
 _READ_LATER = {
     "akta": _credits_consumed_charge,
-    "fiber-ai": _fiber_charge,
-    "tomba.companies.emails.list": _tomba_emails_charge,
 }
 
 
@@ -262,15 +217,11 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         disagree with the catalog's price. Akta NEEDS this: its enrich route is
         priced per SECTION requested and its news route adds a per-article rider, so the catalog's
         single estimate can only be an upper bound — the actual charge lives here.
-      - crustdata / cloro / aiark: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
-        the only place the charge exists. AI Ark reports debits as negative `X-Credit` values; its
-        explicit -1 multiplier converts that convention to a nonnegative charge. cloro's
-        ChatGPT/Google routes price their include flags and US state targeting per request, so the
-        catalog value is an upper bound and the header is the bill.
-      - fiber-ai: REPORTED in credits, `chargeInfo.creditsCharged` on every envelope, honoured
-        for `method: charged-now` only (a poll repeats its job's charge). Error bodies carry no
-        `chargeInfo`, which is what keeps a 400/404 on a `per_call` profile fetch unbilled.
-      - findymail employees:
+      - cloro: REPORTED in credits in a response HEADER (`_CREDIT_HEADERS`),
+        the only place the charge exists. cloro's ChatGPT/Google routes price their include flags
+        and US state targeting per request, so the catalog value is an upper bound and the header
+        is the bill.
+      - you.com contents, and a row whose `cost.settle` counts its list:
         DERIVED by counting the rows the vendor bills for, priced at the row's credits and capped
         at the hold (`_rows_billed_micro`): an empty answer never costs the requested page.
     These provider rules are `_CREDIT_HEADERS`, `_READ_FIRST` and `_READ_LATER`, asked in that
@@ -285,8 +236,7 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     header_spec = _CREDIT_HEADERS.get(provider)
     if header_spec and headers is not None:
         header_name, charge_multiplier = header_spec
-        # REPORTED in a response HEADER rather than the body: Crustdata's X-Credits-Used and
-        # cloro's X-Credits-Charged are positive charges; AI Ark's X-Credit is a negative debit.
+        # REPORTED in a response HEADER rather than the body: cloro's X-Credits-Charged.
         # cloro omits the header on its free routes and on a failed extraction, both of which it
         # does not bill. An absent header settles as unreported, at the estimate, not at zero.
         raw = headers.get(header_name)
@@ -297,11 +247,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
             charged_credits = -1
         if math.isfinite(charged_credits) and charged_credits >= 0 and rate:
             return _usd_to_micro(charged_credits * rate)
-    if mk.endpoint_id == "aiark.people.search":
-        # With no charge header, the people returned are the bill: a 200 without the list is not one.
-        page = _usage_document(body)
-        if not (isinstance(page, dict) and isinstance(page.get("content"), list)):
-            return 0
     if not body:
         return None
     try:
@@ -331,9 +276,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
         if amount is None and type(status) is int and status >= 400:
             # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
             return 0
-        if mk.endpoint_id == "sixtyfour.people.search" and isinstance(doc.get("results"), list):
-            # Sixtyfour may leave its charge null: the rows it returned are the bill.
-            return _rows_billed_micro(mk, ep, len(doc["results"]))
         # Missing or invalid charge evidence leaves the normal miss/base rules in force.
     counted = (ep.get("cost") or {}).get("settle") if ep else None
     if isinstance(counted, dict) and mk.unit_micro > 0:

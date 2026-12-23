@@ -127,8 +127,12 @@ class Rows(Model):
 
 
 class Entities(Model):
+    """`required: true`: treg's key refuses a request in which no entity can be counted, instead of
+    holding one."""
+
     from_: RequestPath | list[RequestPath] = Field(alias="from")
     max: int = Field(default=10_000, ge=1)
+    required: Literal[True] | None = None
 
 
 class ReserveMoney(Model):
@@ -209,14 +213,20 @@ class SubmissionCharge(Model):
 
 
 class Usage(Model):
+    """`missing: 0` reads an answer without the meter as 0 used, for a provider that leaves a zero
+    meter out; without it, such an answer settles at the hold."""
+
     path: MeterPath | None = None
     terms: list[UsageTerm] | None = Field(default=None, min_length=1)
     unit: str = Field(min_length=1)
+    missing: Literal[0] | None = None
     submission: SubmissionCharge | None = None
 
     @model_validator(mode="after")
     def _shape(self) -> Usage:
         _one_of(self, ("path", "terms"))
+        if self.missing is not None and self.path is None:
+            raise ValueError("usage.missing belongs beside usage.path")
         return self
 
 
@@ -228,7 +238,8 @@ class Tier(Model):
 
 
 class Settle(Model):
-    """Absent: the hold. `tiers` bills the first tier that holds, else the hold. `worst_case`,
+    """Absent: the hold. `count` beside `reported` bills the rows returned when the answer reports
+    no charge. `tiers` bills the first tier that holds, else the hold. `worst_case`,
     beside a reported or usage settle, is the most one call can settle at, in the price's currency:
     the hold is never below it. `hold_within_units`, beside a count or plugin settle, bills the hold
     when the bill comes within that many units of it and the answer counts at least one unit."""
@@ -243,7 +254,8 @@ class Settle(Model):
 
     @model_validator(mode="after")
     def _shape(self) -> Settle:
-        _one_of(self, ("count", "reported", "usage", "plugin", "tiers"))
+        counted = () if self.count is not None and self.reported is not None else ("count",)
+        _one_of(self, (*counted, "reported", "usage", "plugin", "tiers"))
         if self.worst_case is not None and self.reported is None and self.usage is None:
             raise ValueError("settle.worst_case belongs beside settle.reported or settle.usage")
         if self.hold_within_units is not None and self.count is None and self.plugin is None:

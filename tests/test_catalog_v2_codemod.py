@@ -175,9 +175,11 @@ def test_an_async_usage_row_with_an_adapter_miss_is_refused():
                         adapter=adapter)
 
 
-def test_a_usage_row_that_prices_a_missing_figure_is_refused():
-    with pytest.raises(codemod.Refused, match="usage.missing"):
-        codemod.rewrite(_usage_row(missing=0), provider="demo", check_branches=False)
+def test_a_usage_row_keeps_a_missing_figure_of_zero_and_no_other_amount():
+    kept = codemod.rewrite(_usage_row(missing=0), provider="demo", check_branches=False)
+    assert kept.keys["settle"] == {"usage": {"unit": "usd", "path": "response.cost", "missing": 0}}
+    with pytest.raises(codemod.Refused, match="without the figure"):
+        codemod.rewrite(_usage_row(missing=1), provider="demo", check_branches=False)
 
 
 @pytest.mark.parametrize("miss", ["items == null", "coalesce(items, []) == []"])
@@ -224,8 +226,8 @@ def test_every_provider_rule_of_the_settle_names_the_rows_it_reads(key):
 
 
 def test_a_rule_for_one_endpoint_leaves_its_providers_other_rows_alone():
-    assert settle.reads_provider_answer("tomba", "tomba.companies.emails.list") is True
-    assert settle.reads_provider_answer("tomba", "tomba.people.email.find") is False
+    assert settle.reads_provider_answer("you", "you.web.contents") is True
+    assert settle.reads_provider_answer("you", "you.web.search") is False
 
 DEFAULTS = {"bill": {"miss": "charged", "error": "charged"}, "provenance": PROVENANCE}
 

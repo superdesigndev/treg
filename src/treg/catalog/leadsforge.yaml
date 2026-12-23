@@ -155,17 +155,20 @@ endpoints:
       note: "one of personID | linkedinURL | firstName+lastName+company signal is required. A miss is free."
     test_request:
       body: {firstName: "Patrick", lastName: "Collison", companyDomain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit on a hit, nothing on a miss. Confirmed live: balance 100 -> 99 on one successful call, and GET /balance reports emailEnrichmentPrice=1'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit on a hit, nothing on a miss. Confirmed live: balance 100 -> 99 on one successful call, and GET /balance reports emailEnrichmentPrice=1"
+    bill: {error: charged, free_when: {path: response.email, op: absent}}
+    error: {plugin: leadsforge.finder_unanswered}
+    miss: {when: {path: response.email, op: absent}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -251,21 +254,19 @@ endpoints:
       note: "202 with a jobID; poll leadsforge.people.enrich.job.status then fetch leadsforge.people.enrich.job.results. `people` entries are deduplicated by normalized linkedinURL or case-insensitive firstName+lastName+company, so duplicates lose their externalID."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe", externalID: "crm-42"}], clientRequestID: "treg-verify-1"}
-    cost:
-      type: per_success
-      table:
-        - {when: {}, value: 1, times: body.people}
-      fallback: {value: 500, note: "500 people at one credit each."}
+    price:
+      value: '1'
       currency: credit
       unit: row
-      display: {unit: email, value: 1}
-      settle: usage
-      usage: {path: consumedCredits, unit: credit, missing: 0}
+      display: {unit: email, value: '1'}
+      note: 1 credit per email found; misses free. Credits are reserved at submit (job.reservedCredits) and settled on completion (job.consumedCredits). A person already revealed on this account re-resolves for 0 — observed 2026-08-20
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per email found; misses free. Credits are reserved at submit (job.reservedCredits) and settled on completion (job.consumedCredits). A person already revealed on this account re-resolves for 0 — observed 2026-08-20"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -296,21 +297,19 @@ endpoints:
       note: "the expensive channel — 10 credits per number found. Cost scales with the number of HITS, not the number of rows submitted."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}], clientRequestID: "treg-verify-3"}
-    cost:
-      type: per_success
-      table:
-        - {when: {}, value: 10, times: body.people}
-      fallback: {value: 5000, note: "500 people at ten credits each."}
+    price:
+      value: '10'
       currency: credit
       unit: row
-      display: {unit: phone, value: 10}
-      settle: usage
-      usage: {path: consumedCredits, unit: credit, missing: 0}
+      display: {unit: phone, value: '10'}
+      note: 10 credits per number found; misses free; already-revealed people re-resolve for 0
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "10 credits per number found; misses free; already-revealed people re-resolve for 0"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -341,21 +340,19 @@ endpoints:
       note: "the reverse of the other two channels: you bring a name + company and get back the profile URL, which then unlocks the email/phone routes."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}], clientRequestID: "treg-verify-2"}
-    cost:
-      type: per_success
-      table:
-        - {when: {}, value: 1, times: body.people}
-      fallback: {value: 500, note: "500 people at one credit each."}
+    price:
+      value: '1'
       currency: credit
       unit: row
-      display: {unit: profile, value: 1}
-      settle: usage
-      usage: {path: consumedCredits, unit: credit, missing: 0}
+      display: {unit: profile, value: '1'}
+      note: '1 credit per profile found; misses free. Observed live: reservedCredits 1 at submit, consumedCredits 1 on completion'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per profile found; misses free. Observed live: reservedCredits 1 at submit, consumedCredits 1 on completion"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -578,21 +575,19 @@ endpoints:
       note: "202 with a jobID; the 202 body already tells you the page's total followerCount, which is a free audience-size read before you commit to a limit. Poll the job — a limit of 1 took roughly a minute to complete."
     test_request:
       body: {linkedinUrl: "https://www.linkedin.com/company/stripe", limit: 1, clientRequestID: "treg-verify-4"}
-    cost:
-      type: per_success
-      table:
-        - {when: {}, value: 1, times: body.limit}
-      fallback: {value: 50000, note: "The vendor's largest limit at 1 credit per follower."}
+    price:
+      value: '1'
       currency: credit
       unit: row
-      display: {unit: follower, value: 1}
-      settle: usage
-      usage: {path: consumedCredits, unit: credit}
+      display: {unit: follower, value: '1'}
+      note: '1 credit per follower returned, with their LinkedIn URL; `limit` is the hold, the job''s consumedCredits is the bill. A failed job consumes 0. Confirmed live: limit=1 reserved 1 credit and settled at 87 -> 86; GET /balance reports companyFollowersPrice=1'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per follower returned, with their LinkedIn URL; `limit` is the hold, the job's consumedCredits is the bill. A failed job consumes 0. Confirmed live: limit=1 reserved 1 credit and settled at 87 -> 86; GET /balance reports companyFollowersPrice=1"
+    reserve: {rows: {param: body.limit, max: 50000}}
+    settle: {usage: {unit: credit, path: response.consumedCredits}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'

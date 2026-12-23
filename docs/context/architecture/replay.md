@@ -164,7 +164,7 @@ When a pull request changes loader, schema or validator source (anything under
 workflow), the same job also dumps the base checkout's catalog (`scripts/catalog_dump.py`: every
 field of the loaded `Catalog` and each row's cost view, sorted keys; a dataclass field at its
 default is left out, so adding a field nobody sets yet is not a difference) with the base's code and with
-the merge result's code (`--catalog`) and fails on any byte difference, naming the first differing
+the merge result's code (`--catalog`, which also reads that checkout's violation list) and fails on any byte difference, naming the first differing
 path ([catalog-schema](catalog-schema.md)). A pull request that also rewrites rows is held to that
 on its code alone; the replay judges the rows. A pull request that means to change how existing
 rows are served declares the dotted paths it changes in a fenced `dump-declared` block of its body,

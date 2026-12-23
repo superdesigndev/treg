@@ -933,12 +933,6 @@ def _json_object(body: bytes) -> dict:
     return doc if isinstance(doc, dict) else {}
 
 
-def _input_count(doc: dict, keys: tuple[str, ...]) -> int:
-    """Count request records without mistaking field-selection arrays for billable inputs."""
-    sizes = [len(doc[k]) for k in keys if isinstance(doc.get(k), list)]
-    return max(sizes, default=1)
-
-
 def _credit_modifiers(cost: dict, query, doc: dict) -> tuple[bool, float, float, float]:
     """Return (free, reserve add, settle add, add per requested result) from catalog rules.
 
@@ -1025,27 +1019,6 @@ def _marketplace_pricing(
     else:
         unit = (_usd_to_micro(cost["usd"])
                 if cost.get("type") == "per_result" and cost.get("usd") else 0)
-    if provider == "tomba" and endpoint_id == "tomba.companies.emails.list":
-        # Tomba bills requested page slots in blocks of ten, with a ten-slot default.
-        # A partial non-empty page still costs the full block; settlement frees empty pages.
-        raw = query.get("limit")
-        size = int(str(raw)) if raw is not None and str(raw).isdigit() else 10
-        credit = _usd_to_micro(float(cost.get("usd") or 0))
-        return max(1, (size + 9) // 10) * credit, credit
-    if provider == "crustdata" and endpoint_id in (
-        "crustdata.companies.enrich", "crustdata.people.enrich"
-    ):
-        doc = _json_object(body)
-        count = _input_count(doc, (
-            "domains", "names", "professional_network_profile_urls", "business_emails"
-        ))
-        return _usd_to_micro(float(cost.get("usd") or 0) * count), unit
-    if endpoint_id == "fiber-ai.people.search.natural_language" and credit_rate:
-        # Fiber charges 2 NL-interpretation credits on the first page only.
-        token = _json_object(body).get("pageToken")
-        if not (isinstance(token, str) and token.strip()):
-            estimate += _usd_to_micro(2 * credit_rate)
-        return estimate, unit
     if not cost.get("modifiers"):
         return estimate, unit
 
@@ -2014,18 +1987,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
     since the table prices it at the default. These pins never apply to a team's own key, which meets
     only the declarations every tier is held to.
     """
-    if ep.get("id") == "leadocean.people.search":
-        limits = [value for name, value in query.multi_items() if name == "limit"] if query is not None else []
-        if len(limits) != 1 or re.fullmatch(r"(?:[1-9]|10)", limits[0]) is None:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": "queryParams.limit", "expected": "an explicit integer from 1 to 10",
-                    "message": "LeadOcean shared-key people search requires an explicit limit from 1 to 10; "
-                               "connect your own key for larger searches",
-                },
-            )
-
     if ep.get("provider") == "octen" and ep.get("id") in _OCTEN_ENDPOINTS:
         from . import octen
         invalid = octen.invalid_platform_parameter(ep["id"], body)

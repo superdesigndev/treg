@@ -88,7 +88,7 @@ async def test_at_most_two_more_off_domain_hits_are_taken(clients: AsyncClient, 
         "tomba": [TOMBA_OFF], "hunter": [_hunter(off)],
         "findymail": [(200, {"contact": {"name": "Patrick Collison", "email": off}})],
         "leadmagic": [(200, {"email": off, "first_name": "Patrick", "last_name": "Collison", "status": "valid"})],
-        "leadsforge": [(200, {"email": off})],
+        "leadsforge": [(200, {"email": off, "status": "succeeded"})],
         "*": [(200, {"email": "patrick@stripe.com"})] * 4}, seen))
     before = await _balance(clients)
     r = await clients.post(f"/call/{FIND}", json=ASK, headers=STRICT)

@@ -1893,8 +1893,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
                  errors: list[str]) -> None:
     """A core v2 row is priced, its miss lives on the row (its adapter only maps fields), its
     plugins import from its own provider's module, each function has a unit test
-    (`tests/plugins/test_<module>.py` names it), and a plugin that prices or judges a call has an
-    example response to read."""
+    (`tests/plugins/test_<module>.py` names it), and a plugin that reads an answer has an example
+    response to read."""
     if tier == "core" and ep.get("price") is None:
         fail(errors, where, "a core row needs a price")
     if ep.get("ceiling_param") is not None:
@@ -1916,7 +1916,8 @@ def check_v2_row(ep: dict, provider: str, tier: str, adapters: dict, where: str,
         test = PLUGIN_TESTS / f"test_{module}.py"
         if not test.is_file() or function not in test.read_text(encoding="utf-8"):
             fail(errors, where, f"plugin {name} has no unit test in tests/plugins/test_{module}.py")
-    judges = any(name != (ep.get("platform_check") or {}).get("plugin") for name in names)
+    asks = {(ep.get(k) or {}).get("plugin") for k in ("reserve", "platform_check")}
+    judges = any(name not in asks for name in names)
     if judges and not (ep.get("example_response") and (CATALOG / str(ep["example_response"])).is_file()):
         fail(errors, where, "a row that names a plugin needs an example_response")
 

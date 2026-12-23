@@ -2080,13 +2080,16 @@ row.
   applied, values coerced by their declared type), times a bounded `times` field, else the
   `fallback`; `rates` prices plugin quantities only, so the schema requires a `reserve.plugin` beside
   it and refuses `bill.miss` in units. `reserve` gives the units: `rows` (the caller's integer from 1 to `max`, else
-  its default; with no default treg's key refuses a request without it, and with `platform_max`
+  its default; with no default treg's key refuses a request without it, or with its body field also
+  spelled in another case, as it does for required `entities`, and with `platform_max`
   treg's key refuses a count above it while a team's own key keeps `max`; when the parameter is a
   `query.` path, treg's key also refuses a body that carries its name, as a JSON object's top-level
   key or a form field, since a provider that reads the body would bill a count the hold never saw),
   `entities` (list items,
   comma-separated query values and scalars, added up, from one to `max`; treg's key refuses a
-  request naming more than `max` before any hold, `catalog_parameter_invalid` 400), or a `plugin` quantity
+  request naming more than `max` before any hold, `catalog_parameter_invalid` 400, and with
+  `required: true` also one in which it can count none or finds something else where the row declares
+  a list, so a batch it cannot read is never held as one), or a `plugin` quantity
   priced at the frozen rates and capped at `max` (treg's key refuses a request the plugin prices
   above `max` before any hold, `catalog_parameter_invalid` 400, so an uncapped `settle.reported`
   cannot pass the hold's ceiling), or `money` (a request parameter naming a spend cap in USD that
@@ -2122,13 +2125,15 @@ row.
   (free by default, `charged`, or a number of units at the unit price capped at the hold) and a hit
   is charged. A free outcome with no settle evidence observes a charge of 0, as a row in today's
   spelling records a free miss, so the call record and the stats fallback read it alike. A charged
-  answer costs its `count` (non-null items; `response` itself counts a bare top-level array) or
+  answer costs its `count` (non-null items; `response` itself counts a bare top-level array; beside
+  `settle.reported` it bills an answer that reports no charge) or
   `plugin` quantity, plus `price.base` (a plugin on a row with a base may return `{units: n, base:
   k}` to bill the base k times; a plain number bills it once), capped at the row's declared
   maximum, not at the hold: `reserve.rows.max` or a declared `reserve.entities.max` units at the
   unit price, or a reserve plugin's `max`; capped at the hold when the row declares none (no
   `reserve`, or `reserve.entities` without `max`); its `usage` meters, which may exceed the
-  estimate, and are held up to a declared `settle.worst_case`; the first of its `settle.tiers`
+  estimate, and are held up to a declared `settle.worst_case` (with `missing: 0` beside a single
+  `path`, an answer without the meter bills 0 instead of the hold); the first of its `settle.tiers`
   whose `when` holds on the answer, each a price at most `price.value`; or the hold when there is no `settle` or no evidence. A `count` path is unreadable, so the hold, when it does not select a list: for a path
   with `*` or a filter, when any list one of its `*` or filter steps iterates is missing or not a
   list (an empty one counts 0). With `settle.hold_within_units: N` beside a count or plugin, a

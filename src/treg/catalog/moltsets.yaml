@@ -8,11 +8,9 @@ source:
   curated: '2026-09-16'
 pricing_url: https://moltsets.com/pricing
 limits: "Enrichment 15,000 records/5h and 75,000/week; search 7,500 records/5h and 37,500/week. Request limits are 5x the corresponding 5h record limits. Rolling windows are reported by get_account."
-expect: &found
-  json_path: status
-  equals: ok
-  # A 200 `not_found` is a free miss, not a failure: the adapter's `miss` judges it.
-  misses: [not_found]
+defaults:
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: equals, value: not_found}}
 proposed_capabilities:
   linkedin.profile.search: Find professional profiles by name and company
   people.audiences.maid: Convert an email to mobile advertising IDs
@@ -57,17 +55,20 @@ endpoints:
       limit: {type: integer, min: 1, max: 25, default: 10}
       offset: {type: integer, min: 0, default: 0}
   test_request: {body: {query: treg-nonexistent-person-20260916, limit: 1}}
-  cost: &record_cost
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
     source: docs
     source_url: https://docs.moltsets.com/
     checked: '2026-09-16'
     confidence: verified
-    note: One ordinary record per result; misses and errors are free.
+  reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 25}}
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -102,7 +103,20 @@ endpoints:
       limit: {type: integer, min: 1, max: 25, default: 10}
       offset: {type: integer, min: 0, default: 0}
   test_request: {body: {query: treg-nonexistent-company-20260916, limit: 1}}
-  cost: *record_cost
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
+    source: docs
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 25}}
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -128,7 +142,19 @@ endpoints:
       company_domain: {type: string}
       count_only: {type: boolean, default: false, note: Free when true.}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid, count_only: true}}
-  cost: *record_cost
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
+    source: docs
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Full searches can return multiple records and count_only has different pricing; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -153,18 +179,17 @@ endpoints:
       company: {type: string}
       company_domain: {type: string}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid}}
-  cost: &success_cost
-    type: per_success
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
     source: observed
     source_url: https://docs.moltsets.com/
     checked: '2026-09-16'
     confidence: verified
-    note: One ordinary record on status ok; status not_found and errors are free.
-  expect: *found
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.email.find.name.json
@@ -188,8 +213,17 @@ endpoints:
       company: {type: string}
       company_domain: {type: string}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.name.json
@@ -208,8 +242,17 @@ endpoints:
     body:
       email: {type: string, required: true}
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.email.json
@@ -229,8 +272,17 @@ endpoints:
     body:
       linkedin_url: {type: string, required: true}
   test_request: {body: {linkedin_url: https://linkedin.com/in/treg-nonexistent-20260916}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.linkedin.json

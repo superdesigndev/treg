@@ -478,9 +478,9 @@ cost:
   reserves a safe ceiling; a finite nonnegative response value settles exactly; a missing value in a
   body whose own `status` is 400 or more settles at zero; other missing or invalid evidence falls
   back to the normal estimate/miss rules. It cannot be combined with `cost.settle`.
-- **Charge headers** (`settle._CREDIT_HEADERS`) name each provider's header and its sign; one
-  provider reports a debit as a negative number, so the multiplier is explicit rather than "any
-  negative number is a charge". A header absent on a free route or failed request settles as
+- **Charge headers** (`settle._CREDIT_HEADERS`) name the header of a provider in today's
+  spelling; a v2 row names its own (`settle.reported.header`, with `scale: -1` for AI Ark, which
+  reports a debit as a negative number). A header absent on a free route or failed request settles as
   unreported, not zero.
 - **`cost.modifiers`**: each rule names a parameter location (`query`, `body`, `lookups`), a match
   (`truthy`, `present`) and one credit effect (free, or fixed credits) that the hold adds. A row in
