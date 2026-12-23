@@ -23,7 +23,7 @@ def _leaf(test: dict, *, implicit: bool = False) -> str:
 
 
 def condition_text(predicate: dict | list) -> str:
-    """Render a v2 request predicate, keeping alternatives grouped within a conjunction."""
+    """Render a request predicate, keeping alternatives grouped within a conjunction."""
     if isinstance(predicate, list):
         return " · ".join(condition_text(p) for p in predicate)
     if "any" not in predicate:
@@ -41,9 +41,9 @@ def _money(value: str | float, currency: str) -> str:
     return f"${amount}" if currency == "USD" else f"{amount} {currency}"
 
 
-def _usage_text(usage: dict, *, native: bool) -> str:
+def _usage_text(usage: dict) -> str:
     def meter(path: str) -> str:
-        return path.removeprefix("response.") if native else path
+        return path.removeprefix("response.")
 
     if usage.get("terms"):
         reported = ", ".join(meter(t["path"]) for t in usage["terms"]) + " at their rates"
@@ -66,36 +66,21 @@ def _outcome(miss: str | int, price: dict) -> str:
 
 
 def _settle_text(ep: dict, price: dict) -> str:
-    native = ep.get("price") is not None
-    if native:
-        settle = ep.get("settle") or {}
-        usage = settle.get("usage")
-        reported = settle.get("reported")
-        miss = (ep.get("bill") or {}).get("miss", "free")
-    else:
-        rule = price.get("settle")
-        settle = rule if isinstance(rule, dict) else {}
-        usage = price.get("usage") if rule == "usage" else None
-        reported = price.get("reported_charge")
-        charged = price.get("type") == "per_call" or price.get("bills_miss")
-        miss = (price.get("miss_units") or "charged") if charged else "free"
-
-    if usage is not None:
-        return _usage_text(usage, native=native)
-    if reported:
+    settle = ep.get("settle") or {}
+    miss = (ep.get("bill") or {}).get("miss", "free")
+    if (usage := settle.get("usage")) is not None:
+        return _usage_text(usage)
+    if reported := settle.get("reported"):
         if "header" in reported:
             where = f"the {reported['header']} header"
         else:
-            path = reported["path"]
-            where = "field " + (path.removeprefix("response.") if native else path)
+            where = "field " + reported["path"].removeprefix("response.")
         unit = reported.get("unit", "charge")
         noun = {"credit": "credits", "usd": "USD", "quota_row": "quota rows"}.get(unit, unit)
         text = (f"reported: the matched row is reserved. You pay the {noun} the provider reports in "
                 f"{where}, found or not. This can exceed the reserve. ")
         if reported.get("missing") == 0:
             return text + "A missing figure costs nothing"
-        if not native:
-            return text + "Without a figure, a billable answer costs the fallback price"
         return text + "Without a figure, " + _outcome(miss, price)
     if "count" in settle:
         text = "count: the matched row is reserved per result. You pay for returned results"
@@ -114,24 +99,19 @@ def _settle_text(ep: dict, price: dict) -> str:
     return "table: the matched row is reserved and " + _outcome(miss, price)
 
 
-def price_table(ep: dict, cost: dict | None) -> dict:
-    """Render from the resolved v2 price, or the served cost for a legacy row."""
-    price = ep.get("price") or cost
+def price_table(ep: dict) -> dict:
+    price = ep.get("price")
     if not price or not price.get("table"):
         return {}
     currency = price.get("currency") or "USD"
     rows = []
     for row in price["table"]:
-        if ep.get("price") is not None:
-            when = condition_text(row["when"])
-        else:
-            when = " · ".join(f"{_name(k)}={v}" for k, v in row["when"].items())
         amount = _money(row["value"], currency)
         if row.get("times"):
             amount += f" × {_name(row['times'])}"
             if row.get("times_min") is not None:
                 amount += f" (from {row['times_min']})"
-        rows.append({"when": when or "any request", "price": amount})
+        rows.append({"when": condition_text(row["when"]) or "any request", "price": amount})
     fallback = (price.get("fallback") or {}).get("value")
     if fallback is not None:
         ceiling = all(float(row["value"]) <= float(fallback) for row in price["table"])

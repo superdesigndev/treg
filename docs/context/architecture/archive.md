@@ -399,7 +399,7 @@ margin. `tool_called` carries `cache_price` (`full` | `repeat` | `free`). 100 re
 bills like a live call"; 0 makes repeats free.
 
 A hit is settled from the stored answer. A `settle.reported` path reads the stored body as it
-would live. The body carries no provider header, so for a v2 row whose `settle.reported` reads a
+would live. The body carries no provider header, so for a row whose `settle.reported` reads a
 header, `record()` keeps that one header's raw value on the snapshot (`reported_headers`,
 `{name: value}`, the value null when the provider sent none; NULL for a row that reads no header),
 and `lookup` hands it to the settle with the served
@@ -459,12 +459,12 @@ branch, and a fault anywhere in lookup degrades to a live call.
 `domain.catalog.results.classify` reads the buffered bytes, never rewriting them, into `found`,
 `empty`, `error` or `unknown` with bounded reason codes. Result-aware behavior applies only to
 endpoints with a verified adapter and a nonempty hit/miss expression (`has_result_rules`), reusing
-`Adapter.is_miss`, and to a v2 row with a verified adapter that declares a `miss` rule (for a 2xx or
+`Adapter.is_miss`, and to a row with a verified adapter that declares a `miss` rule (for a 2xx or
 a 4xx status), judged by its outcome declaration ([catalog-schema](catalog-schema.md)); a capability that must never be routed can opt in through a
 `routed: false` contract ([catalog](catalog.md)). A 2xx failing the `expect` success rule is `error` /
 `expect_failed` before any adapter reads it, but a value listed in the rule's `misses` is judged by
-the adapter. Strict per-endpoint validators live in `results.py` for rows in today's spelling; a v2
-row that needs one names an `error` plugin, so an answer the plugin rejects is `error`, which the
+the adapter. A
+row that needs a strict check of its own names an `error` plugin, so an answer the plugin rejects is `error`, which the
 archive treats as it treats `unknown`.
 
 `ArchiveKey.result_state` / `result_snapshot_id` track the last decisive found or empty

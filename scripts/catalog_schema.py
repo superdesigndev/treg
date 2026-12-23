@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Write the catalog's JSON Schema for editors: an endpoint file (rows in either spelling),
-each field tagged with its kind (`x-kind`).
+"""Write the catalog's JSON Schema for editors: an endpoint file, each field tagged with its kind (`x-kind`).
 
     uv run python scripts/catalog_schema.py OUT_DIR
 

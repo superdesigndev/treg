@@ -37,7 +37,6 @@ from decimal import Decimal
 from pathlib import Path
 
 import yaml
-from treg.domain.catalog.schema import spelling
 
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
@@ -198,10 +197,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
     learn what the file already knew. `--refresh` re-fetches the docs; re-verifying is what
     replaces a proven request, not re-ingesting.
 
-    A generated `cost.note` is the exception inside a carried `cost`: it describes today's rate
-    card, so the fresh one is written over the carried one. With `fresh_price_note` the same holds
-    for a carried v2 `price` (AnyAPI's note names its sources and failover ceiling); every other
-    provider keeps its reviewed `price` whole, note included.
+    A provider keeps its reviewed `price` whole, note included. With `fresh_price_note` the fresh
+    note is written over the carried one (AnyAPI's names its sources and failover ceiling).
     """
     old_file = CATALOG / f"{provider}.extended.yaml"
     old = ({ep["id"]: ep for ep in (yaml.safe_load(old_file.read_text()) or {}).get("endpoints") or []}
@@ -218,15 +215,13 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
         if not prev or prev.get("method") != ep.get("method") or prev.get("path") != ep.get("path"):
             place_added(ep)
             continue
-        fresh_notes = {key: ep[key].get("note") for key in (("cost", "price") if fresh_price_note else ("cost",))
-                       if isinstance(ep.get(key), dict)}
+        fresh_note = (ep.get("price") or {}).get("note") if fresh_price_note else None
         carried_fields = [
             "verified", "example_response", "unverified", "name", "kind", "platform_blocked", "platform_account",
-            # Reviewed per-row facts no spec carries: a price read from the provider's own bill
-            # (`cost`, the verifier's `observed_cost`), the success rule (`expect`), why a row
+            # Reviewed per-row facts no spec carries: the outcome and settle rules, why a row
             # cannot be tested, and a retired/broken `status`. Dropping them on a re-ingest
-            # silently un-prices, un-checks and un-retires rows.
-            "cost", "observed_cost", "expect", "untestable", "status",
+            # silently un-checks and un-retires rows.
+            "expect", "error", "miss", "not_found", "reserve", "settle", "bill", "untestable", "status",
             # A caller-facing caveat about the whole tool, written by a reviewer: no ingest writes one.
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
@@ -238,21 +233,17 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "authorization_method", "authorization_methods", "authorization_paths",
             "required_scopes", "required_resource", "token_type",
         ]
-        if spelling(prev) == "v2":
-            # A row in the v2 spelling carries its reviewed cost and its outcome rules, which hold
-            # the miss its adapter no longer does.
-            carried_fields += ["reserve", "settle", "bill", "error", "miss", "not_found"]
-            if prev.get("price") is not None:
-                # A price and its provenance are one reviewed fact: an absent provenance inherits the
-                # provider's default and a null one opts the row out, whatever the fresh entry says.
-                ep["price"] = prev["price"]
-                if "provenance" in prev:
-                    ep["provenance"] = prev["provenance"]
-                else:
-                    ep.pop("provenance", None)
-            for key in ("price", "expect", "reserve", "settle", "bill", "error", "miss", "not_found"):
-                if key in prev and prev[key] is None:
-                    ep[key] = None  # a reviewed opt-out of the provider's default
+        if prev.get("price") is not None:
+            # A price and its provenance are one reviewed fact: an absent provenance inherits the
+            # provider's default and a null one opts the row out, whatever the fresh entry says.
+            ep["price"] = prev["price"]
+            if "provenance" in prev:
+                ep["provenance"] = prev["provenance"]
+            else:
+                ep.pop("provenance", None)
+        for key in ("price", "expect", "reserve", "settle", "bill", "error", "miss", "not_found"):
+            if key in prev and prev[key] is None:
+                ep[key] = None  # a reviewed opt-out of the provider's default
         if carry_input:
             carried_fields.append("input")
         if carry_capability:
@@ -264,9 +255,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
                 continue
             if prev.get(field) is not None:
                 ep[field] = prev[field]
-        for key, note in fresh_notes.items():
-            if note and isinstance(ep.get(key), dict):
-                ep[key] = {**ep[key], "note": note}
+        if fresh_note and isinstance(ep.get("price"), dict):
+            ep["price"] = {**ep["price"], "note": fresh_note}
         if carry_capability and prev.get("capability") is not None and prev.get("platform"):
             # the reviewed platform (capability's first segment) wins over the ingest guess
             ep["platform"] = prev["platform"]
@@ -1844,7 +1834,7 @@ def _scope_gap(needed: list[str], granted: set[str]) -> str:
 
 def google_entry(
     provider: str, m: dict, *, platform: str, granted: set[str],
-    host: str = "", scope: str = "own_account", cost: dict | None = None, docs_url: str = "",
+    host: str = "", scope: str = "own_account", price: dict | None = None, docs_url: str = "",
 ) -> dict:
     """One extended entry from one discovery method.
 
@@ -1858,7 +1848,6 @@ def google_entry(
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
         "id": slug_id(provider, mid),
-        "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
         "path": path,
@@ -1867,8 +1856,8 @@ def google_entry(
     }
     if host:
         entry["host"] = host
-    if cost:
-        entry["cost"] = cost
+    if price:
+        entry["price"] = price
     if docs_url:
         entry["docs_url"] = docs_url
     gap = _scope_gap(m.get("scopes") or [], granted)
@@ -1917,7 +1906,7 @@ def google_flat_path_params(entry: dict) -> dict:
     return entry
 
 
-FREE_QUOTA = {"type": "free", "value": 0.0, "currency": "USD", "unit": "call",
+FREE_QUOTA = {"value": "0", "currency": "USD", "unit": "call",
               "note": "no per-call charge; billed against the API's daily quota"}
 
 
@@ -1934,7 +1923,7 @@ def ingest_google_search_console(refresh: bool) -> tuple[Path, dict]:
         # the Mobile-Friendly Test declares no scope at all: it tests any public URL and merely
         # happens to be hosted here, so it is not an own-account read
         public = not (m.get("scopes") or [])
-        e = google_entry(provider, m, platform="search-console", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="search-console", granted=granted, price=FREE_QUOTA,
                          scope="any_account" if public else "own_account",
                          docs_url="https://developers.google.com/webmaster-tools/v1/api_reference_index")
         if _route_key(e["method"], e["path"]) in skip:
@@ -1965,14 +1954,14 @@ def ingest_google_analytics(refresh: bool) -> tuple[Path, dict]:
     skip = core_route_keys(provider)
     endpoints, gaps, admin = [], 0, 0
     for m in google_methods(google_discovery("analyticsdata", "v1beta", refresh)):
-        e = google_entry(provider, m, platform="google-analytics", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="google-analytics", granted=granted, price=FREE_QUOTA,
                          docs_url="https://developers.google.com/analytics/devguides/reporting/data/v1")
         if _route_key(e["method"], e["path"]) in skip:
             continue
         gaps += bool(e.get("scope_gap"))
         endpoints.append(e)
     for m in google_methods(google_discovery("analyticsadmin", "v1beta", refresh)):
-        e = google_entry(provider, m, platform="google-analytics", granted=granted, cost=FREE_QUOTA,
+        e = google_entry(provider, m, platform="google-analytics", granted=granted, price=FREE_QUOTA,
                          host="analyticsadmin.googleapis.com",
                          docs_url="https://developers.google.com/analytics/devguides/config/admin/v1")
         if _route_key(e["method"], e["path"]) in skip:
@@ -2021,7 +2010,7 @@ def ingest_google_tag_manager(refresh: bool) -> tuple[Path, dict]:
             m,
             platform="google-tag-manager",
             granted=granted,
-            cost=FREE_QUOTA,
+            price=FREE_QUOTA,
             docs_url="https://developers.google.com/tag-platform/tag-manager/api/reference/rest/v2",
         )
         google_flat_path_params(e)
@@ -2092,7 +2081,7 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
     for service, version, host in GBP_SERVICES:
         for m in google_methods(google_discovery(service, version, refresh)):
             e = google_entry(provider, m, platform="google-business", granted=granted,
-                             host=host, cost=FREE_QUOTA,
+                             host=host, price=FREE_QUOTA,
                              docs_url=f"https://developers.google.com/my-business/reference/{service}/rest")
             if _route_key(e["method"], e["path"]) in skip:
                 continue
@@ -2104,9 +2093,9 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
-            "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
+            "host": "mybusiness.googleapis.com", "price": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
         })
     notes = [
@@ -2281,15 +2270,14 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
             break
         endpoints.append({
             "id": f"{provider}.gaql-{resource.replace('_', '-')}",
-            "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
             "path": path,
             "summary": f"GAQL FROM {resource} — {summary}",
             "scope": "own_account",
-            "cost": {"type": "free", "value": 0.0, "currency": "USD",
-                     "note": "no per-call charge; counts against the developer token's daily "
-                             "operation limit (Basic access: 15,000 operations/day)"},
+            "price": {"value": "0", "currency": "USD", "unit": "call",
+                      "note": "no per-call charge; counts against the developer token's daily "
+                              "operation limit (Basic access: 15,000 operations/day)"},
             "input": {
                 "pathParams": {"customer_id": {
                     "type": "string", "required": True,
@@ -2801,11 +2789,10 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
-            "cost": {"type": "free", "value": 0.0, "currency": "USD",
-                     "unit": "call",
-                     "note": "no per-call charge; counted against the app's Graph API rate limit"},
+            "price": {"value": "0", "currency": "USD", "unit": "call",
+                      "note": "no per-call charge; counted against the app's Graph API rate limit"},
             "docs_url": docs,
         }
         if gap:

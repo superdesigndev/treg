@@ -392,11 +392,8 @@ The header suggests a separate call with that route's inputs.
 
 `strip_reported_charge` (`TREG_STRIP_REPORTED_CHARGE`, off by default) removes the provider's own
 charge from a metered 2xx answer before the caller sees it (AGENTS.md non-negotiable 4). The member
-is the one the row's settlement reads: `reported_charge.path_of` takes a v2 row's
-`settle.reported.path`, or a row in today's spelling's `cost.reported_charge.path` under
-`response` (the move `scripts/catalog_v2.py` makes), so both spellings strip alike; a
-header-reported charge, a usage meter and a provider read hard-coded in `_observed_cost_micro` name
-no member. `reported_charge.without` is pure: it finds the selected objects as `paths.select`
+is the one the row's settlement reads: `reported_charge.path_of` takes the row's `settle.reported.path`; a
+header-reported charge and a usage meter name no member. `reported_charge.without` is pure: it finds the selected objects as `paths.select`
 walks them, cuts every occurrence of the member out of each and keeps every other byte (indentation,
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
@@ -725,7 +722,7 @@ and puts the provider's token at that path. A cursor for another body is refused
 `_treg.paging`. Page numbers are not supported: a provider whose order changes between calls repeats
 and skips rows. Any other body paging key (`page`, `offset`, ...) the contract does not declare is
 refused 422 `route_paging_unsupported`, never dropped, since a dropped one re-bills page one.
-A candidate whose v1 or v2 price table matches the adapted upstream request is priced from that
+A candidate whose price table matches the adapted upstream request is priced from that
 request (`quote_child`), the same figure its child hold reserves (for tables without `times`,
 `reserve.money`, or `settle.worst_case`), so `X-Treg-Route-Max-Cost` judges the size and tier asked
 for.

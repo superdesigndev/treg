@@ -1,5 +1,5 @@
-"""What a call to a v2 row holds and settles at: its `price`, `reserve`, `settle` and `bill`, in the
-settlement order of catalog schema v2. Pure: no session, no network; reads only the catalog."""
+"""What a call to a catalog row holds and settles at: its `price`, `reserve`, `settle` and `bill`, in the
+settlement order of docs/context/architecture/money.md. Pure: no session, no network; reads only the catalog."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ def _meter(unit: str) -> tuple[str, str | None]:
 
 
 def request_document(ep: dict, request_data: dict, *, defaults: bool) -> dict:
-    """The caller's request as v2 request paths read it: `body`, and `query` holding the path
+    """The caller's request as request paths read it: `body`, and `query` holding the path
     parameters too. With `defaults`, declared input defaults are applied and values are coerced by
     their declared type, as price tables compare them; a body that is not a JSON object is as sent."""
     values = settlement_basis.with_defaults(request_data, ep.get("input") or {}) if defaults else request_data
@@ -83,14 +83,11 @@ def _block(price: dict, request: dict, input_schema: dict, rate: Decimal) -> Dec
 
 def table_price(ep: dict, request_data: dict) -> Decimal:
     """What a price table holds for `request_data`, in the table's own currency per `per` units:
-    the first row whose conditions hold, else the fallback, by the matcher the hold uses in either
-    spelling (a v2 row's `_block`, today's `table_amount_micro`). The catalog quotes a table at
-    this price for its default request (`catalog.store.configure_table_price`)."""
-    if "bill" in ep:
-        return _block(ep["price"], request_document(ep, request_data, defaults=True),
-                      ep.get("input") or {}, Decimal(1))
-    micro = settlement_basis.table_amount_micro(ep["cost"], request_data, ep.get("input") or {}, 1_000_000)
-    return Decimal(micro) / _MICRO
+    the first row whose conditions hold, else the fallback, by the matcher the hold uses. The
+    catalog quotes a table at this price for its default request
+    (`catalog.store.configure_table_price`)."""
+    return _block(ep["price"], request_document(ep, request_data, defaults=True),
+                  ep.get("input") or {}, Decimal(1))
 
 
 def amount(terms: dict, units: int | float | Decimal) -> int:
@@ -145,7 +142,7 @@ def _rows(rule: dict, request: dict) -> int | None:
     """Rows the caller asks for, clamped to [1, max]; the default when the request lacks them, and
     None when there is no default to fall back on."""
     top = int(rule["max"])
-    found = select(rule["param"], request) if rule.get("param") else []
+    found = select(rule["param"], request)
     value = found[0] if found else None
     raw = str(value).strip() if value is not None and not isinstance(value, list) else ""
     if raw.isascii() and raw.isdigit():
@@ -182,7 +179,7 @@ def require_request(ep: dict, request_data: dict) -> None:
             if isinstance(value, list) and isinstance(spec, dict) and not params.takes_list(spec):
                 raise _invalid(ep, name, "repeat", f"{ep['id']} takes {name} once")
     rule = (ep.get("reserve") or {}).get("rows")
-    if rule and rule.get("param"):
+    if rule:
         found = select(rule["param"], request_document(ep, request_data, defaults=False))
         if found and found[0] is not None and not _whole(found[0], int(rule["max"])):
             raise _invalid(ep, rule["param"], "range",
@@ -223,13 +220,13 @@ def require_rows(ep: dict, request_data: dict, raw_body: bytes = b"") -> None:
     rule = (ep.get("reserve") or {}).get("rows")
     if not rule:
         return
-    param = rule.get("param") or ""
+    param = rule["param"]
     if param.startswith("query.") and param.removeprefix("query.") in _body_names(request_data, raw_body):
         name = param.removeprefix("query.")
         raise _invalid(ep, f"body.{name}", "platform",
                        f"{ep['id']} reads {name} from the query on treg's key; send it as the query "
                        f"parameter {name}, not in the body")
-    if param and not rule.get("default"):
+    if not rule.get("default"):
         _require_exact_name(ep, [param], request_data)
     top = int(rule.get("platform_max") or rule["max"])
     rows = _rows(rule, request_document(ep, request_data, defaults=False))
@@ -371,7 +368,7 @@ def plugin_request(ep: dict, request_data: dict) -> plugins.Request:
 
 
 def price(ep: dict, cat, request_data: dict) -> tuple[int, int, int, dict]:
-    """(hold, unit, reported-credit unit, terms) for a call to a v2 row, in RAW micro-USD.
+    """(hold, unit, reported-credit unit, terms) for a call to a row, in RAW micro-USD.
 
     The hold is the reserved units at the matched unit price. `unit` is one `price.value` (a
     table's fallback), the scalar the views show. `terms` is everything the settle reads, frozen
@@ -438,7 +435,7 @@ def price(ep: dict, cat, request_data: dict) -> tuple[int, int, int, dict]:
 
 
 def worst_case_micro(ep: dict, cat) -> int:
-    """RAW micro-USD of a v2 row's `settle.worst_case` in its price's currency, 0 when it declares
+    """RAW micro-USD of a row's `settle.worst_case` in its price's currency, 0 when it declares
     none or the currency has no rate."""
     worst = (ep.get("settle") or {}).get("worst_case")
     price_ = ep.get("price") or {}
@@ -454,9 +451,8 @@ def _reads_request(ep: dict) -> bool:
 
 
 def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:
-    """The frozen basis in the vocabulary both spellings share: `usage` freezes the meters a usage
-    settle reads, as today's spelling does; every other v2 settle is `observed` (the answer decides,
-    else the hold)."""
+    """The frozen basis: `usage` freezes the meters a usage settle reads; every other settle is
+    `observed` (the answer decides, else the hold)."""
     usage = (ep.get("settle") or {}).get("usage")
     when = "terminal" if terminal else "response"
     if usage is None:
@@ -622,8 +618,7 @@ def charge(terms: dict, basis_: dict, hold: int, status: int, doc: object, *, ra
            submitted: int | None = None, archived: bool = False) -> tuple[int | None, int]:
     """(observed, actual) for a 2xx answer, by the settlement order from step 2: `free_when`, a
     readable reported charge, then the outcome with `bill`, then the `settle` form. `observed` is
-    what the answer itself said it cost: a free outcome with no settle evidence says 0, as a row in
-    today's spelling records it. A `terminal` answer is an async task's, settled with what the
+    what the answer itself said it cost: a free outcome with no settle evidence says 0. A `terminal` answer is an async task's, settled with what the
     provider reported on its `submitted` submission. An `archived` answer is an archive hit,
     which carries no provider header to report a charge."""
     request_values = request_data if request_data is not None else terms.get("request") or {}
@@ -652,10 +647,9 @@ def charge(terms: dict, basis_: dict, hold: int, status: int, doc: object, *, ra
 
 
 def terminal(terms: dict, basis_: dict, outcome: str, doc: object) -> int:
-    """What an async v2 task settles at on its terminal answer: a `billed_failure` is charged by
+    """What an async task settles at on its terminal answer: a `billed_failure` is charged by
     its `settle` form, a `success` goes through steps 2 to 5 with the terminal document. A reported
-    settle is the figure the provider reported on the submission, as a row in today's spelling
-    settles it."""
+    settle is the figure the provider reported on the submission."""
     hold = int(basis_.get("reserve_micro") or 0)
     raw = json.dumps(doc).encode() if doc is not None else b""
     submitted = basis_.get("submission_charge_micro")
@@ -666,17 +660,15 @@ def terminal(terms: dict, basis_: dict, outcome: str, doc: object) -> int:
     return _settled(terms, basis_, hold, doc, raw, _evidence(terms, hold, doc, None, None))
 
 
-def persisted(basis_: dict, terms: dict | None) -> dict:
-    """The basis an async task is stored with: a v2 row's terms ride along, so the worker settles
+def persisted(basis_: dict, terms: dict) -> dict:
+    """The basis an async task is stored with: the row's terms ride along, so the worker settles
     the terminal answer by the rules and rates the call was resolved with."""
-    return basis_ if terms is None else {**basis_, "terms": terms}
+    return {**basis_, "terms": terms}
 
 
 def settle_terminal(basis_: dict, outcome: str, doc: object) -> int:
     """Raw micro-USD an async task settles at on a `success` or `billed_failure` terminal answer."""
-    if basis_.get("terms") is not None:
-        return terminal(basis_["terms"], basis_, outcome, doc)
-    return settlement_basis.settle(basis_, {"terminal": doc})
+    return terminal(basis_["terms"], basis_, outcome, doc)
 
 
 def _answer_path(path: str) -> str:
@@ -692,7 +684,7 @@ def _answer_path(path: str) -> str:
 
 
 def evidence_paths(ep: dict) -> tuple[str, ...]:
-    """What a spooled answer to a v2 row keeps: the top-level objects its usage meters read, then
+    """What a spooled answer to a row keeps: the top-level objects its usage meters read, then
     every other answer path its outcome and settle rules read."""
     settle = ep.get("settle") or {}
     usage = settle.get("usage") or {}

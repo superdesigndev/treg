@@ -147,8 +147,8 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     (tmp_path / "example.extended.yaml").write_text(
         "provider: example\nendpoints:\n"
         "- id: example.x.priced\n  method: POST\n  path: /priced\n  added: '2026-08-02'\n"
-        "  cost: {type: per_call, value: 0.6, currency: USD, unit: call}\n"
-        "  observed_cost: 0.5\n  expect: {json_path: ok, equals: true}\n  status: retired\n"
+        "  price: {value: '0.6'}\n  provenance: {source: docs}\n"
+        "  expect: {path: response.ok, op: equals, value: true}\n  status: retired\n"
         "  untestable: needs a crawl\n  platform_blocked: no owner\n"
         "- id: example.x.reader\n  method: GET\n  path: /reader\n  added: '2026-08-02'\n"
         "  platform_blocked: no owner\n")
@@ -159,8 +159,8 @@ def test_ingest_carries_reviewed_prices_rules_and_status_but_not_a_superseded_bl
     ]
     ingest.carry_verification("example", endpoints)
     priced, reader = endpoints
-    assert priced["cost"]["value"] == 0.6 and priced["observed_cost"] == 0.5
-    assert priced["expect"] == {"json_path": "ok", "equals": True}
+    assert priced["price"] == {"value": "0.6"} and priced["provenance"] == {"source": "docs"}
+    assert priced["expect"] == {"path": "response.ok", "op": "equals", "value": True}
     assert priced["status"] == "retired" and priced["untestable"] == "needs a crawl"
     assert priced["platform_blocked"] == "no owner"
     assert "platform_blocked" not in reader

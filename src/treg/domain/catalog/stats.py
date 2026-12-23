@@ -60,7 +60,7 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
             empty_fails: bool) -> tuple[bool, bool]:
     """(success, failure) of one row the endpoint answered; neither = not decided.
 
-    A row carrying `outcome` (a v2 row's own declaration, `results.judged_outcome`) is judged by
+    A row carrying `outcome` (the row's own declaration, `results.judged_outcome`) is judged by
     it whatever its status: `hit` succeeds, `miss` fails only where the capability counts an empty
     answer as a failure (`empty_fails`, the contract's `empty_is_failure`), and `not_found` (the
     target itself does not exist) decides nothing. An error a row declares inside a 2xx mixes the
@@ -413,10 +413,10 @@ async def observed(
     405 coming back from the provider says the recorded method is wrong — a stale catalog contract,
     not a bad query — and it is counted as decided against the endpoint.
 
-    **A row's own `outcome` comes before all of that** (`decided`): a v2 row says what its answers
+    **A row's own `outcome` comes before all of that** (`decided`): a row says what its answers
     mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
     and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
-    one outcome a row in either spelling can carry: the provider's declared own-failure answer, or
+    one outcome not judged by its rules: the provider's declared own-failure answer, or
     a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
