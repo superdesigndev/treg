@@ -302,7 +302,8 @@ against a real server.
 `TREG_API_DATABASE_URL` and `TREG_BACKGROUND_DATABASE_URL` send the API and background pools
 through a transaction-pooling PgBouncer in front of the same database. The admin pool, the read
 pool (PgBouncer refuses its `default_transaction_read_only` startup parameter), migrations
-(`maintenance.py` reads `_db_url`) and a job's run lock (`only_one_run`) keep `TREG_DATABASE_URL`;
+(`maintenance.py` reads `_db_url`), a job's run lock (`only_one_run`) and the drop of expired
+call record weeks (`own_connection`) keep `TREG_DATABASE_URL`;
 `own_connection_session` follows the API pool's URL. Startup (`verify_pooler_databases`) refuses
 either URL when it reaches another database, role, schema or server, or when asyncpg's prepared
 statements reach the server under their own names: asyncpg prepares every statement, so the pooler

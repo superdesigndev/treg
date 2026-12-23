@@ -168,8 +168,7 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
         if not expired:
             return dropped
         # DETACH ... CONCURRENTLY runs as two transactions of its own, so it cannot run in one.
-        async with own_connection(session_factory.kw["bind"].url, lock_timeout=LOCK_TIMEOUT,
-                                  statement_timeout=DETACH_TIMEOUT) as connection:
+        async with own_connection(lock_timeout=LOCK_TIMEOUT, statement_timeout=DETACH_TIMEOUT) as connection:
             for _, name, attached, pending in expired:
                 if attached:
                     how = "FINALIZE" if pending else "CONCURRENTLY"

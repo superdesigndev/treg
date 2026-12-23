@@ -568,7 +568,8 @@ is no default partition for the same reason: every attach would lock and scan it
 
 **Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`,
 `maintain()` detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
-all older than `N` days, so the last `N` days are always whole. What goes with a week: its rows in
+all older than `N` days, so the last `N` days are always whole. It does so on a connection of its
+own to `TREG_DATABASE_URL`: a transaction pooler refuses the settings that bound the detach. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
 stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
 rollups read forward from a cursor and lose nothing once they have caught up.
