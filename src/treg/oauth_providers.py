@@ -2124,6 +2124,33 @@ AGENTLINE = OAuthProvider(
     team_accounts=True,
 )
 
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign in to the ComputeSDK platform and open API keys.",
+        "Create an organization API key and copy it.",
+    ),
+    setup_note="A sandbox spends your ComputeSDK credit for as long as it runs; prices, quotes, dry "
+               "runs, commands and files are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Start a cloud sandbox on one of many hosts, run commands in it, move files in and out, "
+            "and open what it serves.",
+    base_url="https://platform.computesdk.com",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/api/v1/billing/balance",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -5039,7 +5066,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE,
+        AGENTLINE, COMPUTESDK,
     )
 }
 

@@ -262,8 +262,10 @@ member, in USD. It is never a price by itself: treg records it on the call as `c
 by the row's own rules (a row may also settle from the same member through `settle.reported`), and `reconcile` flags the row only when it exceeds the price. A metered 2xx answer reaches the caller without it, whatever
 `TREG_STRIP_REPORTED_CHARGE` and `X-Treg-Keep-Reported-Charge` say, and the team's call history
 serves `cost_observed_micro` as null ([proxy-model](proxy-model.md)). `hide: [response.y]` names
-other members to remove with it, such as one describing treg's account. A team's own key is relayed
-unchanged.
+other members to remove with it, such as one describing treg's account. A row whose answers state no
+charge names only `hide` (a quote that shows treg's balance), and its free answer is then read whole
+to remove them. A free `kind: utility` list that also names a `path` still streams unread. A team's
+own key is relayed unchanged.
 
 ## A row whose answers quote the credential
 

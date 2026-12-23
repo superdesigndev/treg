@@ -47,7 +47,7 @@ from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
 from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
+from . import admission, call_errors, keyslots, resource_facts, suppression, suppression_observe, suppression_rehearse, trial
 from . import suppression_answer, suppression_paid
 from . import controls
 from . import sponsored as sponsored_call
@@ -1118,6 +1118,8 @@ async def _apply_managed_resource_result(
                     resource_kind=str(rule.get("kind") or ""), upstream_id=upstream_id,
                     display_name=display_name, created_by=caller.email,
                     source_call_id=call_ref, key_slot=mk.key_slot,
+                    facts=resource_facts.read(
+                        mk.provider, str(rule.get("kind") or ""), upstream_id, document),
                 )
                 await resource_db.commit()
         except provider_resources.ResourceCollision as exc:
@@ -1146,6 +1148,14 @@ async def _apply_managed_resource_result(
         return
     ids = _managed_values(endpoint, rule, query, request_body, request_headers)
     public_ids = set(mk.public_resource_ids)
+    kind = str(rule.get("kind") or "")
+    # Only an answer about the resource itself is read for facts, never one that relays its content.
+    answered = None
+    if operation in ("read", "update") and resource_facts.reads(mk.provider, kind):
+        try:
+            answered = json.loads(response_body)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            answered = None
     try:
         async with session_maker() as resource_db:
             for upstream_id in ids:
@@ -1168,6 +1178,10 @@ async def _apply_managed_resource_result(
                         name = _document_value(document, str(name_rule.get("path") or ""))
                         if isinstance(name, str) and name.strip():
                             provider_resources.rename(row, name)
+                facts = (resource_facts.read(mk.provider, kind, upstream_id, answered)
+                         if answered is not None else None)
+                if facts is not None:
+                    provider_resources.learn(row, facts, paid_by=call_ref if operation == "update" else "")
             await resource_db.commit()
     except Exception as exc:
         raise GatewayFailed(

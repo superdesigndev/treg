@@ -73,6 +73,7 @@ sources:
   - src/treg/alembic/versions/0164_call_record_id_references_bigint.py
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
   - src/treg/alembic/versions/0167_call_record_removal.py
+  - src/treg/alembic/versions/0168_provider_resource_facts.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
@@ -194,6 +195,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`PendingOAuth`** carries every per-provider quirk through the redirect so the callback
   exchanges the code exactly as the consent URL was built.
 - **`ProviderResource`** deletes tombstone the row, preserving retry authorization and audit.
+  `expires_at` and `details` are set only on a kind that ends by itself
+  ([team-accounts](team-accounts.md), "A resource that ends by itself").
   `key_slot` on it, `AsyncTaskRecord` and `AsyncResourceRecord` names the treg-owned account the
   object lives on; NULL means the primary ([proxy-model](proxy-model.md), "Several treg-owned
   accounts").

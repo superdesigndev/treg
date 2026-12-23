@@ -21,6 +21,7 @@ async def list_provider_resources(
     provider: str = Query(default=""),
     kind: str = Query(default=""),
     include_deleted: bool = Query(default=False),
+    include_ended: bool = Query(default=False),
     source: Literal["auto", "platform"] = Query(default="auto"),
     caller: Caller = Depends(require_member),
 ) -> list[dict]:
@@ -32,6 +33,7 @@ async def list_provider_resources(
             provider=provider,
             kind=kind,
             include_deleted=include_deleted,
+            include_ended=include_ended,
             source=source,
             upstream_client=request.app.state.http,
             client_ip=_client_ip(request),
@@ -49,8 +51,8 @@ async def provider_resource_statuses(
     request: Request,
     caller: Caller = Depends(require_member),
 ) -> list[dict]:
-    """What each provider says now about the team's resources that lapse or spend a prepaid balance:
-    renewal date, balance left, and warnings. Resources whose provider reports none are absent."""
+    """What each provider says now about the team's resources that lapse, end by themselves or spend a
+    prepaid balance: renewal or end date, balance left, and warnings. Resources whose provider reports none are absent."""
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="use this team's credential")
     return await provider_resource_app.statuses_for_caller(caller, upstream_client=request.app.state.http)

@@ -71,7 +71,7 @@ wait for the user to complete it in the host.
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
 - an answer you never received → `call_result` lists the team's latest calls and reads a finished
   one's answer; check it before calling again. For a long answer, follow `page.note`.
-- the team's own tools → `my_tools`; cloned voices and other provider objects → `resources_list`;
+- the team's own tools → `my_tools`; cloned voices, sandboxes and the like → `resources_list`;
   the balance → `balance`.
 - In Hermes, send these reports only when the user explicitly asks (see **Feedback and reviews**).
   Feedback → `feedback`; a review → `review`; a result you later found wrong

@@ -13,6 +13,11 @@ sources:
   - src/treg/alembic/versions/0162_team_account_event.py
   - src/treg/application/team_account_sweep.py
   - src/treg/alembic/versions/0163_team_account_sweep.py
+  - src/treg/application/provider_resources.py
+  - src/treg/application/call/resource_facts.py
+  - src/treg/domain/plugins/computesdk.py
+  - src/treg/infra/computesdk.py
+  - src/treg/alembic/versions/0168_provider_resource_facts.py
 related:
   - architecture/proxy-model.md
   - architecture/auth-secrets.md
@@ -149,6 +154,34 @@ the balance is low. For an AgentLine number those are `renews_at` (released thre
 and `inbound_remaining_usd` of `inbound_cap_usd`: under $1 is low, and under one minute of calls is
 used up, which blocks incoming calls. A number never given inbound credit warns of nothing. Another
 provider's resource joins by adding its reader.
+
+### A resource that ends by itself
+
+A ComputeSDK sandbox is made on treg's one shared account, so `managed_resource` is what keeps teams
+apart there, and it ends when the lifetime the team paid for is over, with no call to say so. Its
+row holds two facts the provider's answers state: `expires_at` and `details` (host, size, CPUs,
+memory, lifetime). `application/call/resource_facts.py` is the one place a (provider, kind) gets a
+reader; a create, a `read` and an `update` learn from their answers, a `use` never does, because its
+answer is the sandbox's own content. An answer that states no facts changes none, and never undoes a
+create that was paid for.
+
+- **Over is computed, never written.** The row stays `active` past `expires_at`, so the team can
+  still read it; `provider_resources.list_for_org` leaves it out unless `include_ended` asks for the
+  latest 200 (the dashboard does, behind "Show ended"). Deleting one early moves `expires_at` to
+  now. `view` adds `state`, `expires_at`, `seconds_left`, `details` and `paid_micro` to such a row
+  only: every other resource keeps its shape.
+- **`paid_micro`** is the sum of `cost_charged_micro` over the calls that paid for it: its create and
+  each extension (`details.calls`, not shown). It is null when one of those records is missing.
+- **The status read** uses the key of the treg account the row was made on (`key_slot`), not a team
+  account, and keeps what it learns. Running out is what was paid for, so it warns of nothing.
+- **Prices.** ComputeSDK bills by the second for as long as a sandbox runs; treg bills the whole
+  lifetime when it starts, at the rate of the host it landed on (`plugins/computesdk.py`), and each
+  extension when it is added. Nothing bills a sandbox later, so its lifetime must be bounded:
+  `computesdk.create` requires one, and refuses on treg's key every field that reaches an object of
+  the account itself, changes who pays, or that treg has not read yet.
+- **Own keys.** The create row sets `own_key_fallback: false` ([proxy-model](proxy-model.md),
+  "Own-key fallback"). A sandbox made on treg's key is used, extended and destroyed there also once
+  the team has its own key (same file, "Own key and a resource on treg's account").
 
 ## Provider events
 

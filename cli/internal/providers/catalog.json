@@ -678,6 +678,17 @@
    "probe": "account/balance"
   },
   {
+   "provider": "ComputeSDK",
+   "tokens": [
+    "COMPUTESDK"
+   ],
+   "base_url": "https://platform.computesdk.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/billing/balance"
+  },
+  {
    "provider": "Fetchin",
    "tokens": [
     "FETCHINIO"

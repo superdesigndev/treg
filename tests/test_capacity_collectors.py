@@ -1314,3 +1314,18 @@ async def test_forager_balance_reads_the_free_current_user():
             lambda _: httpx.Response(200, json={"accounts": []}))) as client:
         with pytest.raises(ValueError, match="no credit balance"):
             await collectors._forager(client, "test-key")
+
+
+async def test_computesdk_balance_reads_the_credit_and_what_running_sandboxes_hold():
+    def probe(request):
+        assert str(request.url) == "https://platform.computesdk.com/api/v1/billing/balance"
+        assert request.headers["authorization"] == "Bearer test-key"
+        return httpx.Response(200, json={"balanceMicroUsd": 24_500_000, "heldMicroUsd": 170_000, "holds": []})
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(probe)) as client:
+        row = await collectors._computesdk(client, "test-key")
+    assert row["value"] == 24.5 and row["unit"] == "USD" and "$0.17" in row["note"]
+    async with httpx.AsyncClient(transport=httpx.MockTransport(
+            lambda _: httpx.Response(200, json={"balanceMicroUsd": None}))) as client:
+        with pytest.raises(ValueError, match="no valid balance"):
+            await collectors._computesdk(client, "test-key")

@@ -115,6 +115,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "financialdatasets": ("credits", "auto_recharge", "manual"),
     "fishaudio": ("cash", "manual", "api"),
     "agentline": ("cash", "manual", "api"),
+    "computesdk": ("cash", "manual", "api"),
     "bounceban": ("credits", "manual", "api"),
     # The free API reports only the current balance, not whether vendor Auto-Pay is enabled.
     # Treat replenishment as manual until that account setting is explicitly verified.
@@ -361,8 +362,9 @@ def policy_population(configured_keys: set[str] | None = None) -> list[str]:
 
 # tikhub is out of overflow scope (429s, auto top-up works, Monid re-shapes
 # its responses); scrapecreators is funded, not routed (every aggregator route is ~10× our price);
-# agentline acts on a team's own phone numbers and calls, which no other provider holds.
-_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators", "agentline"})
+# agentline acts on a team's own phone numbers and calls, computesdk on its own sandboxes, which no
+# other provider holds.
+_NO_OVERFLOW = frozenset({"tikhub", "scrapecreators", "agentline", "computesdk"})
 
 
 def default_policy(provider: str, *, has_key: bool) -> CapacityPolicy:

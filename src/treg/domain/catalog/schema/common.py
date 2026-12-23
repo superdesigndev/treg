@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import Discriminator, Field, Tag
+from pydantic import Discriminator, Field, Tag, model_validator
 
 from .base import Date, Model, field
 from .paths import ResponsePath
@@ -96,10 +96,17 @@ class TestRequest(Model):
 
 class ProviderCost(Model):
     """The member of an answer that says what the provider charges treg, and the members to `hide`
-    with it because they describe treg's own account."""
+    because they describe treg's own account. A row whose answers never state the charge names only
+    the second."""
 
-    path: ResponsePath
+    path: ResponsePath | None = None
     hide: list[ResponsePath] | None = None
+
+    @model_validator(mode="after")
+    def _names_something(self) -> ProviderCost:
+        if self.path is None and not self.hide:
+            raise ValueError("provider_cost names a path, members to hide, or both")
+        return self
 
 
 class RowBase(Model):
@@ -142,6 +149,7 @@ class RowBase(Model):
     platform_blocked: str | None = field(kind="A")
     platform_account: str | None = field(kind="A", pattern=r"^[a-z0-9][a-z0-9_-]{0,31}$")
     platform_request: dict[str, Json] | None = field(kind="A")
+    own_key_fallback: Literal[False] | None = field(kind="A")
     team_label: list[str] | None = field(kind="A")
     caller_email: list[str] | None = field(kind="A")
     scope_gap: str | None = field(kind="A")

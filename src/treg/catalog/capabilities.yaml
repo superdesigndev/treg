@@ -156,6 +156,7 @@ platforms:
   producthunt: {label: "Product Hunt", category: "Community", summary: "Products and daily launches from Product Hunt."}
   stackoverflow: {label: "Stack Overflow", category: "Developer", summary: "Questions by tag from Stack Overflow."}
   packages: {label: "Package registries", category: "Developer", summary: "Package facts from npm, PyPI and crates.io."}
+  sandboxes: {label: "Cloud sandboxes", category: "Developer", summary: "Give an AI agent its own computer in the cloud: start one, run commands, move files in and out, open what it serves, and shut it down."}
   ai-models: {label: "AI model pricing and metadata", category: "Developer", summary: "Compare AI model prices across providers and look up model and provider metadata."}
   medium: {label: "Medium", category: "Research & public data", summary: "Posts of a Medium tag, author or publication."}
   substack: {label: "Substack", category: "Research & public data", summary: "Latest posts of a Substack publication."}

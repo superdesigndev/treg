@@ -2,9 +2,9 @@ export default {
 async loadTeamResources(){
       if(!this.activeOrgId) return;
       this.teamResourceBusy=true; this.teamResourceErr=''; const live=this.ticket('teamResources');
-      try{ const rows=await this.api('/orgs/'+this.activeOrgId+'/provider-resources?source=platform');
+      try{ const rows=await this.api('/orgs/'+this.activeOrgId+'/provider-resources?source=platform&include_ended=true');
         if(!live()) return;
-        this.teamResources=rows;
+        this.teamResources=rows; this.teamResourceNow=Date.now();
         this.teamResourcePage=Math.min(this.teamResourcePage,Math.max(1,Math.ceil(this.teamResources.length/this.teamResourcePageSize)));
         this.loadTeamResourceStatus(); }
       catch(e){ if(live()){ this.teamResources=[]; this.teamResourceErr='Could not load team resources: '+(e.detail||e.status||e); } }
@@ -25,6 +25,73 @@ teamResourceStatusLines(status){
         lines.push(status.expires_label+' '+(isNaN(d)?status.expires_at:d.toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric',timeZone:'UTC'}))); }
       if(status.balance!=null) lines.push(status.balance_label+' '+money(status.balance)+(status.balance_total!=null?' of '+money(status.balance_total):''));
       return lines;
+    },
+teamResourceLife(resource){
+      // Only a resource that ends by itself has a state; every other kind lasts until it is deleted.
+      if(!resource.state) return null;
+      const status=this.teamResourceStatus[resource.id]||{};
+      const ends=new Date(status.expires_at||resource.expires_at), left=ends-this.teamResourceNow;
+      return {ends, left, over:resource.state==='ended'||!!status.ended||left<=0};
+    },
+teamResourceLifeText(resource){
+      const life=this.teamResourceLife(resource);
+      if(life.over) return 'Ended '+life.ends.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+      const minutes=Math.floor(life.left/60000);
+      if(minutes<1) return 'Ends in less than a minute';
+      return 'Ends in '+(minutes<60?minutes+' min':Math.floor(minutes/60)+' h'+(minutes%60?' '+minutes%60+' min':''));
+    },
+teamResourceFacts(resource){
+      const d=resource.details||{}, facts=[];
+      const machine=[d.cpus!=null&&d.cpus+' vCPU',d.memory_mb!=null&&(d.memory_mb/1024).toLocaleString('en-US',{maximumFractionDigits:1})+' GB'].filter(Boolean).join(', ');
+      if(machine||d.size) facts.push([d.size,machine].filter(Boolean).join(' · '));
+      if(resource.paid_micro!=null) facts.push('Paid '+this.money(resource.paid_micro));
+      return facts;
+    },
+isRunningSandbox(resource){ return resource.provider==='computesdk'&&resource.kind==='sandbox'&&!this.teamResourceLife(resource).over; },
+sandboxMinutesToAdd(resource){
+      const total=Math.floor((14400000-((resource.details||{}).lifetime_ms||0))/60000);
+      const choices=[15,30,60,120,180].filter(m=>m<total);
+      return total>=1?[...choices,total]:[];
+    },
+beginExtendSandbox(resource){ const choices=this.sandboxMinutesToAdd(resource);
+      this.sandboxDialog={action:'extend',sandbox:resource,choices,minutes:choices.includes(30)?30:choices[choices.length-1],busy:false,error:''}; },
+beginDestroySandbox(resource){ this.sandboxDialog={action:'destroy',sandbox:resource,busy:false,error:''}; },
+closeSandboxDialog(){ if(this.sandboxDialog&&!this.sandboxDialog.busy) this.sandboxDialog=null; },
+sandboxMinutesText(minutes){
+      if(minutes<60) return minutes+' minutes';
+      const hours=Math.floor(minutes/60);
+      return minutes%60?hours+' h '+minutes%60+' min':hours+(hours===1?' hour':' hours');
+    },
+sandboxNewEnd(dialog){
+      const life=this.teamResourceLife(dialog.sandbox), ends=new Date(life.ends.getTime()+dialog.minutes*60000);
+      return ends.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    },
+sandboxExtraCost(dialog){
+      const paid=dialog.sandbox.paid_micro, lifetime=(dialog.sandbox.details||{}).lifetime_ms;
+      return paid&&lifetime?'about '+this.money(paid*dialog.minutes*60000/lifetime):'';
+    },
+async submitSandboxDialog(){
+      const d=this.sandboxDialog; if(!d||d.busy) return;
+      d.busy=true; d.error='';
+      const id='?id='+encodeURIComponent(d.sandbox.upstream_id);
+      try{
+        const r=d.action==='extend'
+          ?await fetch('/call/computesdk.sandboxes.extend'+id,{method:'POST',credentials:'include',headers:{...this.headers(),'content-type':'application/json'},
+            body:JSON.stringify({timeoutMs:d.sandbox.details.lifetime_ms+d.minutes*60000})})
+          :await fetch('/call/computesdk.sandboxes.destroy'+id,{method:'DELETE',credentials:'include',headers:{...this.headers()}});
+        const missing=d.action==='destroy'&&r.status===404;
+        if(!r.ok&&!missing){
+          const text=await r.text(); let said={}; try{ said=JSON.parse(text)||{}; }catch(_){}
+          const detail=said.detail||said; throw new Error(typeof detail==='string'?detail:detail.message||detail.error||text||('HTTP '+r.status));
+        }
+        if(missing){
+          // Gone only if treg's list says so too: the provider may have looked in another account.
+          await this.loadTeamResources();
+          const row=this.teamResources.find(x=>x.id===d.sandbox.id);
+          if(row&&this.isRunningSandbox(row)) throw new Error('The provider did not find this sandbox, so it was not destroyed. '+this.teamResourceLifeText(row)+'.');
+        }
+        this.sandboxDialog=null; if(!missing) await this.loadTeamResources();
+      }catch(err){ d.error=String(err&&err.message||err); d.busy=false; }
     },
 async copyTeamResourceId(resource){
       if(!(await this.toClipboard(resource.upstream_id||''))) return;

@@ -1541,6 +1541,10 @@ class ProviderResource(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=_now)
     deleted_at: datetime | None = Field(default=None, index=True)
     key_slot: str | None = Field(default=None)  # config.PlatformSlot label; NULL = primary
+    # When the provider ends it by itself (a sandbox's lifetime); NULL for one that lasts until deleted.
+    expires_at: datetime | None = Field(default=None)
+    # What the provider's answers said of it, for a kind `application/call/resource_facts.py` reads.
+    details: dict | None = Field(default=None, sa_column=Column("details", JSON, nullable=True))
 
 
 class TeamAccount(SQLModel, table=True):

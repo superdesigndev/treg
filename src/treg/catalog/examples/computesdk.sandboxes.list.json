@@ -1,0 +1,60 @@
+{
+  "sandboxes": [
+    {
+      "id": "6968989c-718b-8da7-bdc1-da9052ec4454",
+      "label": "treg own key",
+      "slug": null,
+      "provider": "e2b",
+      "providerSandboxId": "iyn3zaesxov44s1o0robz",
+      "status": "destroyed",
+      "placementAttempts": [],
+      "placement": {
+        "source": "house",
+        "size": "small",
+        "rate": {
+          "usd": 0.0828,
+          "per": "hour"
+        },
+        "rateUsd": {
+          "perSecond": 2.3e-05,
+          "perMinute": 0.00138,
+          "perHour": 0.0828
+        }
+      },
+      "requestedImage": null,
+      "image": null,
+      "commandCount": 2,
+      "secrets": [],
+      "timeoutMs": 180000,
+      "createdAt": "2026-12-23T13:34:32.145Z",
+      "lastCommandAt": "2026-12-23T13:34:49.084Z",
+      "destroyedAt": "2026-12-23T13:34:52.145Z",
+      "destroyError": null,
+      "cost": {
+        "rate": {
+          "usd": 0.0828,
+          "per": "hour"
+        },
+        "rateUsd": {
+          "perSecond": 2.3e-05,
+          "perMinute": 0.00138,
+          "perHour": 0.0828
+        },
+        "runtimeSeconds": 18,
+        "costUsd": 0.000415,
+        "settled": true
+      },
+      "product": "sandboxes",
+      "actions": null,
+      "parentSandboxId": null,
+      "rootSandboxId": null,
+      "depth": 0,
+      "modules": [],
+      "templateSlug": null,
+      "pausedAt": null,
+      "pausedMs": 1967,
+      "pausedStorageUsd": 3e-06
+    }
+  ],
+  "nextCursor": "6968989c-718b-8da7-bdc1-da9052ec4454"
+}
