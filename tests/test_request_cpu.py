@@ -119,6 +119,7 @@ async def test_the_app_names_routes_and_mcp_tools_and_never_what_was_asked(clien
         assert (await clients.get("/catalog/search", params={"q": "secret words"})).status_code == 200
         await clients.get("/catalog/endpoints/exa.web.search")
         await clients.get("/no-such-page")
+        assert (await clients.request("SECRET", "/catalog/search")).status_code == 405
         from treg import mcp
         async with mcp.mcp_lifespan():
             await _rpc(clients, "tools/list", token=token)
@@ -128,7 +129,7 @@ async def test_the_app_names_routes_and_mcp_tools_and_never_what_was_asked(clien
         kinds = meter.snapshot()["kinds"]
     assert {"GET /catalog/search", "mcp tools/list", "mcp catalog_get", "mcp tools/call"} <= set(kinds)
     assert all(kinds[kind][0] == 1 for kind in ("GET /catalog/search", "mcp catalog_get"))
-    assert not [kind for kind in kinds if "secret" in kind or "no-such" in kind or "exa." in kind]
+    assert not [kind for kind in kinds if "secret" in kind.lower() or "no-such" in kind or "exa." in kind]
 
 
 async def test_off_leaves_the_loop_alone():

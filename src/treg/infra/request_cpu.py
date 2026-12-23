@@ -223,6 +223,9 @@ class RequestCpuMiddleware:
         try:
             return await self.app(scope, receive, send)
         finally:
-            if request.kind == OTHER and (template := getattr(scope.get("route"), "path", None)):
-                meter.rename(request, f"{scope['method']} {template}")
+            # A 405 keeps the route it missed, so the method is the caller's own word until the
+            # route is seen to serve it.
+            route = scope.get("route")
+            if request.kind == OTHER and scope["method"] in (getattr(route, "methods", None) or ()):
+                meter.rename(request, f"{scope['method']} {route.path}")
             meter.end(request)
