@@ -1305,6 +1305,8 @@ contracts:
     # except a per_call one, which bills it.
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a page with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.ads.transparency:
     summary: "The ads Google Ads Transparency Center shows for one company domain — provider-native ad rows in `ads`"
@@ -1939,6 +1941,8 @@ contracts:
       ads: {type: array, items: {type: object}, required: true}
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a search with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.serp.ai_mode:
     summary: "Google AI Mode's answer to a query — its text in `answer`; call events only, never routed"

@@ -14,7 +14,9 @@ defaults:
   settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}}
 endpoints:
   - id: "virloai.tiktok.search.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.search.videos.json
     capability: "tiktok.search.videos"
     platform: "tiktok"
     scope: "any_account"
@@ -35,7 +37,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.hashtag.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.hashtag.videos.json
     capability: "tiktok.hashtag.videos"
     platform: "tiktok"
     scope: "any_account"
@@ -57,7 +61,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.video.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.detail.json
     capability: "tiktok.video.detail"
     platform: "tiktok"
     scope: "any_account"
@@ -77,7 +83,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.video.comments"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.comments.json
     capability: "tiktok.video.comments"
     platform: "tiktok"
     scope: "any_account"
@@ -99,7 +107,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.video.captions"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.captions.json
     capability: "tiktok.video.captions"
     platform: "tiktok"
     scope: "any_account"
@@ -120,7 +130,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.user.profile"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.user.profile.json
     capability: "tiktok.user.profile"
     platform: "tiktok"
     scope: "any_account"
@@ -138,7 +150,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.tiktok.user.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.tiktok.user.videos.json
     capability: "tiktok.user.videos"
     platform: "tiktok"
     scope: "any_account"
@@ -160,7 +174,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.search.reels"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.search.reels.json
     capability: "instagram.search.reels"
     platform: "instagram"
     scope: "any_account"
@@ -181,7 +197,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.hashtag.posts"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.hashtag.posts.json
     capability: "instagram.hashtag.posts"
     platform: "instagram"
     scope: "any_account"
@@ -203,7 +221,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.post.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.post.detail.json
     capability: "instagram.post.detail"
     platform: "instagram"
     scope: "any_account"
@@ -222,7 +242,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.post.comments"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.post.comments.json
     capability: "instagram.post.comments"
     platform: "instagram"
     scope: "any_account"
@@ -244,7 +266,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.user.profile"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.user.profile.json
     capability: "instagram.user.profile"
     platform: "instagram"
     scope: "any_account"
@@ -262,7 +286,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.instagram.user.reels"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.instagram.user.reels.json
     capability: "instagram.user.reels"
     platform: "instagram"
     scope: "any_account"
@@ -284,7 +310,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.search.shorts"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.search.shorts.json
     capability: "youtube.search.shorts"
     platform: "youtube"
     scope: "any_account"
@@ -305,7 +333,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.hashtag.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.hashtag.videos.json
     capability: "youtube.hashtag.videos"
     platform: "youtube"
     scope: "any_account"
@@ -327,7 +357,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.video.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.detail.json
     capability: "youtube.video.detail"
     platform: "youtube"
     scope: "any_account"
@@ -346,7 +378,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.video.comments"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.comments.json
     capability: "youtube.video.comments"
     platform: "youtube"
     scope: "any_account"
@@ -368,7 +402,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.video.captions"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.captions.json
     capability: "youtube.video.captions"
     platform: "youtube"
     scope: "any_account"
@@ -389,7 +425,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.channel.profile"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.channel.profile.json
     capability: "youtube.channel.profile"
     platform: "youtube"
     scope: "any_account"
@@ -407,7 +445,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.youtube.channel.shorts"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.youtube.channel.shorts.json
     capability: "youtube.channel.shorts"
     platform: "youtube"
     scope: "any_account"
@@ -429,7 +469,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw"
 
   - id: "virloai.meta-ads.library.search"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.search.json
     capability: "meta-ads.library.search"
     platform: "meta-ads"
     scope: "any_account"
@@ -453,7 +495,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
 
   - id: "virloai.meta-ads.library.ad.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.ad.detail.json
     capability: "meta-ads.library.ad.detail"
     platform: "meta-ads"
     scope: "any_account"
@@ -471,7 +515,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
 
   - id: "virloai.meta-ads.library.advertisers.search"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertisers.search.json
     capability: "meta-ads.library.advertisers.search"
     platform: "meta-ads"
     scope: "any_account"
@@ -491,7 +537,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
 
   - id: "virloai.meta-ads.library.advertiser"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertiser.json
     capability: "meta-ads.library.advertiser"
     platform: "meta-ads"
     scope: "any_account"
@@ -516,7 +564,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
 
   - id: "virloai.meta-ads.library.advertiser.by_name"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertiser.by_name.json
     capability: "meta-ads.library.advertiser"
     platform: "meta-ads"
     scope: "any_account"
@@ -540,7 +590,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
 
   - id: "virloai.shortform.search.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.videos.json
     capability: "shortform.search.videos"
     platform: "shortform"
     scope: "any_account"
@@ -581,7 +633,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/search"
 
   - id: "virloai.creators.search"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.creators.search.json
     capability: "creators.search"
     platform: "creators"
     scope: "any_account"
@@ -607,7 +661,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/search"
 
   - id: "virloai.shortform.videos.top"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.videos.top.json
     capability: "shortform.videos.top"
     platform: "shortform"
     scope: "any_account"
@@ -624,7 +680,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/videos"
 
   - id: "virloai.shortform.trends.topics"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.json
     capability: "shortform.trends.topics"
     platform: "shortform"
     scope: "any_account"
@@ -646,7 +704,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/topic-trends"
 
   - id: "virloai.shortform.trends.topics.emerging"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.emerging.json
     capability: "shortform.trends.topics.emerging"
     platform: "shortform"
     scope: "any_account"
@@ -667,7 +727,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/topic-trends"
 
   - id: "virloai.shortform.trends.topics.history"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.history.json
     capability: "shortform.trends.topics.history"
     platform: "shortform"
     scope: "any_account"
@@ -690,7 +752,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/topic-trends"
 
   - id: "virloai.shortform.trends.formats"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.formats.json
     capability: "shortform.trends.formats"
     platform: "shortform"
     scope: "any_account"
@@ -718,7 +782,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/content-trends"
 
   - id: "virloai.shortform.format.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.format.detail.json
     capability: "shortform.format.detail"
     platform: "shortform"
     scope: "any_account"
@@ -736,7 +802,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/content-trends"
 
   - id: "virloai.shortform.hashtags.stats"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.hashtags.stats.json
     capability: "shortform.hashtags.stats"
     platform: "shortform"
     scope: "any_account"
@@ -759,7 +827,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/hashtags"
 
   - id: "virloai.shortform.hashtag.performance"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.hashtag.performance.json
     capability: "shortform.hashtag.performance"
     platform: "shortform"
     scope: "any_account"
@@ -780,7 +850,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/hashtags"
 
   - id: "virloai.shortform.trends.sounds"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.sounds.json
     capability: "shortform.trends.sounds"
     platform: "shortform"
     scope: "any_account"
@@ -801,7 +873,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.trends.sounds.breakout"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.sounds.breakout.json
     capability: "shortform.trends.sounds.breakout"
     platform: "shortform"
     scope: "any_account"
@@ -823,7 +897,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.search.sounds"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.sounds.json
     capability: "shortform.search.sounds"
     platform: "shortform"
     scope: "any_account"
@@ -846,7 +922,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.sound.detail"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.detail.json
     capability: "shortform.sound.detail"
     platform: "shortform"
     scope: "any_account"
@@ -867,7 +945,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.sound.videos"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.videos.json
     capability: "shortform.sound.videos"
     platform: "shortform"
     scope: "any_account"
@@ -890,7 +970,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.sound.history"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.history.json
     capability: "shortform.sound.history"
     platform: "shortform"
     scope: "any_account"
@@ -912,7 +994,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.creator.sounds"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.creator.sounds.json
     capability: "shortform.creator.sounds"
     platform: "shortform"
     scope: "any_account"
@@ -938,7 +1022,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/sounds"
 
   - id: "virloai.shortform.trends.hooks"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.hooks.json
     capability: "shortform.trends.hooks"
     platform: "shortform"
     scope: "any_account"
@@ -965,7 +1051,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/hooks"
 
   - id: "virloai.shortform.search.hooks"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.hooks.json
     capability: "shortform.search.hooks"
     platform: "shortform"
     scope: "any_account"
@@ -993,7 +1081,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/hooks"
 
   - id: "virloai.shortform.hooks.templates"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.hooks.templates.json
     capability: "shortform.hooks.templates"
     platform: "shortform"
     scope: "any_account"
@@ -1016,7 +1106,9 @@ endpoints:
     docs_url: "https://dev.virlo.ai/docs/hooks"
 
   - id: "virloai.shortform.hooks.types"
+    verified: '2026-12-23'
     added: '2026-12-23'
+    example_response: examples/virloai.shortform.hooks.types.json
     kind: "utility"
     capability: "shortform.hooks.types"
     platform: "shortform"
