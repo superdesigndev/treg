@@ -66,6 +66,22 @@ def test_connections_in_use_count_toward_what_is_kept():
     assert pool.checkedin() == 2
 
 
+def test_a_connection_returned_while_another_opens_still_counts_toward_the_peak():
+    held: list = []
+
+    def connect() -> _Connection:
+        if held:
+            held.pop().close()   # another request finishes while this one connects
+        return _Connection()
+
+    pool = infra_db._TrimmedPool(connect, pool_size=4, max_overflow=2)
+    held.append(pool.connect())
+    second = pool.connect()
+    assert (pool.checkedin(), pool.checkedout()) == (1, 1)
+    assert pool.take_idle() == [], "two were needed at once a moment ago"
+    second.close()
+
+
 def test_a_pass_while_connections_are_being_opened_takes_only_idle_ones():
     taken: list[list] = []
 
@@ -95,6 +111,18 @@ def test_a_trimmed_pool_can_still_open_its_full_capacity():
     assert pool.checkedout() == 6 and len(opened) == 4 + 5
     for connection in held:
         connection.close()
+
+
+async def test_the_web_app_trims_its_pools(clients, monkeypatch):
+    from treg.bootstrap import create_app
+    trimming = asyncio.Event()
+
+    async def trim() -> None:
+        trimming.set()
+    monkeypatch.setattr(infra_db, "trim_idle_connections", trim)
+    app = create_app("control")   # every role shares this lifespan; the others start MCP, once per process
+    async with app.router.lifespan_context(app):
+        await asyncio.wait_for(trimming.wait(), 1)
 
 
 async def test_zero_turns_the_trim_off(load_db_module):

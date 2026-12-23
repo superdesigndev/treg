@@ -259,17 +259,28 @@ class _TrimmedPool(AsyncAdaptedQueuePool):
         super().__init__(*args, **kwargs)
         self._peaks: deque[int] = deque([0] * _TRIM_PASSES, maxlen=_TRIM_PASSES)
 
+    def _note_use(self) -> None:
+        self._peaks[-1] = max(self._peaks[-1], self.checkedout())
+
+    def _inc_overflow(self) -> bool:
+        # A new connection takes its slot before it is open, and others may be returned meanwhile:
+        # counted only once open, the peak would miss that they were all needed at once.
+        taken = super()._inc_overflow()
+        self._note_use()
+        return taken
+
     def _do_get(self):
         record = super()._do_get()
-        self._peaks[-1] = max(self._peaks[-1], self.checkedout())
+        self._note_use()
         return record
 
     def take_idle(self) -> list:
         """Remove the idle connections beyond the peak of the last `_TRIM_PASSES` passes, always
         keeping one, and return them for the caller to close. Nothing here awaits, so no checkout
         runs in between. Their slots are free at once: a checkout that needs one opens a new
-        connection instead of waiting for the close."""
-        in_use = self.checkedout()   # a connection still being opened is counted here, not in the peaks
+        connection instead of waiting for the close, so for that moment the server can hold more
+        than the pool's cap."""
+        in_use = self.checkedout()
         spare = self.checkedin() - (max(1, in_use, *self._peaks) - in_use)
         self._peaks.append(in_use)
         taken = []
