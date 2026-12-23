@@ -1,0 +1,60 @@
+provider: sent
+source:
+  docs: https://docs.sent.dm/reference/api
+  openapi: https://docs.sent.dm/api/openapi/v3
+  curated: '2026-12-21'
+pricing_url: https://www.sent.dm/pricing
+limits: "10,000 requests per minute across all keys on the account."
+proposed_capabilities:
+  telephony.sender.requirements: "Check sender types and registration requirements by channel and country"
+  telephony.webhook.events: "List webhook events for calls and messages"
+proposed_people_data:
+  telephony.sender.requirements: false
+  telephony.webhook.events: false
+defaults:
+  scope: any_account
+  expect: {path: response.success, op: equals, value: true}
+
+endpoints:
+  - id: sent.telephony.sender.requirements
+    added: '2026-12-21'
+    capability: telephony.sender.requirements
+    platform: telephony
+    method: GET
+    path: /channels/{channel}/{country}/compliance
+    platform_request: {pathParams.channel: [sms, mms, voice]}
+    name: "Check sender requirements by channel and country"
+    summary: "Check which sender types support SMS, MMS or voice in a country and see their fees and registration requirements."
+    input:
+      pathParams:
+        channel: {type: string, required: true, enum: [sms, mms, voice], example: sms}
+        country: {type: string, required: true, example: US, note: "Use a two-letter ISO 3166-1 country code."}
+    test_request: {pathParams: {channel: sms, country: US}}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.data.number_types, op: empty}}
+    docs_url: https://docs.sent.dm/reference/api/compliance/SentDmServicesEndpointsCustomerAPIv3ComplianceGetCountryNumberTypesEndpoint
+
+  - id: sent.voice-gen.voices.list
+    added: '2026-12-21'
+    capability: voice-gen.voices.list
+    platform: voice-gen
+    people_data: false
+    method: GET
+    path: /voice/voices
+    name: "List voices and languages for phone agents"
+    summary: "List the voices and languages a Sent agent can use for calls and identify the default voice."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.sent.dm/reference/api/voice/SentDmServicesEndpointsCustomerAPIv3VoiceVoicesGetVoicesEndpoint
+
+  - id: sent.telephony.webhook.events
+    added: '2026-12-21'
+    capability: telephony.webhook.events
+    platform: telephony
+    method: GET
+    path: /webhooks/event-types
+    name: "List webhook events for calls and messages"
+    summary: "List webhook event names and descriptions by category."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.sent.dm/reference/api/webhooks/SentDmServicesEndpointsCustomerAPIv3WebhooksGetWebhookEventTypesEndpoint
