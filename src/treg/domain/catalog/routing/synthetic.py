@@ -9,6 +9,7 @@ ROUTED_KIND = "routed"
 # Example values for the generated row's `test_request`, by identity key (the call template reads it).
 _EXAMPLE_VALUES = {"full_name": "Patrick Collison", "first_name": "Patrick", "last_name": "Collison",
                    "domain": "stripe.com", "linkedin_url": "https://www.linkedin.com/in/patrickcollison",
+                   "linkedin_handle": "patrickcollison",
                    "url": "https://example.com"}
 _PLACEHOLDERS = {"array": ["…"], "object": {}}
 ROUTED_PROVIDER = "treg"
