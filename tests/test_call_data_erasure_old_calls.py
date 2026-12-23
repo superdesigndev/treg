@@ -10,7 +10,7 @@ from sqlalchemy import select, text, update
 
 from conftest import seed_teams
 from treg import archive_bodies
-from treg.application import call_data_erasure, old_calls
+from treg.application import call_data_erasure, evidence_retention, old_calls
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
@@ -343,6 +343,50 @@ async def test_with_clickhouse_the_replaced_table_is_no_obstacle(legacy, ch):
     await _sql("DELETE FROM callrecord WHERE id = 1")
     assert (await call_data_erasure.dry_run(legacy, ["c3"])).errors == []
     assert "error" not in await call_data_erasure.find_calls(legacy, ["someone@example.com"], days=DAYS)
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("page", [1, 2, 2000])
+async def test_error_evidence_that_only_the_replaced_table_has_is_found_and_erased(clients, team, ch, monkeypatch, page):
+    """ClickHouse has the calls without it, and those before the line are no longer in `callrecord`. The
+    first of them has the highest id."""
+    if infra_db._is_sqlite:
+        pytest.skip("callrecord is replaced on PostgreSQL only")
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    await seed_teams(team + 1)
+    asked = "POST /x someone@example.com"
+    await store(call(team, -95, id=10**6, call_ref="first"), call(team, -90, call_ref="old", error_request=asked),
+                call(team, -85, call_ref="expired", error_request=evidence_retention.ERROR_EVIDENCE_EXPIRED,
+                     error_response=evidence_retention.ERROR_EVIDENCE_EXPIRED), call(team, -80, call_ref="plain"),
+                call(team, 5, call_ref="new", error_response=asked), call(team, 6, error_request=asked),
+                call(team + 1, -70, call_ref="theirs", error_request=asked),
+                call(team, -500 * 86400, call_ref="before", error_request=asked))
+    await copy(ch)
+    await _sql("CREATE TABLE callrecord_legacy (LIKE callrecord)",
+               "INSERT INTO callrecord_legacy SELECT * FROM callrecord")
+    try:
+        async def look() -> tuple:
+            found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+            plan = await call_data_erasure.dry_run(team, ["old", "new", "plain", "expired"])
+            return found["matched_in"], found["calls_matched"], plan.calls_with_error_evidence, plan.fingerprint
+
+        both = await look()
+        assert both[:3] == ({"old": ["error_evidence"], "new": ["error_evidence"]}, 2, 2)
+        await drop_old_calls()
+        assert await look() == both
+        await call_data_erasure.execute(team, ["old", "new", "plain", "expired"], both[3])
+        assert (await look())[:3] == ({}, 0, 0)
+    finally:
+        await _sql("DROP TABLE callrecord_legacy")
+
+
+@pytest.mark.parametrize("parts, held", [
+    (("<expired>", "<expired>"), 0), (("<expired>", None), 0), (("<erased>", None), 0), ((None, None), 0),
+    (("<expired>", "kept"), 1), (("kept", None), 1)])
+async def test_only_evidence_that_still_has_content_is_counted(clients, team, parts, held):
+    await store(call(team, 5, call_ref="aa", error_request=parts[0], error_response=parts[1]))
+    assert (await call_data_erasure.dry_run(team, ["aa"])).calls_with_error_evidence == held
 
 
 # --- finding the calls ------------------------------------------------------------------------

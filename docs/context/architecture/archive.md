@@ -375,7 +375,9 @@ one page and one query at a time, with a pause at least as long as the query too
 most one of the few places at ClickHouse and half of the time none. A read that fails, of a page here or of the
 plan above, is asked again twice, some seconds apart, and what was read before it is kept; then the command ends
 with the error and no list. Error evidence is
-not kept there: once its row is dropped here it is nowhere, and there is nothing of it to find.
+not kept there. While `callrecord_legacy` exists ([data-model](data-model.md)) it still has the evidence of rows that
+`callrecord` no longer has, so the search reads its evidence too and the plan counts it; the erasure blanks it with the
+other copies. Once the row is dropped from every table here, there is nothing of it to find.
 
 What the operator sees:
 

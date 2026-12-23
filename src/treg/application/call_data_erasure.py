@@ -146,6 +146,14 @@ async def _bounded(db) -> None:
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
 
 
+async def _replaced_table(db):
+    """The table that `callrecord` replaced, while there is one (`call_record_partitions.LEGACY`)."""
+    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+        return None
+    return table(call_record_partitions.LEGACY, *(column(c) for c in (
+        "id", "org_id", "call_ref", "created_at", "error_request", "error_response")))
+
+
 async def _misses_old_calls(db) -> bool:
     """Without ClickHouse: whether the table that `callrecord` replaced has calls from before its first.
 
@@ -153,10 +161,9 @@ async def _misses_old_calls(db) -> bool:
     if old_calls.line() is not None:
         return False
     first = (await db.execute(select(func.min(CallRecord.id)))).scalar()
-    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+    if (replaced := await _replaced_table(db)) is None:
         return False
-    before = (await db.execute(select(func.min(column("id"))).select_from(
-        table(call_record_partitions.LEGACY)))).scalar()
+    before = (await db.execute(select(func.min(replaced.c.id)))).scalar()
     return before is not None and (first is None or before < first)
 
 
@@ -344,6 +351,20 @@ async def _owned(db, org_id: int, kind: str, ids: list[int], org_of) -> list[str
     return errors
 
 
+async def _with_error_evidence(db, org_id: int, refs: list[str]) -> int:
+    """How many rows of these calls still hold error evidence that is neither expired nor erased. One
+    that is in both tables counts once."""
+    blanked = (None, "", evidence_retention.ERROR_EVIDENCE_EXPIRED, evidence_retention.ERROR_EVIDENCE_ERASED)
+    held: set[int] = set()
+    for calls in (CallRecord.__table__, await _replaced_table(db)):
+        if calls is not None:
+            c = calls.c
+            held |= {row_id for row_id, *parts in (await db.execute(
+                select(c.id, c.error_request, c.error_response).where(c.org_id == org_id, c.call_ref.in_(refs)))).all()
+                if any(part not in blanked for part in parts)}
+    return len(held)
+
+
 async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_ids: list[int],
                 session_factory) -> Plan:
     plan = Plan(org_id=org_id, call_ids=list(call_ids), review_ids=sorted(set(review_ids)),
@@ -384,9 +405,7 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             ).where(CallRecord.org_id == org_id, CallRecord.call_ref.in_(touched)))).all()
             rows += [(c.call_ref, c.endpoint_id, None, None, c.archive_key_hash)
                      for c in old if c.call_ref in touched]
-            plan.calls_with_error_evidence = sum(
-                1 for _, _, req, resp, _ in rows
-                if (req or resp) and evidence_retention.ERROR_EVIDENCE_ERASED not in (req, resp))
+            plan.calls_with_error_evidence = await _with_error_evidence(db, org_id, touched)
             tasks = (await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.endpoint_id).where(
                 AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(sorted(answered))))).all()
             # An async call's terminal answer is kept under its own question, named by the call.
@@ -611,6 +630,27 @@ def _after(calls, after: tuple[datetime, int]) -> tuple:
     return calls.created_at >= at, or_(calls.created_at > at, calls.id > row_id)
 
 
+async def _replaced_pages(org_id: int, since: datetime, session_factory) -> AsyncIterator[Sequence]:
+    """(call ref, error request, error response) of the team's calls since `since` in the table that
+    `callrecord` replaced, a page at a time: only it still has those of the weeks dropped here."""
+    after = (since, 0)
+    while True:
+        async with session_factory() as db:
+            await _bounded(db)
+            if (replaced := await _replaced_table(db)) is None:
+                return
+            c = replaced.c
+            rows = (await db.execute(
+                select(c.id, c.created_at, c.call_ref, c.error_request, c.error_response)
+                .where(c.org_id == org_id, *_after(c, after))
+                .order_by(c.created_at, c.id).limit(_FIND_PAGE))).all()
+        yield [row[2:] for row in rows]
+        if len(rows) < _FIND_PAGE:
+            return
+        after = (rows[-1].created_at, rows[-1].id)
+        await asyncio.sleep(_FIND_PAUSE_S)
+
+
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
     """The team's calls in the last `days` whose upstream URL, stored request (the archive's
@@ -685,6 +725,12 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         if len(rows) < _FIND_PAGE:
             break
         await asyncio.sleep(_FIND_PAUSE_S)
+
+    # Last, so that a swap of the two tables during the search is seen here.
+    async for page in _replaced_pages(org_id, since, session_factory):
+        for call_ref, *evidence in page:
+            if call_ref and hit(*evidence):
+                matched.setdefault(call_ref, set()).add("error_evidence")
 
     async with session_factory() as db:
         await _bounded(db)
