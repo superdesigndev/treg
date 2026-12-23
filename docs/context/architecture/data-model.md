@@ -931,7 +931,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list and call replies](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -947,16 +947,15 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `mcp_call_desc` and `mcp_schema_titles` shape `tools/list` independently.
-`mcp_call_nulls=omit` removes optional top-level null metadata from `call`'s `structuredContent`,
-preserving `body` even when null, while `mcp_call_text=compact` switches `call`'s text block to
-compact JSON. Team discovery events and `_capture_mcp_event` carry the bearer's assignments when
-enabled, including controls, even if a host cached its tool list. CLI discovery events omit
-all four MCP factors.
+On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
+Team discovery events and `_capture_mcp_event` carry the bearer's assignment, including control,
+even if a host cached its tool list. CLI discovery events omit this factor.
+Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
+text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
+`structuredContent` padding and MCP framing.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
-It requires a bearer enrolled in either tool-list factor or the projection experiment, including
-controls. Enrollment in `mcp_call_nulls` or `mcp_call_text` alone never triggers this event.
+It requires a bearer enrolled in `mcp_schema_titles` or the projection experiment, including controls.
 Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
