@@ -287,6 +287,28 @@ async def _write_note(db, note: dict) -> None:
     await db.commit()
 
 
+async def _swap_lacks(db) -> str | None:
+    """What the role of this session lacks for the swap, which renames both tables and moves the id
+    sequence: better known before days of copying than after."""
+    row = (await db.execute(text("""
+        SELECT current_user, string_agg(DISTINCT c.oid::regclass::text, ', ')
+                 FILTER (WHERE NOT pg_has_role(c.relowner, 'USAGE')),
+               count(DISTINCT c.relowner),
+               bool_and(has_schema_privilege(c.relnamespace, 'CREATE'))
+        FROM pg_class c WHERE c.oid IN (to_regclass(:live), to_regclass(:staged),
+                                        to_regclass(pg_get_serial_sequence(:live, 'id')))"""),
+        {"live": TABLE, "staged": STAGED})).one()
+    await db.commit()
+    role, not_owned, owners, may_create = row
+    if not_owned:
+        return f"role {role} does not own {not_owned}, which the swap must rename"
+    if owners > 1:
+        return f"{TABLE}, {STAGED} and the id sequence must have one owner for the swap"
+    if not may_create:
+        return f"role {role} may not create tables in the schema of {TABLE}"
+    return None
+
+
 async def replica_lag_seconds() -> float:
     """How far the read replica's replay is behind, in seconds; 0 without a replica (the read
     pool is then the primary, where `pg_last_xact_replay_timestamp()` is NULL)."""
@@ -429,6 +451,8 @@ async def _backfill(out: dict, *, cutoff, batch_rows: int, pause: float, max_rep
         if cache != 1:
             return {**out, "done": False,
                     "refused": f"the id sequence of {TABLE} has CACHE {cache}; the copy needs CACHE 1"}
+        if lacks := await _swap_lacks(db):
+            return {**out, "done": False, "refused": lacks}
         note = await staged_note(db)
         if NOTE_BACKFILL_STARTED not in note:
             note[NOTE_BACKFILL_STARTED] = utcnow_naive().isoformat()

@@ -1149,6 +1149,28 @@ async def test_the_backfill_refuses_after_the_swap(before_swap):
     assert (out["done"], out["copied"]) == (False, 0) and "before the swap" in out["refused"]
 
 
+async def test_the_backfill_says_what_its_role_lacks_for_the_swap(before_swap):
+    await _upgrade_to("0168")
+    role = f"callrecord_copier_{os.getpid()}"
+    async with db.session_maker() as session:
+        assert await partitions._swap_lacks(session) is None
+        await session.execute(text(f"DROP ROLE IF EXISTS {role}"))
+        await session.execute(text(f"CREATE ROLE {role}"))
+        await session.commit()
+        try:
+            await session.execute(text(f"SET LOCAL ROLE {role}"))
+            assert "does not own callrecord, callrecord_id_seq, callrecord_partitioned" \
+                in await partitions._swap_lacks(session)
+            await session.execute(text(f"ALTER TABLE callrecord_partitioned OWNER TO {role}"))
+            await session.commit()
+            assert "one owner" in await partitions._swap_lacks(session)
+        finally:
+            await session.rollback()
+            await session.execute(text(f"REASSIGN OWNED BY {role} TO CURRENT_USER"))
+            await session.execute(text(f"DROP ROLE {role}"))
+            await session.commit()
+
+
 async def test_an_erasure_after_the_swap_reaches_the_legacy_table(before_swap):
     async with db.session_maker() as session:
         await session.execute(text(str(_STORED).replace("'ref-39', 'ref-40'", "'ref-1'")))

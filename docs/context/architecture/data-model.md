@@ -619,7 +619,8 @@ so no reader ever sees a table with part of its history, and only the rename blo
    replicas room. The new table grows by about the size of the rows copied and the WAL by as much,
    and the legacy table keeps its space, so check disk headroom and watch replica
    lag while it runs. When it may start, and what a rollback needs first, is in
-   [deploy](../ops/deploy.md) ("Swapping the call record table"). The first run notes when it started
+   [deploy](../ops/deploy.md) ("Swapping the call record table"). A run refuses when its role lacks
+   what the swap will need (`_swap_lacks`): that shows days before the release. The first run notes when it started
    (`NOTE_BACKFILL_STARTED`). One run works at a time: it holds a
    session advisory lock (`BACKFILL_LOCK_KEY`), and a second run returns `busy` and does nothing.
    - Each run first deletes the copied rows of teams that no longer exist
