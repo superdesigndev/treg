@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select, update
 
-from conftest import verified_identity, verified_signup
+from conftest import verified_session, verified_signup
 from test_lifecycle_email import _now, _signup, _user, c, resend  # noqa: F401
 
 from treg import worker
@@ -154,8 +154,8 @@ async def test_a_run_that_scanned_before_another_run_sent_does_not_send_again(c,
 
 async def test_each_team_of_one_owner_is_told(c, on):
     first = await _idle_card_team(c, "two@x.dev")
-    token = await verified_identity(c, "two@x.dev")
-    r = await c.post("/orgs", json={"name": "second"}, headers={"X-Treg-Token": token})
+    session = await verified_session(c, "two@x.dev")
+    r = await c.post("/orgs", json={"name": "second"}, headers=session)
     assert r.status_code == 200, r.text
     second = r.json()["org_id"]
     async with session_maker() as db:
