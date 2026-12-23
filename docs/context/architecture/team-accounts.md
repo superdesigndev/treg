@@ -180,7 +180,8 @@ create that was paid for.
   `computesdk.create` requires one, and refuses on treg's key every field that reaches an object of
   the account itself, changes who pays, or that treg has not read yet.
 - **Own keys.** The create row sets `own_key_fallback: false` ([proxy-model](proxy-model.md),
-  "Own-key fallback").
+  "Own-key fallback"). A sandbox made on treg's key is used, extended and destroyed there also once
+  the team has its own key (same file, "Own key and a resource on treg's account").
 
 ## Provider events
 

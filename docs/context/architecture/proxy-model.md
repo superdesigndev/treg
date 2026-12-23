@@ -887,8 +887,8 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   one treg cannot price never starts a child, so Activity gains no failed second row.
   Nor does a row of a provider with team accounts: treg's key there is the team's own sub-account,
   a different account from the one the team's key names ([team accounts](team-accounts.md)). Nor a row
-  marked `own_key_fallback: false`: a create whose object the team's later calls, sent on its own
-  key, could not reach on treg's account (a ComputeSDK sandbox).
+  marked `own_key_fallback: false`: a create that treg's key sells on other terms than the team's
+  own account does (a ComputeSDK sandbox, whose whole lifetime is paid when it starts).
   A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
   refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request

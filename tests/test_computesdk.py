@@ -329,9 +329,26 @@ async def test_an_own_key_takes_every_field_free_and_unlisted(clients: AsyncClie
     assert await _balance(clients) == before and await _listed(clients) == []
 
 
+async def test_a_sandbox_on_tregs_key_is_managed_there_after_the_team_brings_its_own(
+        clients: AsyncClient, computesdk):
+    sandbox_id = await _start(clients)
+    await _own_key(clients)
+    before, at = await _balance(clients), f"?id={sandbox_id}"
+
+    ran = await clients.post(f"/call/computesdk.sandboxes.commands.run{at}", json={"command": "nproc"})
+    longer = await clients.post(f"/call/computesdk.sandboxes.extend{at}", json={"timeoutMs": 1_200_000})
+    assert (ran.status_code, longer.status_code) == (200, 200), ran.text + longer.text
+    assert before - await _balance(clients) == _micro(RATE / 6), "the ten minutes added"
+
+    ended = await clients.delete(f"/call/computesdk.sandboxes.destroy{at}")
+    assert ended.status_code == 200, ended.text
+    assert computesdk.sandboxes[sandbox_id]["status"] == "destroyed" and await _listed(clients) == []
+    assert [key for *_, key in computesdk.sent] == ["treg"] * 4
+
+
 @pytest.mark.parametrize("status", [401, 402, 429])
 async def test_a_start_an_own_key_fails_is_never_made_on_tregs_account(clients, computesdk, status):
-    """The team's later calls go out on its own key, which cannot reach a sandbox on treg's."""
+    """treg's key takes the whole lifetime at the start, which a team with its own key did not choose."""
     await _own_key(clients)
     computesdk.refuse = (status, {"error": "no", "code": "insufficient_credits"})
     r = await clients.post("/call/computesdk.sandboxes.create", json=START)

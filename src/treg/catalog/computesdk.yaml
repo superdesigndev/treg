@@ -161,8 +161,8 @@ endpoints:
       id: {in: response, path: sandbox.id}
       name_from: {in: body, path: label}
       cleanup_endpoint: computesdk.sandboxes.destroy
-    # A sandbox started on treg's account is out of reach of the team's own key, which every later
-    # call would use.
+    # treg's key pays the whole lifetime at the start; a team whose own key failed pays as it runs, and
+    # did not choose that.
     own_key_fallback: false
     platform_check: {plugin: computesdk.create}
     platform_query: declared
