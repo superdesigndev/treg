@@ -2352,6 +2352,37 @@ TIKHUB = OAuthProvider(
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
 )
 
+TRUESCRAPE = OAuthProvider(
+    service="truescrape",
+    display_name="TrueScrape",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TrueScrape API key",
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://truescrape.com/dashboard/keys",
+    setup_action_label="Get your TrueScrape API key",
+    setup_steps=(
+        "Sign up at truescrape.com (free credits, no card) and open Dashboard, then API keys.",
+        "Create a key and copy it.",
+    ),
+    setup_note=(
+        "Calls are billed in credits only when they return data: errors, empty results and cache hits are free. "
+        "The account check is free. The same key also works on the hosted MCP server at https://api.truescrape.com/mcp."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Public data from YouTube, Instagram, TikTok, link-in-bio pages and 40+ more platforms "
+        "in one normalised schema; also served as an MCP server."
+    ),
+    base_url="https://api.truescrape.com",
+    docs_url="https://truescrape.com/docs/api",
+    probe_path="/v1/account/usage-forecast",  # free; an invalid key gets a 401 invalid_api_key
+)
+
 GETXAPI = OAuthProvider(
     service="getxapi",
     display_name="GetXAPI",
@@ -4993,7 +5024,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, TRUESCRAPE,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,

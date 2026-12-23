@@ -1,0 +1,159 @@
+provider: truescrape
+source:
+  docs: https://truescrape.com/docs/api
+  openapi: https://api.truescrape.com/openapi.json
+  curated: 2026-12-17
+pricing_url: https://truescrape.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://truescrape.com/pricing', checked: '2026-12-17', confidence: documented}
+endpoints:
+  - id: truescrape.youtube.video.detail
+    added: '2026-12-17'
+    capability: youtube.video.detail
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/video
+    name: "YouTube video details"
+    summary: "Get a YouTube video's or Short's title, description, channel, view and like counts, duration, publish date and thumbnails"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a full video or Shorts URL", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    test_request:
+      queryParams: {url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the video is private, removed or never existed"}
+    docs_url: https://truescrape.com/docs/api/youtube/video
+
+  - id: truescrape.youtube.channel.profile
+    added: '2026-12-17'
+    capability: youtube.channel.profile
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/channel
+    name: "YouTube channel profile"
+    summary: "Get a YouTube channel's name, handle, bio, subscriber and video counts, links and avatar"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the channel handle, with or without @", example: "@MrBeast"}
+    test_request:
+      queryParams: {handle: "@MrBeast"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no public channel has this handle"}
+    docs_url: https://truescrape.com/docs/api/youtube/channel
+
+  - id: truescrape.youtube.search.videos
+    added: '2026-12-17'
+    capability: youtube.search.videos
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/search
+    name: "Search YouTube videos"
+    summary: "Search YouTube for videos by keyword and return titles, channels, view counts, durations and URLs, with a cursor for the next page"
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "the search keywords", example: "openai"}
+        cursor: {type: string, required: false, note: "the cursor from the previous page's answer"}
+    test_request:
+      queryParams: {query: "openai"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.error.code, op: equals, value: empty_result}}
+    docs_url: https://truescrape.com/docs/api/youtube/search
+
+  - id: truescrape.youtube.video.captions
+    added: '2026-12-17'
+    capability: youtube.video.captions
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/transcript
+    name: "YouTube video transcript"
+    summary: "Get a YouTube video's transcript text with its language and whether the captions are auto-generated"
+    note: "A video with no captions answers 200 with error code empty_result and is not charged."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a full video URL", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+        language: {type: string, required: false, note: "a language code such as en; default is the video's own captions", example: "en"}
+    test_request:
+      queryParams: {url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.error.code, op: equals, value: empty_result}}
+    docs_url: https://truescrape.com/docs/api/youtube/transcript
+
+  - id: truescrape.youtube.video.comments
+    added: '2026-12-17'
+    capability: youtube.video.comments
+    platform: youtube
+    scope: any_account
+    method: GET
+    path: /v1/youtube/video/comments
+    name: "YouTube video comments"
+    summary: "List a YouTube video's comments with author, text, like count and reply count, top or newest first, with a cursor for the next page"
+    note: "A video with comments turned off answers 200 with error code empty_result and is not charged."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "a full video URL", example: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+        order: {type: string, required: false, note: "top or newest, default top", example: "top"}
+    test_request:
+      queryParams: {url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {when: {path: response.error.code, op: equals, value: empty_result}}
+    docs_url: https://truescrape.com/docs/api/youtube/video-comments
+
+  - id: truescrape.instagram.user.profile
+    added: '2026-12-17'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Instagram profile"
+    summary: "Get a public Instagram profile: display name, bio, follower, following and post counts, verified flag and avatar"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the Instagram username, without @", example: "instagram"}
+    test_request:
+      queryParams: {handle: "instagram"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "no profile page exists for this handle"}
+    docs_url: https://truescrape.com/docs/api/instagram/profile
+
+  - id: truescrape.tiktok.user.profile
+    added: '2026-12-17'
+    capability: tiktok.user.profile
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/profile
+    name: "TikTok profile"
+    summary: "Get a public TikTok profile: display name, bio, follower, following and like counts, verified flag and avatar"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the TikTok username, with or without @", example: "tiktok"}
+    test_request:
+      queryParams: {handle: "tiktok"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the account does not exist, is private or was removed"}
+    docs_url: https://truescrape.com/docs/api/tiktok/profile
+
+  - id: truescrape.tiktok.user.videos
+    added: '2026-12-17'
+    capability: tiktok.user.videos
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/tiktok/user-videos
+    name: "TikTok user videos"
+    summary: "List a TikTok creator's recent public videos with caption, view, like, comment and share counts and URLs, with a cursor for the next page"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the TikTok username, with or without @", example: "tiktok"}
+        count: {type: integer, required: false, note: "videos per page", example: 1}
+        cursor: {type: string, required: false, note: "the cursor from the previous page's answer"}
+    test_request:
+      queryParams: {handle: "tiktok", count: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    miss: {status: [404], means: "the account does not exist, is private or was removed"}
+    docs_url: https://truescrape.com/docs/api/tiktok/user-videos
