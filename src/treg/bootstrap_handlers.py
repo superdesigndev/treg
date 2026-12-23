@@ -37,6 +37,11 @@ def token_refusal(detail: object) -> dict | None:
     if not (isinstance(detail, str) and detail in _TOKEN_REFUSALS):
         return None
     base = get_settings().public_url.rstrip("/")
+    if detail == "disabled key":
+        return {"detail": detail, "hint": (
+            "Signing in again does not enable it, but `treg login` lets you pick another team. "
+            f"A team admin can enable it in Team > API Keys: {base}/app#orgs/keys"
+        )}
     return {"detail": detail, "hint": f"Sign in with `treg login`, or use a current key from {base}."}
 
 

@@ -154,6 +154,11 @@ slug on start rides to the `signup_completed` event as `source`.
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
+After checking the code, membership and SSO, approval checks the selected team's live Default
+key state. A disabled key returns 409 with `Cache-Control: no-store` and leaves the code, attempts
+and expiry intact. Poll stays pending. The page links to Team > API Keys for that team and keeps
+the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
+teams without caching key availability in the picker.
 
 State lives in the database `Ephemeral` table so every worker and instance shares it. Approve
 locks the pairing row with a no-op update (works on PostgreSQL and SQLite), then commits the
@@ -172,6 +177,10 @@ keeps the hidden predecessor for audit. Revoking an Agent key removes its machin
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
 balance and daily-cap checks always use the resolved membership, not the key.
+
+For a disabled key, a 401 carries `X-Treg-Error-Code: disabled_key` and a `hint` ending in
+`/app#orgs/keys`. The home view shows that hint first. Signing in can switch teams, but only a
+key management action can enable the key.
 
 `GET /orgs/{id}/api-keys/spend` and `GET /orgs/{id}/usage/spend` read only the daily spend rollup
 ([money](../architecture/money.md), "Spend per API key"); `ready` is false with no numbers until it

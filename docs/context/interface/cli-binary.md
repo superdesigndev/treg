@@ -122,6 +122,16 @@ again, on the channel its config names, and never falls back to the Python CLI.
   migrates). Fields this version does not know are kept in their order, so a newer writer's
   additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
   admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
+- **Sign-in and key refusals (binary only).** The frozen Python CLI saves before its best-effort
+  team lookup. The binary verifies `--token` with `/auth/me` and keeps interactive credentials
+  in memory through team selection. Login requests use only the new credential or session,
+  even with `TREG_TOKEN` or a previous login. Email and GitHub list teams with the bootstrap
+  token and exchange the fresh session cookie for an active Default key. Only a successful empty
+  list clears the old team and saves a teamless credential. A failed lookup or exchange leaves
+  the config untouched. Browser pairing accepts the polled token if an older registry lacks
+  `/auth/cli-token` (404). A refused current key carries the registry's recovery hint through
+  `whoami`, team commands and MCP installation. `org use` distinguishes a rejected current key
+  from a disabled destination key. Neither refusal changes the active team.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,

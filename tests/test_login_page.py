@@ -9,13 +9,15 @@ import time
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlmodel import select
 
 from treg import crypto
 from treg.domain.identity import session as sess
 from treg.api import app
+from treg.application.auth import CLI_LOGIN_NS
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
-from treg.models import Membership, Org, Tool, User
+from treg.models import ApiKey, ApiKeyEvent, Ephemeral, Membership, Org, Tool, User
 
 LID = "abcDEF123-_x"  # a valid login_id shape (only for page-render tests; approve needs a started one)
 
@@ -136,6 +138,47 @@ async def test_approve_with_org_scopes_the_handshake(web):
     assert "exp" not in claims
 
 
+@pytest.mark.parametrize("retry_team", ["acme", "beta"])
+async def test_disabled_default_leaves_the_same_code_usable_after_enabling_or_switching(web, retry_team):
+    uid, org = await _seed_user_org()
+    web.cookies.set("treg_session", sess.make_session(uid))
+    headers = {"X-Treg-Org": org.slug}
+    key_id = (await web.get("/auth/cli-token", headers=headers)).json()["default_key_id"]
+    path = f"/orgs/{org.id}/api-keys/{key_id}"
+    assert (await web.post(f"{path}/disable", headers=headers)).status_code == 200
+    assert (await web.post("/orgs", json={"name": "Beta"})).status_code == 200
+
+    lid, code = await _start(web)
+    body = {"login_id": lid, "org": org.slug, "code": code}
+    wrong = await web.post("/auth/cli/approve", json={**body, "code": code + "X"})
+    assert wrong.status_code == 400 and "doesn't match" in wrong.json()["detail"]
+
+    async def snapshot():
+        async with session_maker() as db:
+            pending = await db.get(Ephemeral, (CLI_LOGIN_NS, crypto.hash_token(lid)))
+            events = (await db.execute(select(ApiKeyEvent).order_by(ApiKeyEvent.id))).scalars()
+            return pending.v, (await db.get(ApiKey, key_id)).state, [e.model_dump() for e in events]
+
+    before = await snapshot()
+    assert before[1] == "disabled" and before[2]
+    refused = await web.post("/auth/cli/approve", json=body)
+    assert refused.status_code == 409 and refused.headers["cache-control"] == "no-store"
+    assert "Default key for this team is disabled" in refused.json()["detail"]
+    assert "Team > API Keys" in refused.json()["detail"]
+    assert await snapshot() == before
+    poll = f"/auth/cli/poll?login_id={lid}"
+    assert (await web.get(poll)).json() == {"status": "pending"}
+
+    if retry_team == org.slug:
+        assert (await web.post(f"{path}/enable", headers=headers)).status_code == 200
+    approved = await web.post("/auth/cli/approve", json={**body, "org": retry_team})
+    assert approved.status_code == 200
+    result = (await web.get(poll)).json()
+    assert result["active_org"] == retry_team
+    assert (await web.get("/auth/me", headers={"X-Treg-Token": result["token"]})).json()["org"] == retry_team
+    assert (await web.get(poll)).json() == {"status": "pending"}
+
+
 async def test_approve_rejects_a_foreign_org(web):
     uid, _ = await _seed_user_org(team="Acme", slug="acme")
     async with session_maker() as s:  # a team the user is NOT a member of
@@ -229,6 +272,15 @@ async def test_login_page_asks_for_the_typed_code_and_ignores_the_link(web):
     assert r.status_code == 200
     assert 'id="paircode"' in r.text
     assert "location.hash" not in r.text
+
+
+async def test_login_page_links_to_the_disabled_teams_keys_on_conflict(web):
+    page = (await web.get(f"/login?cli={LID}")).text
+    assert "e.status=r.status" in page and "e.status===409" in page
+    assert "a.href='/app#orgs/keys'" in page and "a.textContent='Open API Keys ↗'" in page
+    assert "a.target='_blank'" in page and "a.rel='noopener'" in page
+    assert "a.onclick=()=>{if(org)try{localStorage.setItem('treg-active',org)}catch" in page
+    assert "document.getElementById('err').append(' ',a)" in page
 
 
 async def test_approve_requires_a_started_login_and_matching_code(web):

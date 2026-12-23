@@ -33,6 +33,7 @@ from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
     membership_and_key,
+    require_active_default,
     resolve_org,
     sso_team_allowed,
     user_from_identity_token,
@@ -495,6 +496,8 @@ async def approve_cli_login(
                 raise CliPairingError("sign_in_through_sso")
             active_org = org.slug
             default = await managed_keys.ensure_default_key(db, membership, user)
+            if default is not None and default.state != managed_keys.ACTIVE:
+                raise CliPairingError("default_key_disabled")
         result = {"token": sess.make_identity(
             user.id, user.token_version, org=active_org,
             ttl=None if active_org else sess.BOOTSTRAP_TTL_SECONDS,
@@ -990,11 +993,7 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
                     ))).scalar_one_or_none()
                     if membership is not None:
                         key = await managed_keys.ensure_default_key(db, membership, user)
-                        if key is not None and (
-                            key.state != managed_keys.ACTIVE
-                            or int(claims.get("kg", 0)) != key.default_generation
-                        ):
-                            raise IdentityLookupError
+                        require_active_default(key, claims)
         else:
             user = await user_from_session(session_cookie, db)
         if user is None:

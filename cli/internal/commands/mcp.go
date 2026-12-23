@@ -105,6 +105,9 @@ func (e *Env) verifiedMCPToken() (string, error) {
 			"  If it persists, check your network or try: curl -I %s", base, lastErr, base)
 	}
 	if who.Status == 401 {
+		if refusal := tokenRefused(who); refusal != nil {
+			return "", refusal.activeKeyError(" MCP install stopped - nothing was written.")
+		}
 		return "", output.Fail("That token was rejected (401 invalid token) - nothing was written. It's expired " +
 			"or from a different server; run `treg login` (or copy a fresh token from the " +
 			"dashboard), then retry.")

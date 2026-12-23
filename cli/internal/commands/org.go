@@ -39,7 +39,7 @@ func orgCreateCmd(env *Env) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		r, err := env.createTeam(args[0], code)
+		r, err := env.createTeam(env.Client(), args[0], code)
 		if err != nil {
 			return err
 		}
@@ -89,7 +89,9 @@ func orgUseCmd(env *Env) *cobra.Command {
 		// command with the registry's bare "choose an org".
 		var slugs []string
 		verified := false
-		if r, err := env.Client().Do(api.Request{Path: "/orgs"}); err == nil && r.Status == 200 {
+		c := env.Client()
+		r, err := c.Do(api.Request{Path: "/orgs"})
+		if err == nil && r.Status == 200 {
 			verified = true
 			for _, o := range responseList(r) {
 				row, _ := o.(*ojson.Object)
@@ -100,6 +102,10 @@ func orgUseCmd(env *Env) *cobra.Command {
 				}
 			}
 			slices.Sort(slugs)
+		} else if err == nil {
+			if refusal := tokenRefused(r); refusal != nil {
+				return refusal.activeKeyError(" Active team unchanged.")
+			}
 		}
 		if verified {
 			if !slices.Contains(slugs, slug) {
@@ -115,9 +121,12 @@ func orgUseCmd(env *Env) *cobra.Command {
 		if cfg.Identity {
 			// A team's Default key and another active team are an unusable pair, so the exchange
 			// must succeed before either local value changes.
-			token, detail := env.defaultTokenForOrg(slug, nil)
-			if token == "" {
-				return output.Fail("could not switch to %s: %s. Active team unchanged.", quote(slug), detail)
+			token, failure := defaultTokenForOrg(c, slug, nil)
+			if failure != nil {
+				if failure.status == 401 {
+					return failure.activeKeyError(" Active team unchanged.")
+				}
+				return output.Fail("could not switch to %s: %s. Active team unchanged.", quote(slug), failure.detail)
 			}
 			cfg.Token, cfg.ActiveOrg = token, slug
 		} else if cfg.ActiveOrg != slug {
@@ -307,7 +316,7 @@ func (e *Env) resolveToolAccess(c *api.Client, allTools bool, tools string) (any
 // purpose, but its token is one membership, so /auth/me names the one team it could mean. With
 // strict, an invalid token is reported here rather than as a bare "no active org".
 func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
-	rows, err := e.orgRows(c)
+	rows, err := e.orgRows(c, strict)
 	if err != nil {
 		return nil, err
 	}
@@ -326,6 +335,9 @@ func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
 		}
 	}
 	if strict && me.Status == 401 {
+		if refusal := tokenRefused(me); refusal != nil {
+			return nil, refusal.activeKeyError("")
+		}
 		return nil, output.Fail("treg: not signed in, or this token is invalid/expired.\n" +
 			"  Sign in:            treg login\n" +
 			"  Using TREG_TOKEN?   check it is the token `org agent-new` printed.")
@@ -395,13 +407,13 @@ func responseList(r *api.Response) []any {
 
 // createTeam creates a team the signed-in person owns and makes it active, saving its Default key.
 // The affiliate code is the one given, else the one `treg login --ref` saved, else TREG_REF.
-func (e *Env) createTeam(name, ref string) (*api.Response, error) {
+func (e *Env) createTeam(c *api.Client, name, ref string) (*api.Response, error) {
 	code := cmp.Or(ref, pendingRef())
 	body := ojson.Ordered("name", name)
 	if code != "" {
 		body = ojson.Ordered("name", name, "ref", code)
 	}
-	r, err := e.do(e.Client(), api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
+	r, err := e.do(c, api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
 	if err != nil || r.Status != 200 {
 		return r, err
 	}
