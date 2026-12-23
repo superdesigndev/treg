@@ -575,6 +575,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is

@@ -17,7 +17,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text, update
 from sqlmodel import select
 
-from treg import audit, crypto, policy
+from treg import audit, bootstrap_sponsored, crypto, policy
 from treg.application.call import service as call_service
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import get_settings
@@ -88,10 +88,16 @@ def test_it_refuses_to_start_without_the_forward_secret(monkeypatch):
         get_settings.cache_clear()
 
 
-async def test_its_lifespan_starts_and_stops(clients, forwarding):
+async def test_its_lifespan_starts_and_stops(clients, forwarding, monkeypatch):
+    trimming = asyncio.Event()
+
+    async def trim() -> None:
+        trimming.set()
+    monkeypatch.setattr(bootstrap_sponsored, "trim_idle_connections", trim)
     app = create_sponsored_app()
     async with app.router.lifespan_context(app):
         assert not app.state.http.is_closed
+        await asyncio.wait_for(trimming.wait(), 1)
     assert app.state.http.is_closed
 
 
