@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
@@ -59,6 +59,7 @@ from ..models import (
     ApiKey,
     Bundle,
     CallRecord,
+    CallUsageDay,
     DenyRule,
     EnterpriseSSO,
     Invite,
@@ -1166,8 +1167,12 @@ async def list_agents(
     # One EXISTS per agent: a DISTINCT over (org_id, user_email) reads every call each agent ever
     # made, because Postgres before 18 cannot skip-scan to the next email.
     seen = set((await db.execute(
-        select(User.email).where(User.email.in_(agent_emails), select(CallRecord.id).where(
-            CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists())
+        select(User.email).where(User.email.in_(agent_emails), or_(
+            select(CallRecord.id).where(
+                CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists(),
+            # Calls from before `callrecord` begins are still counted by day.
+            select(CallUsageDay.day).where(
+                CallUsageDay.org_id == org_id, CallUsageDay.user_email == User.email).exists()))
     )).scalars().all()) if agent_emails else set()
     out: list[dict] = []
     for m in memberships:
@@ -1245,6 +1250,10 @@ async def team_first_call(
     seen = (await db.execute(select(select(CallRecord.id).where(
         CallRecord.org_id == org_id, CallRecord.user_email > "",
     ).exists()))).scalar_one()
+    if not seen:   # activity from before `callrecord` begins is still counted by day
+        seen = (await db.execute(select(select(CallUsageDay.day).where(
+            CallUsageDay.org_id == org_id, CallUsageDay.user_email > "",
+        ).exists()))).scalar_one()
     if not seen:
         seen = (await db.execute(select(select(ApiKey.id).where(
             ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,

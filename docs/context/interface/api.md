@@ -218,6 +218,7 @@ that call: the oldest call it still has could be a second one). Until then `firs
 The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
 
 1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
+   Calls older than `callrecord` goes back count through `CallUsageDay`, here and for the roster's `connected`.
 2. An active Default or Additional key for this membership with a recorded `last_used_at`.
 3. A live MCP OAuth grant for this user whose family currently points to this team.
 
