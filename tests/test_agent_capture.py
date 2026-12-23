@@ -22,8 +22,9 @@ from conftest import make_upstream
 
 from treg import audit, crypto
 from treg.api import app
+from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import _engine as engine, reset_db, session_maker
-from treg.models import CallRecord, Membership, Org, User
+from treg.models import ApiKey, CallRecord, Membership, Org, User
 
 
 def _h(t: str, client: str | None = None) -> dict:
@@ -363,6 +364,62 @@ async def test_first_call_reports_check_in_then_the_first_tool(env):
         await s.commit()
         other_id = other.id
     assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
+
+
+async def test_first_call_ignores_legacy_and_agent_key_use(env):
+    agent = await _agent(env)
+    assert (await env.c.get("/auth/me", headers=_h(env.member))).status_code == 200
+    async with session_maker() as db:
+        assert (await db.execute(select(ApiKey.id).where(
+            ApiKey.key_hash == crypto.hash_token(env.member)))).scalar_one_or_none() is None
+
+    for token in (env.member, agent["token"]):
+        assert (await env.c.get("/tools", headers=_h(token))).status_code == 200
+        await managed_keys.drain_last_used()
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(token))
+        assert result.json() == {"connected": False, "first_call": None}
+
+
+async def test_first_call_ignores_refresh_reuse_audits(env):
+    audit.record_call(org_id=env.org_id, user_email="", tool_name="oauth.refresh_reuse",
+                      method="POST", path="/oauth/token", status_code=400, refused_by="auth")
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord.user_email).where(
+            CallRecord.org_id == env.org_id))).scalar_one() == ""
+    result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    assert result.json() == {"connected": False, "first_call": None}
+
+
+@pytest.mark.skipif(engine.dialect.name != "sqlite", reason="SQLite query plans")
+async def test_first_call_uses_indexed_exists_in_order(env):
+    statements = []
+
+    def record_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lower().startswith("select exists"):
+            statements.append((statement, parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record_sql)
+    try:
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
+    assert result.json() == {"connected": False, "first_call": None}
+    assert len(statements) == 3
+    assert "apikey" in statements[1][0].lower()
+    async with engine.connect() as conn:
+        async def plan(sql, parameters):
+            rows = await conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, parameters)
+            return [row[3].lower() for row in rows]
+
+        calls = await plan(*statements[0])
+        assert any("search callrecord using covering index ix_callrecord_org_id_user_email_created_at"
+                   in line and "org_id=? and user_email>?" in line for line in calls), calls
+        grants = await plan(*statements[2])
+        for table in ("oauthrefresh", "oauthgrant"):
+            assert any(line.startswith(f"search {table} using ") and "index" in line
+                       for line in grants), grants
+            assert not any(line.startswith(f"scan {table}") for line in grants), grants
 
 
 async def test_connection_requires_admin_in_the_selected_org(env):

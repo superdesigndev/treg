@@ -543,8 +543,6 @@ dialog form>.primary { width:100%; margin-top:5px; }
   .setup-dialog .agent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 .setup-dialog.setup-try-dialog { width:min(94vw,680px); }
-.setup-dialog .wc-wait { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
-.setup-dialog .wc-waitdot { width:8px; height:8px; border-radius:50%; background:var(--teal); flex:none; }
 .setup-dialog .try-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .setup-dialog .try-card { text-align:left; padding:14px 16px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); }
 .setup-dialog .try-card:hover,.setup-dialog .prov-chip:hover { border-color:var(--ink); }

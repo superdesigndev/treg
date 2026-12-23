@@ -481,6 +481,18 @@ def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
     return row.retired_at is None and row.expires_at >= now
 
 
+async def has_live_grant(user_id: int, org_id: int, db: AsyncSession) -> bool:
+    """Has this user exchanged a code for a live MCP grant currently assigned to this team?"""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    audiences = mcp_resource_audiences()
+    live = (select(OAuthRefresh.id)
+            .join(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+            .where(OAuthGrant.current_org_id == org_id, OAuthRefresh.user_id == user_id,
+                   OAuthRefresh.retired_at.is_(None), OAuthRefresh.expires_at >= now,
+                   OAuthRefresh.resource.in_(audiences | {a.rstrip("/") for a in audiences})))
+    return (await db.execute(select(live.exists()))).scalar_one()
+
+
 async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
                          resource: str, scope: str, db: AsyncSession,
                          sso_org_id: int | None = None) -> str:

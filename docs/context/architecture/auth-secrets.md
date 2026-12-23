@@ -69,7 +69,8 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
   `scp=bootstrap` login tokens are seven-day onboarding credentials, not managed keys.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
   a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write.
+  write. `GET /auth/me` records managed key use this way too. Browser sessions, bootstrap tokens
+  and MCP OAuth bridge tokens leave it untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.

@@ -46,6 +46,7 @@ from ..domain.identity.access import (
     require_member,
 )
 from ..domain.identity import api_keys as managed_keys
+from ..domain.identity import mcp_oauth
 from ..domain.identity.emails import AGENT_DOMAIN, is_agent_email, is_machine_email, norm_email
 from ..domain.identity import session as identity_session
 from ..infra import team_guard
@@ -1207,8 +1208,9 @@ async def team_first_call(
     org_id: int, response: Response,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Getting started's progress: has an agent reached this team, and which tool did its first
-    successful call reach. Each answer is at most one indexed row; no usage scan."""
+    """Report the team's first successful tool call. Until then, indexed EXISTS checks look
+    for team activity with a caller, the member's use of an active Default or Additional key,
+    or a live MCP OAuth grant for this member and team."""
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not your org")
     response.headers["Cache-Control"] = "no-store"
@@ -1224,15 +1226,18 @@ async def team_first_call(
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}
-    # A check-in or any audited call, or this member's Default key presented by a CLI or agent
-    # (a browser session never touches it).
+    # > "" skips anonymous refresh-reuse audits with a range on the covering (org_id, user_email) index.
     seen = (await db.execute(select(select(CallRecord.id).where(
-        CallRecord.org_id == org_id).exists()))).scalar_one()
+        CallRecord.org_id == org_id, CallRecord.user_email > "",
+    ).exists()))).scalar_one()
     if not seen:
         seen = (await db.execute(select(select(ApiKey.id).where(
             ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,
-            ApiKey.kind == managed_keys.DEFAULT_KIND, ApiKey.last_used_at.is_not(None),
+            ApiKey.kind.in_((managed_keys.DEFAULT_KIND, managed_keys.ADDITIONAL_KIND)),
+            ApiKey.state == managed_keys.ACTIVE, ApiKey.last_used_at.is_not(None),
         ).exists()))).scalar_one()
+    if not seen:
+        seen = await mcp_oauth.has_live_grant(caller.user.id, org_id, db)
     return {"connected": seen, "first_call": None}
 
 

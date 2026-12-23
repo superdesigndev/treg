@@ -13466,7 +13466,7 @@
     },
     "/orgs/{org_id}/first-call": {
       "get": {
-        "description": "Getting started's progress: has an agent reached this team, and which tool did its first\nsuccessful call reach. Each answer is at most one indexed row; no usage scan.",
+        "description": "Report the team's first successful tool call. Until then, indexed EXISTS checks look\nfor team activity with a caller, the member's use of an active Default or Additional key,\nor a live MCP OAuth grant for this member and team.",
         "operationId": "team_first_call_orgs__org_id__first_call_get",
         "parameters": [
           {
