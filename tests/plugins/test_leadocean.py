@@ -1,6 +1,6 @@
 import pytest
 
-from treg.domain.plugins import Answer, leadocean
+from treg.domain.plugins import Answer, Request, leadocean
 
 
 def _answer(doc: object) -> Answer:
@@ -22,3 +22,12 @@ def test_unverified_email_is_any_status_but_verified(doc, miss):
 ])
 def test_no_usable_phone_also_refuses_a_number_off_its_plan(doc, miss):
     assert leadocean.no_usable_phone(None, _answer(doc)) is miss
+
+
+@pytest.mark.parametrize("query,doc,people", [
+    ({"limit": "2"}, {"data": [{}, {}, {}]}, 2), ({"limit": "5"}, {"data": [{}, {}, {}]}, 3),
+    ({}, {"data": [{}, {}, {}]}, 3), ({"limit": "5"}, {"data": []}, 0), ({"limit": "5"}, {"data": {}}, None),
+    ({"limit": "5"}, None, None),
+])
+def test_people_returned_never_exceed_the_limit_asked_for(query, doc, people):
+    assert leadocean.people_returned(Request(method="GET", query=query, body=None), _answer(doc)) == people

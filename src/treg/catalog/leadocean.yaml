@@ -123,7 +123,7 @@ endpoints:
       checked: '2026-11-05'
       confidence: documented
     reserve: {rows: {param: query.limit, max: 100, platform_max: 10}}
-    settle: {count: {path: response.data}}
+    settle: {plugin: leadocean.people_returned}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}

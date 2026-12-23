@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 from ...phones import off_plan
-from . import Answer, Request
+from . import Answer, Request, rows_billed
 
 
 def _data(answer: Answer) -> dict:
     data = answer.body.get("data") if isinstance(answer.body, dict) else None
     return data if isinstance(data, dict) else {}
+
+
+def people_returned(request: Request, answer: Answer) -> int | None:
+    rows = answer.body.get("data") if isinstance(answer.body, dict) else None
+    return rows_billed(rows, request.query.get("limit"))
 
 
 def unverified_email(request: Request | None, answer: Answer) -> bool:

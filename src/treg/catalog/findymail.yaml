@@ -173,7 +173,7 @@ endpoints:
       checked: '2026-10-28'
       confidence: documented
     reserve: {rows: {param: body.count, default: {value: 1, source: docs}, max: 5}}
-    settle: {count: {path: response}}
+    settle: {plugin: findymail.employees_returned}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}

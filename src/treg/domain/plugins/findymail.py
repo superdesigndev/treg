@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import re
 
-from . import Answer, Request
+from . import Answer, Request, rows_billed
 
 _EMAIL = re.compile(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+")
+
+
+def employees_returned(request: Request, answer: Answer) -> int | None:
+    """The contacts listed, never more than `count`, which Findymail reads as 1 when absent."""
+    count = request.body.get("count") if isinstance(request.body, dict) else None
+    return rows_billed(answer.body, 1 if count is None else count)
 
 
 def finder_unanswered(request: Request | None, answer: Answer) -> bool:
