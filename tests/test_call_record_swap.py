@@ -371,6 +371,43 @@ async def test_the_copy_must_reach_back_as_far_as_retention_keeps(before_swap, m
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
 
 
+async def _run(*statements: str) -> None:
+    async with db.session_maker() as session:
+        for statement in statements:
+            await session.execute(text(statement))
+        await session.commit()
+
+
+async def test_the_swap_refuses_a_table_that_lacks_an_index(before_swap):
+    """Copied with fewer indexes, for speed: each must be back, on every partition, before the swap."""
+    await _upgrade_to("0168")
+    assert (await partitions.backfill(35, pause=0))["done"]
+    index = "ix_callrecord_partitioned_call_ref"
+    definition = await _scalar("SELECT pg_get_indexdef(to_regclass(:name))", name=index)
+    await _run(f"DROP INDEX {index}")
+    with pytest.raises(RuntimeError, match=r"missing \['CREATE INDEX ON USING btree \(call_ref\)'\]"):
+        await _swap_in_process()
+    await _run(definition)                     # on the parent alone
+    with pytest.raises(RuntimeError, match=rf"not valid \['{index}'\]"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    weeks = (await _weeks())
+    for week in weeks:
+        await _run(definition.replace(f"INDEX {index} ON ONLY", f"INDEX {week}_ref ON")
+                   .replace("callrecord_partitioned ", f"{week} "), f"ALTER INDEX {index} ATTACH PARTITION {week}_ref")
+    await _run(f"UPDATE pg_index SET indisvalid = false WHERE indexrelid = '{weeks[0]}_ref'::regclass")
+    with pytest.raises(RuntimeError, match=rf"not valid \['{weeks[0]}_ref'\]"):
+        await _swap_in_process()
+    await _run(f"UPDATE pg_index SET indisvalid = true WHERE indexrelid = '{weeks[0]}_ref'::regclass")
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+async def _weeks() -> list[str]:
+    async with db.session_maker() as session:
+        return sorted(name for name, _, _ in (await partitions._week_tables(session, partitions.STAGED)).values())
+
+
 async def test_a_new_partition_does_not_wait_for_an_open_audit_insert(before_swap):
     await _upgrade_to("head")
     far = partitions._week(utcnow_naive().date(), 100)

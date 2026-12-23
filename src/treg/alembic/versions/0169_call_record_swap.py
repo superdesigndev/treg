@@ -18,6 +18,7 @@ rows would hide calls that are still read, and give wrong counts to what recount
   ids were written since: run the backfill again just before the deploy.
 - Calls older than the copy stay in `callrecord_legacy`, where no reader looks. That is allowed only
   where old calls (`TREG_OLD_CALLS_URL`) or retention answer for them.
+- The new table must have every index of the old one, valid on every partition (`_check_indexes`).
 
 The steps, of which only the last blocks anyone:
 
@@ -87,6 +88,7 @@ they run; it is meant for a small database and fails with "integer out of range"
 """
 import json
 import math
+import re
 import time
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -179,6 +181,24 @@ def _index_names(bind, table: str) -> list[str]:
     return list(bind.execute(sa.text(
         "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
         "WHERE i.indrelid = to_regclass(:name) ORDER BY c.relname"), {"name": table}).scalars())
+
+
+def _check_indexes(bind) -> None:
+    """Refuse while the new table lacks an index of the old one, or has one that is not valid: a reader
+    would scan every week. An index of a partitioned table is valid once each partition has it."""
+    def of(table: str) -> set[str]:
+        return {"the primary key" if primary else re.sub(r" INDEX \S+ ON (ONLY )?\S+", " INDEX ON", definition)
+                for primary, definition in bind.execute(sa.text(
+                    "SELECT indisprimary, pg_get_indexdef(indexrelid) FROM pg_index "
+                    "WHERE indrelid = to_regclass(:name)"), {"name": table})}
+    invalid = bind.execute(sa.text(
+        "SELECT indexrelid::regclass::text FROM pg_index WHERE NOT (indisvalid AND indisready) AND (indrelid = "
+        "to_regclass(:name) OR indrelid IN (SELECT inhrelid FROM pg_inherits WHERE inhparent = "
+        "to_regclass(:name))) ORDER BY 1"), {"name": NEW}).scalars().all()
+    if (missing := sorted(of(LIVE) - of(NEW))) or invalid:
+        raise RuntimeError(
+            f"{NEW} is not ready to replace {LIVE}: missing {missing}, not valid {invalid}. Nothing was changed "
+            "by this revision. Build them on every partition, attach them, then upgrade again.")
 
 
 def _now(bind) -> datetime:
@@ -639,6 +659,7 @@ def upgrade() -> None:
             "and set it back after the swap.")
     columns = _columns(bind)
     with op.get_context().autocommit_block():
+        _check_indexes(bind)
         start = _start(bind)
         _create_partitions(bind, start)
         reached = _catch_up(bind, columns, start)
