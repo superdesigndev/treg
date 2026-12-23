@@ -2124,6 +2124,34 @@ AGENTLINE = OAuthProvider(
     team_accounts=True,
 )
 
+FORMSAI = OAuthProvider(
+    service="formsai",
+    display_name="FormsAI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="fk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.formsai.dev/app/settings#api",
+    setup_action_label="Get your FormsAI API key",
+    setup_steps=(
+        "Sign in to FormsAI and open Settings → API.",
+        "Add API credit (from $5), or use a Pro plan.",
+        "Create a key (it starts with fk_live_) and copy it; it is shown once.",
+    ),
+    setup_note="Building a form, editing it with AI and buying more responses spend your API credit; "
+               "publishing, closing and reading forms and responses are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Turn a sentence into a live online form, survey or quiz, share its link, and read the "
+            "answers people send.",
+    base_url="https://app.formsai.dev/api/v1",
+    docs_url="https://docs.formsai.dev/rest-api/build-forms",
+    probe_path="/me",  # free; an invalid key gets a 401 here
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -5011,6 +5039,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
         AGENTLINE,
+        FORMSAI,
     )
 }
 

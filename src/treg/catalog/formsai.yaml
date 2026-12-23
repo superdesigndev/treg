@@ -1,0 +1,239 @@
+provider: formsai
+source:
+  docs: https://docs.formsai.dev/rest-api/build-forms
+  openapi: https://app.formsai.dev/api/v1/openapi.json
+  curated: '2026-12-23'
+pricing_url: https://formsai.dev/pricing
+limits: "60 requests a minute per key"
+cache: forbidden
+proposed_capabilities:
+  forms.build: "Create an online form, survey or quiz from a prompt and get a live link"
+  forms.edit: "Change an online form by describing the change"
+  forms.list: "List your online forms"
+  forms.get: "Get one online form's questions, link and response count"
+  forms.publish: "Publish an online form's draft"
+  forms.close: "Stop an online form taking responses"
+  forms.reopen: "Open a closed online form again"
+  forms.delete: "Delete an online form with its responses"
+  forms.claim_link: "Make a link that hands an online form to a person"
+  forms.responses.list: "Read the responses people sent to an online form"
+  forms.responses.get: "Get one response to an online form"
+  forms.responses.add: "Buy more responses for an online form"
+
+defaults:
+  platform: forms
+  scope: own_account
+  provenance: {source: docs, source_url: 'https://formsai.dev/pricing', checked: '2026-12-23', confidence: documented}
+
+endpoints:
+  - id: formsai.forms.build
+    added: '2026-12-23'
+    kind: action
+    capability: forms.build
+    method: POST
+    path: /forms/build
+    name: "Create a live form, survey or quiz from a prompt"
+    summary: "Build and publish an online form from one sentence: questions, logic, design and thank-you page. Returns the link to share, the form id and a claim link that hands the form to a person."
+    note: "Takes 10 to 30 seconds with a prompt: allow a minute before giving up, and retry with the same Idempotency-Key. Each form includes 100 responses."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        prompt: {type: string, required: false, minLength: 3, maxLength: 4000, example: "A feedback form for my café, with a follow-up when the rating is low", note: "What the form is for, in any language. Send this or document."}
+        document: {type: object, required: false, note: "A full form document, as formsai.forms.get returns. Send this or prompt."}
+        title: {type: string, required: false, maxLength: 200, example: "Café feedback"}
+        publish: {type: boolean, required: false, default: true, note: "false keeps the form as a draft."}
+        timezone: {type: string, required: false, example: "Europe/London", note: "IANA time zone, for questions that book a time."}
+    managed_resource: {operation: create, kind: form, id: {in: response, path: form.id}, name_from: {in: response, path: form.title}}
+    test_request: {body: {prompt: "A two-question feedback form for a café: a rating and a comment"}}
+    price: {value: '0.15', currency: USD, unit: call, note: "One live form with 100 responses. A call that fails or is refused is free."}
+    settle: {reported: {header: x-cost-usd, unit: usd}}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.edit
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    kind: action
+    capability: forms.edit
+    method: POST
+    path: /forms/{id}/edit
+    name: "Edit a form by describing the change"
+    summary: "Change a form in plain words, such as adding a question or translating it, and publish the change at the same link. Returns the changed form and what changed."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+      bodyType: json
+      body:
+        instruction: {type: string, required: true, minLength: 2, maxLength: 2000, example: "Add a phone number question at the end"}
+        publish: {type: boolean, required: false, default: true, note: "false leaves the live form as it was and keeps the change as a draft."}
+    price: {value: '0.03', currency: USD, unit: call, note: "A call that fails or is refused is free."}
+    settle: {reported: {header: x-cost-usd, unit: usd}}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.list
+    added: '2026-12-23'
+    capability: forms.list
+    method: GET
+    path: /forms
+    name: "List your forms"
+    summary: "List the account's forms with their links, status, questions and response counts, most recently edited first."
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [draft, published, closed, archived], example: published}
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/forms-endpoints
+
+  - id: formsai.forms.get
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    capability: forms.get
+    method: GET
+    path: /forms/{id}
+    name: "Get a form's questions, link and responses left"
+    summary: "Read one form: its link, status, questions, response count and responses left, plus the full form document."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/forms-endpoints
+
+  - id: formsai.forms.responses.list
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    capability: forms.responses.list
+    method: GET
+    path: /forms/{id}/responses
+    name: "Read the responses to a form"
+    summary: "Read the answers people sent to a form, newest first: each question with its answer as text, plus the respondent's name and email when the form asked."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+      queryParams:
+        since: {type: string, required: false, example: "2026-12-01T00:00:00Z", note: "ISO 8601; only responses sent at or after it."}
+        until: {type: string, required: false, example: "2026-12-31T00:00:00Z", note: "ISO 8601; only responses sent before it."}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, example: 50}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page."}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/responses-endpoints
+
+  - id: formsai.forms.responses.get
+    added: '2026-12-23'
+    untestable: "Needs the id of a response on the calling account."
+    capability: forms.responses.get
+    method: GET
+    path: /forms/{id}/responses/{rid}
+    name: "Get one response to a form"
+    summary: "Read one response with every answer, its score, and any AI follow-up questions and answers."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+        rid: {type: string, required: true, example: "r_5h2jq8w1n4k7t9pc"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/responses-endpoints
+
+  - id: formsai.forms.responses.add
+    added: '2026-12-23'
+    untestable: "Buys responses for a form on the calling account: a real charge."
+    kind: action
+    capability: forms.responses.add
+    method: POST
+    path: /forms/{id}/responses/add
+    name: "Buy more responses for a form"
+    summary: "Raise how many responses a form can take, in hundreds. Returns the form with its new allowance."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+      bodyType: json
+      body:
+        count: {type: integer, required: false, min: 100, max: 10000, default: 100, example: 100, note: "In hundreds."}
+    price: {value: '1.00', currency: USD, per: 100, unit: item, round: up, note: "One item is one more response the form can take, sold in hundreds."}
+    reserve: {rows: {param: body.count, default: {value: 100, source: docs}, max: 10000}}
+    settle: {reported: {header: x-cost-usd, unit: usd}}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.publish
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    kind: action
+    capability: forms.publish
+    method: POST
+    path: /forms/{id}/publish
+    name: "Publish a form's draft"
+    summary: "Put a form's draft live at its link. Returns the published form."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.close
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    kind: action
+    capability: forms.close
+    method: POST
+    path: /forms/{id}/close
+    name: "Close a form to new responses"
+    summary: "Stop a form taking responses; its link shows a closed message and its responses stay readable."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.reopen
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    kind: action
+    capability: forms.reopen
+    method: POST
+    path: /forms/{id}/reopen
+    name: "Reopen a closed form"
+    summary: "Let a closed form take responses again at the same link."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.claim_link
+    added: '2026-12-23'
+    untestable: "Needs the id of a form on the calling account; make one with formsai.forms.build first."
+    kind: action
+    capability: forms.claim_link
+    method: POST
+    path: /forms/{id}/claim-link
+    name: "Make a link that hands a form to a person"
+    summary: "Make a single-use link, valid for 30 days, that moves the form and its responses into the FormsAI account of whoever opens it."
+    note: "Claiming moves the form out of this account, so read the responses you need before you share the link."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
+
+  - id: formsai.forms.delete
+    added: '2026-12-23'
+    untestable: "Deletes a form; run it only on one made by formsai.forms.build."
+    kind: action
+    capability: forms.delete
+    method: DELETE
+    path: /forms/{id}
+    name: "Delete a form and its responses"
+    summary: "Delete a form for good, with every response and uploaded file."
+    people_data: false
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "f_8d2ck3v9q1xw7m4z"}
+    managed_resource: {operation: delete, kind: form, id: {in: pathParams, name: id}}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.formsai.dev/rest-api/build-forms
