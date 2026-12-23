@@ -13,9 +13,7 @@ cache:
 response_retention: forbidden
 proposed_capabilities:
   web.search.context: "Find ranked, extracted passages for LLM grounding"
-  web.search.images: "Find images across the web"
   web.search.videos: "Find videos across the web"
-  web.places.search: "Find geographic places by query and location"
   web.places.detail: "Get details for temporary Brave place identifiers"
   web.places.description: "Get descriptions for temporary Brave place identifiers"
 

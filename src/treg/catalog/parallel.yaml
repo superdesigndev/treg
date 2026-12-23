@@ -4,7 +4,12 @@ source:
   openapi: https://docs.parallel.ai/public-openapi.json
   curated: '2026-10-09'
 pricing_url: https://docs.parallel.ai/getting-started/pricing
-limits: "Search, Extract and Entity Search each allow 600 requests per minute on a rolling 60-second window. HTTP 429 is a rate limit; HTTP 402 is insufficient credit, which in-flight requests count against."
+limits: "Requests per minute, on a rolling 60-second window: Search, Extract, Entity Search and Images 600 each; Places 300; Shopping, Flights and Hotels 120 each; research tasks 2,000 started, with status and result reads uncounted. HTTP 429 is a rate limit; HTTP 402 is insufficient credit, which in-flight requests count against."
+proposed_capabilities:
+  web.search.products: "Search products to buy across online stores"
+  web.answer.result: "Read the finished answer of a web research task"
+  travel.flights.search: "Search flights by route and date"
+  travel.hotels.search: "Search hotels and vacation rentals for a stay"
 
 endpoints:
   - id: parallel.web.search
@@ -214,3 +219,354 @@ endpoints:
     added: '2026-10-09'
     example_response: examples/parallel.companies.search.json
     docs_url: https://docs.parallel.ai/findall-api/entity-search
+
+  - id: parallel.web.search.images
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.web.search.images.json
+    capability: web.search.images
+    platform: web
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/images/search
+    body_allowlist: true
+    name: Search images on the web
+    summary: Find images from a description or keywords, each with its image URL, title and source page.
+    input:
+      bodyType: json
+      body:
+        search_queries: {type: array, items: {type: string, maxLength: 200}, required: true, minItems: 1, maxItems: 3, example: ["red panda in a tree"], note: "Short keyword queries; two or three phrasings find more."}
+        objective: {type: string, required: false, maxLength: 5000, example: "Photos of a red panda resting in a tree", note: "What the picture should show, in plain words."}
+        mode: {type: string, required: false, default: advanced, enum: [fast, advanced], example: fast, note: "Fast costs $0.001; advanced costs $0.005 and ranks better."}
+        advanced_settings:
+          type: object
+          required: false
+          properties:
+            max_results: {type: integer, required: false, default: 10, min: 1, max: 20}
+            location: {type: string, required: false, note: "ISO country code"}
+            source_policy: {type: object, required: false, note: "{include_domains, exclude_domains}, matched against the source page"}
+        session_id: {type: string, required: false, note: "Echo the returned session_id on related calls."}
+        client_model: {type: string, required: false, note: "The model reading the results."}
+      note: "Images stay under their owners' rights: check the source page before publishing one."
+    test_request: {body: {search_queries: ["red panda in a tree"], mode: fast, advanced_settings: {max_results: 2}}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '0.001'}
+        - {when: [{path: body.mode, op: equals, value: advanced}], value: '0.005'}
+      fallback: {value: '0.005', note: "The advanced mode, which Parallel uses when mode is absent."}
+      currency: USD
+      unit: call
+      note: One price per search for up to 20 images, including a search that finds none.
+    provenance: &parallel_docs
+      source: docs
+      source_url: https://docs.parallel.ai/getting-started/pricing
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://docs.parallel.ai/image-search/image-search-quickstart
+
+  - id: parallel.web.places.search
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.web.places.search.json
+    capability: web.places.search
+    platform: web
+    domain: search
+    scope: any_account
+    # open_now is judged at request time.
+    cache: forbidden
+    method: POST
+    path: /v1/places/search
+    body_allowlist: true
+    name: Search places near a location
+    summary: Find restaurants, shops, museums and other places near a location, with address, phone, opening hours, rating and coordinates.
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, minLength: 1, maxLength: 200, example: "museums", note: "What to find: a kind of place or a place's name. The location goes in location."}
+        location: &parallel_location
+          type: object
+          required: true
+          example: {country_code: GB, near: Cambridge}
+          note: "Either {country_code, near} or {latitude, longitude}, never a mix."
+          properties:
+            country_code: {type: string, required: false, note: "ISO code of the country near is in"}
+            near: {type: string, required: false, minLength: 2, maxLength: 200, note: "One city, postal code, neighborhood, address or landmark"}
+            latitude: {type: number, required: false, min: -90, max: 90}
+            longitude: {type: number, required: false, min: -180, max: 180}
+        max_distance_km: {type: number, required: false, max: 200, example: 2, note: "Greater than 0. Without it, the size of the named place, or 25 km around coordinates."}
+        open_now: {type: boolean, required: false, default: false, note: "Leaves out places whose hours are unknown."}
+        mode: {type: string, required: false, default: advanced, enum: [fast, advanced], example: fast, note: "Fast costs $0.001; advanced costs $0.005 and finds more of the matching places."}
+        advanced_settings:
+          type: object
+          required: false
+          properties:
+            max_results: {type: integer, required: false, default: 20, min: 1, max: 20}
+        session_id: {type: string, required: false, note: "Echo the returned session_id on related calls."}
+        client_model: {type: string, required: false, note: "The model reading the results."}
+      note: "rating is a word (fair, good, great or excellent), not a score."
+    test_request: {body: {query: "museums", location: {country_code: GB, near: Cambridge}, mode: fast, advanced_settings: {max_results: 2}}}
+    price:
+      table:
+        - {when: [{path: body.mode, op: equals, value: fast}], value: '0.001'}
+        - {when: [{path: body.mode, op: equals, value: advanced}], value: '0.005'}
+      fallback: {value: '0.005', note: "The advanced mode, which Parallel uses when mode is absent."}
+      currency: USD
+      unit: call
+      note: One price per search for up to 20 places, including a search that finds none.
+    provenance: *parallel_docs
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://docs.parallel.ai/place-search/place-search-quickstart
+
+  - id: parallel.web.search.products
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.web.search.products.json
+    capability: web.search.products
+    platform: web
+    domain: search
+    scope: any_account
+    # Live store prices.
+    cache: forbidden
+    method: POST
+    path: /v1/shopping/search
+    body_allowlist: true
+    name: Shopping search across stores
+    summary: Shop online stores for a product and compare prices, with each store, rating, image and a link to the product page.
+    input:
+      bodyType: json
+      body:
+        search_queries: {type: array, items: {type: string, maxLength: 200}, required: true, minItems: 1, maxItems: 5, example: ["Sony WH-1000XM5"], note: "A model name, or a product type with its attributes."}
+        objective: {type: string, required: false, maxLength: 5000, example: "Over-ear headphones for long flights", note: "The products wanted, in plain words."}
+        min_price: {type: number, required: false, min: 0, note: "In the market's currency. Leaves out products without a known price."}
+        max_price: {type: number, required: false, example: 300, note: "Greater than 0, in the market's currency. Leaves out products without a known price."}
+        condition: {type: string, required: false, default: new, enum: [new, used, refurbished, any], note: "Products with no stated condition are kept, so also say used or refurbished in the queries."}
+        advanced_settings:
+          type: object
+          required: false
+          properties:
+            location: {type: string, required: false, default: us, note: "ISO country code of the market: sets the stores and the currency"}
+            max_results: {type: integer, required: false, default: 20, min: 1, max: 40}
+        session_id: {type: string, required: false, note: "Echo the returned session_id on related calls."}
+        client_model: {type: string, required: false, note: "The model reading the results."}
+    test_request: {body: {search_queries: ["Sony WH-1000XM5"], advanced_settings: {location: us, max_results: 2}}}
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: One price per search for up to 40 products, including a search that finds none.
+    provenance: *parallel_docs
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://docs.parallel.ai/shopping-search/shopping-search-quickstart
+
+  - id: parallel.travel.flights.search
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.travel.flights.search.json
+    capability: travel.flights.search
+    platform: travel
+    domain: search
+    scope: any_account
+    # Live fares.
+    cache: forbidden
+    method: POST
+    path: /v1/flights/search
+    body_allowlist: true
+    name: Search flights
+    summary: Find flights for trip planning by route and date, with the lowest listed fare, times, stops, layovers and a link to book with the airline.
+    input:
+      bodyType: json
+      body:
+        origin: {type: string, required: true, minLength: 3, maxLength: 3, example: SFO, note: "IATA airport code, or a metro code such as NYC or LON for all of a city's airports, in capitals."}
+        destination: {type: string, required: true, minLength: 3, maxLength: 3, example: JFK, note: "IATA airport or metro code, in capitals."}
+        departure_date: {type: string, format: date, required: true, example: '2027-09-15', note: "From today up to 330 days ahead."}
+        return_date: {type: string, format: date, required: false, note: "Makes it a round trip, with both flights on one airline."}
+        adults: {type: integer, required: false, default: 1, min: 1, max: 9, note: "All travelers together number at most 9."}
+        children: {type: integer, required: false, default: 0, min: 0, max: 8}
+        infants_in_seat: {type: integer, required: false, default: 0, min: 0, max: 8}
+        infants_on_lap: {type: integer, required: false, default: 0, min: 0, max: 8, note: "No more than adults."}
+        cabin: {type: string, required: false, default: economy, enum: [economy, premium_economy, business, first]}
+        max_stops: {type: integer, required: false, min: 0, max: 2, note: "0 is nonstop only."}
+        max_price: {type: integer, required: false, min: 1, note: "Total for all travelers, in currency; for a round trip, the round-trip total."}
+        currency: {type: string, required: false, default: USD, note: "ISO 4217 code."}
+        max_duration_minutes: {type: integer, required: false, min: 1, note: "Per direction, layovers included."}
+        include_airlines: {type: array, items: {type: string}, required: false, maxItems: 10, note: "IATA airline codes. Not combinable with exclude_airlines."}
+        exclude_airlines: {type: array, items: {type: string}, required: false, maxItems: 10, note: "IATA airline codes."}
+        departure_hours: {type: object, required: false, note: "{earliest, latest}, local hours 0-23, for the outbound departure."}
+        arrival_hours: {type: object, required: false, note: "{earliest, latest}, local hours 0-23, for the outbound arrival."}
+        return_hours: {type: object, required: false, note: "{earliest, latest} for the return departure. Needs return_date."}
+        return_arrival_hours: {type: object, required: false, note: "{earliest, latest} for the return arrival. Needs return_date."}
+        sort: {type: string, required: false, default: best, enum: [best, price, duration, departure_time, arrival_time]}
+        advanced_settings:
+          type: object
+          required: false
+          properties:
+            max_results: {type: integer, required: false, default: 20, min: 1, max: 20}
+        session_id: {type: string, required: false, note: "Echo the returned session_id on related calls."}
+        client_model: {type: string, required: false, note: "The model reading the results."}
+      note: "This searches and does not book: url opens the airline's own results or home page, where the fare can differ from price."
+    test_request: {body: {origin: SFO, destination: JFK, departure_date: '2027-09-15', advanced_settings: {max_results: 2}}}
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: One price per search for up to 20 itineraries, including a search that finds none.
+    provenance: *parallel_docs
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://docs.parallel.ai/flight-search/flight-search-quickstart
+
+  - id: parallel.travel.hotels.search
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.travel.hotels.search.json
+    capability: travel.hotels.search
+    platform: travel
+    domain: search
+    scope: any_account
+    # Live room prices.
+    cache: forbidden
+    method: POST
+    path: /v1/hotels/search
+    body_allowlist: true
+    name: Search hotels and vacation rentals
+    summary: Find hotels and vacation rentals for trip planning, with nightly and total price, rating, amenities, photos and links to book from several sellers.
+    input:
+      bodyType: json
+      body:
+        location: *parallel_location
+        check_in_date: {type: string, format: date, required: true, example: '2027-09-15'}
+        check_out_date: {type: string, format: date, required: true, example: '2027-09-18', note: "At most 30 nights after check_in_date."}
+        adults: {type: integer, required: false, default: 2, min: 1, max: 16}
+        children_ages: {type: array, items: {type: integer, min: 0, max: 17}, required: false, maxItems: 8, note: "The age of each child."}
+        rooms: {type: integer, required: false, default: 1, min: 1, max: 8, note: "Each room needs an adult."}
+        property_types: {type: array, items: {type: string, enum: [hotel, vacation_rental]}, required: false, minItems: 1, example: [hotel], note: "Both when absent."}
+        min_price: {type: number, required: false, min: 0, note: "Per night before taxes and fees, in currency."}
+        max_price: {type: number, required: false, note: "Greater than 0, per night before taxes and fees, in currency."}
+        min_rating: {type: number, required: false, min: 1, max: 5, note: "Leaves out properties without a rating."}
+        hotel_classes: {type: array, items: {type: integer, min: 1, max: 5}, required: false, maxItems: 5, note: "Star classes to keep. Leaves out properties without one."}
+        free_cancellation: {type: boolean, required: false, default: false, note: "Only offers that state it."}
+        sort: {type: string, required: false, default: relevance, enum: [relevance, price, rating]}
+        currency: {type: string, required: false, default: USD, note: "ISO 4217 code."}
+        advanced_settings:
+          type: object
+          required: false
+          properties:
+            max_results: {type: integer, required: false, default: 20, min: 1, max: 40}
+        session_id: {type: string, required: false, note: "Echo the returned session_id on related calls."}
+        client_model: {type: string, required: false, note: "The model reading the results."}
+      note: "This searches and does not book: each offer's url opens the seller's page for the dates. rating is a word (fair, good, great or excellent), not a score."
+    test_request: {body: {location: {country_code: US, near: "Union Square, San Francisco"}, check_in_date: '2027-09-15', check_out_date: '2027-09-18', property_types: [hotel], advanced_settings: {max_results: 2}}}
+    price:
+      value: '0.005'
+      currency: USD
+      unit: call
+      note: One price per search for up to 40 properties, including a search that finds none.
+    provenance: *parallel_docs
+    bill: {miss: charged}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://docs.parallel.ai/hotel-search/hotel-search-quickstart
+
+  # Left out because treg's account is shared: previous_interaction_id (reads another run of the
+  # account), memory_scope_key, webhook and mcp_servers (carries a third party's token).
+  - id: parallel.web.research
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/parallel.web.research.json
+    terminal_example_response: examples/parallel.web.research.status.json
+    capability: web.answer.research
+    platform: web
+    domain: answer
+    scope: any_account
+    method: POST
+    path: /v1/tasks/runs
+    body_allowlist: true
+    name: Run a deep research task (Task API)
+    summary: Research a question or enrich a record from the live web, from one fact to a deep research report, with cited sources and confidence.
+    input:
+      bodyType: json
+      body:
+        processor: {type: string, required: true, enum: [lite, base, core, core2x, pro, ultra, ultra2x, ultra4x, ultra8x], example: base, note: "The research effort, which sets the price. lite and base answer a fact or two, core and core2x several cross-checked facts, pro a report, ultra and above deep research."}
+        input: {type: [string, object], required: true, example: "Stripe", note: "The question, or the record to research."}
+        task_spec: {type: object, required: false, example: {output_schema: "The founding year and headquarters city"}, note: "{output_schema}: a description of the fields wanted, {type: json, json_schema} for typed JSON, or {type: text} for a Markdown report. Without it, pro and above answer a report split into JSON sections with inline citation tags."}
+        source_policy: {type: object, required: false, note: "{include_domains, exclude_domains, after_date}"}
+        advanced_settings: {type: object, required: false, note: "{location (ISO country code), fetch_policy {max_age_seconds}, data_sources {free: [pubmed, clinical_trials, chembl, biorxiv, npi_registry, cms_coverage]}}. data_sources.pay_per_use needs your own key."}
+      note: "Answers at once with a run_id; the finished answer comes from parallel.web.research.result. Runs take seconds on lite and minutes on ultra; ultra8x can take two hours."
+    platform_check: {plugin: parallel.no_paid_sources}
+    test_request: {body: {processor: lite, input: Stripe, task_spec: {output_schema: "The founding year and headquarters city"}}}
+    price:
+      table:
+        - {when: [{path: body.processor, op: equals, value: lite}], value: '0.005'}
+        - {when: [{path: body.processor, op: equals, value: base}], value: '0.01'}
+        - {when: [{path: body.processor, op: equals, value: core}], value: '0.025'}
+        - {when: [{path: body.processor, op: equals, value: core2x}], value: '0.05'}
+        - {when: [{path: body.processor, op: equals, value: pro}], value: '0.1'}
+        - {when: [{path: body.processor, op: equals, value: ultra}], value: '0.3'}
+        - {when: [{path: body.processor, op: equals, value: ultra2x}], value: '0.6'}
+        - {when: [{path: body.processor, op: equals, value: ultra4x}], value: '1.2'}
+        - {when: [{path: body.processor, op: equals, value: ultra8x}], value: '2.4'}
+      fallback: {value: '2.4', note: "The dearest processor."}
+      currency: USD
+      unit: call
+      note: One fixed price per run, set by processor and charged when the run completes. A failed run is free.
+    provenance: *parallel_docs
+    async:
+      id_from: run_id
+      poll:
+        endpoint: parallel.web.research.status
+        param: {in: pathParams, name: run_id}
+      status:
+        path: status
+        progress: [queued, running, cancelling]
+        success: [completed]
+        failure: [failed, cancelled]
+      result:
+        fetch: parallel.web.research.result
+        fetch_param: {in: pathParams, name: run_id, value_from: run_id}
+      interval: 5
+    docs_url: https://docs.parallel.ai/task-api/task-quickstart
+
+  - id: parallel.web.research.status
+    added: '2026-12-23'
+    example_response: examples/parallel.web.research.status.json
+    kind: utility
+    capability: web.answer.status
+    platform: web
+    domain: answer
+    scope: any_account
+    method: GET
+    path: /v1/tasks/runs/{run_id}
+    name: Check a web research task
+    summary: Read the status of a research task started by this team.
+    resource_ownership:
+      requires: {kind: "poll:parallel.web.research.status", param: run_id}
+    input:
+      pathParams:
+        run_id: {type: string, required: true, example: "trun_00000000000000000000000000000000"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.parallel.ai/api-reference/tasks/retrieve-task-run
+
+  - id: parallel.web.research.result
+    added: '2026-12-23'
+    example_response: examples/parallel.web.research.result.json
+    kind: utility
+    capability: web.answer.result
+    platform: web
+    domain: answer
+    scope: any_account
+    method: GET
+    path: /v1/tasks/runs/{run_id}/result
+    name: Read a web research task's answer
+    summary: Read the answer of a completed research task started by this team, with its sources, reasoning and confidence per field.
+    resource_ownership:
+      requires: {kind: "fetch:parallel.web.research.result", param: run_id}
+    input:
+      pathParams:
+        run_id: {type: string, required: true, example: "trun_00000000000000000000000000000000"}
+      note: "output.content is the answer and output.basis its sources. Called before the run completes, it waits for the run: check the status first."
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://docs.parallel.ai/api-reference/tasks/retrieve-task-run-result
