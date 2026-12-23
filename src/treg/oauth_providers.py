@@ -3799,6 +3799,38 @@ FORAGER = OAuthProvider(
 )
 
 
+PEOPLESEARCH = OAuthProvider(
+    service="peoplesearch",
+    display_name="PeopleSearch.im",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your PeopleSearch.im API key (sk_sift_…)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://peoplesearch.im/developers",
+    setup_action_label="Get your PeopleSearch.im API key",
+    setup_steps=(
+        "Sign up at PeopleSearch.im and open the Developers page.",
+        "Create an API key and copy it with the Copy button.",
+    ),
+    setup_note=(
+        "Every company check spends 1 credit, given back when it finds nothing. The balance check "
+        "is free, and a new account starts with 10 free credits."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Live company checks from a domain, read from the source at call time: registration "
+        "(WHOIS), mail setup, website contacts, legal notice, tech stack, open jobs, SEC filings, "
+        "certificates and subdomains, and GitHub activity."
+    ),
+    base_url="https://peoplesearch.im/api/v1",
+    docs_url="https://peoplesearch.im/developers",
+    probe_path="/credits",  # free; an invalid key gets a 401 here
+)
+
 PREDICTLEADS = OAuthProvider(
     service="predictleads",
     display_name="PredictLeads",
@@ -5028,7 +5060,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PEOPLESEARCH, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
