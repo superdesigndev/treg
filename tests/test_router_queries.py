@@ -17,7 +17,6 @@ STILL_QUERYING = {
     "routers/api_keys.py",
     "routers/enterprise_sso.py",
     "routers/hub.py",
-    "routers/images.py",
     "routers/orgs.py",
     "routers/resources.py",
     "routers/web.py",

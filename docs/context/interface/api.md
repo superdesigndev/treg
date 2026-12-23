@@ -93,9 +93,13 @@ explained in [seo](seo.md).
 ## Auth
 
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
-`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. A 401 keeps `detail`
-and adds a top-level `hint`, because scripts and older CLIs print it verbatim. Open by design:
-`GET /oauth/callback` (protected by `state`) and `/email/unsubscribe` (protected by its HMAC, see
+`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. Its 401 responses
+keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
+For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
+`{"detail": "no session"}`.
+
+Two routes use their own checks. `GET /oauth/callback` checks `state` and
+`/email/unsubscribe` checks its HMAC (see
 [lifecycle email](../architecture/lifecycle-email.md)). `POST /invites/accept` requires the invitee's own
 identity: the code names the invite and the signed-in email must match it. Identity and
 session validation live in `domain.identity.session`, authorization in `domain.identity.access`;
@@ -108,12 +112,22 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   (`@sandbox.treg.local`, `@public-demo.treg.local`) may remain in a deployment. They are refused
   centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those rows are
   deleted; never re-add per-route exceptions.
-- An agent token is refused by `require_identity` (so it cannot mint an org it owns), but
-  `GET /auth/me` returns its `org_id`/`org`/`role` so `/orgs/{id}/...` commands work for it.
-- Token audiences are not interchangeable: sessions carry `aud=session` and expiry, identity keys
-  `aud=identity`; bootstrap credentials add `scp=bootstrap` and a seven-day expiry and cannot reach
-  team resources even with `X-Treg-Org`; Default keys carry `scp=team`, an authoritative org and
-  a generation. MCP's internal exchange token is the deliberate 120-second identity exception.
+- A bearer takes precedence over the session cookie, including when refused. Additional and
+  legacy team keys see only their own team in `GET /orgs` and `GET /home`. An agent can use
+  `/home` and learn its own `org_id`/`org`/`role` from `GET /auth/me`. `GET /orgs` refuses it.
+- `POST /tool-requests` uses `optional_credential` for attribution. A refused bearer leaves
+  the request anonymous even when the browser also sends a valid session cookie.
+- `require_person` accepts a browser session, a live Default key or an org-less legacy identity
+  within its SSO scope. It protects CLI token issuance, account revocation, OAuth grant management,
+  referrals, demo creation and reset, pictures and showcase maker actions.
+- `require_onboarding` also accepts bootstrap for `GET /invites/mine` and `POST /onboard/skip`.
+  `require_team_joiner` accepts bootstrap for `POST /orgs`, `POST /onboard/team` and both invite
+  acceptance routes only while the user has no memberships.
+- Sessions carry `aud=session` and an expiry. The session reader rejects `org`, `scp` and `kg`
+  claims. Identity keys carry `aud=identity`. Bootstrap credentials add `scp=bootstrap` and a
+  seven-day expiry and cannot reach team resources even with `X-Treg-Org`. Default keys carry
+  `scp=team`, an authoritative org and a generation. MCP uses an org-less identity token
+  with a 120-second expiry for its internal exchange.
   `token_version` revokes permanent keys (missing `tv` means zero). See
   [auth-secrets](../architecture/auth-secrets.md).
 - `POST /auth/logout` ends that one session on the server, not just in the browser: each session
@@ -155,8 +169,9 @@ never in a URL; the user types it on the `/login` page, which never reads a code
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
 After checking the code, membership and SSO, approval checks the selected team's live Default
-key state. A disabled key returns 409 with `Cache-Control: no-store` and leaves the code, attempts
-and expiry intact. Poll stays pending. The page links to Team > API Keys for that team and keeps
+key state. A disabled key raises `default_key_disabled` internally. The response is 409 with
+`Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
+still returns `pending`. The page links to Team > API Keys for that team and keeps
 the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
 teams without caching key availability in the picker.
 
@@ -170,17 +185,19 @@ generic non-cacheable 503 with no local fallback. All workers need the same data
 
 ## Managed API keys
 
-A human membership has one signed, team-specific Default key; rotation bumps that row's signed
-generation, so only the prior token for that team stops. Default keys can be disabled but not
-revoked. Additional and Agent keys are random, hash-stored secrets; rotation creates a new row and
+A human membership has one signed, team-specific Default key. Only its assigned person can
+rotate it, which increments the generation for that membership alone. An admin or owner can
+disable the key and must sign in as a person to re-enable it. Direct revocation is unavailable
+for Default keys. Additional and Agent keys are random, hash-stored secrets. Rotation creates a new row and
 keeps the hidden predecessor for audit. Revoking an Agent key removes its machine membership and
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
 balance and daily-cap checks always use the resolved membership, not the key.
 
-For a disabled key, a 401 carries `X-Treg-Error-Code: disabled_key` and a `hint` ending in
-`/app#orgs/keys`. The home view shows that hint first. Signing in can switch teams, but only a
-key management action can enable the key.
+For a disabled key, `GET /auth/me` and `GET /home` return 401 `disabled key` with
+`X-Treg-Error-Code: disabled_key` and a `hint` ending in `/app#orgs/keys`. The home view shows
+that hint first. Signing in lets the person pick another team. The key stays disabled until
+an admin or owner enables it.
 
 `GET /orgs/{id}/api-keys/spend` and `GET /orgs/{id}/usage/spend` read only the daily spend rollup
 ([money](../architecture/money.md), "Spend per API key"); `ready` is false with no numbers until it
@@ -605,7 +622,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `GET /meta` exposes only public configuration; empty third-party keys mean self-hosted pages
   load neither PostHog nor Intercom. It is also the hosting health check: with the opt-out request check on, it
   answers 503 (same body) until the worker's list is trusted ([suppression](../architecture/suppression.md)). `intercom_secret` never leaves the server: `GET /auth/me`
-  carries its HMAC of the email as `intercom_user_hash`.
+  carries its HMAC of the email as `intercom_user_hash` only for a person.
 - `/sitetrack.js` sets the first-party `treg_utm` first-touch cookie read at team creation;
   `/click-id.js` is empty when conversion tracking is off, so unconfigured deployments set no
   advertising cookies ([ads-conversions](../architecture/ads-conversions.md)).
@@ -622,9 +639,8 @@ Approval at `/oauth/authorize` is a POST, never a GET.
 
 ## Referrals
 
-**`require_identity`, not `require_member`.** A referral belongs to a person
-(`User.referral_code`); the reward lands in the oldest org they own, so nothing here is scoped by
-`X-Treg-Org`.
+Both routes use `require_person`. A referral belongs to a person (`User.referral_code`).
+The reward lands in the oldest org they own, independent of `X-Treg-Org`.
 
 `GET /referrals` reports `cap.affiliate`, the configured `cap.standard_limit`, and an effective
 `cap.limit` of `null` for an affiliate. Credit amounts, funding threshold and hold stay unchanged.

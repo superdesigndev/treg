@@ -357,7 +357,7 @@ async def test_first_call_needs_key_use_beyond_session_bootstrap_or_oauth_bridge
     org_id = await _browser_team(clients)
     path = f"/orgs/{org_id}/first-call"
     bootstrap = session.make_identity(claims["uid"], ttl=600, scope=session.BOOTSTRAP_SCOPE)
-    bridge = session.make_identity(claims["uid"], ttl=120, org=claims["org"])
+    bridge = session.make_identity(claims["uid"], ttl=120)
     for token in ("", bootstrap, bridge):
         assert (await clients.get("/auth/me", headers=_h(token))).status_code == 200
     await managed_keys.drain_last_used()
@@ -619,7 +619,7 @@ async def test_default_signed_key_can_be_disabled_for_only_one_team(sent_otps):
             "/auth/email/verify", json={"email": "owner@example.dev", "code": code},
         )).json()["token"]
         first = (await client.post("/orgs", headers=_h(identity), json={"name": "First"})).json()
-        second = (await client.post("/orgs", headers=_h(identity), json={"name": "Second"})).json()
+        second = (await client.post("/orgs", headers=_h(first["token"]), json={"name": "Second"})).json()
         pinned = first["token"]
         keys = (await client.get(
             f"/orgs/{first['org_id']}/api-keys", headers=_h(first["token"]),
@@ -650,7 +650,7 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
             "email": "rotate-owner@example.dev", "code": code,
         })).json()["token"]
         first = (await client.post("/orgs", headers=_h(identity), json={"name": "First"})).json()
-        second = (await client.post("/orgs", headers=_h(identity), json={"name": "Second"})).json()
+        second = (await client.post("/orgs", headers=_h(first["token"]), json={"name": "Second"})).json()
         first_token = first["token"]
         second_token = second["token"]
         rows = (await client.get(
@@ -684,6 +684,11 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
             headers={"X-Treg-Org": first["org"]},
         )
         assert disabled.status_code == 200, disabled.text
+        for path in ("/auth/me", "/home"):
+            refused = await client.get(path, headers=_h(first_token))
+            assert refused.status_code == 401 and refused.json()["detail"] == "disabled key"
+            assert refused.headers["X-Treg-Error-Code"] == "disabled_key"
+            assert refused.json()["hint"].endswith("/app#orgs/keys")
         issued = (await client.get(
             "/auth/cli-token", headers={"X-Treg-Org": first["org"]},
         )).json()

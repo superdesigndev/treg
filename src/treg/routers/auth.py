@@ -28,7 +28,7 @@ from ..application.auth import (
 from ..config import get_settings
 from ..domain.identity import mcp_oauth
 from ..domain.identity import session as sess
-from ..domain.identity.access import require_identity, require_person
+from ..domain.identity.access import require_person
 from ..models import User
 from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
@@ -893,7 +893,7 @@ async def auth_me(
     out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
            "uploads": images.enabled()}
-    if (ich := _intercom_user_hash(identity.email)):
+    if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
     if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):
         out["signup_credit"] = signup_credit
@@ -1431,7 +1431,7 @@ class GrantTeamIn(BaseModel):
 
 
 @app.get("/oauth/grants", include_in_schema=False)
-async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
+async def oauth_grants(user: User = Depends(require_person)) -> list[dict]:
     """The MCP connections this account has granted, and which team each one spends from.
 
     The team on a grant was chosen once, on a consent screen, and after that it was invisible from
@@ -1444,7 +1444,7 @@ async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
 
 @app.post("/oauth/grants/{family_id}/team", include_in_schema=False)
 async def oauth_grant_set_team(family_id: str, body: GrantTeamIn,
-                               user: User = Depends(require_identity)) -> dict:
+                               user: User = Depends(require_person)) -> dict:
     """Re-point a live grant at another of the user's teams — without re-doing the OAuth dance.
 
     The team is stored on the refresh family rather than only inside the issued access token, so
@@ -1486,10 +1486,8 @@ async def auth_cli_token(
     request: Request,
     user: User = Depends(require_person),
     x_treg_org: str = Header(default=""),
-    x_treg_token: str = Header(default=""),
-    treg_session: str = Cookie(default=""),
 ) -> dict:
-    """Mint a fresh CLI/bearer token for the authenticated caller (session cookie OR token). Identity
+    """Mint a CLI token from a session, live Default key or legacy org-less identity. Identity
     tokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets
     the dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human
     doesn't have to hunt for it in `~/.treg/config.json`.
@@ -1502,10 +1500,6 @@ async def auth_cli_token(
     cannot access team resources or use itself to mint a Default key. The response also identifies
     the selected Default control and its active/disabled state so Getting Started never reveals a
     disabled token."""
-    claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
-    if (claims or {}).get("scope") == sess.BOOTSTRAP_SCOPE:
-        raise HTTPException(status_code=403, detail=(
-            "complete team selection in the browser — a bootstrap token cannot mint a Default key"))
     try:
         result = await auth_use_cases.issue_cli_token(
             user_id=user.id, email=user.email, token_version=user.token_version,
@@ -1521,15 +1515,13 @@ async def auth_cli_token(
 @app.post("/auth/revoke-tokens")
 async def auth_revoke_tokens(
     request: Request,
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> JSONResponse:
-    """Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND
-    every browser session this user holds, in one step. Bumping user.token_version makes all previously
-    minted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this
-    keeps the user active; unlike rotating TREG_SESSION_SECRET it affects ONLY this user. We then re-issue
-    a fresh session cookie + token for the caller, so the device that pressed the button stays signed in
-    while every other device is signed out. (Org membership tokens from accept-invite are a separate token
-    type and are unaffected — those are revoked by removing the membership.)"""
+    """Invalidate this user's signed identity tokens and browser sessions.
+
+    A browser session, live Default key or legacy org-less identity can request this change.
+    The caller receives a fresh session and bootstrap token with the same SSO scope.
+    Hash-backed team keys have their own lifecycle."""
     revoked = await auth_use_cases.revoke_identity_tokens(
         user.id, sso_org_id=getattr(request.state, "sso_org_id", None))
     resp = JSONResponse({"token": revoked.token, "email": revoked.email, "revoked": True})
