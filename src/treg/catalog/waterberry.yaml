@@ -1,0 +1,236 @@
+provider: waterberry
+source:
+  docs: https://waterberry.prowisebr.com/docs
+  openapi: https://waterberry.prowisebr.com/openapi.yaml
+  curated: '2026-12-21'
+limits: "120 requests a minute per API key by default; misses (found: false) and errors are unbilled."
+pricing_url: https://waterberry.prowisebr.com/pricing
+defaults:
+  provenance: {source: observed, source_url: 'https://waterberry.prowisebr.com/pricing', checked: '2026-12-21', confidence: verified}
+  settle: {reported: {header: x-waterberry-cost-usd, unit: usd}}
+endpoints:
+  - id: waterberry.linkedin.user.profile
+    added: '2026-12-21'
+    capability: linkedin.user.profile
+    platform: linkedin
+    domain: contacts
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/linkedin/profile
+    name: "Get LinkedIn person profile"
+    summary: "Extract a public LinkedIn person profile from a URL or handle: identity, headline, location, followers, connections, experience, education, certifications, articles, and recent posts"
+    input:
+      body:
+        url: {type: string, required: false, linkedin: true, note: "LinkedIn /in/ profile URL; supply url or handle", example: "https://www.linkedin.com/in/satyanadella"}
+        handle: {type: string, required: false, linkedin: true, note: "bare LinkedIn profile handle/slug; supply url or handle", example: "satyanadella"}
+    test_request:
+      body: {handle: "satyanadella"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call, note: "unmatched profiles (found: false) are billed $0.00"}
+    miss: {when: {path: response.found, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#linkedin-profile
+
+  - id: waterberry.linkedin.company.profile
+    added: '2026-12-21'
+    capability: linkedin.company.profile
+    platform: linkedin
+    domain: companies
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/linkedin/company
+    name: "Get LinkedIn company profile"
+    summary: "Extract a public LinkedIn company profile from a URL or handle: numeric company_id, logo, cover, followers, exact employee count, all office locations, specialties, employees preview, products, and similar companies"
+    input:
+      body:
+        url: {type: string, required: false, note: "LinkedIn /company/ URL; supply url or handle", example: "https://www.linkedin.com/company/stripe"}
+        handle: {type: string, required: false, note: "bare LinkedIn company handle/slug; supply url or handle", example: "stripe"}
+    test_request:
+      body: {handle: "stripe"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call, note: "unmatched companies (found: false) are billed $0.00"}
+    miss: {when: {path: response.found, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#linkedin-company
+
+  - id: waterberry.companies.search
+    added: '2026-12-21'
+    capability: companies.search
+    platform: companies
+    domain: companies
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/linkedin/companies/search
+    name: "Search companies"
+    summary: "Search 100M+ companies by natural-language query, industry, headcount, and country"
+    input:
+      body:
+        query: {type: string, required: true, note: "company search query", example: "payment infrastructure companies in San Francisco"}
+        mode: {type: string, required: false, enum: [fast, ultra], default: fast, note: "fast returns results in one standard call"}
+        filters:
+          type: object
+          required: false
+          note: "optional filters such as countries (ISO-2 array), employees_min, employees_max"
+          properties:
+            countries: {type: array, items: {type: string}, required: false, example: ["US"]}
+            employees_min: {type: integer, required: false, min: 1, example: 50}
+            employees_max: {type: integer, required: false, min: 1, example: 5000}
+    test_request:
+      body: {query: "payment infrastructure companies in San Francisco", mode: "fast"}
+    price: {value: '0.0046', currency: USD, per: 1, unit: call}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://waterberry.prowisebr.com/docs#catalog
+
+  - id: waterberry.people.search
+    added: '2026-12-21'
+    capability: people.search
+    platform: people
+    domain: contacts
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/linkedin/people/search
+    name: "Search people"
+    summary: "Search 1B+ professional profiles by role, company, location, and years of experience"
+    input:
+      body:
+        query: {type: string, required: true, note: "people search query", example: "VP of Engineering at Stripe"}
+        mode: {type: string, required: false, enum: [fast, ultra], default: fast}
+        filters:
+          type: object
+          required: false
+          properties:
+            countries: {type: array, items: {type: string}, required: false, example: ["US"]}
+            years_of_experience_min: {type: integer, required: false, min: 0}
+            years_of_experience_max: {type: integer, required: false, min: 0}
+    test_request:
+      body: {query: "Chief Executive Officer at Microsoft", mode: "fast"}
+    price: {value: '0.023', currency: USD, per: 1, unit: call}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://waterberry.prowisebr.com/docs#catalog
+
+  - id: waterberry.google.serp.maps
+    added: '2026-12-21'
+    capability: google.serp.maps
+    platform: google
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/google-maps/places
+    name: "Search Google Maps places"
+    summary: "Search Google Maps businesses by query, place_id, or Maps URL returning up to 200+ structured places with ratings, phones, websites, and coordinates"
+    input:
+      body:
+        query: {type: string, required: false, note: "search query; supply query, place_id, or url", example: "specialty coffee in Austin TX"}
+        place_id: {type: string, required: false, note: "Google Maps place_id"}
+        url: {type: string, required: false, note: "Google Maps search or place URL"}
+    test_request:
+      body: {query: "specialty coffee in Austin TX"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#google-maps
+
+  - id: waterberry.instagram.user.profile
+    added: '2026-12-21'
+    capability: instagram.user.profile
+    platform: instagram
+    domain: contacts
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/instagram/profile
+    name: "Get Instagram profile"
+    summary: "Extract a public Instagram profile: follower counts, bio, verification status, external links, and 12 latest posts"
+    input:
+      body:
+        username: {type: string, required: false, note: "Instagram handle without @; supply username or url", example: "natgeo"}
+        url: {type: string, required: false, note: "Instagram profile URL", example: "https://www.instagram.com/natgeo/"}
+    test_request:
+      body: {username: "natgeo"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#social
+
+  - id: waterberry.tiktok.user.profile
+    added: '2026-12-21'
+    capability: tiktok.user.profile
+    platform: tiktok
+    domain: contacts
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /v1/tiktok/profile
+    name: "Get TikTok profile"
+    summary: "Extract a public TikTok profile: bio, followers, following, likes, and video count"
+    input:
+      body:
+        username: {type: string, required: false, note: "TikTok handle; supply username or url", example: "tiktok"}
+        url: {type: string, required: false, note: "TikTok profile URL", example: "https://www.tiktok.com/@tiktok"}
+    test_request:
+      body: {username: "tiktok"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#social
+
+  - id: waterberry.reddit.subreddit.posts
+    added: '2026-12-21'
+    capability: reddit.subreddit.posts
+    platform: reddit
+    domain: search
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/reddit/subreddit
+    name: "List subreddit posts"
+    summary: "Extract subreddit metadata, rules, and up to 1,000 public posts from a subreddit URL"
+    input:
+      body:
+        url: {type: string, required: true, note: "public Reddit subreddit URL", example: "https://www.reddit.com/r/golang/"}
+    test_request:
+      body: {url: "https://www.reddit.com/r/golang/"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#catalog
+
+  - id: waterberry.amazon.product.detail
+    added: '2026-12-21'
+    capability: amazon.product.detail
+    platform: amazon
+    domain: extract
+    scope: any_account
+    method: POST
+    path: /v1/amazon/product
+    name: "Get Amazon product details"
+    summary: "Extract Amazon product price, stock, rating, seller, Buy Box, delivery, and images by ASIN or URL"
+    input:
+      body:
+        asin: {type: string, required: false, note: "10-character Amazon ASIN; supply asin or url", example: "B0DS69HMN6"}
+        marketplace: {type: string, required: false, default: "amazon.com", note: "Amazon domain such as amazon.com, amazon.co.uk, amazon.de", example: "amazon.com"}
+        zip: {type: string, required: false, note: "optional postal code for localized pricing and delivery", example: "10001"}
+        url: {type: string, required: false, note: "Amazon product URL"}
+    test_request:
+      body: {asin: "B0DS69HMN6", marketplace: "amazon.com", zip: "10001"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {path: response.parsed.success, op: equals, value: false}}
+    docs_url: https://waterberry.prowisebr.com/docs#amazon
+
+  - id: waterberry.youtube.video.captions
+    added: '2026-12-21'
+    capability: youtube.video.captions
+    platform: youtube
+    domain: extract
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /v1/youtube/transcript
+    name: "Get YouTube video transcript"
+    summary: "Extract YouTube video metadata and timestamped transcript as clean Markdown from a video ID or URL"
+    input:
+      body:
+        video_id: {type: string, required: false, note: "11-character YouTube video ID; supply video_id or url", example: "dQw4w9WgXcQ"}
+        url: {type: string, required: false, note: "YouTube watch or youtu.be URL"}
+    test_request:
+      body: {video_id: "dQw4w9WgXcQ"}
+    price: {value: '0.0023', currency: USD, per: 1, unit: call}
+    miss: {when: {any: [{path: response.markdown, op: absent}, {path: response.markdown, op: empty}]}}
+    docs_url: https://waterberry.prowisebr.com/docs#amazon
+
