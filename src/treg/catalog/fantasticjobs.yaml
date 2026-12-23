@@ -226,6 +226,7 @@ endpoints:
         organization_slug: {type: array, items: {type: string}, required: true, note: "the part after linkedin.com/company/, exact match", example: ["microsoft"]}
         time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m for every open job", example: "6m"}
         source: {type: array, items: {type: string}, required: false, note: "linkedin, wellfound or ycombinator"}
+        exclude_recruiter_fields: {type: boolean, required: false, note: "true leaves out recruiter_name, recruiter_title and recruiter_url"}
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
         limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
         offset: {type: integer, required: false, min: 0}
@@ -251,6 +252,7 @@ endpoints:
       queryParams:
         id: {type: array, items: {type: string}, required: true, note: "Fantastic.jobs job ids", example: ["2533139479"]}
         time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m to search every active job", example: "6m"}
+        exclude_recruiter_fields: {type: boolean, required: false, note: "true leaves out recruiter_name, recruiter_title and recruiter_url"}
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
       note: "Returns active jobs only: an empty list means the job closed or the id is unknown. For a LinkedIn job id use fantasticjobs.linkedin.job.detail."
     test_request: {queryParams: {id: ["2533139479"], time_frame: "6m"}}
@@ -277,6 +279,7 @@ endpoints:
         linkedin_id: {type: array, items: {type: string}, required: true, note: "the digits at the end of linkedin.com/jobs/view/<id>", example: ["4505949873"]}
         time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m to search every active job", example: "6m"}
         source: {type: array, items: {type: string, enum: [linkedin]}, required: false, note: "send linkedin: some Wellfound jobs carry a placeholder linkedin_id of 1"}
+        exclude_recruiter_fields: {type: boolean, required: false, note: "true leaves out recruiter_name, recruiter_title and recruiter_url"}
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
       note: "Answers from Fantastic.jobs' index, not a live LinkedIn read: an empty list means the job closed or was never indexed."
     test_request: {queryParams: {linkedin_id: ["4505949873"], time_frame: "6m", source: ["linkedin"]}}
@@ -308,6 +311,7 @@ endpoints:
         seniority: {type: array, items: {type: string}, required: false, note: "case-sensitive: Internship, Entry level, Associate, Mid-Senior level, Director, Executive"}
         ai_work_arrangement: {type: array, items: {type: string}, required: false, note: "On-site, Hybrid, Remote OK or Remote Solely"}
         direct_apply: {type: string, required: false, enum: [only, exclude], note: "only keeps Easy Apply jobs"}
+        exclude_recruiter_fields: {type: boolean, required: false, note: "true leaves out recruiter_name, recruiter_title and recruiter_url"}
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
         limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
         offset: {type: integer, required: false, min: 0}
