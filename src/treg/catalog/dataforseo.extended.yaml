@@ -11172,6 +11172,10 @@ endpoints:
         type: boolean
         required: false
         note: '<p><em>load asynchronous ai overview</em><p>optional field<p>set to <code>true</code> to obtain <code>ai_overview</code> items is SERPs even if they are loaded asynchronously;<p>if set to <code>false</code>, you will only obtain <code>ai_overview</code> items from cache;<p>default value: <code>false'
+      resolve_goto_urls:
+        type: boolean
+        required: false
+        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds, and the slowest calls time out, uncharged'
       location_name:
         type: string
         required: false
@@ -11280,7 +11284,7 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-organic-live-advanced.json
-  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
+  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
   price:
     value: '0.002'
     base: '0.002'
