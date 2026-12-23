@@ -673,6 +673,30 @@ async def test_a_column_added_during_a_run_is_copied_from_the_next_batch_on(befo
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned WHERE extra = 'x'") == 30
 
 
+async def test_a_late_value_pass_stopped_after_every_step_gets_to_its_end(before_swap):
+    """It looks back once, when it begins. A value that lands behind a stopped pass is still taken."""
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    now = utcnow_naive()
+    async with db.session_maker() as session:
+        note = await partitions.staged_note(session)
+        note[partitions.NOTE_LATE_VALUES_UPTO] = (now - timedelta(hours=1)).isoformat()
+        await partitions._write_note(session, note)
+    for minutes in range(5, 120, 10):
+        await _task_ends(before_swap, f"ref-{40 - minutes // 10}", now - timedelta(minutes=minutes))
+    for _ in range(9):
+        assert not (await partitions.backfill(31, batch_rows=10, pause=0, max_seconds=0))["done"]
+    # The pass is past the task that ended 55 minutes ago.
+    async with db.session_maker() as session:
+        reached = (await partitions.staged_note(session))[partitions.NOTE_LATE_VALUES_PASS]["at"]
+        assert datetime.fromisoformat(reached) > now - timedelta(minutes=55)
+        await session.execute(text("UPDATE callrecord SET hit = false WHERE call_ref = 'ref-35'"))
+        await session.commit()
+    # A run that is done has looked at all that ended before it began.
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["done"]
+    assert await _scalar("SELECT count(*) FROM callrecord o JOIN callrecord_partitioned n USING (id) "
+                         "WHERE o.hit IS DISTINCT FROM n.hit") == 0
+
+
 async def test_a_copy_split_over_two_runs_takes_late_values_from_the_first_run_on(before_swap, monkeypatch):
     """The first run stops on its time budget before it looked for late values; the second is two days
     later. It looks back to when the first run began, not to its own start."""

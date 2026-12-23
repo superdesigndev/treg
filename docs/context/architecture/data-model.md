@@ -570,14 +570,16 @@ the plain `callrecord`; this section is the preparation only.
      its async task ended is stale. `AsyncTaskRecord.completed_at` says when a task ended, so a run
      looks up the calls of the tasks that ended since the first run began, or since the moment the
      last one noted (`NOTE_LATE_VALUES_UPTO`), less `LATE_VALUE_LAG` for the audit queue. The age of
-     the call does not matter: a task can wait for a worker for days.
+     the call does not matter: a task can wait for a worker for days. A pass that a time budget stops goes
+     on where it stopped (`NOTE_LATE_VALUES_PASS`). `done` means that every task which ended before the run
+     began was looked at, so the last run before the swap needs a budget that is long enough, or none.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a
 column or an index to `callrecord` must add it to `callrecord_partitioned` too, in the same
 revision (on the partitioned table an index is created `ON ONLY` the parent, then built
 concurrently per partition and attached). `test_the_staged_table_has_the_live_tables_columns` and
-`test_the_staged_table_has_the_live_tables_indexes` fail until it does They build their database with every revision (`upgrade head`), so a later revision
+`test_the_staged_table_has_the_live_tables_indexes` fail until it does. They build their database with every revision (`upgrade head`), so a later revision
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
 While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it

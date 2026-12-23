@@ -56,6 +56,8 @@ NOTE_BACKFILL_STARTED = "backfill_started_at"
 NOTE_COPIED_UPTO = "copied_upto"
 # The rows of the async tasks that ended before this moment have their late values.
 NOTE_LATE_VALUES_UPTO = "late_values_upto"
+# A pass over them that has not finished: when it began, and how far it got.
+NOTE_LATE_VALUES_PASS = "late_values_pass"
 # A late value is written this long after its task ended, at most (it waits in the audit queue).
 LATE_VALUE_LAG = timedelta(hours=1)
 LATE_VALUE_STEP = timedelta(minutes=10)
@@ -471,25 +473,38 @@ _LATE_VALUES = text(
 
 async def _copy_late_values(db, out: dict, note: dict, between_batches) -> bool:
     """Give the copied rows the `hit`/`verdict`/`cost_charged_micro` the live table got since they were
-    copied -> False when the time budget stopped it (the next run goes on from the note).
+    copied -> False when the time budget stopped the pass (the next run goes on from the note).
 
     Only the end of a call's async task changes them after the row was written
     (`audit.record_async_call_terminal`), and `AsyncTaskRecord.completed_at` says when that was. So the
     rows of the tasks that ended since the first run began are compared, however old the call is."""
-    began = utcnow_naive()
-    at = datetime.fromisoformat(note.get(NOTE_LATE_VALUES_UPTO) or note[NOTE_BACKFILL_STARTED]) - LATE_VALUE_LAG
     while True:
-        at = (await db.execute(text("SELECT min(completed_at) FROM asynctaskrecord WHERE completed_at >= :at"),
-                               {"at": at})).scalar() or began
-        until = min(at + LATE_VALUE_STEP, began)
-        if at < began:
+        stopped = note.get(NOTE_LATE_VALUES_PASS)
+        if stopped:
+            began, at = (datetime.fromisoformat(stopped[key]) for key in ("began", "at"))
+        else:
+            began = utcnow_naive()
+            at = datetime.fromisoformat(
+                note.get(NOTE_LATE_VALUES_UPTO) or note[NOTE_BACKFILL_STARTED]) - LATE_VALUE_LAG
+        while at < began:
+            at = (await db.execute(text(
+                "SELECT min(completed_at) FROM asynctaskrecord WHERE completed_at >= :at AND completed_at < :began"),
+                {"at": at, "began": began})).scalar() or began
+            until = min(at + LATE_VALUE_STEP, began)
             result = await db.execute(_LATE_VALUES, {"since": at, "until": until})
             out["resynced"] += int(result.rowcount or 0)
-        await db.commit()
-        note[NOTE_LATE_VALUES_UPTO] = until.isoformat()
+            await db.commit()
+            at = until
+            if at < began:
+                note[NOTE_LATE_VALUES_PASS] = {"began": began.isoformat(), "at": at.isoformat()}
+                await _write_note(db, note)
+                if not await between_batches():
+                    return False
+        # What landed behind the pass while it was stopped is for the next one, which looks back from here.
+        note[NOTE_LATE_VALUES_UPTO] = began.isoformat()
+        note.pop(NOTE_LATE_VALUES_PASS, None)
         await _write_note(db, note)
-        if until >= began:
+        if not stopped:
             return True
-        at = until
         if not await between_batches():
             return False
