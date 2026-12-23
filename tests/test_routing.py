@@ -5347,6 +5347,29 @@ async def test_a_routed_limit_inside_its_declared_range_is_served(
         assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all()
 
 
+@pytest.mark.parametrize("sent, status", [(5, 200), (6, 400)])
+async def test_a_routed_list_longer_than_declared_is_refused_before_any_hold(
+    clients: AsyncClient, monkeypatch, platform_on, sent, status,
+):
+    """Every google.keywords.trends provider refuses a sixth keyword, which read as a miss."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_DATAFORSEO", "DFS-KEY")
+    get_settings.cache_clear()
+    seen = []
+    doc = {"status_code": 20000, "tasks": [{"status_code": 20000, "result": [{"items": [{"type": "dataforseo_trends_graph"}]}]}]}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"dataforseo": [(200, doc)]}, seen))
+    r = await clients.post("/call/treg.google.keywords.trends", json={"keywords": [f"k{i}" for i in range(sent)]})
+    get_settings.cache_clear()
+    assert r.status_code == status, r.text
+    assert len(seen) == (1 if status == 200 else 0)
+    if status == 400:
+        assert r.json()["detail"] == {
+            "error": "catalog_parameter_invalid", "endpoint_id": "treg.google.keywords.trends", "parameter": "body.keywords",
+            "message": "treg.google.keywords.trends takes at most 5 keywords in one call. Nothing was charged.", "charged_micro": 0}
+        async with session_maker() as db:
+            assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all() == []
+
+
 async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: AsyncClient, monkeypatch):
     """`max: {limit: N}` on an adapter: a request asking for more than N skips that provider with a
     named drop instead of answering less than was asked; at or under N it stays a candidate."""

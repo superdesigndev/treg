@@ -979,6 +979,16 @@ def _above(value: object, cap: int) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and value > cap
 
 
+def _require_list_sizes(ep: dict, identity_specs: dict, given: dict) -> None:
+    """An identity list longer than its declared `maxItems` is one no provider takes, and each
+    refusal would read as a miss: refused before anything is planned or held."""
+    for name, spec in identity_specs.items():
+        most, sent = spec.get("maxItems"), given.get(name)
+        if most is not None and isinstance(sent, list) and len(sent) > most:
+            raise call_cost._invalid(ep, f"body.{name}", "array_length",
+                                     f"{ep['id']} takes at most {most} {name} in one call. Nothing was charged.")
+
+
 def _require_ranges(ep: dict, filters: dict, given: dict) -> None:
     """A routed call's own filter that declares a range is, when the caller sends it, a whole number
     in that range read as a count is read (a JSON integer, or ASCII digits), or the routed call is
@@ -2139,6 +2149,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             "message": "; ".join(f"{i['field']} must be a {i['type']}" for i in invalid)
                        + ". Omit a field you don't have rather than sending a placeholder. Nothing was charged."})
     if contract:
+        _require_list_sizes(ep, contract.identity_specs, given)
         _require_ranges(ep, contract.filters, given)
     for name, spec in ({**contract.identity_specs, **contract.filters}.items() if contract else ()):
         if name in given and (found := params.check(spec, given[name], enum_examples=True)):
