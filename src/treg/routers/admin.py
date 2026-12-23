@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import oauth_providers, reconcile
+from ..application.call_record_partitions import whole_from
 from ..application import account_deletion, evidence_retention, referrals as referral_app
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
@@ -427,7 +428,7 @@ async def admin_errors(
     """
     from ..application import catalog_stats
     cutoff = evidence_retention.cutoff()
-    since = _utcnow_naive() - timedelta(days=max(1, min(days, 90)))
+    since = await _held_since(db, _utcnow_naive() - timedelta(days=max(1, min(days, 90))))
     # The window as an id bound, found by bisection on the primary key, beside the time bound:
     # the report reads newest first down the primary key and stops at the bound, whatever the
     # planner makes of a status or provider filter. On the time bound alone, a narrow window with
@@ -494,6 +495,11 @@ app = APIRouter()
 reports_router = app
 
 
+async def _held_since(db: AsyncSession, since: datetime) -> datetime:
+    """The window a report over `callrecord` really covers: it says so instead of the one asked for."""
+    return max(since, await whole_from(db) or since)
+
+
 # Reconciliation: is the money real?
 # Cross-org aggregates over platform spend, so `require_superadmin` and nothing weaker — an org admin
 # may see their own bill (`/orgs/{id}/balance`), never the platform's margin. See reconcile.py.
@@ -504,7 +510,7 @@ async def admin_reconcile_drift(
 ) -> dict:
     """Endpoints whose observed cost has wandered from the catalog's estimate. Only the providers that
     report their own charge in-band appear (see `reconcile.price_drift`)."""
-    since = reconcile.window_start(since_days)
+    since = await _held_since(db, reconcile.window_start(since_days))
     rows = await reconcile.price_drift(db, since, max(1, min_calls))
     return {"since": since.isoformat(), "since_days": since_days, "min_calls": min_calls,
             "tolerance": reconcile.DRIFT_TOLERANCE,
@@ -527,7 +533,7 @@ async def admin_reconcile_repeats(
     _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """How much of the bill was the same query twice — the cache-worthiness measurement."""
-    since = reconcile.window_start(since_days)
+    since = await _held_since(db, reconcile.window_start(since_days))
     return {"since": since.isoformat(), "since_days": since_days,
             **await reconcile.repeat_rate(db, since, top=top)}
 
@@ -581,6 +587,7 @@ async def admin_archive(
         select(CallRecord.endpoint_id, func.count(CallRecord.id))
         .where(CallRecord.cached.is_(True)).group_by(CallRecord.endpoint_id))).all()
     hits_by_ep = {ep: int(n) for ep, n in hit_rows}
+    held_from = await whole_from(db)
     today = _utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
     hits_today = (await db.execute(
         select(func.count(CallRecord.id))
@@ -614,6 +621,7 @@ async def admin_archive(
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
+            "hits_since": held_from.isoformat() if held_from else None,  # None: from the first call on
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),
             "endpoints": rows}
     _archive_report_cache[top] = (_time.monotonic(), report)

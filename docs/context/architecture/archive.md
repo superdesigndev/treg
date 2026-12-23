@@ -882,7 +882,8 @@ so a per-endpoint change rate weighs each event by its `sample_weight`.
 
 ## Admin surfaces
 
-`GET /admin/archive` reports totals and per-endpoint rows from the running totals.
+`GET /admin/archive` reports totals and per-endpoint rows from the running totals. `hits` alone counts
+call records, so only from `hits_since` on (null: from the first call on).
 `/admin/archive/keys` reads versions in one columns-only query (`body IS NOT NULL`), never loading
 bodies.
 

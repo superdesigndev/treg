@@ -590,6 +590,8 @@ transaction that writes, after it read the calls: asked before, the table could 
 - A usage or spend history that is still being built begins there. The spend history and its recount
   begin a day later still, since a call can settle a day after it was made and a charge whose call
   record is gone is "not attributed" for good.
+- The admin reports with a window (`reconcile` drift and repeats, `/admin/errors`) return the `since`
+  they really cover, and `/admin/archive` its `hits_since`.
 
 Some readers
 only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the weeks of
