@@ -1,0 +1,188 @@
+provider: peoplesearch
+source:
+  docs: https://peoplesearch.im/developers
+  openapi: https://peoplesearch.im/openapi.json
+  curated: '2026-12-23'
+pricing_url: https://peoplesearch.im/pricing
+proposed_capabilities:
+  web.domain.whois: "Get a domain's registration record: registrar, dates and nameservers"
+  web.domain.mail_setup: "Get a domain's mail provider and its MX, SPF and DMARC records"
+  web.domain.certificates: "Get a domain's TLS certificate and the subdomains found in certificate logs"
+  companies.contacts: "Emails, phones and social profiles a company publishes on its website"
+  companies.legal_notice: "A company's legal name, directors, register entry and VAT ID, from its website's legal notice"
+  companies.sec_filings: "A company's SEC filings"
+  companies.repositories: "Public code repositories a company publishes"
+proposed_people_data:
+  web.domain.whois: false
+  web.domain.mail_setup: false
+  web.domain.certificates: false
+  companies.contacts: true
+  companies.legal_notice: true
+defaults:
+  provenance: {source: observed, source_url: 'https://peoplesearch.im/pricing', checked: '2026-12-23', confidence: verified}
+  price: {value: '1', currency: credit, per: 1, unit: call, note: "a check that finds nothing gives the credit back"}
+  miss: {when: {path: response.result.found, op: equals, value: false}}
+endpoints:
+  - id: peoplesearch.companies.enrich
+    added: '2026-12-23'
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /tools/company-intel
+    name: "Company profile from a domain, read live"
+    summary: "Read a company's website, domain and job board now: name, description, public emails and phones, social profiles, mail provider, tech stack, domain age and open jobs"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website address", example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    docs_url: https://peoplesearch.im/tools/company-intelligence
+
+  - id: peoplesearch.companies.contacts
+    added: '2026-12-23'
+    capability: companies.contacts
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/website-contacts
+    name: "Contacts on a company's website"
+    summary: "Read a company's home, contact, about and team pages and return the emails, phones, social profiles and team LinkedIn links published there"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website address", example: "linear.app"}
+    test_request:
+      queryParams: {domain: "linear.app"}
+    docs_url: https://peoplesearch.im/tools/website-contact-scraper
+
+  - id: peoplesearch.companies.tech_stack
+    added: '2026-12-23'
+    capability: companies.tech_stack
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/tech-stack
+    name: "Tech stack of a website, detected live"
+    summary: "Detect the technologies a website runs now from its headers, scripts, cookies and page markup, grouped by category"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website address", example: "shopify.com"}
+    test_request:
+      queryParams: {domain: "shopify.com"}
+    docs_url: https://peoplesearch.im/tools/tech-stack-detector
+
+  - id: peoplesearch.companies.jobs
+    added: '2026-12-23'
+    capability: companies.jobs
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/company-jobs
+    name: "Open jobs from a company's own job board"
+    summary: "List a company's open jobs from the job board behind its careers page (Greenhouse, Lever, Ashby, Workable, Recruitee or SmartRecruiters), with title, location, link and date"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website address", example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    docs_url: https://peoplesearch.im/tools/company-job-openings
+
+  - id: peoplesearch.companies.sec_filings
+    added: '2026-12-23'
+    capability: companies.sec_filings
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/sec-edgar-filings
+    name: "A company's SEC filings"
+    summary: "List a company's newest filings with the US SEC: Form D private raises, S-1 and F-1 registrations, annual, quarterly and current reports, with dates and links"
+    note: "Up to 12 filings, at most 4 of one form. A name no filer carries is a miss whose `result.message` names the closest filers: call again with one of them."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company name, stock ticker or domain", example: "stripe"}
+    test_request:
+      queryParams: {domain: "stripe"}
+    docs_url: https://peoplesearch.im/tools/sec-edgar-filings
+
+  - id: peoplesearch.companies.legal_notice
+    added: '2026-12-23'
+    capability: companies.legal_notice
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/impressum-lookup
+    name: "Legal notice (Impressum) of a company website"
+    summary: "Find a website's legal notice and return the legal entity, managing directors, commercial register entry, VAT ID, email and phone"
+    note: "Made for sites that must publish one, such as companies in Germany, Austria and Switzerland; most US sites have none and are a miss."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "company domain or website address", example: "hetzner.com"}
+    test_request:
+      queryParams: {domain: "hetzner.com"}
+    docs_url: https://peoplesearch.im/tools/impressum-scraper
+
+  - id: peoplesearch.web.domain.whois
+    added: '2026-12-23'
+    capability: web.domain.whois
+    platform: web
+    scope: any_account
+    method: GET
+    path: /tools/domain-whois
+    name: "Domain registration (WHOIS / RDAP)"
+    summary: "Get a domain's registrar, creation, update and expiry dates, age, nameservers and DNSSEC state from the registry"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "domain name", example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    docs_url: https://peoplesearch.im/tools/domain-whois-lookup
+
+  - id: peoplesearch.web.domain.mail_setup
+    added: '2026-12-23'
+    capability: web.domain.mail_setup
+    platform: web
+    scope: any_account
+    method: GET
+    path: /tools/email-provider
+    name: "Mail provider and email authentication of a domain"
+    summary: "Read a domain's MX, SPF and DMARC records and name its mail provider, authorized senders and DMARC policy"
+    note: "A domain that takes no mail is a miss, and `result.record` still says which records are missing."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "domain name", example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    docs_url: https://peoplesearch.im/tools/email-provider-checker
+
+  - id: peoplesearch.web.domain.certificates
+    added: '2026-12-23'
+    capability: web.domain.certificates
+    platform: web
+    scope: any_account
+    method: GET
+    path: /tools/ssl-ct-lookup
+    name: "TLS certificate and subdomains of a domain"
+    summary: "Check a domain's live TLS certificate (issuer, validity, expiry, protocol) and list subdomains found in public certificate logs"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "domain name", example: "attio.com"}
+    test_request:
+      queryParams: {domain: "attio.com"}
+    docs_url: https://peoplesearch.im/tools/ssl-ct-lookup
+
+  - id: peoplesearch.companies.repositories
+    added: '2026-12-23'
+    capability: companies.repositories
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /tools/github-org-signals
+    name: "GitHub organization activity"
+    summary: "Get a GitHub organization's public repositories, followers, top languages, most-starred repositories and how many were pushed to in the last 30 days"
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "GitHub organization handle or company domain", example: "stripe"}
+    test_request:
+      queryParams: {domain: "stripe"}
+    docs_url: https://peoplesearch.im/tools/github-org-signals
