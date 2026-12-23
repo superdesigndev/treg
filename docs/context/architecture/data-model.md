@@ -665,8 +665,9 @@ so no reader ever sees a table with part of its history, and only the rename blo
      their partitions.
    - It notes on the table from which day on every call is there (`whole_from`): without the note a
      recount would take a day the copy began in for whole.
-   - It refuses while a stored count still needs a call that stays behind (`_check_rollups`): the first
-     spend history, or a catalog day marked for repair.
+   - It refuses while a stored count still needs a call that stays behind (`_check_rollups`): a
+     spend, usage or catalog history whose first build never began or is not complete, or a catalog day
+     marked for repair.
    - It refuses while the staged table lacks an index of the live one, or an index of it is not valid.
    A statement prepared before the swap whose result includes `id` is refused from then on (its
    result changed type), and behind a transaction pooler that keeps one server statement per query

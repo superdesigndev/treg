@@ -20,7 +20,8 @@ rows would hide calls that are still read, and give wrong counts to what recount
   where ClickHouse answers for them (`TREG_OLD_CALLS_URL`). From which day on every call is there is
   noted on the table (`call_record_partitions.whole_from`).
 - What is still to be worked out from calls that stay behind must be done first: the first build of the
-  spend history, and the catalog's repairs of days before the new table is whole (`_check_rollups`).
+  spend, usage and catalog counts, and the catalog's repairs of days before the new table is whole
+  (`_check_rollups`). A build that never began counts as not done.
 - The new table must have every index of the old one, valid on every partition (`_check_indexes`).
 
 The steps, of which only the last blocks anyone:
@@ -288,32 +289,39 @@ def _check_history(bind, below: int) -> None:
         _refuse_uncopied(bind, f"the copy lacks those up to {left_out:%Y-%m-%d}", needed)
 
 
-def _whole_from(bind) -> str | None:
-    """The first UTC midnight from which the new table holds every call; None when it lacks none. Ids and
-    times do not rise in quite the same order, hence the hour."""
+def _whole_from(bind, reached: int) -> str | None:
+    """The first UTC midnight from which the new table holds every call, once those above `reached` are
+    copied; None when it lacks none. Ids and times do not rise in quite the same order, hence the hour."""
     left_out = _scalar(bind, f"SELECT created_at FROM {LIVE} WHERE id < (SELECT min(id) FROM {NEW}) "
-                             "ORDER BY id DESC LIMIT 1")
+                             "AND id <= :reached ORDER BY id DESC LIMIT 1", reached=reached)
     if left_out is None:
         return None
     return f"{(left_out + timedelta(hours=1)).date() + timedelta(days=1)}T00:00:00"
 
 
-def _check_rollups(bind) -> None:
+# What is counted from the calls: its cursor, and the job that moves it.
+_ROLLUPS = (("spend history", "apikeyspendcursor", "ledger", "spend rollup"),
+            ("usage history", "callusagecursor", "callrecord", "usage rollup"),
+            ("catalog history", "endpointstatcursor", "callrecord", "catalog stats"))
+
+
+def _check_rollups(bind, start: int) -> None:
     """Refuse while a stored count still needs a call that the new table will not have: afterwards a first
-    spend history would have a gap in it, and a day marked for repair would keep its wrong counts."""
-    if (whole_from := _whole_from(bind)) is None:
+    history would have a gap in it, and a day marked for repair would keep its wrong counts. A cursor that
+    is not there is a history still to build."""
+    if (whole_from := _whole_from(bind, start)) is None:
         return
     day = whole_from[:10]
-    building = _scalar(bind, "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor WHERE caught_up_at IS NULL)")
-    repairs = _scalar(bind, "SELECT count(*) FROM endpointstatdirty WHERE day < :day", day=day)
-    if building or repairs:
-        raise RuntimeError(
-            f"Refusing the callrecord swap, which leaves calls before {day} behind: "
-            + " and ".join(["the first spend history is not complete (run `treg-worker spend rollup` until it prints "
-                            "caught_up: true)"] * building
-                           + [f"{repairs} catalog days before then wait for a repair (run `treg-worker catalog stats` "
-                              "until it prints repair_pending: 0)"] * bool(repairs))
-            + ". Nothing was changed by this revision. Then upgrade again.")
+    undone = [f"the first {what} is not complete (run `treg-worker {job}` until it prints caught_up: true)"
+              for what, cursor, name, job in _ROLLUPS if not _scalar(
+                  bind, f"SELECT EXISTS (SELECT 1 FROM {cursor} WHERE id = :name AND caught_up_at IS NOT NULL)",
+                  name=name)]
+    if repairs := _scalar(bind, "SELECT count(*) FROM endpointstatdirty WHERE day < :day", day=day):
+        undone.append(f"{repairs} catalog days before then wait for a repair (run `treg-worker catalog stats` "
+                      "until it prints repair_pending: 0)")
+    if undone:
+        raise RuntimeError(f"Refusing the callrecord swap, which leaves calls before {day} behind: "
+                           + " and ".join(undone) + ". Nothing was changed by this revision. Then upgrade again.")
 
 
 def _create_partitions(bind, after: int) -> None:
@@ -599,9 +607,9 @@ def _copy_under_lock(columns: str, reached: int, copied: int, late_since: dateti
         _LATE_VALUES.format(refs="late")]
 
 
-def _trade_names(bind) -> list[str]:
+def _trade_names(bind, reached: int) -> list[str]:
     sequence = _scalar(bind, f"SELECT pg_get_serial_sequence('{LIVE}', 'id')")
-    whole_from = _whole_from(bind)   # `call_record_partitions.whole_from` reads it
+    whole_from = _whole_from(bind, reached)   # `call_record_partitions.whole_from` reads it
     note = f"'{json.dumps({'whole_from': whole_from})}'" if whole_from else "NULL"
     return [
         *_repeat_grants(bind, LIVE, NEW), f"COMMENT ON TABLE {NEW} IS {note}",
@@ -637,7 +645,7 @@ def _swap(bind, columns: str, reached: int) -> None:
     deadline, held_s = time.monotonic() + _QUIET_WAIT_S, 0.0
     bind.exec_driver_sql("CREATE TEMP TABLE IF NOT EXISTS callrecord_swap_final (call_id text PRIMARY KEY)")
     # Read once and before: between two reports the lock may be free for a few milliseconds only.
-    copied, late_since, names = reached, _late_since(bind), _trade_names(bind)
+    copied, late_since, names = reached, _late_since(bind), _trade_names(bind, reached)
     while True:
         if _top(bind) - reached > _MAX_UNCONFIRMED_IDS:
             reached = _catch_up(bind, columns, reached, deadline)
@@ -699,7 +707,7 @@ def upgrade() -> None:
     with op.get_context().autocommit_block():
         _check_indexes(bind)
         start = _start(bind)
-        _check_rollups(bind)
+        _check_rollups(bind, start)
         _create_partitions(bind, start)
         reached = _catch_up(bind, columns, start)
         _analyze(bind)

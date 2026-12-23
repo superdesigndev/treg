@@ -351,32 +351,55 @@ async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(befor
     assert await partitions.drop_expired(14) == names[:1]
 
 
-_SPEND_HISTORY = ("INSERT INTO apikeyspendcursor (id, watermark_at, watermark_id, history_from, recount_after_org, "
-                  "updated_at) VALUES ('ledger', now(), '', '2026-01-01', 0, now())")
+_HISTORIES = (
+    "INSERT INTO apikeyspendcursor (id, watermark_at, watermark_id, history_from, recount_after_org, updated_at, "
+    "caught_up_at) VALUES ('ledger', now(), '', '2026-01-01', 0, now(), now())",
+    "INSERT INTO callusagecursor (id, cursor_id, history_from, updated_at, caught_up_at) "
+    "VALUES ('callrecord', 40, '2026-01-01', now(), now())",
+    "INSERT INTO endpointstatcursor (id, cursor_id, updated_at, caught_up_at) "
+    "VALUES ('callrecord', 40, now(), now())")
 _REPAIR = ("INSERT INTO endpointstatdirty (endpoint_id, day, revision, queued_at, retry_at) "
            "SELECT 'a.b', to_char(now() AT TIME ZONE 'UTC' - interval '{} days', 'YYYY-MM-DD'), 1, now(), now()")
 
 
-@pytest.mark.parametrize("unfinished, ended, says", [
-    (_SPEND_HISTORY, "UPDATE apikeyspendcursor SET caught_up_at = now()", "first spend history is not complete"),
-    (_REPAIR.format(3), "DELETE FROM endpointstatdirty", "1 catalog days before then wait for a repair")])
-async def test_what_still_needs_the_calls_left_behind_must_be_done_first(
-        three_days_copied, monkeypatch, unfinished, ended, says):
-    """The copy is whole from two days ago on. A repair of a day since then can be made after the swap."""
+@pytest.mark.parametrize("cursor, says", [
+    ("apikeyspendcursor", "first spend history is not complete .run `treg-worker spend rollup`"),
+    ("callusagecursor", "first usage history is not complete .run `treg-worker usage rollup`"),
+    ("endpointstatcursor", "first catalog history is not complete .run `treg-worker catalog stats`")])
+@pytest.mark.parametrize("state", ["never begun", "unfinished"])
+async def test_a_history_that_needs_the_calls_left_behind_must_be_built_first(
+        three_days_copied, monkeypatch, cursor, says, state):
     _old_calls_after(monkeypatch, 1)
-    await _run(unfinished)
+    await _run(f"DELETE FROM {cursor}" if state == "never begun" else f"UPDATE {cursor} SET caught_up_at = NULL")
     with monkeypatch.context() as patch:
         patch.setattr(swap, "_swap", lambda *args: pytest.fail("it went on to its lock"))
         with pytest.raises(RuntimeError, match=says):
             await _swap_in_process()
-    await _run(ended, _REPAIR.format(2))
+    if state == "never begun":
+        await _run(next(insert for insert in _HISTORIES if cursor in insert))
+    else:
+        await _run(f"UPDATE {cursor} SET caught_up_at = now()")
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
+async def test_a_repair_that_needs_the_calls_left_behind_must_be_made_first(three_days_copied, monkeypatch):
+    """The copy is whole from two days ago on. A repair of a day since then can be made after the swap."""
+    _old_calls_after(monkeypatch, 1)
+    await _run(_REPAIR.format(3))
+    with monkeypatch.context() as patch:
+        patch.setattr(swap, "_swap", lambda *args: pytest.fail("it went on to its lock"))
+        with pytest.raises(RuntimeError, match="1 catalog days before then wait for a repair"):
+            await _swap_in_process()
+    await _run("DELETE FROM endpointstatdirty", _REPAIR.format(2))
     await _swap_in_process()
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
 
 
 async def test_an_unfinished_rollup_does_not_hold_up_a_swap_that_leaves_no_call_behind(before_swap):
     await _upgrade_to("0168")
-    await _run(_SPEND_HISTORY, _REPAIR.format(1))
+    await _run("INSERT INTO apikeyspendcursor (id, watermark_at, watermark_id, history_from, recount_after_org, "
+               "updated_at) VALUES ('ledger', now(), '', '2026-01-01', 0, now())", _REPAIR.format(1))
     await _swap_in_process()
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
 
@@ -391,6 +414,7 @@ async def test_retention_takes_nothing_off_the_history_that_must_be_copied(befor
             "UPDATE callrecord SET created_at = CAST(:now AS timestamp) - (40 - id) * interval '1 day'"),
             {"now": utcnow_naive() - timedelta(minutes=1)})
         await session.commit()
+    await _run(*_HISTORIES)
     await partitions.backfill(14, batch_rows=1, pause=0)
     if old_calls_on:
         _old_calls_after(monkeypatch, 20)
@@ -1341,7 +1365,7 @@ async def test_an_upgrade_stopped_at_any_step_changes_nothing_and_can_run_again(
     with monkeypatch.context() as stopped:
         if step == "under the lock":            # after its last statement there
             real_names = swap._trade_names
-            stopped.setattr(swap, "_trade_names", lambda bind: [*real_names(bind), "RAISE EXCEPTION 'stopped here'"])
+            stopped.setattr(swap, "_trade_names", lambda *args: [*real_names(*args), "RAISE EXCEPTION 'stopped here'"])
         else:
             real = getattr(swap, step)
 
@@ -1467,14 +1491,15 @@ async def test_a_call_past_the_32_bit_range_is_found_by_its_numeric_id():
 
 @pytest.fixture
 async def three_days_copied(before_swap, monkeypatch):
-    """40 daily calls of which the copy holds the newest, of the last three days."""
+    """40 calls, one at each UTC midnight, of which the copy holds the newest, of the last three days."""
     monkeypatch.setattr(swap, "_INLINE_IDS", 10)
     await _upgrade_to("0168")
     async with db.session_maker() as session:
         await session.execute(text(
-            "UPDATE callrecord SET created_at = CAST(:now AS timestamp) - (40 - id) * interval '1 day'"),
-            {"now": utcnow_naive() - timedelta(seconds=1)})
+            "UPDATE callrecord SET created_at = CAST(:today AS timestamp) - (40 - id) * interval '1 day'"),
+            {"today": old_calls.day_start_utc()})
         await session.commit()
+    await _run(*_HISTORIES)
     await partitions.backfill(3, batch_rows=1, pause=0)
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 3
 
@@ -1523,9 +1548,9 @@ async def test_two_whole_days_are_copied_with_the_shortest_line_and_no_call_is_o
 
 async def test_without_old_calls_every_call_must_be_copied(three_days_copied):
     """Nothing would show the others after the swap, and nothing could copy them any more."""
-    with pytest.raises(RuntimeError, match="N of at least 40"):
+    with pytest.raises(RuntimeError, match="N of at least 4[01]"):
         await _swap_in_process()
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
-    await partitions.backfill(40, pause=0)
+    await partitions.backfill(41, pause=0)
     await _swap_in_process()
     assert await _scalar("SELECT count(*) FROM callrecord") == 40
