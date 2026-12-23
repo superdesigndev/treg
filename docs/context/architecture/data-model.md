@@ -74,10 +74,12 @@ sources:
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
   - src/treg/alembic/versions/0167_call_record_removal.py
   - src/treg/alembic/versions/0168_provider_resource_facts.py
+  - src/treg/alembic/versions/0169_call_record_swap.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
   - tests/test_call_record_partitions.py
+  - tests/test_call_record_swap.py
   - tests/test_org_flow_control_schema.py
   - src/treg/alembic/versions/0096_route_rule_version.py
   - src/treg/alembic/versions/0097_referral_affiliate.py
@@ -338,8 +340,8 @@ the migration session's `lock_timeout`, with no override of its own.
 ## `CallRecord` and `LedgerEntry`: indexes are throughput
 
 `CallRecord` (audit) and `LedgerEntry` (append-only, never pruned) are the largest tables.
-`LedgerEntry` and `CallRecord` only grow (a partitioned replacement for `CallRecord` is being
-prepared, next section). Every time-window question needs an index whose leading columns match the filter and
+`LedgerEntry` only grows. `CallRecord` grows until an operator turns its retention on (next
+section). Every time-window question needs an index whose leading columns match the filter and
 end in `created_at`; otherwise the planner picks an index on the other column and filters the date
 in memory, reading a team's or an endpoint's whole history. All pools share one Postgres, so one
 such scan queues every other query and the API pool empties into `503 treg_saturated`
@@ -523,25 +525,78 @@ For a reader of the table:
 - Weeks dropped by retention (`call_record_partitions.drop_expired`) and error evidence blanked by
   age (`evidence_retention.purge`) are not listed: a copy applies its own retention.
 
-## `CallRecord`: preparing weekly partitions and a 64-bit id
+## `CallRecord`: weekly partitions and a 64-bit id
 
-`callrecord` is a plain table with a 32-bit id. Two limits of that shape show on a large table: a
-32-bit id ends at 2,147,483,647, and changing its type in place rewrites the table under an ACCESS
-EXCLUSIVE lock; and a plain table gives space back only through `DELETE`, which leaves the files
-as large as they were. The replacement is a table partitioned by week (Monday to Monday, UTC) on `created_at` with a
-`bigint` id, built beside the live one and filled before anything reads it. A week partition is
-dropped whole, so a short retention keeps at most one week more than it names. Readers still read
-the plain `callrecord`; this section is the preparation only.
+On PostgreSQL `callrecord` is partitioned by week (Monday to Monday, UTC) on `created_at`, and its id is `bigint`
+(alembic `0164` to `0169`). Two limits of the plain table are the reason: a 32-bit id ends at
+2,147,483,647, and changing its type in place rewrites the table under an ACCESS EXCLUSIVE lock;
+and a plain table gives space back only through `DELETE`, which leaves the files as large as they
+were. A week partition is dropped whole, so a short
+retention keeps at most one week more than it names. SQLite keeps one plain table (its ids are 64-bit
+already), as does a PostgreSQL database built from the models, and the code below is a no-op there.
 
-1. `0164` widens the columns that store a call record id to `bigint`: the rollup cursors
-   (`callusagecursor`, `endpointstatcursor`, `shadowcursor`, `webarenacallcursor`,
-   `arenainsightstate` both cursors, `webarenaseedprogress`) and `shadowpair.call_id`. `arenaobservation.id`
-   is still `integer`; it must be widened before call record ids pass the 32-bit range.
-2. `0165` creates the empty partitioned table `callrecord_partitioned` with the same columns,
-   `id bigint` on the same id sequence (changed to `bigint`, so ids continue and every cursor
-   stays valid), primary key `(id, created_at)` (a unique constraint on a partitioned table must
-   include the partition column), the same indexes, and no foreign key to `org` (it would lock
-   the `org` row on every audit insert). It has no partition yet. PostgreSQL 14 or newer.
+**Shape.**
+
+- The primary key is `(id, created_at)`, because a unique constraint on a partitioned table must
+  include the partition column. Every id comes from one sequence, so `id` alone still names one
+  row; that, not a constraint, is what the model's `primary_key` on `id` and `db.get(CallRecord, id)`
+  rest on. Never insert an explicit id.
+- The table has the same name, columns and index names as before, so readers did not change. Each
+  index exists once per partition. A read bounded by `created_at` touches only its weeks. A read
+  by `id`, `call_ref` or `(org_id, id)` probes that index in every partition and merges them,
+  which stays cheap while each probe is bounded: keep the `LIMIT` or the id range such reads have.
+  Each partition adds a probe and its table and index locks to such a read, coming weeks included,
+  so `WEEKS_AHEAD` stays small and a long history is better kept elsewhere.
+- There is no foreign key to `org`: it would lock the `org` row on every audit insert. Team
+  deletion removes a team's rows itself (`ORG_SCOPED_MODELS`).
+- `CREATE INDEX CONCURRENTLY` does not work on a partitioned table. A new index is built
+  concurrently on each partition, then attached to an index created `ON ONLY callrecord`.
+- Columns that store a call record id are `bigint`: the rollup cursors (`callusagecursor`,
+  `endpointstatcursor`, `shadowcursor`, `webarenacallcursor`, `arenainsightstate` (both cursors),
+  `webarenaseedprogress`, `showcasecursor`) and `shadowpair.call_id`. `arenaobservation.id` is
+  still `integer`; it must be widened before call record ids pass the 32-bit range.
+
+**Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions). A
+row whose week has no partition is refused, and the audit writer then drops it and logs an error,
+so the coming weeks must exist first. `maintain()` creates the current week and the next
+`WEEKS_AHEAD`; it runs at every release (`maintenance.RELEASE_TASKS`), in the
+`treg-worker usage rollup` cron, and as `treg-worker admin callrecord-partitions`. A partition is
+created as a plain table and attached, which takes SHARE UPDATE EXCLUSIVE on `callrecord`, so
+inserts and reads do not wait; `CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There
+is no default partition for the same reason: every attach would lock and scan it, and
+`DETACH ... CONCURRENTLY` refuses to run beside one.
+
+**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`,
+`maintain()` detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
+all older than `N` days, so the last `N` days are always whole. What goes with a week: its rows in
+Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What
+stays: the rollups (`CallUsageDay`, `EndpointDayStat`, `ApiKeySpendDay`) and the ledger. The
+rollups read forward from a cursor and lose nothing once they have caught up.
+
+**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+`call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
+call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
+transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
+transaction that writes, after it read the calls: asked before, the table could be replaced in between.
+
+- A catalog day repair leaves the counts of a day before that alone, and so does the daily recount of
+  the spend: what was counted then is right.
+- A usage or spend history that is still being built begins there. The spend history and its recount
+  begin a day later still, since a call can settle a day after it was made and a charge whose call
+  record is gone is "not attributed" for good.
+
+Some readers
+only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the weeks of
+a newly approved Showcase app (4) are short until that many days have passed. A new reader of a long
+window belongs on a rollup.
+
+**The swap** from the plain table. The history is copied first and the tables trade names last,
+so no reader ever sees a table with part of its history, and only the rename blocks anyone:
+
+1. `0164` widens the columns that store a call record id.
+2. `0165` creates the empty partitioned table `callrecord_partitioned` beside the live one, on
+   the same id sequence (changed to `bigint`), so ids continue and every cursor stays valid.
 3. `treg-worker admin callrecord-backfill --days N` copies the last `N` days into it, newest
    first, in bounded transactions beside live traffic, for as long as that takes, up to the highest
    id when it started; run again, it resumes, and first copies what was written since.
@@ -561,9 +616,10 @@ the plain `callrecord`; this section is the preparation only.
    refuses and exits 2, since the primary's lag always reads 0; `--max-seconds S` stops the run
    before the next batch, a wait for the replica included), so the copy leaves the primary and its
    replicas room. The new table grows by about the size of the rows copied and the WAL by as much,
-   so check disk headroom and watch replica lag while it runs. When it may start, and what a
-   rollback needs first, is in [deploy](../ops/deploy.md) ("Call record partitions"). The first run notes when it started
-   (`NOTE_BACKFILL_STARTED`, in a JSON comment on the table). One run works at a time: it holds a
+   and the legacy table keeps its space, so check disk headroom and watch replica
+   lag while it runs. When it may start, and what a rollback needs first, is in
+   [deploy](../ops/deploy.md) ("Swapping the call record table"). The first run notes when it started
+   (`NOTE_BACKFILL_STARTED`). One run works at a time: it holds a
    session advisory lock (`BACKFILL_LOCK_KEY`), and a second run returns `busy` and does nothing.
    - Each run first deletes the copied rows of teams that no longer exist
      (`delete_rows_of_deleted_teams`: the distinct teams walked through the `(org_id, id)` index,
@@ -576,6 +632,33 @@ the plain `callrecord`; this section is the preparation only.
      the call does not matter: a task can wait for a worker for days. A pass that a time budget stops goes
      on where it stopped (`NOTE_LATE_VALUES_PASS`). `done` means that every task which ended before the run
      began was looked at, so the last run before the swap needs a budget that is long enough, or none.
+   - Run it once more just before the deploy. A small table skips this step: `0169` copies it
+     whole.
+4. `0169` trades the names. Its docstring has the steps, the locks and the refusals; each refusal
+   leaves `callrecord` as it was, and a run after one goes on from what was copied. What must stay
+   true when it is changed:
+   - It copies up to an id only once every transaction that began before that id was read has ended
+     (`_confirmed_top`), and notes that id for a run after it. Under its lock it copies every row
+     above that id that is missing. The first copy into an empty table notes 0 before it starts.
+   - What it does under the lock is bounded twice, and past either bound it lets go and catches up
+     outside: by count (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`, `_MAX_LATE_TASKS`), counted again
+     with the lock held, and by time (`_LOCK_BUDGET_S` for all statements together; each gets what
+     is left as its timeout). Waiting for the oldest open transaction
+     again before each attempt would never end under steady traffic, so rows between the confirmed
+     id and the top are found by an anti-join. Plans that read a whole table are off meanwhile.
+   - A late `hit`, `verdict` or `cost_charged_micro` belongs to an async task that ended, as for the
+     backfill. A new writer of a late value that leaves no such trace would lose it.
+   - A lock request that gives up after `_LOCK_TRY` never makes PostgreSQL cancel an autovacuum, so
+     a weaker lock that blocks no insert waits for that first (`_VACUUM_TRY`), on both tables and
+     their partitions.
+   A statement prepared before the swap whose result includes `id` is refused from then on (its
+   result changed type), and behind a transaction pooler that keeps one server statement per query
+   text it stays refused until that server connection closes; so the background pool reads and
+   writes no `id` (see "Audit writer").
+5. The old table stays as `callrecord_legacy`, until every row in it has been compared; an empty one
+   is dropped. No reader looks there and nothing copies from it any more: the backfill refuses once
+   `callrecord` is partitioned, since a copy back would race retention, erasure and the late values.
+   The legacy table has no foreign key (0140 dropped it) and no default on `id`.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a
@@ -585,29 +668,36 @@ concurrently per partition and attached). `test_the_staged_table_has_the_live_ta
 `test_the_staged_table_has_the_live_tables_indexes` fail until it does. They build their database with every revision (`upgrade head`), so a later revision
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
-While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it
-(`cascade_delete_org`, in its last pass, after the team guard and with the call records they
-copy); with no foreign key, nothing else would. Team deletion and erasure do the same on
-`callrecord_legacy`, the name the plain table takes when the partitioned one replaces it: this
-build may still run beside the one that swaps the two. A team deletion and a copy batch exclude
-each other through the transaction advisory lock `CALL_RECORD_COPY_LOCK_KEY`, so no copy of a
-deleted team's row is committed after the deletion's last pass. The deletion takes it shared,
+`0169` refuses to swap a large table while a call that somebody must still see is not copied, and
+changes nothing (`_needed_since`): every call that retention keeps, so all of them when it is off.
+Nothing else would show the others.
+
+A rollback of `0169` is code only, to the build before it, which runs on the partitioned table
+unchanged; its downgrade, for a small database, copies back every row and the three late values in statements that block every audit insert. The
+operator's steps are in [deploy](../ops/deploy.md) ("Swapping the call record table").
+
+A team deletion and a copy batch exclude each other through the transaction advisory lock
+`CALL_RECORD_COPY_LOCK_KEY`, so no copy of a deleted team's row is committed after the deletion's last pass. The deletion takes it shared,
 before that pass, already holding row locks; a batch takes the erasure lock (below) and then only
 tries this one, exclusive (`lock_copy_batch`), and on failure rolls back, freeing both, and
-retries the same rows. A batch that waited instead could close a cycle with an erasure and a
+retries the same rows. `0169` does the same around each catch-up batch (`_copy_batch`). A batch that waited instead could close a cycle with an erasure and a
 deletion of several teams.
 
-**A row rewritten long after it was written must be rewritten in the copy.** The resync carries
+**A row rewritten long after it was written must be rewritten in the copy.** The backfill carries
 only the three late values above. An erasure of call data
 ([archive](archive.md), "Erasing specific call data") rewrites rows of any age, so
 `evidence_retention.erase_for_calls` runs the same statements on every table
 `call_record_partitions.copies` names, in the same transaction; otherwise the erased values would
-come back when the copy becomes the table readers read. It and each copy batch (`_copy_ids`) take
+come back when the copy becomes the table readers read. The copies are `callrecord_partitioned`
+before the swap and `callrecord_legacy` after it, where the values would only stay on disk. It
+and each copy batch (`_copy_ids`) take
 the transaction advisory lock `ERASURE_LOCK_KEY` (`wait_for_copy_batches`): without it a batch
 that read the live rows before an open erasure committed would copy what the erasure removes.
 The batch takes the lock in its own statement before the `INSERT ... SELECT`, so that statement's
-snapshot is taken after the erasure committed. A new writer that rewrites old `callrecord` rows
-needs the same treatment.
+snapshot is taken after the erasure committed. `0169` takes the same lock around each catch-up
+batch. Its swap transaction copies only while it holds ACCESS EXCLUSIVE on `callrecord`, which no
+open erasure or team deletion can have touched, and takes the erasure lock with it, so an erasure
+started then waits for the swap. A new writer that rewrites old `callrecord` rows needs the same treatment.
 
 The purge of expired evidence (`evidence_retention.purge`) covers the copies too, with one cutoff
 for the whole run and no lock held while it scans: it blanks the table a backfill copies from,
@@ -618,42 +708,18 @@ blanked.
 **The readers of `callrecord.id` stay on direct connections until the swap is done.** A statement
 that returns the id is prepared with its type; when the type changes, a direct connection fails
 that statement once and prepares it again, but a transaction pooler keeps the server statement
-and refuses every later run. The audit writer returns no id for that reason ("Audit writes");
-`TREG_API_DATABASE_URL` must stay unset until the swap has run.
+and refuses every later run. The audit writer returns no id for that reason ("Audit writer"),
+and `0169` refuses, changing nothing, while `TREG_API_DATABASE_URL` is set and the table holds
+rows; it may be set again once the swap has run.
 
-**Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
-`maintain()` creates the current week and the next `WEEKS_AHEAD` of a partitioned
-`callrecord`. `drop_expired` detaches and drops the weeks whose rows are all older than
-`TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week), but `maintain()` refuses that setting
-on a partitioned `callrecord` until a dropped week moves `whole_from` too. Neither touches the partitions of
-`callrecord_partitioned`, which only the backfill creates. It runs at every release (`maintenance.RELEASE_TASKS`), in the
-`treg-worker usage rollup` cron and as `treg-worker admin callrecord-partitions`, and is a no-op
-while `callrecord` is the plain table, as it is on SQLite. A partition is created as a plain table
-and attached, which takes SHARE UPDATE EXCLUSIVE on its parent, so inserts and reads do not wait;
-`CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There is no default partition: every
-attach would lock and scan it, and `DETACH ... CONCURRENTLY` refuses to run beside one.
+Why a copy and not a view or two reads: a view over both tables must cast the legacy `integer` id
+to `bigint`, and a cast column cannot use the legacy indexes, so every read by id would scan the
+legacy table; reading both tables in code would change every reader and writer of the table. The
+copy keeps one table and one read path.
 
-**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
-`call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
-call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
-transaction. It is never guessed from the lowest row: a young database begins late too, and its days
-are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
-transaction that writes, after it read the calls: asked before, the table could be replaced in between.
-
-- A catalog day repair leaves the counts of a day before that alone, and so does the daily recount of
-  the spend: what was counted then is right.
-- A usage or spend history that is still being built begins there. The spend history and its recount
-  begin a day later still, since a call can settle a day after it was made and a charge whose call
-  record is gone is "not attributed" for good.
-
-Some readers only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the
-weeks of a newly approved Showcase app (4) are short until that many days have passed. A new reader of a
-long window belongs on a rollup.
-
-Why a copy and not a view or two reads: a view over both tables must cast the plain table's
-`integer` id to `bigint`, and a cast column cannot use its indexes, so every read by id would scan
-it; reading both tables in code would change every reader and writer. The copy keeps one table and
-one read path.
+Before the swap, team deletion also deletes the team's rows from `callrecord_partitioned`, in its
+last pass, after the team guard. While `callrecord_legacy` exists: only an erasure of call data
+writes it; and team deletion deletes the team's rows from it too (`cascade_delete_org`).
 
 ## `IdempotentCall`
 

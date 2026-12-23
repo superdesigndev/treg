@@ -1,0 +1,1161 @@
+"""The swap: the partitioned table takes the name `callrecord` (alembic 0169).
+
+The PostgreSQL cases run against a real server (`TREG_TEST_DB_URL`, the Postgres CI job): the swap
+keeps ids, cursors, grants and concurrent audit writes; a large table is swapped only after its
+history was copied, recently; the lock waits for long statements without queuing inserts; week
+partitions are created without waiting for a writer and dropped by the retention setting.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import random
+import threading
+import time
+from datetime import date, datetime, timedelta
+from importlib import import_module
+
+import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
+from sqlalchemy import select, text
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import create_async_engine
+
+from treg import audit
+from treg.application import call_record_partitions as partitions
+from treg.application import evidence_retention
+from treg.config import get_settings
+from treg.domain.governance.teams import cascade_delete_org
+from treg.infra import db
+from treg.models import CallRecord, CallUsageCursor, Org
+from treg.timeutil import utcnow_naive
+from tests.test_alembic_baseline import _drop_everything, _upgrade_to
+
+swap = import_module("treg.alembic.versions.0169_call_record_swap")
+INT4_MAX = 2_147_483_647
+
+_ROWS = text("""
+    INSERT INTO callrecord (org_id, user_email, tool_name, method, path, status_code, kind, client,
+                            call_ref, budget_dim, budget_val, created_at, cached)
+    SELECT :org_id, 'member@example.test', 'echo', 'GET', '/', 200, 'call', '', 'ref-' || n, '', '',
+           CAST(:newest AS timestamp) - (:count - n) * CAST(:step AS interval), false
+    FROM generate_series(1, :count) AS n
+""")
+
+
+async def _swap_in_process() -> None:
+    """Run 0169 here, not through Alembic's own loader, so a test can change its constants."""
+    def run(connection):
+        context = MigrationContext.configure(connection)
+        with context.begin_transaction(), Operations.context(context):
+            swap.upgrade()
+
+    await _upgrade_to("0168")
+    async with db._engine.connect() as connection:
+        await connection.run_sync(run)
+        await connection.commit()
+    await db._engine.dispose()   # as after a deploy: no connection outlives the swap
+
+
+async def _scalar(sql: str, **params):
+    async with db.session_maker() as session:
+        return (await session.execute(text(sql), params)).scalar()
+
+
+@pytest.fixture
+async def before_swap(monkeypatch):
+    """A database at 0164 with one team and 40 calls, one per hour, the newest a minute old."""
+    if db._engine.dialect.name != "postgresql":
+        pytest.skip("requires an isolated PostgreSQL database via TREG_TEST_DB_URL")
+    await audit.drain()
+    await _drop_everything()
+    try:
+        await _upgrade_to("0164")
+        async with db.session_maker() as session:
+            session.add(org := Org(name="swap", slug="swap"))
+            await session.flush()
+            org_id = org.id
+            await session.execute(_ROWS, {"org_id": org_id, "count": 40, "step": timedelta(hours=1),
+                                          "newest": utcnow_naive() - timedelta(minutes=1)})
+            await session.commit()
+        yield org_id
+    finally:
+        await audit.drain()
+        await _drop_everything()
+        await db.reset_db()
+
+
+async def test_swap_keeps_every_id_and_lets_ids_pass_32_bits(before_swap):
+    reader = f"callrecord_reader_{os.getpid()}"   # a role belongs to every database of the server
+    async with db.session_maker() as session:
+        await session.execute(text(f"DROP ROLE IF EXISTS {reader}"))
+        await session.execute(text(f"CREATE ROLE {reader}"))
+        await session.execute(text(f"GRANT SELECT (id, endpoint_id) ON callrecord TO {reader}"))
+        await session.execute(text(f"GRANT SELECT (tool_name) ON callrecord TO {reader} WITH GRANT OPTION"))
+        # A table made from now on, the partitioned one too, would be readable whole.
+        await session.execute(text(f"ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO {reader}"))
+        await session.commit()
+    try:
+        await _upgrade_to("head")
+
+        assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+        assert await _scalar("SELECT count(*) FROM callrecord_legacy") == 40
+        async with db.session_maker() as session:
+            assert (await session.execute(select(CallRecord.id).order_by(CallRecord.id))).scalars().all() \
+                == list(range(1, 41))
+            names = set((await session.execute(text(
+                "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid "
+                "WHERE i.indrelid = 'callrecord'::regclass"))).scalars())
+            assert names == {index.name for index in CallRecord.__table__.indexes} | {"callrecord_pkey"}
+            assert (await session.execute(text(
+                f"SELECT has_column_privilege('{reader}', 'callrecord', 'endpoint_id', 'SELECT')"
+                f" AND has_column_privilege('{reader}', 'callrecord', 'tool_name', 'SELECT WITH GRANT OPTION')"
+                f" AND NOT has_column_privilege('{reader}', 'callrecord', 'id', 'SELECT WITH GRANT OPTION')"
+                f" AND NOT has_column_privilege('{reader}', 'callrecord', 'user_email', 'SELECT')"
+            ))).scalar_one()
+
+            # The id continues from the old table's sequence, then passes the 32-bit range.
+            session.add(next_row := CallRecord(user_email="a@example.test", tool_name="echo",
+                                               method="GET", path="/", status_code=200))
+            await session.flush()
+            assert next_row.id == 41
+            await session.execute(text(
+                "SELECT setval(pg_get_serial_sequence('callrecord', 'id'), :value)"), {"value": INT4_MAX})
+            session.add(wide := CallRecord(user_email="a@example.test", tool_name="echo",
+                                           method="GET", path="/", status_code=200))
+            session.add(CallUsageCursor(id="callrecord", cursor_id=INT4_MAX + 1, history_from="2026-01-01"))
+            await session.commit()
+            assert wide.id == INT4_MAX + 1
+            assert (await session.get(CallRecord, INT4_MAX + 1)).tool_name == "echo"
+    finally:
+        async with db.session_maker() as session:
+            await session.execute(text(f"DROP OWNED BY {reader}"))
+            await session.execute(text(f"DROP ROLE {reader}"))
+            await session.commit()
+
+
+async def test_audit_rows_written_during_the_swap_all_land_in_the_new_table(before_swap):
+    """The writer's connection prepared its INSERT against the old table. The INSERT returns
+    nothing, so the id's change of type under it cannot refuse it, and every row lands."""
+    written = 0
+    upgrade = asyncio.create_task(_upgrade_to("head"))
+    while not upgrade.done():
+        audit.record_call(org_id=before_swap, user_email="w@example.test", tool_name="during-swap",
+                          method="GET", path="/", status_code=200)
+        written += 1
+        await asyncio.sleep(0.002)
+    await upgrade
+    for _ in range(50):
+        audit.record_call(org_id=before_swap, user_email="w@example.test", tool_name="during-swap",
+                          method="GET", path="/", status_code=200)
+        written += 1
+    await audit.drain()
+
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE tool_name = 'during-swap'") == written
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40 + written
+
+
+async def test_every_pooled_writer_connection_lands_its_first_row_after_the_swap(before_swap, caplog):
+    """Each pooled background connection prepared the audit INSERT against the old table. Behind a
+    transaction pooler that statement lives on, one per query text, after the swap; it returns
+    nothing, so the id's change of type cannot refuse it. Writers on several such connections at
+    once land every row, and none is logged as dropped."""
+    writers = 6
+    fields = dict(org_id=before_swap, user_email="w@example.test", tool_name="stale-plan",
+                  method="GET", path="/", status_code=200)
+
+    async def open_connections() -> None:
+        # Each session holds its connection until all are open, so the pool holds `writers`.
+        opened = asyncio.Barrier(writers)
+
+        async def hold() -> None:
+            async with db.background_session_maker() as session:
+                await session.execute(text("SELECT 1"))
+                await opened.wait()
+
+        await asyncio.gather(*(hold() for _ in range(writers)))
+
+    async def write_on_held_connections() -> list[bool]:
+        await open_connections()
+        # All at once: each writer takes one of the idle connections, none waits for another.
+        return await asyncio.gather(*(audit._write_batch([(CallRecord, dict(fields))])
+                                      for _ in range(writers)))
+
+    # Before the swap: each of the pool's connections prepares the INSERT.
+    assert await write_on_held_connections() == [True] * writers
+    assert db._background_engine.pool.checkedin() >= writers
+
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+    caplog.clear()
+    assert await write_on_held_connections() == [True] * writers
+    assert "audit write dropped" not in caplog.text
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE tool_name = 'stale-plan'") == 2 * writers
+
+
+async def test_a_large_table_is_not_swapped_until_its_history_was_copied(before_swap, monkeypatch):
+    """Readers count "today" and rebuild recent windows from call records, so a large table must
+    not start with only its newest rows. Nothing changes until the copy reaches back far enough."""
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    with pytest.raises(RuntimeError, match="callrecord-backfill"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+
+    # One day of 40 hourly rows is copied; the swap asks for more than that.
+    copied = await partitions.backfill(1, batch_rows=10, pause=0)
+    assert copied["phase"] == "before_swap" and copied["done"] is True
+    with pytest.raises(RuntimeError, match="the copy lacks those up to"):
+        await _swap_in_process()
+
+    # Reaching the first row is enough, however young that row is.
+    await partitions.backfill(35, batch_rows=10, pause=0)
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 40
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+async def test_rows_written_or_changed_after_the_copy_reach_the_new_table(before_swap, monkeypatch):
+    """Between the copy and the swap the old table is still live: new calls arrive, an async call
+    gets its verdict, and a team is deleted."""
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    await _upgrade_to("0168")
+    assert (await partitions.backfill(35, batch_rows=10, pause=0))["copied"] == 40
+
+    async with db.session_maker() as session:
+        session.add(gone := Org(name="gone", slug="gone"))
+        await session.flush()
+        await session.execute(_ROWS, {"org_id": gone.id, "count": 3, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+        gone_id = gone.id
+    # A second run copies only what was written since the first.
+    assert (await partitions.backfill(35, batch_rows=10, pause=0))["copied"] == 3
+
+    async with db.session_maker() as session:
+        await (await session.connection()).run_sync(_task_ends, before_swap, "ref-40")
+        await session.execute(text("DELETE FROM callrecord WHERE org_id = :id"), {"id": gone_id})
+        await session.execute(text("DELETE FROM org WHERE id = :id"), {"id": gone_id})
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 2, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+
+    # Run once more just before the deploy: it clears the deleted team's copies and resyncs the
+    # late verdict; the swap then covers only what came after.
+    assert (await partitions.backfill(35, batch_rows=10, pause=0))["deleted_orphans"] == 3
+    await _swap_in_process()
+    async with db.session_maker() as session:
+        assert (await session.execute(select(CallRecord.id).order_by(CallRecord.id))).scalars().all() \
+            == [*range(1, 41), 44, 45]
+        late = await session.get(CallRecord, 40)
+        assert (late.hit, late.verdict) == (True, "valid")
+
+
+async def test_downgrade_puts_a_plain_table_back_with_every_row(before_swap):
+    from alembic import command
+    from treg.maintenance import _alembic_config
+
+    await _upgrade_to("head")
+    async with db.session_maker() as session:
+        session.add(CallRecord(user_email="a@example.test", tool_name="after-swap", method="GET",
+                               path="/", status_code=200))
+        await (await session.connection()).run_sync(_task_ends, before_swap, "ref-40")
+        await session.commit()
+    await db._engine.dispose()
+    await asyncio.to_thread(command.downgrade, _alembic_config(), "0164")
+
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+    assert await _late("ref-40") == (True, "valid", 77)
+    assert await _scalar("SELECT to_regclass('callrecord_partitioned')") is None
+    assert await _scalar("INSERT INTO callrecord (user_email, tool_name, method, path, status_code, "
+                         "kind, client, call_ref, budget_dim, budget_val, created_at, cached) VALUES "
+                         "('a', 'b', 'GET', '/', 200, 'call', '', '', '', '', now(), false) RETURNING id") == 42
+
+
+async def test_team_deletion_clears_the_legacy_rows_and_the_table_can_be_dropped(before_swap):
+    await _upgrade_to("head")
+    async with db.session_maker() as session:
+        org = await session.get(Org, before_swap)
+        await cascade_delete_org(org, session)
+        await session.commit()
+    assert await _scalar("SELECT count(*) FROM callrecord_legacy") == 0
+    assert await _scalar("SELECT count(*) FROM callrecord") == 0
+
+    async with db.session_maker() as session:
+        await session.execute(text("DROP TABLE callrecord_legacy"))
+        await session.commit()
+    # The id sequence belongs to the new table and outlives the legacy one.
+    assert await _scalar("SELECT nextval(pg_get_serial_sequence('callrecord', 'id'))") == 41
+
+
+async def test_week_partitions_are_created_ahead_and_dropped_by_retention(before_swap):
+    await _upgrade_to("head")
+    today = utcnow_naive().date()
+    ahead = {partitions._name(partitions._week(today, offset))
+             for offset in range(partitions.WEEKS_AHEAD + 1)}
+    async with db.session_maker() as session:
+        assert ahead <= {name for name, _, _ in (await partitions._week_tables(session)).values()}
+
+    old = partitions._week(today, -5)
+    assert await partitions.ensure([old]) == [partitions._name(old)]
+    assert await partitions.ensure([old]) == []
+    async with db.session_maker() as session:
+        session.add(CallRecord(user_email="a@example.test", tool_name="old", method="GET", path="/",
+                               status_code=200, created_at=datetime(old.year, old.month, old.day)))
+        await session.commit()
+
+    assert {k: v for k, v in (await partitions.maintain()).items() if k != "analyzed"} \
+        == {"created": [], "dropped": []}   # retention is off
+    kept = await _scalar("SELECT count(*) FROM callrecord WHERE tool_name <> 'old'")
+    assert await partitions.drop_expired(14) == [partitions._name(old)]
+    assert await _scalar("SELECT to_regclass(:name)", name=partitions._name(old)) is None
+    assert await _scalar("SELECT count(*) FROM callrecord") == kept
+
+
+async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(before_swap, monkeypatch):
+    """A week goes only once its last day is out of the kept days, whatever weekday it is run on."""
+    await _upgrade_to("head")
+    sunday, monday = datetime(2030, 1, 20, 23, 59), datetime(2030, 1, 21)
+    weeks = [date(2029, 12, 31), date(2030, 1, 9), date(2030, 1, 20)]   # any day names its week
+    names = await partitions.ensure(weeks)
+    assert names == ["callrecord_w20291231", "callrecord_w20300107", "callrecord_w20300114"]
+
+    monkeypatch.setattr(partitions, "utcnow_naive", lambda: sunday)
+    dropped = await partitions.drop_expired(14)          # keeps from January 6, a day of the first week
+    assert not set(dropped) & set(names)
+    monkeypatch.setattr(partitions, "utcnow_naive", lambda: monday)
+    assert await partitions.drop_expired(14) == names[:1]
+
+
+async def test_the_copy_must_reach_back_as_far_as_retention_keeps(before_swap, monkeypatch):
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    await _upgrade_to("0168")
+    async with db.session_maker() as session:   # one call a day, so 40 days
+        await session.execute(text(
+            "UPDATE callrecord SET created_at = CAST(:now AS timestamp) - (40 - id) * interval '1 day'"),
+            {"now": utcnow_naive() - timedelta(minutes=1)})
+        await session.commit()
+    await partitions.backfill(14, batch_rows=1, pause=0)
+
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 20)
+    with pytest.raises(RuntimeError, match="N of at least 20"):
+        await _swap_in_process()
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 14)
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
+async def test_a_new_partition_does_not_wait_for_an_open_audit_insert(before_swap):
+    await _upgrade_to("head")
+    far = partitions._week(utcnow_naive().date(), 100)
+    async with db.session_maker() as writer:
+        writer.add(CallRecord(user_email="a@example.test", tool_name="open", method="GET", path="/",
+                              status_code=200))
+        await writer.flush()   # holds its lock on `callrecord` until the block ends
+        assert await asyncio.wait_for(partitions.ensure([far]), timeout=2) == [partitions._name(far)]
+        await writer.commit()
+
+
+async def test_a_row_that_commits_late_is_in_the_new_table(before_swap, monkeypatch):
+    """A writer got its id, then waits; more ids than the overlap commit above it. The swap waits
+    for the writer before it trusts an id, so its row is not left behind in the old table."""
+    await _upgrade_to("0168")
+    one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    async with db.session_maker() as late:
+        await late.execute(_ROWS, one)
+        async with db.session_maker() as session:
+            await session.execute(_ROWS, {**one, "count": 30})
+            await session.commit()
+        monkeypatch.setattr(swap, "_QUIET_WAIT_S", 0.5)
+        with pytest.raises(RuntimeError, match="kept a transaction open"):
+            await _swap_in_process()
+        assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+        assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+
+        monkeypatch.setattr(swap, "_QUIET_WAIT_S", 30.0)
+        upgrade = asyncio.create_task(_swap_in_process())
+        await asyncio.sleep(1)
+        assert not upgrade.done()
+        await late.commit()
+    await upgrade
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
+    assert await _scalar("SELECT count(*) FROM callrecord") == 71
+
+
+async def test_the_swap_lets_its_lock_go_when_too_many_rows_came_in(before_swap, monkeypatch):
+    """More rows than `_MAX_TAIL_IDS` were written between the catch-up and the lock. Copying them
+    under it would stall every insert, so the swap lets go, catches up and tries again."""
+    monkeypatch.setattr(swap, "_MAX_TAIL_IDS", 5, raising=False)
+    real_try, real_copy, tried, tails = swap._swap_under_lock, swap._copy_under_lock, [], []
+    held = text("SELECT count(*) FROM pg_locks WHERE pid = pg_backend_pid() AND granted "
+                "AND mode = 'AccessExclusiveLock' AND relation = 'callrecord'::regclass")
+
+    copied = text("SELECT count(*) FROM callrecord_partitioned")
+
+    def rows_land_before_the_lock(bind, *reached):
+        if not tried:
+            bind.execute(_ROWS, {"org_id": before_swap, "count": 50, "step": timedelta(milliseconds=1),
+                                 "newest": utcnow_naive()})
+        got = real_try(bind, *reached)
+        tried.append((got, bind.execute(held).scalar()))
+        return got
+
+    def copy_and_measure(bind, *args):
+        before = bind.execute(copied).scalar()
+        real_copy(bind, *args)
+        tails.append(bind.execute(copied).scalar() - before)
+    monkeypatch.setattr(swap, "_swap_under_lock", rows_land_before_the_lock)
+    monkeypatch.setattr(swap, "_copy_under_lock", copy_and_measure)
+    await _swap_in_process()
+    assert tried == [(False, 0), (True, 1)]
+    assert tails == [0]
+    assert await _scalar("SELECT count(*) FROM callrecord") == 90
+
+
+async def _rows(org_id: int, count: int) -> None:
+    async with db.session_maker() as session:
+        await session.execute(_ROWS, {"org_id": org_id, "count": count, "step": timedelta(milliseconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+
+
+def _before_the_lock(monkeypatch, first_time) -> list[bool]:
+    """Run `first_time()` just before the first attempt asks for its locks; the attempts' results."""
+    real_take, real_attempt, results = swap._take_locks, swap._swap_under_lock, []
+
+    def take(bind):
+        if not results:
+            first_time()
+        real_take(bind)
+
+    def attempt(*args):
+        results.append(real_attempt(*args))
+        return results[-1]
+    monkeypatch.setattr(swap, "_take_locks", take)
+    monkeypatch.setattr(swap, "_swap_under_lock", attempt)
+    return results
+
+
+async def test_ids_that_come_in_while_the_swap_waits_for_quiet_are_confirmed_before_the_lock(before_swap,
+                                                                                             monkeypatch):
+    """The range to look through under the lock grows during that wait, which can take two minutes."""
+    monkeypatch.setattr(swap, "_MAX_UNCONFIRMED_IDS", 50)
+    real_quiet, waits, tried, real_attempt = swap._wait_until_quiet, [], [], swap._swap_under_lock
+
+    def rows_come_in(bind, *args):
+        waits.append(1)
+        if len(waits) == 1:
+            bind.execute(_ROWS, {"org_id": before_swap, "count": 60, "step": timedelta(milliseconds=1),
+                                 "newest": utcnow_naive()})
+        real_quiet(bind, *args)
+
+    def attempt(bind, columns, reached, copied, *args):
+        tried.append(copied - reached)
+        return real_attempt(bind, columns, reached, copied, *args)
+    monkeypatch.setattr(swap, "_wait_until_quiet", rows_come_in)
+    monkeypatch.setattr(swap, "_swap_under_lock", attempt)
+    await _swap_in_process()
+    assert (len(waits), tried) == (2, [0])
+    assert await _scalar("SELECT count(*) FROM callrecord") == 100
+
+
+async def test_the_unconfirmed_range_is_counted_again_under_the_lock(before_swap, monkeypatch):
+    monkeypatch.setattr(swap, "_MAX_UNCONFIRMED_IDS", 5)
+    one = {"org_id": before_swap, "count": 6, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    results = _before_the_lock(monkeypatch, lambda: _OtherWriter(_ROWS, one).commit())
+    await _swap_in_process()
+    assert results == [False, True]
+    assert await _scalar("SELECT count(*) FROM callrecord") == 46
+
+
+async def test_a_statement_that_is_slow_under_the_lock_gives_the_lock_back(before_swap, monkeypatch):
+    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 0.5)
+    real_copy, spent = swap._copy_under_lock, []
+
+    def slow_once(bind, *args):
+        if not spent:
+            began = time.monotonic()
+            try:
+                bind.execute(text("SELECT pg_sleep(20)"))
+            finally:
+                spent.append(time.monotonic() - began)
+        real_copy(bind, *args)
+    monkeypatch.setattr(swap, "_copy_under_lock", slow_once)
+    results = _before_the_lock(monkeypatch, lambda: None)
+    await _swap_in_process()
+    assert results == [False, True] and spent[0] < 2
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+async def test_the_swap_refuses_a_sequence_that_caches_ids(before_swap):
+    async with db.session_maker() as session:
+        await session.execute(text("ALTER SEQUENCE callrecord_id_seq CACHE 20"))
+        await session.commit()
+    with pytest.raises(RuntimeError, match="CACHE 20"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+
+
+async def test_a_stale_backfill_is_refused_until_it_runs_again(before_swap, monkeypatch):
+    """More than `_MAX_CATCH_UP_IDS` ids written since the last backfill run: the swap refuses
+    at once, changing nothing, and asks for the backfill again."""
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    monkeypatch.setattr(swap, "_MAX_CATCH_UP_IDS", 5)
+    await _upgrade_to("0168")
+    await partitions.backfill(35, batch_rows=10, pause=0)
+    async with db.session_maker() as session:
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 10, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+    with pytest.raises(RuntimeError, match="callrecord-backfill --days N` again"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+
+    await partitions.backfill(35, batch_rows=10, pause=0)
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 50
+
+
+async def test_the_lock_never_stalls_inserts_behind_reports_or_a_long_transaction(before_swap):
+    """A report runs 3 s at a time with short gaps, and a transaction keeps reading for 20 s.
+    The swap waits for quiet without queuing, then tries its locks 50 ms at a time: inserts never
+    stall for longer than about 0.2 s, and every one lands."""
+    stop = asyncio.Event()
+
+    async def reports():
+        async with db._engine.connect() as connection:
+            while not stop.is_set():
+                await connection.execute(text(
+                    "SELECT pg_sleep(3) FROM (SELECT 1 FROM callrecord LIMIT 1) AS one"))
+                await connection.commit()
+                await asyncio.sleep(0.05)
+
+    async def long_transaction():
+        async with db._engine.connect() as connection:
+            ends = time.monotonic() + 20
+            while time.monotonic() < ends:
+                await connection.execute(text("SELECT count(*) FROM callrecord WHERE id < 5"))
+                await asyncio.sleep(0.2)   # each statement short, the transaction long
+            await connection.commit()
+
+    readers = [asyncio.create_task(reports()), asyncio.create_task(long_transaction())]
+    await asyncio.sleep(1.0)
+    upgrade = asyncio.create_task(_upgrade_to("head"))
+    slowest, written = 0.0, 0
+    try:
+        while not upgrade.done():
+            started = time.monotonic()
+            for attempt in (1, 2):   # a statement prepared before the swap fails once, as documented
+                try:
+                    async with db.session_maker() as session:
+                        session.add(CallRecord(org_id=before_swap, user_email="w@example.test",
+                                               tool_name="during", method="GET", path="/", status_code=200))
+                        await session.commit()
+                    break
+                except DBAPIError:
+                    if attempt == 2:
+                        raise
+            slowest, written = max(slowest, time.monotonic() - started), written + 1
+            await asyncio.sleep(0.02)
+        await upgrade
+    finally:
+        stop.set()
+        await asyncio.gather(*readers, return_exceptions=True)
+
+    # Each lock attempt waits at most 50 ms; the rest of the bound is the locked step itself and a
+    # busy CI machine. A lock request that queued behind the reports would stall for seconds.
+    assert slowest < 1.0 and written > 200
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE tool_name = 'during'") == written
+
+
+_STORED = text("UPDATE callrecord SET path = 'https://api.example.test/people?name=someone', "
+               "params_hash = 'p', error_request = 'GET /people?name=someone', "
+               "archive_key_hash = 'k', archive_content_hash = 'c', served_content_hash = 's' "
+               "WHERE call_ref IN ('ref-39', 'ref-40')")
+_GONE = ("https://api.example.test", None, evidence_retention.ERROR_EVIDENCE_ERASED, None, None, None, None)
+
+
+async def _parts(table: str, ref: str):
+    async with db.session_maker() as session:
+        return tuple((await session.execute(text(
+            "SELECT path, params_hash, error_request, error_response, archive_key_hash, "
+            f"archive_content_hash, served_content_hash FROM {table} WHERE call_ref = :ref"),
+            {"ref": ref})).one())
+
+
+async def _erase(org_id: int, ref: str) -> tuple[int, int, int]:
+    async with db.session_maker() as session:
+        counts = await evidence_retention.erase_for_calls(
+            session, org_id, evidence=[ref], unlink=[ref], trim=[ref])
+        await session.commit()
+    return counts
+
+
+async def test_data_erased_before_the_swap_does_not_come_back_with_it(before_swap):
+    """The row was copied, then erased. The swap makes the copy the table readers read."""
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+    await _upgrade_to("0168")
+    await partitions.backfill(35, batch_rows=10, pause=0)
+    assert await _erase(before_swap, "ref-40") == (1, 1, 1)
+    await _upgrade_to("head")
+    assert await _parts("callrecord", "ref-40") == _GONE
+    assert await _parts("callrecord_legacy", "ref-40") == _GONE
+    assert (await _parts("callrecord", "ref-39"))[2] == "GET /people?name=someone"
+
+
+async def test_an_erasure_waits_for_the_swap_to_commit_what_it_copied(before_swap, monkeypatch):
+    """A row the swap copied in its own transaction is invisible to an erasure until the commit.
+    The erasure waits for it, then erases the row in the table readers read."""
+    async with db.session_maker() as session:
+        await session.execute(_STORED)
+        await session.commit()
+    real_copy, erasures = swap._copy_under_lock, []
+
+    def an_erasure_starts(*args):
+        real_copy(*args)
+        erasures.append(asyncio.run_coroutine_threadsafe(_erase(before_swap, "ref-40"), loop))
+        time.sleep(0.5)
+        assert not erasures[0].done()
+    monkeypatch.setattr(swap, "_copy_under_lock", an_erasure_starts)
+    loop = asyncio.get_running_loop()
+
+    await _swap_in_process()
+    assert await asyncio.wrap_future(erasures[0]) == (1, 1, 1)
+    assert await _parts("callrecord", "ref-40") == _GONE
+
+
+def test_the_revision_names_the_locks_the_application_takes():
+    from treg.domain.governance import teams
+
+    assert swap._ERASURE_LOCK_KEY == partitions.ERASURE_LOCK_KEY
+    assert swap._TEAM_DELETION_LOCK_KEY == teams.CALL_RECORD_COPY_LOCK_KEY
+
+
+async def test_a_catch_up_batch_lets_an_open_team_deletion_finish_first(before_swap, monkeypatch):
+    """A batch that read the live rows before an open deletion committed would put a team that is
+    going into the table readers read, after the deletion's last pass."""
+    async with db.session_maker() as session:
+        session.add(gone := Org(name="gone", slug="gone"))
+        await session.flush()
+        gone_id = gone.id
+        await session.execute(_ROWS, {"org_id": gone_id, "count": 5, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+    await _upgrade_to("0168")
+    # The weeks exist already: creating one would itself wait for the deletion.
+    today = utcnow_naive().date()
+    await partitions.ensure([today + timedelta(weeks=n) for n in range(-1, swap._WEEKS_AHEAD + 1)],
+                            parent=partitions.STAGED)
+    copying, loop = asyncio.Event(), asyncio.get_running_loop()
+    real_batch = swap._copy_batch
+
+    def batch_starts(*args):
+        loop.call_soon_threadsafe(copying.set)
+        real_batch(*args)
+
+    async with db.session_maker() as session:
+        await cascade_delete_org(await session.get(Org, gone_id), session)
+        # As if it began after the swap's wait for older transactions: only the lock is left.
+        monkeypatch.setattr(swap, "_confirmed_top", lambda bind, reached, deadline: swap._top(bind))
+        monkeypatch.setattr(swap, "_copy_batch", batch_starts)
+        upgrade = asyncio.create_task(_swap_in_process())
+        await asyncio.wait_for(copying.wait(), timeout=20)
+        await asyncio.sleep(0.5)
+        assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+        async with db.session_maker() as erasure:   # the erasure lock is left free meanwhile
+            await asyncio.wait_for(partitions.wait_for_copy_batches(erasure), timeout=5)
+        await session.commit()
+    await upgrade
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE org_id = :id", id=gone_id) == 0
+
+
+async def test_the_swap_is_refused_while_the_api_pool_goes_through_a_pooler(before_swap, monkeypatch):
+    """A pooler keeps refusing a prepared statement whose result changed type, and the API pool's
+    readers return `callrecord.id`."""
+    monkeypatch.setattr(get_settings(), "api_database_url", "postgresql+asyncpg://pooler.example.test/treg")
+    with pytest.raises(RuntimeError, match="TREG_API_DATABASE_URL"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
+    # A new database has no reader yet, so it may be built with the pooler already configured.
+    async with db.session_maker() as session:
+        await session.execute(text("DELETE FROM callrecord"))
+        await session.commit()
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
+async def test_the_swap_finishes_while_readers_never_pause(before_swap):
+    """Readers run back-to-back transactions of up to 0.3 s on `callrecord`. Each poll for quiet
+    must see the sessions as they are now (the activity snapshot is cleared), so the swap finds
+    its moment instead of waiting out its window."""
+    stop = asyncio.Event()
+
+    async def reader(seed: int):
+        rng = random.Random(seed)
+        async with db._engine.connect() as connection:
+            while not stop.is_set():
+                await connection.execute(text("SELECT count(*) FROM callrecord WHERE id < 5"))
+                await connection.execute(text(f"SELECT pg_sleep({rng.uniform(0, 0.3):.3f})"))
+                await connection.commit()
+
+    readers = [asyncio.create_task(reader(seed)) for seed in (1, 2, 3, 4)]
+    await asyncio.sleep(0.5)
+    started = time.monotonic()
+    try:
+        await asyncio.wait_for(_upgrade_to("head"), timeout=90)
+    finally:
+        stop.set()
+        await asyncio.gather(*readers, return_exceptions=True)
+    assert time.monotonic() - started < 60
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+
+
+async def test_partitions_cover_the_oldest_row_to_copy_whatever_its_id(before_swap):
+    """An id is handed out before its row commits, and a row may carry an older timestamp than
+    rows with lower ids: the partitions start at the oldest `created_at` still to copy."""
+    async with db.session_maker() as session:
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive() - timedelta(days=95)})
+        await session.commit()
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+
+
+def test_a_refusal_names_a_vacuum_that_holds_the_table():
+    class Rows:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def all(self):
+            return self.rows
+
+    class Bind:
+        def __init__(self, rows):
+            self.rows = rows
+
+        def execute(self, statement, params):
+            return Rows(self.rows)
+
+    assert swap._vacuum_note(Bind([])) == ""
+    note = swap._vacuum_note(Bind([("callrecord", 4242, "scanning heap")]))
+    assert "VACUUM is running (of callrecord: pid 4242, scanning heap)" in note
+    assert "pg_stat_progress_vacuum" in note
+
+
+async def test_the_first_row_is_copied_when_it_commits_after_the_swap_began(before_swap):
+    """Nothing is copied yet and the row with the lowest id is still being written: the copy starts
+    below every id, not below the lowest one it can see."""
+    async with db.session_maker() as session:
+        await session.execute(text("DELETE FROM callrecord"))
+        await session.commit()
+    await _upgrade_to("0168")
+    one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    async with db.session_maker() as first:
+        await first.execute(_ROWS, one)                # id 41
+        async with db.session_maker() as session:
+            await session.execute(_ROWS, {**one, "count": 5})
+            await session.commit()
+        upgrade = asyncio.create_task(_swap_in_process())
+        for _ in range(100):                           # until it has read the ids it can see
+            if await _scalar("SELECT obj_description(to_regclass('callrecord_partitioned'), 'pg_class')"):
+                break
+            await asyncio.sleep(0.1)
+        await asyncio.sleep(0.5)
+        assert not upgrade.done()
+        await first.commit()
+    await upgrade
+    async with db.session_maker() as session:
+        assert (await session.execute(select(CallRecord.id).order_by(CallRecord.id))).scalars().all() \
+            == list(range(41, 47))
+
+
+async def test_the_copy_does_not_walk_ids_no_row_has(before_swap, monkeypatch):
+    async with db.session_maker() as session:
+        await session.execute(text("UPDATE callrecord SET id = id + 2000000000"))
+        await session.execute(text("SELECT setval('callrecord_id_seq', 2000000040)"))
+        await session.commit()
+    real_batch, batches = swap._copy_batch, []
+
+    def count(*args):
+        batches.append(args[-1])
+        assert len(batches) < 10
+        real_batch(*args)
+    monkeypatch.setattr(swap, "_copy_batch", count)
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+_TASK_ENDS = (
+    text("INSERT INTO asynctaskrecord (call_id, org_id, provider, endpoint_id, reserved_micro, descriptor, "
+         "settlement_basis, created_at, next_check_at, attempts, consecutive_failures, status, error, completed_at, "
+         "hit, verdict, settled_micro) "
+         "VALUES (:ref, :org_id, 'p', 'e', 0, '{}', '{}', :at, :at, 0, 0, 'settled', '', :at, true, 'valid', 77)"),
+    text("UPDATE callrecord SET hit = true, verdict = 'valid', cost_charged_micro = 77 WHERE call_ref = :ref"),
+)
+
+
+def _task_ends(bind, org_id: int, ref: str, ago: timedelta = timedelta(0)) -> None:
+    for statement in _TASK_ENDS:
+        bind.execute(statement, {"ref": ref, "org_id": org_id, "at": utcnow_naive() - ago})
+
+
+async def _late(ref: str):
+    async with db.session_maker() as session:
+        return tuple((await session.execute(text(
+            "SELECT hit, verdict, cost_charged_micro FROM callrecord WHERE call_ref = :ref"), {"ref": ref})).one())
+
+
+@pytest.mark.parametrize("looked_at_late_values", [True, False])
+async def test_a_late_value_on_a_row_the_backfill_copied_reaches_the_new_table(before_swap, monkeypatch,
+                                                                               looked_at_late_values):
+    """The task of a call the backfill copied ends hours later, long after the call (it waited for a
+    worker), and before the swap."""
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    await _upgrade_to("0168")
+    assert (await partitions.backfill(35, batch_rows=10, pause=0))["done"]
+    note = json.loads(await _scalar("SELECT obj_description('callrecord_partitioned'::regclass, 'pg_class')"))
+    ran_at = (utcnow_naive() - timedelta(hours=5)).isoformat()
+    if looked_at_late_values:
+        note.update(late_values_upto=ran_at)
+    else:           # as an older build left it: its resync passed over the calls older than a day
+        note = {"backfill_started_at": ran_at, "resynced_at": utcnow_naive().isoformat(), "resynced_upto": 40}
+    async with db.session_maker() as session:
+        await session.execute(text(f"COMMENT ON TABLE callrecord_partitioned IS '{json.dumps(note)}'"))
+        await (await session.connection()).run_sync(_task_ends, before_swap, "ref-3", timedelta(hours=3))
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+    await _swap_in_process()
+    assert await _late("ref-3") == (True, "valid", 77)
+    assert await _late("ref-4") == (None, None, None)
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+
+
+async def test_a_late_value_landing_just_before_the_lock_reaches_the_new_table(before_swap, monkeypatch):
+    results = _before_the_lock(monkeypatch, lambda: _end_tasks(before_swap, ["ref-3"]))
+    await _swap_in_process()
+    assert results == [True]
+    assert await _late("ref-3") == (True, "valid", 77)
+
+
+def _end_tasks(org_id: int, refs: list[str], ago: timedelta = timedelta(0)) -> None:
+    """On a loop and a connection of its own: the revision under test blocks this one."""
+    async def end():
+        engine = create_async_engine(db._engine.url)
+        async with engine.begin() as connection:
+            for ref in refs:
+                await connection.run_sync(_task_ends, org_id, ref, ago)
+        await engine.dispose()
+    thread = threading.Thread(target=lambda: asyncio.run(end()))
+    thread.start()
+    thread.join(20)
+
+
+async def test_late_values_that_are_in_the_copy_are_not_looked_at_under_the_lock(before_swap, monkeypatch):
+    """Many tasks ended within the time a value may still be on its way. All but one have theirs."""
+    _end_tasks(before_swap, [f"ref-{n}" for n in range(1, 40)], timedelta(minutes=30))
+    monkeypatch.setattr(swap, "_MAX_LATE_TASKS", 1)
+    real_copy, looked_at = swap._copy_under_lock, []
+
+    def copy(bind, columns, reached, late):
+        looked_at.append(late)
+        real_copy(bind, columns, reached, late)
+    monkeypatch.setattr(swap, "_copy_under_lock", copy)
+    results = _before_the_lock(monkeypatch, lambda: _end_tasks(before_swap, ["ref-40"]))
+    await _swap_in_process()
+    assert results == [True] and looked_at == [["ref-40"]]
+    assert await _late("ref-40") == (True, "valid", 77)
+
+
+async def test_too_many_late_values_are_copied_outside_the_lock(before_swap, monkeypatch):
+    monkeypatch.setattr(swap, "_MAX_LATE_TASKS", 5)
+    results = _before_the_lock(monkeypatch, lambda: _end_tasks(before_swap, [f"ref-{n}" for n in range(1, 11)]))
+    await _swap_in_process()
+    assert results == [False, True]
+    assert [await _late(f"ref-{n}") for n in (1, 10, 11)] == [(True, "valid", 77)] * 2 + [(None,) * 3]
+
+
+class _OtherWriter(threading.Thread):
+    """A session on a loop of its own: the revision under test blocks this one. It runs `statement`,
+    keeps its transaction open until `commit()`, and is gone when that returns."""
+
+    def __init__(self, statement, params=None, **server_settings):
+        super().__init__(daemon=True)
+        self.statement, self.params, self.server_settings = statement, params or {}, server_settings
+        self.waiting, self.asked = threading.Event(), threading.Event()
+        self.start()
+        assert self.waiting.wait(timeout=10)
+
+    def run(self):
+        async def write():
+            engine = create_async_engine(db._engine.url, connect_args={"server_settings": self.server_settings})
+            async with engine.begin() as connection:
+                await connection.execute(self.statement, self.params)
+                self.waiting.set()
+                await asyncio.to_thread(self.asked.wait, 60)
+            await engine.dispose()
+        asyncio.run(write())
+
+    def commit(self):
+        self.asked.set()
+        self.join(timeout=10)
+
+
+async def test_a_row_that_commits_after_the_copy_passed_its_id_is_copied_under_the_lock(before_swap,
+                                                                                        monkeypatch):
+    """The last copy before the lock does not wait for older transactions, so it can pass the id of a
+    row that is still being written."""
+    monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
+    one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    real_analyze, real_try, late, tried = swap._analyze, swap._swap_under_lock, [], []
+
+    def a_writer_gets_its_id(bind):
+        real_analyze(bind)
+        late.append(_OtherWriter(_ROWS, one))          # id 41
+        bind.execute(_ROWS, {**one, "count": 5})       # ids 42 to 46
+
+    def it_commits(bind, columns, reached, copied, *args):
+        assert (reached, copied) == (40, 46)
+        late[0].commit()
+        tried.append(real_try(bind, columns, reached, copied, *args))
+        return tried[-1]
+    monkeypatch.setattr(swap, "_analyze", a_writer_gets_its_id)
+    monkeypatch.setattr(swap, "_swap_under_lock", it_commits)
+    await _swap_in_process()
+    assert tried == [True]
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
+    assert await _scalar("SELECT count(*) FROM callrecord") == 46
+
+
+@pytest.mark.parametrize("backfill_between", [False, True])
+@pytest.mark.parametrize("copied_before", [False, True], ids=["nothing copied", "copied before"])
+async def test_a_row_that_commits_after_a_stopped_upgrade_is_not_lost(before_swap, monkeypatch, copied_before,
+                                                                      backfill_between):
+    """The upgrade copied past the id of an open writer and stopped before its lock. The highest copied id
+    is then no proof that everything below it is copied: the next run, or a backfill, must go back."""
+    if copied_before:
+        await _upgrade_to("0168")
+        assert (await partitions.backfill(35, pause=0))["copied"] == 40
+    else:
+        async with db.session_maker() as session:
+            await session.execute(text("DELETE FROM callrecord"))
+            await session.commit()
+    monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
+    rows = {"org_id": before_swap, "count": 1, "step": timedelta(microseconds=1), "newest": utcnow_naive()}
+    real_analyze, late = swap._analyze, []
+
+    def a_writer_gets_its_id(bind):
+        real_analyze(bind)
+        late.append(_OtherWriter(_ROWS, rows))             # id 41
+        bind.execute(_ROWS, {**rows, "count": 20_002})
+
+    def stopped(bind):
+        raise RuntimeError("stopped here")
+    with monkeypatch.context() as first_run:
+        first_run.setattr(swap, "_analyze", a_writer_gets_its_id)
+        first_run.setattr(swap, "_take_locks", stopped)
+        with pytest.raises(RuntimeError, match="stopped here"):
+            await _swap_in_process()
+    assert await _scalar("SELECT max(id) FROM callrecord_partitioned") == 20_043
+    late[0].commit()
+    if backfill_between:
+        assert (await partitions.backfill(35, pause=0))["done"]
+        assert await _scalar("SELECT count(*) FROM callrecord_partitioned WHERE id = 41") == 1
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
+    assert await _scalar("SELECT count(*) FROM callrecord") == 20_003 + 40 * copied_before
+
+
+async def test_a_row_that_commits_after_a_lock_was_refused_is_copied_by_the_next_attempt(before_swap, monkeypatch):
+    monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
+    one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
+    real_analyze, real_take, late, taken = swap._analyze, swap._take_locks, [], []
+
+    def a_writer_gets_its_id(bind):
+        real_analyze(bind)
+        late.append(_OtherWriter(_ROWS, one))          # id 41
+        bind.execute(_ROWS, {**one, "count": 5})
+
+    def take(bind):
+        taken.append(1)
+        try:
+            real_take(bind)                            # the open insert holds the table: refused
+        finally:
+            late[0].commit()
+    monkeypatch.setattr(swap, "_analyze", a_writer_gets_its_id)
+    monkeypatch.setattr(swap, "_take_locks", take)
+    await _swap_in_process()
+    assert len(taken) == 2
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
+    assert await _scalar("SELECT count(*) FROM callrecord") == 46
+
+
+async def test_a_session_that_hides_its_activity_counts_as_an_open_writer(before_swap, monkeypatch):
+    """With `track_activities` off its transaction shows no start."""
+    await _upgrade_to("0168")
+    monkeypatch.setattr(swap, "_QUIET_WAIT_S", 0.5)
+    writer = await asyncio.to_thread(_OtherWriter, _ROWS, {
+        "org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()},
+        track_activities="off")
+    with pytest.raises(RuntimeError, match="track_activities"):
+        await _swap_in_process()
+    monkeypatch.setattr(partitions, "WRITERS_WAIT_SECONDS", 0.1)
+    assert (await partitions.backfill(35, pause=0))["waiting"] == 1
+    writer.commit()
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+
+
+async def test_steady_traffic_beside_long_transactions_does_not_keep_the_swap_from_happening(
+        before_swap, monkeypatch):
+    """Some transaction elsewhere is always a second old, and more rows come in within a second than
+    the swap may copy under its lock."""
+    monkeypatch.setattr(swap, "_MAX_TAIL_IDS", 100)
+    monkeypatch.setattr(swap, "_LAST_PASS_IDS", 100)
+    monkeypatch.setattr(swap, "_QUIET_WAIT_S", 12.0)
+    stop = threading.Event()
+
+    def in_thread(work):
+        async def run():
+            engine = create_async_engine(db._engine.url)
+            while not stop.is_set():
+                async with engine.begin() as connection:
+                    await work(connection)
+            await engine.dispose()
+        thread = threading.Thread(target=lambda: asyncio.run(run()), daemon=True)
+        thread.start()
+        return thread
+
+    async def elsewhere(connection):
+        await connection.execute(text("SELECT pg_sleep(1.2)"))
+
+    written = []
+
+    async def calls(connection):
+        await connection.execute(_ROWS, {"org_id": before_swap, "count": 20, "newest": utcnow_naive(),
+                                         "step": timedelta(milliseconds=1)})
+        written.append(20)
+        await asyncio.sleep(0.05)
+    await _upgrade_to("0168")
+    threads = [in_thread(elsewhere)]
+    await asyncio.sleep(0.6)
+    threads += [in_thread(elsewhere), in_thread(calls)]
+    try:
+        await _swap_in_process()
+    finally:
+        stop.set()
+        for thread in threads:
+            await asyncio.to_thread(thread.join, 20)
+    assert sum(written) > 400
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40 + sum(written)
+
+
+@pytest.mark.parametrize("table", ["callrecord", "a week of the new table"])
+async def test_waiting_for_an_autovacuum_to_be_cancelled_holds_no_insert_up(before_swap, monkeypatch, table):
+    """PostgreSQL cancels an autovacuum only for a request that waits longer than `deadlock_timeout`,
+    far longer than inserts may queue. The first lock waits that long, and nothing waits for it.
+    Another session stands for the autovacuum: it holds the same lock."""
+    monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
+    if table != "callrecord":
+        table = partitions._name(partitions._week(utcnow_naive().date()))
+    real_take, tried, slowest = swap._take_locks, [], []
+
+    def behind_a_vacuum(bind):
+        vacuum = _OtherWriter(text(f"LOCK TABLE {table} IN SHARE UPDATE EXCLUSIVE MODE"))
+        threading.Timer(1.5, vacuum.commit).start()
+
+        def insert_meanwhile():
+            time.sleep(0.5)            # the swap is waiting now
+            began = time.monotonic()
+            _OtherWriter(_ROWS, {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1),
+                                 "newest": utcnow_naive()}).commit()
+            slowest.append(time.monotonic() - began)
+        writer = threading.Thread(target=insert_meanwhile)
+        writer.start()
+        tried.append(1)
+        real_take(bind)
+        writer.join()
+    monkeypatch.setattr(swap, "_take_locks", behind_a_vacuum)
+    await _swap_in_process()
+    assert tried == [1] and slowest[0] < 0.9
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+
+
+@pytest.mark.parametrize("step", ["_copy_batch", "_analyze", "_wait_until_quiet", "_late_values", "_take_locks",
+                                  "_copy_under_lock", "_repeat_grants", "_rename", "_trade_names"])
+async def test_an_upgrade_stopped_at_any_step_changes_nothing_and_can_run_again(before_swap, monkeypatch,
+                                                                                step):
+    """Stopped right after `step` ran once, then calls are written, then the upgrade runs again."""
+    monkeypatch.setattr(swap, "_BATCH_ROWS", 15)
+    real = getattr(swap, step)
+
+    def then_stop(*args):
+        real(*args)
+        raise RuntimeError("stopped here")
+    with monkeypatch.context() as stopped:
+        stopped.setattr(swap, step, then_stop)
+        with pytest.raises(RuntimeError, match="stopped here"):
+            await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    async with db.session_maker() as session:
+        await (await session.connection()).run_sync(_task_ends, before_swap, "ref-30")
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 5, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 45
+
+    await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
+    assert await _scalar("SELECT count(*) FROM callrecord") == 45
+    assert await _scalar("SELECT max(id) FROM callrecord") == 45
+    assert await _late("ref-30") == (True, "valid", 77)
+
+
+async def test_the_backfill_refuses_after_the_swap(before_swap):
+    await _upgrade_to("head")
+    out = await partitions.backfill(90, pause=0)
+    assert (out["done"], out["copied"]) == (False, 0) and "before the swap" in out["refused"]
+
+
+async def test_an_erasure_after_the_swap_reaches_the_legacy_table(before_swap):
+    async with db.session_maker() as session:
+        await session.execute(text(str(_STORED).replace("'ref-39', 'ref-40'", "'ref-1'")))
+        await session.commit()
+    await _upgrade_to("head")
+    assert await _erase(before_swap, "ref-1") == (1, 1, 1)
+    assert await _parts("callrecord", "ref-1") == _GONE
+    assert await _parts("callrecord_legacy", "ref-1") == _GONE
+
+
+@pytest.fixture
+async def three_days_copied(before_swap, monkeypatch):
+    """40 daily calls of which the copy holds the newest, of the last three days."""
+    monkeypatch.setattr(swap, "_INLINE_IDS", 10)
+    await _upgrade_to("0168")
+    async with db.session_maker() as session:
+        await session.execute(text(
+            "UPDATE callrecord SET created_at = CAST(:now AS timestamp) - (40 - id) * interval '1 day'"),
+            {"now": utcnow_naive() - timedelta(seconds=1)})
+        await session.commit()
+    await partitions.backfill(3, batch_rows=1, pause=0)
+    assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 3
+
+
+async def test_without_old_calls_every_call_must_be_copied(three_days_copied):
+    """Nothing would show the others after the swap, and nothing could copy them any more."""
+    with pytest.raises(RuntimeError, match="N of at least 40"):
+        await _swap_in_process()
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    await partitions.backfill(40, pause=0)
+    await _swap_in_process()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40

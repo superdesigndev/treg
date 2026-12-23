@@ -40,7 +40,7 @@ from .tag_spend_rollup import database_now, open_writers
 
 TABLE = "callrecord"
 STAGED = "callrecord_partitioned"   # the partitioned table alembic 0165 builds, filled by `backfill`
-LEGACY = "callrecord_legacy"        # the name the plain table takes once the partitioned one replaces it
+LEGACY = "callrecord_legacy"        # the plain table after alembic 0169
 WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
@@ -48,7 +48,7 @@ DETACH_TIMEOUT = "60s"
 # can still commit: it reads the highest id, then waits at most this long for every transaction
 # that began before that moment to end.
 WRITERS_WAIT_SECONDS = 300.0
-# The staged table's comment (JSON) is what a run and the swap (alembic 0168) continue from.
+# The staged table's comment (JSON) is what a run and the swap (alembic 0169) continue from.
 # When the first run started: rows copied then can still get a late value.
 NOTE_BACKFILL_STARTED = "backfill_started_at"
 # Every row up to this id, down to the lowest copied one, is copied, and none can still commit there.
@@ -354,8 +354,9 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     """Copy the last `days` days of call records from the plain `callrecord` into
     `callrecord_partitioned`, which nothing reads yet
     -> {phase, copied, batches, reached, done, waiting, deleted_orphans, replica_waits, resynced}, with
-    `busy: True` and nothing done when another backfill holds the lock
-    (`phase: "before_swap"`, or None when there is nothing to copy into).
+    `busy: True` and nothing done when another backfill holds the lock, or `refused` and why
+    (`phase: "before_swap"`, or None when there is nothing to copy into). 0169 refuses to swap a large
+    table until this has run, and again when it last ran long ago. After the swap it refuses.
 
     Rows keep their ids. Each batch is one transaction over a bounded id range, and no batch
     takes a lock a reader or a writer waits for. A run first copies what was written since the
@@ -410,6 +411,10 @@ async def _backfill(out: dict, *, cutoff, batch_rows: int, pause: float, max_rep
         return not spent()
 
     async with session_factory() as db:
+        if await _relkind(db, TABLE) == "p":
+            return {**out, "done": False, "refused":
+                    f"{TABLE} is the partitioned table already; the backfill is for before the swap (alembic "
+                    f"0169). Older calls stay in {LEGACY}, and are shown from ClickHouse (TREG_OLD_CALLS_URL)"}
         if await _relkind(db, TABLE) != "r" or await _relkind(db, STAGED) != "p":
             return out
         out["phase"] = "before_swap"
