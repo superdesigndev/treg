@@ -3,14 +3,9 @@ source:
   docs: https://docs.akta.pro
   openapi: null # Akta publishes markdown reference pages plus an llms.txt index; no OpenAPI document
   curated: 2026-07-28
-# VERIFIED 2026-07-28, RE-VERIFIED 2026-07-31 with a live credential — same four passes, same two
-# 403s, and the credit charges below are now OBSERVED rather than transcribed. Company search,
-# industry search, enrichment and news all pass. The entire "alternative data" family — headcount-trends and employee-reviews here, plus
-# product-reviews, jobs, posts and website-traffic in akta.extended.yaml — answers a uniform
-# `http 403 "Your current subscription does not include access to this endpoint"` on this key,
-# including the free (no-`products`) product-reviews call. Six distinct paths, identical message:
-# this is an account-tier gap on the connected plan, not a broken route or bad test_request — a
-# plan upgrade, not a fix, would clear it. Re-run catalog_verify.py once the plan changes.
+# Every endpoint below and in akta.extended.yaml is verified with a live credential, the
+# alternative-data family (headcount-trends, employee-reviews, product-reviews, jobs, posts,
+# website-traffic) included: the plan on treg's key covers it.
 #
 # TRAILING SLASHES ARE MANDATORY ON EVERY PATH. Live-probed: /v1/company/search?query=… answers 307
 # (redirect), /v1/company/search/?query=… answers 401 (i.e. it routed). treg does not follow
@@ -23,7 +18,7 @@ source:
 # index also abbreviates the routes (it lists "/v1/company-search"); the real paths are nested —
 # /v1/company/search/, /v1/company/enrichment/, /v1/company/headcount-trends/.
 #
-# Billing: Akta returns a `credits_consumed` field on every response, and publishes a rate card —
+# Billing: Akta returns a `credits_consumed` field on every paid response, and publishes a rate card —
 # which makes every price here checkable on the call itself. Observed 2026-07-31, matching the rate
 # card exactly: enrichment with sections=location 0.50, news at limit=1 0.11 (0.1 base + 0.01 per
 # article), company search 0.00, industry search 0.00.
@@ -39,6 +34,21 @@ source:
 
 pricing_url: https://docs.akta.pro/getting-started/pricing
 
+proposed_capabilities:
+  companies.swot: "Get a SWOT analysis of a company"
+  companies.partnerships: "List a company's partnerships and alliances"
+  companies.search.filters: "List the accepted values for a company-search filter"
+  companies.funding_rounds: "List a company's funding rounds"
+  companies.acquisitions: "List acquisitions made by a company"
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+proposed_people_data:
+  companies.swot: false
+  companies.partnerships: false
+  companies.funding_rounds: false
+  companies.acquisitions: false
+
+defaults:
+  settle: {reported: {path: response.credits_consumed, unit: credit, ok_only: true}}
 endpoints:
   - id: akta.companies.enrich
     people_data: true
@@ -53,22 +63,22 @@ endpoints:
     input:
       queryParams:
         company: {type: string, required: true, note: "company website (with or without protocol) or an Akta company UUID such as 00031n-tesla", example: "https://canva.com"}
-        sections: {type: string, required: false, note: "comma-separated sections to return, so you pay for only what you need: firmographic, business_model, company_assessment, trust_signal, company_hierarchy, digital_presence, financial_estimate, location, management_profile, product_offering, strategic_signal, customer_profile, industry, technology. Enterprise tier adds funding_detail and mna_and_investment", example: "firmographic"}
+        sections: {type: string, required: false, note: "comma-separated sections to return, so you pay for only what you need: firmographic, business_model, company_assessment, trust_signal, company_hierarchy, digital_presence, financial_estimate, location, management_profile, product_offering, strategic_signal, customer_profile, industry, technology, funding_detail, mna_and_investment. peers, swot and partnerships are refused here (400): call akta.companies.similar, akta.companies.swot and akta.companies.partnerships", example: "firmographic"}
       note: "resolve an unknown company name to its website or UUID with akta.companies.search first — that step is free. Ask for only the sections you need: this endpoint bills per section"
     test_request:
       queryParams: {company: "canva.com", sections: "location"}
-    cost:
-      type: per_success
-      value: 17.5
+    price:
+      value: '24.5'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://docs.akta.pro/getting-started/pricing
-      checked: '2026-08-07'
-      confidence: documented
-      note: 'Priced PER SECTION requested, all rates documented on the rate card: 2 credits each for firmographic, business_model, company_assessment, product_offering and technology; 1.5 for management_profile and strategic_signal; 1 for customer_profile and industry; 0.5 for trust_signal, company_hierarchy, digital_presence, financial_estimate and location; 3 for the Enterprise-only funding_detail and 5 for mna_and_investment. value is the UPPER BOUND — every standard (non-Enterprise) section at once = 17.5 credits; it sizes the hold and the displayed price, while the settle charges the actual `credits_consumed` the response reports (see api._observed_cost_micro), so a sections=location call costs the documented 0.5 credits, not 17.5. OBSERVED 2026-07-31: the test_request (sections=location) reported credits_consumed 0.50, exactly the rate card''s figure. Credits are $0.05 pay-as-you-go, $0.04 on subscription.'
-    verified: 2026-07-31
+      note: 'Priced per section requested: 2 credits each for firmographic, business_model, company_assessment, product_offering and technology; 1.5 for strategic_signal; 1 for management_profile and customer_profile; 0.5 for trust_signal, company_hierarchy, digital_presence, financial_estimate, location and industry; 3 for funding_detail and 5 for mna_and_investment. value is the upper bound, every section at once = 24.5 credits; the call costs the credits_consumed Akta reports.'
+    provenance:
+      source: observed
+      source_url: https://agent-docs.akta.pro/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: verified
+    verified: 2026-12-22
     added: '2026-07-28'
     example_response: examples/akta.companies.enrich.json
     docs_url: https://docs.akta.pro/api-reference/company-data
@@ -88,7 +98,14 @@ endpoints:
       note: "the trailing slash on the path is required — without it Akta 307-redirects and the key is dropped. This is the registry's health probe as well as the name→UUID resolver for every other endpoint"
     test_request:
       queryParams: {query: "canva.com"}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: 'documented free, and OBSERVED free 2026-07-28 and again 2026-07-31 — the response reports credits_consumed 0.00'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: documented free, and OBSERVED free 2026-07-28 and again 2026-07-31 — the response reports credits_consumed 0.00
+    settle: null
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.search.json
@@ -123,17 +140,24 @@ endpoints:
       note: "at least one of company | industry | query in practice; without any filter you get the whole feed and pay for it"
     test_request:
       queryParams: {company: "canva.com", limit: 1}
-    cost:
-      type: per_call
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: call
+      note: 'the rate card documents the formula exactly: 0.1 credit base fee per call PLUS 0.01 credit per article returned, so `limit` is the dial — limit=1 is 0.11 credits, the max 1,000 is 10.1. value here is the DEFAULT page (10 articles = 0.2 credits); it sizes the hold and the displayed price, while the settle charges the actual `credits_consumed` the response reports (see api._observed_cost_micro). OBSERVED live 2026-07-31: a limit=1 call reported credits_consumed 0.11, confirming the formula.'
+    provenance:
       source: docs
       source_url: https://docs.akta.pro/getting-started/pricing
       checked: '2026-08-07'
       confidence: documented
-      note: 'the rate card documents the formula exactly: 0.1 credit base fee per call PLUS 0.01 credit per article returned, so `limit` is the dial — limit=1 is 0.11 credits, the max 1,000 is 10.1. value here is the DEFAULT page (10 articles = 0.2 credits); it sizes the hold and the displayed price, while the settle charges the actual `credits_consumed` the response reports (see api._observed_cost_micro). OBSERVED live 2026-07-31: a limit=1 call reported credits_consumed 0.11, confirming the formula.'
+    settle: {reported: {path: response.credits_consumed, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.news.json
@@ -155,10 +179,15 @@ endpoints:
       note: "LinkedIn-derived workforce metrics: current headcount, growth across several time windows, and the functional breakdown"
     test_request:
       queryParams: {company: "canva.com"}
-    cost: {type: per_success, value: 2.5, currency: credit, per: 1, unit: call, source: docs, source_url: 'https://docs.akta.pro/getting-started/pricing', checked: '2026-07-28', confidence: documented, note: 2.5 Akta credits per request}
-    unverified: "http 403 {\"detail\": \"Your current subscription does not include access to this endpoint.\"} — re-probed 2026-07-31, identical response, so the plan gate has not moved. An account-tier gap, not a call error: every /company/{jobs,posts,website-traffic,employee-reviews,headcount-trends,product-reviews-with-products} route on this key returns the same message, and a 403 consumes no credits"
-    platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    price: {value: '2.5', currency: credit, per: 1, unit: call, note: 2.5 Akta credits per request}
+    provenance:
+      source: observed
+      source_url: https://agent-docs.akta.pro/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: verified
+    verified: 2026-12-22
     docs_url: https://docs.akta.pro/api-reference/alternative-data/headcount-trends
+    example_response: examples/akta.companies.headcount_trend.json
 
   - id: akta.companies.reviews
     added: '2026-07-28'
@@ -178,10 +207,23 @@ endpoints:
       note: "sibling alt-data routes share this shape (company + limit + offset): /v1/company/product-reviews/ 1.5 cr per 50, /v1/company/jobs/ 4 cr per 10, /v1/company/posts/ 1 cr per 10, /v1/company/website-traffic/ 1.5 cr"
     test_request:
       queryParams: {company: "canva.com", limit: 1}
-    cost: {type: per_result, value: 1.5, currency: credit, per: 50, unit: review, source: docs, source_url: 'https://docs.akta.pro/getting-started/pricing', checked: '2026-07-28', confidence: documented, note: 1.5 Akta credits per 50 reviews returned}
-    unverified: "http 403 {\"detail\": \"Your current subscription does not include access to this endpoint.\"} — re-probed 2026-07-31, unchanged. Account-tier gap, same message as the other alternative-data routes; the 403 is free, so re-probing costs nothing"
-    platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    price:
+      value: '1.5'
+      currency: credit
+      per: 50
+      round: up
+      unit: review
+      note: 1.5 Akta credits per started block of 50 reviews
+    provenance:
+      source: observed
+      source_url: https://agent-docs.akta.pro/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: verified
+    reserve: {rows: {param: query.limit, default: {value: 10, source: docs}, max: 100}}
+    bill: {miss: charged, error: charged}
+    verified: 2026-12-22
     docs_url: https://docs.akta.pro/api-reference/alternative-data/employee-reviews
+    example_response: examples/akta.companies.reviews.json
 
   - id: akta.companies.industry.resolve
     kind: utility
@@ -198,8 +240,272 @@ endpoints:
       note: "returns ranked industry codes with similarity scores — use it to build the `industry` filter that akta.companies.news accepts"
     test_request:
       queryParams: {query: "graphic design software"}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: 'the endpoint page documents it as free (0 credits) and Akta''s rate card carries no line item for it either way; OBSERVED credits_consumed 0.00 on live calls 2026-07-28 and 2026-07-31, so free is measured here, not just documented'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the endpoint page documents it as free (0 credits) and Akta's rate card carries no line item for it either way; OBSERVED credits_consumed 0.00 on live calls 2026-07-28 and 2026-07-31, so free is measured here, not just documented
+    settle: null
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/akta.companies.industry.resolve.json
     docs_url: https://docs.akta.pro/api-reference/supporting-apis/industry-search
+
+  - id: akta.companies.search.list
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.search
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v1/list/generate/companies/
+    body_allowlist: true
+    name: "Build a company list from industry, location, size filters"
+    summary: "Build a list of companies matching structured filters (industry, HQ country, headcount, revenue, funding stage, business model) and get each one's name, website, Akta id and category."
+    input:
+      bodyType: json
+      body:
+        filters: {type: object, required: true, note: "keys are filter paths from akta.companies.search.filters, values a string, a list, a boolean or a {min, max} range; filters are ANDed. Take list values from akta.companies.search.filters.options: an unknown value matches nothing", example: {location.hq.country: ["USA"]}}
+        sort_by: {type: string, required: false, enum: [relevance, revenue_estimate, valuation_estimate, employee_range, total_funding, founded_year], note: "default relevance"}
+        sort_order: {type: string, required: false, enum: [asc, desc], note: "default desc"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "companies per page, default 50", example: 2}
+        offset: {type: integer, required: false, min: 0, note: "limit plus offset must stay within the first 1,000 matches"}
+      note: "Returns ids, not profiles: enrich the companies you keep with akta.companies.enrich by their uuid."
+    test_request:
+      body: {filters: {location.hq.country: ["USA"]}, limit: 2}
+    price: {value: '1.1', currency: credit, per: 1, unit: call, note: "0.1 credit per call plus 0.01 per company returned: limit 2 costs 0.12, the default 50 costs 0.6, the maximum 100 costs 1.1. The call costs the credits Akta reports."}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '1.1'}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://agent-docs.akta.pro/api-reference/listgen-api
+    verified: 2026-12-22
+    example_response: examples/akta.companies.search.list.json
+
+  - id: akta.companies.search.filters
+    added: '2026-12-22'
+    kind: utility
+    capability: companies.search.filters
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/filters/list/
+    name: "List the filters an Akta company list accepts — free"
+    summary: "List every filter akta.companies.search.list accepts: its path, value shape, description and, for list filters, the dropdown_type to look its values up with."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    docs_url: https://agent-docs.akta.pro/api-reference/filters-list
+    verified: 2026-12-22
+    example_response: examples/akta.companies.search.filters.json
+
+  - id: akta.companies.search.filters.options
+    added: '2026-12-22'
+    kind: utility
+    capability: companies.search.filters
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v1/filters/options/
+    body_allowlist: true
+    name: "Allowed values for Akta company-list filters — free"
+    summary: "Get the allowed values and labels for one or more company-list filters, by the dropdown_type akta.companies.search.filters names."
+    input:
+      bodyType: json
+      body:
+        dropdowns: {type: array, required: true, items: {type: object}, note: "one object per filter: {dropdown_type} from akta.companies.search.filters, plus an optional query to rank long lists such as industry.industry by similarity", example: [{dropdown_type: firmographic.company_type}]}
+    test_request:
+      body: {dropdowns: [{dropdown_type: firmographic.company_type}]}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    docs_url: https://agent-docs.akta.pro/api-reference/filters-options
+    verified: 2026-12-22
+    example_response: examples/akta.companies.search.filters.options.json
+
+  - id: akta.companies.enrich.concise
+    added: '2026-12-22'
+    people_data: true
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/concise/
+    name: "Concise company profile, every section — flat price"
+    summary: "Get a condensed profile of a company covering every enrichment section, from firmographics and funding to management and technology, at one flat price."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      queryParams: {company: "canva.com"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '3'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-concise
+    verified: 2026-12-22
+    example_response: examples/akta.companies.enrich.concise.json
+
+  - id: akta.companies.enrich.markdown
+    added: '2026-12-22'
+    people_data: true
+    domain: companies
+    capability: companies.enrich
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/markdown/
+    name: "Company profile as one Markdown document"
+    summary: "Get the company profile sections you pick rendered as one Markdown document, ready to read or quote."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+        sections: {type: string, required: false, note: "comma-separated sections, the same names and per-section prices as akta.companies.enrich; ask for only what you need", example: "location"}
+    test_request:
+      queryParams: {company: "canva.com", sections: "location"}
+    price: {value: '24.5', currency: credit, per: 1, unit: call, note: "Billed per section at akta.companies.enrich's rates; every section at once is 24.5 credits. The call costs the credits Akta reports."}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '24.5'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-markdown
+    verified: 2026-12-22
+    example_response: examples/akta.companies.enrich.markdown.json
+
+  - id: akta.companies.similar
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.similar
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/peers/{company}/
+    name: "Competitors and peers of a company"
+    summary: "List a company's competitors and peers with each one's name, website and Akta id."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '0.5', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '0.5'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-peers
+    verified: 2026-12-22
+    example_response: examples/akta.companies.similar.json
+
+  - id: akta.companies.swot
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.swot
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/swot/{company}/
+    name: "SWOT analysis of a company"
+    summary: "Get a SWOT analysis of a company: its strengths, weaknesses, opportunities and threats, each with supporting detail."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '0.5', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '0.5'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-swot
+    verified: 2026-12-22
+    example_response: examples/akta.companies.swot.json
+
+  - id: akta.companies.partnerships
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.partnerships
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/partnerships/{company}/
+    name: "A company's partnerships and alliances"
+    summary: "List a company's partnerships and alliances with each partner, the type of partnership and its description."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '0.5', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '0.5'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-partnerships
+    verified: 2026-12-22
+    example_response: examples/akta.companies.partnerships.json
+
+  - id: akta.companies.funding_rounds
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.funding_rounds
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/funding_detail/{company}/
+    name: "A company's funding rounds and investors"
+    summary: "List a company's funding rounds with dates, amounts, round types and investors, plus its total funding and stage."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '3'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-funding_detail
+    verified: 2026-12-22
+    example_response: examples/akta.companies.funding_rounds.json
+
+  - id: akta.companies.acquisitions
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.acquisitions
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/mna_and_investment/{company}/
+    name: "A company's acquisitions and investments"
+    summary: "List the acquisitions a company has made and the investments it holds, with dates, targets and amounts."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    settle: {reported: {path: response.credits_consumed, unit: credit}, worst_case: '5'}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-mna_and_investment
+    verified: 2026-12-22
+    example_response: examples/akta.companies.acquisitions.json
+
+  - id: akta.companies.brand.assets
+    added: '2026-12-22'
+    domain: companies
+    capability: companies.brand.assets
+    platform: companies
+    scope: any_account
+    method: GET
+    path: /v1/company/enrichment/logo/{company}/
+    name: "Company logo URL — free"
+    summary: "Get a company's logo as an image URL."
+    input:
+      pathParams:
+        company: {type: string, required: true, note: "company website (canva.com) or an Akta company UUID from akta.companies.search", example: "canva.com"}
+    test_request:
+      pathParams: {company: "canva.com"}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    provenance: {source: observed, source_url: 'https://agent-docs.akta.pro/getting-started/pricing', checked: '2026-12-22', confidence: verified}
+    miss: {status: [404], means: "Akta has no company for this website or id"}
+    docs_url: https://agent-docs.akta.pro/api-reference/company-data-logo
+    verified: 2026-12-22
+    example_response: examples/akta.companies.brand.assets.json

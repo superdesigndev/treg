@@ -20,7 +20,7 @@ proposed_capabilities:
   companies.jobs.expired: "List job postings that closed since a date"
   jobs.task.status: "Read an asynchronous job-data task's state and result"
 defaults:
-  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-11-14', confidence: verified}
+  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-12-23', confidence: verified}
 
 endpoints:
   # --- Jobs ---------------------------------------------------------------------------------
@@ -53,7 +53,7 @@ endpoints:
         company_domain: {type: string, required: false, note: "one company's website, without scheme", example: "ford.com"}
         company_domains: {type: array, items: {type: string}, required: false, note: "several companies' websites, OR'd", example: ["ford.com", "ramp.com"]}
         company_slug: {type: array, items: {type: string}, required: false, note: "Hirebase company slugs; resolve one with hirebase.companies.search", example: ["palantir-technologies"]}
-        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"]}
+        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"], note: "Case-insensitive. Pre seed, Seed, Angel, Convertible note, Equity crowdfunding, Series unknown, Series A, Series B, Series C, Series D, Series E, Series F, Series G, Series H, Corporate round, Private equity, Debt financing, Secondary market, Grant, Non equity assistance, Undisclosed, Post IPO equity, Post IPO debt, Post IPO secondary."}
         days_ago: {type: integer, required: false, example: 7}
         ingested_after: {type: string, required: false, note: "ISO-8601; only jobs Hirebase first saw at or after this time. For polling new jobs, with sort_by first_ingested"}
         job_board: {type: array, items: {type: string}, required: false, example: ["greenhouse"]}
@@ -225,7 +225,7 @@ endpoints:
         company_types: {type: array, items: {type: string}, required: false, note: "headcount buckets, not company kinds: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10000+; several are OR'd. Judge it by each row's size_range: total_count stops at 1001", example: ["51-200", "201-500"]}
         types: {type: array, items: {type: string}, required: false, note: "the kind of company: Startup, Enterprise, Mid-Size, Small Business, Non-Profit, Government, Franchise, Academic or Other", example: ["Startup"]}
         hq_geolocations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}] with full names (California, not CA); entries are OR'd", example: [{country: "United States"}]}
-        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"]}
+        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"], note: "Case-insensitive. Pre seed, Seed, Angel, Convertible note, Equity crowdfunding, Series unknown, Series A, Series B, Series C, Series D, Series E, Series F, Series G, Series H, Corporate round, Private equity, Debt financing, Secondary market, Grant, Non equity assistance, Undisclosed, Post IPO equity, Post IPO debt, Post IPO secondary."}
         technology_slugs: {type: array, items: {type: string}, required: false, note: "companies using any of these technologies, from their job posts in the last 18 months; prefix - to exclude one. Resolve a slug with hirebase.technologies.search; an unknown slug answers 422", example: ["snowflake", "bigquery", "-amazon-redshift"]}
         technology_categories: {type: array, items: {type: string}, required: false, note: "companies using any technology in these categories; prefix - to exclude", example: ["ent.crm"]}
         technology_min_match: {type: integer, required: false, default: 1, min: 1, note: "how many of technology_slugs a company must use; the number of slugs means all of them"}

@@ -3,6 +3,11 @@ import { storageGet, storageRemove } from './storage.js'
 // About five minutes of watching per round.
 const FIRST_CALL_PAUSE_MS=4000, FIRST_CALL_TRIES=75
 
+function canPollFirstCall(vm){
+  return vm.view==='start' && vm.sessionMode && vm.activeOrgId
+    && !(vm.startProgress?.org_id===vm.activeOrgId && vm.startProgress.first_call)
+}
+
 export default {
 maybeOnboard(){  // first-run: a brand-new user with no team yet gets one made for them (autoTeam)
       // An invite LINK landed here (?invite_org= from /auth/invite-signin's POST)? Open the accept
@@ -95,10 +100,14 @@ async copyStart(text, tag){
 // Getting started watches for the team's first sign of life: one GET /orgs/{id}/first-call now, then
 // one per pause until a first call shows, bounded, the next pause only after the last read settles.
 // Leaving the page or switching teams cancels it; copying the setup line starts a fresh round.
+resumeFirstCallPoll(){
+      if(document.hidden || this.startWatching || !canPollFirstCall(this)
+        || this.elements.firstCallPollBlockedOrg===this.activeOrgId) return;
+      this.pollFirstCall(); },
 pollFirstCall(){ this.stopFirstCallPoll();
+      this.elements.firstCallPollBlockedOrg=null;
+      if(!canPollFirstCall(this)) return;
       const orgId=this.activeOrgId;
-      if(this.view!=='start' || !this.sessionMode || !orgId) return;
-      if(this.startProgress && this.startProgress.org_id===orgId && this.startProgress.first_call) return;
       const poll={controller:new AbortController(), timer:null};
       this.elements.firstCallPoll=poll; this.startWatching=true;
       const live=()=>this.elements.firstCallPoll===poll && !poll.controller.signal.aborted
@@ -114,7 +123,10 @@ pollFirstCall(){ this.stopFirstCallPoll();
           if(s.first_call){ this.stopFirstCallPoll(); return; }
         }catch(e){
           if(!live()) return;
-          if([401,403,404].includes(e.status)){ this.stopFirstCallPoll(); return; }
+          if([401,403,404].includes(e.status)){
+            this.elements.firstCallPollBlockedOrg=orgId;
+            this.stopFirstCallPoll(); return;
+          }
         }
         if(live() && tries<FIRST_CALL_TRIES) poll.timer=setTimeout(tick,FIRST_CALL_PAUSE_MS);
         else if(this.elements.firstCallPoll===poll) this.stopFirstCallPoll();

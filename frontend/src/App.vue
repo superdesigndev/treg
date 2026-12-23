@@ -235,6 +235,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
   <!-- SIGN-IN MODAL - a SIBLING of both branches, so the public catalog (which renders the app
        shell, not the logged-out landing) can sign anyone in without navigating away. -->
   <FishVoiceDialog v-if="fishVoiceDialog" />
+  <SandboxDialog v-if="sandboxDialog" />
   <SignInDialog  />
 </div>
 </div>

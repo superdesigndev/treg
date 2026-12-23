@@ -18,7 +18,7 @@ export default defineComponent({
 <template>
 <div>
   <h2 :id="headingId" style="margin:0 0 6px;font-size:19px">Try it out</h2>
-  <div class="wc-wait" style="margin:0 0 16px"><span class="wc-waitdot"></span>Waiting for your agent &mdash; copy an example below and send it to get your first result.</div>
+  <p class="sub" style="margin:0 0 16px">Copy an example below and send it to your agent to get your first result.</p>
   <div class="try-grid">
     <button v-for="ex in examples" :key="ex.k" type="button" class="try-card" @click="$emit('example',ex)">
       <span class="try-cat"><span style="display:inline-flex;align-items:center;gap:7px"><img class="try-ico" :src="'/logos/platforms/'+ex.logo+'.svg'" alt=""/><img v-if="ex.avatar" class="try-ico avatar" :src="ex.avatar" alt=""/>{{ex.cat}}</span><span class="try-copy" :class="{done:copied===ex.k}">{{copied===ex.k ? '✓ copied' : '⧉ copy'}}</span></span>

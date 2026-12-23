@@ -1,6 +1,6 @@
 """The affiliate program on Dub: the click cookie, the lead outbox, and the Stripe tag.
 
-Covered: the landing parks only a well-formed `dub_id` and only when Dub is configured; a team
+Covered: any page a partner's link opens parks only a well-formed `dub_id` and only when Dub is configured; a team
 created with the click queues one lead and is never also paid the friend referral; without the
 click the friend referral is untouched; the drain uploads, retries and dead-letters by Dub's
 answer; and the Stripe customer and Checkout carry `dubCustomerExternalId` for that team alone.
@@ -117,6 +117,68 @@ async def test_the_dashboard_parks_the_click_too(c, bundled_dashboard):
     r = await c.get("/app?dub_id=cm3w8x2abc&ref=grokbot")
     assert r.status_code == 200 and _DASHBOARD_MARKER in r.text
     assert r.cookies.get(AFFILIATE_COOKIE) == "cm3w8x2abc"
+
+
+@pytest.mark.parametrize("path", ["/smart-router", "/pricing", "/catalog", "/treg-router"])
+async def test_a_link_to_any_page_parks_the_click(c, path):
+    r = await c.get(f"{path}?via=testpartner&dub_id=cm3w8x2abc")
+    assert r.status_code < 400
+    assert r.cookies.get(AFFILIATE_COOKIE) == "cm3w8x2abc"
+    assert r.headers["cache-control"] == "private, no-store"
+    assert sum(v.startswith(f"{AFFILIATE_COOKIE}=") for v in r.headers.get_list("set-cookie")) == 1
+
+
+async def test_a_page_without_a_click_keeps_its_own_caching(c):
+    r = await c.get("/pricing")
+    assert AFFILIATE_COOKIE not in r.cookies
+    assert r.headers.get("cache-control") != "private, no-store"
+
+
+async def test_a_missing_page_does_not_park_the_click(c):
+    r = await c.get("/no-such-page?dub_id=cm3w8x2abc")
+    assert r.status_code == 404 and AFFILIATE_COOKIE not in r.cookies
+
+
+async def test_an_api_answer_is_never_changed_by_a_click(c):
+    r = await c.get("/.well-known/oauth-authorization-server?dub_id=cm3w8x2abc")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("application/json")
+    assert AFFILIATE_COOKIE not in r.cookies
+    assert r.headers.get("cache-control") != "private, no-store"
+
+
+@pytest.mark.parametrize("path", ["/call/acme/v1/page", "/table/acme/v1/page", "/mcp", "/mcp/v2"])
+@pytest.mark.parametrize("status,content_type", [(302, b"text/plain"), (200, b"text/html; charset=utf-8")])
+async def test_a_relayed_answer_is_never_changed_by_a_click(path, status, content_type):
+    from treg.routers.signup_cookies import AffiliateClickMiddleware
+    upstream = [(b"content-type", content_type), (b"cache-control", b"public, max-age=60")]
+
+    async def relay(scope, receive, send):
+        await send({"type": "http.response.start", "status": status, "headers": list(upstream)})
+        await send({"type": "http.response.body", "body": b""})
+
+    sent = []
+
+    async def collect(message):
+        sent.append(message)
+
+    scope = {"type": "http", "method": "GET", "path": path, "query_string": b"dub_id=cm3w8x2abc",
+             "headers": [], "scheme": "https", "server": ("treg.test", 443)}
+    await AffiliateClickMiddleware(relay)(scope, None, collect)
+    assert sent[0]["headers"] == upstream
+
+
+def test_the_dataplane_never_parks_a_click():
+    from treg.bootstrap import create_app
+    from treg.routers.signup_cookies import AffiliateClickMiddleware
+    assert all(m.cls is not AffiliateClickMiddleware for m in create_app("dataplane").user_middleware)
+    assert any(m.cls is AffiliateClickMiddleware for m in create_app("control").user_middleware)
+
+
+async def test_a_page_served_elsewhere_parks_the_click_through_visit(c):
+    r = await c.get("/visit?dub_id=cm3w8x2abc")
+    assert r.status_code == 204 and r.headers["cache-control"] == "private, no-store"
+    assert r.cookies.get(AFFILIATE_COOKIE) == "cm3w8x2abc"
+    assert AFFILIATE_COOKIE not in (await c.get("/visit?dub_id=bad%20value")).cookies
 
 
 async def test_affiliate_click_queues_a_lead_and_wins_over_the_friend_code(c):
@@ -785,7 +847,7 @@ async def test_a_partner_earns_on_the_person_not_every_team_they_make(c):
     click = _cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"})
     first = await c.post("/orgs", json={"name": "Bob"}, headers={**click, "X-Treg-Token": token})
     second = await c.post("/orgs", json={"name": "Bob two", "ref": "jane-doe"},
-                          headers={**click, "X-Treg-Token": token})
+                          headers={**click, "X-Treg-Token": first.json()["token"]})
     assert first.status_code == second.status_code == 200
     assert [lead.org_id for lead in await _leads()] == [first.json()["org_id"]]
 
@@ -795,28 +857,28 @@ async def test_a_partner_earns_only_on_new_customers(c):
     token = await verified_identity(c, "bob@superdesign.dev")
     first = await c.post("/orgs", json={"name": "Bob"}, headers={"X-Treg-Token": token})
     second = await c.post("/orgs", json={"name": "Bob two", "ref": "jane-doe"},
-                          headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                          headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": first.json()["token"]})
     assert first.status_code == second.status_code == 200
     assert await _leads() == []
 
 
 async def test_a_member_of_another_team_is_not_a_new_customer(c):
-    from conftest import verified_identity
+    from conftest import verified_session
     ann = await verified_signup(c, json={"email": "ann@superdesign.dev"})
-    token = await verified_identity(c, "bob@superdesign.dev")
+    session = await verified_session(c, "bob@superdesign.dev")
     async with session_maker() as db:
         bob = (await db.execute(select(User).where(User.email == "bob@superdesign.dev"))).scalar_one()
         db.add(Membership(user_id=bob.id, org_id=ann.json()["org_id"], role="member", token_hash=""))
         await db.commit()
     r = await c.post("/orgs", json={"name": "Bob"},
-                     headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                     headers={"Cookie": session["Cookie"] + f"; {AFFILIATE_COOKIE}=cm3w8x2abc"})
     assert r.status_code == 200, r.text
     assert await _leads() == []
 
 
 async def test_a_demo_team_does_not_make_a_customer(c):
-    from conftest import verified_identity
-    token = await verified_identity(c, "bob@superdesign.dev")
+    from conftest import verified_session
+    session = await verified_session(c, "bob@superdesign.dev")
     async with session_maker() as db:
         bob = (await db.execute(select(User).where(User.email == "bob@superdesign.dev"))).scalar_one()
         demo = Org(name="Demo", slug="bob-demo", demo=True)
@@ -825,7 +887,7 @@ async def test_a_demo_team_does_not_make_a_customer(c):
         db.add(Membership(user_id=bob.id, org_id=demo.id, role="owner", token_hash=""))
         await db.commit()
     r = await c.post("/orgs", json={"name": "Bob"},
-                     headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                     headers={"Cookie": session["Cookie"] + f"; {AFFILIATE_COOKIE}=cm3w8x2abc"})
     assert r.status_code == 200, r.text
     assert [lead.org_id for lead in await _leads()] == [r.json()["org_id"]]
 

@@ -137,7 +137,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
 | 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
-| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
+| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. From a routed tool: no provider was left to ask (`tried` says why); retry after `retry_after_s`. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 <!--hub-->
 | 402 `hub_run_max_cost`, 424 `hub_step_failed`, or another failed hub run | the steps that ran (`charged_micro`) | The seller's price is not charged. Read `trace` for the step that stopped it; raise `X-Treg-Run-Max-Cost` or fix the input. |

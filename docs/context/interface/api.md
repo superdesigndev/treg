@@ -93,9 +93,14 @@ explained in [seo](seo.md).
 ## Auth
 
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
-`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. A 401 keeps `detail`
-and adds a top-level `hint`, because scripts and older CLIs print it verbatim. Open by design:
-`GET /oauth/callback` (protected by `state`) and `/email/unsubscribe` (protected by its HMAC, see
+`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. The call
+routes keep its answer for a token a minute ([the caller cache](../architecture/multi-tenancy.md#the-caller-cache)). Its 401 responses
+keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
+For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
+`{"detail": "no session"}`.
+
+Two routes use their own checks. `GET /oauth/callback` checks `state` and
+`/email/unsubscribe` checks its HMAC (see
 [lifecycle email](../architecture/lifecycle-email.md)). `POST /invites/accept` requires the invitee's own
 identity: the code names the invite and the signed-in email must match it. Identity and
 session validation live in `domain.identity.session`, authorization in `domain.identity.access`;
@@ -108,12 +113,22 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   (`@sandbox.treg.local`, `@public-demo.treg.local`) may remain in a deployment. They are refused
   centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those rows are
   deleted; never re-add per-route exceptions.
-- An agent token is refused by `require_identity` (so it cannot mint an org it owns), but
-  `GET /auth/me` returns its `org_id`/`org`/`role` so `/orgs/{id}/...` commands work for it.
-- Token audiences are not interchangeable: sessions carry `aud=session` and expiry, identity keys
-  `aud=identity`; bootstrap credentials add `scp=bootstrap` and a seven-day expiry and cannot reach
-  team resources even with `X-Treg-Org`; Default keys carry `scp=team`, an authoritative org and
-  a generation. MCP's internal exchange token is the deliberate 120-second identity exception.
+- A bearer takes precedence over the session cookie, including when refused. Additional and
+  legacy team keys see only their own team in `GET /orgs` and `GET /home`. An agent can use
+  `/home` and learn its own `org_id`/`org`/`role` from `GET /auth/me`. `GET /orgs` refuses it.
+- `POST /tool-requests` uses `optional_credential` for attribution. A refused bearer leaves
+  the request anonymous even when the browser also sends a valid session cookie.
+- `require_person` accepts a browser session, a live Default key or an org-less legacy identity
+  within its SSO scope. It protects CLI token issuance, account revocation, OAuth grant management,
+  referrals, demo creation and reset, pictures and showcase maker actions.
+- `require_onboarding` also accepts bootstrap for `GET /invites/mine` and `POST /onboard/skip`.
+  `require_team_joiner` accepts bootstrap for `POST /orgs`, `POST /onboard/team` and both invite
+  acceptance routes only while the user has no memberships.
+- Sessions carry `aud=session` and an expiry. The session reader rejects `org`, `scp` and `kg`
+  claims. Identity keys carry `aud=identity`. Bootstrap credentials add `scp=bootstrap` and a
+  seven-day expiry and cannot reach team resources even with `X-Treg-Org`. Default keys carry
+  `scp=team`, an authoritative org and a generation. MCP uses an org-less identity token
+  with a 120-second expiry for its internal exchange.
   `token_version` revokes permanent keys (missing `tv` means zero). See
   [auth-secrets](../architecture/auth-secrets.md).
 - `POST /auth/logout` ends that one session on the server, not just in the browser: each session
@@ -154,6 +169,12 @@ slug on start rides to the `signup_completed` event as `source`.
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
+After checking the code, membership and SSO, approval checks the selected team's live Default
+key state. A disabled key raises `default_key_disabled` internally. The response is 409 with
+`Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
+still returns `pending`. The page links to Team > API Keys for that team and keeps
+the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
+teams without caching key availability in the picker.
 
 State lives in the database `Ephemeral` table so every worker and instance shares it. Approve
 locks the pairing row with a no-op update (works on PostgreSQL and SQLite), then commits the
@@ -165,13 +186,19 @@ generic non-cacheable 503 with no local fallback. All workers need the same data
 
 ## Managed API keys
 
-A human membership has one signed, team-specific Default key; rotation bumps that row's signed
-generation, so only the prior token for that team stops. Default keys can be disabled but not
-revoked. Additional and Agent keys are random, hash-stored secrets; rotation creates a new row and
+A human membership has one signed, team-specific Default key. Only its assigned person can
+rotate it, which increments the generation for that membership alone. An admin or owner can
+disable the key and must sign in as a person to re-enable it. Direct revocation is unavailable
+for Default keys. Additional and Agent keys are random, hash-stored secrets. Rotation creates a new row and
 keeps the hidden predecessor for audit. Revoking an Agent key removes its machine membership and
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
 balance and daily-cap checks always use the resolved membership, not the key.
+
+For a disabled key, `GET /auth/me` and `GET /home` return 401 `disabled key` with
+`X-Treg-Error-Code: disabled_key` and a `hint` ending in `/app#orgs/keys`. The home view shows
+that hint first. Signing in lets the person pick another team. The key stays disabled until
+an admin or owner enables it.
 
 `GET /orgs/{id}/api-keys/spend` and `GET /orgs/{id}/usage/spend` read only the daily spend rollup
 ([money](../architecture/money.md), "Spend per API key"); `ready` is false with no numbers until it
@@ -184,11 +211,14 @@ existence query scoped to the live key, never a history scan; an old key's histo
 a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.
 
-`GET /orgs/{id}/first-call` (any member, `no-store`) answers Getting started's progress:
-`connected` (any audited row for the team, or the caller's Default key used by a CLI or agent) and
-`first_call` (`{tool, at}` of the team's earliest successful call, read only once
-`Org.first_call_at` is set; `tool` is null when that audit row was shed). Each answer reads at most
-one indexed row.
+`GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
+`Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
+call as `{tool, at}` (`tool` is null if the audit row was shed). Until then `first_call` is null.
+The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
+
+1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
+2. An active Default or Additional key for this membership with a recorded `last_used_at`.
+3. A live MCP OAuth grant for this user whose family currently points to this team.
 
 ## Teams and governance
 
@@ -236,10 +266,23 @@ one indexed row.
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
 
+## Catalog pricing
+
+`GET /catalog/pricing` is public and independent of the caller. The rate card groups active,
+browsable endpoints by capability. An endpoint without one has a group of its own. A group's
+`route_id` delegates to its `routed` members. Charge only the chosen provider. Rows reference
+`providers` and `platforms` by slug. Team allowances and private prices do not enter the response.
+
+`price.kind: fixed` gives `usd` per `unit`. Use `estimated` for budgeting only because the
+provider reports the final charge. A `range`, `from` or `up_to`
+provides the applicable `min_usd` or `max_usd` bounds. A `trial` quotes zero with a
+`calls_per_team_day` allowance. An `own_key` row has no platform price. Revalidate with the ETag.
+
 ## Catalog endpoint access
 
 `GET /catalog/endpoints/{id}` also accepts `<id>:free`. It returns the base catalog row and
-uses the sponsored call template while available. An exhausted offer keeps the plain template
+uses the sponsored call template while available. During a temporary pause, `daily_free.unavailable_until`
+gives the UTC reset and the explicit `<id>:free` lookup omits the call template. An exhausted offer keeps the plain template
 and shows the balance. An unoffered `:free` request keeps the plain template and adds a hint
 about the listed price. Unknown variants return 404.
 
@@ -255,7 +298,8 @@ fallback is offered (`fallback: true`). Team deny rules remain evaluated at call
 direct own-key rows that can fall back to a metered platform call, and `own_key` on routed rows
 when a planned child can use the team's credential. Unknown, paused and ambiguous endpoints
 receive `{"tier": "none", "metered": false}` while other IDs resolve normally. When any ID is one a
-sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free` (`{endpoint_id: {left, limit, sponsored_by}}`,
+sponsored call may name (a routed one over a sponsored provider included) the answer adds `daily_free`
+(per endpoint, `left`, `limit`, `sponsored_by` and optional `call_max_usd` and `unavailable_until`,
 [policy-extensions](../architecture/policy-extensions.md) "In the catalog"). Team MCP
 `catalog_search` uses this batch route to mark search rows.
 
@@ -285,7 +329,13 @@ connection for the same reason.
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
 `source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+`GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
+lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,
+`warn`/`danger` alerts, or a per-row `error`). Today these are AgentLine numbers and ComputeSDK
+sandboxes ([team accounts](../architecture/team-accounts.md),
+"Team resources"). A resource no reader covers is absent from the answer.
 
 ## The call surface
 
@@ -346,7 +396,7 @@ the provider.
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
 | 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
-| 400 `sponsored_not_offered`, `sponsored_unsupported`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Each message says to call the endpoint without the variant to pay its normal price. |
+| 400 `sponsored_not_offered`, `sponsored_unsupported`, `sponsored_over_cap`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, a request dearer than its pool covers per call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Every message but a short wait's names the paid call: the same id without the variant. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
 | 400 `unknown_call_variant` | A variant other than `free`, `pro` or `flash` after an endpoint id, or more than one; the message names the supported variants. Nothing is looked up. |
 | 400 `unrecognized_call_path` | A path routed as `/call/` whose raw form does not start with a literal `/call/` (`/%63all/`, `/call%2F`) and holds a `:` or `%3A`, which could carry a variant the forward never reads. Nothing is looked up. Without one, such a path is the paid call it always was. |
@@ -382,9 +432,11 @@ TREG_STRIP_REPORTED_CHARGE=true          deploy switch, off by default
 X-Treg-Keep-Reported-Charge: true        this call keeps the provider's charge (1, yes, on also)
 ```
 
+A row that declares `provider_cost` always loses the members it names, and its `cost_observed_micro` in
+`/calls` is null; the switch and the header do not apply to it.
+
 With the switch on, a metered 2xx answer, live or an archive hit, reaches the caller without the
-member its row's settlement reads the provider's own charge from (`settle.reported.path`, or
-`cost.reported_charge.path` in today's spelling). Everything else is byte for byte as the provider
+member its row's settlement reads the provider's own charge from (`settle.reported.path`). Everything else is byte for byte as the provider
 sent it; error bodies, non-JSON answers, rows with no such path or a header-reported charge, own-key
 calls, streamed free fetches and spooled answers are relayed as before. The bill, the outcome and
 `X-Treg-Upstream-Failed` are decided first, on the provider's bytes; the archive keeps those bytes.
@@ -419,6 +471,9 @@ every pinned tag; foreign and unattributed ids answer 404. Tag for counting, tok
 [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### Call inspection
+
+Where an operator keeps old calls outside this database, the reads of call history
+cross over to it by the rules in [old calls](../architecture/old-calls.md).
 
 `GET /calls` excludes `kind=async_poll` in SQL before pagination; it is analytics, not an
 invoice. A page is up to 500 whole audit rows scattered over the table, so `/calls` takes the
@@ -536,6 +591,10 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
   line, and `catalog get`'s
   `daily_free`, `access` and `call` lines
   ([policy-extensions](../architecture/policy-extensions.md) "In the catalog").
+- A search page with routed rows whose route variants differ prints a `routes_note` and a `routes`
+  table (one short line for the bare id, one for `<id>:flash`) from the rows' `route_default` and
+  `route_variants` notes; a free page prints neither
+  ([route-rules](../architecture/route-rules.md) "Route variants").
 - What the CLI asked for in a second request, a view asks the router for in process (`view.get`:
   same headers, no view). `catalog get <job>` 404s as an endpoint; with the header it answers 200,
   as the job's routed endpoint (that route's body is `data`) or as every provider of the job
@@ -555,7 +614,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
   and a signed-in visitor is not redirected to `/app`. The HTML is generated from
-  `marketing/landing/*.md`; never hand-edit it. `/resources` is the only page linking them.
+  `marketing/landing/*.md`; never hand-edit it. The published `/resources` is the only page linking them.
 - `/media` (page assets) serves unversioned scripts, styles and text as `no-cache` and images and
   fonts with a one-day max-age; `/vendor/` serves npm-pinned runtimes as immutable. Page videos
   are not in Git: `web/media-videos.json` maps each `/media/` path to a content-addressed copy
@@ -566,7 +625,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `GET /meta` exposes only public configuration; empty third-party keys mean self-hosted pages
   load neither PostHog nor Intercom. It is also the hosting health check: with the opt-out request check on, it
   answers 503 (same body) until the worker's list is trusted ([suppression](../architecture/suppression.md)). `intercom_secret` never leaves the server: `GET /auth/me`
-  carries its HMAC of the email as `intercom_user_hash`.
+  carries its HMAC of the email as `intercom_user_hash` only for a person.
 - `/sitetrack.js` sets the first-party `treg_utm` first-touch cookie read at team creation;
   `/click-id.js` is empty when conversion tracking is off, so unconfigured deployments set no
   advertising cookies ([ads-conversions](../architecture/ads-conversions.md)).
@@ -580,12 +639,15 @@ treg issues OAuth tokens for [`/mcp/`](../architecture/mcp-oauth.md). The retire
 path reaches the same transport without a redirect. Both forms of its protected-resource
 metadata URL return the `/mcp/` document. Reconnect at `/mcp/` to replace a legacy grant.
 Approval at `/oauth/authorize` is a POST, never a GET.
+`POST /auth/revoke-tokens` invalidates the user's OAuth access tokens, retires refresh tokens
+across all teams and resources and cancels pending authorization codes. The grants disappear from
+`GET /oauth/grants`. Clients must authorize again. Other keys in use and prior team calls still
+count toward `connected` on `GET /orgs/{id}/first-call`.
 
 ## Referrals
 
-**`require_identity`, not `require_member`.** A referral belongs to a person
-(`User.referral_code`); the reward lands in the oldest org they own, so nothing here is scoped by
-`X-Treg-Org`.
+Both routes use `require_person`. A referral belongs to a person (`User.referral_code`).
+The reward lands in the oldest org they own, independent of `X-Treg-Org`.
 
 `GET /referrals` reports `cap.affiliate`, the configured `cap.standard_limit`, and an effective
 `cap.limit` of `null` for an affiliate. Credit amounts, funding threshold and hold stay unchanged.
@@ -602,6 +664,22 @@ is audited and advances the version. The event principal is `env-admin`, the sha
 which cannot prove which individual approved an operation; the reason is context, not
 authenticated identity.
 
+**Out of credit, the answer offers the caller's own link as `user_notice`.** One line written for
+the person (`user_notice.referral`), from `referrals.share_offer` and the live `referral_*` settings,
+never a figure in code. Team `/mcp/`: the first field of a 402 `insufficient_balance` from
+`call`/`call_media` and of a `balance` at zero, with `referral` (`link`, `*_micro`) as data. The treg
+CLI (`treg/` User-Agent only, so SDKs and backends see the 402 unchanged): the first key of that 402's
+`detail` on `/call/`, and the last line of `treg balance`. Never while auto top-up is on. Agents relay
+it because of one sentence, `user_notice.RULE`, in the team server's instructions, the three tool
+descriptions and the skill: a line inside a tool result alone is not relayed. The link adds
+`utm_source=mcp` or `cli`, and each offer queues `referral_offer_shown`
+([analytics fields](../architecture/data-model.md#product-analytics-writer-analyticspy)). Absent for an end
+user's session, a person with no owned team, a non-affiliate at `referral_cap` and any lookup
+failure. An MCP 402 keeps a URL only on treg's own host
+(`public_url`, `public_host_aliases`) and never a page to buy credit (`mcp._allowed_link`); the line
+carrying any other URL and `topup_url` are removed. This is the ChatGPT listing's "no link out to buy
+a digital good" answer.
+
 **`GET /referrals` returns the referred person's full email**, so it is scoped in the query itself
 (`referrer_user_id == caller.id`), never filtered afterwards, and pinned by a test. `privacy.html`
 discloses this.
@@ -611,7 +689,9 @@ serves.** `GET /` otherwise treats any query string as the SPA's. A `ref`, `prom
 tags and the tracking-only parameters in `web._SHARE_LINK_PARAMS` (Dub's `via`, ad-click ids),
 counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 days), revalidated
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
-parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
+parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
+and through `GET /visit` for a page another project serves
+([affiliates](../architecture/affiliates.md)).
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the

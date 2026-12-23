@@ -24,7 +24,7 @@ from ...ids import new_id, new_sponsored_call_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
-from ...domain.catalog import schema, store as catalog_store
+from ...domain.catalog import store as catalog_store
 from ...domain.money import with_margin
 from ...domain import provider_resources
 from ...infra import credential_cipher, money_admission, org_endpoint_quota, own_key_credit
@@ -45,8 +45,9 @@ from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
+from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
+from . import admission, call_errors, keyslots, resource_facts, suppression, suppression_observe, suppression_rehearse, trial
 from . import suppression_answer, suppression_paid
 from . import controls
 from . import sponsored as sponsored_call
@@ -100,7 +101,6 @@ from .resolve import (
 )
 from . import overflow as overflow_cycle
 from . import route as routed
-from .settle import _dig
 from .settle import (
     _finish_cancelled_call as finish_cancelled_call,
     _note_capacity_recovery,
@@ -467,10 +467,7 @@ def _ceiling_rule(endpoint_id: str, provider: str | None) -> dict | None:
     """The `ceiling_param` rule of an endpoint: its row's, else its provider file's."""
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id) or {}
-    cost = ep.get("cost") if isinstance(ep.get("cost"), dict) else {}
-    rule = cost.get("ceiling_param")
-    if not isinstance(rule, dict):
-        rule = ep.get("ceiling_param")  # a row in the v2 spelling
+    rule = ep.get("ceiling_param")
     if not isinstance(rule, dict):
         rule = cat.ceiling_params.get(str(ep.get("provider") or provider or ""))
     name = rule.get("name") if isinstance(rule, dict) else None
@@ -783,13 +780,15 @@ KEEP_REPORTED_CHARGE_HEADER = "x-treg-keep-reported-charge"
 def answer_for_caller(endpoint_id: str | None, body: bytes, keep_reported_charge: str | None) -> bytes:
     """A metered 2xx answer as the caller receives it: with `strip_reported_charge` on, without the
     member its row's settlement reads the provider's own charge from, unless the request sends
-    `X-Treg-Keep-Reported-Charge`. `body` itself when nothing is removed."""
+    `X-Treg-Keep-Reported-Charge`; the members a row's `provider_cost` names are removed whatever
+    the switch and the header say. `body` itself when nothing is removed."""
+    endpoint = catalog_store.load().by_id.get(endpoint_id or "")
+    body = reported_charge.without_private(endpoint, body)
     if not get_settings().strip_reported_charge:
         return body
     if (keep_reported_charge or "").strip().lower() in ("1", "true", "yes", "on"):
         return body
-    return reported_charge.without(
-        reported_charge.path_of(catalog_store.load().by_id.get(endpoint_id or "")), body)
+    return reported_charge.without(reported_charge.path_of(endpoint), body)
 
 
 def stored_answer_for_caller(provider: str | None, endpoint_id: str | None, body: bytes,
@@ -1108,9 +1107,9 @@ async def _apply_managed_resource_result(
         name_rule = rule.get("name_from") or {}
         display_name = ""
         if name_rule:
-            request_document = _request_body_document(
-                endpoint, request_body, request_headers)
-            found = _document_value(request_document, str(name_rule.get("path") or ""))
+            source = (document if name_rule.get("in") == "response"
+                      else _request_body_document(endpoint, request_body, request_headers))
+            found = _document_value(source, str(name_rule.get("path") or ""))
             display_name = found if isinstance(found, str) else ""
         try:
             async with session_maker() as resource_db:
@@ -1119,6 +1118,8 @@ async def _apply_managed_resource_result(
                     resource_kind=str(rule.get("kind") or ""), upstream_id=upstream_id,
                     display_name=display_name, created_by=caller.email,
                     source_call_id=call_ref, key_slot=mk.key_slot,
+                    facts=resource_facts.read(
+                        mk.provider, str(rule.get("kind") or ""), upstream_id, document),
                 )
                 await resource_db.commit()
         except provider_resources.ResourceCollision as exc:
@@ -1147,6 +1148,14 @@ async def _apply_managed_resource_result(
         return
     ids = _managed_values(endpoint, rule, query, request_body, request_headers)
     public_ids = set(mk.public_resource_ids)
+    kind = str(rule.get("kind") or "")
+    # Only an answer about the resource itself is read for facts, never one that relays its content.
+    answered = None
+    if operation in ("read", "update") and resource_facts.reads(mk.provider, kind):
+        try:
+            answered = json.loads(response_body)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            answered = None
     try:
         async with session_maker() as resource_db:
             for upstream_id in ids:
@@ -1169,6 +1178,10 @@ async def _apply_managed_resource_result(
                         name = _document_value(document, str(name_rule.get("path") or ""))
                         if isinstance(name, str) and name.strip():
                             provider_resources.rename(row, name)
+                facts = (resource_facts.read(mk.provider, kind, upstream_id, answered)
+                         if answered is not None else None)
+                if facts is not None:
+                    provider_resources.learn(row, facts, paid_by=call_ref if operation == "update" else "")
             await resource_db.commit()
     except Exception as exc:
         raise GatewayFailed(
@@ -1597,6 +1610,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 resolve_call=_resolve_call,
                 request_headers=request.headers,
                 authorization_method=request.context.input.options.authorization_method,
+                call_ref=call_ref,
                 log_would_refuse=not request.context.input.routed_child,
                 skip_own_key=request.context.input.own_key_fallback,
                 end_user=end_user,
@@ -1981,6 +1995,18 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if mk is not None:
         mk.deferred = request.context.deferred_settles
         mk.routed_allowance = bool(request.context.routed_allowance)
+    if mk is not None and mk.team_account:
+        # treg's key on a provider with team accounts: the team's own sub-account key, held for
+        # this call only. It is opened (the account too, the first time) after the database phase
+        # and before any hold, so a refusal here leaves nothing to release (team-accounts.md).
+        await db.commit()
+        try:
+            await _await_before_reserve(team_accounts_app.hold_key_for_call(
+                caller.org_id, mk.team_account, upstream_client), request, call_ref)
+        except CallFailure as exc:
+            _audit(exc.status_code, charged_micro=0, refused_by=_refusal_kind(exc.status_code),
+                   answered=False, failure=exc)
+            raise
     if mk is not None and mk.tier == "platform" and mk.public_resource_ids:
         # Resolution already proved these ids are absent from every org's durable assignments.
         # End the DB phase before asking the provider whether each is an approved public resource.
@@ -2196,11 +2222,15 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # both another end user's call and a later account of theirs could share its key.
             # Nor is a sponsored call: the archive is off on that path, so it reads nothing per call.
             on_end_user = any(s.end_user_id is not None for s in secrets.values())
+            # A team account's answer is that team's alone (team-accounts.md), while a platform
+            # answer in the archive is public: it never enters it.
+            on_team_account = mk is not None and bool(mk.team_account)
             archive_opted_out = (caller.org.archive_opt_out_at is not None or on_end_user
-                                 or sponsored is not None)
+                                 or sponsored is not None or on_team_account)
             if archive_opted_out:
                 cache_diagnostics["cache_outcome"] = (
-                    "sponsored" if sponsored is not None else "end_user" if on_end_user else "org_opt_out")
+                    "sponsored" if sponsored is not None else "end_user" if on_end_user
+                    else "team_account" if on_team_account else "org_opt_out")
             # An own-key catalog call (tier 1/2, never metered) takes part in the archive too:
             # it may be answered from a stored answer (free — the team's key is never billed)
             # and its own answer is recorded for the team, provided the question is fully
@@ -2806,6 +2836,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             cache_result_policy="hit_miss" if result_aware else "legacy",
             cache_admission=("eligible" if result_state == "found" else result_state)
             if result_aware else "not_applicable")
+        if not deferred and spooled_bytes is None and not served_hit and 200 <= response.status < 300:
+            provider_cost = reported_charge.provider_cost_micro(
+                catalog_store.load().by_id.get(mk.endpoint_id), body)
+            observed = observed if provider_cost is None else provider_cost
         pending = _audit(response.status, observed_micro=observed,
                          charged_micro=None if deferred else charged,
                          duration_ms=duration_ms,
@@ -2921,8 +2955,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 await suppression_answer.remember_removed(call_ref, overflow_removed)
         if (_names_task(mk, call_ref) and 200 <= response.status < 300 and spooled_bytes is None
                 and not streaming_free_result and not served_via):
+            accepted, pending = _pending_submission(mk, body)
+            request.context.submission_pending = pending
             try:
-                await _remember_task(mk, caller.org_id, meta.tags, call_ref, body)
+                await _remember_task(mk, caller.org_id, meta.tags, call_ref, body, accepted=accepted)
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -2997,6 +3033,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if free_poll:
         response, body = (_redact_error_body(response, body, tool, secrets)
                           if response.status >= 400 else _mask_answer(response, body, answer_masks))
+        response, body = _without_reported_charge(request, mk, response, body)
     if idem_key:
         # An own-key call is not charged by treg, but a provider that forbids retaining responses
         # may still bill its owner. Keep a body-free receipt so the same key cannot repeat it.
@@ -3012,8 +3049,10 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if task_answer is not None and _names_task(mk, call_ref) and 200 <= response.status < 300:
         identity = _decompress_for_scan(task_answer, _response_header(response, "content-encoding") or "")
         if identity is not None:
+            accepted, pending = _pending_submission(mk, identity)
+            request.context.submission_pending = pending
             try:
-                await _remember_task(mk, caller.org_id, meta.tags, call_ref, identity)
+                await _remember_task(mk, caller.org_id, meta.tags, call_ref, identity, accepted=accepted)
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -3090,6 +3129,21 @@ def _finished_on_submission(mk, body: bytes) -> bool:
     return asynctasks_rules.finished_on_submission(mk.async_descriptor, document)
 
 
+def _pending_submission(mk, body: bytes) -> tuple[bool, bool]:
+    """(accepted, pending) for a 2xx async submission body: whether it names a valid job and
+    whether that job still awaits a terminal result (false when finished on submission or failed)."""
+    if _submission_rejected(mk, body):
+        return False, False
+    try:
+        document = json.loads(body)
+    except (ValueError, UnicodeDecodeError):
+        return False, False
+    if (asynctasks_rules.finished_on_submission(mk.async_descriptor, document)
+            or asynctasks_rules.classify_terminal(mk.async_descriptor, document) in ("failure", "billed_failure")):
+        return True, False
+    return True, True
+
+
 def _submits(mk) -> bool:
     """A row whose answer may be a job or task id rather than an answer: it creates something the
     caller owns (`resource_ownership.produces`: a job, a snapshot, a crawl) or it is async."""
@@ -3159,11 +3213,12 @@ def _names_task(mk, call_ref: str) -> bool:
     return mk is not None and bool(mk.async_descriptor) and ":" not in call_ref
 
 
-async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answer: bytes) -> None:
+async def _remember_task(mk, org_id: int, tags: dict | None, call_ref: str, answer: bytes,
+                         *, accepted: bool | None = None) -> None:
     try:
         await async_task_app.remember_relayed_task(
             call_ref, org_id, mk.endpoint_id, mk.async_descriptor, answer, tags,
-            accepted=not _submission_rejected(mk, answer))
+            accepted=not _submission_rejected(mk, answer) if accepted is None else accepted)
     except Exception:
         logging.getLogger("treg.asynctasks").warning(
             "could not record the task of call %s on %s", call_ref, mk.endpoint_id, exc_info=True)
@@ -3220,16 +3275,8 @@ def _submission_rejected(mk, body: bytes) -> str:
         # No job started and the answer says so: a finished answer, not a rejected submission.
         return ""
     endpoint = catalog_store.load().by_id.get(mk.endpoint_id) or {}
-    rule = endpoint.get("expect")
-    if schema.is_v2(endpoint):
-        if catalog_outcome.expect_failure(endpoint, document) is not None:
-            return "submission_expect_failed"
-    elif rule:
-        try:
-            if _dig(document, rule["json_path"]) != rule.get("equals"):
-                return "submission_expect_failed"
-        except (KeyError, TypeError):
-            pass
+    if catalog_outcome.expect_failure(endpoint, document) is not None:
+        return "submission_expect_failed"
     try:
         asynctasks_rules.extract_submission(mk.async_descriptor or {}, document)
     except asynctasks_rules.ExtractionError:

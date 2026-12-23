@@ -14,6 +14,7 @@ from xml.etree import ElementTree as ET
 import pytest
 from httpx import AsyncClient
 
+from conftest import link_answers
 from treg.config import get_settings
 from treg.routers.web import _SITEMAP_PAGES, _USE_CASES
 
@@ -183,7 +184,7 @@ async def test_every_document_an_agent_file_links_answers(clients: AsyncClient, 
     assert paths, source
     for path in sorted(paths):
         r = await clients.get(path)
-        assert r.status_code == 200, f"{path} -> {r.status_code} (linked from {source})"
+        assert link_answers(r), f"{path} -> {r.status_code} (linked from {source})"
 
 
 # ------------------------------------------------------------------------------------ redirects

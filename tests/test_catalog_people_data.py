@@ -19,14 +19,13 @@ TAXONOMY = ("platforms: {people: People}\n"
             "capabilities: {people.email.find: Find an email, people.email.verify: Verify an email,"
             " people.plain: Plain job}\n"
             "capability_people_data: {people.email.find: true, people.email.verify: false}\n")
-LEGACY = "    cost: {type: free, value: 0, currency: USD, unit: call}\n"
-V2 = "    price: {value: '0', currency: USD, unit: call}\n    provenance: null\n"
+PRICE = "    price: {value: '0', currency: USD, unit: call}\n    provenance: null\n"
 
 
-def _row(name: str, capability: str | None, spelling: str, extra: str = "") -> str:
+def _row(name: str, capability: str | None, extra: str = "") -> str:
     return (f"  - id: demo.{name}\n    platform: people\n"
             + (f"    capability: {capability}\n" if capability else "")
-            + f"    method: GET\n    path: /{name}\n    summary: Row {name}\n{extra}{spelling}")
+            + f"    method: GET\n    path: /{name}\n    summary: Row {name}\n{extra}{PRICE}")
 
 
 def _load(tmp_path, *rows: str, file: str = "demo.yaml", header: str = "", taxonomy: str = TAXONOMY):
@@ -35,46 +34,32 @@ def _load(tmp_path, *rows: str, file: str = "demo.yaml", header: str = "", taxon
     return cs.load(directory=tmp_path)
 
 
-@pytest.mark.parametrize("spelling", [LEGACY, V2])
-def test_row_inherits_people_data_from_its_capability(tmp_path, spelling):
-    cat = _load(tmp_path, _row("yes", "people.email.find", spelling), _row("no", "people.email.verify", spelling),
-                _row("silent", "people.plain", spelling))
+def test_row_inherits_people_data_from_its_capability(tmp_path):
+    cat = _load(tmp_path, _row("yes", "people.email.find"), _row("no", "people.email.verify"),
+                _row("silent", "people.plain"))
     assert (cat.by_id["demo.yes"]["people_data"], cat.by_id["demo.yes"]["people_data_set"]) == (True, True)
     assert (cat.by_id["demo.no"]["people_data"], cat.by_id["demo.no"]["people_data_set"]) == (False, True)
     assert (cat.by_id["demo.silent"]["people_data"], cat.by_id["demo.silent"]["people_data_set"]) == (False, False)
 
 
-@pytest.mark.parametrize("spelling", [LEGACY, V2])
-def test_row_value_overrides_capability_both_ways(tmp_path, spelling):
+def test_row_value_overrides_capability_both_ways(tmp_path):
     cat = _load(tmp_path,
-                _row("off", "people.email.find", spelling, "    people_data: false\n"),
-                _row("on", "people.email.verify", spelling, "    people_data: true\n"))
+                _row("off", "people.email.find", "    people_data: false\n"),
+                _row("on", "people.email.verify", "    people_data: true\n"))
     assert (cat.by_id["demo.off"]["people_data"], cat.by_id["demo.off"]["people_data_set"]) == (False, True)
     assert (cat.by_id["demo.on"]["people_data"], cat.by_id["demo.on"]["people_data_set"]) == (True, True)
 
 
-@pytest.mark.parametrize("spelling", [LEGACY, V2])
-def test_row_without_capability_uses_its_own_value_or_false(tmp_path, spelling):
-    cat = _load(tmp_path, _row("own", None, spelling, "    people_data: true\n"), _row("none", None, spelling),
+def test_row_without_capability_uses_its_own_value_or_false(tmp_path):
+    cat = _load(tmp_path, _row("own", None, "    people_data: true\n"), _row("none", None),
                 file="demo.extended.yaml")
     assert (cat.by_id["demo.own"]["people_data"], cat.by_id["demo.own"]["people_data_set"]) == (True, True)
     assert (cat.by_id["demo.none"]["people_data"], cat.by_id["demo.none"]["people_data_set"]) == (False, False)
 
 
-def test_v2_and_todays_spelling_resolve_people_data_the_same(tmp_path):
-    def resolved(spelling: str) -> list[tuple[bool, bool]]:
-        rows = [_row("a", "people.email.find", spelling), _row("b", "people.email.verify", spelling, "    people_data: true\n"),
-                _row("c", "people.plain", spelling), _row("d", None, spelling, "    people_data: false\n")]
-        cat = _load(tmp_path, *rows)
-        return [(cat.by_id[f"demo.{n}"]["people_data"], cat.by_id[f"demo.{n}"]["people_data_set"]) for n in "abcd"]
-
-    assert resolved(LEGACY) == resolved(V2) == [(True, True), (True, True), (False, False), (False, True)]
-
-
-@pytest.mark.parametrize("spelling", [LEGACY, V2])
-def test_a_provider_default_decides_rows_that_do_not(tmp_path, spelling):
-    cat = _load(tmp_path, _row("inherits", "people.plain", spelling),
-                _row("own", "people.plain", spelling, "    people_data: false\n"),
+def test_a_provider_default_decides_rows_that_do_not(tmp_path):
+    cat = _load(tmp_path, _row("inherits", "people.plain"),
+                _row("own", "people.plain", "    people_data: false\n"),
                 header="defaults:\n  people_data: true\n")
     assert cat.by_id["demo.inherits"]["people_data"] is True
     assert cat.by_id["demo.own"]["people_data"] is False
@@ -83,7 +68,7 @@ def test_a_provider_default_decides_rows_that_do_not(tmp_path, spelling):
 def test_a_proposed_capability_carries_its_people_data(tmp_path):
     header = ("proposed_capabilities: {people.new.job: A new job}\n"
               "proposed_people_data: {people.new.job: true}\n")
-    cat = _load(tmp_path, _row("new", "people.new.job", V2), header=header)
+    cat = _load(tmp_path, _row("new", "people.new.job"), header=header)
     assert (cat.by_id["demo.new"]["people_data"], cat.by_id["demo.new"]["people_data_set"]) == (True, True)
 
 
@@ -97,34 +82,34 @@ def test_a_routed_row_carries_the_keys_too(tmp_path):
                                       TAXONOMY.replace("people.email.verify: false", "people.email.verify: yes please")])
 def test_a_label_for_no_capability_or_a_non_boolean_fails_the_load(tmp_path, taxonomy):
     with pytest.raises(ValueError):
-        _load(tmp_path, _row("x", "people.plain", V2), taxonomy=taxonomy)
+        _load(tmp_path, _row("x", "people.plain"), taxonomy=taxonomy)
 
 
 def test_two_files_proposing_opposite_people_data_fail_the_load(tmp_path):
     (tmp_path / "other.yaml").write_text(
         "provider: other\nproposed_capabilities: {people.new.job: A new job}\n"
         "proposed_people_data: {people.new.job: false}\nendpoints:\n"
-        + _row("x", "people.new.job", V2).replace("demo.x", "other.x"))
+        + _row("x", "people.new.job").replace("demo.x", "other.x"))
     header = "proposed_capabilities: {people.new.job: A new job}\nproposed_people_data: {people.new.job: true}\n"
     with pytest.raises(ValueError, match="people.new.job: false disagrees"):
-        _load(tmp_path, _row("y", "people.new.job", V2), header=header)
+        _load(tmp_path, _row("y", "people.new.job"), header=header)
 
 
 def test_a_non_boolean_row_value_is_refused(tmp_path):
     with pytest.raises(CatalogSchemaError, match="people_data"):
-        _load(tmp_path, _row("x", "people.plain", V2, "    people_data: maybe\n"))
+        _load(tmp_path, _row("x", "people.plain", "    people_data: maybe\n"))
 
 
 async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monkeypatch, tmp_path):
     """Every catalog route, the catalog HTML pages, llms.txt and both MCP paths pick the fields
     they serve; neither key may appear."""
     (tmp_path / "other.yaml").write_text(
-        "provider: other\nendpoints:\n" + _row("email", "people.email.find", V2).replace("demo.email", "other.email"))
+        "provider: other\nendpoints:\n" + _row("email", "people.email.find").replace("demo.email", "other.email"))
     (tmp_path / "examples").mkdir()
     (tmp_path / "examples" / "demo.email.json").write_text('{"email": "someone@example.com"}')
-    cat = _load(tmp_path, _row("email", "people.email.find", V2,
+    cat = _load(tmp_path, _row("email", "people.email.find",
                                "    people_data: true\n    example_response: examples/demo.email.json\n"),
-                _row("legacy", "people.email.find", LEGACY))
+                _row("legacy", "people.email.find"))
     monkeypatch.setattr(cs, "load", lambda *a, **k: cat)
     monkeypatch.setattr(cs, "CATALOG_DIR", tmp_path)
     paths = ["/catalog/platforms", "/catalog/platforms/people", "/catalog/platforms/people?include_hidden=1",
@@ -152,8 +137,6 @@ async def test_people_data_is_never_in_a_public_view(clients: AsyncClient, monke
 
 
 from scripts import catalog_validate as validator  # noqa: E402
-
-FREE = "    cost: {type: free, value: 0, currency: USD, unit: call}\n"
 
 
 @pytest.mark.parametrize("name", ["email", "work_email", "emailAddress", "phone_number", "mobile",
@@ -194,7 +177,7 @@ def _catalog(tmp_path, monkeypatch, rows: str, taxonomy_extra: str = "", header:
 def _vrow(name: str, capability: str, extra: str = "", param: str = "email") -> str:
     return (f"  - id: tikhub.{name}\n    capability: {capability}\n    platform: people\n    method: GET\n"
             f"    path: /{name}\n    summary: Row {name}\n    added: '2026-12-01'\n{extra}"
-            f"    input: {{queryParams: {{{param}: {{type: string, required: true}}}}}}\n{FREE}")
+            f"    input: {{queryParams: {{{param}: {{type: string, required: true}}}}}}\n{PRICE}")
 
 
 def test_the_validator_asks_an_undecided_row_to_decide(tmp_path, monkeypatch, capsys):
@@ -237,7 +220,7 @@ def test_a_proposed_people_capability_must_say_people_data(tmp_path, monkeypatch
 
 
 def test_a_retired_row_resolves_people_data_too(tmp_path):
-    row = _row("old", "people.email.find", LEGACY, "    status: retired\n")
+    row = _row("old", "people.email.find", "    status: retired\n")
     cat = _load(tmp_path, row)
     assert "demo.old" not in {e["id"] for e in cat.endpoints}
     assert (cat.by_id["demo.old"]["people_data"], cat.by_id["demo.old"]["people_data_set"]) == (True, True)

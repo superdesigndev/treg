@@ -82,6 +82,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
           this.activeSlug=byTools[0].slug; storageSet('treg-active',this.activeSlug);
         }
         this.probeHub();   // the Hub entry follows the active team (TREG_HUB_TEAMS), so it asks once that team is settled; not awaited
+        this.refreshPlatformOffers();   // a shelf on screen shows this team's daily free calls; not awaited
         // Re-mint the bearer whenever the ACTIVE org changes: the token bakes the org slug in
         // (so it works as a bare MCP Authorization bearer), and a stale one would name the old team.
         // Signed derivation — cheap; the selected Default row contributes its team-local generation.

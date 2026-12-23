@@ -1,0 +1,31 @@
+{
+  "data": {
+    "id": "85b0372f-53f1-439a-8762-1a29e4d5caef",
+    "external_id": "cw-Jnb6IIEA",
+    "title": "Dilruba Dilnasheen",
+    "platform": "youtube",
+    "duration": null,
+    "cover_url": "https://media.virlo.ai/sound-covers/d82cd4b7b73f8035a816f788ec4fdc2352e4a12fb6a87862bd2af69873ed40d5.jpg",
+    "owner_handle": "REDACTED",
+    "owner_nickname": "REDACTED",
+    "is_original": false,
+    "is_commerce_music": null,
+    "usage_count": null,
+    "total_videos": 4729,
+    "avg_views": 138412,
+    "top_video_url": "https://www.youtube.com/shorts/GrCiJOW_t1s",
+    "track_resolution": {
+      "status": "resolved",
+      "artist_name": "Rito Riba",
+      "isrc": "USA2P2673547",
+      "spotify_track_id": "3ZhV3K4tmdYofyLKPS5KqF",
+      "spotify_artist_id": "63QHbwCDdJ50C72D4ojeo1",
+      "apple_music_id": null,
+      "release_status": "released",
+      "resolution_source": "spotify",
+      "release_date": null,
+      "confidence": 1,
+      "resolved_at": "2026-11-17T01:40:55.26+00:00"
+    }
+  }
+}

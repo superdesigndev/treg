@@ -22,11 +22,18 @@ const r = await treg.call("google-search-console.sites");
 console.log(r.data, r.callId, r.costMicro);
 ```
 
+`await treg.catalog.pricing()` returns the public USD rate card. Each group lists its direct
+endpoints and, when available, a routed ID. Multiply `price.usd` by billable
+units for `fixed` rates. For `estimated` rates, the provider reports the final charge.
+Other values of `price.kind` describe ranges, usage limits and own-key access.
+
 For a call that starts a slow job, `costMicro` is the amount treg reserved, not the final charge. When the job
 is done, read `charged_micro` from `treg.calls.get(callId)`.
 
 `await treg.catalog.get(endpointId + ":free")` returns the base endpoint's details. Check
-`endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
+`endpoint.daily_free` for the offer before calling. If `unavailable_until` is present, wait until
+that UTC time even when `left` is positive. A paused `:free` lookup has no call template.
+The plain ID can incur the listed price.
 
 Use `await treg.calls.result(callId)` to recover an answer without calling the provider again.
 For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
@@ -35,7 +42,8 @@ When `stored` is false, check `note`. A routed 202 stays a receipt after the tas
 
 ## Managed Auth: your end users' accounts
 
-**1. Once:** ask treg to turn this on for your team. Then a team admin opens
+**1. Once:** Managed Auth is on for every team, for Google Search Console, Analytics, Tag Manager
+and Business Profile (ask dev@treg.to for another platform). A team admin opens
 **Team > Managed Auth** on the dashboard and sets the platforms, the limits for each end user, and the
 domains treg may send end users back to.
 

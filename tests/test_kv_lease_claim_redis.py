@@ -9,7 +9,7 @@ from treg.infra import kv
 
 
 @pytest.fixture
-async def store():
+async def store(redis_stall_proof):
     url = os.environ.get("TREG_TEST_KV_URL")
     if not url:
         pytest.skip("requires disposable loopback Redis via TREG_TEST_KV_URL")

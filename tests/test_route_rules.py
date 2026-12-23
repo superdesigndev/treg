@@ -336,6 +336,8 @@ PEOPLE_SEARCH_RULES = [
     ({"q": "head of tax in phoenix"}, ["exa", "parallel"], "q-open"),
     ({"q": "executives", "company_domain": "openai.com"}, ["exa", "parallel"], "q"),
     ({"title": "Head of Tax", "location": "Phoenix"}, ["exa"], "title"),
+    ({"title": ["Head of Tax"], "location": "Phoenix"}, ["exa"], "title"),
+    ({"title": ["Head of Tax", "Tax Director"]}, ["exa"], "title"),
     # company scoped: prefer_when named no provider, so cost order, and no rule matches
     ({"q": "in phoenix", "title": "Head of Tax", "company_domain": "openai.com"}, None, None),
 ])
@@ -512,13 +514,13 @@ async def test_a_rule_pick_refused_by_the_teams_policy_did_not_order_the_call(
     from treg.application.call import authorize
     from treg.domain.governance import access
 
-    real = access.enforce_deny
+    real = access.check_deny
 
-    async def deny_leadmagic(caller, url, *args, **kwargs):
+    def deny_leadmagic(rules, url, *args, **kwargs):
         if "leadmagic" in url:
             raise access.AccessPolicyError("blocked by this team's policy")
-        return await real(caller, url, *args, **kwargs)
-    monkeypatch.setattr(authorize.access_policy, "enforce_deny", deny_leadmagic)
+        return real(rules, url, *args, **kwargs)
+    monkeypatch.setattr(authorize.access_policy, "check_deny", deny_leadmagic)
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"])]))
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(copy.deepcopy(TOMBA_HIT), seen))
@@ -1040,6 +1042,32 @@ async def test_a_variant_rule_sets_its_check_unless_the_caller_sent_one(publishe
     assert sent.verify_sent and not sent.verify
 
 
+@pytest.mark.parametrize(("rule", "sent", "flags"), [
+    # flags: verify, verify_strict, verify_name, verify_accept
+    ("strict", "true", (True, True, False, True)), ("strict", "strict", (True, True, False, False)),
+    ("strict", "false", (False, False, False, False)), ("strict", "name", (True, True, True, False)),
+    ("true", "strict", (True, True, False, False)), ("true", "false", (False, False, False, False)),
+    ("name", "true", (True, False, False, False)), ("name", "strict", (True, True, False, False)),
+])
+async def test_a_callers_true_keeps_a_strict_rules_bar(published, rule, sent, flags):
+    """`true` names no bar, so it keeps the bar of a rule that runs the same check. Any other value is the caller's."""
+    from treg.application.call import route as route_app
+    phone = rule == "name"
+    capability, order = ("people.phone.find", ["leadmagic"]) if phone else ("people.email.find", ["tomba"])
+    given = {"full_name": "Jean Dupont", "domain": "acme.fr"}
+    await published(envelope(version=2, rules=[
+        _rule(capability=capability, order=order, variant="pro", verify=rule,
+              **({"match": {"input_type": "linkedin_url"}} if phone else {}))]))
+    if phone:
+        given = {"linkedin_url": "https://www.linkedin.com/in/jean-dupont"}
+    options = route_app.RouteOptions.from_headers({"x-treg-route-verify": sent}.get)
+    route_app._default_route(options, sponsored=False)
+    decision = route_app.resolve_rules(catalog_store.load().contracts[capability], given, options)
+    assert decision[0] and not decision[1], "the Pro rule orders this call"
+    route_app._variant_verify(decision, options)
+    assert (options.verify, options.verify_strict, options.verify_name, options.verify_accept) == flags
+
+
 @pytest.mark.parametrize("before, after", [("pro", "none"), ("none", "pro")])
 async def test_a_rule_set_swapped_mid_call_leaves_the_call_on_the_rule_it_resolved(
         clients, enrichment_on, events_on, monkeypatch, published, before, after):
@@ -1140,12 +1168,17 @@ async def test_a_routed_entry_says_its_default_runs_pro_and_offers_flash(clients
             mcp_hints = [h for h in out.get("hints") or () if "Treg Router" in h]
             assert len(mcp_hints) == (2 if pro_rule else 0), (path, out)
             assert all("route_variant" in h and "X-Treg-Route-Variant" not in h for h in mcp_hints), mcp_hints
-            assert ":flash" not in json.dumps(out.get("call_template")), (path, out)
+            assert json.loads(out["call_template"])["endpoint_id"] == ROUTED
+            assert not {"call", "call_note", "call_flash", "call_flash_note"} & out["endpoint"].keys()
+            if pro_rule:
+                assert f"{ROUTED}:flash" in mcp_hints[1]
 
 
 async def test_with_flash_the_default_the_catalog_offers_pro_instead(clients, enrichment_on, published, monkeypatch):
     """The offer follows `call_variant.DEFAULT_ROUTE`: the default is never offered, the other
     variant is; a default that is the base rules gets no note of its own."""
+    from test_mcp_directory import _call_tool, paired_mcp_session
+
     monkeypatch.setattr(call_variant, "DEFAULT_ROUTE", "flash")
     await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="q", order=["tomba"], variant="pro")]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
@@ -1153,6 +1186,14 @@ async def test_with_flash_the_default_the_catalog_offers_pro_instead(clients, en
     [hint] = [h for h in entry["hints"] if "Treg Router" in h]
     assert hint.startswith(f'"{ROUTED}:pro" runs Treg Router Pro: '), hint
     assert "Without :pro the call runs Treg Router Flash, the default, tuned for price." in hint, hint
+    text = (await clients.get(f"/catalog/endpoints/{ROUTED}", headers={"X-Treg-View": "1"})).json()["text"]
+    assert f"call_pro: treg call {ROUTED}:pro " in text and "call_pro_note:" in text
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": ROUTED},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    assert not {"call_pro", "call_pro_note"} & out["endpoint"].keys()
+    assert json.loads(out["call_template"])["endpoint_id"] == ROUTED
+    assert any(f"{ROUTED}:pro" in h and "route_variant" in h for h in out["hints"])
 
 
 @pytest.mark.parametrize("rules, says, never", [
@@ -1216,8 +1257,11 @@ def test_the_pro_note_names_each_capability_s_ask():
         "outreach and a wrong person costs more than the call.")
     assert call_variant.route_details("pro", "people.search", **search).startswith(
         "Providers that return the most matching people")
-    other = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
-    assert other.startswith("Treg Router Pro: the best answer for domain inputs."), other
+    company = call_variant.route_note("pro", "companies.enrich", verifies=[None], hops=[None], inputs=["domain"])
+    assert company == ("Treg Router Pro: the most complete, correct company profile for domain inputs. Use it "
+                       "when the profile feeds account research, scoring or a decision."), company
+    other = call_variant.route_note("pro", "jobs.search", verifies=[None], hops=[None], inputs=["query"])
+    assert other.startswith("Treg Router Pro: the best answer for query inputs."), other
     # Flash, beside a Pro default, says what it leaves out, from what the Pro rules add.
     assert call_variant.route_note("flash", "people.phone.find", **phone) == (
         "Treg Router Flash: the same lookup tuned for price, with no number check. Use it for bulk or "
@@ -1259,3 +1303,87 @@ async def test_a_rule_set_turned_off_offers_no_pro(clients, enrichment_on, publi
     await published(envelope(version=2, enabled=False, rules=[_rule(id="q", order=["tomba"], variant="pro")]))
     entry = (await clients.get(f"/catalog/endpoints/{ROUTED}")).json()
     assert "route_variants" not in entry["endpoint"] and "route_default" not in entry["endpoint"]
+
+
+# ---- a search row says it in a short line per route ---------------------------------------------
+
+def _search_routes(text: str) -> list[str]:
+    return [line for line in text.splitlines() if ROUTED in line and "Treg Router" in line]
+
+
+PRO_LINE = "Treg Router Pro (default): a verified work email on some inputs; before you send"
+FLASH_LINE = "Treg Router Flash: the same lookup tuned for price, no email check; for bulk or exploring"
+
+
+@pytest.mark.parametrize("pro_rule", [True, False])
+async def test_a_routed_search_row_says_what_its_routes_run_in_a_short_line(
+        clients, enrichment_on, published, pro_rule):
+    from test_mcp_directory import _call_tool, paired_mcp_session
+    rules = [_rule(order=["leadmagic"])] + (
+        [_rule(id="q", order=["tomba"], variant="pro", verify="strict")] if pro_rule else [])
+    await published(envelope(version=2, rules=rules))
+    [row] = [r for r in (await clients.get("/catalog/search", params={"q": "find work email"})).json()["results"]
+             if r["id"] == ROUTED]
+    text = (await clients.get("/catalog/search", params={"q": "find work email"},
+                              headers={"X-Treg-View": "1"})).json()["text"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": "find work email", "limit": 25},
+                               clients.headers["X-Treg-Token"], path="/mcp/")
+    [mcp_row] = [r for r in out["results"] if r["endpoint_id"] == ROUTED]
+    if pro_rule:
+        assert row["route_default"] == {"variant": "pro", "note": PRO_LINE}
+        assert row["route_variants"] == {"flash": {"note": FLASH_LINE}}
+        assert "routes_note:" in text and _search_routes(text) == [
+            f'  {ROUTED},"{PRO_LINE}"', f'  "{ROUTED}:flash","{FLASH_LINE}"'], text
+        assert mcp_row["routes"] == {ROUTED: PRO_LINE, f"{ROUTED}:flash": FLASH_LINE} and out["routes_note"], out
+    else:
+        assert "route_default" not in row and "route_variants" not in row
+        assert "routes_note" not in text and _search_routes(text) == [], text
+        assert not mcp_row.get("routes") and not out.get("routes_note"), out
+
+
+def test_a_free_page_says_nothing_of_routes():
+    """A `:free` call runs the rules without a variant, so a free page names no route."""
+    from treg.routers.views import catalog as catalog_views
+    row = {"id": ROUTED, "kind": "routed", "provider": "treg", "capability": "people.email.find",
+           "route_default": {"variant": "pro", "note": "Treg Router Pro: checked."},
+           "route_variants": {"flash": {"note": "Treg Router Flash: cheaper."}}}
+    page = {"results": [row], "total": 1}
+    view, _ = catalog_views.search(page, query="", days=None, sort="best", connected=set)
+    assert [r["id"] for r in view["routes"]] == [ROUTED, f"{ROUTED}:flash"] and view["routes_note"]
+    view, _ = catalog_views.search(page | {"daily_free_only": True}, query="", days=None, sort="best", connected=set)
+    assert "routes" not in view and "routes_note" not in view
+
+
+@pytest.mark.parametrize(("capability", "facts", "pro", "flash"), [
+    ("companies.enrich", {"verifies": [None], "inputs": ["domain"]},
+     "the most complete, correct company profile for domain inputs; accounts you will score or act on",
+     "cheaper providers first"),
+    ("jobs.search", {"verifies": [None], "inputs": [None]}, "the best answer on some inputs; when it must be right",
+     "cheaper providers first"),
+    # "verified" holds only on the input types the pro rules cover whole
+    ("people.email.find", {"verifies": ["strict", "strict"], "inputs": ["domain+full_name", "linkedin_url"]},
+     "a verified work email for domain + full_name and linkedin_url inputs; before you send", "no email check"),
+    ("people.email.find", {"verifies": ["strict", "strict"], "inputs": ["linkedin_url", None]},
+     "a verified work email on some inputs; before you send", "no email check"),
+    # `verify: true` checks and still returns an invalid answer: not "verified"
+    ("people.email.find", {"verifies": [True], "inputs": ["linkedin_url"]},
+     "the work email most likely to be right for linkedin_url inputs; before you send", "no email check"),
+    ("people.email.find", {"verifies": ["strict"], "inputs": ["linkedin_url"], "flash_checks": True},
+     "a verified work email for linkedin_url inputs; before you send", "the email checked only on some inputs"),
+])
+def test_a_search_line_says_only_what_the_rules_do(capability, facts, pro, flash):
+    assert call_variant.search_line("pro", capability, **facts) == f"Treg Router Pro (default): {pro}"
+    assert call_variant.search_line("flash", capability, **facts) == (
+        f"Treg Router Flash: the same lookup tuned for price, {flash}; for bulk or exploring")
+
+
+async def test_a_search_row_with_only_flash_rules_does_not_say_the_bare_id_runs_pro(clients, enrichment_on, published):
+    from treg.routers.views import catalog as catalog_views
+    await published(envelope(version=2, rules=[_rule(order=["leadmagic"]), _rule(id="f", order=["tomba"], variant="flash")]))
+    [row] = [r for r in (await clients.get("/catalog/search", params={"q": "find work email"})).json()["results"]
+             if r["id"] == ROUTED]
+    assert "route_default" not in row and set(row["route_variants"]) == {"flash"}
+    text = (await clients.get("/catalog/search", params={"q": "find work email"},
+                              headers={"X-Treg-View": "1"})).json()["text"]
+    assert f'routes_note: "{catalog_views.ROUTES_FLASH_NOTE}"' in text and "runs Pro" not in text, text

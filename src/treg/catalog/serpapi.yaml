@@ -11,8 +11,8 @@ source:
 # THE PRICES, HOWEVER, CANNOT BE VERIFIED FROM THIS ACCOUNT, and they stay `confidence: documented`
 # deliberately. The key is on the FREE plan (250 searches/month, plan_monthly_price 0.0), so the
 # only thing a before/after read of GET /account.json can observe is the search COUNTER moving by
-# one — which confirms the per_success unit, not the dollar figure. The $0.015 on each entry is the
-# Developer-tier rate transcribed from the pricing page; nobody has watched this account be charged
+# one - which confirms the per_success unit, not the dollar figure. The $0.015 on each entry is the
+# Developer-plan rate transcribed from the pricing page; nobody has watched this account be charged
 # it, because this account is never charged anything. Upgrading these to `verified` therefore needs
 # a paid key, not another verification run. `documented` is enough for Catalog.platform_eligible, so
 # every row in both SerpApi files is served on treg's key wherever a SerpApi platform key is set.
@@ -34,7 +34,7 @@ source:
 #     App Store search each cost exactly one search — the engine does not change the price. Plans:
 #     Free 250 searches, Starter $25/1,000 ($0.025), Developer $75/5,000 ($0.015), Production
 #     $150/15,000 ($0.010), Big Data $275/30,000 (~$0.0092). The $0.015 recorded on each endpoint
-#     below is the entry-level PAID (Developer) rate; a different plan legitimately differs.
+#     below is the Developer rate.
 #     Failed and CACHED searches are not billed — SerpApi's FAQ is explicit. Since `no_cache`
 #     defaults to false, a repeated identical query is free; setting `no_cache: true` forces a
 #     fresh billable search, so only set it when staleness actually matters.
@@ -49,7 +49,7 @@ source:
 limits: "concurrency and hourly throughput scale with plan"
 pricing_url: https://serpapi.com/pricing  # One request = one billed search regardless of result count. No pay-as-you-go; unused searches reset monthly. Throughput capped at ~20% of monthly volume per hour.; free tier: 2
 defaults:
-  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-07-28', confidence: documented}
+  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-12-23', confidence: documented}
   bill: {error: charged}
 endpoints:
   - id: serpapi.google.serp.organic
@@ -92,7 +92,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search. $0.015 at the entry-level paid Developer plan ($75 / 5,000 searches); $0.010 on Production, $0.025 on Starter. Failed and cached searches are free.
+      note: 1 search. $0.015 on Developer ($75 / 5,000 searches). Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
     test_request:
@@ -131,7 +131,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_ads_transparency_center", text: "coffee"}
     verified: 2026-07-28
@@ -160,7 +160,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.video_results, op: present}, {path: response.video_results, op: empty}]}
     test_request:
@@ -199,7 +199,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "apple_app_store", term: "coffee"}
     verified: 2026-07-28
@@ -239,7 +239,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_play", q: "coffee"}
     verified: 2026-07-28
@@ -275,7 +275,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.015 at the entry-level paid Developer plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.suggestions, op: present}, {path: response.suggestions, op: empty}]}
     test_request:

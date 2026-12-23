@@ -49,10 +49,7 @@ def test_search_rejects_invalid_quote_bounds(bounds):
     ({}, {"unit": "character"}),
     ({}, {"unit": "utf8_byte"}),
     ({}, {"usage": {"unit": "token"}}),
-    ({}, {"quantity": {"param": "count"}}),
     ({}, {"reported_charge": {"path": "total"}}),
-    ({}, {"settle": "modifiers"}),
-    ({}, {"contactout": {"job": "enrich"}}),
     ({}, {"table": [{"times": "seconds"}]}),
     ({"price": {"rates": {"input": "0.01"}}}, {}),
     ({"price": {"table": [{"times": "duration"}]}}, {}),
@@ -65,7 +62,6 @@ def test_search_marks_variable_charges_even_without_a_range(ep, cost):
 
 @pytest.mark.parametrize("cost", [
     {}, {"type": "free", "unit": "character"}, {"type": "per_success", "usd": 0.01},
-    {"type": "per_call", "contactout": {"job": "reverse"}},
     {"type": "per_call", "table": [{"value": 1}], "usd_min": 0.01, "usd": 0.01},
 ])
 def test_search_omits_extra_price_fields_for_fixed_or_unknown_costs(cost):

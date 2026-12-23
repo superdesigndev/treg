@@ -11,6 +11,8 @@ sources:
   - src/treg/domain/catalog/routing/ad_hashes.py
   - src/treg/domain/catalog/routing/contracts.py
   - src/treg/domain/catalog/routing/paths.py
+  - src/treg/phones.py
+  - src/treg/page_text.py
   - src/treg/catalog/linkedin_industries_v1.json
   - src/treg/domain/catalog/routing/plan.py
   - src/treg/domain/catalog/routing/quality.py
@@ -25,8 +27,6 @@ sources:
   - src/treg/application/call/route.py
   - src/treg/application/call/route_health.py
   - src/treg/application/call/async_bridge.py
-  - src/treg/application/call/octen.py
-  - src/treg/application/call/enrichlayer.py
   - src/treg/infra/catalog_observations.py
   - src/treg/infra/catalog_stat_dirty.py
   - src/treg/infra/route_quality.py
@@ -44,7 +44,6 @@ sources:
   - src/treg/catalog/adapters.yaml
   - scripts/catalog_added.py
   - scripts/catalog_backfill_added.py
-  - scripts/catalog_cost_provenance.py
   - scripts/catalog_drift.py
   - scripts/catalog_fx_update.py
   - scripts/catalog_ingest.py
@@ -125,6 +124,10 @@ OpenRouter video models all use `POST /videos`, so `core_body_models` dedups on 
 ingesters emit no capability guesses and set `domain: models`;
 `carry_verification(..., carry_capability=False)` keeps verification evidence and reviewed
 names/kinds without resurrecting inferred capability tags. Both ingesters are deterministic.
+The OpenRouter ingester writes every price, provenance and settle fresh from the live rate card
+over the carried ones (a hand-reviewed price belongs in core `openrouter.yaml`), takes the card's
+input enums and new fields into the carried input, and keeps a model the card no longer lists as a
+`status: retired` row, so a direct call gets the 410 instead of an unknown-tool error.
 
 Generation models are not interchangeable, so core AIGC rows carry PER-MODEL capabilities
 (`video-gen.hailuo.from_text`) and the job-level `video-gen.from_text` family is deliberately
@@ -182,7 +185,7 @@ endpoints:
       note: "one of uniqueId | secUid"
       # also pathParams, headers, body, bodyType (json|form|multipart). Unknown keys fail the load.
     test_request: {queryParams: {uniqueId: "tiktok"}}   # EXACT params the verifier sends; must be cheap
-    price: {value: '0.001', currency: USD, per: 1, unit: call}   # v2 spelling; a new provider never writes `cost:`
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
     miss: {when: {path: response.data.userInfo.user.uniqueId, op: absent}}   # optional; also expect, error, not_found
     verified: 2026-07-28             # last PASSING verify run; absent = unverified
     added: '2026-07-28'              # REQUIRED: UTC day this tool reached main
@@ -215,9 +218,9 @@ conflict on. It is not `verified` and not `source.curated`.
   date.
 - `carry_verification` carries `added` by id from every catalog file BEFORE its method/path check,
   so a moved route keeps its date and only a never-seen id gets today. For a route that still
-  matches it also carries `cost` (under a freshly generated `cost.note`), `observed_cost`, `expect`, `untestable`, `status`, a reviewer's
-  row `note` (no ingest writes one) and the row's `people_data` decision, `false` included, and from a
-  row in the v2 spelling its `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
+  matches it also carries `expect`, `untestable`, `status`, a reviewer's
+  row `note` (no ingest writes one), the row's `people_data` decision, `false` included, and its
+  `reserve`, `settle`, `bill`, `error`, `miss` and `not_found`, a
   priced row's `price` (a freshly generated `price.note` replaces the carried one only for an
   ingester that opts in, AnyAPI) together with its `provenance` (an absent one stays absent and
   inherits the provider's default), and a `null` that opts the row out of a default, but not
@@ -244,6 +247,10 @@ listed hub tool's `added` is its approval day (`HubListing.decided_at`).
 routed rows over one, which `treg.<job>:free` routes among); every search marks them with
 `daily_free`. Team MCP and HTTP detail lookups accept `<id>:free` and resolve its base catalog row.
 See [policy-extensions](policy-extensions.md) ("In the catalog") for offer and template selection.
+
+A routed row whose published rules make its route variants differ also says, in a short line per
+route, what the bare id and `<id>:flash` run (`route_default`, `route_variants`; the CLI's `routes`
+table, MCP's `routes`), except on a free page. See [route-rules](route-rules.md) ("Route variants").
 
 ### `id_aliases.yaml` - other ids a tool answers to
 
@@ -274,7 +281,7 @@ iterates each row once, so search and browse show ids only.
 
 Generated tools used to carry an `.x.` tier marker; every such id is now an alias here, and
 `catalog_validate.py` refuses the marker on a tool's id (a second segment `x` names the platform X).
-The CI checks that compare with the base branch (`added:` dates, spelling, the shrink-only list)
+The CI checks that compare with the base branch (`added:` dates, the shrink-only list)
 follow a rename through this file.
 
 ### Domain sections - grouping endpoints for browse
@@ -344,8 +351,8 @@ to the full core rules, and AIGC generation coverage forbids inferred mappings e
 
 Query arrays: `input.queryArrayEncoding` sets one wire format for every list a caller passes as a
 query value on an endpoint, whatever the parameter's declared type. Under the default `repeated`, a
-list for a parameter declared with another type goes out as repeated keys, which a v2 row refuses
-([money](money.md#rows-in-the-v2-spelling)); `comma` sends the one comma-separated value a provider
+list for a parameter declared with another type goes out as repeated keys, which treg's key refuses
+([money](money.md#the-order-of-a-bill)); `comma` sends the one comma-separated value a provider
 documents instead. `catalog_store.query_values()` is shared by MCP request assembly and
 `call_template()`, so the schema and the paste-ready command cannot disagree. Nested JSON bodies
 use dotted keys (`params.domain`); `call_template()` unflattens them, while query names that
@@ -353,13 +360,12 @@ literally contain a dot (`user.fields`) stay as written.
 
 ## Cost - the file keeps the billing unit, the server computes USD
 
-A `cost` block stays in the unit the PROVIDER bills in, because that number stays correct when a
-rate moves. `Catalog.cost_view` adds `usd` at serve time from `fx.yaml`, so a rate refresh re-prices
-the catalog without touching provider files. Clients lead with `usd` and fall back to the native
-amount when it is null. A row in the v2 spelling writes `price`, `provenance`, `reserve`, `settle`
-and `bill` instead and serves a `cost` derived from them ([catalog-schema](catalog-schema.md)), so
-what follows about reading `cost` holds for it; how it bills is
-[money](money.md#rows-in-the-v2-spelling).
+A row's `price` stays in the unit the PROVIDER bills in, because that number stays correct when a
+rate moves. The loader derives a `cost` from it for the public views
+([catalog-schema](catalog-schema.md)), and `Catalog.cost_view` adds `usd` at serve time from
+`fx.yaml`, so a rate refresh re-prices the catalog without touching provider files. Clients lead
+with `usd` and fall back to the native amount when it is null. How a row bills is
+[money](money.md#the-order-of-a-bill).
 
 ```yaml
 cost:
@@ -385,13 +391,14 @@ it converts with `credit_rates_usd[<provider>]`, which is why `cost_view(cost, p
 provider. `currency: unit` is a provider meter (Semrush API units, Majestic's independent
 allowances) priced by `unit_rates_usd[provider][unit]`, one row per meter.
 
-Each `credit_rates_usd` / `unit_rates_usd` entry carries `usd` plus `basis`/`source`/`checked`: the
-cheapest PUBLICLY listed tier, so the figure is an upper bound on real spend. `usd: null` is
+Each `credit_rates_usd` / `unit_rates_usd` entry carries `usd` plus `basis`/`source`/`checked`:
+a PUBLICLY listed tier, named in `basis`. A served cost has one `checked`: the later of the row's own
+and its rate's, so a rate change moves the date with the price. `usd: null` is
 deliberate (no published per-credit price, or an own-key-only provider treg holds no rate for):
 those endpoints keep `cost.usd = null` and display natively, because a guessed dollar figure is
 worse than an honest credit count. An own-key call to such a row still prices (pricing runs on
 every tier): its per-unit and credit figures are an informational zero, while a platform-eligible
-row with no rate still refuses to price. A v2 price in credits or a meter needs an entry, a null
+row with no rate still refuses to price. A price in credits or a meter needs an entry, a null
 one included; a missing entry fails validation. Both blocks must stay ABOVE `rates_to_usd:` - `catalog_fx_update.py` rewrites the file from the text before that key and
 discards everything below it.
 
@@ -409,40 +416,34 @@ billing side:
 
 ### Price tables
 
-Finite AIGC matrices, linear rates and usage-settled generation replace `value` with an ordered
+Finite AIGC matrices, linear rates and usage-settled generation replace `price.value` with an ordered
 first-match `table` plus an explicit `fallback`:
 
 ```yaml
-cost:
-  type: per_success
-  table:
-    - {when: {body.model: Model-A, body.resolution: 512P, body.duration: 6}, value: 0.3}
-    - {when: {body.model: Model-B, body.resolution: 768P}, value: 0.13, times: body.duration}
-  fallback: {value: 2.0, note: "most expensive supported combination"}
+price:
   currency: USD
-  settle: table                 # or usage
-  # usage: {path: usage.cost, unit: usd}
+  table:
+    - {when: [{path: body.model, op: equals, value: Model-A}, {path: body.duration, op: equals, value: 6}], value: '0.3'}
+    - {when: [{path: body.model, op: equals, value: Model-B}], value: '0.13', times: body.duration}
+  fallback: {value: '2.0', note: "most expensive supported combination"}
+# settle: {usage: {path: response.usage.cost, unit: usd}}
 ```
 
-- `when` is a subset match after input defaults, on location-qualified paths (`body.model`,
-  `queryParams.mode`) so query/body collisions cannot price the wrong field. Every `when` field must
-  be required or have a `default`; narrow rows precede broad ones; the validator rejects shadowed or
-  duplicate conditions, unknown keys, non-finite values, values outside the input's enum/min/max, and
-  `value` together with `table`. An empty `when: {}` matches every request, so it can only be the
-  last row: a job priced by its size alone is one such row with `times`.
+- `when` is a predicate over the request after input defaults, on location-qualified paths
+  (`body.model`, `query.mode`) so query/body collisions cannot price the wrong field. Narrow rows
+  precede broad ones; the validator rejects shadowed or duplicate equality conditions and values
+  outside the input's enum/min/max.
 - `times` multiplies by one numeric field with a positive `max`, or by the length of one list field
   with a positive `maxItems` (one price per row a job asks for). A value outside the declared range,
   non-finite or non-positive (whatever minimum the field declares) matches no row and prices at the
   fallback, so a request can neither reserve zero nor bill past the ceiling. A sentinel such as
   `-1` is priced by a flat row that pins it, and that row is left out of the advertised rate span.
 - `fallback` is a hand-written global upper bound, checked against every row's maximum.
-- `settle: table` reserves and settles the matched row. `settle: usage` reserves the matched row as
-  an estimate and settles the reply's `usage.path` figure, which may exceed the reserve; a flat
-  `value` may also declare `settle: usage` with its `fallback` as the reserve. `worst_case`, the
-  most one call can cost, raises the hold to cover that figure ([catalog schema](catalog-schema.md)). `usage.unit` is `usd`,
+- A table alone reserves and settles the matched row. Beside `settle.usage` the matched row is an
+  estimate and the reply's meter settles the call, which may exceed the reserve. `settle.worst_case`,
+  the most one call can cost, raises the hold to cover that figure ([catalog schema](catalog-schema.md)). `usage.unit` is `usd`,
   `credit` (when fx.yaml prices that provider's credit) or a native meter with a
-  `unit_rates_usd[provider][unit]` entry. `usage.terms` sums several meters times positive rates in
-  `usage.unit` (USD, or the provider's credit or meter, priced by fx.yaml like a single path); a term path may select a list item by key
+  `unit_rates_usd[provider][unit]` entry. `usage.terms` sums several USD meters times positive rates; a term path may select a list item by key
   (`candidatesTokensDetails[modality=IMAGE].tokenCount`); an absent meter counts as zero (proto3
   JSON omits zeros) and a response with none settles at the reserve. A single `usage.path` may add
   `missing: 0` for a provider that leaves a zero meter out of its finished answer (LeadsForge's
@@ -458,69 +459,44 @@ cost:
   by the pricer the hold uses (`call.cost.table_price`, wired in through
   `store.configure_table_price`) into `cost.table_default`, served as `usd_default`.
   `usd_per_call` in search and get, the sibling ranking's price and search's equal-score tie-break
-  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the row declares a `display`; a
+  (`store.rerank`) read it (`Catalog.advertised_usd`) unless the price declares a `display`; a
   default request no row prices quotes the fallback, as before. Hold, settle and eligibility never
   read it, and a call's frozen basis never carries it. A size or tier field the provider documents
   as optional declares the provider's default, so the quote is the provider's own default call.
 
 ### Request- and response-derived billing declarations
 
-- **`reported_charge: {path, unit: usd | credit}`** on a paid synchronous cost: the estimate still
-  reserves a safe ceiling; a finite nonnegative response value settles exactly; a missing value in a
-  body whose own `status` is 400 or more settles at zero; other missing or invalid evidence falls
-  back to the normal estimate/miss rules. It cannot be combined with `cost.settle`.
-- **Charge headers** (`settle._CREDIT_HEADERS`) name each provider's header and its sign; one
-  provider reports a debit as a negative number, so the multiplier is explicit rather than "any
-  negative number is a charge". A header absent on a free route or failed request settles as
-  unreported, not zero.
-- **`cost.modifiers`**: each rule names a parameter location (`query`, `body`, `lookups`), a match
-  (`truthy`, `present`) and exactly one credit effect (free, fixed credits, or credits per requested
-  result). `reserve_only: true` keeps a documented rider that repeat live balance evidence shows is
-  not billed in the hold only; `settle: modifiers` then charges only the measured modifiers, and
-  `settle: base` settles at the base when evidence shows riders are neither billed nor delivered. A
-  price below the documented one needs repeat live balance evidence when the provider reports no
-  per-call charge.
-- **`cost.reserve`** says how a `per_result` hold is sized, because the unit cannot (a `keyword` may
-  be asked about or returned). `{entities: {}}` holds per entity the request names; `{rows: {param,
-  default: {value, source}, max}}` holds the caller's declared integer field (the largest of a
-  repeated one), else the sourced default, clamped and rounded up to whole `per` blocks. Declare it
-  on a row whose count field the caller chooses: the inferred signal takes the first name it knows,
-  which may not be the field the provider reads. `cost.settle: {count: {path}}` settles the
-  response list's length capped at the hold. A `per_result` cost in an entity unit
-  (`resolve._ENTITY_UNITS`) must declare `reserve`; `catalog_validate.UNDECLARED_RESERVE` lists the
-  rows that still infer it, and only shrinks.
-- **`cost.quantity: {field, max, applied?}`** prices a call by a whole number the caller chooses (a
-  budget of provider credits). Out of range is a 400 before reserve; the hold is `quantity x price`
-  and `settle: quantity` settles exactly that, ignoring provider-reported charges (often 0 for added
-  room). When `applied` is present and not `true` (the provider recognised a repeated purchase id)
-  the call settles at 0. A cancel after the request left (`settle._finish_cancelled_call` with
-  `sent`) charges the hold, because the units may already be added; the retry with the same purchase
-  id then settles at 0. Required on a `per_success` price with no `reported_charge`.
-- **Terminal presence**: an async single-record `per_success` row with no per-job charge may use
-  `settle: terminal_presence` with `presence: {row: data.0, field: email}` or `{field: number}`. An
-  absent or empty field settles zero, a nonempty one the held price, a missing or malformed result
-  the reserve. Validation requires `body_allowlist` and a one-item input array or scalar inputs, so a
-  shared key cannot buy several results under one hold.
-- **`cost.display`** flags (`unit`, `grouped`, `round_up`, `variable`, `value`, `maximum`) change only
+[money](money.md#the-order-of-a-bill) says how each form holds and settles.
+
+- **`settle.reported: {path | header, unit}`**: the charge the provider reports settles exactly; a
+  header may add `scale: -1` for a provider that reports a debit as a negative number (AI Ark).
+- **A `reserve` or `settle` plugin** holds or bills a rule the row's words cannot say, such as a
+  rider that adds credits (Aviato's enrichment); it can keep a
+  documented rider that repeat live balance evidence shows is not billed in the hold only. A price
+  below the documented one needs repeat live balance evidence when the provider reports no per-call
+  charge.
+- **`reserve`** says how a hold is sized: `entities` per thing the request names, `rows` by the
+  caller's count field, else its sourced default. `settle.count` bills the rows of the answer.
+- **A budget the caller buys** (a whole number of provider credits) is `reserve: {rows: {param, max}}`
+  with no `settle`: out of range is a 400 before reserve, and the hold, `count x price`, is the
+  charge, ignoring provider-reported figures (often 0 for added room). A `miss` rule on the field
+  that says a repeated purchase id was recognised makes the retry free. `bill.cancelled: charged`
+  charges the hold when the caller cancels after the request left (`settle._finish_cancelled_call`
+  with `sent`), because the units may already be added.
+- **`price.display`** flags (`unit`, `grouped`, `round_up`, `variable`, `value`, `maximum`) change only
   the advertised figure (`Catalog.advertised_usd`, `usd_per_call` in search and get); `usd` and
   settlement are untouched. A grouped price needs a positive integer `per`; a table display
   describes its maximum or names the price of one unit (`value`), the quote for a table the caller
   sizes (pages, rows, seconds) when the provider documents no default size inside the row's range.
-- A scalar `unit: character` is request-priced: `_body_text_characters` counts the top-level JSON
-  `text` string; invalid or empty input reserves one character, never zero.
-- A provider-specific rate table (`octen_rates`) has an exact mode-key contract: validation rejects
-  incomplete, extra, non-finite or non-positive rates, and the runtime repeats the check before
-  reserve so catalog drift cannot turn a platform call free. Its platform request bounds never
-  rewrite the caller's body and do not apply to a team's own key.
 - Where a provider bills one usage SKU at different prices per mode, each price is its own row with
   a `mode` enum.
 
 ### Provider-file declarations
 
-- **`ceiling_param: {in: query, name, unit: usd}`** (provider file or one endpoint's `cost`): see
+- **`ceiling_param: {in: query, name, unit: usd}`** (provider file or one endpoint row): see
   AGENTS.md non-negotiable 4 and [money](money.md#caller-cost-ceilings). The provider rule lives on
-  `Catalog.ceiling_params`, not copied onto every cost; a row-level declaration overrides it. On
-  an endpoint's `cost` (the row's own key in v2) it may also say `in: body` (a JSON body field the row declares), `unit:
+  `Catalog.ceiling_params`, not copied onto every row; a row-level declaration overrides it. On
+  a row it may also say `in: body` (a JSON body field the row declares), `unit:
   credit` (a cost priced in credits) and `value: hold`
   ([proxy-model](proxy-model.md), the `relay()` list).
 - **`client_header: x-<name>`**: the header the provider reads to split usage, errors and cost per
@@ -571,8 +547,8 @@ cost:
   credential from, beside the one treg injects, is refused on the shared credential, so the
   provider never answers for the caller's own account there.
 - **`platform_check`** names a plugin that checks the whole request on the shared credential when
-  pins cannot say the rule (a v2 row only; [catalog-schema](catalog-schema.md)).
-- **`platform_query: declared`** (a v2 row only): on the shared credential the query and path carry
+  pins cannot say the rule ([catalog-schema](catalog-schema.md)).
+- **`platform_query: declared`**: on the shared credential the query and path carry
   only the names the row's `input` declares, so a parameter the provider also reads, in any spelling
   its parser takes (Apify's `token`), never reaches it; a team's own key sends its query as given.
   Resolution applies these and the provider-specific request guards in `resolve` only after
@@ -581,7 +557,7 @@ cost:
 
 ### Provenance - `confidence` is a claim about the PRICE, not about the route
 
-`verified:` on an endpoint says the route answered; `cost.confidence: verified` says the money
+`verified:` on an endpoint says the route answered; `provenance.confidence: verified` says the money
 figure was confirmed. They are independent.
 
 | `confidence` | what earns it |
@@ -589,14 +565,11 @@ figure was confirmed. They are independent.
 | `verified` | observed being billed on a real call (`source: observed`), or read from the provider's live rate card (`source: rate_card_api`) |
 | `documented` | transcribed from the provider's docs or pricing page |
 | `inferred` | a floor or the top of a published range; the note says what else applies |
-| `unknown` | no citable figure; `value` MUST be null and `note` MUST say why |
 
-The validator enforces: `value: null` iff `confidence: unknown`; a `verified`/`documented` price
+The validator enforces: a `verified`/`documented` price
 names its `source_url` (except `source: observed`, whose evidence is the captured example); every
 priced entry has `checked`, with a CI warning past 90 days; a file whose header says `UNVERIFIED`
-caps its prices at `documented`. Free is spelled one way - `type: free, value: 0, currency: USD,
-unit: call` - and needs no provenance. `scripts/catalog_cost_provenance.py` owns provenance for the
-extended tier, because anything typed into a generated file is lost on re-ingest.
+caps its prices at `documented`. Free is `price: {value: '0'}` and needs no provenance.
 
 ### Platform-eligible - when treg may serve a catalog fallback
 
@@ -604,7 +577,7 @@ extended tier, because anything typed into a generated file is lost on re-ingest
 It requires ALL of:
 
 - `cost_view(...)["usd"]` is not None: the charge is machine-computable;
-- `cost.confidence` is `verified` or `documented`, or the route is `type: free` (a free route has no
+- `provenance.confidence` is `verified` or `documented`, or the route is free (a free route has no
   number to trust; a PAID route without provenance is refused);
 - `scope != own_account` and `kind != account`;
 - no `platform_blocked` and no `status` marker.
@@ -613,9 +586,7 @@ The `verified:` stamp is not required: a broken route fails unbilled under succe
 in-band reporters settle at 0, and caps bound the rest. Eligibility alone enables nothing: a
 normal platform call also needs a configured key and the provider allow-list (`platform_key_for`).
 A missing or unknown price reads as "refuse", never as free, so unpriced extended routes need no
-annotation. A row in today's spelling with only `observed_cost` gets a synthesized block from
-`_effective_cost` (`source: observed, confidence: verified`, `checked` = verify date); in v2 the
-verifier writes that price as the row's `price` and `provenance`. Whether a provider's plan
+annotation. A charge the verifier observed is written as the row's `price` and `provenance`. Whether a provider's plan
 licence lets treg serve other teams decides whether it gets an `fx.yaml` rate at all; the provider
 file's header records that judgement.
 
@@ -633,11 +604,12 @@ unmetered, so a 2xx streams to the caller unbuffered, whatever its size.
 
 `managed_resource` is the generic contract for durable provider objects: CRUD operation, resource
 kind, id location (path/query/body scalar or array, or create response), optional display-name
-source, create-compensation endpoint, and an optional public-resource verification read. It is the
+source (`name_from`: a body field, or on create a path in the provider's answer), create-compensation endpoint, and an optional public-resource verification read. It is the
 narrow exception allowing an otherwise account-kind tool onto a platform key: the runtime proves
 org ownership locally, or verifies an unassigned id against the public predicate after closing the
-DB session, before relay. An id assigned to any org is never sent through the public lookup. BYOK
-never applies it. `application.provider_resources.list_for_caller` is the one read of durable
+DB session, before relay. An id assigned to any org is never sent through the public lookup. A call
+on the team's own key never applies it, and one that names a resource the team made on treg's key is
+not on the own key ([proxy-model](proxy-model.md), "Own key and a resource on treg's account"). `application.provider_resources.list_for_caller` is the one read of durable
 objects for HTTP, dashboard, CLI and MCP: the provider's own list when the team holds its own key,
 else the team's `ProviderResource` rows in the same shape; its access-check session closes before
 provider I/O.
@@ -752,8 +724,8 @@ the caller ([tasks](tasks.md)).
 - `answered_on_submission: {path, in}`: the provider started no job when the submission's value at
   `path` is one of `in`, whatever id stands beside it (Apollo's phone lookup: `not_attempted`,
   `skipped`). The submission is the terminal answer, through the same `finished_on_submission`: it
-  settles now at the row's `non_deferred_charge`, names no task, and nothing polls the id. Pair it
-  with `expect.misses` so the adapter judges the answer (a miss) instead of `expect_failed`.
+  settles now at the row's `settle.usage.submission`, names no task, and nothing polls the id. Pair
+  it with a `miss` rule on the same words, and let `expect` accept them.
 - `max_age` (seconds, at most a day) is the provider's polling window: the worker times the task out
   there and no waiter waits past it. `interval` also paces the CLI awaiter; treg does not count
   polls across pollers.
@@ -983,14 +955,14 @@ team's own key are unaffected.
 
 ### Rules for the published numbers
 
-- **A v2 row's own declaration decides before the status**: `hit` succeeds; `miss` fails on an
+- **The row's own declaration decides before the status**: `hit` succeeds; `miss` fails on an
   `empty_is_failure` contract and succeeds elsewhere; `not_found` decides nothing; `error` decides
   nothing (its rules hold the caller's mistakes beside the provider's failures) unless it found
   nothing on an `empty_is_failure` contract. No provider is named in the stats code.
 - **A 4xx never counts against the provider, except 405**: `/call/` refuses a method mismatch before
   relay, so a provider 405 says the recorded method is stale.
 - **`failed` is the provider's own failure under another status** (`CallRecord.outcome`, written
-  by the call path on a row in either spelling): an answer `routing.health.failure_body` lists for
+  by the call path): an answer `routing.health.failure_body` lists for
   that provider and status when it comes to a routed job's child (a direct caller's own request
   can draw the same answer, so a direct call's row is stored as any 4xx is), or a key refusal on treg's own key that the capacity table does not
   read (`routing.health.key_refused`: any 401, and a 403 only where that provider's rule names it;
@@ -1020,6 +992,8 @@ abstains ([find](find.md)). Run `scripts/search_bench.py` before and after a sco
 
 - A query word matches only at the start of a word ("search" matches "searches", not "research");
   a short provider name matches only whole, so "exa" does not match "exact".
+- Search runs on the event loop, so its cost must follow a query's different words, not its length:
+  each word is looked up once in every field's joined text (`_weights`), and a page is ranked once.
 - A query may miss one word in three (one or two words: all required), and each word scores field
   weight times BM25 idf, so dropping a rare word costs more than dropping filler. A platform slug
   scores double: it is the caller's hard filter, but idf prices it low.
@@ -1137,7 +1111,16 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   of the provider's own JSON field; TikHub's 400 "Request failed. Please retry"), paid providers
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
-  call.
+  call, with the answer already paid for when there is one.
+- **An answer already paid for is returned** (`kept` in `_run_routed`): when a refusal, a later
+  child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
+  as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that
+  keeps answers is added there and nowhere else. An answer about another subject
+  (`X-Treg-Route-Complete`) is not kept. A `not_found` is never charged, and still ends the call
+  free when nothing else was charged and no answer came from the team's own key.
+- **Nobody could be asked**: 402 `route_max_cost` only when the ceiling kept a candidate out; else
+  503 `provider_capacity_unavailable` when treg's account is out, or the 429
+  `org_endpoint_quota_exceeded` of the team's allowance.
 - **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
   even if another failed on the way (`_treg.incomplete`); the failed attempts are unbilled. Only a
   call where nobody answered is 502 `route_failed` (429 when every request that left was rate
@@ -1167,10 +1150,17 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed read is bounded** at 8 MiB, as settlement is; a child cut there is an unbilled error
   naming the endpoint to call directly.
 - **Async children** go through the shared bridge; one still pending after the wait returns 202 with
-  its poll descriptor and stops the walk, because it may still charge.
+  its poll descriptor and stops the walk, because it may still charge. The answer already paid for
+  is in that body as `_treg.kept`, with the marks a finished call gives it (`marks`), and nowhere else: `/tasks/{call_id}` returns the pending child's
+  alone. A 2xx submission without a task id is an uncharged error, and the walk goes on.
 - **The answer never hides what treg did**: ignored filters, a capped walk, rows past `limit` and
   rows removed by strict filters are named in `_treg` and in headers; `output` and `raw` are never
   altered, and a long provider cursor stays in `raw`.
+- **A Google goto link hides the site**: on `google.serp.*` jobs `_treg.destinations`
+  (`paths.goto_destinations`) lists `{index, host}` for each row of the answer's list whose link is a
+  `google.com/goto` link and whose breadcrumb starts with a URL. It is a host, never the page's URL,
+  and a row with an unclear breadcrumb is left out, not guessed. The row itself stays as the provider
+  sent it. A direct call gets no such member (non-negotiable 4).
 - **Who a no-candidate refusal is on**: 503 when capacity or a missing key took the candidates
   (treg's side), 422 for strict-filter and scope drops (the caller's).
 
@@ -1217,7 +1207,11 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
   answer about another subject waits for a second provider before it can win. A tenant page on a
   hosting domain (a team on notion.so) is a miss for a company asked by its host. A
-  `companies.enrich` hit asked by name alone that names another company is weak; one asked by
+  `companies.enrich` hit asked by name alone that names another company is weak. A longer
+  returned name is the brand asked only when its extra words are legal forms, or are in the closed
+  `_BRAND_SUFFIX_WORDS` and the returned domain is the brand's own (one ending in such a word, like `.software`, is not); words such as `group`,
+  `systems`, `holdings` and `platforms` also name separate firms, so they stay out. An unsure pair,
+  an answer without a domain included, costs a further lookup. A hit asked by
   domain, website, email or LinkedIn page is not judged by name, since its returned name may be a
   trading or legal name.
 - **Off-target answers** (`question_miss`). `google.serp.organic` and `web.extract` set
@@ -1238,13 +1232,13 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   so the walk asks the next provider and stats and the archive read a miss; `Adapter.is_billed_miss`
   keeps settlement's per-success miss rule from freeing it, so the caller pays the row's price
   ([money](money.md)). It is not a `not_found`: a site that blocks crawlers answers them 404, and
-  another provider may still read the page. The validator accepts it only on a row in today's
-  spelling whose `per_success` cost declares `bills_miss: true`, which lists the child in the
-  routed row's `miss_billed_by`. Ranking prices the row's miss as before: only some of its misses
+  another provider may still read the page. The validator accepts it only on a row that declares
+  `bills_miss: true`, which lists the child in the routed
+  row's `miss_billed_by`. The row bills it through its own rules: Firecrawl's `settle` plugin counts
+  the page and `bill.miss` charges it. Ranking prices the row's miss as before: only some of its misses
   are billed. In the walk a billed miss is kept like an answer the row filters emptied and bounded
   like a wall: at most `MAX_WEAK_FALLBACKS` more providers are asked, and when none answers the
-  call returns that body as a miss the caller paid for, never a `route_failed` without one. A later
-  child's `not_found` ends the walk with that kept answer too, instead of ending the call free.
+  call returns that body as a miss the caller paid for, never a `route_failed` without one.
 - **Strict place filters** remove a row only when it names another state or country, never another
   city: plain text cannot tell a city from a borough, a metro area or its name in another language.
   An ambiguous code is read both ways and removes a row only when both readings do.
@@ -1257,6 +1251,12 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   over-constrain measured worse: add one opt-in, and measure it first.
 - **A country filter never silently becomes a default country**, and an exclusion (`industry_v1_all`)
   goes whole or not at all, so a provider is never sent part of what the caller excluded.
+- **A provider with its own closed list** (`closed: [industry]` on the adapter) is dropped from the
+  plan when nothing the caller sent is on it. Without the declaration the value is only an ignored
+  filter, and the provider would answer for the country alone.
+- **Several titles in one string** (`split` on the contract) become a list only when each part is a
+  title by itself; 'Marketing Manager, EMEA' stays whole, because `EMEA` alone matches strangers.
+  Only the providers are asked the list: route rules and call events keep the string the caller wrote.
 - **A people search's `platform`** (creators who post there) is the caller's choice from the brief;
   treg never guesses it from `q`.
 - **Row text is cut** (`ROW_TEXT_MAX`) because an agent pays tokens for every row it reads; a URL is

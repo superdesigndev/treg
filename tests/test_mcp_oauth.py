@@ -296,24 +296,19 @@ async def _signed_in(clients, email="oauth-user@superdesign.dev"):
     a session cookie rather than a token."""
     r = await verified_signup(clients, json={"email": email})
     assert r.status_code == 200, r.text
-    token = r.json()["token"]
-    prev = clients.headers.get("X-Treg-Token")
-    clients.headers["X-Treg-Token"] = token
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    me = (await clients.get("/auth/me")).json()
-    if prev:
-        clients.headers["X-Treg-Token"] = prev
-    from sqlmodel import select
-
-    from treg.domain.identity import session as _sess
-    from treg.infra.db import session_maker
-    from treg.models import User
-
-    async with session_maker() as db:
-        user = (await db.execute(select(User).where(User.email == me["email"]))).scalar_one()
-        cookie = _sess.make_session(user.id, token_version=user.token_version)
+    # Presenting the Default key would itself count as a connection.
+    claims = session.read_identity_claims(r.json()["token"])
+    cookie = session.make_session(claims["uid"], token_version=claims["tv"])
     clients.cookies.set("treg_session", cookie)   # on the client: httpx deprecates per-request
-    return cookie, org_id
+    return cookie, r.json()["org_id"]
+
+
+async def _first_call_connected(clients, org_id):
+    response = await clients.get(f"/orgs/{org_id}/first-call",
+                                 headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})
+    assert response.status_code == 200, response.text
+    assert response.json()["first_call"] is None
+    return response.json()["connected"]
 
 
 async def test_the_whole_flow_end_to_end(clients):
@@ -335,9 +330,11 @@ async def test_the_whole_flow_end_to_end(clients):
 
     approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id}, follow_redirects=False)
     assert approved.status_code == 302
+    assert not any(h.startswith("treg_dub=") for h in approved.headers.get_list("set-cookie"))
     loc = approved.headers["location"]
     assert loc.startswith("https://client.test/cb?") and "state=xyz" in loc
     code = loc.split("code=")[1].split("&")[0]
+    assert await _first_call_connected(clients, org_id) is False
 
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code,
@@ -352,6 +349,7 @@ async def test_the_whole_flow_end_to_end(clients):
     claims = mcp._oauth_claims(access)
     assert claims is not None, "the MCP server must accept what we just issued"
     assert claims["org"] == org_id, "the token spends from the team the human picked"
+    assert await _first_call_connected(clients, org_id) is True
 
 
 _RECONNECT = "the legacy /mcp/v2/ connector has been retired; reconnect using /mcp/"
@@ -738,6 +736,54 @@ async def _grant_full(clients, email):
     return tok.json(), client_id, org_id
 
 
+async def test_first_call_follows_refresh_rotation_and_revocation(clients):
+    body, client_id, org_id = await _grant_full(clients, "rotate-grant@example.test")
+    rotated = await clients.post("/oauth/token", data={
+        "grant_type": "refresh_token", "refresh_token": body["refresh_token"], "client_id": client_id})
+    assert rotated.status_code == 200
+    assert await _first_call_connected(clients, org_id) is True
+    revoked = await clients.post("/oauth/revoke", data={"token": rotated.json()["refresh_token"]})
+    assert revoked.status_code == 200
+    assert await _first_call_connected(clients, org_id) is False
+
+
+@pytest.mark.parametrize("resource, connected", [
+    ("{mcp}", True), ("https://alias.example/mcp/", True), ("https://alias.example/mcp", True),
+    ("{sheets}", False), ("{mcp}/v2/", False), ("", False),
+])
+async def test_first_call_only_counts_current_mcp_resources(clients, monkeypatch, resource, connected):
+    from sqlmodel import select
+
+    from treg import crypto
+    from treg.infra.db import session_maker
+    from treg.models import OAuthRefresh
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    body, _, org_id = await _grant_full(clients, "resource@example.test")
+    async with session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(
+            OAuthRefresh.token_hash == crypto.hash_token(body["refresh_token"])))).scalar_one()
+        row.resource = resource.format(mcp=mcp_oauth.mcp_resource_url().rstrip("/"),
+                                       sheets=mcp_oauth.sheets_resource_url())
+        await db.commit()
+    assert await _first_call_connected(clients, org_id) is connected
+
+
+async def test_first_call_ignores_a_teammates_grant(clients):
+    from conftest import accept_with_code
+
+    _, _, org_id = await _grant_full(clients, "connected@example.test")
+    assert await _first_call_connected(clients, org_id) is True
+    email = "teammate@example.test"
+    invite = await clients.post(f"/orgs/{org_id}/invites", json={"email": email, "role": "member"},
+                                headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})
+    accepted = await accept_with_code(clients, json={"email": email, "code": invite.json()["code"]})
+    assert accepted.status_code == 200
+    claims = session.read_identity_claims(accepted.json()["token"])
+    clients.cookies.set("treg_session", session.make_session(claims["uid"], token_version=claims["tv"]))
+    assert await _first_call_connected(clients, org_id) is False
+
+
 async def test_refreshing_ROTATES_the_token_and_the_new_one_works(clients):
     """The old token is spent, the new one carries on, and the access token that comes out still
     drives the tools — a refresh that returned an unusable token would fail silently an hour later."""
@@ -920,6 +966,7 @@ async def test_a_new_account_gets_its_first_team_at_consent(clients):
     r = await clients.post("/oauth/authorize", data={**params, "org_id": 0, "decision": "allow"},
                            follow_redirects=False)
     assert r.status_code == 302 and "code=" in r.headers["location"], r.text
+    assert any(h.startswith('treg_dub="";') and "Max-Age=0" in h for h in r.headers.get_list("set-cookie"))
     code = r.headers["location"].split("code=")[1].split("&")[0]
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code, "redirect_uri": "https://client.test/cb",
@@ -1085,9 +1132,13 @@ async def test_the_team_on_a_grant_can_be_moved_without_reconnecting(clients):
     assert len(grants) == 1 and grants[0]["team_name"], "and named, not just slugged"
     grant = grants[0]["grant"]
 
+    assert await _first_call_connected(clients, org_id) is True
+    assert await _first_call_connected(clients, other["org_id"]) is False
     moved = await clients.post(f"/oauth/grants/{grant}/team", json={"team": other["org"]}, headers=me)
     assert moved.status_code == 200, moved.text
     assert moved.json()["team"] == other["org"]
+    assert await _first_call_connected(clients, org_id) is False
+    assert await _first_call_connected(clients, other["org_id"]) is True
 
     r = await clients.post("/oauth/token", data={
         "grant_type": "refresh_token", "refresh_token": body["refresh_token"],
@@ -1371,7 +1422,7 @@ async def test_an_expired_grant_is_not_presented_as_authorized(clients):
     from treg.infra.db import session_maker
     from treg.models import OAuthRefresh
 
-    body, client_id, _ = await _grant_full(clients, "expired-list@superdesign.dev")
+    body, client_id, org_id = await _grant_full(clients, "expired-list@superdesign.dev")
     me = await _as("expired-list@superdesign.dev")
     async with session_maker() as db:
         row = (await db.execute(select(OAuthRefresh).where(
@@ -1382,6 +1433,7 @@ async def test_an_expired_grant_is_not_presented_as_authorized(clients):
         await db.commit()
 
     assert (await clients.get("/oauth/grants", headers=me)).json() == []
+    assert await _first_call_connected(clients, org_id) is False
     refused = await clients.post("/oauth/token", data={
         "grant_type": "refresh_token", "refresh_token": body["refresh_token"],
         "client_id": client_id})

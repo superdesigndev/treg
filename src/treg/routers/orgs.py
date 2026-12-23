@@ -38,14 +38,18 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import slugify
 from ..domain.identity.access import (
-    NoTeam,
     Caller,
-    role_at_least,
+    Identity,
+    NoTeam,
+    lock_first_team,
     require_identity,
-    require_person,
     require_member,
+    require_onboarding,
+    require_team_joiner,
+    role_at_least,
 )
 from ..domain.identity import api_keys as managed_keys
+from ..domain.identity import mcp_oauth
 from ..domain.identity.emails import AGENT_DOMAIN, is_agent_email, is_machine_email, norm_email
 from ..domain.identity import session as identity_session
 from ..infra import team_guard
@@ -438,16 +442,12 @@ signup_router = app
 @app.post("/orgs")
 async def create_org(
     body: OrgIn, request: Request, response: Response,
-    user: User = Depends(require_identity),
-    treg_session: str = Cookie(default=""),
-    x_treg_token: str = Header(default=""),
+    joiner: Identity = Depends(require_team_joiner),
 ) -> dict:
-    if not x_treg_token and (identity_session.read_session_claims(treg_session) or {}).get("sso_org_id") is not None:
-        raise HTTPException(403, "sign in normally to create another team")
     require_managed_cli(request, team_change=True)
     try:
         result = await signup_use_cases.create_org(
-            user=user,
+            user=joiner.user, first_team_only=joiner.bootstrap,
             name=body.name,
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
@@ -557,6 +557,9 @@ async def create_invite(
     project_access = await _normalize_project_access(body.project_access, org_id, db)
     if body.landing is not None and not _LANDING_RE.match(body.landing):
         raise HTTPException(status_code=422, detail="landing must be a detail path like /app/skills/<name>")
+    if not await teams.take_invite_slot(db, org_id, caller.user.id):
+        raise HTTPException(status_code=429, detail=(
+            f"a team or an account can send {teams.MAX_INVITES_PER_DAY} invites in 24 hours; try again later"))
     code = crypto.new_token()
     # A second secret for the email link only, never returned here. Neither it nor `code` signs anyone
     # in; /auth/invite-signin only prefills the invitee's address on the login page.
@@ -586,15 +589,19 @@ async def create_invite(
 
 @app.post("/invites/accept")
 async def accept_invite(
-    body: AcceptIn, request: Request, response: Response, user: User = Depends(require_person),
+    body: AcceptIn, request: Request, response: Response, joiner: Identity = Depends(require_team_joiner),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Join a team with an invite code, signed in as the invited email.
 
     The code is also returned to the admin who created the invite, so it only names the invite; it
     never proves who the caller is. The caller's own sign-in (email code, GitHub or Google) proves
-    the email, exactly as on `POST /invites/{id}/accept`. A key pinned to one team cannot accept."""
+    the email, exactly as on `POST /invites/{id}/accept`. A bootstrap token can join only while the
+    account has no memberships. Otherwise sign in with a session or a human identity token."""
     require_managed_cli(request, team_change=True)
+    user = joiner.user
+    if joiner.bootstrap:
+        await lock_first_team(db, user.id)
     invite = (
         await db.execute(select(Invite).where(Invite.code_hash == crypto.hash_token(body.code)))
     ).scalar_one_or_none()
@@ -648,7 +655,7 @@ async def _join_invited_team(
 
 @app.get("/invites/mine")
 async def my_invites(
-    user: User = Depends(require_identity), db: AsyncSession = Depends(get_session)
+    user: User = Depends(require_onboarding), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
     """Every pending invite addressed to MY email — the code-free door. Proving my email (via any
     login method) is enough to see these; the invite code becomes a shortcut, not a requirement."""
@@ -703,12 +710,14 @@ invite_management_router = app
 
 @app.post("/invites/{invite_id}/accept")
 async def accept_my_invite(
-    invite_id: int, request: Request, response: Response, user: User = Depends(require_person),
+    invite_id: int, request: Request, response: Response, joiner: Identity = Depends(require_team_joiner),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Accept an invite addressed to my already-proven email by its id (the dashboard's list)."""
     require_managed_cli(request, team_change=True)
-    return await _join_invited_team(db, response, await db.get(Invite, invite_id), user)
+    if joiner.bootstrap:
+        await lock_first_team(db, joiner.user.id)
+    return await _join_invited_team(db, response, await db.get(Invite, invite_id), joiner.user)
 
 
 @app.get("/orgs/{org_id}/invites")
@@ -1207,8 +1216,9 @@ async def team_first_call(
     org_id: int, response: Response,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
 ) -> dict:
-    """Getting started's progress: has an agent reached this team, and which tool did its first
-    successful call reach. Each answer is at most one indexed row; no usage scan."""
+    """Report the team's first successful tool call. Until then, indexed EXISTS checks look
+    for team activity with a caller, the member's use of an active Default or Additional key,
+    or a live MCP OAuth grant for this member and team."""
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not your org")
     response.headers["Cache-Control"] = "no-store"
@@ -1224,15 +1234,18 @@ async def team_first_call(
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}
-    # A check-in or any audited call, or this member's Default key presented by a CLI or agent
-    # (a browser session never touches it).
+    # > "" skips anonymous refresh-reuse audits with a range on the covering (org_id, user_email) index.
     seen = (await db.execute(select(select(CallRecord.id).where(
-        CallRecord.org_id == org_id).exists()))).scalar_one()
+        CallRecord.org_id == org_id, CallRecord.user_email > "",
+    ).exists()))).scalar_one()
     if not seen:
         seen = (await db.execute(select(select(ApiKey.id).where(
             ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,
-            ApiKey.kind == managed_keys.DEFAULT_KIND, ApiKey.last_used_at.is_not(None),
+            ApiKey.kind.in_((managed_keys.DEFAULT_KIND, managed_keys.ADDITIONAL_KIND)),
+            ApiKey.state == managed_keys.ACTIVE, ApiKey.last_used_at.is_not(None),
         ).exists()))).scalar_one()
+    if not seen:
+        seen = await mcp_oauth.has_live_grant(caller.user.id, org_id, db)
     return {"connected": seen, "first_call": None}
 
 

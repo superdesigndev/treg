@@ -70,8 +70,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-ai-keyword-data-keywords-search-volume-live.json
-  price: {value: '0.0102', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0001'
+    base: '0.01'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.0101', variable: true}
+    note: '$0.01 a call plus $0.0001 per keyword: $0.11 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/ai-keyword-search-volume', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 1000}}
   capability: ai-search.keywords.volume
 - id: dataforseo.ai-optimization-llm-mentions-historical-live
   platform: ai-search
@@ -437,8 +445,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-search-mentions-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.search
 - id: dataforseo.ai-optimization-llm-mentions-search-live
   verified: '2026-11-16'
@@ -506,12 +522,16 @@ endpoints:
       language_code: en
       limit: 3
     bodyType: json
-  price: {value: '0.1', currency: USD, per: 1, unit: call, note: '$0.1 per request + $0.001 per returned row, the same rate as dataforseo.ai-optimization-llm-mentions-search-mentions-live; the response `cost` is the exact charge and settles the call'}
-  provenance:
-    source: rate_card_api
-    source_url: https://api.dataforseo.com/v3/appendix/user_data
-    checked: '2026-11-16'
-    confidence: verified
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
 - id: dataforseo.ai-optimization-llm-mentions-target-metrics-live
   platform: ai-search
   method: POST
@@ -1274,8 +1294,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-top-mentioned-brands-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_brands
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-brands-lite-live
   platform: ai-search
@@ -1518,8 +1546,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-top-mentioned-domains-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_domains
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-domains-lite-live
   platform: ai-search
@@ -1643,8 +1679,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-top-mentioned-domains-lite-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_domains
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-pages-live
   platform: ai-search
@@ -1768,8 +1812,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-top-mentioned-pages-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_pages
 - id: dataforseo.ai-optimization-llm-mentions-top-pages-live
   verified: '2026-11-16'
@@ -1963,8 +2015,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.ai-optimization-llm-mentions-top-mentioned-pages-lite-live.json
-  price: {value: '0.103', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned row: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_pages
 - id: dataforseo.dataforseo-labs-amazon-bulk-search-volume-live
   platform: amazon
@@ -2020,8 +2080,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-amazon-bulk-search-volume-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-amazon-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 1000}}
   observed_time: 0.51
 - id: dataforseo.dataforseo-labs-amazon-product-competitors-live
   platform: amazon
@@ -2292,8 +2360,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-amazon-ranked-keywords-live.json
-  price: {value: '0.01548', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-amazon-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.132'}
 - id: dataforseo.dataforseo-labs-amazon-related-keywords-live
   platform: amazon
   method: POST
@@ -2365,8 +2441,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-amazon-related-keywords-live.json
-  price: {value: '0.0126', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01308', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: about $0.013 at the default `depth` 1, $0.132 for 1000. The hold covers what `depth` can return, at most `limit` keywords (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-amazon-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.related_held, max: '0.132'}
 - id: dataforseo.merchant-amazon-asin-live-advanced
   capability: amazon.product.variants
   platform: amazon
@@ -2678,8 +2762,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-info-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per app, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -2826,8 +2917,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-list-task-post.json
-  price: {value: '0.0024', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3059,8 +3157,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-reviews-task-post.json
-  price: {value: '0.006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 25 reviews of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_25_held, max: '3.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3201,8 +3306,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-searches-task-post.json
-  price: {value: '0.0024', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3511,8 +3623,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-apple-keywords-for-app-live.json
-  price: {value: '0.0132', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-labs-app-store-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.132'}
 - id: dataforseo.serp-baidu-locations-country
   added: '2026-07-28'
   kind: utility
@@ -3658,8 +3778,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-baidu-organic-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth`, ten times that with `get_website_url`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/baidu-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '120.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: baidu.serp.organic
   resource_ownership:
@@ -4342,8 +4469,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-bing-organic-live-advanced.json
-  price: {value: '0.002', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.002'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: '$0.002 per started 10 results of `depth` (10 when left out): $0.006 at depth 30, $0.02 at depth 100. A search operator in the keyword (site:, inurl: and the like) multiplies it by 5. `calculate_rectangles` adds $0.002. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/bing-organic-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.serp_held, max: '1.01'}
   expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
@@ -4722,10 +4856,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/ai-optimization/llm-scraper
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -5164,10 +5295,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/ai-optimization/llm-scraper
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -5318,8 +5446,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-google-extended-reviews-task-post.json
-  price: {value: '0.0015', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    base: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, value: '0.0015', variable: true}
+    note: 'Standard queue: $0.00075 per started 20 reviews of each task''s `depth`, plus $0.0015 for a `keyword` or $0.00075 for a `place_id` or `cid`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/google-reviews-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.extended_reviews_held, max: '39.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -5749,8 +5885,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-google-my-business-updates-task-post.json
-  price: {value: '0.00225', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    base: '0.0015'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, value: '0.00225', variable: true}
+    note: 'Standard queue: $0.00075 per started 10 updates of each task''s `depth`, plus $0.0015 per task, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.updates_held, max: '67.6500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -5964,8 +6108,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-google-reviews-task-post.json
-  price: {value: '0.00375', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 10
+    round: up
+    unit: review
+    display: {unit: reviews, grouped: true}
+    note: '$0.00075 per started 10 reviews of each task''s `depth` (10 when left out), twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/google-reviews-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.google_reviews_held, max: '67.35'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -6279,13 +6431,15 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-bulk-keyword-difficulty-live.json
   price:
-    value: '0.01236'
+    value: '0.00012'
+    base: '0.012'
     currency: USD
     per: 1
-    unit: call
-    display: {unit: call, variable: true}
-    note: '$0.012 per request + $0.00012 per requested keyword, so the quoted $0.01236 is the floor (the catalog example''s 3 keywords). A 200-keyword call is $0.036 and the 1000-keyword maximum is $0.132. The response `cost` is the exact charge and settles the call.'
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 1000}}
 - id: dataforseo.dataforseo-labs-google-bulk-traffic-estimation-live
   platform: google
   method: POST
@@ -6355,8 +6509,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-bulk-traffic-estimation-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: target
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per target: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.targets, max: 1000}}
 - id: dataforseo.dataforseo-labs-google-categories-for-domain-live
   platform: google
   method: POST
@@ -6605,8 +6767,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-competitors-domain-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: domain
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned domain: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` domains (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-domain-intersection-live
   platform: google
   method: POST
@@ -6699,8 +6869,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-domain-intersection-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-domain-metrics-by-categories-live
   platform: google
   method: POST
@@ -6954,8 +7132,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-historical-bulk-traffic-estimation-live.json
-  price: {value: '0.1236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    base: '0.12'
+    currency: USD
+    per: 1
+    unit: target
+    display: {unit: call, value: '0.1212', variable: true}
+    note: '$0.12 a call plus $0.0012 per target: $1.32 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.targets, max: 1000}}
 - id: dataforseo.dataforseo-labs-google-historical-keyword-data-live
   platform: google
   method: POST
@@ -7006,8 +7192,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-historical-keyword-data-live.json
-  price: {value: '0.01212', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.096 for 700. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 700}}
 - id: dataforseo.dataforseo-labs-google-historical-rank-overview-live
   platform: google
   method: POST
@@ -7242,8 +7436,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-keyword-ideas-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.096', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.096 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (700 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.ideas_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-keyword-overview-live
   platform: google
   method: POST
@@ -7306,8 +7508,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-keyword-overview-live.json
-  price: {value: '0.02412', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.096 for 700. `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.keywords_held, max: '0.192'}
 - id: dataforseo.dataforseo-labs-google-keyword-suggestions-live
   platform: google
   method: POST
@@ -7404,13 +7614,15 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-keyword-suggestions-live.json
   price:
-    value: '0.01212'
+    value: '0.00012'
+    base: '0.012'
     currency: USD
     per: 1
-    unit: call
-    display: {unit: call, variable: true}
-    note: '$0.012 per request + $0.00012 per returned keyword, so the quoted $0.01212 is the floor: a full default page (limit 100) is $0.024 and limit 1000 is $0.132. The response `cost` is the exact charge and settles the call.'
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-keywords-for-app-live
   platform: google
   method: POST
@@ -7679,8 +7891,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-keywords-for-site-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-page-intersection-live
   platform: google
   method: POST
@@ -7784,8 +8004,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-page-intersection-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-relevant-pages-live
   platform: google
   method: POST
@@ -7887,8 +8115,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-relevant-pages-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: page
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned page: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` pages (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.264'}
 - id: dataforseo.dataforseo-labs-google-search-intent-live
   platform: google
   method: POST
@@ -7935,8 +8171,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-search-intent-live.json
-  price: {value: '0.01248', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 1000}}
 - id: dataforseo.dataforseo-labs-google-serp-competitors-live
   platform: google
   method: POST
@@ -8020,8 +8264,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.dataforseo-labs-google-serp-competitors-live.json
-  price: {value: '0.0126', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: domain
+    display: {unit: call, value: '0.024', variable: true}
+    note: '$0.012 a call plus $0.00012 per returned domain: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.132'}
 - id: dataforseo.dataforseo-labs-google-subdomains-live
   platform: google
   method: POST
@@ -8680,8 +8932,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-product-info-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per product, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -8854,8 +9113,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-products-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per started 40 products of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.ads_held, max: '3.6000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9039,8 +9305,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-sellers-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per started 10 sellers of each task''s `depth`, twice that with `get_shops_on_google`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '200.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9216,8 +9489,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-ads-advertisers-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per task, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-ads-advertisers-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9376,8 +9656,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-ads-search-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 40 results of each task''s `depth` (40 when left out), twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-ads-search-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.ads_held, max: '2.16'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9617,10 +9904,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/serp/google-ai-mode-serp-api
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -10332,8 +10616,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-jobs-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth` (10 when left out), twice that at `priority` 2. A search operator in the keyword (site:, inurl: and the like) multiplies it by 5. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-jobs-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.serp_held, max: '60.48'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -10698,10 +10989,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/serp/google-maps-serp-api
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '120.0000'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -10884,6 +11172,10 @@ endpoints:
         type: boolean
         required: false
         note: '<p><em>load asynchronous ai overview</em><p>optional field<p>set to <code>true</code> to obtain <code>ai_overview</code> items is SERPs even if they are loaded asynchronously;<p>if set to <code>false</code>, you will only obtain <code>ai_overview</code> items from cache;<p>default value: <code>false'
+      resolve_goto_urls:
+        type: boolean
+        required: false
+        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price, slower answer (dataforseo.google.serp.organic takes 45 seconds to 3 minutes with it): allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing'
       location_name:
         type: string
         required: false
@@ -10992,9 +11284,17 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-organic-live-advanced.json
-  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
-  price: {value: '0.004', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
+  price:
+    value: '0.002'
+    base: '0.002'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, value: '0.004', variable: true}
+    note: '$0.004 for the first 10 results of `depth` (10 when left out) and $0.002 per further 10: $0.008 at depth 30, $0.022 at depth 100. $0.002 of the first page restores poisoned results; `resolve_poisoned_results: false` leaves it out, and so do udm=web and udm=14. A search operator in the keyword (site:, inurl: and the like) multiplies the page price by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.002 each, and `people_also_ask_click_depth` $0.00015 a click. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.organic_held, max: '1.01'}
   expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
@@ -11180,19 +11480,14 @@ endpoints:
     bodyType: json
   price:
     value: '0.0006'
+    base: '0.0006'
     currency: USD
     per: 1
     unit: call
-    note: 'Standard queue, per SERP of 10 results: a larger `depth` bills each started 10 results. The hold covers every task in the array; the envelope `cost` DataForSEO reports for the submission is the bill.'
-  provenance:
-    source: observed
-    source_url: https://dataforseo.com/pricing/serp/google-organic-serp-api
-    checked: '2026-11-16'
-    confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+    display: {unit: call, value: '0.0012', variable: true}
+    note: 'Standard queue: $0.0012 for the first 10 results of each task''s `depth` (10 when left out) and $0.0006 per further 10, twice that at `priority` 2. $0.0006 of the first page restores poisoned results; `resolve_poisoned_results: false` leaves it out, and so do udm=web and udm=14. A search operator in the keyword (site:, inurl: and the like) multiplies the page price by 5. `calculate_rectangles` and `load_async_ai_overview` add $0.0006 each, and `people_also_ask_click_depth` $0.00015 a click. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.organic_held, max: '60.6'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -11361,8 +11656,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-search-by-image-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per page of 100 results, twice that with `calculate_rectangles`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-search-by-image-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '120.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -11545,8 +11847,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-info-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per app, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -11695,8 +12004,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-list-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -11820,8 +12136,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-listings-search-live.json
-  price: {value: '0.11', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    base: '0.1'
+    currency: USD
+    per: 1
+    unit: record
+    display: {unit: call, value: '0.2', variable: true}
+    note: '$0.1 a call plus $0.001 per returned app: $0.2 for a full default page, $1.1 at `limit` 1000. The hold covers `limit` apps (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.1'}
 - id: dataforseo.app-data-google-app-reviews-task-get-advanced
   people_data: false
   added: '2026-10-15'
@@ -11927,8 +12251,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-reviews-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 150 reviews of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_150_held, max: '100.0500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -12069,8 +12400,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-searches-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 30 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_30_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -12251,8 +12589,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-naver-organic-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 20 results of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/naver-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_20_held, max: '12.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: naver.serp.organic
   resource_ownership:
@@ -12551,8 +12896,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-seznam-organic-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth`, twice that with `calculate_rectangles`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/seznam-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '24.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: seznam.serp.organic
   resource_ownership:
@@ -12739,8 +13091,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-tripadvisor-reviews-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 10 reviews of each task''s `depth`, plus $0.00075 for a task that names a language, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-tripadvisor-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tripadvisor_reviews_held, max: '67.5000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: tripadvisor.business.reviews
   resource_ownership:
@@ -12868,8 +13227,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-tripadvisor-search-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 30 listings of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-tripadvisor-search-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_30_held, max: '1.0500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: tripadvisor.search.businesses
   resource_ownership:
@@ -13119,8 +13485,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-trustpilot-search-task-post.json
-  price: {value: '0.0015', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 10 listings of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-trustpilot-search-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '2.1000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: trustpilot.search.businesses
   resource_ownership:
@@ -13433,8 +13806,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-bulk-referring-domains-live.json
-  price: {value: '0.02436', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: target
+    display: {unit: call, value: '0.024036', variable: true}
+    note: '$0.024 a call plus $0.000036 per target: $0.06 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.targets, max: 1000}}
 - id: dataforseo.backlinks-bulk-spam-score-live
   platform: web
   method: POST
@@ -13483,8 +13864,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-bulk-spam-score-live.json
-  price: {value: '0.02436', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: target
+    display: {unit: call, value: '0.024036', variable: true}
+    note: '$0.024 a call plus $0.000036 per target: $0.06 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.targets, max: 1000}}
 - id: dataforseo.backlinks-domain-intersection-live
   platform: web
   method: POST
@@ -13585,8 +13974,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-domain-intersection-live.json
-  price: {value: '0.02418', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: domain
+    display: {unit: call, value: '0.0276', variable: true}
+    note: '$0.024 a call plus $0.000036 per returned domain: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.06'}
 - id: dataforseo.backlinks-domain-pages-live
   platform: web
   method: POST
@@ -13757,8 +14154,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-domain-pages-summary-live.json
-  price: {value: '0.024144', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: page
+    display: {unit: call, value: '0.0276', variable: true}
+    note: '$0.024 a call plus $0.000036 per returned page: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` pages (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.06'}
 - id: dataforseo.backlinks-history-live
   platform: web
   method: POST
@@ -13927,8 +14332,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.backlinks-page-intersection-live.json
-  price: {value: '0.02418', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.000036'
+    base: '0.024'
+    currency: USD
+    per: 1
+    unit: row
+    display: {unit: call, value: '0.0276', variable: true}
+    note: '$0.024 a call plus $0.000036 per returned row: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.06'}
 - id: dataforseo.backlinks-referring-networks-live
   platform: web
   method: POST
@@ -14331,8 +14744,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-business-listings-search-live.json
-  price: {value: '0.01308', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00036'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: record
+    display: {unit: call, value: '0.048', variable: true}
+    note: '$0.012 a call plus $0.00036 per returned business: $0.048 for a full default page, $0.372 at `limit` 1000. The hold covers `limit` businesses (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-listings-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '0.372'}
 - id: dataforseo.business-data-social-media-pinterest-live
   platform: pinterest
   method: POST
@@ -15011,8 +15432,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.domain-analytics-technologies-domains-by-html-terms-live.json
-  price: {value: '0.024', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: domain
+    display: {unit: call, value: '0.132', variable: true}
+    note: '$0.012 a call plus $0.0012 per returned domain: $0.132 for a full default page, $12.012 at `limit` 10000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/domain-analytics-api/domain-technologies-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.domains_held, max: '12.012'}
 - id: dataforseo.domain-analytics-technologies-domains-by-technology-live
   platform: web
   method: POST
@@ -15108,12 +15537,15 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/dataforseo.domain-analytics-technologies-domains-by-technology-live.json
   price:
-    value: '0.0384'
+    value: '0.0012'
+    base: '0.012'
     currency: USD
     per: 1
-    unit: call
-    note: 'DataForSEO bills by domains returned, not per call: over the 14 days to 2026-10-02 real charges ran $0.038 median and $2.41 at the top (large `limit`), so keep `limit` small. The response `cost` is the exact charge and settles the call.'
-  provenance: {source: observed, checked: '2026-10-02', confidence: verified}
+    unit: domain
+    display: {unit: call, value: '0.132', variable: true}
+    note: '$0.012 a call plus $0.0012 per returned domain: $0.132 for a full default page, $12.012 at `limit` 10000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/domain-analytics-api/domain-technologies-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.domains_held, max: '12.012'}
 - id: dataforseo.domain-analytics-technologies-technologies
   added: '2026-07-28'
   kind: utility
@@ -15313,8 +15745,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.domain-analytics-whois-overview-live.json
-  price: {value: '0.1224', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    base: '0.12'
+    currency: USD
+    per: 1
+    unit: domain
+    display: {unit: call, value: '0.24', variable: true}
+    note: '$0.12 a call plus $0.0012 per returned domain: $0.24 for a full default page, $1.32 at `limit` 1000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/domain-analytics-api/domain-analytics-whois-api', checked: '2026-12-22', confidence: verified}
+  reserve: {plugin: dataforseo.limit_held, max: '1.32'}
 - id: dataforseo.keywords-data-clickstream-data-bulk-search-volume-live
   platform: web
   method: POST
@@ -15361,8 +15801,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.keywords-data-clickstream-data-bulk-search-volume-live.json
-  price: {value: '0.01236', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00012'
+    base: '0.012'
+    currency: USD
+    per: 1
+    unit: keyword
+    display: {unit: call, value: '0.01212', variable: true}
+    note: '$0.012 a call plus $0.00012 per keyword: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/keywords-data/clickstream-api-pricing', checked: '2026-12-22', confidence: verified}
+  reserve: {entities: {from: body.*.keywords, max: 1000}}
 - id: dataforseo.keywords-data-clickstream-data-dataforseo-search-volume-live
   platform: web
   method: POST
@@ -17479,7 +17927,7 @@ endpoints:
   price: {value: '0.006', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.appendix-goto-url-converter
-  verified: '2026-11-16'
+  verified: '2026-12-23'
   example_response: examples/dataforseo.appendix-goto-url-converter.json
   added: '2026-11-16'
   kind: utility
@@ -17487,11 +17935,14 @@ endpoints:
   method: POST
   path: /appendix/goto_url_converter
   price:
-    value: '0'
+    value: '0.001'
     currency: USD
+    per: 1
     unit: call
-    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card
-  settle: null
+    display: {unit: call, variable: true}
+    note: '$0.001 per task, up to 100 URLs each. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://docs.dataforseo.com/v3/appendix/goto_url_converter/', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1000'}
   expect: null
   name: "Resolve Google goto redirect URLs"
   summary: The real page behind each google.com/goto URL that Google SERP results carry, returned as `result[] = {goto, url}`; a URL it cannot resolve comes back with no `url`.

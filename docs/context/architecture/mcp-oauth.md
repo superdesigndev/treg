@@ -20,7 +20,6 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
-  - tests/test_mcp_call_nulls.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_routed_deadline.py
   - tests/test_mcp_call_text.py
@@ -29,6 +28,7 @@ sources:
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
+  - tests/test_mcp_get_siblings.py
   - tests/test_mcp_search_templates.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
@@ -69,13 +69,17 @@ arguments. Team MCP directs callers to `call` unless the catalog declares `raw_r
 Those templates target `call_media` with `endpoint_id`, `body` and any headers from `test_request`.
 The hint explains provider credentials and any overflow charge. For a routed endpoint, set
 `max_cost_usd` for a USD ceiling and put other routing controls in `headers`.
-A routed id's `endpoint` holds the fields `treg catalog get` prints for it
-(`routers.views.catalog.endpoint`), and `limit` lists more providers as `--limit` does.
+A routed id's `endpoint` shares the `treg catalog get` view (`routers.views.catalog.endpoint`).
+MCP replaces the CLI call lines and their notes with `call_template` and route hints.
+The `limit` argument lists more providers as `--limit` does.
 Multipart templates put fields in `form` and name the files to supply in `uploads`.
 Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
-are present.
+are present. With `mcp_get_siblings=cap_10`, `catalog_get` keeps the first 10 ranked siblings
+and any additional routed alternatives. Only lists longer than 10 include `siblings_total`,
+the full count before the cap. Answers with a routing plan omit the sibling list and its total.
+The control arm and the HTTP endpoint keep the full list.
 
 To cap a call billed from the team's treg balance, set `call.max_cost_usd` on team MCP to a
 finite, strictly positive number. If the caller also sends `headers["X-Treg-Route-Max-Cost"]`,
@@ -158,9 +162,12 @@ responses on all four paths and checks that retired calls never reach a provider
   provider-specific `fields` belongs in `params`, `query` or `body` in every group.
 - For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
   decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
-  before sending. An omitted, null or empty selection keeps the full answer. Choose stable
-  required paths. Any path absent throughout the answer returns the full body and a bounded
-  list of missing paths. A present null counts as a match.
+  before sending. An omitted, null or empty selection keeps the full answer. Paths start at
+  the JSON root. `call` ignores one leading `body.` unless the root object has a `body` key.
+  If any path matches, including a present null, `call` returns the selected fields. If none
+  match, it returns the full body. `projection.missing_fields` lists unmatched paths in request
+  order, using the first spelling of each distinct path. When the receipt would exceed 2 KiB,
+  `missing_fields_omitted` counts the paths left off the list.
 - Selection runs after guidance and invitations on final 2xx JSON objects or arrays up to
   8 MiB. Failed, pending (including `reserved_usd`) and empty answers stay whole. A routed
   `miss` counts as `empty`, preserving the raw fallback. Exceeding depth 64 (`too_deep`) or
@@ -170,14 +177,12 @@ responses on all four paths and checks that retired calls never reach a provider
   positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
   no field. Selection changes only this reply, including on a replay. Provider inputs, price,
   idempotency and archive contents are independent of the selection.
-- `_LeanSchemaGate` applies two independent, opt-in
-  [output experiments](data-model.md#product-analytics-writer-analyticspy) after the hub,
-  OpenAI and `_CallSchemaGate` filters. `mcp_call_desc=lean` puts pricing, retry and media guidance in the first 1,000 UTF-8
-  bytes of the `call` description so it survives host truncation. `mcp_schema_titles=strip` removes
-  string `title` annotations from input and output schemas. A property or definition named `title`,
-  literal JSON values and tool annotations survive. Both changes apply to the current response
-  only. The SDK keeps the original schemas for validation. For bearers in either experiment or
-  the projection treatment or control group, `mcp_tools_list_served` measures the final list
+- After the hub, OpenAI and `_CallSchemaGate` filters, `_LeanSchemaGate` applies the
+  [schema title experiment](data-model.md#product-analytics-writer-analyticspy).
+  `mcp_schema_titles=strip` removes string `title` annotations from the current list's input and
+  output schemas. A property or definition named `title`, literal JSON values and tool annotations
+  survive. The SDK keeps the original schemas for validation. For bearers in the schema title
+  or projection experiment, including controls, `mcp_tools_list_served` measures the final list
   sent by the server (sampled at `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT`, default 1, with
   `sample_weight`). A host can reuse a cached list without requesting another one.
 - `call_result` (scope
@@ -302,12 +307,13 @@ Team `catalog_search` takes `free` (only sponsored endpoints, words optional; th
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
 lookup's `daily_free`, marks each row the team may call with `:free`, a routed one over a sponsored
-provider included. While calls remain, an eligible template uses `<id>:free` unless
-`own_key` is set, which keeps the plain id. When a row is used up, a `free=true` search omits its
+provider included. While available, an eligible template uses `<id>:free` unless
+`own_key` is set, which keeps the plain id. When a row is paused or used up, a `free=true` search omits its
 template and an ordinary search keeps the plain one. When all marked rows are used up,
 `daily_free_note` offers a retry after reset or the plain id at its listed price.
 Team `catalog_get` accepts the plain id and `<id>:free`. Its template uses the plain id once used
-up or when no offer applies, with a hint explaining an unoffered variant.
+up or when no offer applies, with a hint explaining an unoffered variant. During a pause the plain
+lookup keeps the paid template and an explicit `<id>:free` lookup shows the reset without a template.
 ([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
@@ -327,6 +333,7 @@ and dashboard action; `call` preserves it so the agent
 can tell the human what to authorize and retry. No MCP response includes a credential. MCP
 preserves HTTP `Retry-After` as `retry_after` on transient refusals such as
 [org admission](org-flow-control.md) limits and database saturation.
+A 429 `sponsored_refused` gets no hint: its message already says when to retry and what the limit covers.
 
 **When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
 `insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog
@@ -502,15 +509,14 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   which fills every absent key as `null` in `structuredContent`, and a strict client validating
   against `type: string` refuses the whole answer with -32602. FastMCP's own client is lenient, so the
   suite validates real `structuredContent` with `jsonschema` playing the strict client.
-- Only for `/mcp/`'s `call`, the opt-in `mcp_call_nulls=omit` arm drops optional top-level null
-  metadata from `structuredContent` after SDK validation. It keeps `body` last, including a JSON
-  null, and leaves nested values, text blocks, `isError` and the advertised schema unchanged.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
-- Only team `call` opts into compact JSON text when `mcp_call_text=compact`. The registration
-  wrapper encodes the original dict once, with the receipt and hints before `body`. Control
-  and unenrolled callers keep the SDK's indented text. Both paths preserve the same
-  `structuredContent` padding and `projection` visibility. Direct Python calls return the dict.
+- Team `call`, `catalog_search` and `catalog_get` always encode the original dictionary as
+  compact JSON in `content[0].text`. The registration wrapper pads absent top-level fields
+  with `null` for `structuredContent` and validates it against the tool's declared type.
+  `call` keeps the receipt and hints before `body` and applies the usual `projection` visibility
+  rules. Direct Python calls still return the dictionary. Explicit `CallToolResult` errors
+  pass through with their original content and error flag.
 
 ## Responses are gzip-compressed at the origin
 
@@ -713,11 +719,14 @@ identities, an agent cannot tell a plausible slug from the intended team.
 Lifecycle rules:
 
 - **Family authority is separate from token provenance.** `OAuthGrant.current_org_id` is the one
-  mutable answer that `family_org`, listing and refresh read; `OAuthRefresh.org_id` never changes, so
-  a retired-token replay is audited against the team that token named. `OAuthGrant.granted_at` is the
-  consent time, so rotation never makes an old authorization look new. A refresh racing a move cannot
-  revert it.
+  mutable answer that `family_org`, listing, refresh and `has_live_grant` read.
+  `OAuthRefresh.org_id` never changes, so a retired-token replay is audited against the team that
+  token named. `OAuthGrant.granted_at` is the consent time, so rotation never makes an old
+  authorization look new. A refresh racing a move cannot revert it.
 - **Live means non-retired and non-expired** (`refresh_is_live`) for refresh, listing and moves.
+  Getting started's `has_live_grant` applies the same test in SQL to the user's refresh tokens
+  for the current MCP audience or a configured alias, including older spellings without the
+  trailing slash. Sheets and retired connector grants do not count.
 - **A grant dies with the membership it was consented under**; otherwise it would keep minting tokens
   and spring back if the membership were restored.
 - **A rolling deploy cannot strand a family without authority.** An old binary can still issue only
@@ -732,20 +741,25 @@ Lifecycle rules:
 
 ## Codes and refresh
 
-Authorization codes are single-use and deleted before validation, not flagged: holding one while
-checking leaves a window where two redemptions both read it. Let the database arbitrate.
+Consent, code exchange, refresh and `POST /auth/revoke-tokens` take the same user lock through
+commit. Approval checks the browser session and team access under that lock. Only the exchange
+that deletes the code can issue tokens. The deletion commits with issuance on success and still
+commits if validation refuses the exchange.
 
-Refresh tokens rotate, and the retired row is kept so a replay is recognizable: a deleted token looks
-merely unknown, a retired one proves a spent credential was reused. A retrying client and a thief are
-then indistinguishable, so the whole `family_id` is revoked. Being wrong that way costs one sign-in;
-the other way costs somebody's balance.
+Account revocation increments `token_version`, deletes the user's pending codes and retires their
+remaining refresh tokens across all teams and resources in one transaction. It preserves
+`OAuthGrant` and prior retirement reasons. Refresh reads the token again under the lock. Reusing
+a token retired by rotation ends the remaining family and records `oauth.refresh_reuse` against
+the token's original team. An explicitly revoked token or an already closed family gets
+`invalid_grant` without a reuse event.
 
 ## Tokens are exchanged, not forwarded
 
 `_grant` validates an OAuth access token and presents it onward as a short-lived, typed
 `aud=identity` token for its user, pinned to the grant's org, with its explicit expiry enforced. That
 keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token type, and means
-`_resolve_org` must honour the pinned team. For a native identity bearer, `_grant` surfaces
+`_resolve_org` must honour the pinned team. The grant's check and the member it resolves to are kept
+a minute ([the caller cache](multi-tenancy.md#the-caller-cache)). For a native identity bearer, `_grant` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 

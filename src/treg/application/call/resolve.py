@@ -9,7 +9,7 @@ import math
 import re
 from email import policy
 from email.parser import BytesParser
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
 from urllib.parse import parse_qsl, urlsplit
@@ -22,10 +22,10 @@ from ... import oauth, oauth_providers
 from ... import policy as extension_policy
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
-from ...domain.catalog import params as catalog_params
+from ...domain.catalog import params as catalog_params, reported_charge
 from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
-from ...domain.catalog import params, schema, store as catalog_store
+from ...domain.catalog import params, store as catalog_store
 from ...domain.connections import authorization as connection_authorization
 from ...domain.connections import end_users as end_user_rules
 from ...domain.connections.refresh import expiry_state
@@ -95,6 +95,7 @@ class CatalogCredentials:
 
 async def _resolve_call(
     rest: str, caller: Caller, db: AsyncSession, *, credentials: CatalogCredentials | None = None,
+    host_tools: Sequence[Tool] | None = None,
 ) -> ResolvedTarget:
     """Resolve `/call/<rest>` to (tool, full upstream URL), scoped to the caller's org. Shapes:
 
@@ -110,8 +111,13 @@ async def _resolve_call(
     caller cannot use must not be able to cause a 409 — or win the tiebreak — for someone who can't
     even see it in `list_tools`. This narrows the candidate set, so it can never grant access: whatever
     resolves still passes the access-policy gate. The named shape needs no filter (it resolves one tool).
+
+    `host_tools`, when given, are the team's tools on the URL's host (others are ignored), read just
+    before: a credential read later must not meet an older list of the tools that restrict it.
     """
     org_id = caller.org_id
+    if credentials is not None:
+        host_tools = credentials.tools
     norm = _normalize_scheme(rest)
     if norm.startswith("http://") or norm.startswith("https://"):
         try:
@@ -119,8 +125,8 @@ async def _resolve_call(
         except ValueError as exc:  # malformed passthrough URL (e.g. unbalanced IPv6 brackets) → 400, not 500
             raise ResolutionFailed(
                 "invalid_target", status_code=400, detail="malformed upstream URL") from exc
-        if credentials is not None:
-            on_host = [t for t in credentials.tools if t.host == host]
+        if host_tools is not None:
+            on_host = [t for t in host_tools if t.host == host]
         else:
             on_host = (await db.execute(
                 select(Tool).where(Tool.host == host, Tool.org_id == org_id)
@@ -175,11 +181,17 @@ async def _resolve_call(
         return ResolvedTarget(top[0], norm)
 
     name, _, path = rest.partition("/")
-    tool = (
-        await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
-    ).scalar_one_or_none()
+    cat = catalog_store.load()
+    own_tools: Sequence[Tool] | None = None
+    if not path and name in cat.by_id:
+        # A catalog id is almost never a tool's name too, and the miss needs every tool anyway.
+        own_tools = (await db.execute(select(Tool).where(Tool.org_id == org_id))).scalars().all()
+        tool = next((t for t in own_tools if t.name == name), None)
+    else:
+        tool = (
+            await db.execute(select(Tool).where(Tool.name == name, Tool.org_id == org_id))
+        ).scalar_one_or_none()
     if tool is None:
-        cat = catalog_store.load()
         # An EXACT catalog id followed by a URL path (`reapi.tasks.get/tasks/<id>`) is the own-tool
         # shape applied to the catalog half: the caller had the right id and wrote the vendor's path
         # by hand. "no tool in this org" sends them hunting in the wrong half of treg; name the
@@ -213,9 +225,10 @@ async def _resolve_call(
         # `google-analytics`). Connection
         # suffixes also count, so an org whose surviving account is `google-analytics-2` still gets
         # an actionable route. Keep catalog_store.near_ids above provider-local and unchanged.
-        own_tools = (await db.execute(
-            select(Tool).where(Tool.org_id == org_id)
-        )).scalars().all()
+        if own_tools is None:
+            own_tools = (await db.execute(
+                select(Tool).where(Tool.org_id == org_id)
+            )).scalars().all()
         first_segment = name.partition(".")[0]
         own_near = sorted({
             t.name for t in own_tools
@@ -523,6 +536,7 @@ class MarketplaceCall:
     managed_resource: dict | None = None
     kind: str = ""                  # the row's `kind`; a free `utility` list streams (streamable_free_result)
     echoes_credential: bool = False  # the row's `echoes_credential`: its answers are read whole, never streamed
+    hides_account: bool = False  # `provider_cost` names only members to `hide`: likewise read whole
     public_resource_ids: tuple[str, ...] = ()
     # On an endpoint declaring `spooled_response`: the response paths its settlement reads (the
     # usage meters, the `expect` success rule). A metered 2xx goes to disk; only these are kept.
@@ -568,8 +582,8 @@ class MarketplaceCall:
     deferred: list | None = None
     # A routed child whose root lets it take from the allowance (CallContext.routed_allowance).
     routed_allowance: bool = False
-    # A v2 row's frozen cost terms (`call.cost`): the settle follows the v2 settlement order.
-    cost_terms: dict | None = None
+    # The row's frozen cost terms, which the settle reads (`call.cost`).
+    cost_terms: dict = field(default_factory=dict)
     capability_pinned: bool = False
     # A sponsored call (`CallInput.sponsored`): reserved with no hold whatever its price, and its
     # settle keeps what the team would have been charged here (`sponsored_charge_micro`) plus the
@@ -596,10 +610,12 @@ class MarketplaceCall:
         """A free answer with no body evidence to settle or learn: an authorized final fetch, or a
         free reference list (`kind: utility`) with no ownership rule, which can outgrow the 8 MiB
         settlement buffer (DataForSEO's US location list). Never on a row marked
-        `echoes_credential`: its answer is read whole to be masked."""
+        `echoes_credential`, whose answer is read whole to be masked, nor on one whose
+        `provider_cost` names only members to `hide`: a free answer that describes treg's account."""
         ownership = self.resource_ownership or {}
         required = ownership.get("requires") or {}
         return (self.tier == "platform" and self.cost_type == "free" and not self.echoes_credential
+                and not self.hides_account
                 and self.estimate_micro == 0 and not self.billed_oauth
                 and self.async_owner_call_id is None and not self.async_descriptor
                 and not ownership.get("produces")
@@ -618,6 +634,14 @@ class MarketplaceCall:
                 and (self.settlement_basis.get("amount") or {}).get("kind") != "usage")
 
     @property
+    def team_account(self) -> str:
+        """The provider whose sub-account for this team the call is sent on (team-accounts.md):
+        treg's key on a provider with team accounts. Empty on every other call."""
+        if self.tier != "platform":
+            return ""
+        return next((str(b["team_account"]) for b in self.tool.bindings or () if b.get("team_account")), "")
+
+    @property
     def metered(self) -> bool:
         """True when OUR money is at stake: treg's platform key (tier 4), or an org credential that
         rides treg's pay-per-use OAuth app (`billed_oauth`). Tiers 1/2 on a provider that bills the
@@ -625,132 +649,6 @@ class MarketplaceCall:
         an existing task without reserving or settling money again."""
         return ((self.tier in ("platform", "platform-overflow") or self.billed_oauth)
                 and not self.free_owned_poll)
-
-
-# A `per_result` price is per ROW, so an estimate needs a row count. The caller's own limit param is
-# the best available signal; without one, assume a page. Capped, because `limit=100000` must not be
-# able to reserve an org's whole balance for a single call — the settle corrects the estimate either way.
-_PLATFORM_PAGE_DEFAULT = 20
-_PLATFORM_PAGE_MAX = 100
-_LIMIT_PARAMS = ("limit", "count", "depth", "page_size", "per_page", "num", "max_results", "size",
-                 "pageSize", "perPage", "numResults", "maxResults",
-                 "contactsLimit",  # camelCase: companyenrich, exa, lusha; contactsLimit: lusha buying-group
-                 "pastNMonths")  # spyfu domain stats: one row per month
-
-
-# Units that name an INPUT entity rather than a returned row: the caller pays per thing they asked
-# about (an SE Ranking `target`, a Serpstat `domain`, a `keyword`; `call` is the flat case). Providers
-# billing this way rarely report a per-call cost, so the reserve IS the charge — a wrong count is a
-# wrong bill, not a hold the settle trues up.
-_ENTITY_UNITS = frozenset({"target", "domain", "keyword", "call"})
-_ENTITY_KEYS = ("targets", "keywords", "domains", "urls", "target", "keyword", "domain", "url")
-_ENTITY_MAX = 10_000  # a body cannot reserve more than this many entities' worth in one call
-
-
-def _doc_entities(doc) -> int:
-    """Entities named by one JSON object: a list under an entity key (top level, or inside a
-    JSON-RPC `params` — serpstat), else one for a scalar target."""
-    if not isinstance(doc, dict):
-        return 0
-    for scope in (doc, doc.get("params")):
-        if not isinstance(scope, dict):
-            continue
-        for key in _ENTITY_KEYS:
-            val = scope.get(key)
-            if isinstance(val, list):
-                return len(val)
-            if isinstance(val, str) and val.strip():
-                return 1
-    return 0
-
-
-def _entity_count(query, body: bytes) -> int:
-    """How many billable input entities a request names. Query first (repeated keys — `target=a&
-    target=b` or `targets[]=` — and comma-separated values both count), then the JSON body (an
-    entity array, or one per task object in a DataForSEO-style array). Never below one: a request
-    that names no entity still asks about the one its path implies."""
-    n = 0
-    if query is not None:
-        items = query.multi_items() if hasattr(query, "multi_items") else list(query.items())
-        for key, val in items:
-            if key.rstrip("[]") in _ENTITY_KEYS and val is not None and str(val).strip():
-                n += max(1, len([p for p in str(val).split(",") if p.strip()]))
-    if n == 0 and body:
-        try:
-            doc = json.loads(body)
-        except (ValueError, UnicodeDecodeError):
-            doc = None
-        if isinstance(doc, list):
-            n = sum(_doc_entities(d) for d in doc) or len(doc)
-        else:
-            n = _doc_entities(doc)
-    return max(1, min(n, _ENTITY_MAX))
-
-
-def _body_limit(body: bytes) -> int | None:
-    """A row-count signal from a JSON body: an explicit limit key first (dataforseo takes
-    `[{..., "limit": 3}]`, lusha `{"limit": 1}`), else the ARRAY LENGTH — providers that take a
-    list of inputs (brightdata's urls, dataforseo's tasks) bill one result per item, so a 1-item
-    body estimating at the 20-row default overstated 20x (seen live: $0.03 shown for a $0.0015
-    call). Under-estimating is safe either way — the settle trues up, overruns included."""
-    if not body:
-        return None
-    try:
-        doc = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return None
-    items = None
-    if isinstance(doc, list) and doc:
-        items = len(doc)
-        doc = doc[0]
-    if not isinstance(doc, dict):
-        return items
-    for name in _LIMIT_PARAMS:
-        val = doc.get(name)
-        if isinstance(val, int) and not isinstance(val, bool) and val > 0:
-            return val
-    for name in ("targets", "keywords", "domains", "urls", "lookups", "emails", "contacts", "companies"):
-        val = doc.get(name)  # one row per item: moz targets, dataforseo keywords, companyenrich domains, brightdata urls, lusha contacts/companies
-        if isinstance(val, list) and val:
-            return len(val)
-    # icypeas / lusha: {"pagination": {"size": 10}}; influencersclub: {"paging": {"limit": 10}}.
-    for envelope in ("pagination", "paging"):
-        nested = doc.get(envelope)
-        if isinstance(nested, dict):
-            for name in _LIMIT_PARAMS:
-                val = nested.get(name)
-                if isinstance(val, int) and not isinstance(val, bool) and val > 0:
-                    return val
-    return items
-
-
-def _body_text_characters(body: bytes) -> int:
-    """Count the provider-facing ``text`` field for character-priced generation calls.
-
-    The catalog price is already normalized to USD per character. Invalid JSON or a missing text
-    field reserves one unit rather than zero; platform request validation/provider rejection still
-    decides whether the call is relayed or charged.
-    """
-    if body:
-        try:
-            document = json.loads(body)
-        except (ValueError, UnicodeDecodeError):
-            document = None
-        if isinstance(document, dict) and isinstance(document.get("text"), str):
-            return max(1, len(document["text"]))
-    return 1
-
-
-def _body_text_utf8_bytes(body: bytes) -> int:
-    """Count Fish Audio's billed unit: UTF-8 bytes in the JSON ``text`` string."""
-    if body:
-        try:
-            document = json.loads(body)
-        except (ValueError, UnicodeDecodeError):
-            document = None
-        if isinstance(document, dict) and isinstance(document.get("text"), str):
-            return max(1, len(document["text"].encode("utf-8")))
-    return 1
 
 
 def team_label(org_id: int) -> str:
@@ -809,136 +707,11 @@ def _enforce_caller_email(ep: dict, email: str, body: bytes, headers=None, query
             )
 
 
-def _request_quantity(cost: dict, body: bytes, query) -> int | None:
-    """The quantity a `cost.quantity` row prices by: a positive integer the caller chose, at most
-    the declared maximum. None when absent or not a whole number in range."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if not rule:
-        return None
-    values = _request_value(str(rule.get("field")), body, None, query)
-    top = int(rule.get("max") or 0)
-    # Longer than the maximum's digits is out of range, and checked before int(): Python refuses
-    # to convert a very long digit string, which would answer 500 instead of this 400.
-    if (len(values) != 1 or not str(values[0]).strip().isdigit()
-            or len(str(values[0]).strip()) > len(str(top))):
-        return None
-    n = int(str(values[0]).strip())
-    return n if 1 <= n <= top else None
-
-
-def _enforce_request_quantity(ep: dict, cost: dict, body: bytes, query) -> None:
-    """A row priced by a quantity the caller chooses refuses a missing or out-of-range one before
-    anything is held, so the hold and the charge are exactly what the caller asked for."""
-    rule = cost.get("quantity") if isinstance(cost.get("quantity"), dict) else None
-    if rule and _request_quantity(cost, body, query) is None:
-        raise ResolutionFailed(
-            "catalog_parameter_invalid", status_code=400, rule="range", detail={
-                "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                "parameter": rule.get("field"),
-                "message": f"{ep['id']} needs {rule.get('field')}: a whole number from 1 to "
-                           f"{rule.get('max')}",
-            },
-        )
-
-
-def _asked_rows(raw: str, top: int) -> int | None:
-    """The row count one request value asks for, from 1 to `top`. `100.0` and `1e2` count as the whole
-    number they equal, since a provider may read them so; None when it names no count."""
-    raw = raw.strip()
-    if raw.isdigit():
-        return top if len(raw) > len(str(top)) else max(1, min(int(raw), top))
-    try:
-        value = float(raw)
-    except ValueError:
-        return None
-    return math.ceil(min(value, top)) if value > 0 else None
-
-
-def _reserved_rows(cost: dict, body: bytes, query) -> int:
-    """Rows a `cost.reserve.rows` price holds: the caller's value (the largest of a repeated one),
-    else the declared default, at most the declared max, rounded up to whole `per` blocks."""
-    rule = cost["reserve"]["rows"]
-    top = int(rule["max"])
-    values = _request_value(rule["param"], body, None, query if hasattr(query, "multi_items") else None)
-    asked = [n for value in values if (n := _asked_rows(value, top)) is not None]
-    n = max(asked, default=int(rule["default"]["value"]))
-    per = int(cost.get("per") or 1)
-    return -(-n // per) * per
-
-
-def _platform_estimate_micro(cost: dict, query, body: bytes = b"") -> int:
-    """What one call is expected to cost the platform, in RAW micro-USD (no margin — ledger.reserve
-    applies that). Rounds UP: a fraction of a micro-dollar is not representable and must not round to
-    free. Returns 0 for a genuinely free endpoint, which reserves nothing."""
-    usd = cost.get("usd")
-    if usd is None:
-        return 0
-    n = 1
-    if isinstance(cost.get("quantity"), dict):
-        # A quantity the caller chose (a budget): validated before reserve, so the hold is exact.
-        n = _request_quantity(cost, body, query) or 1
-    elif cost.get("unit") == "character":
-        n = _body_text_characters(body)
-    elif cost.get("unit") == "utf8_byte":
-        n = _body_text_utf8_bytes(body)
-    elif isinstance(cost.get("reserve"), dict):
-        n = (_reserved_rows(cost, body, query) if "rows" in cost["reserve"]
-             else _entity_count(query, body))
-    elif cost.get("type") == "per_result" and cost.get("unit") in _ENTITY_UNITS:
-        # Priced per INPUT entity, not per returned row: the page-size default below has no
-        # meaning here. The request names how many entities it asks about.
-        n = 1 if cost.get("unit") == "call" else _entity_count(query, body)
-    elif cost.get("type") == "per_result":
-        asked = None
-        for name in _LIMIT_PARAMS:
-            raw = query.get(name)
-            if raw is not None and str(raw).strip().isdigit():
-                asked = int(str(raw).strip())
-                break
-        if asked is None:
-            asked = _body_limit(body)  # POST providers put the row count in the body, not the query
-        n = max(1, min(asked or _PLATFORM_PAGE_DEFAULT, _PLATFORM_PAGE_MAX))
-    # Round to 9 dp BEFORE the ceil: float artifacts (0.0015 × 3 → 4500.000000001) must not
-    # over-reserve a phantom micro-dollar.
-    raw_micro = round(usd * n * 1_000_000, 9)
-    whole = int(raw_micro)
-    return whole + 1 if raw_micro > whole else whole
-
-
 # X bills pay-per-use: the APP OWNER is billed per resource read / per post written,
 # whoever's user token made the call. A registry connect rides treg's app, so those calls spend
 # treg's prepaid credits and must be metered against the org's balance - the same reserve->settle
 # path as tier 4. A BYO connect (/oauth/start with the caller's own client_id) stores
 # `secret.provider == ""` and is therefore never flagged: its upstream bill is already the org's.
-
-def _usd_to_micro(usd: float) -> int:
-    """USD → RAW micro-USD, rounded UP like `_platform_estimate_micro` — a fraction of a
-    micro-dollar must not round to free."""
-    raw = round(usd * 1_000_000, 9)
-    whole = int(raw)
-    return whole + 1 if raw > whole else whole
-
-
-def _rate_micro(usd: float | None, *, own_key_only: bool) -> int:
-    """A catalog rate in RAW micro-USD. A row treg's key never serves prices a rate fx.yaml leaves
-    `usd: null` (or lacks) at 0, the informational price of an own-key call; on a platform-eligible
-    row a missing rate still raises."""
-    if usd is None:
-        if own_key_only:
-            return 0
-        raise ValueError("a platform-eligible catalog row has no USD rate")
-    return _usd_to_micro(usd)
-
-
-def _truthy(value) -> bool:
-    """Provider query/body booleans arrive as strings or JSON booleans; interpret both."""
-    return value is True or (isinstance(value, str) and value.strip().lower() in ("1", "true", "yes"))
-
-
-_OCTEN_ENDPOINTS = frozenset({
-    "octen.web.search", "octen.web.search.broad", "octen.web.search.news", "octen.web.extract",
-})
-
 
 def _json_object(body: bytes) -> dict:
     try:
@@ -946,190 +719,6 @@ def _json_object(body: bytes) -> dict:
     except (ValueError, UnicodeDecodeError):
         return {}
     return doc if isinstance(doc, dict) else {}
-
-
-def _input_count(doc: dict, keys: tuple[str, ...]) -> int:
-    """Count request records without mistaking field-selection arrays for billable inputs."""
-    sizes = [len(doc[k]) for k in keys if isinstance(doc.get(k), list)]
-    return max(sizes, default=1)
-
-
-def _credit_modifiers(cost: dict, query, doc: dict) -> tuple[bool, float, float, float]:
-    """Return (free, reserve add, settle add, add per requested result) from catalog rules.
-
-    The request SHAPE stays provider-aware, but every credit NUMBER stays in the provider YAML.
-    A documented but live-unbilled rider can stay in the safety hold with `reserve_only: true`.
-    This prevents a rate-card edit from leaving hardcoded arithmetic in the billing path.
-    """
-    free, added, settled_added, per_result = False, 0.0, 0.0, 0.0
-    modifiers = cost.get("modifiers")
-    if not isinstance(modifiers, dict):
-        return free, added, settled_added, per_result
-    for name, rule in modifiers.items():
-        if not isinstance(rule, dict):
-            continue
-        location = rule.get("location", "query")
-        if location == "query":
-            values = [query.get(name)]
-        elif location == "body":
-            values = [doc.get(name)]
-        elif location == "lookups":
-            lookups = doc.get("lookups") if isinstance(doc.get("lookups"), list) else []
-            values = [item.get(name) for item in lookups if isinstance(item, dict)]
-        else:
-            continue
-        when = rule.get("when", "truthy")
-        matches = (any(value not in (None, "") for value in values)
-                   if when == "present" else any(_truthy(value) for value in values))
-        if not matches:
-            continue
-        if rule.get("set_credits") == 0:
-            free = True
-        if isinstance(rule.get("add_credits"), (int, float)):
-            added += float(rule["add_credits"])
-            if not rule.get("reserve_only"):
-                settled_added += float(rule["add_credits"])
-        if isinstance(rule.get("add_credits_per_result"), (int, float)):
-            per_result += float(rule["add_credits_per_result"])
-    return free, added, settled_added, per_result
-
-
-def _octen_rates_or_fail(endpoint_id: str, cost: dict | None) -> dict[str, int]:
-    from . import octen
-    try:
-        return octen.rates_micro(endpoint_id, cost or {})
-    except ValueError as exc:
-        raise ResolutionFailed(
-            "catalog_price_invalid", status_code=503, detail={
-                "error": "catalog_price_invalid", "endpoint_id": endpoint_id,
-                "message": "Octen pricing is unavailable because its catalog rates are invalid",
-            },
-        ) from exc
-
-
-def _marketplace_pricing(
-    provider: str, endpoint_id: str, cost: dict | None, query, body: bytes
-) -> tuple[int, int]:
-    """Return (reserve estimate, response-count unit), in raw micro-USD.
-
-    The catalog remains the price source. This helper only models provider rules that one fixed
-    scalar cannot express: provider batch shapes and request-dependent modes.
-    `unit` is non-zero only when the response must decide the final charge. A v2 row is priced by
-    its own `price` and `reserve` (`call.cost`).
-    """
-    cat = catalog_store.load()
-    ep = cat.by_id.get(endpoint_id)
-    if ep is not None and schema.is_v2(ep):
-        items = query.multi_items() if hasattr(query, "multi_items") else list((query or {}).items())
-        hold, unit, _credit, _terms = call_cost.price(
-            ep, cat, settlement_basis.request_evidence([(str(k), str(v)) for k, v in items], body))
-        return hold, unit
-    if provider == "octen" and endpoint_id in _OCTEN_ENDPOINTS:
-        from . import octen
-        rates = _octen_rates_or_fail(endpoint_id, cost)
-        return octen.estimate_micro(endpoint_id, rates, body), 0
-    if provider == "enrichlayer" and cost and cost.get("enrichlayer"):
-        from . import enrichlayer
-        credit = _usd_to_micro(catalog_store.load().credit_rates["enrichlayer"])
-        query_values = dict(query.multi_items()) if isinstance(query, QueryValues) else dict(query)
-        return enrichlayer.estimate_micro(endpoint_id, cost, query_values, credit)
-    if not cost:
-        return 0, 0
-    if provider == "contactout" and cost.get("contactout"):
-        from . import contactout
-        request = _json_object(body) if body else dict(query.multi_items())
-        return contactout.estimate(cost, request), 0
-    if provider == "dropleads":
-        doc = _json_object(body)
-        rate = float(cost.get("usd") or 0)
-        unit = _usd_to_micro(rate)
-        if endpoint_id == "dropleads.companies.enrich":
-            domains = doc.get("domains") if isinstance(doc.get("domains"), list) else []
-            names = doc.get("companyNames") if isinstance(doc.get("companyNames"), list) else []
-            # More than 50 is rejected before charging; reserve the maximum valid request.
-            return _usd_to_micro(rate * max(1, min(len(domains) + len(names), 50))), unit
-        if endpoint_id == "dropleads.companies.search":
-            nested = doc.get("pagination") if isinstance(doc.get("pagination"), dict) else {}
-            raw = nested.get("limit", 20)
-            asked = int(str(raw).strip()) if not isinstance(raw, bool) \
-                and str(raw).strip().isdigit() else 20
-            asked = max(1, min(asked, 50))
-            return _usd_to_micro(rate * asked), unit
-    estimate = _platform_estimate_micro(cost, query, body)
-    credit_rate = (catalog_store.load().credit_rates.get(provider)
-                   if cost.get("currency") == "credit" else None)
-    if credit_rate and cost.get("type") == "per_result":
-        unit = _usd_to_micro(credit_rate)
-    elif cost.get("type") == "per_success" and cost.get("usd"):
-        unit = _usd_to_micro(cost["usd"])
-    else:
-        unit = (_usd_to_micro(cost["usd"])
-                if cost.get("type") == "per_result" and cost.get("usd") else 0)
-    if provider == "quickenrich":
-        credit = _usd_to_micro(float(cost.get("usd") or 0))
-        if endpoint_id == "quickenrich.people.search.domain":
-            # Fixed 20-row page; title queries charge each contactable employee, otherwise one page.
-            return credit * (20 if query.get("title") else 1), credit
-        if endpoint_id == "quickenrich.companies.search":
-            doc = _json_object(body)
-            size = doc.get("per_page", 10)
-            size = max(1, min(size, 100)) if type(size) is int else 100
-            return size * credit, credit
-        return estimate, credit
-    if provider == "tomba" and endpoint_id == "tomba.companies.emails.list":
-        # Tomba bills requested page slots in blocks of ten, with a ten-slot default.
-        # A partial non-empty page still costs the full block; settlement frees empty pages.
-        raw = query.get("limit")
-        size = int(str(raw)) if raw is not None and str(raw).isdigit() else 10
-        credit = _usd_to_micro(float(cost.get("usd") or 0))
-        return max(1, (size + 9) // 10) * credit, credit
-    if provider == "crustdata" and endpoint_id in (
-        "crustdata.companies.enrich", "crustdata.people.enrich"
-    ):
-        doc = _json_object(body)
-        count = _input_count(doc, (
-            "domains", "names", "professional_network_profile_urls", "business_emails"
-        ))
-        return _usd_to_micro(float(cost.get("usd") or 0) * count), unit
-    if endpoint_id == "fiber-ai.people.search.natural_language" and credit_rate:
-        # Fiber charges 2 NL-interpretation credits on the first page only.
-        token = _json_object(body).get("pageToken")
-        if not (isinstance(token, str) and token.strip()):
-            estimate += _usd_to_micro(2 * credit_rate)
-        return estimate, unit
-    if provider != "aviato" and not cost.get("modifiers"):
-        return estimate, unit
-
-    # Credit-priced providers with a `cost.modifiers` block (Aviato, cloro): the request decides
-    # the price, so the reserve is base + every triggered rider, converted at the provider's rate.
-    rate = credit_rate
-    if not rate:
-        return estimate, unit
-    def credit_micro(credits):
-        return _usd_to_micro(float(credits) * rate)
-
-    doc = _json_object(body)
-    free, added, settled_added, per_result = _credit_modifiers(cost, query, doc)
-    if free:
-        return 0, 0
-    credits = float(cost.get("value") or 0) + added
-    settled_credits = float(cost.get("value") or 0) + settled_added
-    if endpoint_id in ("aviato.companies.enrich.bulk", "aviato.people.enrich.bulk"):
-        lookups = doc.get("lookups") if isinstance(doc.get("lookups"), list) else []
-        per_record = credit_micro(credits)
-        return per_record * max(1, len(lookups)), credit_micro(settled_credits)
-    if per_result:
-        raw = query.get("perPage")
-        asked = int(raw) if raw is not None and str(raw).isdigit() else _PLATFORM_PAGE_DEFAULT
-        asked = max(1, min(asked, _PLATFORM_PAGE_MAX))
-        # The documented rider stays in the safety hold. A catalog `settle: base` rule can release
-        # it after the response when multi-row balance evidence proves that the provider did not
-        # charge or deliver the add-on.
-        return credit_micro(credits + asked * per_result), 0
-    if cost.get("modifiers"):
-        settle_unit = credit_micro(settled_credits) if added != settled_added else 0
-        return credit_micro(credits), settle_unit
-    return estimate, 0
 
 
 def _oauth_billed_provider(secrets: dict[int, Secret]):
@@ -1167,43 +756,23 @@ def _billed_endpoint_match(service: str, method: str, path: str) -> dict | None:
     return best
 
 
-def _post_has_link(body: bytes) -> bool:
-    """Whether a write body's `text` carries a URL — X prices those at `billed_write_link_usd`
-    (13x a plain post). Sniffs only the text field, not the whole body, so a quote-post id or a
-    docs URL in some other field can't inflate the price."""
-    if not body:
-        return False
-    try:
-        doc = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return False
-    text = doc.get("text") if isinstance(doc, dict) else None
-    return bool(isinstance(text, str) and re.search(r"https?://|www\.", text))
-
-
-def _oauth_billed_estimate(provider, ep: dict | None, method: str, query, body: bytes) -> tuple[int, str, int]:
-    """What this oauth-billed call is expected to cost, RAW micro-USD (ledger applies the margin)
-    → (estimate_micro, cost_type, unit_micro). A priced catalog entry wins (the curated x.yaml
-    carries per-endpoint rates: own-account reads are 5x cheaper, user lookups 2x dearer than the
-    default); the provider-level rates cover the extended/passthrough long tail. `unit_micro` is
-    the per-resource price a `per_result` settle counts the response against."""
-    cv = catalog_store.load().cost_view(ep.get("cost"), provider.service) if ep and ep.get("cost") else None
-    # A ZERO price must fall through to the provider rate, not bill zero - on an oauth-billed
-    # provider the upstream charges us whatever the catalog says, so `free` there is a catalog bug
-    # (a stale ingest), never a fact.
-    if cv and cv.get("type") != "free" and cv.get("usd"):
-        ctype = str(cv.get("type") or "per_call")
-        est = _platform_estimate_micro(cv, query, body)
-        if method != "GET" and provider.billed_write_link_usd and _post_has_link(body):
-            est = max(est, _usd_to_micro(provider.billed_write_link_usd))
-        return est, ctype, (_usd_to_micro(cv["usd"]) if ctype == "per_result" else 0)
-    if method == "GET":
-        rate = provider.billed_read_usd
-        est = _platform_estimate_micro({"type": "per_result", "usd": rate}, query, body)
-        return est, "per_result", _usd_to_micro(rate)
-    if provider.billed_write_link_usd and _post_has_link(body):
-        return _usd_to_micro(provider.billed_write_link_usd), "per_call", 0
-    return _usd_to_micro(provider.billed_write_usd), "per_call", 0
+def billed_row(provider, ep: dict | None, method: str) -> dict:
+    """The row that prices a call on a platform-billed connection: the catalog's own, or, for a
+    route the catalog does not list or lists at no price, one at the provider's rates. Nothing is
+    free there, so a zero price is a stale row, not a fact."""
+    price = (ep or {}).get("price") or {}
+    if price.get("table") or float(price.get("value") or 0) > 0:
+        return ep
+    read = method == "GET"
+    return {
+        "id": f"{provider.service}.passthrough", "provider": provider.service, "method": method,
+        "price": {"value": str(provider.billed_read_usd if read else provider.billed_write_usd),
+                  "currency": "USD", "unit": "result" if read else "call"},
+        **({"reserve": {"rows": {"param": "query.max_results", "default": {"value": 20}, "max": 1000}},
+            "settle": {"plugin": f"{provider.service}.resources"}} if read else {}),
+        "bill": {"miss": "charged", "error": "charged"},
+        "cost": {"type": "per_result" if read else "per_call"},
+    }
 
 
 async def _billed_marketplace(
@@ -1226,14 +795,12 @@ async def _billed_marketplace(
             params_hash=_params_hash(endpoint_id, query.multi_items(), body))
     else:
         ep = catalog_store.load().by_id.get(mk.endpoint_id)
-    est, ctype, unit = _oauth_billed_estimate(provider, ep, method, query, body)
-    mk.billed_oauth, mk.estimate_micro, mk.cost_type, mk.unit_micro = True, est, ctype, unit
-    # OAuth-app billing can override a catalog estimate (notably X writes containing a URL), so its
-    # response-time basis must be rebuilt from the authoritative billed-app estimate.
-    mk.settlement_basis = {
-        "when": "response", "amount": {"kind": "observed"},
-        "fallback_micro": est, "reserve_micro": est,
-    }
+    row = billed_row(provider, ep, method)
+    pricing = _pricing(row, settlement_basis.request_evidence(query.multi_items(), body, path_names=mk.consumed))
+    mk.billed_oauth, mk.cost_type = True, row["cost"]["type"]
+    mk.estimate_micro, mk.unit_micro = pricing.estimate_micro, pricing.unit_micro
+    mk.settlement_basis, mk.request_data, mk.cost_terms = (
+        pricing.settlement_basis, pricing.request_data, pricing.terms)
     return mk
 
 
@@ -1309,6 +876,12 @@ def own_key_fallback_offered(endpoint_id: str, org) -> bool:
     ep = catalog_store.load().by_id.get(endpoint_id)
     provider = oauth_providers.get(ep["provider"]) if ep else None
     if ep is None or provider is None:
+        return False
+    if provider.team_accounts:
+        # treg's key there is the team's own sub-account, a different account from the one the
+        # team's key names: replaying the request on it would act on other objects.
+        return False
+    if ep.get("own_key_fallback") is False:
         return False
     try:
         if connection_authorization.select_endpoint_methods(ep, ""):
@@ -1669,11 +1242,11 @@ def param_check_refuses() -> bool:
     return get_settings().param_check == "refuse"
 
 
-def would_refuse(endpoint_id: str, parameter: str, rule: str, tier: str, road: str) -> None:
-    """One `catalog_parameter_would_refuse` line for a request the check lets through in log mode:
-    the endpoint, the parameter, the rule it breaks, the tier and the road, never the value."""
+def would_refuse(endpoint_id: str, parameter: str, rule: str, tier: str, road: str, *, call_ref: str = "") -> None:
+    """Log the declared parameter and rule against the call ID, never the submitted value."""
     _param_log.info("%s %s", "catalog_parameter_would_refuse", json.dumps(
-        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road},
+        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road,
+         "call_ref": call_ref},
         separators=(",", ":")))
 
 
@@ -2008,12 +1581,6 @@ def _request_body_document(ep: dict, body: bytes, headers) -> dict:
     return _strict_json_object(body, ep["id"])
 
 
-_APOLLO_WEBHOOK_PARAMS = frozenset({
-    "reveal_phone_number", "webhook_url", "poll_only", "run_waterfall_email", "run_waterfall_phone",
-})
-# Boolean switches whose exact `false` asks for the documented default (no phone, no waterfall, no
-# webhook), so it reaches Apollo unchanged; any other spelling stays refused.
-_APOLLO_FALSE_ALLOWED = _APOLLO_WEBHOOK_PARAMS - {"webhook_url"}
 _ASCII_INT = re.compile(r"[0-9]+")
 _ASCII_DECIMAL = re.compile(r"[0-9]+(?:\.[0-9]+)?")
 
@@ -2032,15 +1599,15 @@ def _query_value(raw: str, expected: object) -> object:
 
 def _enforce_platform_check(ep: dict, body: bytes, query) -> None:
     """On treg's key, a row's `platform_check` plugin reads the request (a body as a strict JSON
-    object, or as the strict JSON array a row whose input declares its whole body an array takes)
-    before any hold; a reason it returns refuses the call. A plugin that raises refuses it too: a
-    check that cannot run never serves the request."""
+    object, or as the strict JSON array a row whose input declares its whole body an array takes,
+    and None when the request has no body) before any hold; a reason it returns refuses the call. A
+    plugin that raises refuses it too: a check that cannot run never serves the request."""
     rule = ep.get("platform_check")
     if not rule:
         return
     _fields, whole = catalog_params.body_fields((ep.get("input") or {}).get("body"))
     strict = _strict_json if params.takes_list(whole) else _strict_json_object
-    document = strict(body, ep["id"]) if body else {}
+    document = strict(body, ep["id"]) if body else None
     items = query.multi_items() if query is not None else []
     request = plugins.Request(method=ep.get("method") or "GET",
                               query=settlement_basis.request_evidence(items, b"")["queryParams"],
@@ -2082,16 +1649,10 @@ def _enforce_platform_query(ep: dict, query) -> None:
         )
 
 
-def _spool_evidence_paths(ep: dict, cost: dict) -> tuple[str, ...]:
-    """What a spooled answer must keep for settlement: the top-level objects its usage terms read,
-    and the leaf its `expect` success rule compares; for a v2 row, every answer path its outcome
-    and settle rules read, up to the first `*` or filter. Everything else stays on disk."""
-    if not ep.get("spooled_response"):
-        return ()
-    if schema.is_v2(ep):
-        return call_cost.evidence_paths(ep)
-    rule = (ep.get("expect") or {}).get("json_path")
-    return settlement_basis.usage_roots(cost) + ((str(rule),) if rule else ())
+def spooled_evidence_paths(ep: dict) -> tuple[str, ...]:
+    """What a spooled answer must keep for settlement: every answer path its outcome and settle
+    rules read, up to the first `*` or filter. Everything else stays on disk."""
+    return call_cost.evidence_paths(ep) if ep.get("spooled_response") else ()
 
 
 def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -> None:
@@ -2103,61 +1664,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
     since the table prices it at the default. These pins never apply to a team's own key, which meets
     only the declarations every tier is held to.
     """
-    if ep.get("id") == "leadocean.people.search":
-        limits = [value for name, value in query.multi_items() if name == "limit"] if query is not None else []
-        if len(limits) != 1 or re.fullmatch(r"(?:[1-9]|10)", limits[0]) is None:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": "queryParams.limit", "expected": "an explicit integer from 1 to 10",
-                    "message": "LeadOcean shared-key people search requires an explicit limit from 1 to 10; "
-                               "connect your own key for larger searches",
-                },
-            )
-
-    if ep.get("id") in {"apollo.people.enrich", "apollo.people.bulk_enrich"} and query is not None:
-        # These answer later at the caller's webhook, outside the response settlement reads, and
-        # the phone and waterfall reveals draw credits the 1-credit hold never covered.
-        for name, raw in query.multi_items():
-            if name in _APOLLO_FALSE_ALLOWED and _query_value(raw, False) is False:
-                continue
-            if name in _APOLLO_WEBHOOK_PARAMS:
-                raise ResolutionFailed(
-                    "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": f"queryParams.{name}",
-                        "message": "Apollo phone, waterfall and webhook options are not available on "
-                                   "the shared key; connect your own key for them",
-                    },
-                )
-
-    if ep.get("provider") == "octen" and ep.get("id") in _OCTEN_ENDPOINTS:
-        from . import octen
-        invalid = octen.invalid_platform_parameter(ep["id"], body)
-        if invalid:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": invalid,
-                    "message": "Octen platform calls require a bounded request; connect your own key "
-                               "for the upstream range",
-                },
-            )
-
-    if ep.get("provider") == "enrichlayer":
-        from . import enrichlayer
-        invalid = enrichlayer.invalid_platform_parameter(
-            ep["id"], dict(query.multi_items()) if query else {}, ep.get("cost") or {})
-        if invalid:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": invalid,
-                    "message": "Enrichlayer shared-key calls require a bounded, priced request; "
-                               "connect your own key for other options.",
-                },
-            )
-
     _enforce_platform_check(ep, body, query)
     _enforce_platform_query(ep, query)
 
@@ -2311,6 +1817,26 @@ def _managed_values(ep: dict, rule: dict, query: QueryValues, body: bytes, heade
     return [item.strip() for item in values]
 
 
+async def _made_on_tregs_account(
+    ep: dict, provider, query: QueryValues, body: bytes, headers, caller: Caller, db: AsyncSession,
+) -> bool:
+    """Whether the call names a resource this team made on treg's key (`managed_resource`), which
+    treg's key can serve: the team's own key opens another account, where it does not exist. Asked
+    only where an own key would serve the call, and never a refusal: a request whose id cannot be
+    read goes out on the own key as sent."""
+    rule = ep.get("managed_resource") or {}
+    if (rule.get("operation") in (None, "create")
+            or _platform_offer(ep, provider, caller.org) is None):
+        return False
+    try:
+        ids = _managed_values(ep, rule, query, body, headers)
+    except ResolutionFailed:
+        return False
+    return bool(ids) and await provider_resources.owns_any(
+        db, caller.org_id, ep["provider"], str(rule.get("kind") or ""), ids,
+        include_deleted=rule["operation"] == "delete")
+
+
 async def _enforce_platform_managed_ownership(
     ep: dict, query: QueryValues, body: bytes, headers, caller: Caller, db: AsyncSession,
 ) -> tuple[tuple[str, ...], tuple[str | None, ...]]:
@@ -2353,18 +1879,7 @@ async def _enforce_platform_managed_ownership(
 
 def _async_resource_refs(ep: dict) -> list[tuple[str, dict]]:
     """How this utility is referenced by effective async descriptors in the live catalog."""
-    refs: list[tuple[str, dict]] = []
-    for candidate in catalog_store.load().endpoints:
-        if candidate.get("provider") != ep.get("provider"):
-            continue
-        descriptor = candidate.get("async") or {}
-        poll = descriptor.get("poll") or {}
-        if poll.get("endpoint") == ep.get("id") and isinstance(poll.get("param"), dict):
-            refs.append(("poll", poll["param"]))
-        result = descriptor.get("result") or {}
-        if result.get("fetch") == ep.get("id") and isinstance(result.get("fetch_param"), dict):
-            refs.append(("fetch", result["fetch_param"]))
-    return refs
+    return catalog_store.load().async_references(ep.get("provider"), ep.get("id"))
 
 
 def _one_resource_value(ep: dict, query: QueryValues, refs: list[tuple[str, dict]],
@@ -2727,92 +2242,42 @@ def _catalog_provider_profile(ep: dict, provider):
 
 @dataclass(frozen=True)
 class Pricing:
-    """What a catalog call reserves and how its hold will settle, in RAW micro-USD. `terms` is a
-    v2 row's frozen cost terms (`call.cost`), None for a row in today's spelling. `worst_case_micro`
-    is the row's declared worst case (`cost.worst_case`, `settle.worst_case`), 0 without one: the
-    hold covers it, while a missing figure still settles at the estimate."""
+    """What a catalog call reserves and how its hold will settle, in RAW micro-USD. `terms` is the
+    row's frozen cost terms (`call.cost`). `worst_case_micro` is the row's `settle.worst_case`, 0
+    without one: the hold covers it, while a missing figure still settles at the estimate."""
 
     estimate_micro: int
     unit_micro: int
     reported_charge_unit_micro: int
     settlement_basis: dict
     request_data: dict
-    terms: dict | None = None
+    terms: dict
     worst_case_micro: int = 0
+
+
+def _pricing(ep: dict, request_data: dict) -> Pricing:
+    cat = catalog_store.load()
+    hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
+    return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
+                   settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
+                   request_data=request_data, terms=terms,
+                   worst_case_micro=call_cost.worst_case_micro(ep, cat))
 
 
 def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) -> Pricing:
     """Price one catalog call from the caller's query (path params included, named by `consumed`)
-    and body, with the catalog of this checkout. Pure: no session, no network. A v2 row refuses a
-    request its pricing cannot read (`call.cost.require_request`) here, on every tier."""
-    cat = catalog_store.load()
-    service = ep["provider"]
-    if schema.is_v2(ep):
-        request_data = settlement_basis.request_evidence(query.multi_items(), body, path_names=consumed)
-        call_cost.require_request(ep, request_data)
-        hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
-        return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
-                       settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
-                       request_data=request_data, terms=terms,
-                       worst_case_micro=call_cost.worst_case_micro(ep, cat))
-    raw_cost = {k: v for k, v in (ep.get("cost") or {}).items() if k != "table_default"}
-    cv = cat.cost_view(raw_cost, service) if raw_cost else None
-    info_est, info_unit = _marketplace_pricing(service, ep["id"], cv, query, body)
-    request_data = settlement_basis.request_evidence(
-        query.multi_items(), body, path_names=consumed)
-    unit_view = cat.cost_view({**raw_cost, "value": 1, "per": 1}, service) if raw_cost else None
-    own_key_only = not cat.platform_eligible(ep)
-    unit_micro = _rate_micro(unit_view.get("usd") if unit_view else None, own_key_only=own_key_only)
-    usage_unit_micro = None
-    usage_unit = str((raw_cost.get("usage") or {}).get("unit") or "")
-    if usage_unit == "credit":
-        # One provider credit in micro-USD, from fx.yaml; the validator guarantees the entry.
-        usage_unit_micro = _usd_to_micro(cat.credit_rates.get(service))
-    elif usage_unit and usage_unit != "usd":
-        # Freeze a provider-native meter just like a credit rate so a later rate-card edit cannot
-        # re-price a task already in flight.
-        usage_unit_micro = _usd_to_micro(cat.unit_rates.get(service, {}).get(usage_unit))
-    reported_charge_unit_micro = 0
-    if raw_cost.get("currency") == "credit" or \
-            (raw_cost.get("reported_charge") or {}).get("unit") == "credit":
-        # Freeze one provider credit's replacement cost so a later fx edit cannot re-price a call
-        # already in flight. USD reported charges use their fixed micro-USD conversion directly.
-        # Body-reported credit counts (datagma, scrubby) settle against this, never against
-        # `unit_micro`, which is a whole call on a per_success row.
-        reported_charge_unit_micro = _rate_micro(cat.credit_rates.get(service), own_key_only=own_key_only)
-    basis = settlement_basis.derive_basis(
-        raw_cost, request=request_data, input_schema=ep.get("input") or {},
-        unit_micro=unit_micro, terminal=bool(ep.get("async")),
-        response_estimate_micro=info_est, usage_unit_micro=usage_unit_micro,
-    )
-    # A table computes the request-specific hold even when the response's generic reported charge
-    # will decide settlement. Do not leave `estimate_micro` at the table's fallback ceiling.
-    if raw_cost.get("table") or basis.get("amount", {}).get("kind") == "usage":
-        info_est = int(basis["reserve_micro"])
-    if service == "octen" and ep["id"] in _OCTEN_ENDPOINTS:
-        basis = {
-            "when": "response", "amount": {"kind": "observed"},
-            "fallback_micro": info_est, "reserve_micro": info_est,
-            "octen_rates_micro": _octen_rates_or_fail(ep["id"], cv),
-        }
-    if service == "enrichlayer" and raw_cost.get("enrichlayer"):
-        basis = {
-            "when": "response", "amount": {"kind": "observed"},
-            "fallback_micro": info_est, "reserve_micro": info_est,
-            "enrichlayer_rule": raw_cost["enrichlayer"],
-            "enrichlayer_unit_micro": info_unit,
-        }
-    worst = raw_cost.get("worst_case")
-    return Pricing(
-        estimate_micro=info_est, unit_micro=info_unit,
-        reported_charge_unit_micro=reported_charge_unit_micro,
-        settlement_basis=basis, request_data=request_data,
-        worst_case_micro=settlement_basis.ceil_micro(float(worst), unit_micro)
-        if worst is not None and unit_micro > 0 else 0,
-    )
+    and body, with the catalog of this checkout. Pure: no session, no network."""
+    return _pricing(ep, settlement_basis.request_evidence(query.multi_items(), body, path_names=consumed))
 
 
-async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
+def example_estimate_micro(ep: dict, query, body: bytes) -> int:
+    """RAW micro-USD a call to `ep` holds for this query and body: the figure a preview shows."""
+    items = query.multi_items() if hasattr(query, "multi_items") else list(query.items())
+    request_data = settlement_basis.request_evidence([(str(k), str(v)) for k, v in items], body)
+    return _pricing(ep, request_data).estimate_micro
+
+
+async def _resolve_marketplace_call(ep: dict, *, call_ref: str = "", log_would_refuse: bool = True,
                                     **resolution) -> MarketplaceCall:
     """Resolve a catalog call (`_resolve_catalog_tier`). In log mode (`TREG_PARAM_CHECK`) a call
     the check would refuse is relayed as before and logged once, naming the parameter refuse mode
@@ -2826,13 +2291,13 @@ async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
         return call
     finally:
         for parameter, rule in would if log_would_refuse else ():
-            would_refuse(ep["id"], parameter, rule, tier, "catalog")
+            would_refuse(ep["id"], parameter, rule, tier, "catalog", call_ref=call_ref)
 
 
 async def _resolve_catalog_tier(
     ep: dict, *, method: str, query: QueryValues, has_body: bool,
     read_body: Callable[[], Awaitable[bytes]], caller: Caller, db: AsyncSession,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     would: list[tuple[str, str]],
     request_headers=None,
     authorization_method: str = "",
@@ -2971,28 +2436,38 @@ async def _resolve_catalog_tier(
         settlement_basis=pricing.settlement_basis, request_data=pricing.request_data,
         cost_terms=pricing.terms,
         kind=str(ep.get("kind") or ""), echoes_credential=ep.get("echoes_credential") is True,
+        hides_account=bool(ep.get("provider_cost")) and not reported_charge.private_path_of(ep),
         async_descriptor=ep.get("async"), resource_ownership=ep.get("resource_ownership"),
         managed_resource=ep.get("managed_resource"),
-        spooled_evidence=_spool_evidence_paths(ep, ep.get("cost") or {}),
+        spooled_evidence=spooled_evidence_paths(ep),
     )
     if chosen_tool is not None:
         return MarketplaceCall(tool=chosen_tool, tier="tool", **common)
 
     if not methods and not skip_own_key and not as_end_user and not sponsored:
-        for candidate in provider.tool_lookup_urls(written):
+        candidates = provider.tool_lookup_urls(written)
+        host_tools = (await db.execute(select(Tool).where(
+            Tool.org_id == caller.org_id, Tool.host.in_({_host_of(url) for url in candidates}),
+        ))).scalars().all()
+        for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
-                target = await resolve_call(candidate, caller, db)
-                return MarketplaceCall(tool=target.tool, tier="tool", **{
-                    **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
+                target = await resolve_call(candidate, caller, db, host_tools=host_tools)
             except ResolutionFailed as exc:
                 if exc.status_code != 404:  # 403 (ACL) / 409 (ambiguous) are real answers, not fall-through
                     raise
+                continue
+            if await _made_on_tregs_account(ep, provider, query, body, request_headers, caller, db):
+                skip_own_key = True
+                break
+            return MarketplaceCall(tool=target.tool, tier="tool", **{
+                **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
     secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
-    if secret is not None:
+    if secret is not None and not await _made_on_tregs_account(
+            ep, provider, query, body, request_headers, caller, db):
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=secret.owner,
             base_url=provider.base_url, host=_host_of(provider.base_url),
@@ -3018,8 +2493,9 @@ async def _resolve_catalog_tier(
         )
 
     # tier 4 — treg's own key, metered against the org's balance. Shadowed by tiers 1 and 2 above:
-    # an org that brought its own credential is billed by the provider, not by us. Only a failed
-    # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
+    # an org that brought its own credential is billed by the provider, not by us. Two calls reach
+    # here with them skipped: a failed own-key call, as a disclosed child (`skip_own_key`), and one
+    # on a resource the team made on treg's account (`_made_on_tregs_account`).
     cost = _platform_offer(ep, provider, caller.org)
     async_owner_call_id = job_call_id = job_endpoint_id = None
     async_owners: tuple[str | None, ...] = ()
@@ -3028,37 +2504,12 @@ async def _resolve_catalog_tier(
         _enforce_platform_request(ep, body, request_headers, query)
         _enforce_team_label(ep, caller.org_id, body, request_headers, query)
         _enforce_caller_email(ep, caller.email, body, request_headers, query)
-        _enforce_request_quantity(ep, cost, body, query)
-        if schema.is_v2(ep):
-            call_cost.require_rates(ep, catalog_store.load())
-            call_cost.require_rows(ep, pricing.request_data, body)
-            call_cost.require_money(ep, catalog_store.load(), pricing.request_data)
-            call_cost.require_entities(ep, pricing.request_data)
-            call_cost.require_plugin_max(ep, catalog_store.load(), pricing.request_data)
-        if service == "contactout":
-            # Fixed catalog splits must not silently fall into ContactOut's personal+work default.
-            inputs = ep.get("input") or {}
-            values = _json_object(body) if body else dict(query.multi_items())
-            if ep["id"] == "contactout.people.search.reveal":
-                size = values.get("page_size")
-                if not isinstance(size, int) or isinstance(size, bool) or not 1 <= size <= 25:
-                    raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": "page_size",
-                        "message": "Specify page_size from 1 to 25; each result reserves up to $0.67.",
-                    })
-            for name, spec in (inputs.get("body") or inputs.get("queryParams") or {}).items():
-                if not isinstance(spec, dict) or not spec.get("required") or len(spec.get("enum", [])) != 1:
-                    continue
-                expected, actual = spec["enum"][0], values.get(name)
-                if isinstance(expected, bool) and isinstance(actual, str):
-                    actual = actual.lower() == "true" if actual.lower() in ("true", "false") else actual
-                if actual != expected:
-                    raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="fixed", detail={
-                        "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                        "parameter": name, "expected": expected,
-                        "message": f"{ep['id']} requires {name}={expected!r}; use the matching catalog tool.",
-                    })
+        call_cost.require_request(ep, pricing.request_data)
+        call_cost.require_rates(ep, catalog_store.load())
+        call_cost.require_rows(ep, pricing.request_data, body)
+        call_cost.require_money(ep, catalog_store.load(), pricing.request_data)
+        call_cost.require_entities(ep, pricing.request_data)
+        call_cost.require_plugin_max(ep, catalog_store.load(), pricing.request_data)
         async_owner_call_id, async_owners, job_call_id = await _enforce_platform_async_ownership(
             ep, query, body, caller, db)
         if job_call_id and ep.get("result_links"):
@@ -3100,7 +2551,7 @@ async def _resolve_catalog_tier(
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=caller.email,
             base_url=provider.base_url, host=_host_of(provider.base_url),
-            bindings=oauth_providers.platform_bindings(provider, key_slot),
+            bindings=keyslots.bindings(service, key_slot, ep["id"]),
         )
         return MarketplaceCall(tool=virtual, tier="platform", skip_direct=skip_direct,
                                async_owner_call_id=async_owner_call_id, job_call_id=job_call_id,
@@ -3119,8 +2570,7 @@ def _sponsored_unserved(ep: dict, *, capability_pinned: bool) -> ResolutionFaile
     or a row only a team's own authorization serves."""
     return ResolutionFailed("sponsored_unavailable", status_code=503, capability_pinned=capability_pinned, detail={
         "error": "sponsored_unavailable", "endpoint_id": ep["id"],
-        "message": (f"{ep['id']} cannot be served as a sponsored call on this deployment right now. "
-                    "Call it without :free to pay its normal price.")})
+        "message": f"`{ep['id']}` has no free calls right now. Paid call: `{ep['id']}` without `:free`."})
 
 
 CAPACITY_RETRY_AFTER_S = 60
@@ -3226,7 +2676,9 @@ def platform_quote(ep: dict, query: QueryValues, body: bytes, *,
     provider = oauth_providers.get(ep["provider"])
     try:
         _, consumed = _marketplace_upstream(ep, provider, query)
-        estimate = price_call(ep, query, body, consumed).estimate_micro
+        pricing = price_call(ep, query, body, consumed)
+        call_cost.require_request(ep, pricing.request_data)
+        estimate = pricing.estimate_micro
     except ResolutionFailed:
         return 0, "invalid_request"
     return (estimate, "") if estimate > 0 or allow_free else (0, "free")
@@ -3240,9 +2692,10 @@ async def resolve_marketplace_target(
     has_body: bool,
     read_body: Callable[[], Awaitable[bytes]],
     caller: Caller,
-    resolve_call: Callable[[str, Caller, AsyncSession], Awaitable[ResolvedTarget]],
+    resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     request_headers=None,
     authorization_method: str = "",
+    call_ref: str = "",
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
@@ -3271,6 +2724,7 @@ async def resolve_marketplace_target(
             resolve_call=resolve_call,
             request_headers=request_headers,
             authorization_method=authorization_method,
+            call_ref=call_ref,
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
             end_user=end_user,

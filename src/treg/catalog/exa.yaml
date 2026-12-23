@@ -25,7 +25,14 @@ proposed_capabilities:
   web.search.podcasts: "Search podcast episodes by what was said, with full transcripts"
   research.deep: "Run cited asynchronous research"
   research.deep.status: "Check asynchronous research"
+  research.deep.cancel: "Cancel asynchronous research"
+  research.deep.stop: "Stop asynchronous research early and keep its results"
+  research.deep.events: "Read the progress events of asynchronous research"
+  research.deep.list: "List asynchronous research runs"
+  research.deep.delete: "Delete a stored asynchronous research run"
 
+defaults:
+  settle: {reported: {path: response.costDollars.total, unit: usd}}
 endpoints:
   - id: exa.web.search
     domain: search
@@ -55,29 +62,30 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.search.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 7 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.type: "auto"}, value: 0.001, times: body.numResults}
-        - {when: {body.type: "fast"}, value: 0.001, times: body.numResults}
-        - {when: {body.type: "instant"}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.type, op: equals, value: auto}], value: '0.001', times: body.numResults}
+        - {when: [{path: body.type, op: equals, value: fast}], value: '0.001', times: body.numResults}
+        - {when: [{path: body.type, op: equals, value: instant}], value: '0.001', times: body.numResults}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results, plus $0.001 per result beyond 10 (OBSERVED 2026-08-27: numResults 10 → costDollars.total 0.007; numResults 20 → 0.016, i.e. 19 returned = base + 9 riders). type fast billed the same 0.007; type instant bills the lite base, 0.004 (OBSERVED 2026-11-02). Platform billing settles the exact costDollars.total the response reports, so the rider is charged as Exa charges it.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results, plus $0.001 per result beyond 10 (OBSERVED 2026-08-27: numResults 10 → costDollars.total 0.007; numResults 20 → 0.016, i.e. 19 returned = base + 9 riders). type fast billed the same 0.007; type instant bills the lite base, 0.004 (OBSERVED 2026-11-02). Platform billing settles the exact costDollars.total the response reports, so the rider is charged as Exa charges it."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.search.lite
@@ -109,24 +117,25 @@ endpoints:
     verified: '2026-11-02'
     added: '2026-11-03'
     example_response: examples/exa.web.search.lite.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 4 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.004}
-        - {when: {body.numResults: 2}, value: 0.004}
-        - {when: {body.numResults: 3}, value: 0.004}
-        - {when: {body.type: "lite"}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.004'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.004'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.004'}
+        - {when: [{path: body.type, op: equals, value: lite}], value: '0.001', times: body.numResults}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.004 per call for up to 10 results, plus $0.001 per result beyond 10 (OBSERVED 2026-11-02: 3 results → costDollars.total 0.004; numResults 15 → 0.009). Highlights inside the call were not billed on top. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-11-02'
       confidence: verified
-      note: "$0.004 per call for up to 10 results, plus $0.001 per result beyond 10 (OBSERVED 2026-11-02: 3 results → costDollars.total 0.004; numResults 15 → 0.009). Highlights inside the call were not billed on top. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.search.deep
@@ -156,17 +165,18 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.search.deep.json
-    cost:
-      type: per_call
-      value: 12
+    price:
+      value: '12'
       currency: USD
       per: 1000
       unit: call
+      note: '$0.012 per deep-lite or deep call (OBSERVED 2026-08-27: deep-lite, 5 results → costDollars.total 0.012); deep-reasoning is documented at $0.015 and unobserved. Results beyond 10 add $0.001 each. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.012 per deep-lite or deep call (OBSERVED 2026-08-27: deep-lite, 5 results → costDollars.total 0.012); deep-reasoning is documented at $0.015 and unobserved. Results beyond 10 add $0.001 each. Platform billing settles the exact costDollars.total."
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.people.search
@@ -192,28 +202,28 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.people.search.json
-    cost:
-      type: per_call
-      # The hold must cover the rider, or X-Treg-Route-Max-Cost passes a $0.097 call on a $0.007 hold.
-      # $0.001 x numResults bounds base + rider from 7 results up; 1-6 hold the base.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.numResults, op: present}], value: '0.001', times: body.numResults}
+      fallback: {value: '0.1', note: "100 results, the most one call returns"}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category people, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category people, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    settle: {usage: {path: response.costDollars.total, unit: usd}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.companies.search
@@ -241,27 +251,28 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.companies.search.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 7 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.category: "company"}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.category, op: equals, value: company}], value: '0.001', times: body.numResults}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category company, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category company, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.search.news
@@ -289,27 +300,28 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.search.news.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 7 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.category: "news"}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.category, op: equals, value: news}], value: '0.001', times: body.numResults}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category news, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category news, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.search.publications
@@ -336,27 +348,30 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.search.publications.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 7 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.category: "publication"}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - when: [{path: body.category, op: equals, value: publication}]
+          value: '0.001'
+          times: body.numResults
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category publication, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: category publication, 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.search.podcasts
@@ -383,30 +398,29 @@ endpoints:
     verified: '2026-11-02'
     added: '2026-11-03'
     example_response: examples/exa.web.search.podcasts.json
-    cost:
-      type: per_call
-      # Held at the base for 1-10 results, else the 100-result ceiling (no field fixes a catch-all row); settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.numResults: 7}, value: 0.007}
-        - {when: {body.numResults: 8}, value: 0.007}
-        - {when: {body.numResults: 9}, value: 0.007}
-        - {when: {body.numResults: 10}, value: 0.007}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 7}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 8}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 9}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 10}], value: '0.007'}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results, plus $0.001 per result beyond 10; podcasts carry no surcharge (OBSERVED 2026-11-02: 3 results with highlights → costDollars.total 0.007; numResults 15 → 0.012). Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-11-02'
       confidence: verified
-      note: "$0.007 per call for up to 10 results, plus $0.001 per result beyond 10; podcasts carry no surcharge (OBSERVED 2026-11-02: 3 results with highlights → costDollars.total 0.007; numResults 15 → 0.012). Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
     docs_url: https://exa.ai/blog/podcast-search
 
   - id: exa.web.contents.get
@@ -434,18 +448,23 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.contents.get.json
-    cost:
-      type: per_result
-      value: 0.001
+    price:
+      value: '0.001'
       currency: USD
       per: 1
       unit: page
-      bills_miss: true
+      note: "$0.001 per page PER CONTENT TYPE: text, highlights and summary are each billed separately (OBSERVED 2026-08-27: text on one page → costDollars.total 0.001; highlights+summary on one page → 0.002 as {highlights: 0.001, summary: 0.001}). A failed URL is not billed. Platform billing settles the exact costDollars.total."
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.001 per page PER CONTENT TYPE: text, highlights and summary are each billed separately (OBSERVED 2026-08-27: text on one page → costDollars.total 0.001; highlights+summary on one page → 0.002 as {highlights: 0.001, summary: 0.001}). A failed URL is not billed. Platform billing settles the exact costDollars.total."
+    reserve: {entities: {from: body.urls}}
+    settle: {usage: {path: response.costDollars.total, unit: usd}}
+    bills_miss: true
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {plugin: exa.no_page}
     docs_url: https://docs.exa.ai/reference/get-contents
 
   - id: exa.web.similar
@@ -476,28 +495,31 @@ endpoints:
     verified: '2026-11-02'
     added: '2026-08-27'
     example_response: examples/exa.web.similar.json
-    cost:
-      type: per_call
-      # Held at this request's size (base, or $0.001 x numResults from 7 up), settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.excludeSourceDomain: true}, value: 0.001, times: body.numResults}
-        - {when: {body.excludeSourceDomain: false}, value: 0.001, times: body.numResults}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - when: [{path: body.excludeSourceDomain, op: equals, value: true}]
+          value: '0.001'
+          times: body.numResults
+        - when: [{path: body.excludeSourceDomain, op: equals, value: false}]
+          value: '0.001'
+          times: body.numResults
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results (OBSERVED 2026-08-27: 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: 5 results → costDollars.total 0.007), plus $0.001 per result beyond 10. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.exa.ai/reference/find-similar-links
 
   - id: exa.creators.search
@@ -522,30 +544,29 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.creators.search.json
-    cost:
-      type: per_call
-      # Held at the base for 1-10 results, else the 100-result ceiling (no field fixes a catch-all row); settled at costDollars.total.
+    price:
       table:
-        - {when: {body.numResults: 1}, value: 0.007}
-        - {when: {body.numResults: 2}, value: 0.007}
-        - {when: {body.numResults: 3}, value: 0.007}
-        - {when: {body.numResults: 4}, value: 0.007}
-        - {when: {body.numResults: 5}, value: 0.007}
-        - {when: {body.numResults: 6}, value: 0.007}
-        - {when: {body.numResults: 7}, value: 0.007}
-        - {when: {body.numResults: 8}, value: 0.007}
-        - {when: {body.numResults: 9}, value: 0.007}
-        - {when: {body.numResults: 10}, value: 0.007}
-      fallback: {value: 0.1, note: "100 results, the most one call returns"}
+        - {when: [{path: body.numResults, op: equals, value: 1}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 2}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 3}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 4}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 5}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 6}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 7}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 8}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 9}], value: '0.007'}
+        - {when: [{path: body.numResults, op: equals, value: 10}], value: '0.007'}
+      fallback: {value: '0.1', note: '100 results, the most one call returns'}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: '$0.007 per call for up to 10 results (OBSERVED 2026-08-27: includeDomains instagram.com, 15 results → costDollars.total 0.012 = base + 5 riders), plus $0.001 per result beyond 10. Highlights inside the call were not billed on top. Platform billing settles the exact costDollars.total.'
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.007 per call for up to 10 results (OBSERVED 2026-08-27: includeDomains instagram.com, 15 results → costDollars.total 0.012 = base + 5 riders), plus $0.001 per result beyond 10. Highlights inside the call were not billed on top. Platform billing settles the exact costDollars.total."
+    settle: {usage: {unit: usd, path: response.costDollars.total}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.instagram.search.users
@@ -569,17 +590,20 @@ endpoints:
     verified: '2026-11-07'
     added: '2026-11-07'
     example_response: examples/exa.instagram.search.users.json
-    cost:
-      type: per_call
-      value: 7
+    price:
+      value: '7'
       currency: USD
       per: 1000
       unit: call
+      note: "$0.007 per call for up to 10 results, highlights included, plus $0.001 per result beyond 10."
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-11-07'
       confidence: verified
-      note: "$0.007 per call for up to 10 results, highlights included, plus $0.001 per result beyond 10."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {plugin: exa.no_handles}
     docs_url: https://docs.exa.ai/reference/search
 
   - id: exa.web.answer
@@ -604,17 +628,20 @@ endpoints:
     verified: '2026-08-27'
     added: '2026-08-27'
     example_response: examples/exa.web.answer.json
-    cost:
-      type: per_call
-      value: 5
+    price:
+      value: '5'
       currency: USD
       per: 1000
       unit: call
+      note: "$0.005 per answer (OBSERVED 2026-08-27: costDollars.total 0.005). Platform billing settles the exact costDollars.total."
+    provenance:
       source: observed
       source_url: https://exa.ai/pricing
       checked: '2026-08-27'
       confidence: verified
-      note: "$0.005 per answer (OBSERVED 2026-08-27: costDollars.total 0.005). Platform billing settles the exact costDollars.total."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.answer, op: absent}, {path: response.answer, op: empty}]}}
     docs_url: https://docs.exa.ai/reference/answer
 
   - id: exa.agent.run
@@ -643,23 +670,22 @@ endpoints:
         outputSchema: {type: object, required: false, note: "JSON Schema for output.structured; bound list sizes with maxItems"}
         systemPrompt: {type: string, required: false, note: "source preferences, exclusions and other behavior rules"}
         input: {type: object, required: false, note: "{data: [records to enrich], exclusion: [records to leave out]}"}
-      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. Exa Connect dataSources and previousRunId are not offered."
+      note: "Answers at once with {id, status: queued}; poll exa.agent.run.get with that id. A completed run carries output.text, output.structured, output.grounding and costDollars. exa.agent.run.stop ends a high, xhigh or ultra run early with what it found; exa.agent.run.cancel ends any run with no results. Both bill the usage so far. Exa Connect dataSources and previousRunId are not offered."
     test_request:
       body: {query: "What is the official website of the Python Software Foundation?", effort: minimal, budget: {maxCostDollars: 1}, outputSchema: {type: object, properties: {website: {type: string, format: uri}}, required: [website]}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {}, value: 1, times: body.budget.maxCostDollars}
-      fallback: {value: 100, note: "the highest budget Exa accepts"}
+        - {when: [{path: body.budget.maxCostDollars, op: present}], value: '1', times: body.budget.maxCostDollars}
+      fallback: {value: '100', note: "the highest budget Exa accepts"}
       currency: USD
-      settle: usage
-      usage: {path: costDollars.total, unit: usd}
       unit: call
+      note: "Holds budget.maxCostDollars and settles the completed run's costDollars.total. Fixed efforts cost $0.012 (minimal) to $1.00 (xhigh) plus any email or phone enrichment; auto and ultra are metered at $0.10 per compute unit and $0.005 per search, up to the budget."
+    provenance:
       source: observed
       source_url: https://exa.ai/docs/agent/quickstart.md
       checked: '2026-12-13'
       confidence: verified
-      note: "Holds budget.maxCostDollars and settles the completed run's costDollars.total. Fixed efforts cost $0.012 (minimal) to $1.00 (xhigh) plus any email or phone enrichment; auto and ultra are metered at $0.10 per compute unit and $0.005 per search, up to the budget."
+    settle: {usage: {path: response.costDollars.total, unit: usd}}
     verified: '2026-12-13'
     example_response: examples/exa.agent.run.json
     terminal_example_response: examples/exa.agent.run.get.json
@@ -673,7 +699,8 @@ endpoints:
         path: status
         progress: [queued, running]
         success: [completed]
-        failure: [failed, cancelled]
+        failure: [failed]
+        billed_failure: [cancelled]
       result:
         path: output
       interval: 10
@@ -695,11 +722,136 @@ endpoints:
     input:
       pathParams:
         id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
-      note: "Reading a run is not billed; the run is billed when it completes."
+      note: Reading a run is not billed; the run is billed when it completes.
+    settle: null
     example_response: examples/exa.agent.run.get.json
     docs_url: https://exa.ai/docs/reference/agent-api/get-a-run
+
+  - id: exa.agent.run.cancel
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.cancel
+    platform: research
+    scope: any_account
+    method: POST
+    path: /agent/runs/{id}/cancel
+    name: "Cancel an Exa research agent run"
+    summary: "Stop a queued or running agent run at once, with no results; the work done so far is billed."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: "The cancel request is free. The run itself settles at the costDollars.total Exa reports for the work done before it was cancelled."
+    settle: null
+    docs_url: https://exa.ai/docs/reference/agent-api/cancel-a-run
+
+  - id: exa.agent.run.stop
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.stop
+    platform: research
+    scope: any_account
+    method: POST
+    path: /agent/runs/{id}/stop
+    name: "Stop an Exa research agent run early"
+    summary: "End a running agent run now and keep the results found so far; the run completes and is billed for the work done."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+      note: "Only runs started with effort high, xhigh or ultra can be stopped; use exa.agent.run.cancel for the others. A run already finished is returned unchanged."
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: "The stop request is free. The run completes with what it found and settles at the costDollars.total Exa reports."
+    settle: null
+    docs_url: https://exa.ai/docs/reference/agent-api/stop-a-run
+
+  - id: exa.agent.run.events
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.events
+    platform: research
+    scope: any_account
+    method: GET
+    path: /agent/runs/{id}/events
+    name: "Read an Exa research agent run's events"
+    summary: "List the stored progress events of an agent run started by this team."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20}
+        cursor: {type: string, required: false, note: "nextCursor from the previous page"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: "Reading events is not billed."
+    settle: null
+    docs_url: https://exa.ai/docs/reference/agent-api/list-run-events
+
+  - id: exa.agent.runs.list
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.list
+    platform: research
+    scope: own_account
+    method: GET
+    path: /agent/runs
+    name: "List Exa research agent runs"
+    summary: "List the agent runs on your own Exa account, newest first."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20}
+        cursor: {type: string, required: false, note: "nextCursor from the previous page"}
+      note: "Your own Exa key only: on treg's key the list would hold every team's runs. On treg's key, keep the ids exa.agent.run answered."
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: "Listing runs is not billed."
+    settle: null
+    docs_url: https://exa.ai/docs/reference/agent-api/list-runs
+
+  - id: exa.agent.run.delete
+    added: '2026-12-15'
+    kind: utility
+    domain: agent
+    capability: research.deep.delete
+    platform: research
+    scope: any_account
+    method: DELETE
+    path: /agent/runs/{id}
+    name: "Delete an Exa research agent run"
+    summary: "Remove a stored agent run from the run history of your own Exa account."
+    platform_blocked: "Deleting a run before treg reads its final cost would leave the hold on treg's key unsettled; connect your own Exa key."
+    resource_ownership:
+      requires: {kind: "poll:exa.agent.run.get", param: id}
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "agent_run_01j0000000000000000000000"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: "Deleting a run is not billed."
+    settle: null
+    docs_url: https://exa.ai/docs/reference/agent-api/delete-a-run

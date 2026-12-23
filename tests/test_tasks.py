@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import dataclasses
 import gzip
 import json
 from datetime import timedelta
@@ -62,10 +63,14 @@ def _descriptor(**changes) -> dict:
 
 @pytest.fixture
 def descriptor(monkeypatch):
-    """Replace EP's async descriptor for one test."""
+    """Replace EP's async descriptor for one test, in a catalog of its own: a loaded catalog keeps
+    what it worked out from its rows (`async_references`)."""
     def use(**changes) -> dict:
-        value = _descriptor(**changes)
-        monkeypatch.setitem(catalog_store.load().by_id[EP], "async", value)
+        value, catalog = _descriptor(**changes), catalog_store.load()
+        row = {**catalog.by_id[EP], "async": value}
+        monkeypatch.setattr(catalog_store, "_CACHE", dataclasses.replace(
+            catalog, by_id={**catalog.by_id, EP: row},
+            endpoints=[row if e["id"] == EP else e for e in catalog.endpoints]))
         return value
     return use
 

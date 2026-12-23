@@ -35,6 +35,28 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
     assert "agree on the expected total" in body
 
 
+@pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
+async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_other(clients, monkeypatch, path):
+    """An agent that calls from a document alone sees no search row or catalog entry to tell it."""
+    from treg import call_variant
+    from treg.routers import web
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: True)
+    body = " ".join((await clients.get(path)).text.split())
+    default = call_variant.NAMES[call_variant.DEFAULT_ROUTE].split()[-1]
+    assert re.search(rf"(bare id|id alone|with no suffix) runs (Treg Router )?{default}\b", body), path
+    for other in call_variant.offered_routes():
+        assert f":{other}`" in body, (path, other)
+
+
+def test_no_guide_shows_the_verify_header_on_a_bare_email_find():
+    """The bare id runs Pro, which checks an email find itself: the header adds nothing there."""
+    repo = Path(__file__).resolve().parent.parent
+    guides = [repo / "USAGE.md", *(repo / "src/treg/web").rglob("*.md"), *(repo / "plugins").rglob("*.md")]
+    shown = [(str(g.relative_to(repo)), m[0]) for g in guides for m in re.finditer(
+        r"treg call treg\.people\.email\.find(?:\.personal)? (?:[^\n]*\\\n)*[^\n]*", g.read_text(encoding="utf-8"))]
+    assert shown and not [x for x in shown if "Route-Verify" in x[1]]
+
+
 async def test_well_known_skills_index_advertises_the_skill(clients):
     """The agentskills.io convention: a host that serves this is itself a skill source, so treg can
     be installed from treg.to with no directory and no review queue in between."""
@@ -92,22 +114,6 @@ async def test_doomscroll_skill_carries_a_working_merge_script(clients, tmp_path
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
 
 
-async def test_web_access_landing_page_installs_the_skill(clients):
-    """The /web-access launch page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/web-access")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill web-access" in r.text
-    assert "/web-arena/api/leaderboard" in r.text
-
-
-async def test_doomscroll_landing_page_installs_the_skill(clients):
-    """The /doomscroll page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/doomscroll")
-    assert r.status_code == 200 and "{BASE}" not in r.text and "{ENDPOINTS}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill doomscroll" in r.text
-    assert "/app?ref=doomscroll" in r.text and 'rel="canonical" href="https://treg.to/doomscroll"' in r.text
-
-
 async def test_opt_in_skills_are_served_but_not_indexed(clients):
     """Served by URL with their placeholders filled (a page's prompt points agents at them), but kept
     out of the index so install.sh never installs them unasked: several spend real money per run."""
@@ -148,14 +154,6 @@ def test_served_skills_name_only_endpoints_that_exist():
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}
 
 
-async def test_recruit_landing_page_installs_the_skill(clients):
-    """The /recruit launch page is served with its placeholders filled and points at the skill it sells."""
-    r = await clients.get("/recruit")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill recruit" in r.text
-    assert "/skills/recruit/SKILL.md" in r.text
-
-
 async def test_review_analysis_skill_carries_a_working_helper_script(clients, tmp_path):
     """Every install channel ships SKILL.md alone, so review_analysis.py travels inside it and runs."""
     import subprocess
@@ -166,15 +164,6 @@ async def test_review_analysis_skill_carries_a_working_helper_script(clients, tm
     script.write_text(r.text.split("```python\n", 1)[1].split("\n```", 1)[0])
     run = subprocess.run([sys.executable, "-I", str(script), "--selftest"], capture_output=True, text=True)
     assert run.returncode == 0 and run.stdout.strip() == "ok", run.stderr
-
-
-async def test_reviews_landing_page_installs_the_skill(clients):
-    """The /reviews launch page is served with its placeholders filled and points at review-analysis."""
-    r = await clients.get("/reviews")
-    assert r.status_code == 200 and "{BASE}" not in r.text
-    assert "npx skills add superdesigndev/treg --skill review-analysis" in r.text
-    assert "/app?ref=reviews" in r.text
-    assert 'rel="canonical" href="https://treg.to/reviews"' in r.text
 
 
 REPO = Path(__file__).resolve().parents[1]

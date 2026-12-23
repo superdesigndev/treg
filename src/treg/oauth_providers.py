@@ -163,6 +163,10 @@ class OAuthProvider:
     # cannot prove the primary half until the user supplies the second; these statuses mean
     # "store it as unchecked and continue the pair setup", never "verified".
     probe_deferred_statuses: tuple[int, ...] = ()
+    # On treg's key, each team is served by its own sub-account that treg opens at the provider
+    # under treg's main account (docs/context/architecture/team-accounts.md). The relay injects that
+    # team's key, never the main key, except on a row that names `platform_account: primary`.
+    team_accounts: bool = False
 
     # Per-provider auth quirks. Defaults match Google, which is the common case.
     auth_params: dict[str, str] | None = None  # extra ?query on the consent URL
@@ -2090,6 +2094,63 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+AGENTLINE = OAuthProvider(
+    service="agentline",
+    display_name="AgentLine",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="al_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://agentline.cloud/dashboard",
+    setup_action_label="Get your AgentLine API key",
+    setup_steps=(
+        "Sign in to AgentLine and open Dashboard → API keys.",
+        "Create a key (it starts with al_live_) and copy it; it is shown once.",
+    ),
+    setup_note="Calls, phone numbers and text messages spend your AgentLine balance; agents, "
+               "knowledge, contacts, webhooks and the balance check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Give an AI agent its own phone number, then have it place calls, answer calls and "
+            "send texts.",
+    base_url="https://api.agentline.cloud",
+    docs_url="https://api.agentline.cloud/docs",
+    # Free and read-only. GET /v1/voices is no probe: it answers 200 without a key.
+    probe_path="/v1/billing/balance",
+    token_verify_field="account_id",
+    team_accounts=True,
+)
+
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign in to the ComputeSDK platform and open API keys.",
+        "Create an organization API key and copy it.",
+    ),
+    setup_note="A sandbox spends your ComputeSDK credit for as long as it runs; prices, quotes, dry "
+               "runs, commands and files are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Start a cloud sandbox on one of many hosts, run commands in it, move files in and out, "
+            "and open what it serves.",
+    base_url="https://platform.computesdk.com",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/api/v1/billing/balance",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -2111,6 +2172,22 @@ OPENROUTER = OAuthProvider(
     docs_url="https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
     probe_path="/key",
 )
+
+NAREV = OAuthProvider(
+    service="narev",
+    display_name="Narev Pricing API",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Compare AI model prices across providers and look up model and provider metadata.",
+    base_url="https://api.narev.ai",
+    docs_url="https://www.narev.ai/docs/pricing-api/index",
+)
+
 
 TYPESAFE = OAuthProvider(
     service="typesafe",
@@ -2469,6 +2546,35 @@ SCRAPECREATORS = OAuthProvider(
     # with 0 credits also fails, which is right: such a key gets 402 on every data endpoint anyway.
     probe_path="/v1/account/credit-balance",
     token_verify_field="creditCount",
+)
+
+
+VIRLOAI = OAuthProvider(
+    service="virloai",
+    display_name="Virlo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="virlo_tkn_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://virlo.ai",
+    setup_action_label="Get your Virlo API key",
+    setup_steps=(
+        "Sign in to Virlo and open Settings, then API.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
+                "one credit even when they return nothing."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
+             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
+             "videos, comments, transcripts and Meta ads."),
+    base_url="https://api.virlo.ai/v1",
+    docs_url="https://dev.virlo.ai/docs",
+    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
+    probe_path="/account/balance",
 )
 
 
@@ -4967,12 +5073,12 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER,
+        OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
@@ -4988,6 +5094,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Phone numbers, calls and text messages for agents
+        AGENTLINE, COMPUTESDK,
     )
 }
 
@@ -5403,7 +5511,7 @@ def listing() -> list[dict]:
 
 
 # One authoritative builder for every caller.
-def platform_bindings(provider, account: str | None = None) -> list[dict]:
+def platform_bindings(provider, account: str | None = None, *, main_account: bool = False) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads
     `platform_setting` from settings at call time. That is the whole security model: treg's key is
@@ -5413,7 +5521,9 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
     `token_encode` is carried for HTTP Basic providers so the injector can ensure Base64 encoding,
     matching `_provider_bindings` for tiers 1/2. `account` names which of treg's accounts for the
     provider the relay injects (`application/call/keyslots.py`); the primary is the deployment's
-    own fields and carries none."""
+    own fields and carries none. On a provider with team accounts each binding also carries
+    `team_account`, and the relay injects the calling team's own key instead, unless the row is
+    served by the main account (`main_account`)."""
     setting = platform_setting_name(provider.service)
     encode_attr = {"token_encode": provider.token_encode} if provider.token_encode else {}
     if provider.token_location in {"query", "json"}:
@@ -5439,4 +5549,6 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
                          "format": "{secret}"})
     if account not in (None, PRIMARY_SLOT):
         bindings = [{**b, "account": f"{provider.service}/{account}"} for b in bindings]
+    if provider.team_accounts and not main_account:
+        bindings = [{**b, "team_account": provider.service} for b in bindings]
     return bindings

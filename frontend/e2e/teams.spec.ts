@@ -45,6 +45,27 @@ test('a slow answer for the team you left never replaces the team you switched t
   await expect(page.getByText('first-team-only')).toHaveCount(0)
 })
 
+test("the team's daily spend limit saves, survives a reload and clears", async ({ page }) => {
+  await signIn(page, 'team-spend-limit')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  const save = limit.locator('xpath=following-sibling::button[1]')
+  await expect(save).toHaveText('Save')
+  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+    await limit.fill(typed)
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await save.click()
+    const response = await saved
+    expect(response.ok()).toBe(true)
+    expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
+    await expect(page.getByText(shown)).toBeVisible()
+    await page.reload()
+    await expect(page.getByText(shown)).toBeVisible()
+  }
+})
+
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {
   const historyFrom = new Date(Date.now() - 60 * 86_400_000).toISOString().slice(0, 10)
   await signIn(page, 'team-cap')

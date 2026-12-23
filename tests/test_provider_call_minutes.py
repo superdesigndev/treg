@@ -60,3 +60,10 @@ async def test_the_running_minute_waits_until_it_is_over(posthog_events):
     minutes.emit()
     assert [e["properties"]["minute"] for e in analytics._queue] == ["2026-01-02T03:04:00Z"]
     assert len(await posthog_events(minutes.EVENT)) == 2
+
+
+async def test_the_events_fixture_starts_without_an_earlier_tests_minutes(request):
+    minutes.count([{"event": "tool_called", "timestamp": "2026-01-01T00:00:00+00:00",
+                    "properties": {"tier": "platform", "endpoint_id": "left.behind", "status_code": 402}}])
+    events = request.getfixturevalue("posthog_events")
+    assert await events(minutes.EVENT) == []

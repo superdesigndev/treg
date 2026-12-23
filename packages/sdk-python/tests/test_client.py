@@ -299,6 +299,17 @@ async def test_search_asks_for_free_tools_only_when_told_and_a_call_variant_stay
     assert seen[4].url.raw_path == seen[5].url.raw_path == b"/catalog/endpoints/acme.search%3Afree"
 
 
+async def test_catalog_get_preserves_a_paused_offer_without_a_template():
+    answer = {"endpoint": {"id": "acme.search", "daily_free": {
+        "left": 1, "limit": 2, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}}}
+
+    def handler(request):
+        return httpx.Response(200, json=answer)
+
+    assert _client(handler).catalog.get("acme.search:free") == answer
+    assert await _client(handler, AsyncTreg).catalog.get("acme.search:free") == answer
+
+
 async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_read():
     saved = {"stored": True, "note": "raw provider answer", "request": None, "response": {"body_text": '{"hit":true}'},
              "served_call_ref": "c:r1", "served_endpoint_id": "example.find", "served_provider": "example",
@@ -312,3 +323,12 @@ async def test_a_routed_result_keeps_the_served_answer_and_its_source_on_one_rea
     assert _client(handler).calls.result("c") == saved
     assert await _client(handler, AsyncTreg).calls.result("c") == saved
     assert paths == ["/calls/c/result", "/calls/c/result"]
+
+
+async def test_catalog_pricing():
+    def handler(request):
+        assert request.method == "GET" and request.url.raw_path == b"/catalog/pricing"
+        return httpx.Response(200, json={"groups": []})
+
+    assert _client(handler).catalog.pricing() == {"groups": []}
+    assert await _client(handler, AsyncTreg).catalog.pricing() == {"groups": []}

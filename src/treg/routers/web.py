@@ -34,7 +34,7 @@ from ..infra.db import get_session
 from ..models import User
 from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
-                      _provider_display, catalog_platform,
+                      _provider_display, platform_answer,
                       _platforms_payload)
 from ..domain.identity.access import user_from_session
 from ..domain.identity.promotions import campaign_code
@@ -94,7 +94,7 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
 
 _GH = "https://github.com/superdesigndev/treg"
 # The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
@@ -188,7 +188,8 @@ def _og_cards() -> dict[str, str]:
 
 
 def _page(title: str, description: str, path: str, body: str, ld: list[dict],
-          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css") -> HTMLResponse:
+          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css",
+          cta_label: str = "Start free") -> HTMLResponse:
     """The shared shell for every server-rendered page. One place that owns <title>, the meta
     description, the canonical, the og/twitter card and the JSON-LD, so a new page cannot ship
     without them — that omission is exactly what left the landing page bare for a year.
@@ -270,7 +271,7 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
     {navlink("/tutorial", "Tutorial")}
     {navlink("/docs", "API")}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
-    <a class="candy" href="/app?ref={ref}">Start free</a>
+    <a class="candy" href="/app?ref={ref}">{_esc_html(cta_label)}</a>
   </div>
 </nav></div>
 {body}
@@ -327,7 +328,7 @@ def _spa_catalog_page(title: str, description: str, path: str, ld: list[dict],
         return HTMLResponse("<h3>treg API. Dashboard not bundled.</h3>")
     base = get_settings().public_url.rstrip("/")
     t, d = _esc_html(title), _esc_html(description)
-    # `path` carries the {slug} from the URL. Today an unknown slug 404s in catalog_platform before
+    # `path` carries the {slug} from the URL. Today an unknown slug 404s in platform_answer before
     # it reaches here, so a quote can't get this far — but that is an upstream lookup's side effect,
     # not a guarantee this function makes. Escape it where it is used, so a future "slug not found →
     # suggestions" page cannot turn a canonical tag into a reflected XSS.
@@ -486,7 +487,7 @@ async def catalog_page(slug: str):
     # endpoints are real inventory and the page files them in their own section rather than hiding
     # them. Asking for a different population than the view that is about to replace this would put
     # two different endpoint counts on one URL.
-    detail = await catalog_platform(slug, include_hidden=1, observations=None)
+    detail = await platform_answer(slug, include_hidden=1)
     compared = catalog_store.load().compared()
     base = get_settings().public_url.rstrip("/")
     plat = detail["platform"]
@@ -3496,7 +3497,6 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
             _remember_referral(resp, request, ref)
         if promo:
             _remember_promo(resp, request, promo)
-        _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
 
@@ -3544,7 +3544,6 @@ async def dashboard(
     if not index.exists():
         raise HTTPException(503, "Dashboard not bundled")
     resp = HTMLResponse(_dashboard_document(index), headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
-    _remember_affiliate_click(resp, request)
     if owner is not None:
         resp.set_cookie(sess.COOKIE, sess.make_session(owner.id, token_version=owner.token_version),
                         httponly=True, samesite="lax",
@@ -3637,7 +3636,7 @@ async def robots_txt():
     if not f.exists():
         raise HTTPException(status_code=404, detail="robots.txt not bundled")
     base = get_settings().public_url.rstrip("/")
-    return PlainTextResponse(f.read_text(encoding="utf-8").replace("{BASE}", base),
+    return PlainTextResponse(_strip_hosted(f.read_text(encoding="utf-8")).replace("{BASE}", base),
                              media_type="text/plain; charset=utf-8",
                              headers={"Cache-Control": "max-age=3600"})
 
@@ -3668,39 +3667,12 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/pricing", "", "0.8"),
     ("/tutorial", "tutorial.html", "0.8"),
     ("/docs", "", "0.7"),
-    ("/resources", "resources.html", "0.8"),
-    ("/blog", "", "0.7"),
-    ("/blog/work-email-finding-bench", "", "0.6"),
-    ("/blog/claude-code-vs-clay", "", "0.6"),
-    ("/blog/jobspipe-and-treg", "", "0.6"),
-    ("/blog/job-hunt-agent", "", "0.6"),
-    ("/blog/people-search-bench", "", "0.6"),
-    ("/blog/security-incident-2026-10-23", "", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
     ("/support", "support.html", "0.4"),
     ("/connectors/claude", "claude-connector.html", "0.6"),
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
     ("/smart-router", "treg-router.html", "0.8"),
-    ("/people-search", "people-search.html", "0.8"),
-    ("/leads-signals", "leads-signals.html", "0.8"),
-    ("/jobs-api", "jobs-api.html", "0.8"),
-    ("/local-business", "local-business.html", "0.8"),
-    ("/company-api", "company-api.html", "0.8"),
-    ("/reviews", "reviews.html", "0.8"),
-    ("/recruit", "recruit.html", "0.8"),
-    ("/web-access", "web-access.html", "0.8"),
-    ("/doomscroll", "doomscroll.html", "0.8"),
-    ("/grokbot", "grokbot.html", "0.8"),
-    ("/fable", "fable-gtm.html", "0.8"),
-    ("/gpt6", "astra.html", "0.8"),
-    ("/ugc", "ugc.html", "0.8"),
-    ("/aigc", "aigc.html", "0.8"),
-    ("/aeo", "aeo.html", "0.8"),
-    ("/rea-growth", "rea-growth.html", "0.8"),
-    ("/rea-marketing", "rea-marketing.html", "0.8"),
-    ("/rea-seo", "rea-seo.html", "0.8"),
-    ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
     ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
@@ -3783,16 +3755,6 @@ async def sitemap_xml():
         add("/workflows", copy_day, "0.8")
         for w in agent_pages.WORKFLOWS:
             add(f"/workflows/{w}", copy_day, "0.7")
-        hub = _WEB_DIR / "gtm-engineering.html"
-        add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
-        ads_hub = _WEB_DIR / "ai-ads.html"
-        add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
-        seo_hub = _WEB_DIR / "ai-seo.html"
-        add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
-        recruiting_hub = _WEB_DIR / "ai-recruiting.html"
-        add("/ai-recruiting", _iso_day(recruiting_hub.stat().st_mtime) if recruiting_hub.exists() else "", "0.8")
-        job_search_hub = _WEB_DIR / "ai-job-search.html"
-        add("/ai-job-search", _iso_day(job_search_hub.stat().st_mtime) if job_search_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4308,6 +4270,14 @@ async def gtag_js():
     return FileResponse(f, media_type="application/javascript", headers=headers)
 
 
+@app.get("/visit", include_in_schema=False)
+async def visit(request: Request):
+    """Park a partner's Dub click for a page another project serves, called by `/sitetrack.js`."""
+    response = Response(status_code=204, headers={"Cache-Control": "private, no-store"})
+    _remember_affiliate_click(response, request)
+    return response
+
+
 @app.get("/sitetrack.js", include_in_schema=False)
 async def sitetrack_js():
     """First-touch traffic-source capture (`treg_utm` cookie, always on — first-party, no PII) plus
@@ -4327,20 +4297,29 @@ async def sitetrack_js():
                     headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/grokbot", include_in_schema=False)
-async def grokbot_page(request: Request):
-    """Landing page for the treg plugin inside Grok Bot ("Grok Bot for Outreach") — a scroll
-    animatic of the Bot working a lead list through treg. Indexed like /people-search: canonical,
-    OG meta, listed in the sitemap."""
-    return _static_page("grokbot.html", request)
+# Marketing pages that treg.to serves from a separate project, ahead of this server.
+_MOVED_PAGES = (
+    "people-search", "company-api", "leads-signals", "jobs-api", "local-business", "reviews", "recruit",
+    "web-access", "doomscroll", "grokbot", "fable", "gpt6", "ugc", "aigc", "aeo", "social", "last30days",
+    "rea-growth", "rea-growth.md", "rea-marketing", "rea-seo", "gtm-engineering", "gtm-engineering.md",
+    "ai-ads", "ai-ads.md", "ai-seo", "ai-seo.md", "ai-recruiting", "ai-recruiting.md",
+    "ai-job-search", "ai-job-search.md", "ai-influencer-marketing", "ai-influencer-marketing.md",
+    "resources", "start", "blog", "blog/work-email-finding-bench", "blog/claude-code-vs-clay",
+    "blog/jobspipe-and-treg", "blog/job-hunt-agent", "blog/people-search-bench",
+    "blog/security-incident-2026-10-23",
+)
 
 
-@app.get("/fable", include_in_schema=False)
-async def fable_page(request: Request):
-    """Landing page for the Claude Fable 5.1 + treg launch ("Run your GTM from the terminal"):
-    one prompt, the market read, four agents, four results, then the catalog and the bill.
-    Indexed like /grokbot: canonical, in the sitemap, no-cache so edits land on refresh."""
-    return _static_page("fable-gtm.html", request)
+async def moved_page(request: Request):
+    """On any host but treg.to, links to these pages lead to the published one. On treg.to itself a
+    request only gets here when the page is gone, and a redirect would loop."""
+    if request.url.hostname == "treg.to":
+        raise HTTPException(status_code=404)
+    return RedirectResponse(str(request.url.replace(scheme="https", netloc="treg.to")), status_code=301)
+
+
+for _name in _MOVED_PAGES:
+    app.get(f"/{_name}", include_in_schema=False)(moved_page)
 
 
 @app.get("/astra", include_in_schema=False)
@@ -4350,88 +4329,11 @@ async def astra_page(request: Request):
     return RedirectResponse("/gpt6" + (f"?{query}" if query else ""), status_code=301)
 
 
-@app.get("/gpt6", include_in_schema=False)
-async def gpt6_page(request: Request):
-    """GPT-6 launch destination, with the Codex demo and direct plugin listing."""
-    return _static_page("astra.html", request)
-
-
-@app.get("/ugc", include_in_schema=False)
-async def ugc_page(request: Request):
-    """Landing page for the AI-generated UGC workflow article: the five steps (trend pull,
-    JSON-prompt character, Seedance 2.5 talking head, phone demo + cloned voice, hooks at scale)
-    with the generated clips and the bill. Indexed like /people-search: canonical, OG meta,
-    in the sitemap, no-cache so edits land on refresh. Asset paths are relative (media/ugc/…)."""
-    return _static_page("ugc.html", request)
-
-
-@app.get("/aigc", include_in_schema=False)
-async def aigc_page(request: Request):
-    """AI video launch page: one video in four steps (viral reference, locked assets, voices,
-    the Seedance take) with each step's endpoint and price, then the ai-ugc-video skill prompt."""
-    return _static_page("aigc.html", request)
-
-
-@app.get("/aeo", include_in_schema=False)
-async def aeo_page(request: Request):
-    """Landing page for the AEO workflow article: getting AI answers to recommend a product in four
-    steps (what customers ask, who AI recommends, the sites AI cites, getting onto them) and the
-    one meta prompt that runs them. Indexed like /ugc: canonical, OG meta, in the sitemap,
-    no-cache. Asset paths are relative (media/aeo/…)."""
-    return _static_page("aeo.html", request)
-
-
-@app.get("/rea-growth", include_in_schema=False)
-async def rea_growth_page(request: Request):
-    """REA for growth: reverse engineer how a company grows. The agent walks the target's path
-    from first touch to sharing through treg (traffic, search, ads, posts, pages, links, job
-    openings) and returns plays marked seen or inferred, each with the ask that runs it. Served
-    like /aeo: canonical, in the sitemap, no-cache, relative asset paths."""
-    return _static_page("rea-growth.html", request)
-
-
-@app.get("/rea-marketing", include_in_schema=False)
-async def rea_marketing_page(request: Request):
-    """REA for marketing: take apart a brand's seasonal campaign. The agent pulls its ads, creator
-    posts, own social, offers and prices through treg week by week, estimates spend and sales,
-    grades whether it worked and returns plays to copy; DJI's Black Friday is the example. Served
-    like /rea-growth: canonical, in the sitemap, no-cache, relative asset paths."""
-    return _static_page("rea-marketing.html", request)
-
-
-@app.get("/rea-seo", include_in_schema=False)
-async def rea_seo_page(request: Request):
-    """REA for SEO: reverse engineer a company's Google and AI search. The agent peels its traffic
-    into keywords, pages and links through treg, asks the AIs buyer questions, and returns the
-    moves to copy; Lovable is the example. Served like /rea-marketing: canonical, in the sitemap,
-    no-cache, relative asset paths."""
-    return _static_page("rea-seo.html", request)
-
-
 @app.get("/social-search", include_in_schema=False)
 async def social_search_redirect(request: Request):
     """Keep old links and their campaign attribution when moving to /social."""
     query = request.url.query
     return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
-
-
-@app.get("/social", include_in_schema=False)
-async def social_search_page(request: Request):
-    """Social media on autopilot: the agent spots viral posts, tracks their creators, decodes the
-    structure, reads the comments, posts and A/B tests on connected
-    accounts. The page follows the launch film's design. Served
-    like /rea-growth: canonical, in the sitemap, no-cache."""
-    return _static_page("social-search.html", request)
-
-
-@app.get("/rea-growth.md", include_in_schema=False)
-async def rea_growth_md():
-    """The full Lovable report behind /rea-growth as Markdown: what the page's "Copy the playbook"
-    button copies, and what agents read instead of the rendered page. `noindex`: the HTML page is
-    the indexed copy."""
-    resp = _serve_md("rea-growth.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
 
 
 @app.get("/showcase", include_in_schema=False)
@@ -4464,208 +4366,6 @@ async def treg_router_page(
     response.headers["Cache-Control"] = "private, no-cache"
     response.headers["Vary"] = "Cookie"
     return response
-
-
-@app.get("/people-search", include_in_schema=False)
-async def people_search_page(request: Request):
-    """Landing page for the people-search launch ("Claude for people search") — the destination the
-    launch film points viewers at. A first-class page: canonical, in the sitemap, indexed. Its asset
-    paths are RELATIVE (media/…, logos/…) so the same file previews from file:// — which only works
-    while this route stays slashless; a /people-search/ variant would re-root them."""
-    return _static_page("people-search.html", request)
-
-
-@app.get("/start", include_in_schema=False)
-async def start_page(request: Request):
-    """The paid-traffic landing page. It only sells: use data in your agent, drop the monthly
-    subscriptions, one action (Start free → sign in → /app). `?job=` comes from the ad group so the
-    headline, the real run and the bill arrive matched to the search. Hosted-only (it quotes treg.to's
-    free credit and vendor plans), `noindex` and out of the sitemap: an ad destination, not a search page."""
-    if not _hosted():
-        raise HTTPException(status_code=404)
-    resp = _static_page("start.html", request)
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/leads-signals", include_in_schema=False)
-async def leads_signals_page(request: Request):
-    """Landing page for the buyer-signals launch ("Claude for Monitor Leads Signal"). Built from the
-    /people-search page and served the same way: canonical, in the sitemap, relative asset paths."""
-    return _static_page("leads-signals.html", request)
-
-
-@app.get("/jobs-api", include_in_schema=False)
-async def jobs_api_page(request: Request):
-    """Landing page for the Jev × treg Jobs API launch ("One API to any job data"). Built from the
-    /leads-signals page and served the same way: canonical, in the sitemap, relative asset paths."""
-    return _static_page("jobs-api.html", request)
-
-
-@app.get("/local-business", include_in_schema=False)
-async def local_business_page(request: Request):
-    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
-    filters, the sources asked about one business, and a lead table whose rows open into a report.
-    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
-    return _static_page("local-business.html", request)
-
-
-@app.get("/company-api", include_in_schema=False)
-async def company_api_page(request: Request):
-    """Landing page for the Company API launch, in the launch film's light look: an isometric city
-    over the title, then cards answering one question each about one company (Lovable, a dated
-    public snapshot), each naming the catalog tool and price behind it. Served like
-    /local-business: canonical, in the sitemap."""
-    return _static_page("company-api.html", request)
-
-
-@app.get("/reviews", include_in_schema=False)
-async def reviews_page(request: Request):
-    """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
-    platforms sorted by Jev, with live PII-free review clippings, switchable jobs, filterable review
-    dots, pipeline tree, expandable theme report and per-endpoint pricing. Served like /local-business:
-    canonical, in the sitemap."""
-    return _static_page("reviews.html", request)
-
-
-@app.get("/recruit", include_in_schema=False)
-async def recruit_page(request: Request):
-    """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
-    launch film points viewers at, and the page that sells the recruit skill. Served like
-    /leads-signals: canonical, in the sitemap, relative asset paths."""
-    return _static_page("recruit.html", request)
-
-
-@app.get("/web-access", include_in_schema=False)
-async def web_access_page(request: Request):
-    """Landing page for the web-access launch ("Free WebAccess for agents"). Served like /leads-signals;
-    its benchmark and price comparison read /web-arena/api/leaderboard and fall back to a bundled snapshot."""
-    return _static_page("web-access.html", request)
-
-
-@app.get("/doomscroll", include_in_schema=False)
-async def doomscroll_page(request: Request):
-    """Landing page for the doomscroll skill ("Let Your Agent Doomscroll for You"). Served like /leads-signals;
-    its demo rows are real posts bundled in the page."""
-    return _static_page("doomscroll.html", request)
-
-
-@app.get("/gtm-engineering", include_in_schema=False)
-async def gtm_engineering_page(request: Request):
-    """The GTM-engineering hub: the seven jobs a GTM engineer runs, each linked to its existing
-    page, the workflows as playbooks with their receipts, and the GitHub skills people install
-    next to the catalog job that covers their data step. Hand-written like the launch pages, so it
-    loads sitetrack.js and its reading is measurable; the facts on it are dated in the copy.
-    Hosted only, like the workflows it links to: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("gtm-engineering.html", request)
-
-
-@app.get("/gtm-engineering.md", include_in_schema=False)
-async def gtm_engineering_md():
-    """The playbook as Markdown, for agents and answer engines that read text rather than render
-    pages. Hand-kept beside the HTML; `tests/test_gtm_engineering_page.py` fails if a chapter
-    heading on one is missing from the other. `noindex`: the HTML page is the indexed copy and
-    names this one with `rel=alternate`."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("gtm-engineering.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-ads", include_in_schema=False)
-async def ai_ads_page(request: Request):
-    """The AI ads playbook: eleven steps for a marketer in Claude Code, from competitor ad research
-    to a paused campaign, each a prompt with what came back, what to check and what to do next.
-    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
-    page: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-ads.html", request)
-
-
-@app.get("/ai-ads.md", include_in_schema=False)
-async def ai_ads_md():
-    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_ads_page.py` fails if
-    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-ads.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-recruiting", include_in_schema=False)
-async def ai_recruiting_page(request: Request):
-    """The AI recruiting playbook: seven steps for a recruiter in Claude Code, from intake notes to a
-    brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first
-    messages, each a prompt with what came back and what to check. Hand-written on the
-    /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that page: its run and
-    credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-recruiting.html", request)
-
-
-@app.get("/ai-recruiting.md", include_in_schema=False)
-async def ai_recruiting_md():
-    """The recruiting playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_ai_recruiting_page.py` fails if a step heading or prompt on one is missing from the
-    other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-recruiting.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-job-search", include_in_schema=False)
-async def ai_job_search_page(request: Request):
-    """The job search playbook: eleven steps for a job seeker in Claude Code, from a page of facts to
-    a short list of open jobs checked on the company's own page, who each role reports to, a resume
-    traced to the facts file and a note, each a prompt with what came back and what to check. The
-    agent on it never applies, submits, logs in or sends. Hand-written on the /gtm-engineering
-    layout, so it loads sitetrack.js. Hosted only, like that page: its run and credit describe
-    treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-job-search.html", request)
-
-
-@app.get("/ai-job-search.md", include_in_schema=False)
-async def ai_job_search_md():
-    """The job search playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_ai_job_search_page.py` fails if a step heading or prompt on one is missing from the
-    other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-job-search.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-seo", include_in_schema=False)
-async def ai_seo_page(request: Request):
-    """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
-    to a brief, a draft, internal links and mentions, each a prompt with what came back, what to check and what to do next.
-    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
-    page: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-seo.html", request)
-
-
-@app.get("/ai-seo.md", include_in_schema=False)
-async def ai_seo_md():
-    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_ai_seo_page.py` fails if
-    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-seo.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
 
 
 @app.get("/follower-analysis", include_in_schema=False)
@@ -4832,570 +4532,6 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
                            ttl_s=jev_xboost.KV_TTL_S)
     await db.commit()
     return judged
-
-
-# The launch pages grouped into a thin index. Routes stay where they are; this is a directory, not
-# a move. The list is hand-maintained because each launch has its own framing and the order is
-# chronological (newest first), not alphabetical.
-_BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
-    # (slug, title, date, one-line blurb)
-    ("/ai-recruiting", "The AI Recruiting Playbook", "2026-12-21",
-     "Seven steps from intake notes to a longlist, quoted evidence, a shortlist and first messages: a prompt in each, run in Claude Code."),
-    ("/ai-job-search", "The Job Search Playbook", "2026-12-21",
-     "Eleven steps from a page of facts to real, open jobs, who each role reports to and a resume traced to your facts: a prompt in each, run in Claude Code."),
-    ("/rea-seo", "REA for SEO", "2026-12-02",
-     "Name a company; your agent takes its Google and AI search apart and hands you the moves to copy."),
-    ("/ai-seo", "The AI SEO Playbook", "2026-11-27",
-     "Twelve steps from a Search Console baseline to a brief, a draft, internal links and mentions: a prompt in each, run in Claude Code."),
-    ("/ai-ads", "The AI Ads Playbook", "2026-11-27",
-     "Eleven steps from competitor ad research to a paused campaign: a prompt in each, run in Claude Code."),
-    ("/rea-marketing", "REA for Marketing", "2026-11-19",
-     "Name a brand and a season; your agent takes its campaign apart, channel by channel, and grades it."),
-    ("/doomscroll", "Let Your Agent Doomscroll for You", "2026-11-19",
-     "Name a topic and a time window; your agent reads six platforms and hands back the posts worth seeing."),
-    ("/aigc", "AI Video Generation for Your Agent", "2026-11-11",
-     "Seedance, Veo, Wan, Hailuo and Kling with one token; pay per finished clip."),
-    ("/social", "Put Your Social Media on Autopilot", "2026-11-04",
-     "Spot what goes viral, decode it, auto-post and A/B test. One treg key."),
-    ("/rea-growth", "REA for Growth", "2026-10-29",
-     "Name a company; your agent takes its distribution apart and hands you plays to copy."),
-    ("/aeo", "How to Get AI to Recommend Your Product", "2026-10-17",
-     "Four steps and one prompt: what customers ask, who AI recommends, the sites it cites, getting on them."),
-    ("/recruit", "OpenSource LinkedIn Recruiter", "2026-10-17",
-     "Paste a job post; your agent ranks candidates and finds personal email and mobile for $0.19 each."),
-    ("/web-access", "Free WebAccess for agents", "2026-10-15",
-     "Free web search and page reads for your agent; when free fails, the next vendor answers."),
-    ("/showcase", "Built with treg", "2026-10-12",
-     "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
-    ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
-     "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
-    ("/company-api", "treg Company API", "2026-12-16",
-     "Give your agent a domain and get the whole company: profile, funding, tech stack, social, reviews, people, open roles and competitors."),
-    ("/local-business", "Jev × treg Local Business API", "2026-12-02",
-     "Every business on the map: find them by kind and city, filter, then research each one's contacts, reviews, ads and Maps rank."),
-    ("/reviews", "Jev × treg Reviews API", "2026-12-02",
-     "2.5B+ public reviews across 16 live platforms: pull them live, strip names, remove duplicates, and sort every review with Jev."),
-    ("/jobs-api", "Jev × treg Jobs API", "2026-11-16",
-     "One API to any job data: find and rank open roles, reach the hiring manager, and check real posted pay."),
-    ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
-     "Your agent checks hiring, funding, job changes and social chatter on a schedule, and reports what's new."),
-    ("/jev", "How to use Jev", "2026-09-20",
-     "What Jev is and how to use it: live examples, use cases, code, and GTM automation recipes."),
-    ("/ugc", "AI UGC Videos for $0.67 a Clip", "2026-09-15",
-     "The five-step workflow: trending hooks, a JSON-prompt character, Seedance 2.5, a cloned voice."),
-    ("/gpt6", "GPT-6 and treg.to", "2026-09-08",
-     "Codex demo: one prompt, the market read, and the catalog of tools it called."),
-    ("/fable", "Claude Fable 5.1 + treg.to", "2026-09-02",
-     "Run your GTM from the terminal: one prompt, four agents, four results."),
-    ("/grokbot", "Grok Bot for Outreach", "2026-09-01",
-     "A scroll animatic of Grok Bot working a lead list through treg.to."),
-    ("/people-search", "People Search Launch", "2026-09-01",
-     "Give your agent 1B+ contacts. The destination the launch film points at."),
-]
-
-# How-to guides under /blog/, each built on a custom workflow skill in `examples/skills/` (not one of
-# treg's official skills). Not launches, which stay in `_BLOG_LAUNCHES`. Newest first.
-_BLOG_HOWTOS: list[tuple[str, str, str, str]] = [
-    # (slug under /blog/, title, date, one-line blurb)
-    ("job-hunt-agent", "How to Build a 24/7 Job Hunt Agent", "2026-12-14",
-     "One skill, six steps: your agent interviews you, finds and scores jobs with Jev, tailors the CV and preps the interview. You submit."),
-]
-
-# Identity/receipt posts: thin announcements that live under /blog/. These are not launches (which
-# have their own top-level routes), but they sit prominently on the /blog index above launches.
-_BLOG_POSTS: list[tuple[str, str, str, str]] = [
-    # (slug under /blog/, title, date, one-line blurb)
-    ("claude-code-vs-clay", "Claude Code vs Clay for GTM engineering: when to use each", "2026-12-21",
-     "Clay is a shared table with enrichment built in. Claude Code is an agent that runs your playbook from prompts. What each is for, and what the same email lookup cost both ways."),
-    ("jobspipe-and-treg", "JobsPipe and treg: hiring signals, people search and job data in one agent",
-     "2026-11-20",
-     "Hiring signals from JobsPipe, people and work emails from treg. Prompts and costs for sales, recruiting and job search."),
-    ("security-incident-2026-10-23", "23 Oct 2026 Treg security incident report", "2026-10-25",
-     "What happened, what may be affected, and what to rotate. Investigation ongoing."),
-    ("work-email-finding-bench", "Work Email Finding: a 292 Person Receipt", "2026-09-16",
-     "Quality tie across vendors. Cost is the gap: $0.0056 vs $0.0395 per correct."),
-    ("people-search-bench", "#1 on People Search Bench", "2026-09-14",
-     "treg.to scores 80.0% on recruiting, 78.2% on B2B prospecting. 119 real tasks, same agent."),
-]
-
-
-def _blog_posting_ld(slug: str, base: str, *, author: tuple[str, str] = (
-        "Jason Zhou", "https://github.com/JayZeeDesign")) -> dict:
-    """BlogPosting schema for one entry of `_BLOG_POSTS` or `_BLOG_HOWTOS`: a dated, bylined article. The posts are
-    first-party measurements, and a named author with a visible date is what earns the validation
-    click and the AI citation; breadcrumbs alone describe a page, not a piece of writing."""
-    _, title, date, blurb = next(p for p in _BLOG_POSTS + _BLOG_HOWTOS if p[0] == slug)
-    return {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title,
-            "description": blurb, "datePublished": date, "dateModified": date,
-            "mainEntityOfPage": f"{base}/blog/{slug}", "url": f"{base}/blog/{slug}",
-            "author": {"@type": "Person", "name": author[0], "url": author[1]},
-            "publisher": {"@type": "Organization", "name": "treg.to", "url": base + "/"}}
-
-
-@app.get("/blog", include_in_schema=False)
-async def blog_index():
-    """Thin index of launch pages and notes. The launches stay at their existing routes; this page
-    links to them without moving files or creating /blog/grokbot clones. Indexed, canonical, in
-    the sitemap. Blog posts (identity/receipt announcements) sit above launches."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    # Blog posts (identity/receipt announcements) come first, prominently
-    post_cards = "".join(
-        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
-        f'<h3>{_esc_html(title)}</h3>'
-        f'<p>{_esc_html(blurb)}</p>'
-        f'<div class="meta">{_esc_html(date)}</div></a>'
-        for slug, title, date, blurb in _BLOG_POSTS
-    )
-
-    launch_cards = "".join(
-        f'<a class="pcard" href="{_esc_html(slug)}">'
-        f'<h3>{_esc_html(title)}</h3>'
-        f'<p>{_esc_html(blurb)}</p>'
-        f'<div class="meta">{_esc_html(date)}</div></a>'
-        for slug, title, date, blurb in _BLOG_LAUNCHES
-    )
-
-    howto_cards = "".join(
-        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
-        f'<h3>{_esc_html(title)}</h3>'
-        f'<p>{_esc_html(blurb)}</p>'
-        f'<div class="meta">{_esc_html(date)}</div></a>'
-        for slug, title, date, blurb in _BLOG_HOWTOS
-    )
-
-    body = (
-        '<main class="wrap"><div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a></div>'
-        '<h1>Launches and Notes</h1>'
-        '<p class="lede">Product launches, partner posts and notes from the treg.to team. '
-        'Each launch page shows a real run with the catalog and the bill.</p>'
-        '</div>'
-        + (f'<section class="cat"><h2>Posts</h2><div class="grid">{post_cards}</div></section>'
-           if _BLOG_POSTS else '')
-        + (f'<section class="cat"><h2>How-to</h2><div class="grid">{howto_cards}</div></section>'
-           if _BLOG_HOWTOS else '')
-        + '<section class="cat"><h2>Launches</h2>'
-        f'<div class="grid">{launch_cards}</div></section>'
-        '</main>'
-    )
-
-    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"}]}]
-
-    return _page("Launches and Notes | treg.to",
-                 "Product launches, partner posts and notes from the treg.to team. "
-                 "Each launch page shows a real run with the catalog and the bill.",
-                 "/blog", body, ld)
-
-
-@app.get("/blog/people-search-bench", include_in_schema=False)
-async def blog_people_search_bench():
-    """Identity/receipt post: treg.to is #1 on People Search Bench by LessieAI. Links to /grokbot#bench
-    for the interactive chart. Numbers from the benchmark: 119 real tasks, % answered correctly."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    # The benchmark numbers (from /grokbot#bench and the LessieAI chart)
-    scores = [
-        ("Recruiting", "80.0%"),
-        ("B2B prospecting", "78.2%"),
-        ("Deterministic", "76.3%"),
-        ("Influencer", "62.9%"),
-    ]
-    score_rows = "".join(
-        f'<tr><td>{_esc_html(cat)}</td><td style="text-align:right;font-weight:600">{_esc_html(pct)}</td></tr>'
-        for cat, pct in scores
-    )
-
-    body = (
-        '<main class="wrap" style="max-width:680px">'
-        '<div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
-        '<a href="/blog/people-search-bench">#1 on People Search Bench</a></div>'
-        '<h1>#1 on People Search Bench</h1>'
-        '<p class="lede">treg.to scores highest on People Search Bench by LessieAI: '
-        '119 real tasks, same agent, with and without the plugin.</p>'
-        '</div>'
-        '<section class="cat">'
-        '<p>People Search Bench tests whether an agent can answer real recruiting, B2B prospecting, '
-        'deterministic lookup and influencer discovery questions. The benchmark runs the same agent '
-        'with and without the treg.to plugin, measuring % answered correctly across 119 tasks.</p>'
-        '<table style="width:100%;margin:24px 0;border-collapse:collapse">'
-        '<thead><tr style="border-bottom:1px solid var(--border)">'
-        '<th style="text-align:left;padding:8px 0">Category</th>'
-        '<th style="text-align:right;padding:8px 0">treg.to score</th>'
-        '</tr></thead>'
-        f'<tbody style="font-size:1.1em">{score_rows}</tbody>'
-        '</table>'
-        '<p style="color:var(--muted);font-size:0.9em">Source: People Search Bench by LessieAI, 119 real tasks, '
-        '% answered correctly. Same agent, with and without the plugin.</p>'
-        '<p style="margin-top:24px"><a href="/grokbot#bench" style="font-weight:600">'
-        'See the interactive chart on the Grok Bot launch page &rarr;</a></p>'
-        '</section>'
-        '</main>'
-    )
-
-    ld = [_blog_posting_ld("people-search-bench", base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": "#1 on People Search Bench",
-         "item": base + "/blog/people-search-bench"}]}]
-
-    return _page("#1 on People Search Bench | treg.to",
-                 "treg.to scores 80.0% on recruiting, 78.2% on B2B prospecting on People Search Bench "
-                 "by LessieAI. 119 real tasks, same agent with and without the plugin.",
-                 "/blog/people-search-bench", body, ld)
-
-
-@app.get("/blog/security-incident-2026-10-23", include_in_schema=False)
-async def blog_security_incident_2026_10_23():
-    """Customer-facing incident report. The body lives in its own HTML file so the report can be
-    updated without touching route code."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-    slug = "security-incident-2026-10-23"
-    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
-    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
-    ld = [_blog_posting_ld(slug, base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": title, "item": f"{base}/blog/{slug}"}]}]
-    return _page(f"{title} | treg.to",
-                 "On October 23, 2026 we confirmed unauthorized access to part of treg's production "
-                 "systems. What may be affected, what we have done, and what you need to do.",
-                 f"/blog/{slug}", body, ld)
-
-
-@app.get("/blog/jobspipe-and-treg", include_in_schema=False)
-async def blog_jobspipe_and_treg():
-    """Partner post with JobsPipe: job data from JobsPipe, people and emails from treg. The body is
-    its own HTML file, like the incident report, so copy can change without touching route code."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-    slug = "jobspipe-and-treg"
-    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
-    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
-    ld = [_blog_posting_ld(slug, base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": title, "item": f"{base}/blog/{slug}"}]}]
-    return _page(f"{title} | treg.to",
-                 "Hiring signals from JobsPipe and people search, emails and company data from treg. "
-                 "Prompts for sales, recruiting and job search, with what each run costs.",
-                 f"/blog/{slug}", body, ld)
-
-
-# The questions the comparison answers, shown on the page and in its FAQPage schema from one list.
-_CLAUDE_CODE_VS_CLAY_FAQ: list[tuple[str, str]] = [
-    ("Should I use Clay or Claude Code for GTM engineering?",
-     "Use both if you can, each for its own job. Clay is a visual table a whole team can open, with "
-     "enrichment built in and billed in credits. Claude Code is an agent you direct in plain language: "
-     "the playbook lives in prompts and files you own, and each lookup goes through a data layer that "
-     "bills per call. Keep Clay when teammates need to see and edit a shared table. Work in Claude Code "
-     "when you want every step written down, repeatable and priced before it runs. Since December 2026 "
-     "Clay can also be driven from Claude Code through its CLI, API and MCP server, so it is not either-or."),
-    ("Can Claude Code replace Clay?",
-     "For one person building lists, enriching them and researching accounts, it can do the same work, "
-     "provided it has a data layer to call. It does not give a sales team a shared table to work in, "
-     "which is what many teams use Clay for. Most teams that try both keep both."),
-    ("Does Claude Code have its own contact data?",
-     "No. Claude Code is an agent with no data of its own. It needs a data layer for company, people, "
-     "email and phone lookups: your own provider keys, or a catalog such as treg.to that puts many "
-     "providers behind one key at each provider's own rate."),
-    ("Which is cheaper?",
-     "It depends on volume and on what you already pay for. On one measured job, finding a work email "
-     "for the same 292 people on 16 Sep 2026, the cost per correct address was $0.0056 from an agent "
-     "through treg.to and $0.0395 in Clay at its list credit price that day, at about the same match "
-     "rate. That is one job on one list. Clay's seat also covers the table and its workflows; the agent "
-     "route also needs a Claude Code plan."),
-]
-
-
-@app.get("/blog/claude-code-vs-clay", include_in_schema=False)
-async def blog_claude_code_vs_clay():
-    """Comparison post: what Clay and Claude Code are each for in GTM engineering, with the one job
-    measured both ways (the 292-person work-email bench). Every figure on it is already published on
-    /blog/work-email-finding-bench; this page adds no measurement of its own."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-    slug = "claude-code-vs-clay"
-    path = f"/blog/{slug}"
-    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
-    th = 'style="text-align:left;padding:8px 10px 8px 0;vertical-align:top"'
-    td = 'style="padding:8px 10px 8px 0;vertical-align:top;border-top:1px solid var(--line)"'
-    rows = [
-        ("What it is", "A visual table with enrichment and workflows built in",
-         "An agent you direct in plain language, in a terminal or desktop app"),
-        ("Where the playbook lives", "In the table: columns, formulas and steps",
-         "In prompts, skills and files you keep and version"),
-        ("Where the data comes from", "Providers built into the product, paid in credits",
-         "A data layer the agent calls: your own keys or a per-call catalog"),
-        ("Who works in it", "A team, in one shared workspace", "One person at a time; the output is a file"),
-        ("How you pay", "A plan with credits", "The agent's plan, plus each data call"),
-        ("Running it again", "Re-run the table", "Re-run the prompt or the script the agent wrote"),
-        ("Driven from an agent", "Yes: Clay has a CLI, an API and an MCP server", "It is the agent"),
-    ]
-    table = "".join(f"<tr><td {td}><b>{_esc_html(k)}</b></td><td {td}>{_esc_html(c)}</td>"
-                    f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in rows)
-    bench = [("Found an address", "280 of 292", "289 of 292"), ("Exact match to the published address", "262 (89.7%)", "264 (90.4%)"),
-             ("Cost per correct address", "$0.0395", "$0.0056")]
-    bench_rows = "".join(f"<tr><td {td}>{_esc_html(k)}</td><td {td}>{_esc_html(c)}</td>"
-                         f"<td {td}>{_esc_html(a)}</td></tr>" for k, c, a in bench)
-    faq_html = "".join(f"<h3>{_esc_html(q)}</h3><p>{_esc_html(a)}</p>" for q, a in _CLAUDE_CODE_VS_CLAY_FAQ)
-    body = (
-        '<main class="wrap" style="max-width:720px">'
-        '<div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
-        f'<a href="{path}">Claude Code vs Clay</a></div>'
-        f'<h1>{_esc_html(title)}</h1>'
-        '<p class="lede">Short answer: they do different jobs, and many teams keep both. Clay is a shared '
-        'table with enrichment built in. Claude Code is an agent that runs your playbook from prompts and '
-        'needs a data layer for every lookup. By Jason Zhou, 21 Dec 2026.</p>'
-        '</div>'
-        '<section class="cat">'
-        '<h2>Clay and Claude Code side by side</h2>'
-        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
-        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Claude Code</th></tr></thead>'
-        f'<tbody>{table}</tbody></table>'
-        '<p style="color:var(--muted);font-size:.9em">The two are no longer either-or. Clay&rsquo;s $50 Flex '
-        'plan (8 Dec 2026) includes CLI, API and MCP access, and Clay says you can work &ldquo;from Claude '
-        'Code, Codex and the CLI&rdquo;. Clay&rsquo;s own agent is in beta on paid plans. We have not '
-        'measured either, so this page describes the table product.</p>'
-        '</section>'
-        '<section class="cat">'
-        '<h2>When Clay is the better fit</h2>'
-        '<ul><li>Several people need to see, edit and trust the same list.</li>'
-        '<li>The team is at home in a spreadsheet and does not want to read a script.</li>'
-        '<li>You already pay for a seat and the enrichment inside it covers your market.</li></ul>'
-        '</section>'
-        '<section class="cat">'
-        '<h2>When Claude Code is the better fit</h2>'
-        '<ul><li>You want the whole playbook written down: the ICP, the rules, each step as a prompt.</li>'
-        '<li>You want to test on fifty rows for cents before committing to anything.</li>'
-        '<li>The job chains steps that sit in different tools: build the list, enrich it, check a signal, '
-        'draft the research.</li>'
-        '<li>You want the price of a step before it runs, and a bill per call after.</li></ul>'
-        '<p>The agent has no data of its own. Ours calls <a href="/">treg.to</a>: one key, each provider '
-        'at its own rate with no markup. The <a href="/gtm-engineering">GTM engineering playbook</a> '
-        'walks through sixteen chapters of this, with the prompt and the bill for each data step.</p>'
-        '</section>'
-        '<section class="cat">'
-        '<h2>The same job measured both ways</h2>'
-        '<p>On 16 Sep 2026 we looked up a work email for the same 292 people, given a name and a company '
-        'domain, and compared each answer with the address the person&rsquo;s organisation publishes.</p>'
-        '<table style="width:100%;margin:12px 0 8px;border-collapse:collapse">'
-        f'<thead><tr><th {th}></th><th {th}>Clay</th><th {th}>Agent + treg.to</th></tr></thead>'
-        f'<tbody>{bench_rows}</tbody></table>'
-        '<p style="color:var(--muted);font-size:.9em">Match rates are a tie; the difference is cost. Clay '
-        'dollars are at its Launch data-credit list price that day, $0.05 a credit. Every person on the '
-        'list had a published address, so find rates are higher than on a cold list. One job on one list: '
-        'test on your own. Clay&rsquo;s pricing page still lists data credits from $0.05 each on 21 Dec 2026; '
-        'since September it also counts actions and has added optional caching of results you already paid '
-        'for, so a run today may cost differently. Method, the other tools measured and the disclosures are in '
-        '<a href="/blog/work-email-finding-bench">the full bench</a>.</p>'
-        '</section>'
-        '<section class="cat">'
-        '<h2>How teams run both</h2>'
-        '<p>Build and enrich the list from the agent, where each call is priced. Clay can be one of the '
-        'things the agent calls, through its CLI or MCP server. Push the finished rows '
-        'into the table or the CRM the team already works in. Keep a person approving anything that is '
-        'sent. The playbook&rsquo;s chapters on <a href="/gtm-engineering#ch3">rules</a> and '
-        '<a href="/gtm-engineering#ch16">rollout</a> cover the guardrails. For treg.to itself against '
-        'Clay, feature by feature, see <a href="/compare/treg-vs-clay">treg.to vs Clay</a>.</p>'
-        '</section>'
-        f'<section class="cat"><h2>Questions</h2>{faq_html}</section>'
-        '</main>'
-    )
-    ld = [_blog_posting_ld(slug, base),
-          {"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [
-              {"@type": "Question", "name": q, "acceptedAnswer": {"@type": "Answer", "text": a}}
-              for q, a in _CLAUDE_CODE_VS_CLAY_FAQ]},
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
-    return _page("Claude Code vs Clay for GTM engineering | treg.to",
-                 "Clay is a shared table with enrichment built in; Claude Code is an agent that runs your "
-                 "playbook from prompts. When to use each, and what one email lookup cost both ways.",
-                 path, body, ld)
-
-
-@app.get("/blog/job-hunt-agent", include_in_schema=False)
-async def blog_job_hunt_agent():
-    """How-to: the six-step job hunt loop, with one copy box that sets up treg and the job-hunt
-    skill from `examples/skills/job-hunt`. The body is its own HTML file."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-    slug = "job-hunt-agent"
-    path = f"/blog/{slug}"
-    title = next(p[1] for p in _BLOG_HOWTOS if p[0] == slug)
-    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
-    ld = [_blog_posting_ld(slug, base, author=("Chia", "https://x.com/withchiay")),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": title, "item": base + path}]}]
-    return _page(f"{title} | treg.to",
-                 "An agent that interviews you, finds new jobs every morning, scores them against your "
-                 "profile, tailors your CV and preps the interview. You approve every application.",
-                 path, body, ld)
-
-
-@app.get("/blog/work-email-finding-bench", include_in_schema=False)
-async def blog_work_email_finding_bench():
-    """Receipt post: work-email finding across vendors on a 292-person list with published answers.
-    Measured 2026-09-16. Quality is a tie; cost is the gap."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    body = (
-        '<main class="wrap" style="max-width:780px">'
-        '<div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
-        '<a href="/blog/work-email-finding-bench">Work Email Finding</a></div>'
-        '<h1>Work Email Finding: a 292 Person Receipt</h1>'
-        '<p class="lede">Measured 2026-09-16. Quality is a tie across vendors. Cost is the gap.</p>'
-        '</div>'
-        '<section class="cat">'
-        '<p>We ran a 292-person list (88 orgs, 16 industries, name + domain only) through five '
-        'aggregators and compared the returned emails against each org&#x27;s published team-page address. '
-        'Every person had a public team-page email, so find rates are inflated vs. a cold list; '
-        'cost per row and exact-match rate are the clean comparisons.</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">The run</h2>'
-        '<p><code>treg.people.email.find</code> routed across catalog providers that answered '
-        '(QuickEnrich ~61%, Kitt ~36%, plus Tomba, DropLeads, Hunter, Findymail). The other columns '
-        'represent alternative aggregators, not the underlying providers.</p>'
-        '<div style="overflow-x:auto">'
-        '<table style="width:100%;margin:24px 0;border-collapse:collapse;font-size:0.95em">'
-        '<thead><tr style="border-bottom:1px solid var(--border)">'
-        '<th style="text-align:left;padding:8px 0"></th>'
-        '<th style="text-align:right;padding:8px 12px">treg.to</th>'
-        '<th style="text-align:right;padding:8px 12px">Clay</th>'
-        '<th style="text-align:right;padding:8px 12px">Freckle</th>'
-        '<th style="text-align:right;padding:8px 12px">Deepline</th>'
-        '</tr></thead>'
-        '<tbody>'
-        '<tr><td style="padding:6px 0">Found</td>'
-        '<td style="text-align:right;padding:6px 12px">289</td>'
-        '<td style="text-align:right;padding:6px 12px">280</td>'
-        '<td style="text-align:right;padding:6px 12px">281</td>'
-        '<td style="text-align:right;padding:6px 12px">266</td></tr>'
-        '<tr><td style="padding:6px 0">Exact match</td>'
-        '<td style="text-align:right;padding:6px 12px">264</td>'
-        '<td style="text-align:right;padding:6px 12px">262</td>'
-        '<td style="text-align:right;padding:6px 12px">263</td>'
-        '<td style="text-align:right;padding:6px 12px">253</td></tr>'
-        '<tr><td style="padding:6px 0">Success (exact/292)</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">90.4%</td>'
-        '<td style="text-align:right;padding:6px 12px">89.7%</td>'
-        '<td style="text-align:right;padding:6px 12px">90.1%</td>'
-        '<td style="text-align:right;padding:6px 12px">86.6%</td></tr>'
-        '<tr><td style="padding:6px 0">Precision (exact/found)</td>'
-        '<td style="text-align:right;padding:6px 12px">91.3%</td>'
-        '<td style="text-align:right;padding:6px 12px">93.6%</td>'
-        '<td style="text-align:right;padding:6px 12px">93.6%</td>'
-        '<td style="text-align:right;padding:6px 12px">95.1%</td></tr>'
-        '<tr><td style="padding:6px 0">Off-domain</td>'
-        '<td style="text-align:right;padding:6px 12px">5</td>'
-        '<td style="text-align:right;padding:6px 12px">4</td>'
-        '<td style="text-align:right;padding:6px 12px">4</td>'
-        '<td style="text-align:right;padding:6px 12px">0</td></tr>'
-        '<tr style="border-top:1px solid var(--border)"><td style="padding:6px 0">Cost (finding only)</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$1.49</td>'
-        '<td style="text-align:right;padding:6px 12px">$10.34</td>'
-        '<td style="text-align:right;padding:6px 12px">$11.22</td>'
-        '<td style="text-align:right;padding:6px 12px">$23.38</td></tr>'
-        '<tr><td style="padding:6px 0">Per row</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$0.0051</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0354</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0384</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0801</td></tr>'
-        '<tr><td style="padding:6px 0">Per correct</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$0.0056</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0395</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0427</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0924</td></tr>'
-        '<tr><td style="padding:6px 0">Hit latency (median)</td>'
-        '<td style="text-align:right;padding:6px 12px">0.44s</td>'
-        '<td style="text-align:right;padding:6px 12px">11.2s</td>'
-        '<td style="text-align:right;padding:6px 12px">65s</td>'
-        '<td style="text-align:right;padding:6px 12px;color:var(--muted)">batch</td></tr>'
-        '</tbody>'
-        '</table>'
-        '</div>'
-        '<p style="color:var(--muted);font-size:0.85em;margin-top:8px">'
-        'Freckle = LeadMagic&rarr;Findymail. Deepline = ZeroBounce-first play. '
-        'Clay dollars are at Clay&#x27;s Launch data-credit list price ($0.05/credit on 2026-09-16).</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">What the numbers say</h2>'
-        '<ul style="margin:16px 0;padding-left:24px">'
-        '<li style="margin:8px 0"><strong>Quality is a tie.</strong> treg.to, Clay and Freckle land at '
-        '264, 262 and 263 exact matches; the difference is noise.</li>'
-        '<li style="margin:8px 0"><strong>Different-from-published is mostly not invalid.</strong> '
-        'Many returned addresses are valid aliases. Exact-match is a floor, not a ceiling.</li>'
-        '<li style="margin:8px 0"><strong>Cost is structural.</strong> Credit-based waterfalls run '
-        '7x to 16x treg.to per correct row. Deepline is an outlier because ZeroBounce fires on every '
-        'pattern guess.</li>'
-        '<li style="margin:8px 0"><strong>Latency only matters for per-call paths.</strong> '
-        'treg.to (0.44s) is per-call; do not rank batch tools on speed.</li>'
-        '<li style="margin:8px 0"><strong>Aggregator columns are routes, not products.</strong> '
-        'Each column represents how that aggregator dispatched the query to its underlying providers.</li>'
-        '</ul>'
-        '<h2 style="margin-top:32px;font-size:1.1em">When to choose Clay</h2>'
-        '<p>Choose Clay when you want a visual table, the broader Clay ecosystem for GTM orchestration, '
-        'or a seat that already includes enrichment inside a bigger workflow. Spreadsheet-native teams '
-        'may prefer the Clay UI over API calls.</p>'
-        '<p>Choose treg.to when you want a metered catalog call with a known provider price and a dated '
-        'receipt. See <a href="/pricing">how billing works</a>.</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">Disclosures</h2>'
-        '<ul style="margin:16px 0;padding-left:24px;color:var(--muted);font-size:0.9em">'
-        '<li style="margin:6px 0"><strong>List bias:</strong> every person had a published team-page '
-        'email, so find rates are inflated vs. a cold list.</li>'
-        '<li style="margin:6px 0"><strong>MillionVerifier re-verify:</strong> we re-verified addresses '
-        'with MillionVerifier after Kitt ran out of credits. MV served 0 cache hits. Kitt is also in '
-        'the treg.to catalog, so its hits are not independent for the treg.to column.</li>'
-        '<li style="margin:6px 0"><strong>treg.to bug:</strong> 3 rows returned HTTP 502 (route_failed) '
-        'and were scored as misses. $0 charged for those rows.</li>'
-        '</ul>'
-        '<p style="margin-top:24px">Related: '
-        '<a href="/people-search">People Search</a>, '
-        '<a href="/workflows/find-and-verify-a-lead-list">Build a Verified Lead List</a>, '
-        '<a href="/use-cases/lead-enrichment-for-ai-agents">Waterfall Enrichment</a>.</p>'
-        '</section>'
-        '</main>'
-    )
-
-    ld = [_blog_posting_ld("work-email-finding-bench", base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": "Work Email Finding",
-         "item": base + "/blog/work-email-finding-bench"}]}]
-
-    return _page("Work Email Finding: 292 Person Bench | treg.to",
-                 "Quality tie across vendors, cost is the gap. Measured 2026-09-16: "
-                 "treg.to $0.0056/correct vs Clay $0.0395/correct on 292 people.",
-                 "/blog/work-email-finding-bench", body, ld)
-
-
-@app.get("/resources", include_in_schema=False)
-async def resources_page(request: Request):
-    """The hub for the outcome pages. It exists for two reasons beyond navigation: without it the
-    `/use-cases/*` pages are orphans that no crawler reaches, and it gives the footer one durable
-    link instead of five that grow every time a page is added."""
-    return _static_page("resources.html", request)
 
 
 @app.get("/usecase.css", include_in_schema=False)

@@ -45,7 +45,11 @@ endpoints:
         since: {type: string, required: false, note: "Unix timestamp or YYYY-MM-DD", example: "2026-07-01"}
         until: {type: string, required: false}
       note: "needs the Page token, which treg injects once this Page is selected on the connection; with the user token Meta answers code 190 / subcode 2069032 ('A Page access token is required for this call'). page_id must be the selected Page. /feed is the wider edge (it also includes posts by visitors); /posts is the Page's own"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     # unverified: failed live on 2026-07-28 with the user token (code 190 / subcode 2069032), before
     # treg injected the selected Page's token. Needs a live run with a selected Page.
     docs_url: https://developers.facebook.com/docs/graph-api/reference/page/feed/
@@ -68,7 +72,11 @@ endpoints:
         since: {type: string, required: false, note: "Unix timestamp or YYYY-MM-DD; Meta caps a single call at 93 days", example: "2026-07-01"}
         until: {type: string, required: false, example: "2026-07-28"}
       note: "needs read_insights and the Page token (select this Page on the connection). Meta deprecates individual metric names on a fixed schedule, so an unknown-metric error means the metric was retired, not that the call is malformed"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     # unverified: failed live on 2026-07-28 with the user token ("This method must be called with a
     # Page Access Token"), before treg injected the selected Page's token. Metric validation runs
     # BEFORE the token check, so a retired metric name masks this error as '(#100) The value must be
@@ -96,7 +104,11 @@ endpoints:
         scheduled_publish_time: {type: integer, required: false, note: "Unix timestamp, 10 minutes to 6 months out; requires published=false"}
       bodyType: json
       note: "needs pages_manage_posts (treg's `post` capability — a connection made with `read` will 403) and the Page token (select this Page on the connection). Photos and video go to /{page_id}/photos and /{page_id}/videos instead"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "write action — this publishes to a real Page; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/pages-api/posts
 
@@ -125,7 +137,11 @@ endpoints:
         temporary: {type: boolean, required: false, note: "pair with published=false so the staged photo is garbage-collected if the feed post never happens"}
       bodyType: json
       note: "needs pages_manage_posts and the Page token (select this Page on the connection). For a multi-photo post: call this once per photo with published=false, collect the ids, then call facebook.page.post.create with attached_media=[{\"media_fbid\": \"<id>\"}, …]. Meta caps a feed post at 10 attached photos"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "write action — this publishes to a real Page; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/graph-api/reference/page/photos/
 
@@ -150,7 +166,11 @@ endpoints:
         scheduled_publish_time: {type: integer, required: false, note: "Unix timestamp; requires published=false"}
       bodyType: json
       note: "ask for fields=id,permalink_url in the query string — the response otherwise carries only an id, and there is no other way to get the post's URL. The call returns as soon as Meta accepts the URL: the video is still TRANSCODING, and GET /{video_id}?fields=status reports when it is ready. A short vertical video is auto-classified as a Reel and appears at facebook.com/reel/{id}"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "write action — this publishes to a real Page; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/graph-api/reference/page/videos/
 

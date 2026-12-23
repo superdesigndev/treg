@@ -51,6 +51,13 @@ def _null_items_ok(doc: dict) -> dict:
     return doc
 
 
+def _shown(doc: dict) -> dict:
+    """The answer a caller on treg's key receives: the provider's, without what it charged."""
+    doc = copy.deepcopy(doc)
+    del doc["cost"], doc["tasks"][0]["cost"]
+    return doc
+
+
 FOUND = _example(EP)
 FAILED = _task_failed(FOUND)
 NO_RESULTS = _no_results(FOUND)
@@ -110,17 +117,17 @@ async def test_a_task_failure_is_charged_as_reported_flagged_and_never_replayed(
         {"dataforseo": [(200, FAILED), (200, FOUND)]}, seen))
     first = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
-    assert first.status_code == 200 and first.json() == FAILED, "the body is relayed untouched"
+    assert first.status_code == 200 and first.json() == _shown(FAILED), "only the reported charge is removed"
     assert first.headers["x-treg-cost-micro"] == "2000", "settles on what the provider reported"
     assert first.headers["x-treg-upstream-failed"] == "tasks.0.status_code=40101"
     # The same question again: the stored failure is not an answer, so the provider is asked.
     second = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
     assert len(seen) == 2 and second.headers.get("x-treg-cache") != "hit"
-    assert second.json() == FOUND and "x-treg-upstream-failed" not in second.headers
+    assert second.json() == _shown(FOUND) and "x-treg-upstream-failed" not in second.headers
     # A found answer is still archived and served as before.
     third = await clients.post(f"/call/{EP}", json=body)
-    assert len(seen) == 2 and third.headers.get("x-treg-cache") == "hit" and third.json() == FOUND
+    assert len(seen) == 2 and third.headers.get("x-treg-cache") == "hit" and third.json() == _shown(FOUND)
 
 
 async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clients, dfs_platform, monkeypatch):
@@ -133,7 +140,7 @@ async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clie
     assert first.headers["x-treg-cost-micro"] == "2000"
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true", \
         "the provider charged for the failure, so a retry under the same key must not pay again"
-    assert again.json() == FAILED
+    assert again.json() == _shown(FAILED)
 
 
 async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients, dfs_platform, monkeypatch):
@@ -153,7 +160,7 @@ async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients
     before = await _balance(clients)
     for _ in range(2):
         r = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
-        assert r.json() == FAILED
+        assert r.json() == _shown(FAILED)
     assert len(seen) == 1 and r.headers["x-treg-idempotent-replay"] == "true"
     assert before - await _balance(clients) == 2000, "the provider's charge lands once"
 
@@ -177,7 +184,7 @@ async def test_a_reported_cost_the_balance_did_not_cover_keeps_the_key(clients, 
     assert first.headers["x-treg-cost-micro"] == "0"
     again = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
-    assert again.json() == FAILED and await _balance(clients) == before
+    assert again.json() == _shown(FAILED) and await _balance(clients) == before
 
 
 JOA = "justoneapi.xiaohongshu-search-note-v2"
@@ -220,13 +227,13 @@ async def test_a_no_results_task_is_charged_as_reported_and_never_served_from_th
         {"dataforseo": [(200, NO_RESULTS), (200, FOUND)]}, seen))
     first = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
-    assert first.status_code == 200 and first.json() == NO_RESULTS, "the body is relayed untouched"
+    assert first.status_code == 200 and first.json() == _shown(NO_RESULTS), "only the reported charge is removed"
     assert first.headers["x-treg-cost-micro"] == "2000", "settles on what the provider reported"
     assert "x-treg-upstream-failed" not in first.headers
     second = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
     assert len(seen) == 2 and second.headers.get("x-treg-cache") != "hit"
-    assert second.json() == FOUND
+    assert second.json() == _shown(FOUND)
 
 
 async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_provider(clients, dfs_platform, monkeypatch):
@@ -335,7 +342,7 @@ async def test_mcp_says_the_provider_reported_a_failure(clients, dfs_platform, m
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
         out = await _call_tool(c, "call", {"endpoint_id": EP, "params": [{"keyword": "coffee"}]}, token=token)
-    assert out["status"] == 200 and out["body"] == FAILED and out["cost_usd"] == 0.002
+    assert out["status"] == 200 and out["body"] == _shown(FAILED) and out["cost_usd"] == 0.002
     assert out["upstream_failed"] == "tasks.0.status_code=40101"
     assert "reported this request as failed" in out["hint"]
 
@@ -374,10 +381,8 @@ def test_treg_call_says_the_provider_reported_a_failure(monkeypatch, capsys, jso
 
 
 async def test_a_declared_miss_replays_under_its_idempotency_key(clients, monkeypatch):
-    """A value `expect` lists in `misses` is the answer, not a failure: it settles free and a
+    """A status the row's miss rule names is the answer, not a failure: it settles free and a
     same-key retry gets it back rather than a fresh, possibly paid, lookup."""
-    row = catalog_store.load().by_id["icypeas.companies.profile.url"]
-    monkeypatch.setitem(row, "expect", {"json_path": "status", "equals": "FOUND", "misses": ["NOT_FOUND"]})
     monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
     get_settings.cache_clear()

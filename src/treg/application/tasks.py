@@ -21,7 +21,6 @@ from sqlalchemy import select
 from .. import jsontext
 from ..domain import asynctasks
 from ..domain.governance.access import pinned_tag_predicates
-from ..domain.identity.access import Caller
 from ..infra import org_traffic
 from ..infra.db import session_maker
 from ..models import CallTask, EndUser, EndUserJob
@@ -69,7 +68,7 @@ def is_cap_refusal(kind: str | None) -> bool:
             or kind == "org_endpoint_quota_exceeded")
 
 
-async def look(call_id: str, caller: Caller, upstream_client: httpx.AsyncClient, *,
+async def look(call_id: str, caller: CallerSnapshot, upstream_client: httpx.AsyncClient, *,
                relayed: tuple[tuple[bytes, bytes], ...] = (), origin: Origin = _DEFAULT_ORIGIN,
                client: ClientInfo = _DEFAULT_CLIENT, options: CallOptions = _DEFAULT_OPTIONS,
                traffic: org_traffic.Observation | None = None) -> TaskLook:
@@ -83,7 +82,7 @@ async def look(call_id: str, caller: Caller, upstream_client: httpx.AsyncClient,
     if expired(task):
         return TaskLook(expired_view(task), call_ref=None, stored_ref=None, routed=routed)
 
-    poll = poll_input(task, relayed, CallerSnapshot.capture(caller), origin, client, options)
+    poll = poll_input(task, relayed, caller, origin, client, options)
 
     async def finish(result: CallResult) -> TaskLook:
         raw, too_large = await read_poll_answer(result.answer)

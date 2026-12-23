@@ -392,14 +392,16 @@ The header suggests a separate call with that route's inputs.
 
 `strip_reported_charge` (`TREG_STRIP_REPORTED_CHARGE`, off by default) removes the provider's own
 charge from a metered 2xx answer before the caller sees it (AGENTS.md non-negotiable 4). The member
-is the one the row's settlement reads: `reported_charge.path_of` takes a v2 row's
-`settle.reported.path`, or a row in today's spelling's `cost.reported_charge.path` under
-`response` (the move `scripts/catalog_v2.py` makes), so both spellings strip alike; a
-header-reported charge, a usage meter and a provider read hard-coded in `_observed_cost_micro` name
-no member. `reported_charge.without` is pure: it finds the selected objects as `paths.select`
+is the one the row's settlement reads: `reported_charge.path_of` takes the row's `settle.reported.path`; a
+header-reported charge and a usage meter name no member. `reported_charge.without` is pure: it finds the selected objects as `paths.select`
 walks them, cuts every occurrence of the member out of each and keeps every other byte (indentation,
 separators, escapes, number spellings); an answer that is not one UTF-8 JSON document, a path
 selecting nothing or one ending in an index or a filter returns the bytes unchanged.
+
+The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
+header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
+never streams (`MarketplaceCall.hides_account`).
 
 `service._without_reported_charge` applies it at one place: in the metered hand-off after
 settlement, capacity signals, classification, the audit row, overflow and credential masking, before
@@ -530,12 +532,14 @@ child's adapter-built request through these checks (`_query_refusal`, `_body_ref
   routed plan would drop, on the `treg.param_check` logger, `catalog_parameter_would_refuse`
   followed by JSON:
   `endpoint_id`, `parameter` (`queryParams.limit`, `body.urls`, `body.0.limit` in a task array),
-  `rule` (`type`, `repeat`, `enum`, `range`, `length`, `array_length`, `items:<rule>`), `tier` and
-  `road`, never the value. `road` is `catalog` (a direct call), `routed` (a routed call's own
-  identity or filter field; `tier` is `routed`) or `routed_plan` (a child the routed plan would
-  drop, at the tier the plan gave it; that child's own request writes no second line when it is
-  sent). `tier` is the one the call resolved to, or `none` when another rule refused the call
-  first. Counting `catalog` and `routed` lines counts the calls refuse mode would answer 400;
+  `rule` (`type`, `repeat`, `enum`, `range`, `length`, `array_length`, `items:<rule>`), `tier`,
+  `road` and `call_ref`, never the value or undeclared parameter names. `call_ref` matches
+  `X-Treg-Call-Id` on the direct call for `road=catalog` and on the parent call for both
+  `road=routed` and `road=routed_plan`. A `routed` line names the routed endpoint's own identity
+  or filter field and has `tier=routed`. A `routed_plan` line keeps the candidate's `endpoint_id`
+  and planned `tier`. Plan previews and the child's own request write no lines. For `catalog`,
+  `tier` is the resolved tier, or `none` when another rule refused the call first.
+  `catalog` and `routed` lines count the calls refuse mode would answer 400.
   `routed_plan` lines count children it would leave out of a plan.
 - **`refuse`**: a 400 `catalog_parameter_invalid` naming the parameter and the declared rule, never
   the value, and nothing is charged; the routed plan drops the child as `needs <parameter>: <rule>`.
@@ -693,7 +697,8 @@ the [call-time SSRF guard](#call-time-ssrf-guard) with its address-space list.
 
 A `kind: routed` row (`treg.<capability>`, [catalog](catalog.md) § Routing) never reaches the
 credential ladder itself. `service._execute_call` hands it to `application/call/route.py`, which
-first reads the identity (`invalid_identity`) and filter ranges (`_require_ranges`), then holds each
+first reads the identity (`invalid_identity`), the size of an identity list that declares `maxItems`
+(`_require_list_sizes`) and filter ranges (`_require_ranges`), in either parameter-check mode, then holds each
 identity and filter field the caller sent to its contract spec (the parameter check, in its mode:
 a 400 `catalog_parameter_invalid` naming the field before any child is planned or held, or a
 `catalog_parameter_would_refuse` line), then runs each child endpoint through this same use
@@ -720,9 +725,10 @@ and puts the provider's token at that path. A cursor for another body is refused
 `_treg.paging`. Page numbers are not supported: a provider whose order changes between calls repeats
 and skips rows. Any other body paging key (`page`, `offset`, ...) the contract does not declare is
 refused 422 `route_paging_unsupported`, never dropped, since a dropped one re-bills page one.
-A candidate whose v1 price table multiplies the field
-its adapter fills from `limit` is priced from that upstream request (`_table_price`), the same
-figure its child hold reserves, so `X-Treg-Route-Max-Cost` judges the size asked for.
+A candidate whose price table matches the adapted upstream request is priced from that
+request (`quote_child`), the same figure its child hold reserves (for tables without `times`,
+`reserve.money`, or `settle.worst_case`), so `X-Treg-Route-Max-Cost` judges the size and tier asked
+for.
 
 ## Several treg-owned accounts behind one provider
 
@@ -774,6 +780,15 @@ and a probe goes to the locked account. A call is refused before reserve only wh
 account, or every account of an open call, is out. The sweep reads every account, so one read
 empty gets no calls while another can serve, and the next sweep that reads it refilled returns it
 to rotation ([capacity](../ops/capacity.md)).
+
+## Team accounts: the caller's own sub-account on treg's key
+
+A provider marked `team_accounts` serves each team on treg's key from a sub-account treg opens for
+that team under its main account ([team accounts](team-accounts.md)). Its platform bindings carry
+`team_account`, and the relay injects the key `credential_cipher.hold_team_key` holds for this call
+and nothing else: with none held it refuses `injection_failed`, never the main key. A row naming
+`platform_account: primary` is served by the main key. The call stays tier `platform` (hold,
+settle, rewrites, capacity on the main account); its answers stay out of the archive.
 
 ## Platform capacity: refuse before reserve
 
@@ -835,6 +850,24 @@ own error code or a 401 that reads as the caller's key never reaches the caller.
 clients retry a 503 at once. The audit row, its error evidence and `tool_called` keep the vendor's status and body. A routed child's
 `provider_capacity` refusal is `skipped` ("treg's account is used up"), never an error.
 
+## Own key and a resource on treg's account
+
+A resource a team made on treg's key (a cloned voice, a phone number, a monitor) is in treg's
+account at the provider, or in the team account treg opened there. The team's own key opens another
+account, where that id does not exist. So a catalog call that names one runs on treg's key, with the
+ownership check, hold and price of any platform call, even when the team has its own key
+(`resolve._made_on_tregs_account`).
+
+- **When.** The row declares `managed_resource` with an operation other than `create`, one of the
+  ids the request names is a `ProviderResource` of this team (a deleted one counts for a `delete`,
+  so a retry reaches the same account), and treg's key can serve the row (`_platform_offer`). It is
+  asked, with one indexed read, only where an own tool or key would otherwise serve the call.
+- **Everything else stays on the own key**: a create, a call that names no resource, another team's
+  id, an id of the team's own account, and a request whose id treg cannot read, which goes out as
+  sent. A member the team's own tool refuses (403) is still refused.
+- **It is not only a key connected later.** The own-key fallback below can itself make a resource on
+  treg's account for a team that has a key.
+
 ## Own-key fallback
 
 A team's own key wins every catalog call it can make, and a team that connected one still gets an
@@ -852,6 +885,10 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   `resolve.own_key_fallback_offered` asks the ladder's pure offers (no database) whether treg's key
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
+  Nor does a row of a provider with team accounts: treg's key there is the team's own sub-account,
+  a different account from the one the team's key names ([team accounts](team-accounts.md)). Nor a row
+  marked `own_key_fallback: false`: a create that treg's key sells on other terms than the team's
+  own account does (a ComputeSDK sandbox, whose whole lifetime is paid when it starts).
   A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
   refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
@@ -1041,7 +1078,7 @@ archived under the submission's call id.
 
 `MarketplaceCall.streamable_free_result` marks platform fetch utilities with an explicit free price,
 zero estimate, a required fetch ownership rule and no submission, owned poll or produced-resource
-evidence, never on a row marked `echoes_credential`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
+evidence, never on a row marked `echoes_credential` or one whose `provider_cost` names only `hide`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
 and stream in full with headers (including Range) through the router's close-once lifecycle. Audit
 size is unknown, not zero; nothing is archived or kept for replay, and the claim is released. In
 the people opt-out's enforce mode a people row's is read whole and checked instead

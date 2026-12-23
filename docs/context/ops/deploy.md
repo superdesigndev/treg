@@ -262,12 +262,20 @@ Every process opens its own pools. Compute the connection peak from pool capacit
 and the maximum overlap during a rolling deploy, and keep it below the database ceiling with
 headroom. The two halves of a capacity cost differently. A pool opens connections lazily, not
 at startup, and keeps up to `pool_size` of them open after they are returned: once a process has
-used that many at once, it holds them while idle, and old processes still hold theirs during a
-rolling deploy. Overflow connections close when returned, so they cost only while busy, at the
-price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
+used that many at once, it holds them while idle. Overflow connections close when returned, so
+they cost only while busy, at the price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
 what stays open after traffic subsides; the full-load peak is still `pool_size + max_overflow`
 per pool. `connection_budget()` reports both, per process and per instance
 (`per_instance`, `retained_per_instance`).
+
+`trim_idle_connections` closes what a direct primary pool has not needed for `TREG_DB_POOL_IDLE_S`
+(15 by default, 0 turns it off): every third of that time it closes the idle connections beyond the
+most that were in use at once in the last three passes, and always keeps one. It is for the rolling
+deploy: an old process stops getting requests well before it exits, and gives its connections back
+while the new ones fill their pools. SQLAlchemy does not do this: `pool_recycle` acts only on a
+checkout. Too short a time makes a busy pool reconnect after every pause, which costs the database
+more than an idle connection does, so watch the rate of new connections after changing it. Pools
+behind PgBouncer are left alone.
 
 During a rolling deploy both generations hold connections, each with its own specs. Budget the
 overlap as a sum, not a doubling: `old per-process figure x old process count + new per-process
@@ -785,6 +793,12 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   waits a bounded time before it exits for the freezes it owes (a hub check settles child calls
   too), waking any that were pausing before another attempt, and says on stderr how many it
   lost.
+- **`team-accounts sweep`** (also `team-accounts close`) closes, with the provider's main key, the
+  provider accounts of deleted teams and blanks their keys, applies the provider events whose
+  delivery it gave up on, and deletes events older than 30 days
+  ([team accounts](../architecture/team-accounts.md), "The sweep"). Run it hourly; until it runs, a
+  deleted team's numbers keep their inbound credit on treg's main account. It exits 1 only when an
+  account has kept failing to close for a day.
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
@@ -834,8 +848,32 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   when R2 writes are on. Objects of deleted rows go in a later run, once
   `TREG_ARCHIVE_RETENTION_OBJECT_GRACE_S` (900 s) has passed ([archive](../architecture/archive.md),
   "Row retention").
+- **`admin old-calls-check`**: by hand, before `callrecord` drops rows that ClickHouse is to serve
+  ([old calls](../architecture/old-calls.md#before-the-rows-are-dropped-here)).
 - **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
   being shown or read but stay in the database.
+- **Call record partitions** (PostgreSQL). `usage rollup` creates the coming week partitions of a
+  partitioned `callrecord` before it folds, and every release does the same; while `callrecord`
+  is the plain table both are no-ops. A `usage rollup` run whose partition upkeep failed still
+  folds, logs "callrecord partition upkeep failed" as an error and exits 1, so alert on either.
+  `admin callrecord-partitions` does only that step. `admin callrecord-backfill --days N` copies
+  call records into `callrecord_partitioned` beside live traffic and resumes when run again
+  (`--max-replica-lag S` waits while the replica is more than `S` seconds behind, and refuses
+  with exit 2 when the read pool reaches no replica); it needs only
+  the database, not `verify_db()`. Until the swap, a migration that adds a column or an index to
+  `callrecord` must add it to `callrecord_partitioned` too, and `TREG_API_DATABASE_URL` stays unset
+  (the readers that return a call record id must not sit behind a pooler when its type changes)
+  ([data model](../architecture/data-model.md), "preparing weekly partitions and a 64-bit id").
+  Around the copy:
+  - Start it only when every process, workers and crons included, runs a build that knows the
+    copies: an older one deletes a team, erases call data or purges evidence in `callrecord` alone.
+  - Before rolling back past that build, stop the copy and empty it with its progress note:
+    `TRUNCATE callrecord_partitioned; COMMENT ON TABLE callrecord_partitioned IS NULL;`.
+  - Prefer no `--max-seconds`. Every run first rescans the overlap below the last copied id
+    (`COMMIT_MARGIN`); a limit shorter than that rescan, pauses included, never gets further.
+  - Alembic 0164 changes the type of the rollup cursors. If processes of the build before it linger
+    behind a transaction pooler, their cursor reads keep failing on the pooler's old prepared
+    statements: recycle its server connections (PgBouncer: `RECONNECT`), after a rollback too.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.
 - **`jev xboost`** needs `TREG_JEV_TREG_TOKEN` (a member token, so its spend is an ordinary bill) and

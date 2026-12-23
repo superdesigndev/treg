@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import oauth_providers, reconcile
-from ..application import enterprise_sso, evidence_retention, referrals as referral_app
+from ..application import account_deletion, evidence_retention, referrals as referral_app
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
 from ..config import get_settings
@@ -26,12 +26,7 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
-from ..domain.governance.teams import (
-    cascade_delete_org,
-    delete_membership,
-    drop_member_deny_rules,
-    lock_allowance_holds,
-)
+from ..domain.governance.teams import cascade_delete_org
 
 
 app = APIRouter()
@@ -361,13 +356,16 @@ async def admin_calls(
     if provider:
         q = q.where(CallRecord.provider == provider)
     rows = (await db.execute(q.limit(limit))).scalars().all()
+    # As `/admin/errors`: evidence past its window is not shown, whether or not the purge has run.
+    cutoff = evidence_retention.cutoff()
     return [{"id": c.id, "org_id": c.org_id, "user": c.user_email, "tool": c.tool_name,
              "method": c.method, "status": c.status_code, "at": c.created_at.isoformat(),
              "endpoint_id": c.endpoint_id, "provider": c.provider, "tier": c.credential_tier,
              "call_ref": c.call_ref, "charged_micro": c.cost_charged_micro,
              "observed_micro": c.cost_observed_micro, "duration_ms": c.duration_ms,
              "upstream_ms": c.upstream_ms, "cached": c.cached,
-             "error_reason": _error_reason(c.error_response)} for c in rows]
+             "error_reason": None if c.created_at < cutoff else _error_reason(c.error_response)}
+            for c in rows]
 
 
 _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS
@@ -863,43 +861,35 @@ async def admin_suspend_user(
     return {"user_id": user_id, "suspended": user.suspended}
 
 
+@app.get("/admin/users/{user_id}/deletion-plan")
+async def admin_user_deletion_plan(user_id: int, _: str = Depends(require_superadmin)) -> dict:
+    """What deleting this account would take with it. Changes nothing."""
+    plan = await account_deletion.read_plan(user_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="user not found")
+    return plan.to_json()
+
+
 @app.delete("/admin/users/{user_id}")
 async def admin_delete_user(
-    user_id: int, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, fingerprint: str = Query(..., min_length=1), principal: str = Depends(require_superadmin),
 ) -> dict:
-    user = await db.get(User, user_id)
-    if user is None:
+    """Delete an account as its deletion plan said, and every team it leaves with no person.
+
+    `fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the
+    account or a team it takes along is not suspended; 503 when it was rolled back and may be sent
+    again."""
+    try:
+        done = await account_deletion.execute(user_id, fingerprint, actor=principal)
+    except account_deletion.DeletionRefused as exc:
+        raise HTTPException(status_code=409, detail={
+            "error": exc.code, "message": exc.message, "plan": exc.plan.to_json()}) from exc
+    except account_deletion.DeletionUnfinished as exc:
+        raise HTTPException(status_code=503, detail={
+            "error": "deletion_unfinished", "message": str(exc)}) from exc
+    if done is None:
         raise HTTPException(status_code=404, detail="user not found")
-    mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
-    affected = {m.org_id for m in mem}
-    # Every team this may delete, in one order, before any membership changes: another erasure
-    # in the same team then waits here holding nothing, instead of holding a membership row the
-    # first one needs to hand ownership to.
-    await lock_allowance_holds(db, list(affected))
-    for m in mem:
-        await delete_membership(db, m, actor_email=principal)
-    await db.flush()
-    emptied = []
-    for oid in affected:
-        survivors = (
-            await db.execute(select(Membership).where(Membership.org_id == oid).order_by(Membership.id))
-        ).scalars().all()
-        if not survivors:  # an org left with zero members is dead — cascade it away
-            org = await db.get(Org, oid)
-            if org is not None:
-                await cascade_delete_org(org, db)
-                emptied.append(oid)
-        elif not any(m.role == "owner" for m in survivors):
-            # Deleting the sole owner would leave an ungovernable org (no one can pass _require_owner_of).
-            # Promote the earliest-joined survivor so ownership never evaporates.
-            survivors[0].role = "owner"
-    # The USER row is about to go, so member-scoped rules must go from EVERY org — `DenyRule.user_id`
-    # is a foreign key, and a surviving row would dangle (a hard error on Postgres).
-    await drop_member_deny_rules(db, user_id)
-    await enterprise_sso.erase_user_links(db, user_id)
-    await db.delete(user)
-    await db.commit()
-    return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
+    return {"deleted_user": user_id, "deleted_empty_orgs": [t["org_id"] for t in done.teams]}
 
 
 @app.post("/admin/orgs/{org_id}/suspend")

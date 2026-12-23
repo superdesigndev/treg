@@ -128,6 +128,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
     # decide (503).
     "sponsored_refused": ("caller", "treg_policy"),
+    # The request would hold more than the pool's `call_max_micro`: treg refuses it before asking.
+    "sponsored_over_cap": ("caller", "treg_policy"),
     "sponsored_unavailable": ("treg", "treg_capacity"),
     # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
     "sponsored_timeout": ("upstream", "timeout"),
@@ -140,6 +142,11 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_answer_error": ("treg", "treg_error"),
     "suppression_answer_timeout": ("treg", "treg_capacity"),
     "suppression_refusal_limit": ("caller", "treg_policy"),
+    # treg's sub-account for the team at a provider with team accounts (team-accounts.md): a team
+    # with no credit does not get one opened, another call is opening it, or the provider refused.
+    "team_account_needs_credit": ("caller", "caller_balance_or_cap"),
+    "team_account_opening": ("treg", "treg_capacity"),
+    "team_account_unavailable": ("treg", "our_provider_account"),
 }
 
 SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable", "suppression_body_too_large",
@@ -498,6 +505,8 @@ class CallContext:
     settled_free: bool = False
     # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
     result_error: bool = False
+    # 2xx async submission whose body still awaits a terminal result (not finished on submission).
+    submission_pending: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None
@@ -530,8 +539,8 @@ class CallContext:
     review_budget: str | None = None
     # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
     hint_campaign: tuple[str, str, str] | None = None
-    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
-    hint_campaign_days: tuple[int, ...] = ()
+    # What its trigger learned, by the name its words use (`{days}`, `{weeks}`).
+    hint_campaign_facts: dict[str, str] = field(default_factory=dict)
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None

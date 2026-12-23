@@ -10,9 +10,10 @@ contracts and adapters) plus each row's priced cost view, with sorted keys. A da
 holds its default is left out, so a new field nobody sets yet leaves the dump unchanged, while a set
 value that falls back to its default still shows as a missing key. It imports `treg` from
 the running environment and reads that checkout's catalog, or the catalog directory `--catalog`
-names. When a pull request changes loader, schema or validator source, CI dumps the base checkout's
-catalog with the base and with the merge result's code, and fails on any byte difference, naming the
-first differing path: the loader serves today's catalog unchanged (.github/workflows/replay.yml).
+names, with the violation list of the checkout it belongs to. When a pull request changes loader,
+schema or validator source, CI dumps the base checkout's catalog with the base and with the merge
+result's code, and fails on any byte difference, naming the first differing path: the loader serves
+today's catalog unchanged (.github/workflows/replay.yml).
 A pull request that means to change how existing rows are served lists the dotted paths it changes,
 as globs, one per line in a fenced `dump-declared` block of its body (`--declared-in`); a difference
 at a declared path passes, any other still fails.
@@ -28,6 +29,7 @@ import json
 import re
 import sys
 from fnmatch import fnmatchcase
+from inspect import signature
 from pathlib import Path
 
 
@@ -53,9 +55,12 @@ def _views(cat) -> dict:
     from treg.domain.catalog.routing import plan
     from treg.routers.views import catalog
 
+    # The base checkout may predate endpoint-aware miss pricing.
+    with_endpoint = hasattr(plan, "bills_miss") and "endpoint" in signature(plan.bills_miss).parameters
     views = {}
     for eid, ep in cat.by_id.items():
         cv = cat.cost_view(ep.get("cost"), ep.get("provider"))
+        miss_args = {"endpoint": ep} if with_endpoint else {}
         rows = (ep.get("reserve") or (cv or {}).get("reserve") or {}).get("rows") or {}
         top = rows.get("platform_max") or rows.get("max") or 100
         view = {
@@ -67,8 +72,9 @@ def _views(cat) -> dict:
             "price_table": (catalog.price_table_view(cv) or None) if hasattr(catalog, "price_table_view") else None,
             "cost_at": {str(n): plan.cost_at(cv, {"limit": n}) for n in (1, 10, top)}
                        if hasattr(plan, "cost_at") else None,
-            "bills_miss": plan.bills_miss(cv) if hasattr(plan, "bills_miss") else None,
-            "miss_charge_micro": plan.miss_charge_micro(cv, {"limit": 1}) if hasattr(plan, "miss_charge_micro") else None,
+            "bills_miss": plan.bills_miss(cv, **miss_args) if hasattr(plan, "bills_miss") else None,
+            "miss_charge_micro": (plan.miss_charge_micro(cv, {"limit": 1}, **miss_args)
+                                  if hasattr(plan, "miss_charge_micro") else None),
         }
         if ep.get("kind") == "routed":
             cost = ep.get("cost") or {}
@@ -86,6 +92,13 @@ def dump(directory: Path | None = None, *, views: bool = False) -> str:
         from treg.application.call import cost
         if hasattr(cost, "table_price"):
             store.configure_table_price(cost.table_price)
+    if directory is not None:
+        from treg.domain.catalog.schema import violations
+
+        listed = directory.parent / "domain/catalog/schema/violations.yaml"
+        if listed.is_file():
+            violations.VIOLATIONS_FILE = listed
+            violations.load.cache_clear()
     cat = store.load(directory=directory)
     if views:
         doc = {"views": _views(cat)}

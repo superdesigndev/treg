@@ -2,12 +2,13 @@
 import asyncio
 import logging
 import os
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 from sqlmodel import select
 
-from conftest import verified_identity, unproven_member
+from conftest import verified_identity, verified_session, unproven_member
 from treg import policy
 from treg.bootstrap import create_app
 from treg.config import get_settings
@@ -185,7 +186,8 @@ def test_create_app_refuses_a_missing_required_extension(monkeypatch):
 
 
 async def _team(client, token, name):
-    r = await client.post("/orgs", json={"name": name}, headers={"X-Treg-Token": token})
+    headers = token if isinstance(token, dict) else {"X-Treg-Token": token}
+    r = await client.post("/orgs", json={"name": name}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()["org_id"]
 
@@ -204,7 +206,7 @@ async def test_deferred_credit_stays_claimable(clients, monkeypatch, caplog):
         seen.append(ctx)
         return decision
     monkeypatch.setattr(policy, "registry", _registry(handler))
-    token = await verified_identity(clients, "Farm.Er+one@GMail.com")
+    token = await verified_session(clients, "Farm.Er+one@GMail.com")
 
     with caplog.at_level(logging.INFO, logger="treg"):
         first = await _team(clients, token, "deferred")
@@ -321,7 +323,7 @@ async def test_count_use_is_none_when_the_store_cannot_answer(monkeypatch):
 
 
 @pytest.mark.skipif(not os.environ.get("TREG_TEST_KV_URL"), reason="set TREG_TEST_KV_URL to a scratch Redis")
-async def test_count_use_on_a_real_store(monkeypatch):
+async def test_count_use_on_a_real_store(monkeypatch, redis_stall_proof):
     store = kv.RedisStore(os.environ["TREG_TEST_KV_URL"])
     monkeypatch.setattr(kv, "store", lambda: store)
     key = f"test-{os.urandom(6).hex()}"
@@ -542,6 +544,12 @@ def _balances(answer):
     return balance
 
 
+@pytest.mark.parametrize("until", [None, datetime(2030, 1, 1, 15, tzinfo=UTC)])
+async def test_balance_accepts_an_optional_aware_reset(until):
+    answer = {"house": policy.PoolBalance(1, 2, unavailable_until=until)}
+    assert await _sponsor_registry(balance=_balances(answer)).sponsor_balance(TEAM) == answer
+
+
 @pytest.mark.parametrize("handler", [_slow_balance, _raises])
 async def test_a_balance_that_raised_or_timed_out_rests_before_it_is_asked_again(monkeypatch, faults, handler):
     monkeypatch.setattr(policy, "SPONSOR_BALANCE_BUDGET_S", 0.01)
@@ -600,6 +608,8 @@ async def test_an_invalid_balance_does_not_rest(faults):
     (_balances({"house": policy.PoolBalance(0, 0)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(True, 2)}), "BadOutcome"),
     (_balances({"house": policy.PoolBalance(1, 2.0)}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until=datetime(2030, 1, 1))}), "BadOutcome"),
+    (_balances({"house": policy.PoolBalance(1, 2, unavailable_until="2030-01-01T15:00:00Z")}), "BadOutcome"),
     (_balances({"brand": policy.PoolBalance(1, 2), "house": policy.PoolBalance(5, 2)}), "BadOutcome"),
 ])
 async def test_a_failing_balance_shows_no_numbers(monkeypatch, caplog, faults, handler, error):

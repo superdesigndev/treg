@@ -9,8 +9,9 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 from urllib.parse import urlsplit
@@ -68,18 +69,47 @@ class HintCampaign(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
     clients: tuple[str, ...] = ("mcp",)
     hosts: dict[str, HintCampaignHost] = Field(min_length=1)
-    capabilities: tuple[str, ...] = Field(min_length=1)
-    trigger: Literal["any", "repeat_capability"]
+    capabilities: tuple[str, ...] = ()
+    work: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    trigger: Literal["any", "repeat_capability", "repeat_weeks"]
     team_rate: float = Field(ge=0, le=1)
     orgs: tuple[int, ...] = ()
     window_days: int = Field(default=30, ge=1, le=90)
+    require_answer: bool = False
+    exclude_agents: tuple[str, ...] = ()
+    audience: Literal["agent", "user"] = "agent"
 
     @model_validator(mode="after")
     def _repeat_facts(self) -> "HintCampaign":
         texts = [t for host in self.hosts.values() for t in host.texts]
-        if self.trigger != "repeat_capability" and any("{days}" in t or "{last_day}" in t for t in texts):
-            raise ValueError("{days} and {last_day} need trigger repeat_capability")
+        for trigger, facts in {"repeat_capability": ("{days}", "{last_day}"),
+                               "repeat_weeks": ("{weeks}", "{work}")}.items():
+            if self.trigger != trigger and any(fact in t for fact in facts for t in texts):
+                raise ValueError(f"{' and '.join(facts)} need trigger {trigger}")
         return self
+
+    @model_validator(mode="after")
+    def _one_scope(self) -> "HintCampaign":
+        weekly = self.trigger == "repeat_weeks"
+        if bool(self.work) != weekly or bool(self.capabilities) == weekly:
+            raise ValueError("trigger repeat_weeks names its work, any other its capabilities")
+        return self
+
+    @field_validator("work")
+    @classmethod
+    def _work(cls, work: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for label, capabilities in work.items():
+            if not re.fullmatch(r"[A-Za-z][A-Za-z ]{0,39}", label) or not capabilities:
+                raise ValueError("a kind of work is a short plain name with at least one capability")
+        return {label: cls._capabilities(capabilities) for label, capabilities in work.items()}
+
+    @field_validator("exclude_agents")
+    @classmethod
+    def _agents(cls, agents: tuple[str, ...]) -> tuple[str, ...]:
+        agents = tuple(agent.strip().lower() for agent in agents)
+        if not all(agents):
+            raise ValueError("an excluded agent is never empty")
+        return agents
 
     @field_validator("capabilities")
     @classmethod
@@ -545,6 +575,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -629,6 +662,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # The share of its list price a provider's reported charge is, in (0, 1], by provider or by
+    # endpoint id (the id wins): a reported settle on treg's key bills the charge divided by it.
+    # A name not listed bills the charge as reported.
+    reported_charge_list_share: dict[str, Annotated[Decimal, Field(gt=0, le=1)]] = Field(default_factory=dict)
     # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
     # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
     # their ids; both kinds live in the same columns.
@@ -698,6 +735,7 @@ class Settings(BaseSettings):
     platform_key_tikhub: str = ""
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
+    platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
     platform_key_serpapi: str = ""
@@ -798,6 +836,11 @@ class Settings(BaseSettings):
     platform_key_search1api: str = ""  # Bearer; prepaid credits, free GET /usage balance check
     platform_key_octen: str = ""      # x-api-key; PAYG search and extraction usage settles per response
     platform_key_linkup: str = ""     # Bearer; prepaid USD balance, request-priced Search/Fetch/Research
+    platform_key_agentline: str = ""  # Bearer al_live_ main key; prepaid USD wallet paying for each team sub-account
+    # The secret AgentLine returned when its billing webhook was set to /team-accounts/agentline/events;
+    # empty: the route answers 404.
+    agentline_events_secret: str = ""
+    platform_key_computesdk: str = ""  # Bearer organization key; prepaid USD credit, free balance on /api/v1/billing/balance
     platform_key_parallel: str = ""   # x-api-key; USD balance, Search/Extract settle from usage SKUs
     platform_key_you: str = ""        # X-API-Key; prepaid USD balance across You.com web APIs
     platform_key_valyu: str = ""      # X-API-Key; subscription credits shared across Valyu APIs
@@ -1062,6 +1105,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -1169,6 +1215,40 @@ class Settings(BaseSettings):
     # check-that-the-object-exists to commit window and its upload budget.
     archive_retention_object_grace_s: int = 900
 
+    # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
+    callrecord_retention_days: int = 0
+
+    # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
+    # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of
+    # `callrecord`, through its HTTP interface. Empty = every call is read from this database.
+    old_calls_url: str = ""
+    old_calls_user: str = ""
+    old_calls_password: str = ""
+    old_calls_after_days: int = 0
+
+    @model_validator(mode="after")
+    def _old_calls_configuration(self):
+        if not self.old_calls_url:
+            if self.old_calls_after_days:
+                raise ValueError("old_calls_after_days needs old_calls_url")
+            return self
+        try:
+            url = urlsplit(self.old_calls_url)
+            valid = (url.scheme in {"http", "https"} and bool(url.hostname)
+                     and "@" not in url.netloc and not url.query)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("old_calls_url must be an http(s) address without a login or a query")
+        if self.old_calls_after_days < 1 or not self.old_calls_user:
+            raise ValueError("old_calls_url needs old_calls_user and old_calls_after_days of at least 1")
+        if 0 < self.callrecord_retention_days < self.old_calls_after_days:
+            raise ValueError("callrecord_retention_days drops calls that old_calls_after_days still "
+                             "reads from this database: keep at least as many days")
+        return self
+
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False
     # Web Arena is shown only after reviewed tests exist for all live tasks.
@@ -1272,6 +1352,10 @@ class Settings(BaseSettings):
     # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
     # called through, whatever the team's own list says. Teams' own connections are unaffected.
     end_user_paused_providers: str = ""
+    # A team created from now on starts with Managed Auth on and these providers allowed; a team
+    # that existed before keeps what it had. Empty: new teams start with it off.
+    end_user_default_providers: str = (
+        "google-search-console,google-analytics,google-tag-manager,google-business-profile")
     end_users_max_per_team: int = Field(default=10_000, ge=1)
     end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
@@ -1459,6 +1543,9 @@ class Settings(BaseSettings):
     # The share of callers whose Python CLI is too old to print the notice header and who find a
     # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
     cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
+    # The share of signed-in people on such a CLI whose first catalog search in seven days is refused
+    # with "run `treg update`" (application/legacy_cli.py). 0 = off.
+    cli_legacy_search_refusal_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
@@ -1901,6 +1988,10 @@ class Settings(BaseSettings):
     @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
+
+    @property
+    def end_user_default_list(self) -> list[str]:
+        return sorted({p.strip().lower() for p in self.end_user_default_providers.split(",") if p.strip()})
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:

@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<script src="/media/landing/hero-opening.js"></script>
 <title>treg.to: OpenRouter for agent tools and data, pay per call</title>
 <meta name="description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
 <!-- {BASE}, not a hardcoded treg.to: this file is also served by every self-hosted registry, and a
@@ -64,7 +63,7 @@ a{color:var(--teal);text-decoration:none}
 
 
 /* ---------- floating pill nav ---------- */
-.navwrap{position:fixed;top:14px;left:0;right:0;z-index:50;padding:0 20px}
+.navwrap{position:sticky;top:0;z-index:50;padding:0 20px}
 .nav{max-width:1160px;margin:0 auto;display:flex;align-items:center;gap:22px;
   background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 22px;
@@ -596,12 +595,26 @@ footer .foot-in .fc-more a{font-size:13px;color:var(--ink)}
 
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.css"/><link rel="stylesheet" href="/media/landing/refinement.css"/><link rel="stylesheet" href="/media/landing/gateway.css"/><link rel="stylesheet" href="/media/landing/product-theme.css"/>
+<link rel="stylesheet" href="/media/landing/launch-bar.css">
 <script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/captcha.js" defer></script>
 </head>
 <body data-signed-in="{SIGNED_IN}">
 
+
+<aside class="launch-bar" aria-label="Announcement">
+  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
+    <em>New</em>
+    <strong>Treg Smart Router</strong>
+    <span>Every call routed to the best provider at the best price</span>
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>
+  </a>
+  <button type="button" aria-label="Dismiss announcement" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
+  </button>
+</aside>
+<script src="/media/landing/launch-bar.js"></script>
 
 <!-- floating pill nav -->
 <div class="navwrap">
@@ -1105,7 +1118,7 @@ function setRole(i){
 let roleTimer;
 function startRotation(){
   if(REDUCED) return;
-  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('opening-stage') && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
+  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
 }
 function heroVisible(){ return scrollY < innerHeight*.8 }
 function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
@@ -1148,12 +1161,12 @@ function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
      res:'1,204 referring domains · <b>$0.0008 via Majestic</b>'},
     {ask:"find the CMO's work email at acme",
      capn:'Find a work email', n:'9 endpoints',
-     rows:[['quickenrich.io','QuickEnrich','$0.0048/lookup','pick'],
+     rows:[['ai-ark.com','AI Ark','$0.0037/lookup','pick'],
+           ['quickenrich.io','QuickEnrich','$0.0048/lookup','ok'],
            ['trykitt.ai','Kitt','$0.005/lookup','ok'],
-           ['ai-ark.com','AI Ark','$0.0053/lookup','ok'],
            ['tomba.io','Tomba','$0.0089/lookup','ok'],
            ['hunter.io','Hunter','$0.0245/lookup','ok']],
-     res:'j.rivera@acme.com · found · <b>$0.0048 via QuickEnrich</b>'},
+     res:'j.rivera@acme.com · found · <b>$0.0037 via AI Ark</b>'},
     {ask:'trending TikTok sounds in beauty',
      capn:'TikTok trends &amp; sounds', n:'24 endpoints',
      rows:[['tikhub.io','TikHub','$0.001/call','pick'],

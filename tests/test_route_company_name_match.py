@@ -49,16 +49,18 @@ def two_name_children_on(monkeypatch, platform_on):
 PREFER = {"X-Treg-Route-Prefer": "getleadsio,crawl4ai"}
 
 
-async def test_a_hit_naming_the_company_asked_ends_the_call(clients: AsyncClient, two_name_children_on, monkeypatch):
+@pytest.mark.parametrize("registered", ["Northwind Traders, Inc.", "Northwind Traders Technologies, Inc."])
+async def test_a_hit_naming_the_company_asked_ends_the_call(clients: AsyncClient, two_name_children_on, monkeypatch,
+                                                            registered):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"getleads": [_named("getleadsio.companies.enrich", "Northwind Traders, Inc.", "northwind.example")]}, seen))
+        {"getleads": [_named("getleadsio.companies.enrich", registered, "northwindtraders.example")]}, seen))
     r = await clients.post("/call/treg.companies.enrich", json={"name": "Northwind Traders"}, headers=PREFER)
     assert r.status_code == 200, r.text
     d = r.json()
     assert [s[0] for s in seen] == ["getleads"]
     assert d["_treg"]["outcome"] == "hit" and d["_treg"]["name_match"] is True
-    assert d["output"]["name"] == "Northwind Traders, Inc."
+    assert d["output"]["name"] == registered
 
 
 async def test_a_hit_naming_another_company_lets_a_later_matching_hit_win(clients: AsyncClient, two_name_children_on,
@@ -169,7 +171,77 @@ async def test_a_domain_lookup_is_not_judged_by_name(clients: AsyncClient, two_n
     ("Nestlé", "Nestle S.A.", True),
     ("Acme L.L.C.", "Acme", True),
     ("Johnson & Johnson", "Johnson", False),
+    ("Acme Labs", "Acme Software", False),
+    ("Acme Labs", "Labs", False),
 ])
 def test_company_names_match_across_legal_forms_only(asked, got, match):
     contract = catalog_store.load().contracts["companies.enrich"]
     assert call_route._company_name_match(contract, {"name": asked}, {"name": asked}, {"name": got}) is match
+
+
+BRAND_AND_REGISTERED_NAME = [
+    ("Uber", "Uber Technologies, Inc.", "uber.com", True),
+    ("Palantir", "Palantir Technologies Inc.", "palantir.com", True),
+    ("Akamai", "Akamai Technologies, Inc.", "akamai.com", True),
+    ("Dell", "Dell Technologies Inc.", "dell.com", True),
+    ("Zebra", "Zebra Technologies Corporation", "zebra.com", True),
+    ("Keysight", "Keysight Technologies, Inc.", "keysight.com", True),
+    ("Lumen", "Lumen Technologies, Inc.", "lumen.com", True),
+    ("Agilent", "Agilent Technologies, Inc.", "agilent.com", True),
+    ("Micron", "Micron Technology, Inc.", "micron.com", True),
+    ("Marvell", "Marvell Technology, Inc.", "marvell.com", True),
+    ("Seagate", "Seagate Technology", "seagate.com", True),
+    ("Notion", "Notion Labs, Inc.", "notion.so", True),
+    ("Grafana", "Grafana Labs", "grafana.com", True),
+    ("Dapper", "Dapper Labs, Inc.", "dapperlabs.com", False),
+    ("Ripple", "Ripple Labs Inc.", "ripple.com", True),
+    ("Unity", "Unity Software Inc.", "unity.com", True),
+    ("Guidewire", "Guidewire Software, Inc.", "guidewire.com", True),
+    ("Paycom", "Paycom Software, Inc.", "paycom.com", True),
+    ("Veeam", "Veeam Software", "veeam.com", True),
+    ("Check Point", "Check Point Software Technologies Ltd.", "checkpoint.com", True),
+]
+
+TWO_COMPANIES = [
+    ("Berkshire Hathaway", "Berkshire Hathaway HomeServices", "berkshirehathawayhs.com"),
+    ("Berkshire Hathaway", "Berkshire Hathaway Energy", "brkenergy.com"),
+    ("Delta", "Delta Dental", "deltadental.com"),
+    ("Delta", "Delta Electronics, Inc.", "deltaww.com"),
+    ("Apple", "Apple Leisure Group", "appleleisuregroup.com"),
+    ("Apple", "Apple Bank", "applebank.com"),
+    ("Mercury", "Mercury Systems, Inc.", "mrcy.com"),
+    ("Epic", "Epic Systems Corporation", "epic.com"),
+    ("Bentley", "Bentley Systems, Incorporated", "bentley.com"),
+    ("Riot", "Riot Platforms, Inc.", "riotplatforms.com"),
+    ("Volvo", "Volvo Group", "volvogroup.com"),
+    ("Meta", "Meta Materials Inc.", "metamaterial.com"),
+    ("Square", "Square Enix Holdings Co., Ltd.", "square-enix.com"),
+    ("Zoom", "ZoomInfo Technologies Inc.", "zoominfo.com"),
+    ("Constellation", "Constellation Brands, Inc.", "cbrands.com"),
+    ("Cox", "Cox Communications", "cox.com"),
+    ("Tata", "Tata Motors Limited", "tatamotors.com"),
+    ("Virgin", "Virgin Atlantic", "virginatlantic.com"),
+    ("United", "United Rentals, Inc.", "unitedrentals.com"),
+    ("Amazon", "Amazon Web Services, Inc.", "aws.amazon.com"),
+    ("United", "United Technologies Corporation", "utc.com"),
+    ("United Technologies", "United", "united.com"),
+    ("Constellation", "Constellation Software Inc.", "csisoftware.com"),
+    ("Constellation", "Constellation Software Inc.", "constellation.software"),
+    ("Constellation Software", "Constellation", "constellation.com"),
+    ("Bell", "Bell Labs", "bell-labs.com"),
+    ("Bell Labs", "Bell", "bell.ca"),
+]
+
+
+@pytest.mark.parametrize(("asked", "got", "domain", "match"), [
+    *BRAND_AND_REGISTERED_NAME,
+    *((asked, got, domain, False) for asked, got, domain in TWO_COMPANIES),
+    ("Uber", "Uber Technologies, Inc.", "https://www.uber.co.uk/", True),
+    ("Uber", "Uber Technologies, Inc.", None, False),
+    ("Uber", "Uber Technologies, Inc.", "uber.github.io", False),
+    ("Uber Technologies", "Uber", "uber.com", False),
+])
+def test_a_brand_matches_its_registered_name_only_at_its_own_domain(asked, got, domain, match):
+    contract = catalog_store.load().contracts["companies.enrich"]
+    core = {"name": got, "domain": domain}
+    assert call_route._company_name_match(contract, {"name": asked}, {"name": asked}, core) is match

@@ -153,9 +153,10 @@ CAPABILITY = {
 # treg's account price per call, in credits, for recipes priced on their own (the rest: DEFAULT_PRICE).
 PRICE = {
     "google-news": 0.14,
+    "google-maps-reviews": 0.14,
     "linkedin-ads-search": 0.15,
     "linkedin-company-posts": 0.15,
-    "x-profile": 0.2,
+    "x-profile": 0.19,
     "coingecko-markets": 0.25,
     "google-maps-places": 0.28,
     "linkedin-jobs": 0.45,
@@ -858,6 +859,7 @@ TEXT: dict[str, dict] = {
         "summary": "List the latest videos of a YouTube channel, newest first, with title, link, publish time, "
                    "views and thumbnail.",
         "input": {"channel": "a channel id (UC…), a handle (@name or name) or a channel URL",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same channel; valid for 7 days",
                   "limit": "at most 30"},
     },
     "youtube-comments": {
@@ -934,7 +936,20 @@ def _short(value, depth=0, people=False):
     return value
 
 
-def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -> dict:
+# What a new recipe's answer means. A listed row keeps the rules it already has.
+_OUTCOME = {
+    "error": {"when": {"any": [{"path": "response.error", "op": "present"},
+                               {"path": "response.errors", "op": "present"}]}},
+    "miss": {"when": {"any": [{"path": "response.rows", "op": "absent"},
+                              {"path": "response.rows", "op": "empty"}]}},
+}
+
+
+def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None,
+             listed: dict | None = None) -> dict:
+    price = PRICE.get(r["name"], DEFAULT_PRICE)
+    outcome = _OUTCOME if listed is None else {
+        key: listed[key] for key in ("bill", "error", "miss") if key in listed}
     inputs = {k: v for k, v in (r.get("inputs") or {}).items() if not v.get("secret")}
     body = {}
     for name, spec in inputs.items():
@@ -955,7 +970,6 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
         body[name] = field
     ep: dict = {
         "id": f"crawl4ai.{cap}",
-        "async": False,
         "capability": cap,
         "platform": cap.split(".")[0],
         "scope": "any_account",
@@ -967,15 +981,15 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
         **({"people_data": True} if text.get("people_data") else {}),
         "body_allowlist": True,
         "input": {"bodyType": "json", "body": body},
-        "cost": {
-            "type": "per_success", "value": PRICE.get(r["name"], DEFAULT_PRICE), "currency": "credit",
-            "per": 1, "unit": "call",
-            "source": "observed", "source_url": f"{BASE}/recipes", "checked": today,
-            "confidence": "verified",
-            "note": (f"treg's account price: {PRICE.get(r['name'], DEFAULT_PRICE):g} credits a call whatever pages the run fetched, "
+        "price": {
+            "value": f"{price:g}", "currency": "credit", "per": 1, "unit": "call",
+            "note": (f"treg's account price: {price:g} credits a call whatever pages the run fetched, "
                      "second-source records included; a reply with no rows, a refused input and "
                      "a failed run are free. The x-c4-cost header settles the actual charge."),
         },
+        "provenance": {"source": "observed", "source_url": f"{BASE}/recipes", "checked": today,
+                       "confidence": "verified"},
+        **outcome,
         "docs_url": "https://crawl4ai.com/llms.txt",
     }
     test = {k: v["example"] for k, v in inputs.items() if v.get("required") and v.get("example") is not None}
@@ -989,7 +1003,7 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
     if all(v.get("example") is not None for v in inputs.values() if v.get("required")):
         ep["test_request"] = {"body": test}     # a recipe with no required input runs on {}
     if r.get("run") == "job":
-        _as_job(ep, PRICE.get(r["name"], DEFAULT_PRICE), today)
+        _as_job(ep, price, today)
     if captured and captured.get("ok"):
         ep["verified"] = captured.get("verified", today)
         ep["example_response"] = f"examples/{ep['id']}.json"
@@ -1005,7 +1019,8 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None) -
 def _as_job(ep: dict, price: float, today: str) -> None:
     """A job recipe's row: the call answers 202 with the job id, and the finished job carries the
     rows under `results` and the charge under `usage.cost`."""
-    del ep["async"], ep["cost"]
+    for key in ("bill", "error"):
+        ep.pop(key, None)
     ep["price"] = {"value": f"{price:g}", "currency": "credit", "unit": "call",
                    "note": (f"treg's account price: {price:g} credits a run; a run with no rows, a refused "
                             "input and a failed run are free. The finished job's usage.cost settles the call.")}
@@ -1048,6 +1063,7 @@ def main(argv: list[str]) -> int:
     proposed: dict[str, str] = {}
     endpoints: list[dict] = []
     verified = dict(re.findall(r"- id: (crawl4ai\.\S+)\n(?:    .*\n)*?    verified: '([\d-]+)'", OUT.read_text()))
+    current = {ep["id"]: ep for ep in yaml.safe_load(OUT.read_text())["endpoints"]}
     seen: set[str] = set()
     listed = recipes(args.src)
     for name in sorted(set(TEXT) - {r["name"] for r in listed}):
@@ -1071,7 +1087,8 @@ def main(argv: list[str]) -> int:
         seen.add(cap)
         if cap not in known:
             proposed[cap] = str(r.get("title") or r["name"])
-        draft = endpoint(r, prose, cap, today, None)
+        row = current.get(f"crawl4ai.{cap}")
+        draft = endpoint(r, prose, cap, today, None, row)
         captured = None
         if not args.capture and (EXAMPLES / f"{draft['id']}.json").exists() and draft["id"] in verified:
             captured = {"ok": True, "verified": verified[draft["id"]]}
@@ -1081,7 +1098,7 @@ def main(argv: list[str]) -> int:
             if captured.get("ok"):
                 (EXAMPLES / f"{draft['id']}.json").write_text(json.dumps(scrub(draft["id"], captured["doc"]), indent=2, ensure_ascii=False) + "\n")
             print(f"{r['name']:28} {'ok ' + str(captured.get('cost')) if captured.get('ok') else captured.get('why')}")
-        endpoints.append(endpoint(r, prose, cap, today, captured))
+        endpoints.append(endpoint(r, prose, cap, today, captured, row))
     text = OUT.read_text()
     added = dict(re.findall(r"- id: (crawl4ai\.\S+)\n(?:    .*\n)*?    added: '([\d-]+)'", text))
     for ep in endpoints:

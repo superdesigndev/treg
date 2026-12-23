@@ -46,9 +46,9 @@ def test_a_424_is_an_error_unless_the_row_declares_it():
     for tier in ("platform", "credential"):
         assert call_route.child_outcome(ep, contract, adapter, 424, raw, tier=tier).kind == "error"
     assert call_route.child_outcome(ep, contract, adapter, 422, raw, tier="platform").kind == "rejected"
-    declared_miss = {**ep, "miss": {"status": 424, "means": "no result"}}
+    declared_miss = {**ep, "miss": {"status": [424], "means": "no result"}}
     assert call_route.child_outcome(declared_miss, contract, adapter, 424, raw, tier="platform").kind == "declared_miss"
-    declared_gone = {**ep, "not_found": {"status": 424, "means": "the target does not exist"}}
+    declared_gone = {**ep, "not_found": {"status": [424], "means": "the target does not exist"}}
     assert call_route.child_outcome(declared_gone, contract, adapter, 424, raw, tier="platform").kind == "not_found"
 
 

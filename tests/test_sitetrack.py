@@ -22,6 +22,8 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from httpx import AsyncClient
+
 
 WEB_DIR = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
 
@@ -60,3 +62,12 @@ def test_no_page_loads_a_tracking_script_by_relative_path():
             if not m.group(1).startswith("/"):
                 bad.append(f"{page.name}: {m.group(0)}")
     assert not bad, f"relative tracking script paths: {bad}"
+
+
+async def test_every_script_a_page_loads_from_the_root_exists(clients: AsyncClient):
+    """A page kept loading the ad script under its old name, so its ad clicks were never recorded."""
+    named = {(src, page.name) for page in WEB_DIR.glob("*.html")
+             for src in re.findall(r'<script[^>]*\ssrc="(/[^/"?]+)["?]', page.read_text())}
+    assert ("/click-id.js", "landing.html") in named
+    missing = [(src, page) for src, page in sorted(named) if (await clients.get(src)).status_code != 200]
+    assert not missing

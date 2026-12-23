@@ -130,7 +130,7 @@ def _empty_like(value: object) -> object:
 
 
 def _adapter_path(path: str) -> str | None:
-    """A v2 answer path in the adapter expression syntax, or None when it selects many values."""
+    """An answer path in the adapter expression syntax, or None when it selects many values."""
     parsed = parse_path(path)
     if parsed.many:
         return None
@@ -141,7 +141,7 @@ def _adapter_path(path: str) -> str | None:
 
 
 def synthetic_miss(adapter, example: object, endpoint: dict | None = None) -> object | None:
-    """The smallest blanking of the example along the adapter's own miss paths (a v2 row's miss
+    """The smallest blanking of the example along the adapter's own miss paths (a row's miss
     rule paths) that the adapter judges a miss, else a bare document it judges one, else None."""
     if adapter.miss or endpoint is None:
         paths = _miss_paths(adapter.miss)
@@ -244,8 +244,6 @@ def generate() -> Iterator[dict]:
         status = routing_contracts.miss_status(ep)
         if status is not None:
             yield _record(ep, "declared_miss", "non2xx", status, _declared_miss_body(miss), request)
-        elif miss.get("status") == 204:
-            yield _record(ep, "declared_miss", "miss", 204, b"", request)
         yield _record(ep, "error_2xx", "miss", 200, json.dumps(ERROR_2XX).encode(), request)
         yield _record(ep, "error_400", "non2xx", 400, json.dumps(ERROR_400).encode(), request)
         yield _record(ep, "error_500", "non2xx", 500, json.dumps(ERROR_500).encode(), request)

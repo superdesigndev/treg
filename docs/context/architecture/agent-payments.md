@@ -77,8 +77,8 @@ Three limits (`ratestore` under `agent_payments`), all answering 429 `rate_limit
   paying wallets out. Many addresses cannot get around it; reaching it is logged.
 
 These checks are atomic (`rate_check(..., atomic=True)`): one upsert creates or locks the key's row
-until the commit, so concurrent requests count every hit. Other `ratestore` callers keep the
-unlocked read.
+until the commit, so concurrent requests count every hit. Without `atomic`, `rate_check`
+keeps the unlocked read.
 
 One kind of free endpoint is served: an async utility (`resolve.async_utility`: a poll or result
 fetch named by a catalog `async` descriptor, or one with `resource_ownership.requires`). Its quote

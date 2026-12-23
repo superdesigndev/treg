@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from conftest import link_answers
 from treg import agent_pages
 from treg.domain.catalog import store as catalog_store
 from treg.api import app
@@ -307,7 +308,7 @@ async def test_agent_guides_name_real_endpoints_and_live_links(clients: AsyncCli
                 assert eid in ids, (agent, eid)
             for href in re.findall(r'href="(/[^"#]*)', g["html"]):
                 r = await clients.get(href)
-                assert r.status_code == 200, (agent, href, r.status_code)
+                assert link_answers(r), (agent, href, r.status_code)
         for category in spec.get("focus") or ():
             assert category in agent_pages.CATEGORY_BLURBS, (agent, category)
 
@@ -477,8 +478,8 @@ async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
     paths = sorted({re.sub(r"^https?://[^/]+", "", u) for u in re.findall(r"<loc>([^<]+)</loc>", sitemap)})
     paths = [p for p in paths if not p.startswith(("/catalog/", "/tools/", "/compare"))]
     paths += [p + ".md" for p in paths if p.startswith(("/agents/", "/workflows/", "/use-cases/"))]
-    paths += ["/gtm-engineering.md", "/llms.txt"]
-    assert "/blog/work-email-finding-bench" in paths and "/gtm-engineering" in paths
+    paths += ["/llms.txt"]
+    assert "/use-cases/people-search" in paths
     for path in paths:
         r = await clients.get(path)
         if r.status_code == 200:

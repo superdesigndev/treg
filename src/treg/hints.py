@@ -1,6 +1,7 @@
 """Invitation negotiation and deterministic sampling without network or database access."""
 import hashlib
-from datetime import datetime, timezone
+from collections.abc import Mapping
+from types import MappingProxyType
 from typing import Literal
 
 from .config import HintCampaign, get_settings
@@ -52,9 +53,17 @@ def campaign_host(campaign: HintCampaign, mcp_client: str | None, mcp_user_agent
 
 def campaign_capability(campaign: HintCampaign, endpoint_id: str | None) -> str | None:
     """The listed capability an endpoint id falls under, its provider segment dropped
-    (`acme.web.search` and the routed `treg.web.search` are both `web.search`)."""
+    (`acme.web.search` and the routed `treg.web.search` are both `web.search`), or the kind of
+    work it belongs to in a campaign that names work."""
     family = (endpoint_id or "").lower().partition(".")[2]
-    return next((c for c in campaign.capabilities if family == c or family.startswith(f"{c}.")), None)
+    scopes = campaign.work or {c: (c,) for c in campaign.capabilities}
+    return next((name for name, capabilities in scopes.items()
+                 if any(family == c or family.startswith(f"{c}.") for c in capabilities)), None)
+
+
+def campaign_excludes(campaign: HintCampaign, mcp_user_agent: str | None) -> bool:
+    agent = (mcp_user_agent or "").lower()
+    return any(excluded in agent for excluded in campaign.exclude_agents)
 
 
 def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
@@ -63,15 +72,14 @@ def campaign_treated(campaign: HintCampaign, org_id: int) -> bool:
 
 
 def campaign_text(campaign: HintCampaign, host: str, org_id: int, call_id: str,
-                  earlier_days: tuple[int, ...] = ()) -> tuple[int, str]:
-    """(variant, words): one variant per team, so a team always reads the same words. `{days}` is
-    how many earlier days in the window the team called the capability, `{last_day}` the latest."""
+                  facts: Mapping[str, str] = MappingProxyType({})) -> tuple[int, str]:
+    """(variant, words): one variant per team, so a team always reads the same words. `facts` are
+    what the trigger learned, each filled in where the words name it."""
     texts = campaign.hosts[host].texts
     variant = _bucket(f"campaign-variant:{campaign.id}", str(org_id)) % len(texts)
-    text = texts[variant].replace("{call_id}", call_id).replace("{days}", str(len(earlier_days)))
-    if earlier_days:
-        last = datetime.fromtimestamp(max(earlier_days) * 86400, timezone.utc)
-        text = text.replace("{last_day}", f"{last:%b} {last.day}")
+    text = texts[variant]
+    for name, value in {"call_id": call_id, **facts}.items():
+        text = text.replace(f"{{{name}}}", value)
     return variant, text
 
 

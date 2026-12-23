@@ -37,7 +37,7 @@ endpoints:
       currency: USD
       per: 1
       unit: call
-      note: "$0.042 per million input tokens, output tokens free; the call costs the reply's `usage.input_tokens` at that rate. A one-question request on a short message read 296 tokens ($0.0000124), a 10 KB state 2,378 ($0.0001), an image with two questions 626. The worst case covers a full 262k-token long-context request."
+      note: "$0.042 per million input tokens, output tokens free; the call costs the reply's `usage.input_tokens` at that rate. A one-question request on a short message read 296 tokens ($0.0000124), a 10 KB state 2,378 ($0.0001), an image with two questions 626. On treg's key every call holds $0.0111 until it settles, the price of a full 262k-token long-context request, so `X-Treg-Route-Max-Cost` needs at least about 0.0111; a lower one is refused with 402."
     provenance:
       source: observed
       source_url: https://docs.typesafe.ai/models

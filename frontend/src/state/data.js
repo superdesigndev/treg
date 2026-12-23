@@ -80,6 +80,7 @@ export default function data(){
       platLogoBad:{},  // platform slug (or `v:`+vendor) → no /logos/platforms/<slug>.svg (/logos/<vendor>.svg), so draw the initial tile
       // Endpoint catalog (GET /catalog/*): the platform axis of the catalog. Everything here is
       // optional — a server without the catalog routes just renders no platform shelf.
+      platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
       plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
       // Find tools for a job (state/find.js): phase idle | recall | reading | done | error
@@ -125,7 +126,7 @@ export default function data(){
       welcome:{on:false, step:1, agent:'claude-code', replay:false, campaignMicro:0},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows
       firstTeam:{busy:false, name:'', err:''},  // first-run: the team the server made (named on Getting started) or why it could not
       emptyTab:'agent',
-      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOlderBusy:false,
+      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOldNote:'', activityOlderBusy:false,
       proxy: location.origin, copyTool:null, snippetTab:'cURL', snippetTabs:['cURL','CLI','Claude Code','Python','Node'], copied:false,
       exPath:'<PATH>', exMethod:'GET',
       tryTool:null, tryMethod:'GET', tryPath:'', tryBody:'', trying:false, tryResp:null, tryStatus:0, tryMs:0,
@@ -142,6 +143,10 @@ teamResourceKind:'',
 teamResourcePage:1,
 teamResourcePageSize:10,
 teamResourceCopied:null,
+teamResourceStatus:{},
+teamResourceShowEnded:false,
+teamResourceNow:Date.now(),
+sandboxDialog:null,
 epTryBodyType:'json',
 epTryMultipart:[],
 epTryFiles:{},

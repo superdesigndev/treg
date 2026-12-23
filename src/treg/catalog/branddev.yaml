@@ -49,7 +49,22 @@ endpoints:
         force_language: {type: string, required: false, note: "return the description in this language; full language names, not codes ('english', 'french', 'japanese' …)", example: "english"}
       note: "exactly one lookup identifier per call — this route takes `domain`; use the sibling retrieve-by-* routes for name / email / ticker / ISIN. Calling it with NO parameters returns a free 400 and is the registry's probe."
     test_request: {queryParams: {domain: "stripe.com", maxSpeed: "true"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "key_metadata.credits_consumed = 10 on the captured response; the pricing page's plan popovers say '10 credits per call' for brand retrieval. Failed/invalid calls consume 0"}
+    price:
+      value: '10'
+      currency: credit
+      per: 1
+      unit: call
+      note: key_metadata.credits_consumed = 10 on the captured response; the pricing page's plan popovers say '10 credits per call' for brand retrieval. Failed/invalid calls consume 0
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.brand.title, op: absent}
+    miss: {when: {path: response.brand.title, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve.json
@@ -71,7 +86,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "same price as the full record — pick this one for a smaller payload (about half the bytes), not to save money. Verified 2026-08-20: this route IGNORES maxSpeed (it is accepted on /brand/retrieve), so there is no latency dial here"
     test_request: {queryParams: {domain: "stripe.com"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve-simplified.json
@@ -95,9 +115,22 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "a name shorter than 3 characters is refused free. This family answers bad input with a plain-text 405 rather than a JSON 400 — treat both as free validation failures, not as outages"
     test_request: {queryParams: {name: "Anthropic"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.brand.title, op: absent}
+    miss:
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NOT_FOUND}
+      ok_when: {path: response.brand.title, op: absent}
+      means: no brand for that name — a normal outcome (and free), not a request error (400 with error_code NOT_FOUND; other 400 bodies are real request errors)
     # A name it cannot resolve answers 400 NOT_FOUND, free; the waterfall should ask the next provider.
-    miss: {status: 400, when: "error_code == 'NOT_FOUND'", means: "no brand for that name — a normal outcome (and free), not a request error (400 with error_code NOT_FOUND; other 400 bodies are real request errors)"}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve-by-name.json
@@ -121,7 +154,17 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "this enriches the COMPANY behind the address, never the person — no personal data is returned for the mailbox itself"
     test_request: {queryParams: {email: "support@stripe.com", maxSpeed: "true"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.brand.title, op: absent}
+    miss: {when: {path: response.brand.title, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve-by-email.json
@@ -144,7 +187,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "unrecognised query params are IGNORED rather than rejected, so a misspelled parameter fails silently and still costs a call — copy the names above exactly"
     test_request: {queryParams: {ticker: "NVDA", maxSpeed: "true"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve-by-ticker.json
@@ -167,7 +215,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "the finance-native sibling of retrieve-by-ticker — the one route here that speaks a securities identifier rather than a web one"
     test_request: {queryParams: {isin: "US0378331005", maxSpeed: "true"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.retrieve-by-isin.json
@@ -188,7 +241,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "the fintech route: 'TST* STARBUCKS SEATTLE' resolves to starbucks.com. Descriptors that match nothing return a brand record with a low-confidence domain rather than an error, so check the domain before trusting it"
     test_request: {queryParams: {transaction_info: "TST* STARBUCKS SEATTLE"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.transaction-identifier.json
@@ -209,7 +267,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "returns one or more {code, name, confidence: high|medium|low} rows. Every brand record also carries an inline `industries.eic` tag pair, so call this only when you specifically need NAICS"
     test_request: {queryParams: {input: "stripe.com"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.naics.json
@@ -231,7 +294,12 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "the programmatic-theming call: enough to render an app in a customer's brand without a designer. Values are measured off the rendered page, so a heavily JS-themed site can report the pre-hydration palette"
     test_request: {queryParams: {domain: "stripe.com"}}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: observed credits_consumed = 10}
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.styleguide.json
@@ -253,7 +321,17 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "5 credits, the cheapest of the brand-asset routes (maxSpeed is ignored here). `fontLinks` gives the woff2 URL per weight, which is what makes the result actually usable in a rendered mock-up"
     test_request: {queryParams: {domain: "stripe.com"}}
-    cost: {type: per_success, value: 5, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 5 — half the brand-retrieval price"}
+    price:
+      value: '5'
+      currency: credit
+      per: 1
+      unit: call
+      note: observed credits_consumed = 5 — half the brand-retrieval price
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.fonts.json
@@ -277,7 +355,17 @@ endpoints:
         timeoutMS: {type: integer, required: false}
       note: "1 credit — the cheapest route on the provider. The response is a URL on the provider's media CDN, not image bytes, so the call stays small"
     test_request: {queryParams: {domain: "stripe.com"}}
-    cost: {type: per_success, value: 1, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 1, for both the viewport and the fullScreenshot=true variant"}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: observed credits_consumed = 1, for both the viewport and the fullScreenshot=true variant
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.screenshot.json
@@ -304,7 +392,17 @@ endpoints:
         domain: "stripe.com"
         data_to_extract:
           - {datapoint_name: "pricing_model", datapoint_description: "How the company charges customers", datapoint_example: "per-transaction percentage fee", datapoint_type: "text"}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10 for a one-datapoint request; the pricing page prices structured extraction at 10 credits per call"}
+    price:
+      value: '10'
+      currency: credit
+      per: 1
+      unit: call
+      note: observed credits_consumed = 10 for a one-datapoint request; the pricing page prices structured extraction at 10 credits per call
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.ai.query.json
@@ -327,7 +425,17 @@ endpoints:
       note: "the competitive-pricing call: it reads a public pricing page into rows you can diff over time. Returns a bare {products: [...]} object with no status wrapper"
     test_request:
       body: {domain: "stripe.com"}
-    cost: {type: per_success, value: 10, currency: credit, per: 1, unit: call, source: observed, source_url: "https://www.context.dev/pricing", checked: '2026-08-20', confidence: verified, note: "observed credits_consumed = 10 regardless of how many products come back"}
+    price:
+      value: '10'
+      currency: credit
+      per: 1
+      unit: call
+      note: observed credits_consumed = 10 regardless of how many products come back
+    provenance:
+      source: observed
+      source_url: https://www.context.dev/pricing
+      checked: '2026-08-20'
+      confidence: verified
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/branddev.brand.ai.products.json
@@ -352,20 +460,23 @@ endpoints:
         excludeDomains: {type: array, items: {type: string}, required: false, maxItems: 20}
       note: "Inline Markdown, query fanout and larger searches are excluded because they change latency or price. Use an own raw tool for the full API."
     test_request: {body: {query: "site:docs.context.dev Context.dev API", numResults: 10}}
-    cost:
-      type: per_success
-      value: 1
-      fallback: {value: 1, note: "The curated search requests exactly ten results and no charged extras."}
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: key_metadata.credits_consumed, unit: credit}
+      note: One credit per ten returned results; the curated ten-result request used one credit live. Settle from the provider's reported credits. The curated search requests exactly ten results and no charged extras.
+    provenance:
       source: observed
       source_url: https://docs.context.dev/account/credits
       checked: '2026-09-28'
       confidence: verified
-      note: "One credit per ten returned results; the curated ten-result request used one credit live. Settle from the provider's reported credits."
+    settle: {usage: {unit: credit, path: response.key_metadata.credits_consumed}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-09-28'
     added: '2026-09-28'
     example_response: examples/branddev.web.search.json
@@ -475,20 +586,23 @@ endpoints:
         maxLinks: {type: integer, required: true, enum: [10, 25, 50, 100], example: 10, note: "Choose 10, 25, 50 or 100 URLs to bound the response."}
       note: "Search phrases cost an extra credit and are excluded from this curated tool. A team's raw tool can use the full URL inventory API."
     test_request: {queryParams: {domain: "docs.context.dev", maxLinks: "10"}}
-    cost:
-      type: per_success
-      value: 1
-      fallback: {value: 1, note: "The curated map excludes the charged search option."}
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      settle: usage
-      usage: {path: key_metadata.credits_consumed, unit: credit}
+      note: A ten-URL map returned links and consumed one credit live. The priced search option is excluded; settle from reported credits. The curated map excludes the charged search option.
+    provenance:
       source: observed
       source_url: https://docs.context.dev/account/credits
       checked: '2026-09-28'
       confidence: verified
-      note: "A ten-URL map returned links and consumed one credit live. The priced search option is excluded; settle from reported credits."
+    settle: {usage: {unit: credit, path: response.key_metadata.credits_consumed}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.urls, op: absent}, {path: response.urls, op: empty}]}
+    miss: {when: {any: [{path: response.urls, op: absent}, {path: response.urls, op: empty}]}}
     verified: '2026-09-28'
     added: '2026-09-28'
     example_response: examples/branddev.web.map.json
@@ -512,30 +626,29 @@ endpoints:
         maxDepth: {type: integer, required: false, min: 0, max: 10, example: 0}
       note: "Crawl stops at maxPages. The reserved maximum is released down to the provider's actual successful-page charge."
     test_request: {body: {url: "https://example.com", maxPages: 1, maxDepth: 0}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.maxPages: 1}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 2}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 3}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 4}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 5}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 6}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 7}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 8}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 9}, value: 1, times: body.maxPages}
-        - {when: {body.maxPages: 10}, value: 1, times: body.maxPages}
-      fallback: {value: 10, note: "The curated crawl is limited to ten pages."}
+        - {when: [{path: body.maxPages, op: equals, value: 1}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 2}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 3}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 4}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 5}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 6}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 7}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 8}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 9}], value: '1', times: body.maxPages}
+        - {when: [{path: body.maxPages, op: equals, value: 10}], value: '1', times: body.maxPages}
+      fallback: {value: '10', note: The curated crawl is limited to ten pages.}
       currency: credit
       unit: page
-      display: {unit: page, value: 1}
-      settle: usage
-      usage: {path: key_metadata.credits_consumed, unit: credit}
+      display: {unit: page, value: '1'}
+      note: The one-page live crawl consumed one credit. Context.dev charges one per successful page; hold the requested ceiling and settle actual reported usage.
+    provenance:
       source: observed
       source_url: https://docs.context.dev/account/credits
       checked: '2026-09-28'
       confidence: verified
-      note: "The one-page live crawl consumed one credit. Context.dev charges one per successful page; hold the requested ceiling and settle actual reported usage."
+    settle: {usage: {unit: credit, path: response.key_metadata.credits_consumed}}
     verified: '2026-09-28'
     added: '2026-09-28'
     example_response: examples/branddev.web.crawl.json

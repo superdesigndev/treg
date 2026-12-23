@@ -49,7 +49,7 @@ endpoints:
     currency: USD
     per: 1
     unit: call
-    note: 1 search, entry-level Developer plan rate
+    note: 1 search, at the Developer plan rate
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.local_results, op: present}, {path: response.local_results, op: empty}]}
   test_request:

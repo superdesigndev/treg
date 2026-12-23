@@ -155,7 +155,6 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/personal-email
     strict_query: true
-    expect: {json_path: success, equals: true, misses: [false]}
     name: Find the person behind a personal email
     summary: Find one person's profile, employer and work email from a personal email address.
     input:
@@ -164,17 +163,19 @@ endpoints:
       note: Returns one contact or success=false.
     test_request:
       queryParams: {email: nobody-treg-20261127@example.invalid}
-    cost:
-      type: per_success
-      value: 0.01
+    price:
+      value: '0.01'
       currency: USD
       per: 1
       unit: call
+      note: GetLeads.io rate card price for a reverse personal email lookup. Charged only when success is true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a reverse personal email lookup. Charged only when success is true; a miss is free.
+    expect: {path: response.success, op: in, value: [true, false]}
+    miss: {when: {path: response.success, op: equals, value: false}}
     docs_url: https://www.getleads.io/docs/#get-apiv1contactslookuppersonal-email
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -188,7 +189,6 @@ endpoints:
     method: GET
     path: /api/v1/contacts/lookup/phone
     strict_query: true
-    expect: {json_path: success, equals: true, misses: [false]}
     name: Look up one contact by phone
     summary: Find one contact record from a phone number.
     input:
@@ -197,17 +197,19 @@ endpoints:
       note: The upstream also accepts cellphone as an alias. This tool uses phone so the request has one clear shape.
     test_request:
       queryParams: {phone: '+1 202-555-0100'}
-    cost:
-      type: per_success
-      value: 0.002
+    price:
+      value: '0.002'
       currency: USD
       per: 1
       unit: call
+      note: GetLeads.io rate card price for a reverse mobile lookup. Charged only when the result has success=true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a reverse mobile lookup. Charged only when the result has success=true; a miss is free.
+    expect: {path: response.success, op: in, value: [true, false]}
+    miss: {when: {path: response.success, op: in, value: [false]}}
     docs_url: https://www.getleads.io/docs/#get-apiv1contactslookupphone
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -231,19 +233,20 @@ endpoints:
       note: Provide email_domain or linkedin_company_url, not both. Continue with next_offset while has_more is true. Charged per returned record.
     test_request:
       body: {email_domain: treg-nonexistent-20260916.invalid, limit_per_item: 1, offset: 0}
-    cost:
-      type: per_result
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: body.limit_per_item, default: {value: 100, source: docs}, max: 5000}}
-      settle: {count: {path: contacts}}
+      note: GetLeads.io rate card price for company to employees, per returned record; an empty page is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for company to employees, per returned record; an empty page is free.
+    reserve: {rows: {param: body.limit_per_item, default: {value: 100, source: docs}, max: 5000}}
+    settle: {count: {path: response.contacts}}
+    bill: {miss: charged, error: charged}
     docs_url: https://www.getleads.io/docs/#post-apiv1contactslookupcolleagues
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -268,19 +271,20 @@ endpoints:
       note: Provide exactly one company identifier. Continue with next_offset while has_more is true. Results have VALID email status. Charged per returned record.
     test_request:
       body: {domain: treg-nonexistent-20260916.invalid, limit: 1, offset: 0}
-    cost:
-      type: per_result
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: body.limit, default: {value: 5000, source: docs}, max: 5000}}
-      settle: {count: {path: contacts}}
+      note: GetLeads.io rate card price for company to decision makers, per returned record; an empty page is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for company to decision makers, per returned record; an empty page is free.
+    reserve: {rows: {param: body.limit, default: {value: 5000, source: docs}, max: 5000}}
+    settle: {count: {path: response.contacts}}
+    bill: {miss: charged, error: charged}
     docs_url: https://www.getleads.io/docs/#post-apiv1contactslookupdecision-makers
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -310,19 +314,22 @@ endpoints:
       note: Paginate with next_offset while has_more is true. Offset walks are reliable only below 50,000 matches. Run getleadsio.people.search.count first. Charged per returned record.
     test_request:
       body: {filters: {domains: [treg-nonexistent-20260916.invalid], email_status: [VALID]}, limit: 1, offset: 0}
-    cost:
-      type: per_result
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: body.limit, default: {value: 1000, source: docs}, max: 5000}}
-      settle: {count: {path: contacts}}
+      note: GetLeads.io rate card price for contact search, per returned record; an empty page is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for contact search, per returned record; an empty page is free.
+    reserve: {rows: {param: body.limit, default: {value: 1000, source: docs}, max: 5000}}
+    settle: {count: {path: response.contacts}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.contacts, op: present}, {path: response.contacts, op: empty}]}
     docs_url: https://www.getleads.io/docs/#post-apiv1contactssearch
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -344,9 +351,8 @@ endpoints:
       note: At least one filter or where_sql is required. The count is exact and has no result cap.
     test_request:
       body: {filters: {domains: [stripe.com], email_status: [VALID]}}
-    cost: &free_cost
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
@@ -377,7 +383,12 @@ endpoints:
       note: Free-text filters have no value list and return 400; use this tool only for an enumerated field.
     test_request:
       queryParams: {field: email_status}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#get-apiv1contactsfilter-values
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -401,19 +412,20 @@ endpoints:
       note: Each request fetches feeds live and can take 15-45 seconds. Charged per returned record.
     test_request:
       queryParams: {limit: 1, min_confidence: 0.5}
-    cost:
-      type: per_result
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.limit, default: {value: 50, source: docs}, max: 200}}
-      settle: {count: {path: data}}
+      note: GetLeads.io rate card price for a returned record, per returned record; an empty page is free. The rate card does not list signal feeds; this is the per-record contact rate.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a returned record, per returned record; an empty page is free. The rate card does not list signal feeds; this is the per-record contact rate.
+    reserve: {rows: {param: query.limit, default: {value: 50, source: docs}, max: 200}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://www.getleads.io/docs/#get-apiv1fundingsignals
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -440,19 +452,20 @@ endpoints:
       note: Each request fetches feeds live. Charged per returned record.
     test_request:
       queryParams: {limit: 1, min_confidence: 0.5}
-    cost:
-      type: per_result
-      value: 0.000855
+    price:
+      value: '0.000855'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.limit, default: {value: 50, source: docs}, max: 200}}
-      settle: {count: {path: data}}
+      note: GetLeads.io rate card price for a returned record, per returned record; an empty page is free. The rate card does not list signal feeds; this is the per-record contact rate.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for a returned record, per returned record; an empty page is free. The rate card does not list signal feeds; this is the per-record contact rate.
+    reserve: {rows: {param: query.limit, default: {value: 50, source: docs}, max: 200}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://www.getleads.io/docs/#get-apiv1acquisitionssignals
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -466,7 +479,6 @@ endpoints:
     method: GET
     path: /api/v1/companies/lookup
     strict_query: true
-    expect: {json_path: found, equals: true, misses: [false]}
     name: Look up one company
     summary: Get one company's name, industry, size, revenue range, headquarters and LinkedIn page from its domain or name.
     input:
@@ -476,17 +488,19 @@ endpoints:
       note: Send exactly one of domain or company_name. A miss returns found=false.
     test_request:
       queryParams: {domain: treg-nonexistent-20261127.invalid}
-    cost:
-      type: per_success
-      value: 0.0009
+    price:
+      value: '0.0009'
       currency: USD
       per: 1
       unit: call
+      note: GetLeads.io rate card price for company enrichment. Charged only when found is true; a miss is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for company enrichment. Charged only when found is true; a miss is free.
+    expect: {path: response.found, op: in, value: [true, false]}
+    miss: {when: {path: response.found, op: equals, value: false}}
     docs_url: https://www.getleads.io/docs/#get-apiv1companieslookup
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -513,19 +527,20 @@ endpoints:
       note: Paginate with next_offset while has_more is true. Run getleadsio.companies.search.count first. Charged per returned company.
     test_request:
       body: {filters: {domains: [treg-nonexistent-20261127.invalid]}, limit: 1, offset: 0}
-    cost:
-      type: per_result
-      value: 0.0009
+    price:
+      value: '0.0009'
       currency: USD
       per: 1
       unit: record
-      reserve: {rows: {param: body.limit, default: {value: 1000, source: docs}, max: 5000}}
-      settle: {count: {path: companies}}
+      note: GetLeads.io rate card price for company enrichment, per returned company; an empty page is free.
+    provenance:
       source: vendor_email
       source_url: https://www.getleads.io/pricing/
       checked: '2026-11-27'
       confidence: documented
-      note: GetLeads.io rate card price for company enrichment, per returned company; an empty page is free.
+    reserve: {rows: {param: body.limit, default: {value: 1000, source: docs}, max: 5000}}
+    settle: {count: {path: response.companies}}
+    bill: {miss: charged, error: charged}
     docs_url: https://www.getleads.io/docs/#post-apiv1companiessearch
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -546,7 +561,12 @@ endpoints:
       note: Takes the same filters as getleadsio.companies.search.
     test_request:
       body: {filters: {domains: [stripe.com]}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#post-apiv1companiessearchcount
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -565,7 +585,12 @@ endpoints:
     input:
       note: No parameters.
     test_request: {queryParams: {}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#get-apiv1companiescolumns
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -583,7 +608,7 @@ endpoints:
     input:
       body:
         categories: {type: array, items: {type: string}, required: false, example: [Coffee shop], note: Exact names from getleadsio.places.categories.}
-        category_contains: {type: string, required: false}
+        category_contains: {type: array, items: {type: string}, required: false, example: [roofing], note: Match whole words in category names.}
         business_name: {type: string, required: false}
         states: {type: array, items: {type: string}, required: false, example: [FL]}
         cities: {type: array, items: {type: string}, required: false, note: Names from getleadsio.places.cities.}
@@ -594,7 +619,12 @@ endpoints:
       note: An empty body answers 400. The answer is total_matching.
     test_request:
       body: {categories: [Coffee shop], states: [FL]}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#post-apiv1placessearchcount
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -617,7 +647,12 @@ endpoints:
         page: {type: integer, required: false, default: 1, min: 1, note: "1,000 names per page."}
     test_request:
       queryParams: {q: coffee}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#get-apiv1placescategories
     verified: '2026-11-27'
     added: '2026-11-27'
@@ -641,7 +676,12 @@ endpoints:
         page: {type: integer, required: false, default: 1, min: 1}
     test_request:
       queryParams: {state: FL, q: Miami}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Counts and filter values are free on the GetLeads.io rate card.
     docs_url: https://www.getleads.io/docs/#get-apiv1placescities
     verified: '2026-11-27'
     added: '2026-11-27'

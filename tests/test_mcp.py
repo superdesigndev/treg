@@ -16,6 +16,7 @@ from test_archive import platform_on as platform_on, shadow as shadow
 from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 
 import json
+import re
 from contextlib import asynccontextmanager
 
 import httpx
@@ -400,6 +401,7 @@ async def test_tool_descriptions_name_the_upload_field_and_resource_filters():
     assert "data_base64" in descriptions["call"]
     assert "provider='fishaudio', kind='voice'" in descriptions["resources_list"]
     assert "provider='crawl4ai', kind='monitor'" in descriptions["resources_list"]
+    assert "provider='computesdk', kind='sandbox'" in descriptions["resources_list"]
 
 
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(
@@ -661,6 +663,16 @@ async def test_a_team_default_token_resolves_its_team(clients):
     assert out.get("team")
     assert out.get("holds_micro") == 0, "summed from the route's holds, which carry no total"
 
+
+
+async def test_a_default_key_follows_one_team_rename_in_mcp(clients):
+    token = clients.headers["X-Treg-Token"]
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    response = await clients.patch(f"/orgs/{org_id}", json={"slug": "renamed"})
+    assert response.status_code == 200
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out.get("team") == "renamed" and "balance_usd" in out, out
 
 
 async def test_a_revoked_team_key_names_the_oauth_repair_not_a_missing_team(clients):
@@ -1075,7 +1087,7 @@ async def test_task_status_translates_http_auth_errors(clients, monkeypatch, sta
     async def refuse(*args, **kwargs):
         raise HTTPException(status, detail="Task lookup refused.", headers={"Retry-After": "15"})
 
-    monkeypatch.setattr(mcp, "_member", refuse)
+    monkeypatch.setattr(mcp.callers, "member", refuse)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         refused = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
@@ -1102,7 +1114,7 @@ async def test_task_status_reports_a_busy_pool_and_real_retry_delay(clients, mon
         raise busy
 
     if stage == "member":
-        monkeypatch.setattr(mcp, "_member", fail)
+        monkeypatch.setattr(mcp.callers, "member", fail)
     else:
         monkeypatch.setattr(mcp.tasks_app, "look" if stage == "call" else "find", fail)
     monkeypatch.setattr(mcp.analytics, "capture_fault", lambda exc, *, component: captured.append((exc, component)))
@@ -1241,6 +1253,28 @@ async def test_a_notification_and_ping_pass_without_a_token(clients):
         r = await c.post("http://localhost/mcp/", headers=MCP_HEADERS,
                          json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
         assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("raw_body", [
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]',
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"balance","arguments":{}}}]',
+    b"null",
+    b"123",
+    b'"hello"',
+    b"[" * 2000 + b"]" * 2000,
+    b"{not json",
+])
+async def test_non_object_or_malformed_json_bodies_return_400_not_500(clients, raw_body):
+    """Auth inspection only reads JSON-RPC objects; arrays, scalars, and deep/malformed JSON
+    pass to the transport and return 400 rather than crashing with AttributeError/RecursionError."""
+    headers = {**MCP_HEADERS, "Content-Type": "application/json"}
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        anon = await c.post("http://localhost/mcp/", content=raw_body, headers=headers)
+        authed = await c.post("http://localhost/mcp/", content=raw_body,
+                              headers={**headers, "Authorization": f"Bearer {token}"})
+    assert anon.status_code == 400, anon.text
+    assert authed.status_code == 400, authed.text
 
 
 async def test_a_non_POST_is_challenged_like_a_POST_then_refused_not_streamed(clients):
@@ -1431,6 +1465,10 @@ async def test_a_list_is_refused_for_a_GET_with_a_clear_reason(clients):
 
 
 def _assert_balance_refusal(out):
+    from urllib.parse import urlsplit
+
+    from treg.config import get_settings
+
     assert out["status"] == 402 and out["whose_error"] == "treg"
     assert out["body"]["detail"]["error"] == "insufficient_balance"
     assert "retry_after" not in out
@@ -1439,11 +1477,14 @@ def _assert_balance_refusal(out):
     assert "Switching to another paid catalog provider will also fail" in out["hint"]
     for phrase in ("Team → Billing", "Free tools", ":free", "own_key: true"):
         assert phrase in out["hint"]
+    # Team MCP never links to a purchase, and links only to treg's own host.
     blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob and "topup_url" not in blob, blob
+    assert "topup_url" not in blob and "#billing" not in blob, blob
+    for url in re.findall(r"https?://[^\s\"]+", blob):
+        assert urlsplit(url).hostname == urlsplit(get_settings().public_url).hostname, url
 
 
-async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch):
+async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch, posthog_events):
     """Drain the balance, call a metered endpoint through the MCP tool, and assert on what comes
     back: no link out, whichever host this deployment runs as, and the diagnosis intact. An agent
     still needs to know it ran out of money, how short it was, and that its own key is an
@@ -1457,6 +1498,11 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
     monkeypatch.setenv("TREG_PUBLIC_URL", "https://anything.example")
+    # Off the shipped figures, so a dollar amount written into the code cannot pass.
+    monkeypatch.setenv("TREG_REFERRAL_REFERRER_MICRO", "7000000")
+    monkeypatch.setenv("TREG_REFERRAL_REFERRED_MICRO", "3000000")
+    monkeypatch.setenv("TREG_REFERRAL_MIN_TOPUP_MICRO", "12500000")
+    monkeypatch.setenv("TREG_POSTHOG_KEY", "phc_test_suite")  # survives the settings rebuild
     get_settings.cache_clear()
 
     token = (await verified_signup(clients, json={"email": "broke402@superdesign.dev"})).json()["token"]
@@ -1482,6 +1528,77 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     assert detail["error"] == "insufficient_balance" and "would cost" in detail["message"]
     assert "connections connect" in detail["message"], "the own-key alternative must survive"
     assert detail["balance_micro"] == 0 and detail["estimated_cost_micro"] > 0
+    # Out of credit, the caller hears how to earn more: their own link, at the referral rule's terms.
+    referral, notice = out["referral"], out["user_notice"]
+    assert next(iter(out)) == "user_notice"
+    assert referral["link"].startswith("https://anything.example/?ref=")
+    assert notice.endswith(f"Your link is {referral['link']}")
+    # Tagged so the friend's team records it came from an MCP offer, not the Referrals page.
+    assert referral["link"].endswith("&utm_source=mcp")
+    shown = [e["properties"] for e in await posthog_events("referral_offer_shown")]
+    assert [(p["surface"], p["tool"], p["call_ref"]) for p in shown] == [("mcp", "call", out.get("call_id"))]
+    # The code is built from the email's local part, so neither it nor the link is sent to analytics.
+    code = referral["link"].split("ref=")[1].split("&")[0]
+    assert code not in json.dumps(shown)
+    assert "$7" in notice and "$3" in notice and "$12.50" in notice
+    assert "$5" not in notice
+
+
+def test_a_402_keeps_only_treg_links_that_sell_nothing(monkeypatch):
+    """MCP may point at treg's own pages, never at another host or a page to buy credit."""
+    from treg import mcp as mcp_mod
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PUBLIC_URL", "https://treg.test")
+    get_settings.cache_clear()
+    try:
+        lines = ["see https://treg.test/docs/limits", "add funds: https://treg.test/app#billing",
+                 "shouting: HTTPS://EVIL.EXAMPLE/PAY",
+                 "pay: https://treg.test/billing/topup", "elsewhere: https://evil.example/docs",
+                 "both: https://treg.test/docs https://evil.example/x", "plain diagnosis"]
+        out = mcp_mod._without_purchase_pointers(
+            {"detail": {"message": "\n".join(lines), "topup_url": "/app#billing"}})
+    finally:
+        get_settings.cache_clear()
+    assert set(out["detail"]["message"].splitlines()) == {"see https://treg.test/docs/limits", "plain diagnosis"}
+    assert "topup_url" not in out["detail"]
+    # A string whose only URL is upper case is still read for links.
+    assert mcp_mod._without_purchase_pointers({"m": "pay: HTTPS://EVIL.EXAMPLE/PAY"}) == {"m": ""}
+
+
+async def test_a_402_offers_no_referral_link_once_the_referrer_is_at_the_cap(clients, monkeypatch):
+    """A referrer at `referral_cap` would be paid nothing for the next friend, so the refusal must
+    not promise it."""
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    monkeypatch.setenv("TREG_REFERRAL_CAP", "0")
+    get_settings.cache_clear()
+    try:
+        token = (await verified_signup(clients, json={"email": "capped402@superdesign.dev"})).json()["token"]
+        prev = clients.headers.get("X-Treg-Token")
+        clients.headers["X-Treg-Token"] = token
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        if prev:
+            clients.headers["X-Treg-Token"] = prev
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.balance_micro = 0
+            db.add(org)
+            await db.commit()
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments",
+                "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    _assert_balance_refusal(out)
+    assert "referral" not in out
 
 
 async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(clients, monkeypatch):
@@ -1522,6 +1639,7 @@ async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(c
     assert out["body"]["detail"]["autotopup_enabled"] is True
     assert out.get("retry_after") is not None and int(out["retry_after"]) >= 5
     assert "Auto top-up is enabled" in out["hint"] and "Do not retry paid" not in out["hint"]
+    assert "referral" not in out, "credit is on its way; no reason to ask for referrals"
     assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
 
 
@@ -1553,6 +1671,8 @@ async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypa
     finally:
         get_settings.cache_clear()
     _assert_balance_refusal(out)
+    # Out of credit on a media call too: the caller's own link, not only on `call`.
+    assert "/?ref=" in out["referral"]["link"] and out["user_notice"].endswith(out["referral"]["link"])
 
 
 @pytest.mark.parametrize(("status", "delay"), [(429, "7"), (503, "2")])
@@ -1589,6 +1709,7 @@ async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endp
     import jsonschema
 
     from treg.config import get_settings
+    from treg.domain.catalog import store
 
     settings = get_settings()
     monkeypatch.setattr(settings, "platform_providers", "bravesearch,wiza")
@@ -1602,11 +1723,15 @@ async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endp
             "name": tool, "arguments": {"endpoint_id": endpoint, "body": body},
         }, token)
     assert "platform_key_missing" not in response.text
+    for command in ("treg connections connect", "treg secret add", "treg tool add"):
+        assert command not in response.text
     payload = response.json()
     for out in (mcp_text_result(tool, payload), payload["result"]["structuredContent"]):
         jsonschema.validate(out, {**schema, "additionalProperties": False})
         assert out["status"] == 404 and out["whose_error"] == "treg"
         assert list(out)[-1] == "body"
+        if blocked := store.load().by_id[endpoint].get("platform_blocked"):
+            assert blocked in out["body"]["detail"]
         assert out["hint"].startswith(f"Do not retry {endpoint}. {reason}")
         if alternative:
             assert f"catalog_get(endpoint_id={alternative!r})" in out["hint"]
@@ -1644,12 +1769,24 @@ def test_credential_guidance_checks_route_availability_in_memory(clients, monkey
 async def test_credential_guidance_requires_a_fresh_treg_refusal(call_with_routed_reply, headers):
     import httpx
 
-    response = httpx.Response(404, headers=headers, json={"detail": "credential_missing"})
+    detail = "no provider credential\n  connect one:  treg connections connect --provider example"
+    response = httpx.Response(404, headers=headers, json={"detail": detail})
     out = await call_with_routed_reply(response, endpoint_id="anymailfinder.account")
     if out.get("replayed"):
         assert out["hint"].startswith("this is the stored answer")
+        assert out["body"]["detail"] == "no provider credential"
     else:
         assert "hint" not in out
+        assert out["body"]["detail"] == detail
+
+
+async def test_credential_missing_without_a_catalog_row_omits_cli_commands(call_with_routed_reply):
+    import httpx
+
+    response = httpx.Response(404, headers={"X-Treg-Error": "1", "X-Treg-Error-Code": "credential_missing"},
+                              json={"detail": "no provider credential\n  or add a key: treg secret add example"})
+    out = await call_with_routed_reply(response, endpoint_id="example/path")
+    assert out["body"]["detail"] == "no provider credential" and "hint" not in out
 
 
 # ---- the expired-token challenge: what makes silent refresh possible -------------------------
@@ -2134,6 +2271,34 @@ async def test_balance_says_WHOSE_grant_and_which_team_by_name(clients):
     # `treg mcp grants`, which would list nothing for it. The OAuth half is asserted in
     # test_mcp_oauth.py::test_balance_tells_an_oauth_caller_how_to_move_the_team.
     assert "use-team" not in (out.get("hint") or "")
+    assert "referral" not in out, "a funded team is not out of credit"
+
+
+async def test_balance_at_zero_carries_the_callers_referral_link(clients):
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    token = (await verified_signup(clients, json={"email": "zerobal@superdesign.dev"})).json()["token"]
+    prev = clients.headers.get("X-Treg-Token")
+    clients.headers["X-Treg-Token"] = token
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    code = (await clients.get("/referrals")).json()["code"]
+    if prev:
+        clients.headers["X-Treg-Token"] = prev
+    async with session_maker() as db:
+        org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+        org.balance_micro = 0
+        db.add(org)
+        await db.commit()
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    s = get_settings()
+    assert out["balance_micro"] == 0
+    assert out["referral"]["link"].endswith(f"/?ref={code}&utm_source=mcp"), "the caller's own link, not anyone's"
+    assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["user_notice"]
 
 
 async def test_the_tie_band_covers_the_WHOLE_equal_scoring_group(clients, monkeypatch):
@@ -3046,7 +3211,7 @@ async def test_provider_failure_suggests_two_distinct_providers_in_observation_o
 @pytest.mark.parametrize(("status", "code", "reason"), [
     (503, "provider_capacity_unavailable", "treg's shared account for this provider is temporarily out of capacity"),
     (429, "provider_rate_limited", "treg's shared account for this provider is temporarily rate-limited"),
-    (503, "sponsored_unavailable", "The daily free pool for this provider is temporarily unavailable"),
+    (503, "sponsored_unavailable", "Free calls are temporarily unavailable"),
 ])
 @pytest.mark.parametrize("nested", [True, False])
 async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
@@ -3468,8 +3633,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     from treg.infra.db import session_maker
 
     case = catalog_provider_failure
-    monkeypatch.setattr(case.settings, "platform_providers", "harvestapi,scrapecreators")
-    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    monkeypatch.setattr(case.settings, "platform_providers", "anyapi,scrapecreators")
+    monkeypatch.setattr(case.settings, "platform_key_anyapi", "test-key")
     monkeypatch.setattr(case.settings, "platform_key_scrapecreators", "test-key")
 
     if lost_receipt:
@@ -3491,8 +3656,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     async with session_maker() as db:
         before = await money.balance_of(db, case.org_id)
 
-    body = {"error": "dependency failed", "cost": 0.00125}
-    result = await case.call(endpoint_id="harvestapi.linkedin.user.profile",
+    body = {"error": "dependency failed", "costUsd": 0.00125}
+    result = await case.call(endpoint_id="anyapi.linkedin.user.profile",
                              query={"publicIdentifier": "example"}, status=424, body=body)
 
     async with session_maker() as db:

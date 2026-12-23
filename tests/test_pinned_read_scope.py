@@ -137,6 +137,19 @@ async def test_an_allowance_call_is_read_through_the_pin_of_another_identity(cli
     assert rows[f'{state} b'].verified_call_ids == []
 
 
+async def test_a_free_call_known_only_by_its_tag_rows_needs_every_pin(clients, identities):
+    org, h = identities
+    async with session_maker() as db:
+        for call_id, tags in (('one-tag', {'customer': 'a'}), ('both-tags', {'customer': 'a', 'workspace': 'w'})):
+            money.record_free_tag_calls_in_transaction(db, org, call_id, tags)
+        await db.commit()
+    seen = {(who, ref): (await clients.get(f'/calls/{ref}', headers=h[who])).status_code
+            for who in ('a', 'b', 'aw') for ref in ('one-tag', 'both-tags')}
+    assert seen == {('a', 'one-tag'): 200, ('a', 'both-tags'): 200,
+                    ('b', 'one-tag'): 404, ('b', 'both-tags'): 404,
+                    ('aw', 'one-tag'): 404, ('aw', 'both-tags'): 200}
+
+
 async def test_async_submission_snapshots_tags_without_audit(clients, identities, monkeypatch, replicate_platform):
     org, h = identities
     monkeypatch.setattr(audit, 'record_call', lambda **kwargs: None)

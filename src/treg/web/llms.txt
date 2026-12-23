@@ -27,11 +27,12 @@ holds those accounts and bills a fraction of a cent per call.
   treg's own X app is billed per call, because X bills the app owner for every use. When the
   team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
-  a team can turn this off in its settings.
+  a team can turn this off in its settings. What the team already made on treg's key (a cloned
+  voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that
-  end user's connection, never the team's. It works on catalog tools, and treg turns it on per team.
+  end user's connection, never the team's. It works on catalog tools; it is on for Google platforms, and treg turns it on or off per team.
 
 **Set up: first identify where you run.** The setups differ, and the wrong one cannot work.
 
@@ -145,6 +146,14 @@ Publishing a hub tool adds `hub_create`, `hub_update` and `hub_mine`.
   treg picks the provider, falls back when one fails or misses, and bills only the answer it
   returns. Name a provider only when you need fields only it has. To page a list, send
   `output.next_cursor` back as `cursor` with the same body; `_treg.paging` says when to ask another provider.
+- Some routed tools, such as those that find a person's email, phone or profile, have two routes;
+  every other id has one. The id alone runs Treg Router Pro, the default: it goes for the best
+  answer, checking a found email or phone number at the check's own price. Keep it, however long the
+  list, when someone will be emailed, called or judged on the answer. For a rough list or a first look
+  at who is out there, add `:flash` to the id (`treg.people.email.find:flash`) or send
+  `X-Treg-Route: flash`: Treg Router Flash is the same lookup tuned for price, without that check.
+  `:pro` names the default. `X-Treg-Route-Variant` (`route_variant` over MCP) says which one ran: an
+  input Pro does not cover runs Flash.
 - Provider search filters and operators (a place, a domain list, `site:`, quoted phrases) are
   best-effort: check the rows against your filters, or send `X-Treg-Route-Strict-Filters: 1`. It
   skips providers known to take a sent filter only as a hint, and on people search (place, company
@@ -243,6 +252,9 @@ catalog search. Over MCP: `hub_create`. `{BASE}/hub.md` has the whole guide.
   quoted evidence, a shortlist and first messages, each a prompt typed into Claude Code.
 - [Job search playbook]({BASE}/ai-job-search.md): eleven steps from a page of facts to open jobs
   checked on the company's own page and a resume traced to your facts; the agent never applies.
+- [Influencer marketing playbook]({BASE}/ai-influencer-marketing.md): nine steps from a product
+  brief to creators found, vetted and priced, with a draft message each, each a prompt typed into
+  Claude Code.
 - [Review analysis skill]({BASE}/skills/review-analysis/SKILL.md): pull public customer reviews across 16 platforms, strip PII, dedupe and sort with Jev, counted in code.
 - [Comparisons]({BASE}/compare): treg beside other tool gateways, app connectors and data
   platforms, each read from that product's own pages and dated.
