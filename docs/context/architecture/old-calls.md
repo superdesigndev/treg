@@ -10,6 +10,7 @@ sources:
   - src/treg/routers/activity.py
   - src/treg/api.py
   - src/treg/application/feedback.py
+  - src/treg/application/call_data_erasure.py
   - tests/test_old_calls.py
 related:
   - architecture/data-model.md
@@ -77,7 +78,7 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   team: it holds only erased calls and deleted teams, and is read only when old calls were returned.
 - **A reference carries no date.** The call's first ledger entry gives a window to look in first. An
   entry can be missing, and a queued charge is settled however late, so a miss there is looked for
-  everywhere. Only a `reserve` at or after the line proves that a call is not old: it is written
+  everywhere. Of several references only the missed ones are. Only a `reserve` at or after the line proves that a call is not old: it is written
   before the call is made. It verifies nothing. A sponsored reference is never looked for: such a call
   is kept nowhere.
 - **An end user is its id here.** SQLite gives a deleted one's id to the next, whose calls then include
@@ -94,10 +95,8 @@ were made, which no reader would find. Demo teams, whose sample calls are such c
 that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
 
-The erasure of a call's data (`application/call_data_erasure.py`) and the background jobs that look
-back at calls read this database only. They have to follow old calls to ClickHouse before
-`TREG_CALLRECORD_RETENTION_DAYS` drops them: an erasure would miss a dropped call, and a dropped
-child of a call that is still here, without saying so.
+The background jobs that look back at calls read this database only. They have to follow old calls to
+ClickHouse before `TREG_CALLRECORD_RETENTION_DAYS` drops them.
 
 ## Readers
 
@@ -120,3 +119,7 @@ child of a call that is still here, without saying so.
   attempt and whether a named reference is the team's are read from there. The allowance is
   checked first, given back while ClickHouse answers and spent with the row that is saved, so no
   connection is held and a 503 spends nothing.
+- **`find-call-data` and `erase-call-data`** ([archive](archive.md), "Erasing specific call data"): the
+  first walks all of a team's old calls, the second finds the named calls, their parents and the
+  children of both on either side. They are the readers that keep this database's
+  rows from before the line: an erasure must reach every copy, and error evidence is only here.
