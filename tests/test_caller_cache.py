@@ -8,11 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import re
+import time
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import delete, event, update
 
 from conftest import unproven_member
+from test_auth import _legacy_token
 from test_archive import EP, platform_on as platform_on
 from test_mcp import _call_tool, mcp_session
 from test_mcp_oauth import _grant
@@ -215,6 +218,19 @@ async def test_another_teams_change_keeps_this_callers_answer(clients, statement
     statements.clear()
     await callers.member(token, "")
     assert statements == []
+
+
+async def test_a_token_that_expires_is_refused_at_once(clients, monkeypatch):
+    uid, slug = _uid(clients.headers["X-Treg-Token"]), (await clients.get("/orgs")).json()[0]["slug"]
+    now = time.time()
+    tokens = [_legacy_token(uid=uid, tv=0, exp=int(now) + 30), session.make_identity(uid, ttl=30)]
+    for token in tokens:
+        assert (await callers.member(token, slug)).user.id == uid
+    monkeypatch.setattr(session.time, "time", lambda: now + 32)
+    for token in tokens:
+        with pytest.raises(HTTPException) as refused:
+            await callers.member(token, slug)
+        assert refused.value.status_code == 401
 
 
 # ---- a change made by this process reaches the very next call ----------------------------------

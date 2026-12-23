@@ -3,7 +3,7 @@
 The call road and MCP ask here instead of `require_member`. An answer is kept `KEEP_S` from when its
 read began, keyed on what the credential proves once its signature is checked: the claims of a
 short-lived identity token less its expiry, so each MCP tool call's fresh token is the same caller,
-and otherwise a hash of the token. Misses for one key share one read. A change this process commits
+and otherwise a hash of the token and whether it verifies. Misses for one key share one read. A change this process commits
 to a user, team, membership, key or SSO row drops every answer resting on it at once
 (`domain.identity.changes`); a change made elsewhere reaches here within `KEEP_S`.
 """
@@ -119,7 +119,8 @@ def _proves(token: str) -> Any:
     claims = identity_session.read_identity_claims(token)
     if identity_session.is_oauth_bridge(claims):
         return {name: value for name, value in claims.items() if name != "exp"}
-    return crypto.hash_token(token)
+    # Whether it verifies now is part of it: a token past its `exp` never meets the answer it had.
+    return [crypto.hash_token(token), claims is not None]
 
 
 async def member(token: str, org: str) -> CallerSnapshot:
