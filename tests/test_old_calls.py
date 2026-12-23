@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import os
 from datetime import datetime, timedelta
@@ -57,6 +58,7 @@ TABLE = """CREATE TABLE callrecord (
 ) ENGINE = ReplacingMergeTree(_loaded_at) PARTITION BY toYYYYMM(created_at)
 ORDER BY (org_id, created_at, id)"""
 COPIED = list(old_calls.COLUMNS)
+_databases = itertools.count()   # each test file that imports the fixture sets up its own
 
 
 def _admin(sql: str, database: str = "default", body: str = "") -> None:
@@ -69,7 +71,7 @@ def _admin(sql: str, database: str = "default", body: str = "") -> None:
 @pytest.fixture(scope="session")
 def clickhouse_login():
     """A database of this process and the read-only login the fragment describes."""
-    name, url = f"oldcalls_{os.getpid()}", urlsplit(ADMIN)
+    name, url = f"oldcalls_{os.getpid()}_{next(_databases)}", urlsplit(ADMIN)
     _admin(f"CREATE DATABASE {name}")
     _admin(TABLE, name)
     _admin(f"CREATE USER {name} IDENTIFIED BY 'reader' DEFAULT DATABASE {name} SETTINGS readonly = 2")
