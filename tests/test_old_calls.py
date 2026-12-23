@@ -1,0 +1,513 @@
+"""Old calls read from ClickHouse (docs/context/architecture/old-calls.md).
+
+The tests against a real ClickHouse need TREG_TEST_CLICKHOUSE_URL, an address with a login that may
+create databases and users (CONTRIBUTING.md); without it they skip. The failures run against a
+server of this file."""
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
+import os
+from datetime import datetime, timedelta
+from urllib.parse import urlsplit
+
+import httpx
+import pytest
+from pydantic import ValidationError
+from sqlalchemy import delete, func, select
+
+from conftest import seed_teams
+from treg.application import old_calls
+from treg.application.old_calls import OldCallsUnavailable, Scope
+from treg.application.onboard import demo
+from treg.config import Settings, get_settings
+from treg.domain.identity.access import Caller
+from treg.infra import clickhouse
+from treg.infra import db as infra_db
+from treg.infra.db import reset_db, session_maker
+from treg.models import CallRecord, CallRecordRemoval, EndUser, LedgerEntry, Org, User
+
+ADMIN = os.environ.get("TREG_TEST_CLICKHOUSE_URL", "")
+needs_clickhouse = pytest.mark.skipif(not ADMIN, reason="needs TREG_TEST_CLICKHOUSE_URL")
+
+DAYS = 14
+TODAY = datetime(2026, 10, 20)
+LINE = TODAY - timedelta(days=DAYS)
+SINCE = LINE - timedelta(days=100)   # when the teams here were made
+
+# The columns treg reads, plus the one it filters an end user by and the copy's own time.
+TABLE = """CREATE TABLE callrecord (
+    id Int64, org_id Int32, user_email String, tool_name String, method String, path String,
+    status_code Int32, created_at DateTime64(6, 'UTC'), kind String, client String,
+    endpoint_id Nullable(String), provider Nullable(String), credential_tier Nullable(String),
+    cost_estimated_micro Nullable(Int32), cost_observed_micro Nullable(Int32),
+    cost_charged_micro Nullable(Int32), duration_ms Nullable(Int32), response_bytes Nullable(Int32),
+    params_hash Nullable(String), refused_by Nullable(String), call_ref String, budget_dim String,
+    budget_val String, tags Nullable(String), cached Bool, archive_key_hash Nullable(String),
+    archive_content_hash Nullable(String), api_key_id Nullable(Int32), api_key_name Nullable(String),
+    api_key_prefix Nullable(String), served_call_ref Nullable(String),
+    served_content_hash Nullable(String), end_user_id Nullable(Int32), route_cost_hit Nullable(Bool),
+    _loaded_at DateTime64(3, 'UTC'), INDEX by_ref call_ref TYPE bloom_filter GRANULARITY 1
+) ENGINE = ReplacingMergeTree(_loaded_at) PARTITION BY toYYYYMM(created_at)
+ORDER BY (org_id, created_at, id)"""
+COPIED = list(old_calls.COLUMNS)
+
+
+def _admin(sql: str, database: str = "default", body: str = "") -> None:
+    url = urlsplit(ADMIN)
+    r = httpx.post(f"{url.scheme}://{url.hostname}:{url.port}/", params={"query": sql, "database": database},
+                   content=body, auth=(url.username, url.password or ""))
+    assert r.status_code == 200, r.text
+
+
+@pytest.fixture(scope="session")
+def clickhouse_login():
+    """A database of this process and the read-only login the fragment describes."""
+    name, url = f"oldcalls_{os.getpid()}", urlsplit(ADMIN)
+    _admin(f"CREATE DATABASE {name}")
+    _admin(TABLE, name)
+    _admin(f"CREATE USER {name} IDENTIFIED BY 'reader' DEFAULT DATABASE {name} SETTINGS readonly = 2")
+    _admin(f"GRANT SELECT({', '.join(COPIED)}) ON {name}.callrecord TO {name}")
+    yield name, f"{url.scheme}://{url.hostname}:{url.port}"
+    _admin(f"DROP USER {name}")
+    _admin(f"DROP DATABASE {name}")
+
+
+def _configure(monkeypatch, url: str, user: str = "reader") -> None:
+    s = get_settings()
+    for name, value in {"old_calls_url": url, "old_calls_user": user, "old_calls_password": "reader",
+                        "old_calls_after_days": DAYS}.items():
+        monkeypatch.setattr(s, name, value)
+    monkeypatch.setattr(old_calls, "day_start_utc", lambda: TODAY)
+
+
+@pytest.fixture
+async def ch(clickhouse_login, monkeypatch):
+    """treg reads old calls from an empty table. `copy` fills it from this database."""
+    name, url = clickhouse_login
+    _admin("TRUNCATE TABLE callrecord", name)
+    _configure(monkeypatch, url, name)
+    return name
+
+
+def _insert(database: str, rows: list[dict], loaded_at: datetime) -> None:
+    lines = [json.dumps({**row, "created_at": str(row["created_at"]), "_loaded_at": str(loaded_at),
+                         "tags": None if row["tags"] is None else json.dumps(row["tags"])}) for row in rows]
+    _admin(f"INSERT INTO callrecord ({', '.join([*COPIED, '_loaded_at'])}) FORMAT JSONEachRow", database,
+           "\n".join(lines))
+
+
+async def copy(database: str) -> None:
+    """Every call of this database, in two copies: an earlier one with other values, stored last."""
+    async with session_maker() as db:
+        rows = [{c: getattr(r, c) for c in COPIED} for r in (await db.execute(select(CallRecord))).scalars()]
+    rows = [{**r, "org_id": r["org_id"] or 0} for r in rows]
+    _admin("SYSTEM STOP MERGES callrecord", database)
+    _insert(database, rows, TODAY)
+    _insert(database, [{**r, "status_code": 599, "cost_charged_micro": 1, "path": "stale"} for r in rows],
+            TODAY - timedelta(hours=1))
+
+
+async def drop_old_calls() -> None:
+    async with session_maker() as db:
+        await db.execute(delete(CallRecord).where(CallRecord.created_at < LINE))
+        await db.commit()
+
+
+def call(org: int, at: float, **extra) -> CallRecord:
+    """A call `at` seconds after the line."""
+    return CallRecord(**{"org_id": org, "user_email": "a@example.com", "tool_name": "serp", "method": "GET",
+                         "path": "https://api.example.com/search?q=1", "status_code": 200, "kind": "call",
+                         "created_at": LINE + timedelta(seconds=at), **extra})
+
+
+async def store(*rows) -> None:
+    async with session_maker() as db:
+        for row in rows:   # one by one: ids follow this order
+            db.add(row)
+            await db.flush()
+        await db.commit()
+
+
+@contextlib.asynccontextmanager
+async def server(monkeypatch, answer):
+    """A ClickHouse that gives every query the bytes of `answer`, a list of them a piece at a time,
+    or waits while it is None."""
+    asked: list[bytes] = []
+
+    async def serve(reader, writer):
+        with contextlib.suppress(ConnectionError, asyncio.IncompleteReadError):
+            head = await reader.readuntil(b"\r\n\r\n")
+            length = next(int(part.split(b":")[1]) for part in head.lower().split(b"\r\n")
+                          if part.startswith(b"content-length"))
+            asked.append(head + await reader.readexactly(length))
+            if answer is None:
+                await asyncio.sleep(30)
+            for piece in answer if isinstance(answer, list) else [answer]:
+                writer.write(piece)
+                await writer.drain()
+                if isinstance(answer, list):
+                    await asyncio.sleep(0.05)
+        writer.close()
+
+    listening = await asyncio.start_server(serve, "127.0.0.1", 0)
+    _configure(monkeypatch, f"http://127.0.0.1:{listening.sockets[0].getsockname()[1]}")
+    try:
+        yield asked
+    finally:
+        listening.close()
+
+
+def _http(body: str, status: str = "200 OK", headers: str = "", length: int | None = None) -> bytes:
+    return (f"HTTP/1.1 {status}\r\nContent-Length: {len(body) if length is None else length}\r\n"
+            f"{headers}\r\n{body}").encode()
+
+
+# What ClickHouse can do instead of answering. The two `cut` ones send rows first.
+FAILURES = {
+    "error": _http("Code: 241. DB::Exception: secret-value", "500 Internal Server Error",
+                   "X-ClickHouse-Exception-Code: 241\r\n"),
+    "slow": None,
+    # Each byte comes within the client's own read timeout, which has no say over the whole body.
+    "never idle, never done": [_http("", length=40), *([b" "] * 17), b'{"data": [], "rows": 0}'],
+    "an error status with an answer": _http('{"data": [], "rows": 0}', "502 Bad Gateway"),
+    "cut, connection lost": _http('{"meta": [], "data": [[1], [2]', length=5000),
+    "cut, error in the body": _http('{"meta": [], "data": [[1],\nCode: 395. DB::Exception: secret-value'),
+    "error as a field": _http('{"meta": [], "data": [], "rows": 0, "exception": "Code: 395"}'),
+    "fewer rows than counted": _http('{"meta": [], "data": [], "rows": 3}'),
+    "not ClickHouse": _http("<html>"),
+}
+
+
+@pytest.fixture(params=FAILURES)
+async def failing(request, monkeypatch):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 0.3)
+    async with server(monkeypatch, FAILURES[request.param]) as asked:
+        yield asked
+
+
+@pytest.fixture
+async def database():
+    await reset_db()
+    await seed_teams(1, 2)
+
+
+def scope(org: int = 1, pins: dict | None = None, end_user: str | None = None) -> Scope:
+    return Scope(org, SINCE, pins, end_user)
+
+
+# --- the reads --------------------------------------------------------------------------------
+
+
+async def every_read(scope: Scope, target: CallRecord) -> list[list[CallRecord]]:
+    """What each read of the module gives this reader, asked for `target` where it names a call."""
+    return [await old_calls.newest_by_time(scope, LINE, limit=50),
+            await old_calls.newest_by_id(scope, LINE, limit=50),
+            [c for c in [await old_calls.by_id(scope, LINE, target.id)] if c],
+            [c for c in [await old_calls.by_ref(scope, LINE, target.call_ref)] if c],
+            await old_calls.children(scope, LINE, call(scope.org_id, -1, call_ref=target.call_ref.split(":")[0]),
+                                     LINE - timedelta(hours=2))]
+
+
+@needs_clickhouse
+async def test_no_read_gives_another_teams_calls(database, ch):
+    mine, theirs = call(1, -60, call_ref="mine:r0"), call(2, -60, call_ref="theirs:r0")
+    nobodys = call(None, -60, call_ref="nobodys:r0")
+    await store(mine, theirs, nobodys)
+    await copy(ch)
+    assert [[c.id for c in found] for found in await every_read(scope(1), mine)] == [[mine.id]] * 5
+    for target in (theirs, nobodys):
+        lists, single = (await every_read(scope(1), target))[:2], (await every_read(scope(1), target))[2:]
+        assert [[c.id for c in found] for found in lists] == [[mine.id]] * 2
+        assert single == [[], [], []]
+        assert await old_calls.on_file(scope(1), LINE, [target.call_ref, mine.call_ref]) == {mine.call_ref}
+
+
+@pytest.mark.parametrize("org", [0, -1, None])
+def test_a_read_without_a_team_is_refused(org):
+    with pytest.raises(ValueError):
+        Scope(org, SINCE, None, None)
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("value", ["a", "a\\b\t'c'\n{x}", "", "日本", "null"])
+async def test_pins_keep_only_calls_that_carry_every_one(database, ch, value):
+    pinned = call(1, -60, tags={"customer": value, "region": "eu"}, call_ref="pinned:r0")
+    others = [call(1, -60, tags=tags, call_ref=f"other{i}:r0") for i, tags in enumerate(
+        [None, {}, {"region": "eu"}, {"customer": value + "x", "region": "eu"}, {"customer": value}])]
+    await store(pinned, *others)
+    await copy(ch)
+    pins = scope(pins={"customer": value, "region": "eu"})
+    for target in (pinned, *others):
+        lists = await every_read(pins, target)
+        assert [[c.call_ref for c in found] for found in lists] == [["pinned:r0"]] * 2 + (
+            [["pinned:r0"]] * 3 if target is pinned else [[]] * 3)
+    assert await old_calls.on_file(pins, LINE, [c.call_ref for c in others]) == set()
+
+
+@needs_clickhouse
+async def test_an_end_user_sees_only_its_own_calls(database, ch):
+    ann, elsewhere = EndUser(org_id=1, external_id="ann"), EndUser(org_id=2, external_id="bob")
+    await store(ann, elsewhere)
+    hers, other = call(1, -60, end_user_id=ann.id, call_ref="hers:r0"), call(1, -60, call_ref="other:r0")
+    await store(hers, other)
+    await copy(ch)
+    assert [[c.id for c in found] for found in await every_read(scope(end_user=" ann "), hers)] == [[hers.id]] * 5
+    assert (await every_read(scope(end_user="ann"), other))[2:] == [[], [], []]
+    # Another team's end user, and one nobody has: no call, never every call.
+    for name in ("bob", "nobody"):
+        assert await every_read(scope(end_user=name), hers) == [[]] * 5
+
+
+@needs_clickhouse
+async def test_an_old_call_reads_as_the_row_it_was(database, ch):
+    """The newest copy, with the types of the database row."""
+    full = call(1, -60.123456, endpoint_id="serp.search", provider="serp", credential_tier="platform",
+                cost_estimated_micro=5, cost_observed_micro=0, cost_charged_micro=7, duration_ms=9,
+                response_bytes=10, params_hash="p", refused_by="cap", call_ref="ref", budget_dim="customer",
+                budget_val="a", tags={"customer": "é\"\\\n"}, cached=True, archive_key_hash="k",
+                archive_content_hash="c", api_key_id=7, api_key_name="n", api_key_prefix="x",
+                served_call_ref="ref:r1", served_content_hash="s", route_cost_hit=False)
+    await store(full, call(1, -30))
+    await copy(ch)
+    async with session_maker() as db:
+        rows = (await db.execute(select(CallRecord).order_by(CallRecord.id.desc()))).scalars().all()
+    old = await old_calls.newest_by_id(scope(), LINE, limit=10)
+    assert [[getattr(r, c) for c in old_calls.COLUMNS] for r in old] == [
+        [getattr(r, c) for c in old_calls.COLUMNS] for r in rows]
+    assert [type(getattr(old[1], c)) for c in old_calls.COLUMNS] == [
+        type(getattr(rows[1], c)) for c in old_calls.COLUMNS]
+
+
+@needs_clickhouse
+async def test_only_calls_before_the_line_are_read(database, ch):
+    before, at = call(1, -0.000001, call_ref="before"), call(1, 0, call_ref="at")
+    await store(before, at)
+    await copy(ch)
+    found = [[c.id for c in calls] for calls in await every_read(scope(), at)]
+    assert found[:4] == [[before.id], [before.id], [], []]
+
+
+@needs_clickhouse
+async def test_an_erasure_applies_before_clickhouse_has_it(database, ch):
+    held = {"archive_key_hash": "k", "archive_content_hash": "c", "served_content_hash": "s", "params_hash": "p"}
+    await store(*(call(1, -60, call_ref=ref, **held) for ref in ("kept", "unlinked", "trimmed")))
+    await copy(ch)
+    await store(*(CallRecordRemoval(org_id=org, call_ref=ref, trimmed=trim) for org, ref, trim in [
+        (1, "unlinked", False), (1, "trimmed", True), (1, "trimmed", False), (2, "kept", True), (1, None, False)]))
+    seen = {c.call_ref: (c.archive_key_hash, c.archive_content_hash, c.served_content_hash, c.params_hash, c.path)
+            for c in await old_calls.newest_by_id(scope(), LINE, limit=10)}
+    path = "https://api.example.com/search?q=1"
+    assert seen == {"kept": ("k", "c", "s", "p", path), "unlinked": (None, None, None, "p", path),
+                    "trimmed": (None, None, None, None, "https://api.example.com")}
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("entry_at, kind, queries", [
+    (-60, "settle", 1),                            # near the call
+    (3 * 86400, "settle", 1),                      # the charge was applied late: found everywhere
+    (8 * 86400, "settle", 1),
+    (-20 * 86400, "settle", 2),
+    (None, None, 1),
+    (0, "reserve", 0),                             # taken before the call was made, which is not old
+])
+async def test_a_reference_is_found_whatever_its_ledger_entry_says(database, ch, monkeypatch, entry_at, kind,
+                                                                   queries):
+    await store(call(1, -120, call_ref="ref"))
+    if entry_at is not None:
+        await store(LedgerEntry(id="e", org_id=1, kind=kind, amount_micro=-1, call_id="ref",
+                                created_at=LINE + timedelta(seconds=entry_at)))
+    await copy(ch)
+    asked, real = [], clickhouse.query
+
+    async def count(*args, **kwargs):
+        asked.append(args)
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(clickhouse, "query", count)
+    found = await old_calls.by_ref(scope(), LINE, "ref")
+    assert (found is not None, len(asked)) == (queries > 0, queries)
+
+
+@needs_clickhouse
+async def test_no_read_goes_back_before_the_team(database, ch):
+    """What a deleted team of the same id left there, one row with a reference and one without."""
+    left, mine = call(1, -120, call_ref="left:r0"), call(1, -60, call_ref="mine:r0")
+    await store(left, call(1, -120), mine)
+    await copy(ch)
+    since = Scope(1, LINE - timedelta(seconds=90), None, None)
+    assert [[c.id for c in found] for found in await every_read(since, left)] == [[mine.id]] * 2 + [[]] * 3
+    assert [[c.id for c in found] for found in await every_read(since, mine)] == [[mine.id]] * 5
+    assert await old_calls.on_file(since, LINE, ["left:r0", "mine:r0"]) == {"mine:r0"}
+
+
+async def test_a_team_made_at_the_line_never_asks(database, monkeypatch):
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        at = Scope(1, LINE, None, None)
+        assert await every_read(at, call(1, -60, id=1, call_ref="ref:r0")) == [[]] * 5
+        assert await old_calls.on_file(at, LINE, ["ref"]) == set()
+        assert asked == []
+
+
+async def test_a_demo_team_begins_with_itself_too(database):
+    """Its sample calls are older, and a bound that let them in would let in a deleted team's."""
+    async with session_maker() as db:
+        owner = User(email="owner@example.com")
+        db.add(owner)
+        await db.flush()
+        await demo.provision(db, owner, "Demo")
+        await db.commit()
+        org = (await db.execute(select(Org).where(Org.demo))).scalar_one()
+        first = (await db.execute(select(func.min(CallRecord.created_at)).where(
+            CallRecord.org_id == org.id))).scalar_one()
+    caller = Caller(membership=demo.Membership(org_id=org.id), user=owner, org=org, api_key=None)
+    assert first < org.created_at == Scope.of(caller, None).team_since
+
+
+async def test_a_reference_that_cannot_be_old_is_not_looked_for(database, monkeypatch):
+    await store(*(LedgerEntry(id=f"{ref}-{kind}", org_id=1, kind=kind, amount_micro=-1, call_id=ref,
+                              created_at=LINE + timedelta(seconds=at))
+                  for ref, kind, at in [("recent", "reserve", 0), ("recent", "settle", 9), ("before", "reserve", -1),
+                                        ("late", "settle", 9)]))
+    async with server(monkeypatch, _http('{"data": [], "rows": 0}')) as asked:
+        for ref in ("recent", "sf1_ref", ""):
+            assert await old_calls.by_ref(scope(), LINE, ref) is None
+        assert await old_calls.on_file(scope(), LINE, ["recent", "sf1_ref", ""]) == set()
+        assert asked == []
+        # Of several, only those that can be old are asked for.
+        await old_calls.on_file(scope(), LINE, ["recent", "sf1_ref", "before", "late", "unknown"])
+    assert [ref for ref in (b"recent", b"sf1_ref", b"before", b"late", b"unknown") if ref in asked[0]] == [
+        b"before", b"late", b"unknown"]
+
+
+@pytest.fixture
+def contrary_login(ch, clickhouse_login):
+    """A login whose own settings would cut an answer short, use an old copy, or write it otherwise."""
+    name, _ = clickhouse_login
+    _admin(f"ALTER USER {name} SETTINGS readonly = 2, read_overflow_mode = 'break', timeout_overflow_mode = 'break', "
+           "result_overflow_mode = 'break', use_skip_indexes_if_final_exact_mode = 0, "
+           "output_format_json_quote_64bit_integers = 1, date_time_output_format = 'iso'")
+    yield name
+    _admin(f"ALTER USER {name} SETTINGS readonly = 2")
+
+
+@needs_clickhouse
+async def test_the_logins_own_settings_do_not_change_an_answer(database, contrary_login):
+    await store(call(1, -60, call_ref="now"))
+    async with session_maker() as db:
+        row = (await db.execute(select(CallRecord))).scalar_one()
+        values = {c: getattr(row, c) for c in COPIED}
+    _admin("SYSTEM STOP MERGES callrecord", contrary_login)
+    _insert(contrary_login, [{**values, "call_ref": "before"}], TODAY - timedelta(hours=1))
+    _insert(contrary_login, [values], TODAY)
+    # Asked for alone: the index would leave the newer copy, which does not have it, out of the read.
+    assert await old_calls.on_file(scope(), LINE, ["before"]) == set()
+    assert await old_calls.on_file(scope(), LINE, ["now"]) == {"now"}
+    [found] = await old_calls.newest_by_id(scope(), LINE, limit=5)
+    assert (found.id, found.created_at) == (row.id, row.created_at)
+
+
+@needs_clickhouse
+async def test_a_read_limit_is_a_failure_and_not_a_shorter_answer(database, contrary_login):
+    _admin("INSERT INTO callrecord (id, org_id, created_at, call_ref) SELECT number, 1, "
+           "toDateTime64('2026-10-01 00:00:00', 6, 'UTC') + number, '' FROM numbers(40000)", contrary_login)
+    assert [c.id for c in await old_calls.newest_by_id(scope(), LINE, limit=2)] == [39999, 39998]
+    _admin(f"ALTER USER {contrary_login} SETTINGS readonly = 2, max_rows_to_read = 100, read_overflow_mode = 'break'")
+    with pytest.raises(OldCallsUnavailable):
+        await old_calls.newest_by_id(scope(), LINE, limit=2)
+
+
+@needs_clickhouse
+async def test_a_server_that_does_not_know_a_setting_fails_loudly(database, ch, monkeypatch, caplog):
+    monkeypatch.setitem(clickhouse._SETTINGS, "no_such_setting", 1)
+    with pytest.raises(OldCallsUnavailable):
+        await old_calls.newest_by_id(scope(), LINE, limit=2)
+    assert "exception code 115" in caplog.text
+
+
+# --- failures ---------------------------------------------------------------------------------
+
+
+async def test_a_failure_is_no_answer_and_tells_nobody_the_query(database, failing, caplog):
+    for read in (old_calls.newest_by_time(scope(), LINE, limit=5), old_calls.newest_by_id(scope(), LINE, limit=5),
+                 old_calls.by_id(scope(), LINE, 1), old_calls.by_ref(scope(), LINE, "private-ref"),
+                 old_calls.on_file(scope(), LINE, ["private-ref"])):
+        with pytest.raises(OldCallsUnavailable):
+            await read
+    assert "ClickHouse query failed" in caplog.text
+    assert "secret-value" not in caplog.text and "private-ref" not in caplog.text
+
+
+async def test_nothing_listening_is_a_failure(database, monkeypatch):
+    async with server(monkeypatch, b""):
+        pass
+    with pytest.raises(OldCallsUnavailable):
+        await old_calls.newest_by_id(scope(), LINE, limit=5)
+
+
+async def test_values_and_login_stay_out_of_the_url_and_the_sql(database, monkeypatch):
+    async with server(monkeypatch, _http('{"data": [], "rows": 0}')) as asked:
+        await old_calls.by_ref(scope(pins={"customer": "pin-value"}), LINE, "private-ref")
+    head, body = asked[0].split(b"\r\n\r\n", 1)
+    first_line = head.split(b"\r\n")[0]
+    # The whole answer or a failure, whatever the login's own settings say.
+    assert b"result_overflow_mode=throw" in first_line and b"timeout_overflow_mode=throw" in first_line
+    assert not any(word in first_line for word in (b"reader", b"private-ref", b"pin-value", b"SELECT"))
+    sql = body.split(b'name="query"')[1].split(b"--")[0]
+    assert b"FROM callrecord FINAL" in sql and b"private-ref" not in sql and b"pin-value" not in sql
+
+
+async def test_a_slow_clickhouse_holds_no_connection_and_few_requests(database, monkeypatch):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 0.5)
+    async with server(monkeypatch, None) as asked:
+        reads = [asyncio.create_task(old_calls.by_ref(scope(i), LINE, "ref")) for i in range(1, 13)]
+        await asyncio.sleep(0.3)
+        assert len(asked) == clickhouse._SLOTS
+        if not infra_db._is_sqlite:
+            assert infra_db._engine.pool.checkedout() == 0
+        # The ones still waiting for a slot give up within the same bound.
+        done = await asyncio.wait_for(asyncio.gather(*reads, return_exceptions=True), 2)
+    assert {type(r) for r in done} == {OldCallsUnavailable}
+
+
+async def test_one_team_cannot_take_every_place(database, monkeypatch):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
+    async with server(monkeypatch, None) as asked:
+        busy = [asyncio.create_task(old_calls.by_ref(scope(1), LINE, "ref")) for _ in range(12)]
+        await asyncio.sleep(0.2)
+        # Over its share a team is told at once, and another team's read still gets through.
+        assert (len(asked), sum(t.done() for t in busy)) == (old_calls._PER_TEAM, 12 - old_calls._PER_TEAM)
+        other = asyncio.create_task(old_calls.by_ref(scope(2), LINE, "ref"))
+        await asyncio.sleep(0.2)
+        assert len(asked) == old_calls._PER_TEAM + 1
+        done = await asyncio.gather(*busy, other, return_exceptions=True)
+    assert {type(r) for r in done} == {OldCallsUnavailable}
+    async with server(monkeypatch, _http('{"data": [], "rows": 0}')):   # its places are free again
+        assert await old_calls.by_ref(scope(1), LINE, "ref") is None
+
+
+# --- configuration ----------------------------------------------------------------------------
+
+GOOD = {"old_calls_url": "https://ch.example.com:8443", "old_calls_user": "u", "old_calls_password": "hunter2",
+        "old_calls_after_days": 14}
+
+
+@pytest.mark.parametrize("change", [
+    {}, {"callrecord_retention_days": 14}, {"callrecord_retention_days": 0}, {"old_calls_url": "", "old_calls_after_days": 0}])
+def test_a_whole_configuration_is_accepted(change):
+    Settings(_env_file=None, **{**GOOD, **change})
+
+
+@pytest.mark.parametrize("change", [
+    {"callrecord_retention_days": 13}, {"old_calls_after_days": 0}, {"old_calls_user": ""}, {"old_calls_url": ""},
+    {"old_calls_url": "https://u:hunter2@ch.example.com"}, {"old_calls_url": "ch.example.com:8443"},
+    {"old_calls_url": "https://ch.example.com/?password=hunter2"}])
+def test_a_configuration_that_would_lose_calls_or_leak_is_refused(change):
+    with pytest.raises(ValidationError) as caught:
+        Settings(_env_file=None, **{**GOOD, **change})
+    assert "hunter2" not in str(caught.value)
+
+
+def test_not_configured_has_no_line():
+    assert old_calls.line() is None
