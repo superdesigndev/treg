@@ -897,7 +897,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         _note_fast_refusal(caller.org_id)
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=charged,
                                     balance_micro=marked.mark.balance_micro,
-                                    free_micro=marked.mark.free_micro, short=True,
+                                    free_micro=marked.mark.free_micro or 0,
+                                    short=marked.mark.whole_micro is not None,
                                     whole_micro=marked.mark.whole_micro, waiting_line=waiting_line,
                                     declined_line=declined_line, sees_billing=sees_billing,
                                     first_topup=first_topup, card_idle=card_idle, recovery=recovery)
@@ -1021,8 +1022,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     except ledger.InsufficientBalance as exc:
         # The team's counter may hold what the balance is short of, or another request may just
         # have given it back: `onto_balance` puts it on the balance, or says it is not there.
-        onto = (await allowance_runtime.onto_balance_or_short(
-                    caller.org_id, exc.required_micro, whole=auto_on)
+        onto = (await allowance_runtime.onto_balance_or_short(caller.org_id, exc.required_micro)
                 if retry_short else allowance_runtime.Onto(
                     False, shown_micro=await allowance_runtime.shown_when_short(caller.org_id)))
         if onto.moved:
@@ -1036,17 +1036,20 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
             billing.maybe_schedule_autotopup(refused_org, refused=True)
         empty_balance.suspect(caller.org_id)
         shown = exc.balance_micro if onto.shown_micro is None else onto.shown_micro
+        whole = None
+        if auto_on and onto.short and (waiting_line or exc.balance_micro >= prefs["threshold_micro"]):
+            whole = await allowance_runtime.whole_money(caller.org_id)
         # A store that did not answer this call's read is not asked to write: one wait, not two.
         if onto.short and marked.answered and empty_balance.ttl_s() > 0:
             await empty_balance.remember(caller.org_id, exc.required_micro, shown,
-                                         exc.balance_micro, onto.whole_micro)
+                                         exc.balance_micro, whole)
             # A credit that committed between the confirmation and the write cleared nothing:
             # read the team's money once more, and take the mark back if it now reaches.
             if not await allowance_runtime.still_short(caller.org_id, exc.required_micro):
                 await empty_balance.clear([caller.org_id])
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=exc.required_micro,
                                     balance_micro=shown, free_micro=exc.balance_micro,
-                                    short=onto.short, whole_micro=onto.whole_micro,
+                                    short=onto.short, whole_micro=whole,
                                     waiting_line=waiting_line, declined_line=declined_line,
                                     sees_billing=sees_billing, first_topup=first_topup,
                                     card_idle=card_idle, recovery=recovery) from exc

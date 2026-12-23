@@ -812,14 +812,11 @@ class Onto(NamedTuple):
     """`onto_balance`'s answer, and whether the refusal is a confirmed shortfall (`short`): the
     database alone said the money is not there, wherever it sits. `shown_micro` on a refusal
     is the balance the team is shown (`shown_when_short`) when its allowance hold has some of
-    it, else None: the balance the reserve read is the shown one. `whole_micro` on a confirmed
-    shortfall, when asked for, is the team's money with every open hold added back
-    (`allowance.unspent`): what the same call could meet once the calls now running end."""
+    it, else None: the balance the reserve read is the shown one."""
 
     moved: bool
     short: bool = False
     shown_micro: int | None = None
-    whole_micro: int | None = None
 
 
 async def still_short(org_id: int, amount_micro: int) -> bool:
@@ -833,21 +830,29 @@ async def still_short(org_id: int, amount_micro: int) -> bool:
         return False
 
 
-async def onto_balance_or_short(org_id: int, amount_micro: int, *, whole: bool = False) -> Onto:
-    whole_micro = None
+async def whole_money(org_id: int) -> int | None:
+    """The team's money with every open hold added back (`allowance.unspent`): what a refused call
+    could meet once the calls now running end. It sums all the team's holds, so it is asked only
+    for a refusal that is about to say no refill comes. Its own session, no row lock; None when
+    it cannot be read."""
+    try:
+        async with session_maker() as db:
+            return await allowance.unspent(db, org_id)
+    except Exception:
+        log.warning("reading the open holds of org %s failed", org_id, exc_info=True)
+        return None
+
+
+async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
     async with session_maker() as db:
-        if whole:
-            free, whole_micro = await allowance.free_and_unspent(db, org_id)
-        else:
-            free = await allowance.unheld_free(db, org_id)
+        free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
             return Onto(True)
         if not enabled_for(org_id):
-            return Onto(False, short=True, whole_micro=whole_micro)
+            return Onto(False, short=True)
         bound = await allowance.credit_bound(db, org_id)
     if bound < amount_micro:
-        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound),
-                    whole_micro=whole_micro)
+        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound))
     async with _team_lease(org_id) as lease:
         if lease != "acquired":
             return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))

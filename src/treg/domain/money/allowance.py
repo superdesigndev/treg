@@ -381,20 +381,6 @@ async def unheld_free(db: AsyncSession, org_id: int) -> int:
     )).scalar() or 0)
 
 
-async def free_and_unspent(db: AsyncSession, org_id: int) -> tuple[int, int]:
-    """`unheld_free` and `unspent`, in one statement: what a reserve meets, and what it could
-    meet at most once every open hold has come back."""
-    from_hold, outright = _charge_parts(org_id)
-    queued = func.coalesce(select(func.sum(from_hold + outright)).where(
-        CallCharge.org_id == org_id).scalar_subquery(), 0)
-    held = func.coalesce(select(func.sum(Hold.amount_micro)).where(
-        Hold.org_id == org_id).scalar_subquery(), 0)
-    row = (await db.execute(select(
-        Org.balance_micro - _queued_unbacked(org_id), Org.balance_micro + held - queued,
-    ).where(Org.id == org_id))).one_or_none()
-    return (int(row[0] or 0), max(0, int(row[1] or 0))) if row is not None else (0, 0)
-
-
 async def spendable(db: AsyncSession, org_id: int, *, counter_micro: int = 0,
                     counter_epoch: int | None = None) -> int:
     """The balance a team is shown: what it can spend now. `org.balance_micro` less what its

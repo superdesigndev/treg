@@ -1108,9 +1108,9 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   balance plus the allowance hold, less the queued charges) is below N, or the team has no
   allowance to ask. A refusal that proves no shortfall (the counter may hold the money behind a
   busy lease, the store did not answer, the give-back failed) writes no mark. The mark also
-  carries the balance that refusal showed, for the body, and, when the allowance offers part of
-  it or auto top-up is on, the free balance auto top-up compares with the threshold; with auto
-  top-up on also the team's money with every open hold added back.
+  carries the balance that refusal showed, for the body, and, when that refusal set
+  `autotopup_held`, the free balance and the team's money with every open hold added back. A
+  mark without them says nothing about a refill.
 - **A credit beside the write.** A credit can commit between that confirmation and the write,
   and its clear then finds nothing to clear. So after the write the reserve reads
   `credit_bound` once more (`allowance_runtime.still_short`) and deletes the mark it just wrote
@@ -1782,8 +1782,8 @@ over; an attempt under `_REFILL_RUNNING_S` old may still be adding money and doe
 said only of a shortfall the database confirmed (`Onto.short`): money behind a busy lease may pay for the
 next try. `retry_can_pass` beside it is true when the balance with every open hold added back covers the
 call, so it can pass once calls now running end; only when it is false does the text say not to retry.
-That figure (`Onto.whole_micro`) comes from the statement the refusal already runs
-(`allowance.free_and_unspent`), only with auto top-up on. A failed charge is named only to a caller `_sees_billing` admits, the
+That figure (`allowance.whole_money`) sums every open hold of the team, so it is read only when
+`autotopup_held` is about to be set, on its own session with no row lock. A failed charge is named only to a caller `_sees_billing` admits, the
 gate of `GET /billing`; everyone else gets one text for a wait after a failed charge and after a paid
 one. A reached monthly limit is not reported: the month's spend is a ledger read, which a refusal does not
 make. After card declines switched auto top-up off, the same callers read what the email and the

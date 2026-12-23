@@ -184,7 +184,7 @@ async def test_a_refusal_from_the_mark_says_the_same_about_the_next_refill(
     caller.org.autotopup_threshold_micro = threshold
     if shown is not None:
         async def short(*_args, **_kwargs):
-            return allowance_runtime.Onto(False, short=True, shown_micro=shown, whole_micro=shown)
+            return allowance_runtime.Onto(False, short=True, shown_micro=shown)
         monkeypatch.setattr(allowance_runtime, "onto_balance_or_short", short)
     slow = await _refused(org_id, caller, ref="slow")
     with Work(store) as work:
@@ -219,6 +219,39 @@ async def test_a_refusal_says_a_retry_can_pass_while_running_calls_hold_enough(
         await call_reserve._platform_reserve(_call(org_id, "again", amount), caller, call_ref="again")
     else:
         await _refused(org_id, caller, amount=amount, ref="again")
+
+
+async def test_open_holds_are_summed_only_to_say_no_refill_comes(money_db, store, monkeypatch):
+    """The sum reads every open hold of the team, so an ordinary refusal does without it, and its
+    mark keeps the two figures every server reads. A sum that fails never fails the refusal, and
+    rules no retry out."""
+    org_id, caller = await _payer("mark-sum")
+    asked, unspent = [], allowance_runtime.allowance.unspent
+
+    async def counted(db, team):
+        asked.append(team)
+        return await unspent(db, team)
+
+    monkeypatch.setattr(allowance_runtime.allowance, "unspent", counted)
+    await _refused(org_id, caller, ref="off")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = 5_000
+    store.texts.clear()
+    await _refused(org_id, caller, ref="below")
+    assert asked == [] and store.texts == {empty_balance._key(org_id): "2000:1000"}
+    caller.org.autotopup_threshold_micro = 500
+    store.texts.clear()
+    await _refused(org_id, caller, ref="above")
+    assert asked == [org_id] and store.texts == {empty_balance._key(org_id): "2000:1000:1000:1000"}
+
+    async def down(db, team):
+        raise RuntimeError("statement failed")
+
+    monkeypatch.setattr(allowance_runtime.allowance, "unspent", down)
+    store.texts.clear()
+    detail = (await _refused(org_id, caller, ref="down")).detail
+    assert detail["autotopup_held"] == "above_threshold" and detail["retry_can_pass"] is True
+    assert store.texts == {empty_balance._key(org_id): "2000:1000"}
 
 
 async def test_an_unconfirmed_shortfall_says_nothing_about_refills(money_db, store, monkeypatch):
