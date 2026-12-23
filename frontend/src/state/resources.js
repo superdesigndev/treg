@@ -57,6 +57,15 @@ beginExtendSandbox(resource){ const choices=this.sandboxMinutesToAdd(resource);
       this.sandboxDialog={action:'extend',sandbox:resource,choices,minutes:choices.includes(30)?30:choices[choices.length-1],busy:false,error:''}; },
 beginDestroySandbox(resource){ this.sandboxDialog={action:'destroy',sandbox:resource,busy:false,error:''}; },
 closeSandboxDialog(){ if(this.sandboxDialog&&!this.sandboxDialog.busy) this.sandboxDialog=null; },
+sandboxMinutesText(minutes){
+      if(minutes<60) return minutes+' minutes';
+      const hours=Math.floor(minutes/60);
+      return minutes%60?hours+' h '+minutes%60+' min':hours+(hours===1?' hour':' hours');
+    },
+sandboxNewEnd(dialog){
+      const life=this.teamResourceLife(dialog.sandbox), ends=new Date(life.ends.getTime()+dialog.minutes*60000);
+      return ends.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
+    },
 sandboxExtraCost(dialog){
       const paid=dialog.sandbox.paid_micro, lifetime=(dialog.sandbox.details||{}).lifetime_ms;
       return paid&&lifetime?'about '+this.money(paid*dialog.minutes*60000/lifetime):'';

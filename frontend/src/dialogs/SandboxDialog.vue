@@ -5,16 +5,36 @@ export default { setup: useDashboard }
 
 <template>
 <div class="scrim" role="dialog" aria-modal="true" aria-labelledby="sandbox-dialog-title" v-dialog="closeSandboxDialog" @click.self="closeSandboxDialog">
-  <div class="modal" style="width:min(470px,94vw);padding:18px 20px">
-    <div class="hd"><b id="sandbox-dialog-title">{{sandboxDialog.action==='extend'?'Extend sandbox':'Destroy sandbox'}}</b><button class="btn sm ico" @click="closeSandboxDialog" aria-label="Close">✕</button></div>
+  <div class="modal sandbox-dialog">
     <template v-if="sandboxDialog.action==='extend'">
-      <div class="field" style="margin-top:14px"><label for="sandbox-minutes">Time to add to {{sandboxDialog.sandbox.display_name||sandboxDialog.sandbox.upstream_id}}</label>
-        <select id="sandbox-minutes" v-model.number="sandboxDialog.minutes"><option v-for="m in sandboxDialog.choices" :key="m" :value="m">{{m<60?m+' minutes':(m%60?Math.floor(m/60)+' h '+m%60+' min':m/60+(m===60?' hour':' hours'))}}</option></select></div>
-      <p class="muted" style="margin:10px 0 0">Your team pays for the added time now{{sandboxExtraCost(sandboxDialog)?', '+sandboxExtraCost(sandboxDialog):''}}. A sandbox lasts 4 hours at most.</p>
+      <h3 id="sandbox-dialog-title">Add time to “{{sandboxDialog.sandbox.display_name||sandboxDialog.sandbox.upstream_id}}”</h3>
+      <p class="sub">It keeps running with everything in it, up to 4 hours in total.</p>
+      <label for="sandbox-minutes">Time to add</label>
+      <select id="sandbox-minutes" class="pl-select" v-model.number="sandboxDialog.minutes" :disabled="sandboxDialog.busy"><option v-for="m in sandboxDialog.choices" :key="m" :value="m">{{sandboxMinutesText(m)}}</option></select>
+      <dl>
+        <dt>Ends</dt><dd>{{sandboxNewEnd(sandboxDialog)}}</dd>
+        <template v-if="sandboxExtraCost(sandboxDialog)"><dt>You pay now</dt><dd>{{sandboxExtraCost(sandboxDialog)}}</dd></template>
+      </dl>
     </template>
-    <p v-else style="margin:14px 0 0">Destroy <b>{{sandboxDialog.sandbox.display_name||sandboxDialog.sandbox.upstream_id}}</b> now? Everything in it is deleted, and the time already paid for is not refunded.</p>
-    <p v-if="sandboxDialog.error" class="err" role="alert" style="margin:10px 0 0">{{sandboxDialog.error}}</p>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:18px"><button class="btn sm" :disabled="sandboxDialog.busy" @click="closeSandboxDialog">Cancel</button><button class="btn sm" :class="sandboxDialog.action==='extend'?'primary':'danger'" :disabled="sandboxDialog.busy" @click="submitSandboxDialog">{{sandboxDialog.busy?'Working…':sandboxDialog.action==='extend'?'Add time':'Destroy sandbox'}}</button></div>
+    <template v-else>
+      <h3 id="sandbox-dialog-title">Destroy “{{sandboxDialog.sandbox.display_name||sandboxDialog.sandbox.upstream_id}}”?</h3>
+      <p class="sub">It stops now and everything in it is deleted. The time you already paid for is not refunded.</p>
+    </template>
+    <p v-if="sandboxDialog.error" class="banner" role="alert">{{sandboxDialog.error}}</p>
+    <footer><button class="btn sm" :disabled="sandboxDialog.busy" @click="closeSandboxDialog">Cancel</button><button class="btn sm" :class="sandboxDialog.action==='extend'?'primary':'danger'" :disabled="sandboxDialog.busy" @click="submitSandboxDialog">{{sandboxDialog.busy?'Working…':sandboxDialog.action==='extend'?'Add time':'Destroy sandbox'}}</button></footer>
   </div>
 </div>
 </template>
+
+<style scoped>
+.sandbox-dialog { width: min(470px, 94vw); padding: 18px 20px; }
+.sandbox-dialog h3 { margin: 0; overflow-wrap: anywhere; }
+.sandbox-dialog p { margin: 12px 0 0; }
+.sandbox-dialog label { display: block; margin: 16px 0 6px; font-size: 13px; }
+.sandbox-dialog .pl-select { width: 100%; height: 40px; min-height: 0; padding-left: 14px; border: 1px solid var(--line2); border-radius: 10px; box-shadow: none; font-size: 13px; }
+.sandbox-dialog .pl-select:focus-visible { outline: none; border-color: var(--ink); box-shadow: 0 0 0 .5px var(--ink); }
+.sandbox-dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 9px 16px; margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; font-size: 13px; }
+.sandbox-dialog dt { color: var(--muted); }
+.sandbox-dialog dd { margin: 0; text-align: right; }
+.sandbox-dialog footer { display: flex; justify-content: flex-end; gap: 6px; margin-top: 20px; }
+</style>
