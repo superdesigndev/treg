@@ -969,6 +969,7 @@ async def _store(
                             caller_body=caller_body, headers=headers, status_code=status_code,
                             media_type=media_type, body=body, origin=origin,
                             key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
+                            key_absent=ignored_matches is None and attempt == 0,
                             initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
                             reported_headers=reported_headers)
                         stored, reason, landed = plan.storage, plan.reason, True
@@ -1089,8 +1090,9 @@ def _has_change_body(snapshot) -> bool:
 
 
 async def _ignored_matches(key_hash: str, body: bytes, paths: list[str],
-                           initial_results: dict | None = None) -> set[int]:
+                           initial_results: dict | None = None) -> set[int] | None:
     """Pre-read at most latest/decisive bodies; the writer accepts only its actual baseline ID.
+    None: the key does not exist yet, which a failed read never claims.
 
     A concurrent writer can invalidate this sample. That observation falls back to raw hashes,
     without keeping a DB connection/row lock across object I/O or adding a second write.
@@ -1107,7 +1109,7 @@ async def _ignored_matches(key_hash: str, body: bytes, paths: list[str],
                 key = (await s.execute(select(ArchiveKey).where(
                     ArchiveKey.key_hash == key_hash))).scalar_one_or_none()
                 if key is None:
-                    return matches
+                    return None
                 latest = (await s.execute(select(ArchiveSnapshot.id).where(
                     ArchiveSnapshot.key_id == key.id).order_by(ArchiveSnapshot.version.desc())
                     .limit(1))).scalar_one_or_none()
@@ -1270,13 +1272,13 @@ async def _store_locked(
     body_hash: str | None = None,
     plan: archive_bodies.WritePlan,
     ignored_matches: set[int] | None = None,
+    key_absent: bool = False,
     initial_results: dict | None = None,
     origin_org_id: int | None = None,
     scope: str = "",
     reported_headers: dict | None = None,
 ) -> tuple[int, bool] | None:
     from sqlalchemy import select
-    from sqlalchemy.exc import IntegrityError
 
     from .domain.catalog import store as catalog_store
     from .domain.catalog.results import classify, has_result_rules
@@ -1297,8 +1299,9 @@ async def _store_locked(
     now = _utcnow()
 
     async with background_session_maker() as s:
-        key = (await s.execute(
+        key = None if key_absent else (await s.execute(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
+        newest, newest_has_body = None, False
         if key is None:
             # The request shape is stored WITH the key. It is the pre-injection request:
             # credentials cannot be in it (they are added inside the relay, after this shape
@@ -1313,27 +1316,26 @@ async def _store_locked(
                              req_body=_request_body_to_keep(caller_body), req_headers=kept,
                              # "org" | "conn" for a private key; NULL = public (and every
                              # key from before the column).
-                             scope=scope.split(":", 1)[0] if scope else None)
+                             scope=scope.split(":", 1)[0] if scope else None,
+                             result_state="unknown" if result_aware else None)
             s.add(key)
-            try:
-                await commit(s)
-            except IntegrityError:  # two first-calls raced; the winner's row is the key
-                await s.rollback()
-                key = (await s.execute(
-                    select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one()
-
-        # Snapshot versions are allocated from the newest row. Serialize that read and insert per
-        # key across processes; the in-process semaphore only bounds pool pressure and cannot stop
-        # two processes from both choosing version N+1. Re-lock after the key-creation commit
-        # as well, because that commit necessarily released the insert transaction's locks.
-        key = await _lock_archive_key(s, key.id)
-
-        newest_row = (await s.execute(
-            select(ArchiveSnapshot, ArchiveSnapshot.body.is_not(None))
-            .options(*archive_bodies.read_options("initialization"))
-            .where(ArchiveSnapshot.key_id == key.id)
-            .order_by(ArchiveSnapshot.version.desc()).limit(1))).first()
-        newest, newest_has_body = newest_row if newest_row else (None, False)
+            # The key and its first version commit together. Until then the unique key hash makes
+            # another process's first call wait here; it then fails with an IntegrityError, and
+            # the caller's retry finds this row. Nobody else can see the row, so there is no
+            # version to read and nothing to lock.
+            await s.flush()
+        else:
+            # Snapshot versions are allocated from the newest row. Serialize that read and insert
+            # per key across processes; the in-process semaphore only bounds pool pressure and
+            # cannot stop two processes from both choosing version N+1.
+            key = await _lock_archive_key(s, key.id)
+            newest_row = (await s.execute(
+                select(ArchiveSnapshot, ArchiveSnapshot.body.is_not(None))
+                .options(*archive_bodies.read_options("initialization"))
+                .where(ArchiveSnapshot.key_id == key.id)
+                .order_by(ArchiveSnapshot.version.desc()).limit(1))).first()
+            if newest_row:
+                newest, newest_has_body = newest_row
         new_key = newest is None            # first version ⇒ this recording created the key
         seen_before = (key.stable_seen, key.change_seen)
 

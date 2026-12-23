@@ -535,7 +535,9 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races. A caller's recording, a touch and a running-total flush commit without waiting for the
+races. A question's first answer has no row to lock: the key and version 1 are inserted in one
+transaction, without a second read when the comparison just found no key, and a process that loses
+the race for the key hash retries as a later answer. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
 recording whose body went to object storage (erasure finds the object only through its row), row

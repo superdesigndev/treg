@@ -2381,6 +2381,67 @@ async def test_same_key_recordings_allocate_distinct_versions(clients: AsyncClie
     assert [snap.version for snap in snaps] == list(range(1, 13))
 
 
+async def test_a_first_answer_is_one_read_and_one_transaction(clients: AsyncClient, shadow):
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    seen = []
+
+    def statement(conn, cursor, sql, *_):
+        seen.append(" ".join(sql.split()[:3]).lower())
+
+    def commit(conn):
+        seen.append("commit")
+
+    archive._stat_rows.add(EP)   # an endpoint's very first answer also makes its stat row
+    event.listen(Engine, "before_cursor_execute", statement)
+    event.listen(Engine, "commit", commit)
+    try:
+        await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                             url="https://api.example/first", caller_body=b"", headers={},
+                             status_code=200, media_type="application/json", body=b'{"v": 1}')
+    finally:
+        event.remove(Engine, "before_cursor_execute", statement)
+        event.remove(Engine, "commit", commit)
+        archive._stat_rows.discard(EP)
+    assert [s for s in seen if s.startswith("select")] == ["select archivekey.id, archivekey.key_hash,"]
+    writes = [s for s in seen if s.startswith(("insert", "update"))]
+    assert writes[:2] == ["insert into archivekey", "insert into archivesnapshot"]
+    assert writes[2:] in ([], ["update archivekey set"])
+    assert seen.count("commit") == 1
+
+
+@pytest.mark.parametrize("believed_absent", [False, True])
+async def test_processes_racing_for_a_first_answer_keep_every_version(clients: AsyncClient, shadow,
+                                                                      monkeypatch, believed_absent):
+    """Each has its own key lock, as processes do, and all may have found no key."""
+    import asyncio as aio
+
+    monkeypatch.setattr(archive, "_get_key_lock", lambda key: aio.Lock())
+    if believed_absent:
+        async def absent(*_):
+            return None
+        monkeypatch.setattr(archive, "_ignored_matches", absent)
+    await aio.gather(*(archive._store(
+        method="GET", endpoint_id=EP, provider="tikhub",
+        url="https://api.example/race", caller_body=b"", headers={}, status_code=200,
+        media_type="application/json", body=b'{"writer": %d}' % i) for i in range(6)))
+    keys, snaps = await _rows()
+    assert len(keys) == 1
+    assert [snap.version for snap in snaps] == list(range(1, 7))
+
+
+async def test_a_first_answer_that_fails_leaves_no_key(clients: AsyncClient, shadow, monkeypatch):
+    async def fails(*_, **__):
+        raise RuntimeError("no stat row")
+    monkeypatch.setattr(archive, "_ensure_stat_row", fails)
+    await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                         url="https://api.example/fails", caller_body=b"", headers={},
+                         status_code=200, media_type="application/json", body=b"{}")
+    keys, snaps = await _rows()
+    assert not keys and not snaps
+
+
 # ---- memory-bounded pending work ----------------------------------------------------------------
 # _MAX_PENDING_BYTES caps total body bytes held by pending tasks. Without it, 512 pending tasks ×
 # 8 MB bodies = 4 GB worst case.
