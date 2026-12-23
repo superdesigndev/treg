@@ -44,7 +44,7 @@ _RANK = "if(kind = 'local_run', 1, 2)"
 _IN_FEED = "kind != 'async_poll' AND (kind != 'local_run' OR method = 'GRANT')"
 _LOCAL_RUN = "kind = 'local_run' AND method = 'GRANT'"
 
-_MAX_CHILDREN = 5_000
+_MAX_WHOLE = 5_000   # rows of a set that is read whole: past it the answer is a failure, not a part
 _NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
 _PER_TEAM = 2   # simultaneous reads of one team in this process: fewer than all of ClickHouse's slots
 _reading: Counter[int] = Counter()
@@ -165,11 +165,16 @@ async def children(scope: Scope, line: datetime, parent: CallRecord, since: date
     """The old children of a routed call, by id: the attempts and polls whose reference extends its."""
     if not parent.call_ref:
         return []
-    found = await _read(scope, line, ["startsWith(call_ref, {prefix:String})",
-                                      "created_at <= {until:DateTime64(6, 'UTC')}"],
-                        {"prefix": f"{parent.call_ref}:", "until": parent.created_at},
-                        order="id", limit=_MAX_CHILDREN + 1, since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
-    if len(found) > _MAX_CHILDREN:
+    return await _read_whole(scope, line, ["startsWith(call_ref, {prefix:String})",
+                                           "created_at <= {until:DateTime64(6, 'UTC')}"],
+                             {"prefix": f"{parent.call_ref}:", "until": parent.created_at},
+                             since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
+
+
+async def _read_whole(scope: Scope, line: datetime, where: list[str], params: dict, *,
+                      since: datetime | None = None) -> list[CallRecord]:
+    found = await _read(scope, line, where, params, order="id", limit=_MAX_WHOLE + 1, since=since)
+    if len(found) > _MAX_WHOLE:
         raise OldCallsUnavailable
     return found
 
