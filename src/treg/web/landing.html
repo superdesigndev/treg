@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<script src="/media/landing/hero-opening.js"></script>
 <title>treg.to: OpenRouter for agent tools and data, pay per call</title>
 <meta name="description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
 <!-- {BASE}, not a hardcoded treg.to: this file is also served by every self-hosted registry, and a
@@ -1119,7 +1118,7 @@ function setRole(i){
 let roleTimer;
 function startRotation(){
   if(REDUCED) return;
-  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('opening-stage') && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
+  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
 }
 function heroVisible(){ return scrollY < innerHeight*.8 }
 function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
