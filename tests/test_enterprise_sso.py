@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from conftest import delete_account
 import pytest
 from sqlmodel import delete, select
 
@@ -1009,8 +1010,7 @@ async def test_global_user_deletion_erases_sso_identity_and_block(clients, monke
     signed_in = await signin(org_id, profile())
     assert (await clients.delete(f"/orgs/{org_id}/members/{signed_in.user_id}")).status_code == 200
     monkeypatch.setattr(get_settings(), "admin_token", "test-admin-token")
-    erased = await clients.delete(f"/admin/users/{signed_in.user_id}",
-        headers={"X-Treg-Token": "test-admin-token"})
+    erased = await delete_account(clients, signed_in.user_id, {"X-Treg-Token": "test-admin-token"})
     assert erased.status_code == 200, erased.text
     async with session_maker() as db:
         assert await db.get(User, signed_in.user_id) is None

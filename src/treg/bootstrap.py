@@ -489,6 +489,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/kv', ('GET',), 'admin_kv'),
     ('/admin/users/{user_id}/superadmin', ('POST',), 'admin_set_superadmin'),
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
+    ('/admin/users/{user_id}/deletion-plan', ('GET',), 'admin_user_deletion_plan'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),

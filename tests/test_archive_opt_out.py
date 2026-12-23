@@ -14,11 +14,10 @@ from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
 from treg.application import archive_erasure
 from treg.application.call import service as call_service
-from treg.config import get_settings
 from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
 from treg.models import (
-    ArchiveEndpointStat, ArchiveKeyOrg, ArchiveObjectPending, ArchiveSnapshot, CallComparison, Membership, Org,
+    ArchiveEndpointStat, ArchiveKeyOrg, ArchiveObjectPending, ArchiveSnapshot, CallComparison, Org,
 )
 from tests.fake_object_store import MemoryObjectStore
 from tests.test_archive import (  # noqa: F401 - fixtures
@@ -65,7 +64,6 @@ async def test_deleting_several_teams_records_their_objects_after_the_last_archi
         await _record_own_answer(org_id, b"same answer")
     async with session_maker() as db:
         await db.execute(update(ArchiveSnapshot).values(body_storage="r2"))
-        user_id = (await db.execute(select(Membership.user_id).where(Membership.org_id == first))).scalar_one()
         await db.commit()
     real, rows_left = archive_objects.record, []
 
@@ -73,9 +71,12 @@ async def test_deleting_several_teams_records_their_objects_after_the_last_archi
         rows_left.append(len((await db.execute(select(ArchiveSnapshot.id))).all()))
         await real(db, hashes)
     monkeypatch.setattr(archive_objects, "record", record)
-    monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
-    r = await clients.delete(f"/admin/users/{user_id}", headers={"X-Treg-Token": "sa-token"})
-    assert r.status_code == 200 and sorted(r.json()["deleted_empty_orgs"]) == sorted([first, second])
+    async with session_maker() as db:
+        erased = teams.ErasedArchive()
+        for org_id in (first, second):
+            await teams.cascade_delete_org(await db.get(Org, org_id), db, erased=erased)
+        await teams.finish_archive_erasure(db, erased)
+        await db.commit()
     assert rows_left == [0]
     async with session_maker() as db:
         assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
