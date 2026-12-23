@@ -234,9 +234,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
-  cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
+  cannot be removed. Deleting a sole owner's account promotes the most senior person left
+  ([super-admin](super-admin.md), "Deleting an account").
 - **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
+  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
