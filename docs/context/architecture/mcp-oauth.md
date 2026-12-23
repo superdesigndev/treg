@@ -28,6 +28,7 @@ sources:
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
+  - tests/test_mcp_get_siblings.py
   - tests/test_mcp_search_templates.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
@@ -75,7 +76,10 @@ Multipart templates put fields in `form` and name the files to supply in `upload
 Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
-are present.
+are present. With `mcp_get_siblings=cap_10`, `catalog_get` keeps the first 10 ranked siblings
+and any additional routed alternatives. Only lists longer than 10 include `siblings_total`,
+the full count before the cap. Answers with a routing plan omit the sibling list and its total.
+The control arm and the HTTP endpoint keep the full list.
 
 To cap a call billed from the team's treg balance, set `call.max_cost_usd` on team MCP to a
 finite, strictly positive number. If the caller also sends `headers["X-Treg-Route-Max-Cost"]`,

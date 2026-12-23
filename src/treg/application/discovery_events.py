@@ -63,7 +63,8 @@ class Asker:
     def properties(self) -> dict[str, Any]:
         arms = self.arms
         if self.source != "mcp":
-            arms = {name: arm for name, arm in arms.items() if name != "mcp_schema_titles"}
+            arms = {name: arm for name, arm in arms.items()
+                    if name not in ("mcp_schema_titles", "mcp_get_siblings")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
