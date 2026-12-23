@@ -569,8 +569,9 @@ never the partitioned parent, so `analyze_if_stale` (in `maintain()`) runs `ANAL
 `callrecord` when its row estimate falls below 90 % of its partitions' (the staged table is
 analyzed by the swap).
 
-**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`,
-`maintain()` detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
+**Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. It must stay 0
+for now: `maintain()` refuses it until a dropped week moves `whole_from` too. With `N`, `drop_expired`
+detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are
 all older than `N` days, so the last `N` days are always whole. It does so on a connection of its
 own to `TREG_DATABASE_URL`: a transaction pooler refuses the settings that bound the detach. What goes with a week: its rows in
 Activity and `/calls`, the link behind `GET /calls/{id}/result`, and its failure evidence. What

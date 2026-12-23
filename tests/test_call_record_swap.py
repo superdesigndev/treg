@@ -349,7 +349,9 @@ async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(befor
     assert await partitions.drop_expired(14) == names[:1]
 
 
-async def test_the_copy_must_reach_back_as_far_as_retention_keeps(before_swap, monkeypatch):
+@pytest.mark.parametrize("old_calls_on", [True, False])
+async def test_retention_takes_nothing_off_the_history_that_must_be_copied(before_swap, monkeypatch, old_calls_on):
+    """It has dropped nothing from the plain table yet, so a call it would drop later is still read here."""
     monkeypatch.setattr(swap, "_INLINE_IDS", 10)
     await _upgrade_to("0168")
     async with db.session_maker() as session:   # one call a day, so 40 days
@@ -358,15 +360,12 @@ async def test_the_copy_must_reach_back_as_far_as_retention_keeps(before_swap, m
             {"now": utcnow_naive() - timedelta(minutes=1)})
         await session.commit()
     await partitions.backfill(14, batch_rows=1, pause=0)
-
-    with monkeypatch.context() as with_old_calls:
-        _old_calls_after(with_old_calls, 20)
-        with pytest.raises(RuntimeError, match="N of at least 22"):
-            await _swap_in_process()
-    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 20)
-    with pytest.raises(RuntimeError, match="N of at least 20"):
-        await _swap_in_process()
+    if old_calls_on:
+        _old_calls_after(monkeypatch, 20)
     monkeypatch.setattr(get_settings(), "callrecord_retention_days", 14)
+    with pytest.raises(RuntimeError, match=f"N of at least {22 if old_calls_on else 41}"):
+        await _swap_in_process()
+    await partitions.backfill(22 if old_calls_on else 41, batch_rows=1, pause=0)
     await _swap_in_process()
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "p"
 

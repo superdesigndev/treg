@@ -17,7 +17,7 @@ rows would hide calls that are still read, and give wrong counts to what recount
   somebody still reads here is not copied (`_check_history`), and while more than `_MAX_CATCH_UP_IDS`
   ids were written since: run the backfill again just before the deploy.
 - Calls older than the copy stay in `callrecord_legacy`, where no reader looks. That is allowed only
-  where old calls (`TREG_OLD_CALLS_URL`) or retention answer for them.
+  where ClickHouse answers for them (`TREG_OLD_CALLS_URL`).
 - The new table must have every index of the old one, valid on every partition (`_check_indexes`).
 
 The steps, of which only the last blocks anyone:
@@ -258,15 +258,11 @@ def _start(bind) -> int:
 def _needed_since(bind) -> datetime:
     """From when on every call must be copied: once the names are traded nothing reads one that is not,
     and nothing copies it any more. That is from the first call on, unless ClickHouse answers for the
-    older ones (`application.old_calls.line`) or retention drops them."""
-    settings, now = get_settings(), _now(bind)
-    kept = settings.callrecord_retention_days
+    older ones (`application.old_calls.line`). Retention takes nothing off: it has dropped nothing yet."""
+    settings = get_settings()
     if settings.old_calls_url:
         days = settings.old_calls_after_days - 1 + _MIN_HISTORY_DAYS
-        needed = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days)
-        return max(needed, now - timedelta(days=kept)) if kept > 0 else needed
-    if kept > 0:
-        return now - timedelta(days=kept)
+        return _now(bind).replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=days)
     return _scalar(bind, f"SELECT created_at FROM {LIVE} ORDER BY id LIMIT 1") - timedelta(days=1)
 
 
