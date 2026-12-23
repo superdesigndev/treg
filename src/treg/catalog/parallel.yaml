@@ -33,17 +33,18 @@ endpoints:
       value: '0.001'
       currency: USD
       unit: call
-      note: '$0.001 per turbo or fast search with ten results included; each result past ten adds $0.001. Live: a two-result turbo search reported usage sku_search 1; a 15-result turbo search reported sku_search 1 and sku_extract_excerpts 5. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
+      note: '$0.001 per turbo or fast search with ten results included; each result past ten adds $0.001. Live: a two-result turbo search reported usage sku_search 1; a 15-result turbo search reported sku_search 1 and sku_additional_search_results 5, a name that was sku_extract_excerpts when first checked; both settle. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
     provenance:
       source: observed
       source_url: https://docs.parallel.ai/getting-started/pricing
-      checked: '2026-10-09'
+      checked: '2026-12-23'
       confidence: verified
     settle:
       usage:
         unit: usd
         terms:
           - {path: 'response.usage[name=sku_search].count', rate: '0.001'}
+          - {path: 'response.usage[name=sku_additional_search_results].count', rate: '0.001'}
           - {path: 'response.usage[name=sku_extract_excerpts].count', rate: '0.001'}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
@@ -79,17 +80,18 @@ endpoints:
       value: '0.005'
       currency: USD
       unit: call
-      note: '$0.005 per basic or advanced search with ten results included; each result past ten adds $0.001. Live: a two-result basic search reported usage sku_search 1, the same SKU name as turbo, so the mode price comes from this row and not from the response. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
+      note: '$0.005 per basic or advanced search with ten results included; each result past ten adds $0.001. Live: a two-result basic search reported usage sku_search 1, the same SKU name as turbo, so the mode price comes from this row and not from the response; an 11-result advanced search reported sku_search 1 and sku_additional_search_results 1. The older name for results past ten, sku_extract_excerpts, still settles. The hold is the base price and usage settles the rest. The search with its ten included results; usage settles any result past ten.'
     provenance:
       source: docs
       source_url: https://docs.parallel.ai/getting-started/pricing
-      checked: '2026-10-09'
+      checked: '2026-12-23'
       confidence: documented
     settle:
       usage:
         unit: usd
         terms:
           - {path: 'response.usage[name=sku_search].count', rate: '0.005'}
+          - {path: 'response.usage[name=sku_additional_search_results].count', rate: '0.001'}
           - {path: 'response.usage[name=sku_extract_excerpts].count', rate: '0.001'}
     bill: {miss: charged, error: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
