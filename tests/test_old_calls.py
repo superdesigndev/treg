@@ -1128,3 +1128,25 @@ async def test_the_check_expects_calls_from_before_a_demo_team_alone(clients, te
     code = await worker._admin_old_calls_check(SimpleNamespace(org=[team], teams=20, limit=200))
     result = json.loads(capsys.readouterr().out)
     assert (code, result["before_team"], result["missing"]) == ((0, 0, 0) if is_demo else (1, 1, 0))
+
+
+async def test_not_configured_every_reader_reads_this_database_alone(clients, team, monkeypatch, archived):
+    _off(monkeypatch)
+
+    async def never(*_args, **_kwargs):
+        raise AssertionError("asked ClickHouse")
+
+    monkeypatch.setattr(clickhouse, "query", never)
+    await store(*routed(team, "aa", -50 * 86400, [-50 * 86400 - 9, -50 * 86400 - 5]), grant(team, -60 * 86400))
+    feed = (await clients.get("/activity")).json()
+    assert len(feed["rows"]) == 4 and feed["next"] is None and "old_records" not in feed
+    assert len((await clients.get("/calls")).json()) == 4
+    assert len((await clients.get("/runs")).json()) == 1
+    assert len((await clients.get("/calls/aa/result")).json()["children"]) == 2
+    assert (await clients.get("/calls/aa")).json()["call"]["call_ref"] == "aa"
+    for name in ("/calls/unknown", "/calls/unknown/result"):
+        assert (await clients.get(name)).status_code == 404
+    mark = {"call_id": "aa", "basis": "impression", "items": [{"index": 0, "verdict": "correct"}], "evidence_call_id": "x"}
+    for path, body in (("/reviews", {"call_id": "aa", "usefulness": "useful"}), ("/marks", mark),
+                       ("/feedback", {"category": "other", "message": "m", "call_ids": ["aa", "x"]})):
+        assert (await clients.post(path, json=body)).status_code == 201
