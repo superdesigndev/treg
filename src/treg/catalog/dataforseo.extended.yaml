@@ -17927,7 +17927,7 @@ endpoints:
   price: {value: '0.006', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.appendix-goto-url-converter
-  verified: '2026-11-16'
+  verified: '2026-12-23'
   example_response: examples/dataforseo.appendix-goto-url-converter.json
   added: '2026-11-16'
   kind: utility
@@ -17935,11 +17935,14 @@ endpoints:
   method: POST
   path: /appendix/goto_url_converter
   price:
-    value: '0'
+    value: '0.001'
     currency: USD
+    per: 1
     unit: call
-    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card
-  settle: null
+    display: {unit: call, variable: true}
+    note: '$0.001 per task, up to 100 URLs each. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://docs.dataforseo.com/v3/appendix/goto_url_converter/', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1000'}
   expect: null
   name: "Resolve Google goto redirect URLs"
   summary: The real page behind each google.com/goto URL that Google SERP results carry, returned as `result[] = {goto, url}`; a URL it cannot resolve comes back with no `url`.
