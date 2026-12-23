@@ -837,6 +837,7 @@ class Settings(BaseSettings):
     # The secret AgentLine returned when its billing webhook was set to /team-accounts/agentline/events;
     # empty: the route answers 404.
     agentline_events_secret: str = ""
+    platform_key_computesdk: str = ""  # Bearer organization key; prepaid USD credit, free balance on /api/v1/billing/balance
     platform_key_parallel: str = ""   # x-api-key; USD balance, Search/Extract settle from usage SKUs
     platform_key_you: str = ""        # X-API-Key; prepaid USD balance across You.com web APIs
     platform_key_valyu: str = ""      # X-API-Key; subscription credits shared across Valyu APIs

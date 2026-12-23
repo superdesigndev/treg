@@ -401,6 +401,7 @@ async def test_tool_descriptions_name_the_upload_field_and_resource_filters():
     assert "data_base64" in descriptions["call"]
     assert "provider='fishaudio', kind='voice'" in descriptions["resources_list"]
     assert "provider='crawl4ai', kind='monitor'" in descriptions["resources_list"]
+    assert "provider='computesdk', kind='sandbox'" in descriptions["resources_list"]
 
 
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(

@@ -311,10 +311,12 @@ connection for the same reason.
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
 `source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
 `GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
-lapse or spend a prepaid balance (renewal date, balance left, `warn`/`danger` alerts, or a per-row
-`error`). Today these are AgentLine numbers ([team accounts](../architecture/team-accounts.md),
+lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,
+`warn`/`danger` alerts, or a per-row `error`). Today these are AgentLine numbers and ComputeSDK
+sandboxes ([team accounts](../architecture/team-accounts.md),
 "Team resources"). A resource no reader covers is absent from the answer.
 
 ## The call surface

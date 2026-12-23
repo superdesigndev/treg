@@ -5219,7 +5219,8 @@ async def _resources_list_impl(
 @_read_tool_with_org_hint(
     description=("List durable resources created with treg-provided provider credentials for the "
                  "current team. Filter with provider='fishaudio', kind='voice' or "
-                 "provider='crawl4ai', kind='monitor'."),
+                 "provider='crawl4ai', kind='monitor' or provider='computesdk', kind='sandbox' "
+                 "(running ones, each with `seconds_left`)."),
 )
 async def resources_list(
     ctx: Context, provider: str = "", kind: str = "",

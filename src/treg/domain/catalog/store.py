@@ -1009,6 +1009,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "echoes_credential": raw.get("echoes_credential") is True,
         **({"provider_cost": raw["provider_cost"]} if raw.get("provider_cost") else {}),
         "platform_request": raw.get("platform_request") or None,
+        **({"own_key_fallback": False} if raw.get("own_key_fallback") is False else {}),
         **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
         **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
         # Request fields that must carry the calling team's own label on treg's shared key, so

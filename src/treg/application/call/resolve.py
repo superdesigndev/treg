@@ -22,7 +22,7 @@ from ... import oauth, oauth_providers
 from ... import policy as extension_policy
 from ...config import get_settings
 from ...domain.capacity import marks as capacity_marks
-from ...domain.catalog import params as catalog_params
+from ...domain.catalog import params as catalog_params, reported_charge
 from ...domain.capacity.routes_view import view as overflow_routes_view
 from ...domain.capacity.view import view as capacity_view
 from ...domain.catalog import params, schema, store as catalog_store
@@ -536,6 +536,7 @@ class MarketplaceCall:
     managed_resource: dict | None = None
     kind: str = ""                  # the row's `kind`; a free `utility` list streams (streamable_free_result)
     echoes_credential: bool = False  # the row's `echoes_credential`: its answers are read whole, never streamed
+    hides_account: bool = False  # `provider_cost` names only members to `hide`: likewise read whole
     public_resource_ids: tuple[str, ...] = ()
     # On an endpoint declaring `spooled_response`: the response paths its settlement reads (the
     # usage meters, the `expect` success rule). A metered 2xx goes to disk; only these are kept.
@@ -609,10 +610,12 @@ class MarketplaceCall:
         """A free answer with no body evidence to settle or learn: an authorized final fetch, or a
         free reference list (`kind: utility`) with no ownership rule, which can outgrow the 8 MiB
         settlement buffer (DataForSEO's US location list). Never on a row marked
-        `echoes_credential`: its answer is read whole to be masked."""
+        `echoes_credential`, whose answer is read whole to be masked, nor on one whose
+        `provider_cost` names only members to `hide`: a free answer that describes treg's account."""
         ownership = self.resource_ownership or {}
         required = ownership.get("requires") or {}
         return (self.tier == "platform" and self.cost_type == "free" and not self.echoes_credential
+                and not self.hides_account
                 and self.estimate_micro == 0 and not self.billed_oauth
                 and self.async_owner_call_id is None and not self.async_descriptor
                 and not ownership.get("produces")
@@ -1163,6 +1166,8 @@ def own_key_fallback_offered(endpoint_id: str, org) -> bool:
     if provider.team_accounts:
         # treg's key there is the team's own sub-account, a different account from the one the
         # team's key names: replaying the request on it would act on other objects.
+        return False
+    if ep.get("own_key_fallback") is False:
         return False
     try:
         if connection_authorization.select_endpoint_methods(ep, ""):
@@ -2743,6 +2748,7 @@ async def _resolve_catalog_tier(
         settlement_basis=pricing.settlement_basis, request_data=pricing.request_data,
         cost_terms=pricing.terms,
         kind=str(ep.get("kind") or ""), echoes_credential=ep.get("echoes_credential") is True,
+        hides_account=bool(ep.get("provider_cost")) and not reported_charge.private_path_of(ep),
         async_descriptor=ep.get("async"), resource_ownership=ep.get("resource_ownership"),
         managed_resource=ep.get("managed_resource"),
         spooled_evidence=_spool_evidence_paths(ep, ep.get("cost") or {}),

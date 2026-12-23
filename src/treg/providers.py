@@ -135,6 +135,8 @@ CATALOG: list[dict] = [
     {"provider": "ScrapeCreators", "tokens": ["SCRAPECREATORS"],   "base_url": "https://api.scrapecreators.com",                  "auth": {"shape": "api_key_header", "header": "x-api-key"}},
     {"provider": "Virlo", "tokens": ["VIRLOAI", "VIRLO"], "base_url": "https://api.virlo.ai/v1",
      "auth": {"shape": "bearer"}, "probe": "account/balance"},
+    {"provider": "ComputeSDK", "tokens": ["COMPUTESDK"], "base_url": "https://platform.computesdk.com",
+     "auth": {"shape": "bearer"}, "probe": "api/v1/billing/balance"},
     {"provider": "Fetchin", "tokens": ["FETCHINIO"], "base_url": "https://api.fetchin.io",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "api/v1/subscription"},
     {"provider": "Airscale", "tokens": ["AIRSCALE"], "base_url": "https://api.airscale.io/v1",

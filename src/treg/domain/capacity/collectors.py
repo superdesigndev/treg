@@ -113,6 +113,16 @@ async def _agentline(c, key):
             "note": "prepaid wallet of the main account, which pays for every team sub-account"}
 
 
+async def _computesdk(c, key):
+    d = await _get(c, "https://platform.computesdk.com/api/v1/billing/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance, held = (d.get(name) if isinstance(d, dict) else None for name in ("balanceMicroUsd", "heldMicroUsd"))
+    if any(isinstance(raw, bool) or not isinstance(raw, (int, float)) for raw in (balance, held)):
+        raise ValueError("ComputeSDK returned no valid balance")
+    return {"value": balance / 1_000_000, "unit": "USD",
+            "note": f"prepaid credit; ${held / 1_000_000:.2f} of it held for running sandboxes"}
+
+
 async def _fishaudio(c, key, cred):
     workspace_id = cred("platform_fishaudio_workspace_id").strip()
     if not workspace_id:
@@ -1299,6 +1309,7 @@ BALANCE_ROUTES = {
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
     "agentline": _agentline,
+    "computesdk": _computesdk,
     "fishaudio": _fishaudio,
     "tavily": _tavily,
     "search1api": _search1api,

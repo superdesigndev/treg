@@ -1,0 +1,48 @@
+{
+  "sandbox": {
+    "id": "sbx_example",
+    "label": "nightly tests",
+    "slug": null,
+    "provider": "e2b",
+    "providerSandboxId": "example",
+    "status": "running",
+    "placementAttempts": [],
+    "requestedImage": null,
+    "image": null,
+    "commandCount": 0,
+    "secrets": [],
+    "timeoutMs": 600000,
+    "createdAt": "2026-12-23T10:00:00.000Z",
+    "lastCommandAt": null,
+    "destroyedAt": null,
+    "destroyError": null,
+    "pausedAt": null,
+    "pausedMs": 0,
+    "pausedStorageUsd": 0,
+    "product": "sandboxes",
+    "actions": null,
+    "placement": {
+      "source": "house",
+      "size": "small",
+      "box": {
+        "provider": "e2b",
+        "sizeName": "small",
+        "resources": {"cpus": 1, "memoryMb": 2048, "ephemeralDiskMb": 10240}
+      },
+      "rate": {"usd": 0.0828, "per": "hour"},
+      "rateUsd": {"perSecond": 0.000023, "perMinute": 0.00138, "perHour": 0.0828}
+    },
+    "cost": {
+      "rate": {"usd": 0.0828, "per": "hour"},
+      "rateUsd": {"perSecond": 0.000023, "perMinute": 0.00138, "perHour": 0.0828},
+      "runtimeSeconds": 1,
+      "costUsd": 0.000023,
+      "settled": false
+    },
+    "attach": {"provider": "e2b", "providerSandboxId": "example", "region": null},
+    "disk": null,
+    "egress": null,
+    "capabilities": {"pause": true, "extend": true}
+  },
+  "next": {}
+}

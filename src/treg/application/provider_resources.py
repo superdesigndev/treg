@@ -11,13 +11,17 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlencode
 
 import httpx
+from sqlmodel import select
 
+from ..config import PRIMARY_SLOT, get_settings, platform_setting_name
 from ..domain import provider_resources
 from ..domain.identity.access import Caller
-from ..infra import agentline_accounts
+from ..infra import agentline_accounts, computesdk
 from ..infra.db import session_maker
+from ..models import CallRecord, ProviderResource
 from ..timeutil import utcnow_naive
 from . import team_accounts
+from .call import resource_facts
 from .call.access import catalog_endpoint_access
 from .call.service import create_call_context, execute_call
 from .call.types import (CallFailure, CallInput, CallerSnapshot, ClientInfo, EmptyBody, GatewayFailed,
@@ -27,6 +31,7 @@ from .call.types import (CallFailure, CallInput, CallerSnapshot, ClientInfo, Emp
 _RESOURCE_RESPONSE_MAX = 8 * 1024 * 1024
 _FISH_PAGE_SIZE = 100
 _FISH_MAX_PAGES = 100
+_PAID_REFS_PER_READ = 500
 
 
 @dataclass(frozen=True)
@@ -143,6 +148,7 @@ async def list_for_caller(
     provider: str,
     kind: str,
     include_deleted: bool,
+    include_ended: bool = False,
     source: str = "auto",
     upstream_client: httpx.AsyncClient,
     client_ip: str = "",
@@ -175,18 +181,40 @@ async def list_for_caller(
             provider=provider,
             resource_kind=kind,
             include_deleted=include_deleted,
+            include_ended=include_ended,
         )
+        paid = await _paid(db, caller.org_id, rows)
+    now = utcnow_naive()
     return ResourceList(
         source="platform",
-        resources=[provider_resources.view(row) for row in rows],
+        resources=[provider_resources.view(row, now=now, paid_micro=paid.get(row.id)) for row in rows],
     )
 
 
+async def _paid(db, org_id: int, rows: list[ProviderResource]) -> dict[int, int]:
+    """What the team paid for each resource with a lifetime: the calls that made and extended it.
+    One with a call whose record is missing is left out, never understated."""
+    calls = {row.id: refs for row in rows if (refs := provider_resources.paying_calls(row))}
+    refs = sorted({ref for found in calls.values() for ref in found})
+    if not refs:
+        return {}
+    charged: dict[str, int] = {}
+    for start in range(0, len(refs), _PAID_REFS_PER_READ):
+        charged.update((await db.execute(
+            select(CallRecord.call_ref, CallRecord.cost_charged_micro).where(
+                CallRecord.org_id == org_id,
+                CallRecord.call_ref.in_(refs[start:start + _PAID_REFS_PER_READ]))
+        )).tuples().all())
+    return {row_id: sum(charged[ref] or 0 for ref in found) for row_id, found in calls.items()
+            if all(ref in charged for ref in found)}
+
+
 # Reading a resource's status: what a provider says now about the resources a team made on treg's
-# key that lapse or spend a prepaid balance. Each reader takes the team's own key at that provider
-# (a team account, never treg's main key) and the resource's upstream id; it is a management read,
-# not a call, so it is neither billed nor in the team's call history.
-_STATUS_READS_MAX = 100
+# key that lapse, end by themselves or spend a prepaid balance. Each reader takes a key and the
+# resource's upstream id: the team's own key where the provider gives each team an account, else the
+# key of the treg account the resource was made on, for ids `providerresource` ties to the team. It
+# is a management read, not a call, so it is neither billed nor in the team's call history.
+_STATUS_READS_MAX = 100  # of one kind of resource
 _STATUS_CONCURRENCY = 4
 _StatusReader = Callable[[httpx.AsyncClient, str, str], Awaitable[provider_resources.Reading]]
 
@@ -238,9 +266,23 @@ async def _agentline_number(client: httpx.AsyncClient, team_key: str,
     )
 
 
+async def _computesdk_sandbox(client: httpx.AsyncClient, key: str,
+                              sandbox_id: str) -> provider_resources.Reading:
+    """A sandbox ends when the lifetime the team paid for is over, or when it is destroyed."""
+    body = await computesdk.sandbox(client, key, sandbox_id)
+    facts = resource_facts.read("computesdk", "sandbox", sandbox_id, body)
+    if facts is None:
+        raise computesdk.SandboxReadError(0)
+    return provider_resources.Reading(
+        ended=facts.expires_at is not None and facts.expires_at <= utcnow_naive(),
+        expires_at=facts.expires_at, expires_label="Ends", expires_by_design=True, facts=facts)
+
+
 _STATUS_READERS: dict[tuple[str, str], _StatusReader] = {
     ("agentline", "number"): _agentline_number,
+    ("computesdk", "sandbox"): _computesdk_sandbox,
 }
+_ON_TREGS_ACCOUNT = frozenset({"computesdk"})
 
 
 def status_reader(provider: str, kind: str) -> _StatusReader | None:
@@ -257,29 +299,48 @@ async def statuses_for_caller(caller: Caller, *, upstream_client: httpx.AsyncCli
     rows are read in one short session; the team's keys are opened and the provider read with no
     session open. A read that fails reports its own row's error, never the others'."""
     async with session_maker() as db:
-        rows = [(row.id, row.provider, row.resource_kind, row.upstream_id)
+        rows = [(row.id, row.provider, row.resource_kind, row.upstream_id, row.key_slot)
                 for row in await provider_resources.list_for_org(db, caller.org_id)
                 if (row.provider, row.resource_kind) in _STATUS_READERS]
-    rows = rows[:_STATUS_READS_MAX]
+    rows = [row for reader in _STATUS_READERS
+            for row in [row for row in rows if row[1:3] == reader][:_STATUS_READS_MAX]]
     keys: dict[str, str | None] = {}
-    for provider in sorted({provider for _, provider, _, _ in rows}):
+    for provider in sorted({row[1] for row in rows} - _ON_TREGS_ACCOUNT):
         try:
             keys[provider] = await team_accounts.key_for(caller.org_id, provider, None, may_open=False)
         except (CallFailure, GatewayFailed):
             keys[provider] = None
     gate = asyncio.Semaphore(_STATUS_CONCURRENCY)
     now = utcnow_naive()
+    learned: dict[int, provider_resources.Facts] = {}
 
-    async def read(resource_id: int, provider: str, kind: str, upstream_id: str) -> dict:
-        key = keys.get(provider)
+    async def read(resource_id: int, provider: str, kind: str, upstream_id: str,
+                   key_slot: str | None) -> dict:
+        key = _account_key(provider, key_slot) if provider in _ON_TREGS_ACCOUNT else keys.get(provider)
         if not key:
             return _status_failed(resource_id, "the team's account there could not be read")
         async with gate:
             try:
                 reading = await _STATUS_READERS[(provider, kind)](upstream_client, key, upstream_id)
-            except agentline_accounts.AccountApiError as exc:
+            except (agentline_accounts.AccountApiError, computesdk.SandboxReadError) as exc:
                 return _status_failed(resource_id, "not found at the provider" if exc.status == 404
                                       else "the provider did not answer")
+        if reading.facts is not None:
+            learned[resource_id] = reading.facts
         return provider_resources.status_view(resource_id, reading, now)
 
-    return list(await asyncio.gather(*(read(*row) for row in rows)))
+    statuses = list(await asyncio.gather(*(read(*row) for row in rows)))
+    if learned:
+        async with session_maker() as db:
+            for row in (await db.execute(select(ProviderResource).where(
+                    ProviderResource.org_id == caller.org_id, ProviderResource.id.in_(learned),
+                    ProviderResource.status == provider_resources.ACTIVE))).scalars().all():
+                provider_resources.learn(row, learned[row.id])
+            await db.commit()
+    return statuses
+
+
+def _account_key(provider: str, key_slot: str | None) -> str:
+    """The key of the treg account a resource was made on; "" once that account is gone."""
+    account = None if key_slot in (None, PRIMARY_SLOT) else f"{provider}/{key_slot}"
+    return get_settings().platform_credential(platform_setting_name(provider), account)

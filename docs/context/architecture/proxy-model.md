@@ -403,6 +403,8 @@ selecting nothing or one ending in an index or a filter returns the bytes unchan
 
 The members a row's `provider_cost` names (`path` and `hide`) are removed on the same path always: neither the switch nor the
 header applies to it. A team's free read of its own task loses them too: it can repeat what the submission cost.
+A row naming only `hide` describes treg's account in a free answer, so that answer is read whole and
+never streams (`MarketplaceCall.hides_account`).
 
 `service._without_reported_charge` applies it at one place: in the metered hand-off after
 settlement, capacity signals, classification, the audit row, overflow and credential masking, before
@@ -869,7 +871,9 @@ turns it off with `PATCH /orgs/{id}/settings {"own_key_fallback": false}`
   or a keyless route could serve the row at all; an OAuth row (only the team's grant serves it) or
   one treg cannot price never starts a child, so Activity gains no failed second row.
   Nor does a row of a provider with team accounts: treg's key there is the team's own sub-account,
-  a different account from the one the team's key names ([team accounts](team-accounts.md)).
+  a different account from the one the team's key names ([team accounts](team-accounts.md)). Nor a row
+  marked `own_key_fallback: false`: a create whose object the team's later calls, sent on its own
+  key, could not reach on treg's account (a ComputeSDK sandbox).
   A call as an end user (`X-Treg-End-User`, end-user-connections.md) on an account provider is
   refused by the child's resolution before anything is sent, so it keeps the end user's own answer.
 - **How.** `service._own_key_fallback` closes the root's session, then runs the same request
@@ -1059,7 +1063,7 @@ archived under the submission's call id.
 
 `MarketplaceCall.streamable_free_result` marks platform fetch utilities with an explicit free price,
 zero estimate, a required fetch ownership rule and no submission, owned poll or produced-resource
-evidence, never on a row marked `echoes_credential`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
+evidence, never on a row marked `echoes_credential` or one whose `provider_cost` names only `hide`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
 and stream in full with headers (including Range) through the router's close-once lifecycle. Audit
 size is unknown, not zero; nothing is archived or kept for replay, and the claim is released. In
 the people opt-out's enforce mode a people row's is read whole and checked instead

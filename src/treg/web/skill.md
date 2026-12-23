@@ -73,7 +73,7 @@ on its first eligible team; aliases of one inbox share it. An account can be lef
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
 - an answer you never received → `call_result` lists the team's latest calls and reads a finished
   one's answer; check it before calling again. For a long answer, follow `page.note`.
-- the team's own tools → `my_tools`; cloned voices and other provider objects → `resources_list`;
+- the team's own tools → `my_tools`; cloned voices, sandboxes and other provider objects → `resources_list`;
   the balance → `balance`; feedback → `feedback`; a review → `review`; a result you later found wrong
   or confirmed → `mark`.
 

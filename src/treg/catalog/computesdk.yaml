@@ -1,0 +1,531 @@
+provider: computesdk
+# On treg's key every team shares treg's one ComputeSDK account. A sandbox belongs to the team that
+# created it (`managed_resource`), every other tool refuses an id of another team's, and whatever
+# acts on the account as a whole (its lists, snapshots, pauses) needs a team's own key. Answers are
+# one team's files and output, hence `cache: forbidden`.
+source:
+  docs: https://docs.computesdk.com
+  openapi: https://platform.computesdk.com/openapi.json
+  curated: '2026-12-23'
+pricing_url: https://www.computesdk.com/pricing
+limits: "On treg's key a sandbox is xsmall to large, starts with a lifetime of 1 minute to 1 hour and extends to 4 hours in total. You pay the lifetime when it starts; destroying it early refunds nothing."
+cache: forbidden
+proposed_capabilities:
+  sandboxes.pricing: "List what a cloud sandbox costs per hour on each host, by size"
+  sandboxes.options: "List the hosts and sizes a cloud sandbox can start on"
+  sandboxes.quote: "Price one cloud sandbox before starting it"
+  sandboxes.plan: "Check that a cloud sandbox would start, without starting it"
+  sandboxes.create: "Start a cloud sandbox"
+  sandboxes.get: "Check a cloud sandbox's status and time left"
+  sandboxes.list: "List your cloud sandboxes"
+  sandboxes.destroy: "Shut a cloud sandbox down for good"
+  sandboxes.extend: "Give a running cloud sandbox more time"
+  sandboxes.pause: "Pause a cloud sandbox"
+  sandboxes.resume: "Resume a paused cloud sandbox"
+  sandboxes.cost: "Check what one cloud sandbox has cost"
+  sandboxes.costs: "Total what your cloud sandboxes have cost"
+  sandboxes.commands.run: "Run a command in a cloud sandbox and get its output"
+  sandboxes.processes.start: "Start a long-running process in a cloud sandbox"
+  sandboxes.processes.get: "Read a sandbox process's status and output"
+  sandboxes.processes.list: "List the processes running in a cloud sandbox"
+  sandboxes.processes.kill: "Stop a process in a cloud sandbox"
+  sandboxes.files.read: "Read a file or list a directory in a cloud sandbox"
+  sandboxes.files.write: "Write a file or make a directory in a cloud sandbox"
+  sandboxes.files.delete: "Delete a file or directory in a cloud sandbox"
+  sandboxes.urls.get: "Get a public URL for a port of a cloud sandbox"
+  sandboxes.snapshots.create: "Save a cloud sandbox's files as a snapshot"
+  sandboxes.snapshots.list: "List the snapshots of a cloud sandbox"
+  sandboxes.snapshots.delete: "Delete a snapshot of a cloud sandbox"
+
+defaults:
+  platform: sandboxes
+  scope: any_account
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://docs.computesdk.com/platform/billing', checked: '2026-12-23', confidence: documented}
+  docs_url: https://docs.computesdk.com/platform/api-reference
+
+endpoints:
+  - id: computesdk.sandboxes.pricing
+    added: '2026-12-23'
+    kind: utility
+    capability: sandboxes.pricing
+    method: GET
+    path: /api/v1/sandboxes/pricing
+    name: "List cloud sandbox prices by host and size"
+    summary: "List the hourly price of every host and size a sandbox can start on, with the CPUs, memory and disk of each."
+    platform_query: declared
+    test_request: {queryParams: {}}
+
+  - id: computesdk.sandboxes.options
+    added: '2026-12-23'
+    kind: utility
+    capability: sandboxes.options
+    method: GET
+    path: /api/v1/sandboxes/options
+    name: "List the hosts a cloud sandbox can start on"
+    summary: "List the hosts a sandbox can start on now, in the order they are tried, with each host's sizes, prices and longest lifetime."
+    input:
+      queryParams:
+        capabilities: {type: string, required: false, example: dockerInSandbox, note: "Comma-separated needs; keeps only the hosts that meet them: dockerInSandbox, concurrentExec, snapshot, imagePin, act, agentBox."}
+    platform_query: declared
+    test_request: {queryParams: {}}
+
+  - id: computesdk.sandboxes.quote
+    added: '2026-12-23'
+    kind: utility
+    capability: sandboxes.quote
+    method: GET
+    path: /api/v1/sandboxes/quote
+    name: "Price a cloud sandbox before starting it"
+    summary: "Get the host a sandbox of this size and lifetime would start on now, its hourly rate and the estimated cost, or the reason none can take it."
+    input:
+      queryParams:
+        size: &size {type: string, required: false, example: small, note: "xsmall (1 vCPU, 1 GB), small (1 vCPU, 2 GB), medium (2 vCPU, 4 GB) or large (4 vCPU, 8 GB)."}
+        timeoutMs: {type: integer, required: false, example: 600000, note: "The lifetime to price, in milliseconds."}
+        region: {type: string, required: false, example: us-east, note: "Comma-separated areas in order of preference: us, us-east, us-central, us-south, us-west."}
+        regionMode: &region_mode {type: string, required: false, enum: [only, prefer], default: only, note: "prefer starts it anywhere when no listed area fits."}
+        provider: {type: string, required: false, example: e2b, note: "One exact host; not with only or ignore."}
+        only: {type: string, required: false, example: "e2b,daytona", note: "Comma-separated hosts to choose between."}
+        ignore: {type: string, required: false, example: modal, note: "Comma-separated hosts never to use."}
+        strategy: &strategy {type: string, required: false, enum: [auto, cheapest], default: auto, note: "auto weighs reliability, speed and price; cheapest takes the lowest price for the size."}
+    platform_query: declared
+    provider_cost: {hide: [response.quote.creditBalanceUsd, response.quote.topUpPath]}
+    test_request: {queryParams: {size: small, timeoutMs: 600000}}
+
+  - id: computesdk.sandboxes.plan
+    added: '2026-12-23'
+    kind: utility
+    capability: sandboxes.plan
+    method: POST
+    path: /api/v1/sandboxes
+    name: "Dry-run a cloud sandbox"
+    summary: "Run every check a real start runs and get the host, rate and estimated cost, with each host's verdict; nothing starts and nothing is charged."
+    input:
+      bodyType: json
+      body:
+        dryRun: {type: boolean, required: true, enum: [true], example: true}
+        size: *size
+        timeoutMs: &lifetime {type: integer, required: false, example: 600000, note: "Lifetime in milliseconds, after which the sandbox ends by itself. On treg's key: required, 60000 (1 minute) to 3600000 (1 hour)."}
+        image: &image {type: string, required: false, maxLength: 500, example: "python:3.12-slim", note: "A public container image; omit for the host's default."}
+        ports: &ports {type: array, items: {type: integer}, required: false, minItems: 1, maxItems: 3, example: [3000], note: "Ports you will open with computesdk.sandboxes.url; some hosts open only those named at the start."}
+        region: &region {type: [string, array], required: false, example: us-east, note: "An area, or areas in order of preference: us, us-east, us-central, us-south, us-west."}
+        regionMode: *region_mode
+        provider: &host {type: string, required: false, example: e2b, note: "One exact host; not with only or ignore."}
+        only: &only {type: array, items: {type: string}, required: false, example: [e2b, daytona], note: "Hosts to choose between."}
+        ignore: &ignore {type: array, items: {type: string}, required: false, example: [modal], note: "Hosts never to use."}
+        strategy: *strategy
+        requiredCapabilities: &needs {type: array, items: {type: string}, required: false, example: [dockerInSandbox], note: "Needs the host must meet: dockerInSandbox, concurrentExec, snapshot, imagePin, act, agentBox."}
+    # Without `dryRun: true` this is a real start, so every tier must send it.
+    body_allowlist: true
+    platform_check: {plugin: computesdk.plan}
+    platform_query: declared
+    provider_cost: {hide: [response.plan.creditBalanceUsd, response.plan.topUpPath]}
+    test_request: {body: {dryRun: true, size: xsmall, timeoutMs: 60000}}
+
+  - id: computesdk.sandboxes.create
+    added: '2026-12-23'
+    untestable: "Starts a sandbox: a real charge."
+    kind: action
+    capability: sandboxes.create
+    method: POST
+    path: /api/v1/sandboxes
+    name: "Start a cloud sandbox"
+    summary: "Start a Linux computer in the cloud for an agent to work in, on the best of many hosts. Returns the sandbox id that every other sandbox tool takes, the host it runs on and its hourly rate."
+    input:
+      bodyType: json
+      body:
+        size: *size
+        timeoutMs: *lifetime
+        label: {type: string, required: false, maxLength: 200, example: "nightly tests", note: "A name to recognise it by in Team resources."}
+        image: *image
+        ports: *ports
+        region: *region
+        regionMode: *region_mode
+        provider: *host
+        only: *only
+        ignore: *ignore
+        strategy: *strategy
+        requiredCapabilities: *needs
+      note: "treg's key takes only these fields and the sizes xsmall to large; your own key takes every ComputeSDK field. The sandbox ends by itself with its files, so read out what you need first."
+    managed_resource:
+      operation: create
+      kind: sandbox
+      id: {in: response, path: sandbox.id}
+      name_from: {in: body, path: label}
+      cleanup_endpoint: computesdk.sandboxes.destroy
+    # A sandbox started on treg's account is out of reach of the team's own key, which every later
+    # call would use.
+    own_key_fallback: false
+    platform_check: {plugin: computesdk.create}
+    platform_query: declared
+    provider_cost: {hide: [response.sandbox.actor]}
+    price:
+      # The dearest listed hourly rate of each size, for the hold; `credit` bills the rate of the
+      # host the sandbox landed on.
+      rates: {xsmall: '0.09497', small: '0.1704', medium: '0.3408', large: '0.6816', credit: '1'}
+      currency: credit
+      unit: call
+      display: {unit: hour, value: '0.6816', maximum: true}
+      note: "You pay the whole lifetime when the sandbox starts, at the hourly rate of the host it landed on. Destroying it early refunds nothing. treg holds the dearest rate for the size until it has started."
+    provenance: {source: docs, source_url: 'https://www.computesdk.com/pricing', checked: '2026-12-23', confidence: documented}
+    reserve: {plugin: computesdk.lifetime_held, max: '0.6816'}
+    settle: {plugin: computesdk.lifetime_billed}
+    bill: {cancelled: charged}
+    example_response: examples/computesdk.sandboxes.create.json
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.get
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: utility
+    capability: sandboxes.get
+    method: GET
+    path: /api/v1/sandboxes/{id}
+    name: "Check a cloud sandbox's status"
+    summary: "Read one sandbox: whether it is running, when it started, its lifetime, the host and machine it runs on and its rate."
+    input:
+      pathParams: &sandbox
+        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox id from computesdk.sandboxes.create."}
+    managed_resource: {operation: read, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    provider_cost: {hide: [response.sandbox.actor]}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.extend
+    added: '2026-12-23'
+    untestable: "Adds paid time to a sandbox: a real charge."
+    kind: action
+    capability: sandboxes.extend
+    method: POST
+    path: /api/v1/sandboxes/{id}/extend
+    name: "Give a cloud sandbox more time"
+    summary: "Move a running sandbox's end later, so work in it can continue. Returns the sandbox with its new lifetime."
+    input:
+      pathParams: *sandbox
+      bodyType: json
+      body:
+        timeoutMs: {type: integer, required: true, example: 7200000, note: "The new total lifetime in milliseconds, counted from the start and not from now: 7200000 makes a sandbox last 2 hours in all. At most 14400000 (4 hours) on treg's key."}
+      note: "A total at or below the current lifetime changes nothing. Some hosts cannot extend: `sandbox.capabilities.extend` says."
+    body_allowlist: true
+    managed_resource: {operation: update, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    provider_cost: {hide: [response.sandbox.actor]}
+    price:
+      value: '0.6816'
+      currency: credit
+      per: 3600000
+      unit: call
+      display: {unit: hour, value: '0.6816', maximum: true}
+      note: "You pay the added time at the sandbox's own hourly rate, when it is added. treg holds the dearest rate for the new total until the answer states the charge."
+    provenance: {source: docs, source_url: 'https://www.computesdk.com/pricing', checked: '2026-12-23', confidence: documented}
+    reserve: {rows: {param: body.timeoutMs, max: 2147483647, platform_max: 14400000}}
+    settle: {reported: {path: response.hold.addedUsd, unit: credit}}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.destroy
+    added: '2026-12-23'
+    untestable: "Shuts a sandbox down for good."
+    kind: action
+    capability: sandboxes.destroy
+    method: DELETE
+    path: /api/v1/sandboxes/{id}
+    name: "Shut down a cloud sandbox"
+    summary: "Stop a sandbox now and delete everything in it."
+    input:
+      pathParams: *sandbox
+      queryParams:
+        confirm: {type: string, required: false, note: "The sandbox's own `slug`, required for one that has a slug."}
+      note: "On treg's key the unused part of the lifetime is not refunded."
+    managed_resource: {operation: delete, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    provider_cost: {hide: [response.sandbox.actor]}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.cost
+    added: '2026-12-23'
+    untestable: "Needs the id of a sandbox."
+    kind: utility
+    capability: sandboxes.cost
+    method: GET
+    path: /api/v1/sandboxes/{id}/cost
+    name: "Check what a cloud sandbox has cost at ComputeSDK"
+    summary: "Read a sandbox's running time, its rate and what ComputeSDK has charged for it so far."
+    input:
+      pathParams: *sandbox
+      note: "On treg's key you paid the whole lifetime at the start: this is ComputeSDK's own running count, not your charge."
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+
+  - id: computesdk.sandboxes.commands.run
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: action
+    capability: sandboxes.commands.run
+    method: POST
+    path: /api/v1/sandboxes/{id}/commands
+    name: "Run a command in a cloud sandbox"
+    summary: "Run one shell command in a sandbox, wait for it to finish and get its exit code, stdout and stderr."
+    input:
+      pathParams: *sandbox
+      headers: &json_answer
+        Accept: {type: string, required: false, example: application/json, note: "application/json answers once with exitCode, stdout and stderr; without it the answer is a text/event-stream of output chunks."}
+      bodyType: json
+      body: &command
+        command: {type: string, required: true, minLength: 1, maxLength: 65536, example: "python3 -c 'print(1 + 1)'"}
+        cwd: {type: string, required: false, example: /tmp, note: "The directory to run in."}
+        env: {type: object, required: false, example: {CI: "1"}, note: "Environment variables for this command."}
+        timeoutMs: {type: integer, required: false, example: 60000, note: "Stop the command after this many milliseconds."}
+      note: "A command that fails still answers 200: check exitCode. For work longer than 2 minutes use computesdk.processes.start."
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.processes.start
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: action
+    capability: sandboxes.processes.start
+    method: POST
+    path: /api/v1/sandboxes/{id}/processes
+    name: "Start a background process in a cloud sandbox"
+    summary: "Start a server, build or any long command in a sandbox and return at once with its job id; read its output with computesdk.processes.get."
+    input:
+      pathParams: *sandbox
+      bodyType: json
+      body: *command
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.processes.list
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: utility
+    capability: sandboxes.processes.list
+    method: GET
+    path: /api/v1/sandboxes/{id}/processes
+    name: "List a cloud sandbox's background processes"
+    summary: "List the processes started in a sandbox with each one's job id, command, status and exit code."
+    input: {pathParams: *sandbox}
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.processes.get
+    added: '2026-12-23'
+    untestable: "Needs a process started in a running sandbox."
+    kind: utility
+    capability: sandboxes.processes.get
+    method: GET
+    path: /api/v1/sandboxes/{id}/processes/{jobId}
+    name: "Read a cloud sandbox process's output"
+    summary: "Read one background process: its status, exit code, and stdout and stderr so far."
+    input:
+      pathParams: &process
+        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox id from computesdk.sandboxes.create."}
+        jobId: {type: string, required: true, example: "job_abc123", note: "The process's jobId from computesdk.processes.start."}
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.processes.kill
+    added: '2026-12-23'
+    untestable: "Needs a process started in a running sandbox."
+    kind: action
+    capability: sandboxes.processes.kill
+    method: POST
+    path: /api/v1/sandboxes/{id}/processes/{jobId}/kill
+    name: "Stop a cloud sandbox process"
+    summary: "Send a signal to a background process and get its state after it."
+    input:
+      pathParams: *process
+      bodyType: json
+      body:
+        signal: {type: string, required: false, default: SIGTERM, example: SIGKILL}
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/commands
+
+  - id: computesdk.files.read
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: utility
+    capability: sandboxes.files.read
+    method: GET
+    path: /api/v1/sandboxes/{id}/files
+    name: "Read a file or folder in a cloud sandbox"
+    summary: "Read a text file from a sandbox, or list what a directory holds."
+    input:
+      pathParams: *sandbox
+      queryParams: &file
+        path: {type: string, required: true, example: /tmp/report.txt, note: "An absolute path in the sandbox."}
+      note: "`type` in the answer says which came back: a file with its content, or a directory with its entries."
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+
+  - id: computesdk.files.write
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: action
+    capability: sandboxes.files.write
+    method: POST
+    path: /api/v1/sandboxes/{id}/files
+    name: "Write a file in a cloud sandbox"
+    summary: "Write a text file into a sandbox, or make a directory."
+    input:
+      pathParams: *sandbox
+      bodyType: json
+      body:
+        path: {type: string, required: true, minLength: 1, maxLength: 4096, example: /tmp/hello.py, note: "An absolute path in the sandbox."}
+        content: {type: string, required: false, example: "print('hello')", note: "The whole file's text; leave out with mkdir."}
+        mkdir: {type: boolean, required: false, default: false, note: "true makes a directory at path instead of a file."}
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+
+  - id: computesdk.files.delete
+    added: '2026-12-23'
+    untestable: "Deletes a file in a running sandbox."
+    kind: action
+    capability: sandboxes.files.delete
+    method: DELETE
+    path: /api/v1/sandboxes/{id}/files
+    name: "Delete a file in a cloud sandbox"
+    summary: "Delete a file or a directory in a sandbox."
+    input:
+      pathParams: *sandbox
+      queryParams: *file
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+
+  - id: computesdk.sandboxes.url
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox."
+    kind: utility
+    capability: sandboxes.urls.get
+    method: GET
+    path: /api/v1/sandboxes/{id}/urls
+    name: "Get a public URL for a cloud sandbox port"
+    summary: "Get a public web address for a server running in a sandbox, to open or share a preview."
+    input:
+      pathParams: *sandbox
+      queryParams:
+        port: {type: integer, required: false, example: 3000, note: "The port the server in the sandbox listens on."}
+        protocol: {type: string, required: false, enum: [http, https, tcp], example: https}
+      note: "Anyone with the address can open it while the sandbox runs. A host with no public addresses answers 501."
+    managed_resource: {operation: use, kind: sandbox, id: {in: pathParams, name: id}}
+    platform_query: declared
+    docs_url: https://docs.computesdk.com/sandboxes/previews
+
+  - id: computesdk.sandboxes.list
+    added: '2026-12-23'
+    kind: utility
+    scope: own_account
+    capability: sandboxes.list
+    method: GET
+    path: /api/v1/sandboxes
+    name: "List your ComputeSDK account's sandboxes"
+    summary: "List the sandboxes of your ComputeSDK account, newest first, with each one's status, host and cost."
+    input:
+      queryParams:
+        status: {type: string, required: false, enum: [active, creating, running, paused, destroyed], note: "active is every status but destroyed."}
+        q: {type: string, required: false, example: tests, note: "Words of the label, slug, id or host."}
+        sort: {type: string, required: false, enum: [created, name, cost, runtime], default: created}
+        direction: {type: string, required: false, enum: [asc, desc]}
+        limit: {type: integer, required: false, max: 200, example: 20}
+        cursor: {type: string, required: false, note: "nextCursor of the previous page, with the same sort and direction."}
+    test_request: {queryParams: {limit: 1}}
+
+  - id: computesdk.sandboxes.costs
+    added: '2026-12-23'
+    kind: utility
+    scope: own_account
+    capability: sandboxes.costs
+    method: GET
+    path: /api/v1/sandboxes/costs
+    name: "Total your ComputeSDK account's sandbox costs"
+    summary: "Total what your ComputeSDK account's sandboxes have cost, running and finished, by host."
+    test_request: {queryParams: {}}
+
+  - id: computesdk.sandboxes.pause
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.pause
+    method: POST
+    path: /api/v1/sandboxes/{id}/pause
+    name: "Pause a cloud sandbox"
+    summary: "Pause a running sandbox and stop its clock, keeping its files."
+    input:
+      pathParams: *sandbox
+      note: "Some hosts cannot pause: `sandbox.capabilities.pause` says. A paused sandbox still costs storage and is kept for 7 days."
+    price: {value: null, currency: USD, unit: call, note: "Your ComputeSDK account pays storage while it is paused."}
+    provenance: {source: docs, source_url: 'https://docs.computesdk.com/platform/billing', checked: '2026-12-23', confidence: unknown}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.sandboxes.resume
+    added: '2026-12-23'
+    untestable: "Needs the id of a paused sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.resume
+    method: POST
+    path: /api/v1/sandboxes/{id}/resume
+    name: "Resume a paused cloud sandbox"
+    summary: "Start a paused sandbox again where it stopped, with its files."
+    input: {pathParams: *sandbox}
+    price: {value: null, currency: USD, unit: call, note: "Your ComputeSDK account pays the storage used while it was paused, then its hourly rate."}
+    provenance: {source: docs, source_url: 'https://docs.computesdk.com/platform/billing', checked: '2026-12-23', confidence: unknown}
+    docs_url: https://docs.computesdk.com/sandboxes/lifecycle
+
+  - id: computesdk.snapshots.create
+    added: '2026-12-23'
+    untestable: "Needs the id of a running sandbox on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.snapshots.create
+    method: POST
+    path: /api/v1/sandboxes/{id}/snapshots
+    name: "Snapshot a cloud sandbox"
+    summary: "Save a sandbox's files as a snapshot that a new sandbox can start from, with snapshotId on computesdk.sandboxes.create."
+    input:
+      pathParams: *sandbox
+      bodyType: json
+      body:
+        label: {type: string, required: false, example: "after install"}
+        paths: {type: array, items: {type: string}, required: false, example: [/app], note: "Only these paths."}
+        type: {type: string, required: false, enum: [oci, provider, archil], default: oci, note: "provider uses the host's own snapshots and needs a sandbox placed on your own key for that host."}
+        visibility: {type: string, required: false, enum: [private, org], note: "org shares it with your ComputeSDK organization."}
+      note: "202 means it is still being made: check its status in computesdk.snapshots.list."
+    price: {value: null, currency: USD, unit: call, note: "ComputeSDK publishes no snapshot price."}
+    provenance: {source: docs, source_url: 'https://docs.computesdk.com/platform/billing', checked: '2026-12-23', confidence: unknown}
+
+  - id: computesdk.snapshots.list
+    added: '2026-12-23'
+    untestable: "Needs the id of a sandbox on the calling account."
+    kind: utility
+    scope: own_account
+    capability: sandboxes.snapshots.list
+    method: GET
+    path: /api/v1/sandboxes/{id}/snapshots
+    name: "List a cloud sandbox's snapshots"
+    summary: "List the snapshots taken of a sandbox, newest first, with each one's status and size."
+    input:
+      pathParams: *sandbox
+      queryParams:
+        type: {type: string, required: false, enum: [oci, provider, archil], default: oci}
+
+  - id: computesdk.snapshots.delete
+    added: '2026-12-23'
+    untestable: "Deletes a snapshot on the calling account."
+    kind: action
+    scope: own_account
+    capability: sandboxes.snapshots.delete
+    method: DELETE
+    path: /api/v1/sandboxes/{id}/snapshots/{snapshotId}
+    name: "Delete a cloud sandbox snapshot"
+    summary: "Delete one snapshot of a sandbox."
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "sbx_abc123", note: "The sandbox the snapshot was taken of."}
+        snapshotId: {type: string, required: true, example: "snap_abc123", note: "The snapshot's id from computesdk.snapshots.list."}
