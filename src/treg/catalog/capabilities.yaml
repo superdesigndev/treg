@@ -117,6 +117,7 @@ platforms:
   # --- Community -------------------------------------------------------------------------------
   slack: {label: "Slack", category: "Community", featured: 1, summary: "Read channels and post messages in your own Slack workspace via your bot token."}
   telegram: {label: "Telegram", category: "Community", featured: 2, summary: "Channel and chat data from Telegram."}
+  fluxmail: {label: "Fluxmail", category: "Community", summary: "Search, read, draft, send and organize your own Gmail, Outlook and IMAP mail from one Fluxmail Cloud workspace."}
 
   # --- Communication: phone numbers, calls and text messages ----------------------------------
   telephony: {label: "Phone calls & SMS", category: "Communication", featured: 1, summary: "Give an AI agent its own phone number, then have it place and answer calls and send texts."}
