@@ -268,7 +268,7 @@ def companies_on(monkeypatch, platform_on):
 
 
 @pytest.mark.parametrize(("sponsor", "limit", "fewer"), [
-    ({"endpoints": ["icypeas.companies.search"], "call_max_micro": 10_000}, 100, True),
+    ({"endpoints": ["icypeas.companies.search"], "call_max_micro": 20_000}, 100, True),
     ({"endpoints": ["leadmagic.companies-search-v3"], "call_max_micro": 10_000}, 1, False),
 ], indirect=["sponsor"])
 async def test_the_stop_suggests_fewer_rows_only_when_one_row_fits(clients, free, companies_on, sponsor, monkeypatch, limit, fewer):
