@@ -58,20 +58,16 @@ while :; do
   if [ -n "$ts" ] || [ -z "$cursor" ]; then break; fi
 done
 
+# Whatever the event: a bot that edits a new pull request's description cancels the run of the event that asked for a review.
 if [ -z "$ts" ]; then
-  case "$EVENT/$ACTION" in
-    pull_request_target/review_requested) ;;
-    pull_request_target/opened | pull_request_target/reopened)
-      if [ "$who" = team ]; then
-        echo "A team member's pull request waits for its author to request a review"
-        exit 0
-      fi
-      ;;
-    *)
-      echo "No Slack message for #$NUMBER yet; nothing to update"
-      exit 0
-      ;;
-  esac
+  if [ "$(jq -r .state <<< "$pr")" != OPEN ]; then
+    echo "No Slack message for #$NUMBER, which is no longer open; nothing to update"
+    exit 0
+  fi
+  if [ "$who" = team ] && [ -z "$reviewers" ]; then
+    echo "A team member's pull request waits for its author to request a review"
+    exit 0
+  fi
 fi
 
 text=$(jq -r --arg who "$who" --arg repo "$GITHUB_REPOSITORY" --arg reviewers "$reviewers" '
