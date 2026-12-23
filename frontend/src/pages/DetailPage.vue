@@ -56,10 +56,15 @@ export default { setup: useDashboard }
             </div>
             <div style="max-width:860px;border:1px solid var(--line);border-radius:16px;overflow:hidden;display:flex;min-height:280px;background:var(--panel)">
               <div style="width:220px;flex:none;border-right:1px solid var(--line);padding:10px 0;overflow:auto;max-height:60vh">
-                <div v-for="row in detailTree" :key="row.path"
-                     :style="{padding:'4px 12px 4px '+(14+row.depth*14)+'px', cursor:row.dir?'default':'pointer', fontSize:'12.5px',
-                              color:row.dir?'var(--muted)':'var(--ink)', background:(!row.dir&&detailFile===row.path)?'var(--panel2)':'transparent'}"
-                     @click="!row.dir && (detailFile=row.path)">{{row.dir?'▸ ':'· '}}{{row.name}}</div>
+                <template v-for="row in detailTree" :key="row.path">
+                <div v-if="row.dir"
+                     :style="{padding:'4px 12px 4px '+(14+row.depth*14)+'px', cursor:'default', fontSize:'12.5px',
+                              color:'var(--muted)', background:'transparent'}">▸ {{row.name}}</div>
+                <button v-else type="button" class="detail-file" :aria-current="detailFile===row.path ? 'true' : undefined"
+                     :style="{padding:'4px 12px 4px '+(14+row.depth*14)+'px', cursor:'pointer', fontSize:'12.5px',
+                              color:'var(--ink)', background:detailFile===row.path?'var(--panel2)':'transparent'}"
+                     @click="detailFile=row.path">· {{row.name}}</button>
+                </template>
               </div>
               <pre class="code" style="flex:1;margin:0;border:0;border-radius:0;white-space:pre-wrap;word-break:break-word;overflow:auto;max-height:60vh">{{detailFileContent}}</pre>
             </div>
