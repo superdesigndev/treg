@@ -865,3 +865,20 @@ def test_a_submission_charge_adds_to_the_finished_jobs_meter():
         frozen = {**basis, "submission_charge_micro": submitted, "terms": terms}
         assert cost.settle_terminal(frozen, "success", {"used": 2}) == 40_000 + submitted
         assert cost.settle_terminal(frozen, "success", {}) == hold
+
+
+def test_a_metered_miss_bills_what_the_answer_reports():
+    settle = {"usage": {"path": "response.used", "unit": "credit"}}
+    ep = row(settle=settle, bill={"miss": "metered"}, miss={"when": {"path": "response.email", "op": "absent"}})
+    hold, _, _, terms = cost.price(ep, Rates(), {})
+    for terminal in (True, False):
+        basis = cost.persisted(cost.basis(Rates(), ep, hold, terminal=terminal), terms)
+        for answer, charged in (({"used": 0.25}, 5_000), ({"used": 0}, 0), ({}, 0),
+                                ({"email": "a@example.com", "used": 1}, 20_000), ({"email": "a@example.com"}, hold)):
+            if terminal:
+                assert cost.settle_terminal(basis, "success", answer) == charged
+            else:
+                assert cost.charge(terms, basis, hold, 200, answer)[1] == charged
+    assert ep["cost"]["type"] == "per_success" and "bills_miss" not in ep["cost"]
+    with pytest.raises(ValueError, match="metered needs settle.usage"):
+        row(bill={"miss": "metered"})

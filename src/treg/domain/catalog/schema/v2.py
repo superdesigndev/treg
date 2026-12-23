@@ -266,9 +266,10 @@ class Settle(Model):
 class Bill(Model):
     """Absent: a hit is charged, a miss and an error are free, and a call its caller cancels gives
     the hold back. `cancelled: charged` keeps it once the request was sent: a purchase the provider
-    may have completed, whose retry comes back free."""
+    may have completed, whose retry comes back free. `miss: metered` charges a miss what the
+    `settle.usage` meter reads, and nothing when the answer has no meter."""
 
-    miss: Literal["free", "charged"] | Annotated[int, Field(ge=1)] = "free"
+    miss: Literal["free", "charged", "metered"] | Annotated[int, Field(ge=1)] = "free"
     error: Literal["free", "charged"] = "free"
     cancelled: Literal["charged"] | None = None
     free_when: AnswerOrRequestPredicate | None = None
@@ -357,6 +358,9 @@ class V2Row(RowBase):
             and self.price.value is None
         if self.provenance is not None and (self.provenance.confidence == "unknown") != unknown:
             raise ValueError("provenance.confidence is unknown exactly when price.value is null")
+        if self.bill is not None and self.bill.miss == "metered" \
+                and (self.settle is None or self.settle.usage is None):
+            raise ValueError("bill.miss: metered needs settle.usage, the meter a miss is charged by")
         if self.settle is not None and self.settle.tiers is not None:
             price = self.price
             if price is None or price.value is None or price.base is not None or price.per != 1 \
