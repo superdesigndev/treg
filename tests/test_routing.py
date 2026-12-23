@@ -6466,11 +6466,9 @@ async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
     route_ep = cat.by_id["treg.stocks.quote.live"]
-    for e in cat.endpoints:  # only the keyless child answers this capability
-        if e.get("capability") == route_ep["capability"] and e["id"] not in (
-                route_ep["id"], "financialdatasets.prices.snapshot"):
-            monkeypatch.setitem(e, "capability", "test.elsewhere")
     row = cat.by_id["financialdatasets.prices.snapshot"]
+    # only the keyless child answers this capability
+    monkeypatch.setattr(catalog_store.Catalog, "for_capability", lambda self, capability: [row, route_ep])
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
     monkeypatch.setattr(get_settings(), "platform_providers", "")
