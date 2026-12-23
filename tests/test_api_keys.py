@@ -670,6 +670,9 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         assert (await client.get("/tools", headers=_h(first_token))).json()["detail"] == "revoked key"
         assert (await client.get("/tools", headers=_h(replacement))).status_code == 200
         assert (await client.get("/tools", headers=_h(second_token))).status_code == 200
+        assert (await client.get("/auth/me", headers=_h(first_token))).status_code == 401
+        assert (await client.get("/auth/me", headers=_h(replacement))).status_code == 200
+        assert (await client.get("/auth/me", headers=_h(second_token))).status_code == 200
         refused = await client.post(
             f"/orgs/{first['org_id']}/api-keys/{default['id']}/revoke",
             headers=_h(replacement),
@@ -686,6 +689,29 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         )).json()
         assert issued["default_key_id"] == default["id"]
         assert issued["default_key_state"] == managed_keys.DISABLED
+
+
+async def test_rotated_default_key_is_refused_by_auth_me_without_touching_last_used(clients):
+    stale_default = clients.headers["X-Treg-Token"]
+    org_id = await _browser_team(clients)
+    rows = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
+    default = next(row for row in rows if row["kind"] == managed_keys.DEFAULT_KIND)
+
+    rotated = await clients.post(f"/orgs/{org_id}/api-keys/{default['id']}/rotate")
+    assert rotated.status_code == 200, rotated.text
+    replacement = rotated.json()["secret"]
+
+    assert (await clients.get("/auth/me", headers=_h(stale_default))).status_code == 401
+    await managed_keys.drain_last_used()
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, default["id"])).last_used_at is None
+    assert (await clients.get(f"/orgs/{org_id}/first-call")).json()["connected"] is False
+
+    assert (await clients.get("/auth/me", headers=_h(replacement))).status_code == 200
+    await managed_keys.drain_last_used()
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, default["id"])).last_used_at is not None
+    assert (await clients.get(f"/orgs/{org_id}/first-call")).json()["connected"] is True
 
 
 @pytest.mark.parametrize("email", ["agent-1@agents.treg.local.", "0xabc.base@payers.treg.local."])
