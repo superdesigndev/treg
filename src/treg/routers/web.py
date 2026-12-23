@@ -3638,7 +3638,7 @@ async def robots_txt():
     if not f.exists():
         raise HTTPException(status_code=404, detail="robots.txt not bundled")
     base = get_settings().public_url.rstrip("/")
-    return PlainTextResponse(f.read_text(encoding="utf-8").replace("{BASE}", base),
+    return PlainTextResponse(_strip_hosted(f.read_text(encoding="utf-8")).replace("{BASE}", base),
                              media_type="text/plain; charset=utf-8",
                              headers={"Cache-Control": "max-age=3600"})
 
@@ -3683,25 +3683,6 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
     ("/smart-router", "treg-router.html", "0.8"),
-    ("/people-search", "people-search.html", "0.8"),
-    ("/leads-signals", "leads-signals.html", "0.8"),
-    ("/jobs-api", "jobs-api.html", "0.8"),
-    ("/local-business", "local-business.html", "0.8"),
-    ("/company-api", "company-api.html", "0.8"),
-    ("/reviews", "reviews.html", "0.8"),
-    ("/recruit", "recruit.html", "0.8"),
-    ("/web-access", "web-access.html", "0.8"),
-    ("/doomscroll", "doomscroll.html", "0.8"),
-    ("/grokbot", "grokbot.html", "0.8"),
-    ("/fable", "fable-gtm.html", "0.8"),
-    ("/gpt6", "astra.html", "0.8"),
-    ("/ugc", "ugc.html", "0.8"),
-    ("/aigc", "aigc.html", "0.8"),
-    ("/aeo", "aeo.html", "0.8"),
-    ("/rea-growth", "rea-growth.html", "0.8"),
-    ("/rea-marketing", "rea-marketing.html", "0.8"),
-    ("/rea-seo", "rea-seo.html", "0.8"),
-    ("/social", "social-search.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
     ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
@@ -3772,7 +3753,6 @@ async def sitemap_xml():
     # The agent pages exist only on the hosted deployment (see `_hosted`); their lastmod follows the
     # hand-written copy, which is what changes between deploys.
     if _hosted():
-        add("/last30days", _iso_day((_WEB_DIR / "last30days.html").stat().st_mtime), "0.8")
         copy_day = _iso_day(Path(agent_pages.__file__).stat().st_mtime)
         add("/agents", copy_day, "0.8")
         for slug in agent_pages.AGENTS:
@@ -3785,19 +3765,6 @@ async def sitemap_xml():
         add("/workflows", copy_day, "0.8")
         for w in agent_pages.WORKFLOWS:
             add(f"/workflows/{w}", copy_day, "0.7")
-        hub = _WEB_DIR / "gtm-engineering.html"
-        add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
-        ads_hub = _WEB_DIR / "ai-ads.html"
-        add("/ai-ads", _iso_day(ads_hub.stat().st_mtime) if ads_hub.exists() else "", "0.8")
-        seo_hub = _WEB_DIR / "ai-seo.html"
-        add("/ai-seo", _iso_day(seo_hub.stat().st_mtime) if seo_hub.exists() else "", "0.8")
-        recruiting_hub = _WEB_DIR / "ai-recruiting.html"
-        add("/ai-recruiting", _iso_day(recruiting_hub.stat().st_mtime) if recruiting_hub.exists() else "", "0.8")
-        job_search_hub = _WEB_DIR / "ai-job-search.html"
-        add("/ai-job-search", _iso_day(job_search_hub.stat().st_mtime) if job_search_hub.exists() else "", "0.8")
-        influencer_hub = _WEB_DIR / "ai-influencer-marketing.html"
-        add("/ai-influencer-marketing",
-            _iso_day(influencer_hub.stat().st_mtime) if influencer_hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
         from . import compare  # imports this module; a top-level import would be circular
         for path, day in compare.sitemap_paths():
@@ -4332,36 +4299,26 @@ async def sitetrack_js():
                     headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/last30days", include_in_schema=False)
-async def last30days_page():
-    if not _hosted():
+# Marketing pages that treg.to serves from a separate project, ahead of this server.
+_MOVED_PAGES = (
+    "people-search", "company-api", "leads-signals", "jobs-api", "local-business", "reviews", "recruit",
+    "web-access", "doomscroll", "grokbot", "fable", "gpt6", "ugc", "aigc", "aeo", "social", "last30days",
+    "rea-growth", "rea-growth.md", "rea-marketing", "rea-seo", "gtm-engineering", "gtm-engineering.md",
+    "ai-ads", "ai-ads.md", "ai-seo", "ai-seo.md", "ai-recruiting", "ai-recruiting.md",
+    "ai-job-search", "ai-job-search.md", "ai-influencer-marketing", "ai-influencer-marketing.md",
+)
+
+
+async def moved_page(request: Request):
+    """On any host but treg.to, links to these pages lead to the published one. On treg.to itself a
+    request only gets here when the page is gone, and a redirect would loop."""
+    if request.url.hostname == "treg.to":
         raise HTTPException(status_code=404)
-    body = (_WEB_DIR / "last30days.html").read_text(encoding="utf-8")
-    stamp = _css_stamp("media/last30days.css")
-    return _page(
-        "Treg in /last30days | Amazon and LinkedIn research",
-        "Search Amazon products, read reviews and research people and posts on LinkedIn "
-        "through the last30days skill with a free Treg API key.",
-        "/last30days", _fill_headline(body), [],
-        cta_label="Get free API key",
-        head_extra=f'<link rel="stylesheet" href="/media/last30days.css?v={stamp}">',
-    )
+    return RedirectResponse(str(request.url.replace(scheme="https", netloc="treg.to")), status_code=301)
 
 
-@app.get("/grokbot", include_in_schema=False)
-async def grokbot_page(request: Request):
-    """Landing page for the treg plugin inside Grok Bot ("Grok Bot for Outreach") — a scroll
-    animatic of the Bot working a lead list through treg. Indexed like /people-search: canonical,
-    OG meta, listed in the sitemap."""
-    return _static_page("grokbot.html", request)
-
-
-@app.get("/fable", include_in_schema=False)
-async def fable_page(request: Request):
-    """Landing page for the Claude Fable 5.1 + treg launch ("Run your GTM from the terminal"):
-    one prompt, the market read, four agents, four results, then the catalog and the bill.
-    Indexed like /grokbot: canonical, in the sitemap, no-cache so edits land on refresh."""
-    return _static_page("fable-gtm.html", request)
+for _name in _MOVED_PAGES:
+    app.get(f"/{_name}", include_in_schema=False)(moved_page)
 
 
 @app.get("/astra", include_in_schema=False)
@@ -4371,88 +4328,11 @@ async def astra_page(request: Request):
     return RedirectResponse("/gpt6" + (f"?{query}" if query else ""), status_code=301)
 
 
-@app.get("/gpt6", include_in_schema=False)
-async def gpt6_page(request: Request):
-    """GPT-6 launch destination, with the Codex demo and direct plugin listing."""
-    return _static_page("astra.html", request)
-
-
-@app.get("/ugc", include_in_schema=False)
-async def ugc_page(request: Request):
-    """Landing page for the AI-generated UGC workflow article: the five steps (trend pull,
-    JSON-prompt character, Seedance 2.5 talking head, phone demo + cloned voice, hooks at scale)
-    with the generated clips and the bill. Indexed like /people-search: canonical, OG meta,
-    in the sitemap, no-cache so edits land on refresh. Asset paths are relative (media/ugc/…)."""
-    return _static_page("ugc.html", request)
-
-
-@app.get("/aigc", include_in_schema=False)
-async def aigc_page(request: Request):
-    """AI video launch page: one video in four steps (viral reference, locked assets, voices,
-    the Seedance take) with each step's endpoint and price, then the ai-ugc-video skill prompt."""
-    return _static_page("aigc.html", request)
-
-
-@app.get("/aeo", include_in_schema=False)
-async def aeo_page(request: Request):
-    """Landing page for the AEO workflow article: getting AI answers to recommend a product in four
-    steps (what customers ask, who AI recommends, the sites AI cites, getting onto them) and the
-    one meta prompt that runs them. Indexed like /ugc: canonical, OG meta, in the sitemap,
-    no-cache. Asset paths are relative (media/aeo/…)."""
-    return _static_page("aeo.html", request)
-
-
-@app.get("/rea-growth", include_in_schema=False)
-async def rea_growth_page(request: Request):
-    """REA for growth: reverse engineer how a company grows. The agent walks the target's path
-    from first touch to sharing through treg (traffic, search, ads, posts, pages, links, job
-    openings) and returns plays marked seen or inferred, each with the ask that runs it. Served
-    like /aeo: canonical, in the sitemap, no-cache, relative asset paths."""
-    return _static_page("rea-growth.html", request)
-
-
-@app.get("/rea-marketing", include_in_schema=False)
-async def rea_marketing_page(request: Request):
-    """REA for marketing: take apart a brand's seasonal campaign. The agent pulls its ads, creator
-    posts, own social, offers and prices through treg week by week, estimates spend and sales,
-    grades whether it worked and returns plays to copy; DJI's Black Friday is the example. Served
-    like /rea-growth: canonical, in the sitemap, no-cache, relative asset paths."""
-    return _static_page("rea-marketing.html", request)
-
-
-@app.get("/rea-seo", include_in_schema=False)
-async def rea_seo_page(request: Request):
-    """REA for SEO: reverse engineer a company's Google and AI search. The agent peels its traffic
-    into keywords, pages and links through treg, asks the AIs buyer questions, and returns the
-    moves to copy; Lovable is the example. Served like /rea-marketing: canonical, in the sitemap,
-    no-cache, relative asset paths."""
-    return _static_page("rea-seo.html", request)
-
-
 @app.get("/social-search", include_in_schema=False)
 async def social_search_redirect(request: Request):
     """Keep old links and their campaign attribution when moving to /social."""
     query = request.url.query
     return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
-
-
-@app.get("/social", include_in_schema=False)
-async def social_search_page(request: Request):
-    """Social media on autopilot: the agent spots viral posts, tracks their creators, decodes the
-    structure, reads the comments, posts and A/B tests on connected
-    accounts. The page follows the launch film's design. Served
-    like /rea-growth: canonical, in the sitemap, no-cache."""
-    return _static_page("social-search.html", request)
-
-
-@app.get("/rea-growth.md", include_in_schema=False)
-async def rea_growth_md():
-    """The full Lovable report behind /rea-growth as Markdown: what the page's "Copy the playbook"
-    button copies, and what agents read instead of the rendered page. `noindex`: the HTML page is
-    the indexed copy."""
-    resp = _serve_md("rea-growth.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
 
 
 @app.get("/showcase", include_in_schema=False)
@@ -4487,15 +4367,6 @@ async def treg_router_page(
     return response
 
 
-@app.get("/people-search", include_in_schema=False)
-async def people_search_page(request: Request):
-    """Landing page for the people-search launch ("Claude for people search") — the destination the
-    launch film points viewers at. A first-class page: canonical, in the sitemap, indexed. Its asset
-    paths are RELATIVE (media/…, logos/…) so the same file previews from file:// — which only works
-    while this route stays slashless; a /people-search/ variant would re-root them."""
-    return _static_page("people-search.html", request)
-
-
 @app.get("/start", include_in_schema=False)
 async def start_page(request: Request):
     """The paid-traffic landing page. It only sells: use data in your agent, drop the monthly
@@ -4505,210 +4376,6 @@ async def start_page(request: Request):
     if not _hosted():
         raise HTTPException(status_code=404)
     resp = _static_page("start.html", request)
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/leads-signals", include_in_schema=False)
-async def leads_signals_page(request: Request):
-    """Landing page for the buyer-signals launch ("Claude for Monitor Leads Signal"). Built from the
-    /people-search page and served the same way: canonical, in the sitemap, relative asset paths."""
-    return _static_page("leads-signals.html", request)
-
-
-@app.get("/jobs-api", include_in_schema=False)
-async def jobs_api_page(request: Request):
-    """Landing page for the Jev × treg Jobs API launch ("One API to any job data"). Built from the
-    /leads-signals page and served the same way: canonical, in the sitemap, relative asset paths."""
-    return _static_page("jobs-api.html", request)
-
-
-@app.get("/local-business", include_in_schema=False)
-async def local_business_page(request: Request):
-    """Landing page for the Jev × treg Local Business API launch: a map of one real run with working
-    filters, the sources asked about one business, and a lead table whose rows open into a report.
-    Built on /jobs-api's chrome and served the same way: canonical, in the sitemap."""
-    return _static_page("local-business.html", request)
-
-
-@app.get("/company-api", include_in_schema=False)
-async def company_api_page(request: Request):
-    """Landing page for the Company API launch, in the launch film's light look: an isometric city
-    over the title, then cards answering one question each about one company (Lovable, a dated
-    public snapshot), each naming the catalog tool and price behind it. Served like
-    /local-business: canonical, in the sitemap."""
-    return _static_page("company-api.html", request)
-
-
-@app.get("/reviews", include_in_schema=False)
-async def reviews_page(request: Request):
-    """Landing page for the Jev × treg Reviews API launch: 2.5B+ public reviews across 16 live
-    platforms sorted by Jev, with live PII-free review clippings, switchable jobs, filterable review
-    dots, pipeline tree, expandable theme report and per-endpoint pricing. Served like /local-business:
-    canonical, in the sitemap."""
-    return _static_page("reviews.html", request)
-
-
-@app.get("/recruit", include_in_schema=False)
-async def recruit_page(request: Request):
-    """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
-    launch film points viewers at, and the page that sells the recruit skill. Served like
-    /leads-signals: canonical, in the sitemap, relative asset paths."""
-    return _static_page("recruit.html", request)
-
-
-@app.get("/web-access", include_in_schema=False)
-async def web_access_page(request: Request):
-    """Landing page for the web-access launch ("Free WebAccess for agents"). Served like /leads-signals;
-    its benchmark and price comparison read /web-arena/api/leaderboard and fall back to a bundled snapshot."""
-    return _static_page("web-access.html", request)
-
-
-@app.get("/doomscroll", include_in_schema=False)
-async def doomscroll_page(request: Request):
-    """Landing page for the doomscroll skill ("Let Your Agent Doomscroll for You"). Served like /leads-signals;
-    its demo rows are real posts bundled in the page."""
-    return _static_page("doomscroll.html", request)
-
-
-@app.get("/gtm-engineering", include_in_schema=False)
-async def gtm_engineering_page(request: Request):
-    """The GTM-engineering hub: the seven jobs a GTM engineer runs, each linked to its existing
-    page, the workflows as playbooks with their receipts, and the GitHub skills people install
-    next to the catalog job that covers their data step. Hand-written like the launch pages, so it
-    loads sitetrack.js and its reading is measurable; the facts on it are dated in the copy.
-    Hosted only, like the workflows it links to: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("gtm-engineering.html", request)
-
-
-@app.get("/gtm-engineering.md", include_in_schema=False)
-async def gtm_engineering_md():
-    """The playbook as Markdown, for agents and answer engines that read text rather than render
-    pages. Hand-kept beside the HTML; `tests/test_gtm_engineering_page.py` fails if a chapter
-    heading on one is missing from the other. `noindex`: the HTML page is the indexed copy and
-    names this one with `rel=alternate`."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("gtm-engineering.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-ads", include_in_schema=False)
-async def ai_ads_page(request: Request):
-    """The AI ads playbook: eleven steps for a marketer in Claude Code, from competitor ad research
-    to a paused campaign, each a prompt with what came back, what to check and what to do next.
-    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
-    page: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-ads.html", request)
-
-
-@app.get("/ai-ads.md", include_in_schema=False)
-async def ai_ads_md():
-    """The ads playbook as Markdown. Hand-kept beside the HTML; `tests/test_playbook_pages.py` fails if
-    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-ads.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-recruiting", include_in_schema=False)
-async def ai_recruiting_page(request: Request):
-    """The AI recruiting playbook: seven steps for a recruiter in Claude Code, from intake notes to a
-    brief, a longlist with a reason for every removal, quoted evidence, a shortlist and first
-    messages, each a prompt with what came back and what to check. Hand-written on the
-    /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that page: its run and
-    credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-recruiting.html", request)
-
-
-@app.get("/ai-recruiting.md", include_in_schema=False)
-async def ai_recruiting_md():
-    """The recruiting playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing from the
-    other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-recruiting.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-job-search", include_in_schema=False)
-async def ai_job_search_page(request: Request):
-    """The job search playbook: eleven steps for a job seeker in Claude Code, from a page of facts to
-    a short list of open jobs checked on the company's own page, who each role reports to, a resume
-    traced to the facts file and a note, each a prompt with what came back and what to check. The
-    agent on it never applies, submits, logs in or sends. Hand-written on the /gtm-engineering
-    layout, so it loads sitetrack.js. Hosted only, like that page: its run and credit describe
-    treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-job-search.html", request)
-
-
-@app.get("/ai-job-search.md", include_in_schema=False)
-async def ai_job_search_md():
-    """The job search playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing from the
-    other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-job-search.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-influencer-marketing", include_in_schema=False)
-async def ai_influencer_marketing_page(request: Request):
-    """The influencer marketing playbook: nine steps for a small brand in Claude Code, from five
-    lines about a product to a search brief, creators found by the videos its buyer watches, view
-    numbers, comments and an audience report, published contacts, an offer and first messages, each
-    a prompt with what came back and what to check. Hand-written on the /gtm-engineering layout, so
-    it loads sitetrack.js. Hosted only, like that page: its run and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-influencer-marketing.html", request)
-
-
-@app.get("/ai-influencer-marketing.md", include_in_schema=False)
-async def ai_influencer_marketing_md():
-    """The influencer marketing playbook as Markdown. Hand-kept beside the HTML;
-    `tests/test_playbook_pages.py` fails if a step heading or prompt on one is missing
-    from the other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-influencer-marketing.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
-
-
-@app.get("/ai-seo", include_in_schema=False)
-async def ai_seo_page(request: Request):
-    """The AI SEO playbook: twelve steps for a marketer in Claude Code, from a Search Console baseline
-    to a brief, a draft, internal links and mentions, each a prompt with what came back, what to check and what to do next.
-    Hand-written on the /gtm-engineering layout, so it loads sitetrack.js. Hosted only, like that
-    page: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("ai-seo.html", request)
-
-
-@app.get("/ai-seo.md", include_in_schema=False)
-async def ai_seo_md():
-    """The SEO playbook as Markdown. Hand-kept beside the HTML; `tests/test_playbook_pages.py` fails if
-    a step heading on one is missing from the other. `noindex`: the HTML page is the indexed copy."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("ai-seo.md")
     resp.headers["X-Robots-Tag"] = "noindex"
     return resp
 
