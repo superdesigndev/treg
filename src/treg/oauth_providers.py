@@ -3364,6 +3364,42 @@ SPIDERCLOUD = OAuthProvider(
     probe_path="/data/credits",
 )
 
+MRSCRAPER = OAuthProvider(
+    service="mrscraper",
+    display_name="MrScraper",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="atk_…",
+    # Every Scraper API and platform API call reads the key from x-api-token; a bogus key answers
+    # 401 {"message": "Unauthorized access"} on the account endpoint and on every scrape route.
+    token_header="x-api-token",
+    token_format="{secret}",
+    setup_url="https://app.mrscraper.com/api-tokens",
+    setup_action_label="Get your MrScraper API token",
+    setup_steps=(
+        "Sign in to MrScraper and open API Tokens.",
+        "Create or copy an API token.",
+    ),
+    setup_note=(
+        "Scrapes, screenshots, brand and JSON extraction and web search spend plan tokens; each "
+        "answer reports its charge in the token_usage header. Connecting checks the free account "
+        "endpoint."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Fetch any page as HTML, Markdown or a screenshot, extract JSON or brand assets, and search the web.",
+    base_url="https://api.mrscraper.com",
+    docs_url="https://docs.mrscraper.com/docs/api/overview",
+    # The free account check lives on the platform API host, not the Scraper API host; the Scraper
+    # API has no free authenticated route to serve as an ongoing health probe.
+    probe_url="https://api.app.mrscraper.com/api/v1/subscription-accounts",
+    catalog_targets=(
+        # The account status row answers from the platform API; the same key, same header.
+        CatalogTarget(host="api.app.mrscraper.com", base_url="https://api.app.mrscraper.com"),
+    ),
+)
+
 PERPLEXITY = OAuthProvider(
     service="perplexity",
     display_name="Perplexity",
@@ -4995,7 +5031,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS,
         # SEO API-key providers
-        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
+        DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, MRSCRAPER, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,

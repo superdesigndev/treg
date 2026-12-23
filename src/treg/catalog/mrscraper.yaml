@@ -1,0 +1,211 @@
+provider: mrscraper
+source:
+  docs: https://docs.mrscraper.com/docs/api/overview
+  openapi: null
+  curated: '2026-12-23'
+limits: "The Standard plan allows 10 concurrent requests. Every scrape, screenshot, brand, JSON and search answer reports the plan tokens it spent in a token_usage response header."
+pricing_url: https://mrscraper.com/pricing
+proposed_capabilities:
+  companies.brand.assets: "Logos, brand colors and imagery for a company domain"
+defaults:
+  provenance: {source: observed, source_url: 'https://mrscraper.com/pricing', checked: '2026-12-23', confidence: verified}
+  # The token_usage header carries the charge on every answer, a failed scrape's 0 included.
+  settle: {reported: {header: token_usage, unit: credit}, worst_case: '20'}
+endpoints:
+  # --- Account (platform API host) ---------------------------------------------------------------
+  - id: mrscraper.account.usage
+    added: '2026-12-23'
+    kind: account
+    domain: account
+    capability: account.usage
+    platform: account
+    scope: own_account
+    method: GET
+    host: api.app.mrscraper.com
+    path: /api/v1/subscription-accounts
+    name: "Check token balance"
+    summary: "Return the account's subscription, token limit, token usage and remaining token allowance."
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call, note: Reading the account spends no tokens.}
+    provenance: null
+    settle: null
+    docs_url: https://docs.mrscraper.com/docs/api/v3/authentication/verify-token
+
+  # --- Page retrieval (Scraper API) --------------------------------------------------------------
+  - id: mrscraper.web.extract
+    added: '2026-12-23'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: "Scrape a page as Markdown"
+    summary: "Retrieve a page as clean Markdown. Browser rendering is optional."
+    input:
+      queryParams:
+        url: {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://example.com"}
+        markdown: {type: boolean, required: true, enum: [true], note: "fixed: selects Markdown output", example: true}
+        html: {type: boolean, required: true, enum: [false], note: "fixed", example: false}
+        screenshot: {type: boolean, required: true, enum: [false], note: "fixed", example: false}
+        browserRendering: {type: boolean, required: false, note: "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true."}
+        timeout: {type: integer, required: false, default: 300, min: 1, max: 330, note: "Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages."}
+        warmStart: {type: boolean, required: false, default: false, note: "Warm up session before going directly to the target URL."}
+        blockResources: {type: boolean, required: false, default: false, note: "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage."}
+        waitForSelector: {type: string, required: false, maxLength: 500, note: "Pause until a specific CSS selector or text appears on the page. Setting it forces browserRendering to true.", example: "body"}
+        geoCode: {type: string, required: false, note: "Two-letter country code to load the page from, sent in lowercase.", example: "us"}
+        maxAge: {type: integer, required: false, default: 0, min: 0, note: "Return a cached result of the same request when it is newer than this many milliseconds. 0 always fetches fresh. A cached result costs the same tokens as the original scrape."}
+        maxRetries: {type: integer, required: false, min: 0, note: "Maximum number of retries, as a nonnegative integer.", example: 1}
+        tokenCap: {type: integer, required: false, min: 1, note: "Maximum total tokens the scrape and its retries can use. The first attempt always runs.", example: 5}
+        cookies: {type: string, required: false, note: "Cookies to send to the target site, as name=value pairs separated by semicolons, for pages behind a login session. Requests with cookies skip the result cache."}
+      note: "The answer body is the page's Markdown as text/markdown. A target page that answers 404 is relayed with status 404 and charged."
+    test_request: {queryParams: {url: "https://example.com", markdown: true, html: false, screenshot: false, maxAge: 0}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per page, a 2 MB rendered page included; the token_usage header settles the actual charge. A failed fetch (5xx) reports 0 tokens."}
+    bill: {miss: charged}
+    bills_miss: true
+    miss: {status: [404], means: "the target page answered 404; MrScraper relays its status and charges the fetch"}
+    docs_url: https://docs.mrscraper.com/docs/api/scraper-api/scrape-markdown
+
+  - id: mrscraper.web.extract.html
+    added: '2026-12-23'
+    capability: web.extract
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: "Scrape a page's raw HTML"
+    summary: "Retrieve the raw HTML of a page. Browser rendering is optional."
+    input:
+      queryParams:
+        url: {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://example.com"}
+        html: {type: boolean, required: true, enum: [true], note: "fixed: selects HTML output", example: true}
+        markdown: {type: boolean, required: true, enum: [false], note: "fixed", example: false}
+        browserRendering: {type: boolean, required: false, note: "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true."}
+        timeout: {type: integer, required: false, default: 300, min: 1, max: 330, note: "Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages."}
+        warmStart: {type: boolean, required: false, default: false, note: "Warm up session before going directly to the target URL."}
+        blockResources: {type: boolean, required: false, default: false, note: "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage."}
+        waitForSelector: {type: string, required: false, maxLength: 500, note: "Pause until a specific CSS selector or text appears on the page. Setting it forces browserRendering to true.", example: "body"}
+        geoCode: {type: string, required: false, note: "Two-letter country code to load the page from, sent in lowercase.", example: "us"}
+        maxAge: {type: integer, required: false, default: 0, min: 0, note: "Return a cached result of the same request when it is newer than this many milliseconds. 0 always fetches fresh. A cached result costs the same tokens as the original scrape."}
+        maxRetries: {type: integer, required: false, min: 0, note: "Maximum number of retries, as a nonnegative integer.", example: 1}
+        screenshot: {type: boolean, required: false, default: false, note: "Capture a screenshot too (forces browser rendering). true answers JSON with html and a base64 screenshot instead of HTML text."}
+        tokenCap: {type: integer, required: false, min: 1, note: "Maximum total tokens the scrape and its retries can use. The first attempt always runs.", example: 5}
+        cookies: {type: string, required: false, note: "Cookies to send to the target site, as name=value pairs separated by semicolons, for pages behind a login session. Requests with cookies skip the result cache."}
+      note: "The answer body is the page's HTML as text/html, or JSON with html and screenshot when screenshot is true. A target page that answers 404 is relayed with status 404 and charged."
+    test_request: {queryParams: {url: "https://example.com", html: true, markdown: false, maxAge: 0}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per page; the token_usage header settles the actual charge. A failed fetch (5xx) reports 0 tokens."}
+    bill: {miss: charged}
+    bills_miss: true
+    miss: {status: [404], means: "the target page answered 404; MrScraper relays its status and charges the fetch"}
+    docs_url: https://docs.mrscraper.com/docs/api/scraper-api/scrape-html
+
+  - id: mrscraper.web.screenshot
+    added: '2026-12-23'
+    capability: web.screenshot
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: "Capture a page screenshot"
+    summary: "Capture a base64 PNG screenshot of the full page, the first viewport, or a custom viewport. Browser rendering is always enabled."
+    input:
+      queryParams:
+        url: {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://example.com"}
+        screenshot: {type: string, required: false, default: "full", note: "full (default) captures the entire scroll height, top captures the first viewport, or a custom size WIDTHxHEIGHT with optional -ZOOM, e.g. 1280x800 or 1920x1080-75. Width/height 100 to 3840, zoom 25 to 300.", example: "top"}
+        html: {type: boolean, required: true, enum: [false], note: "fixed", example: false}
+        markdown: {type: boolean, required: true, enum: [false], note: "fixed", example: false}
+        browserRendering: {type: boolean, required: true, enum: [true], note: "fixed: screenshots always render", example: true}
+        timeout: {type: integer, required: false, default: 300, min: 1, max: 330, note: "Maximum seconds to wait for the page to fully load before the request times out. Increase for slow or complex pages."}
+        waitForSelector: {type: string, required: false, maxLength: 500, note: "Pause until a specific CSS selector or text appears on the page.", example: "body"}
+        geoCode: {type: string, required: false, note: "Two-letter country code to load the page from, sent in lowercase.", example: "us"}
+        maxAge: {type: integer, required: false, default: 0, min: 0, note: "Return a cached result of the same request when it is newer than this many milliseconds. 0 always fetches fresh."}
+        maxRetries: {type: integer, required: false, min: 0, note: "Maximum number of retries, as a nonnegative integer.", example: 1}
+        tokenCap: {type: integer, required: false, min: 1, note: "Maximum total tokens the capture and its retries can use. The first attempt always runs.", example: 5}
+        cookies: {type: string, required: false, note: "Cookies to send to the target site, as name=value pairs separated by semicolons, for pages behind a login session."}
+      note: "The answer is JSON with screenshot (base64 PNG) and the page html, which the API includes even with html=false. A full-page capture of a long page is about 1.8 MB; use top or a viewport size for a smaller answer."
+    test_request: {queryParams: {url: "https://example.com", screenshot: "top", html: false, markdown: false, browserRendering: true, maxAge: 0}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per capture, a full-page capture included; the token_usage header settles the actual charge. A capture that times out (504) reports 0 tokens."}
+    error: {when: {path: response.screenshot, op: absent}}
+    docs_url: https://docs.mrscraper.com/docs/api/scraper-api/get-screenshot
+
+  - id: mrscraper.companies.brand.assets
+    added: '2026-12-23'
+    capability: companies.brand.assets
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /
+    name: "Extract a website's brand"
+    summary: "Extract a website's colors, typography, logos, and social links as JSON."
+    input:
+      queryParams:
+        action: {type: string, required: true, enum: [brand-scraping], note: "fixed: selects brand extraction", example: "brand-scraping"}
+        url: {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://stripe.com"}
+        bundle: {type: string, required: true, enum: [none], note: "fixed: no HTML, screenshot or ZIP page bundle", example: "none"}
+      note: "Brand details are at data.brand: name, colors and palette, typography, logos, icons, social links, contact emails and phones published on the page, and meta tags. A site that cannot be loaded answers 502 with data.status dead, free."
+    test_request: {queryParams: {action: "brand-scraping", url: "https://stripe.com", bundle: "none"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per extraction; the token_usage header settles the actual charge. A failed extraction (502) reports 0 tokens."}
+    miss: {when: {path: response.data.brand, op: absent}}
+    docs_url: https://docs.mrscraper.com/docs/api/scraper-api/scrape-brand/scrape-brand
+
+  - id: mrscraper.web.extract.structured
+    added: '2026-12-23'
+    capability: web.extract.structured
+    platform: web
+    domain: extract
+    scope: any_account
+    method: GET
+    path: /
+    name: "Extract JSON from a page with a prompt"
+    summary: "Extract structured JSON from a page using a natural-language prompt."
+    input:
+      queryParams:
+        url: {type: string, required: true, format: url, note: "Absolute HTTP or HTTPS URL of the page to process.", example: "https://books.toscrape.com"}
+        prompt: {type: string, required: false, default: "Extract all data as complete as possible.", note: "Describe the data or shape you want back (e.g. fields like title, price, rating). This prompt only parses the scraped content. It cannot instruct the scraper itself.", example: "Extract the first 3 books with title and price"}
+        agent: {type: string, required: true, enum: [general], note: "fixed: the single-page General Agent", example: "general"}
+        html: {type: boolean, required: false, default: true, note: "Whether to include the page HTML in the response."}
+        browserRendering: {type: boolean, required: false, note: "Whether to load the page in a browser: true enables it, false disables it unless required. Omit to try without a browser first and switch automatically if blocked. waitForSelector forces true."}
+        timeout: {type: integer, required: false, default: 300, min: 1, max: 330, note: "Maximum seconds to wait for the page to fully load before the request times out."}
+        warmStart: {type: boolean, required: false, default: false, note: "Warm up session before going directly to the target URL."}
+        blockResources: {type: boolean, required: false, default: false, note: "Block images, fonts, and stylesheets from loading. Speeds up scraping and reduces bandwidth usage."}
+        waitForSelector: {type: string, required: false, maxLength: 500, note: "Pause until a specific CSS selector or text appears on the page. Setting it forces browserRendering to true.", example: "body"}
+        geoCode: {type: string, required: false, note: "Two-letter country code to load the page from, sent in lowercase.", example: "us"}
+        maxAge: {type: integer, required: false, default: 0, min: 0, note: "Return a cached result of the same request when it is newer than this many milliseconds. 0 always fetches fresh."}
+        maxRetries: {type: integer, required: false, min: 0, note: "Maximum number of retries, as a nonnegative integer.", example: 1}
+        screenshot: {type: boolean, required: false, default: false, note: "Whether to include a base64 screenshot in the response."}
+        tokenCap: {type: integer, required: false, min: 1, note: "Maximum token cap for the request.", example: 5}
+      note: "Results are in data, shaped by the prompt. Send html=false unless you need the page HTML: it is included by default. A page that cannot be loaded answers 200 with success false, free."
+    test_request: {queryParams: {url: "https://books.toscrape.com", prompt: "Extract the first 3 books with title and price", agent: "general", html: false, maxAge: 0}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per extraction; the token_usage header settles the actual charge. An extraction that fails (success false) reports 0 tokens."}
+    expect: {path: response.success, op: equals, value: true}
+    miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
+    docs_url: https://docs.mrscraper.com/docs/api/scraper-api/scrape-json
+
+  # --- Web search ---------------------------------------------------------------------------------
+  - id: mrscraper.web.search
+    added: '2026-12-23'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: GET
+    path: /
+    name: "Search the web"
+    summary: "Search the web and return ranked results with titles, URLs, descriptions, and sources."
+    input:
+      queryParams:
+        action: {type: string, required: true, enum: [websearch], note: "fixed: selects web search", example: "websearch"}
+        query: {type: string, required: true, minLength: 1, maxLength: 1000, note: "Search query text, trimmed before sending, containing 1 to 1000 characters.", example: "web scraping api"}
+        country: {type: string, required: false, note: "Two-letter country code to search from, sent in lowercase.", example: "us"}
+        numResults: {type: integer, required: false, default: 10, min: 10, max: 100, note: "Number of search results to request, as an integer from 10 to 100. The answer can hold fewer: 100 returned 41 rows in about 150 s; 10 returns in about 10 s.", example: 10}
+      note: "Each row has rank, title, url, description and source."
+    test_request: {queryParams: {action: "websearch", query: "web scraping api", numResults: 10}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "One plan token per search, 10 or 100 results alike; the token_usage header settles the actual charge."}
+    bill: {miss: charged}
+    bills_miss: true
+    expect: {path: response.success, op: equals, value: true}
+    miss: {when: {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}}
+    docs_url: https://docs.mrscraper.com/docs/api/web-search/web-search
