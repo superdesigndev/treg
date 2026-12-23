@@ -20,7 +20,7 @@ import json
 import logging
 import re
 import time
-from collections.abc import AsyncIterator, Iterable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from urllib.parse import quote, quote_plus
@@ -49,7 +49,7 @@ _FIND_PAUSE_S = 0.2
 FIND_MAX_DAYS = 400
 _FIND_OLD_PAGE = 10_000
 # A long search meets a busy moment sooner or later, and starting over would cost more than waiting.
-_FIND_OLD_TRIES = 3
+_OLD_TRIES = 3
 OLD_CALLS_UNREADABLE = ("the older call records in ClickHouse could not be read, so this would miss calls; "
                         "nothing was erased, run it again")
 OLD_CALLS_NOT_SEARCHED = (
@@ -553,6 +553,16 @@ def _json_escaped(value: str) -> set[str]:
     return {out, out.replace("/", "\\/")}
 
 
+async def _patiently[T](read: Callable[[], Awaitable[T]]) -> T:
+    """The answer of a read of old calls, which is asked again when it fails."""
+    for _ in range(_OLD_TRIES - 1):
+        try:
+            return await read()
+        except old_calls.OldCallsUnavailable:
+            await asyncio.sleep(old_calls.RETRY_AFTER_S)
+    return await read()
+
+
 async def _old_pages(org_id: int, since: datetime, session_factory) -> AsyncIterator[list[CallRecord]]:
     """The team's calls since `since` that ClickHouse has, a page at a time; nothing when none is
     configured. Raises `OldCallsUnavailable`. One query at a time and a pause at least as long after
@@ -565,18 +575,15 @@ async def _old_pages(org_id: int, since: datetime, session_factory) -> AsyncIter
         team_since = (await db.execute(select(Org.created_at).where(Org.id == org_id))).scalar()
     if team_since is None:
         return
-    scope, after, tries = old_calls.Scope(org_id, team_since, None, None), None, 0
-    while True:
+    scope, after = old_calls.Scope(org_id, team_since, None, None), None
+
+    async def timed_page() -> tuple[list[CallRecord], float]:
         began = time.monotonic()
-        try:
-            page = await old_calls.oldest_by_time(scope, line, limit=_FIND_OLD_PAGE, since=since, after=after)
-        except old_calls.OldCallsUnavailable:
-            tries += 1
-            if tries == _FIND_OLD_TRIES:
-                raise
-            await asyncio.sleep(old_calls.RETRY_AFTER_S)
-            continue
-        tries, took = 0, time.monotonic() - began
+        page = await old_calls.oldest_by_time(scope, line, limit=_FIND_OLD_PAGE, since=since, after=after)
+        return page, time.monotonic() - began
+
+    while True:
+        page, took = await _patiently(timed_page)
         yield page
         if len(page) < _FIND_OLD_PAGE:
             return
