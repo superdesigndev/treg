@@ -237,6 +237,20 @@ async def _firecrawl(c, key):
             "note": f"billing period ends {data.get('billingPeriodEnd') or 'unknown'}"}
 
 
+async def _anchorbrowser(c, key):
+    # Free: GET /v1/billing never charges. `credits` is the project's balance; one credit is one USD.
+    d = await _get(c, "https://api.anchorbrowser.io/v1/billing", headers={"anchor-api-key": key})
+    raw = d.get("credits") if isinstance(d, dict) else None
+    try:
+        credits = Decimal(str(raw)) if isinstance(raw, (str, int, float)) and not isinstance(raw, bool) else None
+    except InvalidOperation:
+        credits = None
+    if credits is None or not credits.is_finite():
+        raise ValueError("Anchor Browser returned no valid credit balance")
+    return {"value": float(credits), "unit": "credits",
+            "note": f"tier {d.get('tier') or 'unknown'}; billing period {d.get('billing_period') or 'unknown'}"}
+
+
 async def _spidercloud(c, key):
     d = await _get(c, "https://api.spider.cloud/data/credits",
                    headers={"Authorization": f"Bearer {key}"})
@@ -1299,6 +1313,7 @@ BALANCE_ROUTES = {
     "olostep": _olostep,
     "firecrawl": _firecrawl,
     "spidercloud": _spidercloud,
+    "anchorbrowser": _anchorbrowser,
     "scrapegraphai": _scrapegraphai,
     "scrapecreators": _scrapecreators,
     "serpapi": _serpapi,
