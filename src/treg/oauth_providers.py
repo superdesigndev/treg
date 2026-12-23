@@ -5000,14 +5000,13 @@ FANTASTICJOBS = OAuthProvider(
     setup_steps=(
         "Start the 14-day free trial (no credit card) or pick a plan at fantastic.jobs/api.",
         "Copy your API key from the Fantastic.jobs dashboard.",
-        "Modified jobs need Pro-50k or higher; other plans answer 403 on that endpoint.",
     ),
-    setup_note="Billed per job returned from a monthly job allowance; an empty page is free. Counts and modified jobs use no jobs, only one request of the plan's monthly request allowance.",
+    setup_note="Billed per job returned from a monthly job allowance; an empty page is free. Counts use no jobs, only one request of the plan's monthly request allowance.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Jobs data",
-    summary="Search active jobs from 320,000+ employer career sites (106 ATS platforms) and job boards with AI-enriched fields, count matches for free, and follow modified jobs.",
+    summary="Search active jobs from 320,000+ employer career sites (106 ATS platforms) and from LinkedIn, Wellfound and Y Combinator with AI-enriched fields, look jobs up by id or LinkedIn job id, list a company's jobs by domain or LinkedIn slug, and count matches for free.",
     base_url="https://data.fantastic.jobs/v1",
     docs_url="https://developer.fantastic.jobs",
     probe_path="/active-ats-count?time_frame=1h",  # bills no jobs; a bad key gets HTTP 401 "Authorization Failed"

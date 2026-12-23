@@ -5,14 +5,13 @@ source:
   openapi: https://developer.fantastic.jobs/openapi.json
   curated: '2026-12-23'
 # Two monthly allowances per plan: jobs (one per job record returned) and API requests (one per call).
-# Every job answer reports this call's jobs in the x-api-jobs-this-request header, which matches the
-# account's x-api-jobs-remaining once it settles (about 20 s later). Counts and modified jobs use no
-# jobs, only a request. An empty page uses no jobs. Unknown query parameters answer 400.
+# Every job answer reports this call's jobs in the x-api-jobs-this-request header, and the account's
+# x-api-jobs-remaining moves by the same amount. Counts use no jobs, only a request. An empty page
+# uses no jobs. Unknown query parameters answer 400.
+# Priced per job at Starter-20k: $95 a month for 20,000 jobs = $0.00475 a job.
 # Probe: GET /active-ats-count?time_frame=1h uses no jobs; a bad key answers 401 "Authorization Failed".
-limits: "Starter-5k: 5,000 jobs and 2,500 requests a month, no overage. At most 1,000 jobs per page. Modified jobs need Pro-50k or higher (403 otherwise)."
+limits: "Starter-20k: 20,000 jobs and 10,000 requests a month, no overage. At most 1,000 jobs per page."
 pricing_url: https://fantastic.jobs/api#pricing
-proposed_capabilities:
-  companies.jobs.modified: "Job postings whose details changed since a time"
 defaults:
   provenance: {source: docs, source_url: 'https://fantastic.jobs/api#pricing', checked: '2026-12-23', confidence: documented}
 
@@ -52,9 +51,9 @@ endpoints:
         cursor: {type: integer, required: false, note: "the last job's id; orders results by id ascending, for deep paging"}
       note: "The upstream accepts more filters (Boolean title, description, location and organization search, taxonomies, education, language, funding, agency); see the docs. Upsert by id. A parameter the API does not know answers 400."
     test_request: {queryParams: {time_frame: "24h", organization: ["Netflix"], limit: 1}}
-    price: {value: '0.009', currency: USD, per: 1, unit: record, note: "Per job returned; an empty page is free. treg holds limit jobs (100 when omitted)."}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an empty page is free. treg holds limit jobs (100 when omitted)."}
     reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
-    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.009}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     docs_url: https://developer.fantastic.jobs/api/new-jobs
 
@@ -77,9 +76,33 @@ endpoints:
         offset: {type: integer, required: false, min: 0}
       note: "Size the list first with fantasticjobs.companies.jobs.search.count and the same domain."
     test_request: {queryParams: {domain: ["netflix.com"], time_frame: "6m", limit: 1}}
-    price: {value: '0.009', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown domain answers an empty list for free. treg holds limit jobs (100 when omitted)."}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown domain answers an empty list for free. treg holds limit jobs (100 when omitted)."}
     reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
-    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.009}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    docs_url: https://developer.fantastic.jobs/api/new-jobs
+
+  - id: fantasticjobs.companies.jobs.by_linkedin_slug
+    added: '2026-12-23'
+    capability: companies.jobs
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /active-ats
+    name: List a company's open jobs by LinkedIn company slug
+    summary: "List the jobs a company has open on its own career site, by its LinkedIn company slug, with AI-enriched salary, seniority, skills, work arrangement, apply link and normalized locations."
+    input:
+      queryParams:
+        organization_slug: {type: array, items: {type: string}, required: true, note: "the part after linkedin.com/company/, exact match: tesla-motors for linkedin.com/company/tesla-motors", example: ["netflix"]}
+        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m for every open job", example: "6m"}
+        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
+        offset: {type: integer, required: false, min: 0}
+    test_request: {queryParams: {organization_slug: ["netflix"], time_frame: "6m", limit: 1}}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown slug answers an empty list for free. treg holds limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     docs_url: https://developer.fantastic.jobs/api/new-jobs
 
@@ -92,7 +115,7 @@ endpoints:
     method: GET
     path: /active-ats
     name: Get career-site jobs by id
-    summary: "Get one or more active career-site jobs by their Fantastic.jobs ids, the ids the modified feed returns."
+    summary: "Get one or more active career-site jobs by their Fantastic.jobs ids."
     input:
       queryParams:
         id: {type: array, items: {type: string}, required: true, note: "Fantastic.jobs job ids", example: ["2531941141"]}
@@ -100,9 +123,9 @@ endpoints:
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
       note: "Returns active jobs only: an empty list means the job closed or the id is unknown."
     test_request: {queryParams: {id: ["2531941141"], time_frame: "6m"}}
-    price: {value: '0.009', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown id is free."}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown id is free."}
     reserve: {entities: {from: query.id, max: 1000}}
-    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.009}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     docs_url: https://developer.fantastic.jobs/api/new-jobs
 
@@ -128,29 +151,6 @@ endpoints:
     test_request: {queryParams: {time_frame: "24h", title: "engineer"}}
     price: {value: '0', currency: USD, unit: call, note: "Uses no jobs; counts as one request of the plan's monthly allowance."}
     docs_url: https://developer.fantastic.jobs/api/counts
-
-  - id: fantasticjobs.companies.jobs.modified
-    added: '2026-12-23'
-    capability: companies.jobs.modified
-    platform: companies
-    domain: jobs
-    scope: any_account
-    method: GET
-    path: /modified-ats
-    name: Career-site jobs changed in the last 24 hours
-    summary: "Career-site jobs whose title, description, location, salary or employment type changed in the last 24 hours, newest change first, to update a stored copy by id."
-    input:
-      queryParams:
-        date_modified_gte: {type: string, required: false, note: "ISO 8601; only jobs changed at or after this time"}
-        title: {type: string, required: false}
-        domain: {type: array, items: {type: string}, required: false}
-        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
-        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, example: 1}
-        offset: {type: integer, required: false, min: 0}
-      note: "Takes every fantasticjobs.companies.jobs.search filter except time_frame."
-    test_request: {queryParams: {limit: 1}}
-    price: {value: '0', currency: USD, unit: call, note: "Uses no jobs whatever the page size; one request of the plan's allowance. Needs Pro-50k or higher."}
-    docs_url: https://developer.fantastic.jobs/api/modified-jobs
 
   # --- Jobs from job boards (LinkedIn, Wellfound, Y Combinator) -----------------------------
   - id: fantasticjobs.companies.jobs.search.job_boards
@@ -182,9 +182,9 @@ endpoints:
         offset: {type: integer, required: false, min: 0}
       note: "Only LinkedIn jobs are checked for expiry. The upstream accepts the same extra filters as the career-site search."
     test_request: {queryParams: {time_frame: "24h", title: "engineer", limit: 1}}
-    price: {value: '0.009', currency: USD, per: 1, unit: record, note: "Per job returned; an empty page is free. treg holds limit jobs (100 when omitted)."}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an empty page is free. treg holds limit jobs (100 when omitted)."}
     reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
-    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.009}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
     docs_url: https://developer.fantastic.jobs/api/job-board-jobs
 
@@ -209,3 +209,112 @@ endpoints:
     test_request: {queryParams: {time_frame: "24h", title: "engineer"}}
     price: {value: '0', currency: USD, unit: call, note: "Uses no jobs; counts as one request of the plan's monthly allowance."}
     docs_url: https://developer.fantastic.jobs/api/job-board-counts
+
+  - id: fantasticjobs.companies.jobs.job_boards
+    added: '2026-12-23'
+    people_data: true
+    capability: companies.jobs
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /active-jb
+    name: List a company's LinkedIn, Wellfound and Y Combinator jobs
+    summary: "List the jobs a company has open on LinkedIn, Wellfound and Y Combinator, by its LinkedIn company slug, with AI-enriched fields, the recruiter and the apply link."
+    input:
+      queryParams:
+        organization_slug: {type: array, items: {type: string}, required: true, note: "the part after linkedin.com/company/, exact match", example: ["microsoft"]}
+        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m for every open job", example: "6m"}
+        source: {type: array, items: {type: string}, required: false, note: "linkedin, wellfound or ycombinator"}
+        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
+        offset: {type: integer, required: false, min: 0}
+    test_request: {queryParams: {organization_slug: ["microsoft"], time_frame: "6m", limit: 1}}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown slug answers an empty list for free. treg holds limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    docs_url: https://developer.fantastic.jobs/api/job-board-jobs
+
+  - id: fantasticjobs.companies.jobs.detail.job_boards
+    added: '2026-12-23'
+    people_data: true
+    capability: companies.jobs.detail
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /active-jb
+    name: Get job-board jobs by id
+    summary: "Get one or more active LinkedIn, Wellfound or Y Combinator jobs by their Fantastic.jobs ids, with the recruiter and the apply link."
+    input:
+      queryParams:
+        id: {type: array, items: {type: string}, required: true, note: "Fantastic.jobs job ids", example: ["2533139479"]}
+        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m to search every active job", example: "6m"}
+        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
+      note: "Returns active jobs only: an empty list means the job closed or the id is unknown. For a LinkedIn job id use fantasticjobs.linkedin.job.detail."
+    test_request: {queryParams: {id: ["2533139479"], time_frame: "6m"}}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown id is free."}
+    reserve: {entities: {from: query.id, max: 1000}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    docs_url: https://developer.fantastic.jobs/api/job-board-jobs
+
+  # --- LinkedIn -----------------------------------------------------------------------------
+  - id: fantasticjobs.linkedin.job.detail
+    added: '2026-12-23'
+    people_data: true
+    capability: linkedin.job.detail
+    platform: linkedin
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /active-jb
+    name: Get LinkedIn jobs by LinkedIn job id
+    summary: "Get one or more active LinkedIn jobs by LinkedIn's job id, with AI-enriched salary, seniority, skills and work arrangement, the recruiter, the company's LinkedIn profile fields and the apply link."
+    input:
+      queryParams:
+        linkedin_id: {type: array, items: {type: string}, required: true, note: "the digits at the end of linkedin.com/jobs/view/<id>", example: ["4505949873"]}
+        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m to search every active job", example: "6m"}
+        source: {type: array, items: {type: string, enum: [linkedin]}, required: false, note: "send linkedin: some Wellfound jobs carry a placeholder linkedin_id of 1"}
+        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
+      note: "Answers from Fantastic.jobs' index, not a live LinkedIn read: an empty list means the job closed or was never indexed."
+    test_request: {queryParams: {linkedin_id: ["4505949873"], time_frame: "6m", source: ["linkedin"]}}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown id is free."}
+    reserve: {entities: {from: query.linkedin_id, max: 1000}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    docs_url: https://developer.fantastic.jobs/api/job-board-jobs
+
+  - id: fantasticjobs.linkedin.search.jobs
+    added: '2026-12-23'
+    people_data: true
+    capability: linkedin.search.jobs
+    platform: linkedin
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /active-jb
+    name: Search LinkedIn jobs
+    summary: "Search active LinkedIn jobs by title, description, place, company, LinkedIn seniority, remote, experience, salary, Easy Apply or posted date, with AI-enriched fields, the recruiter and the apply link."
+    input:
+      queryParams:
+        source: {type: array, items: {type: string, enum: [linkedin]}, required: true, note: "send linkedin; wellfound and ycombinator are in fantasticjobs.companies.jobs.search.job_boards", example: ["linkedin"]}
+        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], example: "24h"}
+        title: {type: string, required: false, example: "data engineer"}
+        description: {type: string, required: false, note: "words in title or description combined; not available with time_frame 6m"}
+        location: {type: string, required: false, note: "full English names with the country", example: "United States"}
+        organization_slug: {type: array, items: {type: string}, required: false, note: "LinkedIn company slugs, exact match"}
+        seniority: {type: array, items: {type: string}, required: false, note: "case-sensitive: Internship, Entry level, Associate, Mid-Senior level, Director, Executive"}
+        ai_work_arrangement: {type: array, items: {type: string}, required: false, note: "On-site, Hybrid, Remote OK or Remote Solely"}
+        direct_apply: {type: string, required: false, enum: [only, exclude], note: "only keeps Easy Apply jobs"}
+        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
+        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
+        offset: {type: integer, required: false, min: 0}
+      note: "Answers from Fantastic.jobs' index of LinkedIn jobs, not a live LinkedIn search."
+    test_request: {queryParams: {source: ["linkedin"], time_frame: "24h", title: "engineer", limit: 1}}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an empty page is free. treg holds limit jobs (100 when omitted)."}
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    docs_url: https://developer.fantastic.jobs/api/job-board-jobs
