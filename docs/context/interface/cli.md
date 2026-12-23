@@ -167,7 +167,8 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   `/call/`. The endpoint-id shape walks the credential ladder server-side
   (`_resolve_marketplace_call` in `application/call/resolve.py`; see
   [proxy-model](../architecture/proxy-model.md)). `--header` adds a header the binding cannot know;
-  an injected credential always wins. `--query` is relayed as a list of pairs (duplicates survive)
+  an injected credential always wins. A name typed again in another case replaces the first, and
+  `--upload` keeps its multipart Content-Type. `--query` is relayed as a list of pairs (duplicates survive)
   and fills `{placeholder}` path params. `treg call <catalog-id> <path>` answers 400 naming the
   endpoint's parameter slots.
 - **`--await [--timeout]`** reads `X-Treg-Async` (a no-op without it), using descriptor semantics from

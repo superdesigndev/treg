@@ -194,7 +194,12 @@ func (c *Client) setHeaders(req *http.Request, r Request, encoded bool) {
 	}
 	for _, kv := range r.Header {
 		// As typed: an upstream that treats header names case-sensitively still gets the caller's spelling.
-		h.Del(kv[0])
+		// Del only finds the canonical spelling, so an earlier header typed another way is matched by hand.
+		for name := range h {
+			if strings.EqualFold(name, kv[0]) {
+				delete(h, name)
+			}
+		}
 		h[kv[0]] = []string{kv[1]}
 	}
 	if encoded {
