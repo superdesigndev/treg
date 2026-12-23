@@ -94,3 +94,7 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   leave an old call out of a page. A bad parameter is a 422 even while the reports are full. ClickHouse is asked unless the page is full
   of calls made an hour or more after the line, or `days` or the end user's window starts at or after
   it. It is asked after the report session ended.
+- **`GET /calls/{id}/result`** looks here from the line on, then there.
+  A reference that is nowhere is a 404 only when ClickHouse said so; while it cannot, it is a 503,
+  also for a call whose row is not written yet and that has no ledger entry. The children of a
+  routed call are read from both sides when its run can have begun before the line.

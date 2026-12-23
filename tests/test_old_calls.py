@@ -18,6 +18,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, select, update
 
 from conftest import seed_teams
+from treg import archive
 from treg.application import call_history, old_calls
 from treg.application.old_calls import OldCallsUnavailable, Scope
 from treg.application.onboard import demo
@@ -724,6 +725,95 @@ async def test_waiting_for_clickhouse_takes_no_report_slot(clients, team, monkey
             _unavailable(r)
 
 
+@pytest.fixture
+def archived(monkeypatch):
+    """Every answer an archive pointer names is on file, and says which it is."""
+    async def resolve(key_hash, content_hash, **_):
+        return {"stored": True, "request": None, "response": {
+            "status_code": 200, "media_type": "application/json", "body_text": json.dumps([key_hash, content_hash]),
+            "size_bytes": 2}}
+
+    monkeypatch.setattr(archive, "resolve_result", resolve)
+
+
+def routed(org: int, ref: str, at: float, children: list[float], **extra) -> list[CallRecord]:
+    """A routed call at `at` and its attempts, the last of which served it."""
+    refs = [f"{ref}:r{i}" for i in range(len(children))]
+    kids = [call(org, when, call_ref=child, endpoint_id=f"serp.{i}", provider="serp", credential_tier="platform",
+                 duration_ms=1000, archive_key_hash=f"k-{child}", archive_content_hash=f"c-{child}", **extra)
+            for i, (child, when) in enumerate(zip(refs, children, strict=True))]
+    return [*kids, call(org, at, call_ref=ref, endpoint_id="treg.search", credential_tier="routed",
+                        served_call_ref=refs[-1], served_content_hash=f"c-{refs[-1]}", **extra)]
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("at, children", [
+    (-5, [-20, -10]),                              # all old
+    (5, [-20, -10]), (5, [-10, 1]), (5, [0, 1]),   # the run crossed the line, or began at it
+    (3500, [-60, 3400]),
+    (5, [1, 2]),
+])
+async def test_a_routed_call_finds_its_children_on_either_side(clients, team, ch, monkeypatch, archived, at, children):
+    await store(*routed(team, "aa", at, children), call(team, -10, call_ref="aab:r0"), call(team, -10, call_ref="aa"[:1]))
+
+    async def result() -> dict:
+        r = await clients.get("/calls/aa/result")
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    found = await the_same_on_both_sides(monkeypatch, ch, result)
+    assert [c["call_ref"] for c in found["children"]] == ["aa:r0", "aa:r1"]
+    assert found["served_call_ref"] == "aa:r1"
+    assert json.loads(found["response"]["body_text"]) == ["k-aa:r1", "c-aa:r1"]
+
+
+@needs_clickhouse
+async def test_one_old_call_reads_the_same_by_id_and_by_reference(clients, team, ch, monkeypatch, archived):
+    await seed_teams(team + 1)
+    await store(EndUser(org_id=team, external_id="ann"))
+    old = [call(team, -60, call_ref="mine", credential_tier="platform", archive_key_hash="k", archive_content_hash="c",
+                tags={"customer": "a"}),
+           call(team, -60, call_ref="b", tags={"customer": "b"}), call(team + 1, -60, call_ref="theirs"), call(None, -60)]
+    await store(*old)
+    pinned = {"X-Treg-Token": await _mint_agent(clients, team, "a", role="viewer", pinned_tags={"customer": "a"})}
+
+    async def answers() -> list:
+        out = []
+        for headers in ({}, pinned, {"X-Treg-End-User": "ann"}):
+            for row in old:
+                for name in filter(None, (str(row.id), row.call_ref)):
+                    r = await clients.get(f"/calls/{name}/result", headers=headers)
+                    out.append((headers, row.call_ref, r.status_code, r.json()))
+        return out
+
+    found = await the_same_on_both_sides(monkeypatch, ch, answers)
+    assert [(bool(h), ref) for h, ref, status, _ in found if status == 200] == [
+        (False, "mine"), (False, "mine"), (False, "b"), (False, "b"), (True, "mine"), (True, "mine")]
+    assert json.loads(found[0][3]["response"]["body_text"]) == ["k", "c"]
+
+
+@needs_clickhouse
+async def test_an_erased_answer_is_not_read_again(clients, team, ch, archived):
+    await store(call(team, -60, call_ref="gone", credential_tier="platform", archive_key_hash="k", archive_content_hash="c"))
+    await copy(ch)
+    assert (await clients.get("/calls/gone/result")).json()["stored"] is True
+    await store(CallRecordRemoval(org_id=team, call_ref="gone", trimmed=True))
+    body = (await clients.get("/calls/gone/result")).json()
+    assert (body["stored"], body["path"]) == (False, "https://api.example.com")
+
+
+async def test_a_result_that_may_be_old_is_no_404_while_clickhouse_fails(clients, team, failing):
+    await store(call(team, 60, call_ref="recent"), *routed(team, "aa", 5, [1]))
+    assert (await clients.get("/calls/recent/result")).status_code == 200
+    for name in ("unknown", "999999"):
+        _unavailable(await clients.get(f"/calls/{name}/result"))
+
+
+async def test_a_routed_result_never_lacks_its_old_children(clients, team, failing):
+    await store(call(team, 5, call_ref="aa", credential_tier="routed"))   # its first attempt is not here
+    _unavailable(await clients.get("/calls/aa/result"))
+
+
 LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r}
 
 
@@ -746,8 +836,29 @@ async def test_a_team_made_after_the_line_does_not_depend_on_clickhouse(clients,
     assert path != "/activity" or (r.json()["next"], "old_records" in r.json()) == (None, False)
 
 
+SINGLES = ["/calls/{}/result"]
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("path", SINGLES)
+async def test_one_call_from_before_the_team_is_not_found(clients, team, ch, path):
+    await store(call(team, -120, call_ref="left"), call(team, -60, call_ref="mine"))
+    await copy(ch)
+    await drop_old_calls()
+    await made(team, LINE - timedelta(seconds=90))
+    assert [(await clients.get(path.format(ref))).status_code for ref in ("left", "mine")] == [404, 200]
+
+
+@pytest.mark.parametrize("path", SINGLES)
+async def test_a_team_made_after_the_line_gets_its_404_while_clickhouse_fails(clients, team, monkeypatch, path):
+    await made(team, LINE)
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        assert (await clients.get(path.format("unknown"))).status_code == 404
+    assert asked == []
+
+
 # A tool that needs an old call, and its field for the HTTP status.
-MCP_READS = [("call_result", {}, "status")]
+MCP_READS = [("call_result", {}, "status"), ("call_result", {"call_id": "old"}, "status")]
 
 
 @pytest.mark.parametrize("tool, arguments, status", MCP_READS)

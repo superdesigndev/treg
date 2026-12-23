@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer, load_only
@@ -160,18 +160,24 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
     # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
-    match = (
-        CallRecord.id == row_id
-        if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 and (row_id := int(call_id)) <= PG_INT32_MAX
-        else CallRecord.call_ref == call_id
-    )
+    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 else None
+    if row_id is not None and row_id > PG_INT32_MAX:
+        row_id = None
+    match = CallRecord.id == row_id if row_id is not None else CallRecord.call_ref == call_id
+    line = old_calls.line()
+    old_scope = old_calls.Scope.of(caller, end_user)
     scope = (CallRecord.org_id == caller.org_id,
              *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
-             *end_user_app.call_predicates(caller.org_id, end_user))
+             *end_user_app.call_predicates(caller.org_id, end_user),
+             *([CallRecord.created_at >= line] if line is not None else []))
     row = (await db.execute(
         select(CallRecord)
         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
         .where(*scope, match))).scalars().first()
+    if row is None and line is not None:
+        await db.close()  # no connection while ClickHouse answers
+        row = await (old_calls.by_id(old_scope, line, row_id) if row_id is not None
+                     else old_calls.by_ref(old_scope, line, call_id))
     if row is None:
         raise CallNotFound
     out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
@@ -182,7 +188,7 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
     source = row
     routed = row.credential_tier == "routed" and bool(row.call_ref)
     if routed:
-        source = await _served_child(db, caller, row, scope, out)
+        source = await _served_child(db, caller, row, scope, out, line, old_scope)
         if source is None:
             return out
     await _read_answer(db, caller, source, out, keep_reported_charge,
@@ -203,7 +209,7 @@ def _pending_note(ref: str) -> str:
 
 
 async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, scope: tuple,
-                        out: dict) -> CallRecord | None:
+                        out: dict, line: datetime | None, old_scope: old_calls.Scope) -> CallRecord | None:
     """Only a unique, visible child with an intact parent link can supply the routed raw answer."""
     since = await audit.child_rows_since(db, parent)
     children = (await db.execute(
@@ -214,6 +220,10 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
         .where(*scope, CallRecord.created_at >= since, CallRecord.created_at <= parent.created_at,
                CallRecord.call_ref.startswith(f"{parent.call_ref}:", autoescape=True))
         .order_by(CallRecord.id))).scalars().all()
+    if line is not None and since < line:   # the parent is old, or ran across the line
+        await db.close()
+        children = sorted([*children, *await old_calls.children(old_scope, line, parent, since)],
+                          key=lambda c: c.id)
     out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
                         "provider": c.provider, "status_code": c.status_code,
                         "has_result": c.archive_key_hash is not None} for c in children]
