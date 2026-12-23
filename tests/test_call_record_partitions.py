@@ -102,7 +102,6 @@ async def test_a_row_that_commits_late_is_never_left_out(before_swap, monkeypatc
     """A writer got its id, then waits; more ids than the overlap commit above it. A copy past that
     id would never look for it again, so the run waits for the writer and, past its limit, copies
     nothing and is not done."""
-    monkeypatch.setattr(partitions, "COMMIT_MARGIN", 2)
     monkeypatch.setattr(partitions, "WRITERS_WAIT_SECONDS", 0.2, raising=False)
     if copied_before:
         assert (await partitions.backfill(31, batch_rows=10, pause=0))["done"] is True
@@ -730,6 +729,25 @@ async def test_a_resumed_resync_takes_what_landed_behind_its_cursor(before_swap,
     assert (out["done"], out["resynced"]) == (True, 1)
     assert await _scalar("SELECT cost_charged_micro FROM callrecord_partitioned WHERE id = 20") == 1234
     assert partitions.NOTE_RESYNC_PASS not in await note()
+
+
+async def test_a_run_goes_on_above_the_noted_id_not_the_highest_copied_one(before_swap):
+    """The highest copied id says nothing about the ids below it once an upgrade copied past an open
+    writer and stopped; the note does. A build that did not write the note never copied such an id."""
+    await partitions.backfill(31, batch_rows=10, pause=0)
+    async with db.session_maker() as session:
+        note = await partitions.staged_note(session)
+        assert note[partitions.NOTE_COPIED_UPTO] == 40
+        await partitions._write_note(session, {**note, partitions.NOTE_COPIED_UPTO: 30})
+        await session.execute(text("DELETE FROM callrecord_partitioned WHERE id = 35"))
+        await session.commit()
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["copied"] == 1
+    async with db.session_maker() as session:
+        note = await partitions.staged_note(session)
+        assert note.pop(partitions.NOTE_COPIED_UPTO) == 40
+        await partitions._write_note(session, note)
+    out = await partitions.backfill(31, batch_rows=10, pause=0)
+    assert (out["copied"], out["batches"]) == (0, 0)
 
 
 async def test_a_second_backfill_while_one_runs_does_nothing(before_swap):

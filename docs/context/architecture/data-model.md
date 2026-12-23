@@ -546,7 +546,10 @@ the plain `callrecord`; this section is the preparation only.
    most `WRITERS_WAIT_SECONDS`, until every transaction that began before then has ended
    (`tag_spend_rollup.open_writers`; a session that the run's role cannot see, or that has
    `track_activities` off, counts as open, so the role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
-   not `done`; a row committing below the copied ids would otherwise be missed for good. The
+   not `done`; a row committing below the copied ids would otherwise be missed for good. Each batch
+   notes the id up to which every row is copied (`NOTE_COPIED_UPTO`, in a JSON comment on the table),
+   and the next run starts there, never at the highest copied id: an upgrade that stopped may have
+   copied past an open writer. The
    proof needs a sequence with `CACHE 1`, and a run refuses another. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
    batch on. By default a batch is 5,000 rows followed by a 0.5 s pause (`--batch-rows`,

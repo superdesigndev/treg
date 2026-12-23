@@ -48,11 +48,12 @@ DETACH_TIMEOUT = "60s"
 # can still commit: it reads the highest id, then waits at most this long for every transaction
 # that began before that moment to end.
 WRITERS_WAIT_SECONDS = 300.0
-# A run that continues above the last copied id starts this many ids below it, to spare.
-COMMIT_MARGIN = 20_000
-# The staged table's comment (JSON) carries when the first backfill run started: rows copied then
-# can still receive a late `hit`/`verdict`/`cost_charged_micro`, so the swap resyncs from that moment, not from "now".
+# The staged table's comment (JSON) is what a run and the swap (alembic 0168) continue from.
+# When the first run started: rows copied then can still get a late value.
 NOTE_BACKFILL_STARTED = "backfill_started_at"
+# Every row up to this id, down to the lowest copied one, is copied, and none can still commit there.
+# The highest copied id says neither: an upgrade that stopped may have copied past an open writer.
+NOTE_COPIED_UPTO = "copied_upto"
 # Late `hit`/`verdict`/`cost_charged_micro` values: how far the backfill's resync got, when that pass began, and the
 # cursor of a pass that has not finished. The swap reads them.
 NOTE_RESYNCED_UPTO = "resynced_upto"
@@ -259,14 +260,11 @@ async def staged_note(db) -> dict:
     return note if isinstance(note, dict) else {}
 
 
-async def _note_first_run(db) -> None:
-    """Record when the first backfill run started, once; later runs keep the first moment."""
-    note = await staged_note(db)
-    if NOTE_BACKFILL_STARTED in note:
-        await db.commit()
-        return
-    note[NOTE_BACKFILL_STARTED] = utcnow_naive().isoformat()
-    await _write_note(db, note)
+async def _write_note(db, note: dict) -> None:
+    # COMMENT takes no bind parameters; the note is JSON this code wrote, quotes doubled.
+    literal = json.dumps(note, sort_keys=True).replace("'", "''")
+    await db.execute(text(f"COMMENT ON TABLE {STAGED} IS '{literal}'"))
+    await db.commit()
 
 
 async def replica_lag_seconds() -> float:
@@ -345,8 +343,8 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
 
     Rows keep their ids. Each batch is one transaction over a bounded id range, and no batch
     takes a lock a reader or a writer waits for. A run first copies what was written since the
-    last one, then continues below the lowest id the target holds, newest first, until the rows
-    are older than `days`. A run that stops (`max_seconds`, a failure) is resumed by running it
+    last one (above `NOTE_COPIED_UPTO`), then continues below the lowest id the target holds, newest
+    first, until the rows are older than `days`. A run that stops (`max_seconds`, a failure) is resumed by running it
     again; `done` is true when the cutoff or the first row was reached. The highest id when the copy
     starts bounds the run, so no batch, the first included, takes rows written while it ran.
     Nothing is copied until every transaction older than the moment that id was read has ended
@@ -397,27 +395,31 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
         return not spent()
 
     async with session_factory() as db:
-        if await _relkind(db, TABLE) == "r" and await _relkind(db, STAGED) == "p":
-            source, target, out["phase"] = TABLE, STAGED, "before_swap"
-        else:
+        if await _relkind(db, TABLE) != "r" or await _relkind(db, STAGED) != "p":
             return out
+        out["phase"] = "before_swap"
         # Another session could hold a cached range of ids and use a low one much later.
         cache = (await db.execute(text(
             "SELECT seqcache FROM pg_sequence WHERE seqrelid = "
-            "to_regclass(pg_get_serial_sequence(:name, 'id'))"), {"name": source})).scalar()
+            "to_regclass(pg_get_serial_sequence(:name, 'id'))"), {"name": TABLE})).scalar()
         if cache != 1:
             return {**out, "done": False,
-                    "refused": f"the id sequence of {source} has CACHE {cache}; the copy needs CACHE 1"}
-        oldest_copied, newest_copied = (await db.execute(text(
-            f"SELECT min(id), max(id) FROM {target}"))).one()
-        await db.commit()
-        await _note_first_run(db)
+                    "refused": f"the id sequence of {TABLE} has CACHE {cache}; the copy needs CACHE 1"}
+        note = await staged_note(db)
+        if NOTE_BACKFILL_STARTED not in note:
+            note[NOTE_BACKFILL_STARTED] = utcnow_naive().isoformat()
+        if NOTE_COPIED_UPTO not in note:
+            # A run of a build without this note copied no id that was not confirmed.
+            newest_copied = (await db.execute(text(f"SELECT max(id) FROM {STAGED}"))).scalar()
+            if newest_copied is not None:
+                note[NOTE_COPIED_UPTO] = int(newest_copied)
+        await _write_note(db, note)
         out["deleted_orphans"] = await delete_rows_of_deleted_teams(
-            table=target, between_batches=between_batches, session_factory=session_factory)
+            between_batches=between_batches, session_factory=session_factory)
         if out["deleted_orphans"] and spent():
             return {**out, "done": False}
         # The run copies up to here; what is written meanwhile is the next run's.
-        top = int((await db.execute(text(f"SELECT max(id) FROM {source}"))).scalar() or 0)
+        top = int((await db.execute(text(f"SELECT max(id) FROM {TABLE}"))).scalar() or 0)
         await db.commit()
         out["waiting"] = await open_writers(session_factory, await database_now(session_factory),
                                             wait_s=min(WRITERS_WAIT_SECONDS, remaining()))
@@ -425,24 +427,31 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
             return {**out, "done": False}
 
         async def copy() -> bool:
-            if newest_copied is not None:
-                for first in range(max(newest_copied - COMMIT_MARGIN, oldest_copied), top + 1,
-                                   batch_rows):
-                    out["copied"] += await _copy_ids(db, source, target, first,
-                                                     min(first + batch_rows, top + 1), session_factory)
-                    out["batches"] += 1
-                    if not await between_batches():
-                        return False
+            if NOTE_COPIED_UPTO not in note:   # nothing is copied: all of it is below, newest first
+                note[NOTE_COPIED_UPTO] = top
+                await _write_note(db, note)
+            first = (await db.execute(text(f"SELECT min(id) FROM {TABLE} WHERE id > :upto"),
+                                      {"upto": note[NOTE_COPIED_UPTO]})).scalar() or top + 1
+            await db.commit()
+            while first <= top:
+                below = min(first + batch_rows, top + 1)
+                out["copied"] += await _copy_ids(db, TABLE, STAGED, first, below, session_factory)
+                out["batches"] += 1
+                note[NOTE_COPIED_UPTO] = below - 1
+                await _write_note(db, note)
+                first = below
+                if not await between_batches():
+                    return False
             while True:
-                below = (await db.execute(text(f"SELECT min(id) FROM {target}"))).scalar() or top + 1
+                below = (await db.execute(text(f"SELECT min(id) FROM {STAGED}"))).scalar() or top + 1
                 first, oldest, newest = (await db.execute(text(
                     f"SELECT min(id), min(created_at), max(created_at) FROM ("
-                    f"SELECT id, created_at FROM {source} WHERE id < CAST(:below AS bigint) "
+                    f"SELECT id, created_at FROM {TABLE} WHERE id < CAST(:below AS bigint) "
                     f"ORDER BY id DESC LIMIT :rows) batch"), {"below": below, "rows": batch_rows})).one()
                 await db.commit()
                 if first is None or newest < cutoff:
                     return True
-                out["copied"] += await _copy_ids(db, source, target, first, below, session_factory)
+                out["copied"] += await _copy_ids(db, TABLE, STAGED, first, below, session_factory)
                 out["batches"] += 1
                 out["reached"] = oldest.isoformat()
                 if not await between_batches():
@@ -454,13 +463,6 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
                                            between_batches=between_batches):
             return {**out, "done": False}
         return out
-
-
-async def _write_note(db, note: dict) -> None:
-    # COMMENT takes no bind parameters; the note is JSON this code wrote, quotes doubled.
-    literal = json.dumps(note, sort_keys=True).replace("'", "''")
-    await db.execute(text(f"COMMENT ON TABLE {STAGED} IS '{literal}'"))
-    await db.commit()
 
 
 async def _first_id_at(db, since: datetime, top: int) -> int:
