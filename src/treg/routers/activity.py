@@ -8,7 +8,7 @@ that a later page fills in above rows already shown.
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
+from sqlalchemy import literal_column, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlmodel import select
@@ -29,6 +29,9 @@ NOT_A_CALL = ("async_poll", "local_run")
 # The feed's order is (created_at, rank, id), newest first. Rank breaks a timestamp tie between
 # sources, whose ids share no space; the letter is the prefix a run's id already carries.
 _RANK = {"c": 2, "l": 1, "s": 0}
+
+# A constant, so the partial index `ix_callrecord_org_local_run` matches in a generic plan too.
+_LOCAL_RUN = literal_column("'local_run'")
 
 # One key's calls are read by id, and audit rows land slightly out of time order: this many rows past
 # the page are read too, so a call that landed late still takes its place by time.
@@ -95,7 +98,7 @@ async def activity_feed(
                     *pinned_tag_predicates(CallRecord.tags, pins),
                     *_older(CallRecord.created_at, CallRecord.id, "c", cursor)))
     local = (select(CallRecord)
-             .where(CallRecord.org_id == caller.org_id, CallRecord.kind == "local_run",
+             .where(CallRecord.org_id == caller.org_id, CallRecord.kind == _LOCAL_RUN,
                     CallRecord.method == "GRANT", *pinned_tag_predicates(CallRecord.tags, pins),
                     *_older(CallRecord.created_at, CallRecord.id, "l", cursor))
              .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()))
