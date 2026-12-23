@@ -15,11 +15,11 @@ source:
 # 2026-08-20), matching the pricing page verbatim. Dollars come from the credit rate in fx.yaml
 # ($49/mo ÷ 2,000 credits = $0.0245/credit).
 #
-# What is FREE and worth knowing: lead SEARCH itself costs nothing — POST /search and
-# POST /search/count returned full lead records with the credit balance unchanged. You pay only to
-# reveal a contact channel (email / phone / LinkedIn URL). POST /lookalikes/preview is likewise a
-# free look at similar companies; /lookalikes/search is the same query with credits attached.
-# Every /*/filters/* discovery route and every job status/results/list route is free too.
+# Lead search (each cursor page included), the count and POST /lookalikes/preview have a free
+# allowance per account and calendar month; past it every successful call costs credits, one that
+# finds nothing included. The vendor publishes neither figure; the balance moves by 1 credit per
+# call, and every call is priced at that. Every /*/filters/* discovery route and every job
+# status/results/list route is free.
 #
 # Misses are free on every enrichment channel ("costs 1 credit on a hit; a miss is free"), and a
 # repeat enrichment of a person already revealed on this account did not charge again (observed:
@@ -34,7 +34,7 @@ source:
 limits: "429 is a documented response on every route; no numeric rate limit is published"
 pricing_url: https://www.leadsforge.ai/pricing
 endpoints:
-  # --- people search (free) ----------------------------------------------------------------------
+  # --- people search -----------------------------------------------------------------------------
   - id: leadsforge.people.search
     cache:
       ignore_paths: ["cursor"]
@@ -80,15 +80,17 @@ endpoints:
     test_request:
       body: {companyDomains: {include: ["stripe.com"]}, leadSeniorities: {include: ["c_suite"]}, limit: 2}
     price:
-      value: '0'
-      currency: USD
+      value: '1'
+      currency: credit
+      per: 1
       unit: call
-      note: credit balance was identical before and after this call (100 -> 100) on 2026-08-20; the pricing page prices only revealed contact channels, never the search
+      note: 1 credit per successful call, an empty answer included
     provenance:
       source: observed
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.leads, op: present}, {path: response.leads, op: empty}]}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
@@ -112,12 +114,18 @@ endpoints:
       note: "size the audience before paying to enrich it; accepts the identical body to POST /search"
     test_request:
       body: {companyDomains: {include: ["stripe.com"]}, leadSeniorities: {include: ["c_suite"]}}
-    price: {value: '0', currency: USD, unit: call, note: balance unchanged across the call on 2026-08-20}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: 1 credit per successful call, an empty answer included
     provenance:
       source: observed
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: {path: response.totalCount, op: equals, value: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
@@ -456,8 +464,8 @@ endpoints:
     scope: any_account
     method: POST
     path: /lookalikes/preview
-    name: "Preview lookalike companies for seed domains (free)"
-    summary: "Free, uncharged preview of companies similar to the provided domains."
+    name: "Preview lookalike companies for seed domains"
+    summary: "Preview of companies similar to the provided domains, at one price per call."
     input:
       body:
         domains: {type: array, items: {type: string}, required: true, note: "seed company domains", example: ["stripe.com"]}
@@ -465,19 +473,21 @@ endpoints:
         categories: {type: array, items: {type: string}, required: false, note: "industry categories"}
         fundingStages: {type: array, items: {type: string}, required: false, note: "funding stage filter"}
         locations: {type: array, items: {type: object}, required: false, note: "country ISO 3166-1 alpha-2 codes or region ids from leadsforge.companies.lookalike.filters.locations", example: [{id: "US", type: "country"}]}
-      note: "returns company metadata only — no people, no credits. Use it to shape the filter set before paying for the same query on the search route."
+      note: "returns company metadata only, no people. Use it to shape the filter set before paying for the same query on the search route."
     test_request:
       body: {domains: ["stripe.com"], employeeRanges: ["201-500"]}
     price:
-      value: '0'
-      currency: USD
+      value: '1'
+      currency: credit
+      per: 1
       unit: call
-      note: documented as free and confirmed live — balance unchanged at 89 across the call
+      note: 1 credit per successful call, an empty answer included
     provenance:
-      source: docs
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
+      source: observed
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
