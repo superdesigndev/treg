@@ -3041,7 +3041,9 @@ adapters:
     in_expr: {queryParams.perPage: limit}
     const: {queryParams.page: "1"}
     out: {reactions: results, count: totalResults}
+  # Not a router candidate: the provider answers these requests with an error body.
   justoneapi.linkedin-get-post-reactions-v1:
+    route: false
     accepts: [[post_id]]
     in:  {post_id: queryParams.postId}
     const: {queryParams.page: "1", queryParams.type: all}
