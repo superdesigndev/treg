@@ -3,7 +3,7 @@ export default {
 defaultBinding(){ return {secret_id:(this.secrets[0]?this.secrets[0].id:null), injector:'env', location:'header', name:'Authorization', format:'Bearer {secret}', secret_field:'access_token'}; },
 async loadProjectsIfNeeded(){ if(this.projects.length || !this.activeOrgId || !this.canAdmin) return;
       this.projects = await this.api('/orgs/'+this.activeOrgId+'/projects').catch(()=>[]); },
-openAddTool(mode){ this.addToolMenu=false; this.loadProjectsIfNeeded(); this.loadSecrets().then(()=>{
+openAddTool(mode){ this.elements.addToolTrigger?.focus(); this.addToolMenu=false; this.loadProjectsIfNeeded(); this.loadSecrets().then(()=>{
       this.tForm = mode==='cli'
         ? {id:null, mode:'cli', name:'', base_url:'', bindings:[],
            cli:{bin:'', package:'', enabled:true, auth_mechanism:'env', deny:[], deny_defaults:true,

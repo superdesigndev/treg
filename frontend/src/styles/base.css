@@ -152,6 +152,7 @@
   .dropdown{position:absolute;top:108%;left:0;width:300px;max-width:calc(100vw - 32px);background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 34px rgba(0,0,0,.28);padding:6px;z-index:30}
   .dropdown .row{padding:8px 10px;border-radius:7px;display:flex;justify-content:space-between;gap:10px;align-items:center;cursor:pointer}
   .dropdown .row:hover{background:var(--panel2)} .dropdown .row.off{opacity:.6}
+  .dropdown button.row{width:100%;border:0;background:none;color:inherit;text-align:left}
   .row-actions{display:inline-flex;align-items:center;justify-content:flex-end;gap:6px}
   .key-actions-menu{position:fixed;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:10px;
     box-shadow:0 12px 34px rgba(0,0,0,.28);padding:5px;z-index:70}

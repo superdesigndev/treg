@@ -20,8 +20,8 @@ async fullTool(t){  // skill pages carry tool SUMMARIES — resolve the full rec
       let full=(this.tools||[]).find(x=>x.id===t.id);
       if(!full && !(t.bindings||t.cli)){ try{ full=(await this.api('/tools')).find(x=>x.id===t.id); }catch(e){} }
       return full||t; },
-async configureTool(t){ this.cfgMenu=false; this.openEditTool(await this.fullTool(t)); },
-async tryDetailTool(t){ this.tryMenu=false; this.openUse(await this.fullTool(t)); },
+async configureTool(t){ if(this.cfgMenu) this.elements.cfgMenuTrigger?.focus(); this.cfgMenu=false; this.openEditTool(await this.fullTool(t)); },
+async tryDetailTool(t){ if(this.tryMenu) this.elements.tryMenuTrigger?.focus(); this.tryMenu=false; this.openUse(await this.fullTool(t)); },
 async copyDetail(text, tag){ if(!(await this.toClipboard(text))) return; this.detailCopied=tag; setTimeout(()=>{ if(this.detailCopied===tag) this.detailCopied=''; },1500); },
 rowTarget(t){  // where a tools-list row leads: a skill-born tool opens its SKILL (the shareable thing), a bare endpoint opens the tool page
       if(t.bundle_id){ const b=this.bundles.find(x=>x.id===t.bundle_id); if(b) return {kind:'skill', name:b.name}; }
