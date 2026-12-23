@@ -44,6 +44,7 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/auth.py": {API}, "application/billing.py": {API}, "application/connect.py": {API},
     "application/end_users.py": {API},
     "application/old_calls.py": {API},
+    "application/old_calls_check.py": {"read_session_maker"},
     # SSO reads/writes close before WorkOS and Stripe requests; the callback and webhook use
     # short API-pool transactions on the request path.
     "application/enterprise_sso.py": {API},

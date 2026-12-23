@@ -10,6 +10,7 @@ import contextlib
 import json
 import os
 from datetime import datetime, timedelta
+from types import SimpleNamespace
 from urllib.parse import urlsplit
 
 import httpx
@@ -18,7 +19,7 @@ from pydantic import ValidationError
 from sqlalchemy import delete, func, select, update
 
 from conftest import seed_teams
-from treg import archive
+from treg import archive, worker
 from treg.application import call_history, feedback, old_calls
 from treg.application.old_calls import OldCallsUnavailable, Scope
 from treg.application.onboard import demo
@@ -1087,3 +1088,43 @@ async def test_what_a_deleted_team_left_is_no_evidence(clients, team, ch):
     async with session_maker() as db:
         assert (await db.execute(select(CallMark.evidence_verified))).scalar_one() is False
         assert (await db.execute(select(Feedback.verified_call_ids))).scalar_one() == []
+
+
+@needs_clickhouse
+async def test_the_check_counts_differences_and_shows_no_call(clients, team, ch, capsys):
+    await seed_teams(team + 1)
+    await made(team + 1, SINCE)
+    await store(*around_the_line(team, team + 1), *routed(team, "aa", -5, [-20, -10], tags={"customer": "private-tag"}))
+    await copy(ch)
+
+    async def check(**args) -> tuple[int, dict]:
+        code = await worker._admin_old_calls_check(SimpleNamespace(**{"org": None, "teams": 20, "limit": 200, **args}))
+        return code, json.loads(capsys.readouterr().out)
+
+    code, same = await check()
+    assert (code, same["different_fields"], same["missing"], same["teams"]) == (0, {}, 0, 2) and same["calls"] > 20
+    async with session_maker() as db:
+        changed = (await db.execute(select(CallRecord).where(CallRecord.call_ref == "aa"))).scalar_one()
+        changed.cost_charged_micro, changed.path, changed.end_user_id = 99, "private-path", 5
+        await db.commit()
+    await store(call(team, -2, call_ref="private-ref"))
+    code, result = await check(org=[team])
+    assert (code, result["teams"], set(result["different_fields"])) == (1, 1, {"cost_charged_micro", "path", "end_user_id"})
+    assert result["missing"] > 0 and "private" not in json.dumps(result)
+    await made(team, LINE - timedelta(seconds=15))
+    code, result = await check(org=[team])
+    assert (code, result["before_team"]) == (1, 1)
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("is_demo", [False, True])
+async def test_the_check_expects_calls_from_before_a_demo_team_alone(clients, team, ch, capsys, is_demo):
+    await store(call(team, -120), call(team, -60))
+    await copy(ch)
+    await made(team, LINE - timedelta(seconds=90))
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == team).values(demo=is_demo))
+        await db.commit()
+    code = await worker._admin_old_calls_check(SimpleNamespace(org=[team], teams=20, limit=200))
+    result = json.loads(capsys.readouterr().out)
+    assert (code, result["before_team"], result["missing"]) == ((0, 0, 0) if is_demo else (1, 1, 0))
