@@ -37,6 +37,7 @@ sources:
   - src/treg/alembic/versions/0067_org_archive_opt_out.py
   - tests/test_archive_opt_out.py
   - tests/test_call_data_erasure.py
+  - tests/test_call_data_erasure_old_calls.py
   - src/treg/application/archive_retention.py
   - src/treg/domain/governance/archive_objects.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
@@ -358,6 +359,32 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
   `--review`/`--mark` named go.
+
+**Old calls.** Where old call records are read from ClickHouse ([old-calls](old-calls.md)), the plan
+asks there too, by the same line, before it opens its own session: for the named calls, the calls
+they were made for and the children of both. It adds what it finds to the rows here, whatever their
+age: until they are dropped, only these hold error evidence, and a call that one side lacks is still
+found on the other. ClickHouse is not asked about a call that is here and was made an hour or more
+after the line, since its whole run is here too. treg never writes there: the execute lists each call in
+`callrecordremoval`, with or without a row here, in the transaction that erases the rest, and every
+reader applies that table to what it reads, so the call reads as erased before the operator's own
+job has applied it.
+
+What the operator sees:
+
+- Run both commands with the `TREG_OLD_CALLS_*` settings of the web service. Without them they
+  search this database alone and say nothing of the calls it no longer has.
+- When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
+  call records in ClickHouse could not be read", no fingerprint and exit status 1. Nothing was erased,
+  no object either: run the same command again. The execute reads ClickHouse for its own plan and
+  deletes only after that.
+- `old_call_refs` in the dry run names the calls that lose what is stored of them and that ClickHouse has;
+  `old_calls_listed` in the result counts them. `calls_scrubbed`, `calls_unlinked` and `calls_trimmed` count
+  rows of this database, so for a call that only ClickHouse has they are 0.
+- A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
+  It changes when error evidence goes with the rows that are dropped here: run the dry run again.
+- Another team's old call is "not found", not "belongs to another team": a read there is bound to
+  the team. So is a call from before the team was made (`Scope.team_since`).
 
 Accepted limits: the archive is not opted out meanwhile, so a new call asking the same question
 records it again; a question another team also paid for keeps its answer, since that answer is

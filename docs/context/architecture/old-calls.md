@@ -10,6 +10,7 @@ sources:
   - src/treg/routers/activity.py
   - src/treg/api.py
   - src/treg/application/feedback.py
+  - src/treg/application/call_data_erasure.py
   - tests/test_old_calls.py
 related:
   - architecture/data-model.md
@@ -94,10 +95,9 @@ were made, which no reader would find. Demo teams, whose sample calls are such c
 that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
 
-The erasure of a call's data (`application/call_data_erasure.py`) and the background jobs that look
+The search for the calls to erase (`call_data_erasure.find_calls`) and the background jobs that look
 back at calls read this database only. They have to follow old calls to ClickHouse before
-`TREG_CALLRECORD_RETENTION_DAYS` drops them: an erasure would miss a dropped call, and a dropped
-child of a call that is still here, without saying so.
+`TREG_CALLRECORD_RETENTION_DAYS` drops them: the search would miss a dropped call without saying so.
 
 ## Readers
 
@@ -120,3 +120,6 @@ child of a call that is still here, without saying so.
   attempt and whether a named reference is the team's are read from there. The allowance is
   checked first, given back while ClickHouse answers and spent with the row that is saved, so no
   connection is held and a 503 spends nothing.
+- **`erase-call-data`** finds the named calls, their parents and the children of both on either side
+  ([archive](archive.md), "Erasing specific call data"). It is the one reader that keeps this database's
+  rows from before the line: it must reach every copy, and error evidence is only here.
