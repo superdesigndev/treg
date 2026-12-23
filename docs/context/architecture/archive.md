@@ -309,7 +309,7 @@ shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or as
 text that holds a backslash is also read with its JSON string escapes decoded (`\uXXXX`, surrogate
 pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison input is also
 searched for the values as such an encoder writes them. Read-only: it
-starts at the window's first call, reads pages of capped statements with a pause between them, and
+walks the window by time, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`

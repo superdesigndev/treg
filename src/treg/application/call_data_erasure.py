@@ -604,6 +604,13 @@ async def _archived_requests(key_hashes: list[str], session_factory) -> dict[str
     return found
 
 
+def _after(calls, after: tuple[datetime, int]) -> tuple:
+    """The rows past this (created_at, id). In that order and not by id, since a call can have a lower
+    id than one made before it; the first condition alone is what the (org_id, created_at) index serves."""
+    at, row_id = after
+    return calls.created_at >= at, or_(calls.created_at > at, calls.id > row_id)
+
+
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
     """The team's calls in the last `days` whose upstream URL, stored request (the archive's
@@ -624,12 +631,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
         await _bounded(db)
         if await _misses_old_calls(db):
             return {"org_id": org_id, "days": days, "error": OLD_CALLS_NOT_SEARCHED}
-        # Start at the window: paging from the team's first call would read its whole history.
-        first = (await db.execute(
-            select(CallRecord.id).where(CallRecord.org_id == org_id,
-                                        CallRecord.created_at >= since - audit.CHILD_ROWS_MARGIN)
-            .order_by(CallRecord.created_at, CallRecord.id).limit(1))).scalar()
-    after = (first or 0) - 1
+    after = (since, 0)
 
     def hit(*parts) -> bool:
         blob = " ".join(p.decode("utf-8", "replace") if isinstance(p, bytes) else p
@@ -658,19 +660,18 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
     except old_calls.OldCallsUnavailable:
         return {"org_id": org_id, "days": days, "error": OLD_CALLS_UNREADABLE}
 
-    while first is not None:
+    while True:
         async with session_factory() as db:
             await _bounded(db)
             rows = (await db.execute(
-                select(CallRecord.id, CallRecord.call_ref, CallRecord.path, CallRecord.error_request,
+                select(CallRecord.id, CallRecord.created_at, CallRecord.call_ref, CallRecord.path, CallRecord.error_request,
                        CallRecord.error_response, ArchiveKey.req_url, ArchiveKey.req_body)
                 .outerjoin(ArchiveKey, ArchiveKey.key_hash == CallRecord.archive_key_hash)
-                .where(CallRecord.org_id == org_id, CallRecord.created_at >= since,
-                       CallRecord.id > after)
-                .order_by(CallRecord.id).limit(_FIND_PAGE))).all()
+                .where(CallRecord.org_id == org_id, *_after(CallRecord, after))
+                .order_by(CallRecord.created_at, CallRecord.id).limit(_FIND_PAGE))).all()
         if not rows:
             break
-        after = rows[-1].id
+        after = (rows[-1].created_at, rows[-1].id)
         scanned += len(rows)
         for row in rows:
             if not row.call_ref:

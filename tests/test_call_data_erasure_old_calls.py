@@ -387,6 +387,17 @@ async def test_the_search_finds_the_same_calls_wherever_they_are(clients, team, 
     assert (scanned["calls_scanned"], scanned["old_calls_scanned"]) == (1, 5)
 
 
+@pytest.mark.parametrize("page", [1, 2, 3, 2000])
+async def test_the_search_reads_every_call_whatever_the_order_of_the_ids(clients, team, monkeypatch, page):
+    """Ids do not rise with the time of the call, and calls can share one moment."""
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    made = {"a": (102, 0), "b": (101, 0.001), "c": (103, 5), "d": (104, 5), "e": (100, 5), "f": (7, 2 * HOUR)}
+    await store(*(call(team, at, id=n, call_ref=ref, path=SOMEONE) for ref, (n, at) in made.items()))
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert (found["call_refs"], found["calls_scanned"]) == (list(made), len(made))
+
+
 @needs_clickhouse
 async def test_the_search_leaves_out_what_is_erased_or_before_its_window(clients, team, ch, monkeypatch):
     """The erased one still has its path in ClickHouse."""
