@@ -28,7 +28,7 @@ from ..models import (
     ShowcaseApp, ShowcaseVote, SignupPromoClaim, User, WebArenaRun,
 )
 from ..timeutil import utcnow_naive
-from . import archive_erasure
+from . import archive_erasure, enterprise_sso, lifecycle_email, showcase
 
 _DEADLINE_S = 120
 _LIMITS = {"statement_timeout": "30s", "lock_timeout": "5s", "idle_in_transaction_session_timeout": "60s"}
@@ -37,12 +37,15 @@ _RETRYABLE = {"57014", "55P03", "40P01"}
 
 # Every row that is the person's, by the column that names them.
 ACCOUNT_ROWS = (
-    (DenyRule, "user_id"), (EnterpriseSSOBlock, "user_id"), (EnterpriseSSOIdentity, "user_id"),
-    (Referral, "referrer_user_id"), (Referral, "referred_user_id"), (OAuthCode, "user_id"),
-    (ShowcaseVote, "user_id"), (LifecycleEmail, "user_id"),
+    (DenyRule, "user_id"), (Referral, "referrer_user_id"), (Referral, "referred_user_id"),
+    (OAuthCode, "user_id"),
 )
-# Handled by hand: teams first, whole token families, and a team's entry that only loses its author.
-HANDLED_ROWS = ((Membership, "user_id"), (OAuthRefresh, "user_id"), (ShowcaseApp, "submitted_by"))
+# Handled by hand: teams first, whole token families, and the tables only their own module writes.
+HANDLED_ROWS = (
+    (Membership, "user_id"), (OAuthRefresh, "user_id"), (EnterpriseSSOBlock, "user_id"),
+    (EnterpriseSSOIdentity, "user_id"), (ShowcaseVote, "user_id"), (ShowcaseApp, "submitted_by"),
+    (LifecycleEmail, "user_id"),
+)
 # Rows that name the account by number and stay: a once-per-person claim, or a team's own record.
 KEPT_ROWS = (
     (SignupPromoClaim, "user_id"), (AffiliateClaim, "user_id"), (ReferralAffiliateEvent, "user_id"),
@@ -185,7 +188,9 @@ async def _delete_account_rows(db, user_id: int) -> None:
         await db.execute(delete(OAuthGrant).where(OAuthGrant.family_id.in_(family_ids)))
     for model, column in ACCOUNT_ROWS:
         await db.execute(delete(model).where(getattr(model, column) == user_id))
-    await db.execute(update(ShowcaseApp).where(ShowcaseApp.submitted_by == user_id).values(submitted_by=None))
+    await enterprise_sso.erase_user_links(db, user_id)
+    await showcase.erase_user(db, user_id)
+    await lifecycle_email.erase_user(db, user_id)
     await db.execute(delete(Invite).where(Invite.email == user.email))
     await db.execute(delete(AdClickStash).where(AdClickStash.email == user.email))
     await db.delete(user)

@@ -3271,7 +3271,7 @@ class ShowcaseCursor(SQLModel, table=True):
 
 class ShowcaseVote(SQLModel, table=True):
     """One signed-in person's upvote on one app: the row is the vote. Written only by
-    `application.showcase.vote`; taking the upvote back deletes the row."""
+    `application/showcase.py`; taking the upvote back deletes the row."""
 
     __table_args__ = (
         UniqueConstraint("app_id", "user_id", name="uq_showcasevote_app_user"),

@@ -15,7 +15,7 @@ from treg.domain.governance import teams
 from treg.infra.db import session_maker
 from treg.models import (
     AdClickStash, ApiKey, CallRecord, CreditBlock, Invite, LifecycleEmail, Membership, OAuthGrant,
-    OAuthRefresh, Org, Referral, SearchLog, SignupPromoClaim, User,
+    OAuthRefresh, Org, Referral, SearchLog, ShowcaseApp, ShowcaseVote, SignupPromoClaim, User,
 )
 from treg.timeutil import utcnow_naive
 
@@ -100,6 +100,8 @@ async def test_the_account_goes_with_its_own_team_and_everything_of_theirs(c):
         SearchLog(query="q", org_id=own, user_email="omar@x.dev"),
         CallRecord(org_id=own, user_email="omar@x.dev", tool_name="t", method="GET", path="/x", status_code=200),
     )
+    await _add(ShowcaseApp(id=1, org_id=theirs, submitted_by=uid))
+    await _add(ShowcaseVote(app_id=1, user_id=uid), ShowcaseVote(app_id=1, user_id=other))
     plan = await _plan(c, uid)
     assert [t["org_id"] for t in plan["teams"]] == [own]
     assert sorted(x["machine"] for x in plan["teams"][0]["members"]) == [False, True]
@@ -116,6 +118,8 @@ async def test_the_account_goes_with_its_own_team_and_everything_of_theirs(c):
     for model in (Referral, OAuthRefresh, OAuthGrant, LifecycleEmail, AdClickStash, SearchLog):
         assert await _all(model) == [], model.__name__
     assert [i.email for i in await _all(Invite)] == ["else@x.dev"]
+    assert [(a.org_id, a.submitted_by) for a in await _all(ShowcaseApp)] == [(theirs, None)]
+    assert [v.user_id for v in await _all(ShowcaseVote)] == [other]
     assert uid in {claim.user_id for claim in await _all(SignupPromoClaim)}
     assert (await c.get(f"/admin/users/{uid}/deletion-plan", headers=ADMIN)).status_code == 404
     again = await c.delete(f"/admin/users/{uid}", headers=ADMIN, params={"fingerprint": plan["fingerprint"]})
