@@ -1099,6 +1099,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True

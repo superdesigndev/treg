@@ -53,6 +53,11 @@
     },
     {
       "args": [],
+      "class": "treg.infra.request_cpu.RequestCpuMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
       "class": "treg.api._AdminPortMiddleware",
       "kwargs": {}
     },

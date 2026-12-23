@@ -113,7 +113,7 @@ from .feedback_contract import (
     MarkVerdict, ReviewUsefulness,
 )
 from .domain.catalog.stats import EndpointObservationReader
-from .infra import org_traffic
+from .infra import org_traffic, request_cpu
 
 _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False,
                          idempotent_hint=True)
@@ -378,6 +378,20 @@ class _UnknownCallArguments:
                                   unknown_arguments=_unknown_argument_names(unknown))
         return CallToolResult(content=[TextContent(type="text", text=json.dumps(refusal))],
                               structured_content=refusal, is_error=True)
+
+
+class _NameRequestCpu:
+    """Name the message for the `request_cpu` log, from the methods and tools this server has."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        if ctx.method == "tools/call":
+            tool = (ctx.params or {}).get("name")
+            request_cpu.name(f"mcp {tool}" if isinstance(tool, str) and tool in _V1_TOOL_SCOPES else "mcp tools/call")
+        elif ctx.method in ("initialize", "tools/list"):
+            request_cpu.name(f"mcp {ctx.method}")
+        return await call_next(ctx)
 
 
 class _CallValidationTelemetry:
@@ -863,7 +877,7 @@ mcp = MCPServer(
     ),
     instructions=_INSTRUCTIONS,
     extensions=[mcp_skills.extension],
-    middleware=[_StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
+    middleware=[_NameRequestCpu(), _StaticSurfaceCapabilities(), _SkillsGate(), _RetiredDirectoryTools(),
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS), _CallBodyLast(),
