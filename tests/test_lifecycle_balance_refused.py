@@ -155,7 +155,9 @@ async def test_a_run_that_scanned_before_another_run_sent_does_not_send_again(c,
 async def test_each_team_of_one_owner_is_told(c, on):
     first = await _idle_card_team(c, "two@x.dev")
     token = await verified_identity(c, "two@x.dev")
-    second = (await c.post("/orgs", json={"name": "second"}, headers={"X-Treg-Token": token})).json()["org_id"]
+    r = await c.post("/orgs", json={"name": "second"}, headers={"X-Treg-Token": token})
+    assert r.status_code == 200, r.text
+    second = r.json()["org_id"]
     async with session_maker() as db:
         await money.topup(db, second, 10_000_000, "pi_second")
         await db.commit()
