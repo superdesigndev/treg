@@ -103,6 +103,18 @@ class EndpointIndex(dict):
         return row if row is not None else super().get(self._aliases.get(key), default)
 
 
+def _by_capability(endpoints: Iterable[dict], adapters: dict) -> dict[str, list[dict]]:
+    """capability -> the rows that serve it, in catalog order: a row's own capability, and any other
+    its adapter was verified for."""
+    serving: dict[str, list[dict]] = {}
+    for e in endpoints:
+        adapter = adapters.get(e["id"])
+        for capability in {e["capability"], *(adapter.verified_capabilities if adapter else ())}:
+            if capability:
+                serving.setdefault(capability, []).append(e)
+    return serving
+
+
 @dataclass(frozen=True)
 class Catalog:
     fx: dict[str, float] = field(default_factory=dict)           # currency -> USD rate (fx.yaml)
@@ -148,6 +160,7 @@ class Catalog:
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
+    _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -177,10 +190,9 @@ class Catalog:
         return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
 
     def for_capability(self, capability: str) -> list[dict]:
-        return [e for e in self.endpoints if capability and (
-            e["capability"] == capability or
-            (e["id"] in self.adapters and capability in self.adapters[e["id"]].verified_capabilities)
-        )]
+        if self._capability_rows is None:
+            object.__setattr__(self, "_capability_rows", _by_capability(self.endpoints, self.adapters))
+        return list(self._capability_rows.get(capability, ()))
 
     def for_platform(self, slug: str) -> list[dict]:
         return [e for e in self.endpoints if e["platform"] == slug]
@@ -767,10 +779,11 @@ def _parse(directory: Path) -> Catalog:
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
+    serving = _by_capability(endpoints, adapters)
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
             continue
-        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view, _table_price)
+        row = routed_endpoint(contract, serving.get(cap, []), adapters, cat.cost_view, _table_price)
         if row is not None and row["id"] not in by_id:
             _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
