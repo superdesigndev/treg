@@ -1,4 +1,4 @@
-"""SE Ranking's outcome plugin."""
+"""SE Ranking's outcome and cost plugins."""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ import json
 
 import pytest
 
-from treg.domain.plugins import Answer, seranking
-
+from treg.domain.plugins import Answer, Request, seranking
 
 
 def _answer(body: object) -> Answer:
@@ -23,3 +22,21 @@ def _answer(body: object) -> Answer:
 ])
 def test_no_keyword_data_needs_every_keyword_without_data(body, missed):
     assert seranking.no_keyword_data(None, _answer(body)) is missed
+
+
+PAST, NOW = {"keyword": "a", "previous_position": 3}, {"keyword": "a", "prev_pos": None}
+
+
+@pytest.mark.parametrize("query,held,body,found", [
+    ({"limit": "1000"}, {"request": 1}, [NOW, NOW], {"request": 1}),
+    ({"limit": "1000", "year": "2025"}, {"request": 1}, [NOW, NOW], {"request": 1}),
+    ({"year": "2025", "month": "6", "limit": "1000"}, {"keyword": 1000}, [PAST, PAST], {"keyword": 2}),
+    ({"year": "2025", "month": "6", "limit": "5000"}, {"keyword": 1000}, [], {"keyword": 0}),
+    ({"year": 2025, "month": 6}, {"keyword": 100}, [PAST], {"keyword": 1}),
+    ({"year": "2099", "month": "6"}, {"keyword": 100}, [NOW], {"request": 1}),
+    ({"year": "2025", "month": "6"}, {"keyword": 100}, {"error": "x"}, {"request": 1}),
+])
+def test_ranked_keywords_bill_a_past_month_by_the_keyword(query, held, body, found):
+    request = Request(method="GET", query=query, body=None)
+    assert seranking.ranked_keywords_held(request) == held
+    assert seranking.ranked_keywords_found(request, _answer(body)) == found

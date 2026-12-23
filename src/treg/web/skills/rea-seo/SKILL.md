@@ -85,7 +85,7 @@ Ask before the first call for anything missing: mode, target domain, the user's 
 | D10 | Dated moves | sitemap lastmod, changelog, new families, new links (`catalog_search` "new and lost backlinks"), Google update dates, Meta ads (`scrapecreators.v1-facebook-adlibrary-search-companies` -> `scrapecreators.v1-facebook-adlibrary-company-ads`), Google ads (`serpapi.google.ads.transparency`), YouTube dates, press -> `rea/moves.csv` | ~$0.20 |
 | D11 | Hidden searches | Google rank for each ChatGPT hidden search, `dataforseo.google.serp.organic`, cap 30 | ~$0.10 |
 | D12 | Speed | `catalog_search` "page speed core web vitals", top 30 pages | ~$0.05 |
-| D13 | SEO history snapshots | `seranking.google.domain.ranked_keywords` (GET; source, domain, limit=1000, order_field=traffic, year, month) for 5-7 months over the last 18-24 months; count ranked URLs and keywords per section | ~$0.02 each |
+| D13 | SEO history snapshots | `seranking.google.domain.ranked_keywords` (GET; source, domain, limit=1000, order_field=traffic, year, month) for 5-7 months over the last 18-24 months; count ranked URLs and keywords per section | ~$0.0009 per keyword returned, up to ~$0.90 each at limit=1000 |
 
 ## Part 0 · Stage: when did they start on SEO? (D13, D9; first section)
 
