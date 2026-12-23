@@ -19,9 +19,10 @@ import hashlib
 import json
 import logging
 import re
-from collections.abc import Iterable, Sequence
+import time
+from collections.abc import AsyncIterator, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import quote, quote_plus
 
 from sqlalchemy import func, or_, select, text
@@ -46,6 +47,9 @@ _FIND_PAGE = 2000
 # Between pages, so a large team's search never runs back to back against the primary.
 _FIND_PAUSE_S = 0.2
 FIND_MAX_DAYS = 400
+_FIND_OLD_PAGE = 10_000
+# A long search meets a busy moment sooner or later, and starting over would cost more than waiting.
+_FIND_OLD_TRIES = 3
 OLD_CALLS_UNREADABLE = ("the older call records in ClickHouse could not be read, so this would miss calls; "
                         "nothing was erased, run it again")
 
@@ -527,6 +531,49 @@ def _json_escaped(value: str) -> set[str]:
     return {out, out.replace("/", "\\/")}
 
 
+async def _old_pages(org_id: int, since: datetime, session_factory) -> AsyncIterator[list[CallRecord]]:
+    """The team's calls since `since` that ClickHouse has, a page at a time; nothing when none is
+    configured. Raises `OldCallsUnavailable`. One query at a time and a pause at least as long after
+    it: the places at ClickHouse are few, and customers' reads need them."""
+    line = old_calls.line()
+    if line is None:
+        return
+    async with session_factory() as db:
+        await _bounded(db)
+        team_since = (await db.execute(select(Org.created_at).where(Org.id == org_id))).scalar()
+    if team_since is None:
+        return
+    scope, after, tries = old_calls.Scope(org_id, team_since, None, None), None, 0
+    while True:
+        began = time.monotonic()
+        try:
+            page = await old_calls.oldest_by_time(scope, line, limit=_FIND_OLD_PAGE, since=since, after=after)
+        except old_calls.OldCallsUnavailable:
+            tries += 1
+            if tries == _FIND_OLD_TRIES:
+                raise
+            await asyncio.sleep(old_calls.RETRY_AFTER_S)
+            continue
+        tries, took = 0, time.monotonic() - began
+        yield page
+        if len(page) < _FIND_OLD_PAGE:
+            return
+        after = (page[-1].created_at, page[-1].id)
+        await asyncio.sleep(max(_FIND_PAUSE_S, took))
+
+
+async def _archived_requests(key_hashes: list[str], session_factory) -> dict[str, tuple]:
+    """key hash -> its stored request (URL, body), for the keys on file."""
+    found: dict[str, tuple] = {}
+    for start in range(0, len(key_hashes), _FIND_PAGE):
+        async with session_factory() as db:
+            await _bounded(db)
+            found |= {h: (url, body) for h, url, body in (await db.execute(
+                select(ArchiveKey.key_hash, ArchiveKey.req_url, ArchiveKey.req_body)
+                .where(ArchiveKey.key_hash.in_(key_hashes[start:start + _FIND_PAGE])))).all()}
+    return found
+
+
 async def find_calls(org_id: int, values: list[str], *, days: int = 30,
                      session_factory=session_maker) -> dict:
     """The team's calls in the last `days` whose upstream URL, stored request (the archive's
@@ -534,7 +581,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
 
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
-    statement each."""
+    statement each. Calls that ClickHouse has are searched there too; when it cannot be read whole,
+    the answer is an `error` and no list."""
     days = max(1, min(int(days), FIND_MAX_DAYS))
     needles = _needles(values)
     if not needles:
@@ -561,6 +609,22 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
             return False
         decoded = _json_unescaped(blob).lower()
         return any(n in decoded for n in needles)
+
+    old_scanned = 0
+    try:
+        async for page in _old_pages(org_id, since, session_factory):
+            old_scanned += len(page)
+            requests = await _archived_requests(
+                sorted({c.archive_key_hash for c in page if c.call_ref and c.archive_key_hash}), session_factory)
+            for c in page:
+                if not c.call_ref:
+                    continue
+                if hit(c.path):
+                    matched.setdefault(c.call_ref, set()).add("request_url")
+                if hit(*requests.get(c.archive_key_hash, ())):
+                    matched.setdefault(c.call_ref, set()).add("archive_request")
+    except old_calls.OldCallsUnavailable:
+        return {"org_id": org_id, "days": days, "error": OLD_CALLS_UNREADABLE}
 
     while first is not None:
         async with session_factory() as db:
@@ -609,5 +673,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
             matched.setdefault(call_id, set()).add("async_request")
 
     refs = sorted(matched)
-    return {"org_id": org_id, "days": days, "calls_scanned": scanned, "calls_matched": len(refs),
+    return {"org_id": org_id, "days": days, "calls_scanned": scanned,
+            **({"old_calls_scanned": old_scanned} if old_calls.line() is not None else {}),
+            "calls_matched": len(refs),
             "call_refs": refs, "matched_in": {r: sorted(matched[r]) for r in refs}}

@@ -370,14 +370,22 @@ after the line, since its whole run is here too. treg never writes there: the ex
 reader applies that table to what it reads, so the call reads as erased before the operator's own
 job has applied it.
 
+The search asks there as well, first. It walks the team's old calls in the order they are stored,
+one page and one query at a time, with a pause at least as long as the query took, so it holds at
+most one of the few places at ClickHouse and half of the time none. A page that fails is asked again
+from where the search was, twice; then the search ends with the error and no list. Error evidence is
+not kept there: once its row is dropped here it is nowhere, and there is nothing of it to find.
+
 What the operator sees:
 
-- Run both commands with the `TREG_OLD_CALLS_*` settings of the web service. Without them they
-  search this database alone and say nothing of the calls it no longer has.
+- Run `find-call-data` and `erase-call-data` with the `TREG_OLD_CALLS_*` settings of the web service. Without them they
+  read this database alone and say nothing of the calls it no longer has.
 - When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
-  call records in ClickHouse could not be read", no fingerprint and exit status 1. Nothing was erased,
+  call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
   no object either: run the same command again. The execute reads ClickHouse for its own plan and
   deletes only after that.
+- `old_calls_scanned` in the search counts the rows read from ClickHouse, `calls_scanned` those of this
+  database. While both have a call, both count it.
 - `old_call_refs` in the dry run names the calls that lose what is stored of them and that ClickHouse has;
   `old_calls_listed` in the result counts them. `calls_scrubbed`, `calls_unlinked` and `calls_trimmed` count
   rows of this database, so for a call that only ClickHouse has they are 0.

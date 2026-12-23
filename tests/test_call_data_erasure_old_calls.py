@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select, update
@@ -21,6 +22,7 @@ from test_old_calls import (  # noqa: F401 - fixtures
 )
 
 HOUR = 3600
+DAYS = call_data_erasure.FIND_MAX_DAYS
 
 
 async def answers_on_file(org: int, *key_hashes: str) -> None:
@@ -258,3 +260,95 @@ async def test_without_clickhouse_the_output_is_what_it_was(clients, team, monke
     result = await call_data_erasure.execute(team, ["aa"], plan.fingerprint)
     assert (plan.child_call_refs, result.errors, result.calls_trimmed) == (["aa:r0"], [], 2)
     assert not {"old_call_refs", "old_calls_listed"} & (plan.to_json().keys() | result.to_json().keys())
+
+
+# --- finding the calls ------------------------------------------------------------------------
+
+
+@pytest.fixture
+def quick(monkeypatch) -> list[float]:
+    """The search's pauses, recorded and not slept."""
+    slept: list[float] = []
+
+    async def sleep(seconds):
+        slept.append(seconds)
+
+    monkeypatch.setattr(call_data_erasure, "asyncio", SimpleNamespace(sleep=sleep))
+    return slept
+
+
+SOMEONE = "https://api.example.com/people/someone%40example.com"
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("page", [1, 2, 10_000])
+async def test_the_search_finds_the_same_calls_wherever_they_are(clients, team, ch, monkeypatch, page):
+    monkeypatch.setattr(call_data_erasure, "_FIND_OLD_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    await seed_teams(team + 1)
+    await store(ArchiveKey(key_hash="k", endpoint_id="serp.0", provider="serp", policy="cache",
+                           req_url="https://api.example.com", req_body=b'{"email": "Someone@example.com"}'))
+    await store(call(team, -50, call_ref="path", path=SOMEONE), call(team, -40, call_ref="body", archive_key_hash="k"),
+                call(team, -40, call_ref="neither", archive_key_hash="unknown"), call(team, -30, path=SOMEONE),
+                call(team, -20, call_ref="poll", kind="async_poll", path=SOMEONE),
+                call(team, 20, call_ref="recent", path=SOMEONE), call(team + 1, -20, call_ref="theirs", path=SOMEONE))
+
+    async def search() -> dict:
+        found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+        return {k: found.get(k) for k in ("call_refs", "matched_in", "error")}
+
+    found = await the_same_on_both_sides(monkeypatch, ch, search)
+    assert found == {"error": None, "call_refs": ["body", "path", "poll", "recent"], "matched_in": {
+        "body": ["archive_request"], **{ref: ["request_url"] for ref in ("path", "poll", "recent")}}}
+    scanned = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert (scanned["calls_scanned"], scanned["old_calls_scanned"]) == (1, 5)
+
+
+@needs_clickhouse
+async def test_the_search_leaves_out_what_is_erased_or_before_its_window(clients, team, ch, monkeypatch):
+    """The erased one still has its path in ClickHouse."""
+    monkeypatch.setattr(call_data_erasure, "utcnow_naive", lambda: LINE + timedelta(days=1))
+    await store(*(call(team, at, call_ref=ref, path=SOMEONE) for at, ref in (
+        (-60, "gone"), (-50, "kept"), (-3 * 86400, "before"))))
+    await copy(ch)
+    await drop_old_calls()
+    plan = await call_data_erasure.dry_run(team, ["gone"])
+    await call_data_erasure.execute(team, ["gone"], plan.fingerprint)
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=2)
+    assert (found["call_refs"], found["old_calls_scanned"]) == (["kept"], 2)
+
+
+async def test_a_search_that_cannot_read_clickhouse_lists_nothing(clients, team, failing, quick):
+    await store(call(team, 60, call_ref="recent", path=SOMEONE))
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert found == {"org_id": team, "days": DAYS, "error": call_data_erasure.OLD_CALLS_UNREADABLE}
+    assert quick == [old_calls.RETRY_AFTER_S] * 2 and len(failing) == 3
+
+
+async def test_a_search_waits_out_a_busy_moment_and_yields_to_customers(clients, team, monkeypatch, quick):
+    """A page is asked again from where the search was, never two at once, and after each comes a pause
+    as long as its query took."""
+    monkeypatch.setattr(call_data_erasure, "_FIND_OLD_PAGE", 1)
+    clock, asked = [0.0], []
+    monkeypatch.setattr(call_data_erasure, "time", SimpleNamespace(monotonic=lambda: clock[0]))
+
+    async def answer(sql, params, *, max_rows):
+        asked.append(params.get("after_id"))
+        clock[0] += 3
+        if len(asked) in (2, 3, 5):
+            raise clickhouse.ClickHouseUnavailable
+        n = params.get("after_id", 0) + 1
+        return [[n, team, str(LINE - timedelta(minutes=10 - n)), SOMEONE, f"c{n}", None]] if n < 4 else []
+
+    async with server(monkeypatch, b""):
+        monkeypatch.setattr(clickhouse, "query", answer)
+        found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert (found["call_refs"], asked) == (["c1", "c2", "c3"], [None, 1, 1, 1, 2, 2, 3])
+    assert quick == [3, 5, 5, 3, 5, 3]
+
+
+async def test_a_search_without_clickhouse_is_what_it_was(clients, team):
+    await store(call(team, -50 * 86400, call_ref="path", path=SOMEONE))
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert found == {"org_id": team, "days": DAYS, "calls_scanned": 1, "calls_matched": 1, "call_refs": ["path"],
+                     "matched_in": {"path": ["request_url"]}}
