@@ -32,6 +32,12 @@ test('an admin of a team refused for balance with an idle card reads it, with on
   expect(html).toContain('Open Billing')
 })
 
+test.each([0, -20_000])('with nothing left (%i) it says paid calls are refused, never a negative balance', async micro => {
+  const html = await page({ ...refused, balance_micro: micro })
+  expect(html).toContain("This team&#39;s balance is $0.00, so paid calls are refused. A card is saved, but auto top-up is off.")
+  expect(html).not.toContain(said)
+})
+
 test('the banner is still there on the Billing tab, without a button to where you are', async () => {
   const html = await page(refused, { view: 'orgs', orgTab: 'billing' })
   expect(html).toContain(said)
@@ -50,5 +56,5 @@ test.each([
   ['billing of the team just left', { ...refused, org_id: 4 }, {}],
   ['billing not loaded', null, {}],
 ])('no banner with %s', async (_, state, more) => {
-  expect(await page(state, more)).not.toContain(said)
+  expect(await page(state, more)).not.toContain('auto top-up is off.')
 })
