@@ -14,6 +14,13 @@ proposed_capabilities:
   people.search.suggestions: Resolve canonical Prospeo search-filter values
 proposed_people_data:
   people.search.suggestions: false
+defaults:
+  bill:
+    free_when:
+      any:
+        - {path: response.free_enrichment, op: equals, value: true}
+        - {path: response.free, op: equals, value: true}
+  error: {when: {path: response.error, op: equals, value: true}}
 endpoints:
   - id: prospeo.people.email.find
     capability: people.email.find
@@ -45,21 +52,23 @@ endpoints:
       body.only_verified_mobile: false
     test_request:
       body: {only_verified_email: true, enrich_mobile: false, only_verified_mobile: false, data: {linkedin_url: https://www.linkedin.com/in/eoghanmccabe}}
-    cost: &one_credit_success
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit when a verified email is returned; a miss or free_enrichment=true is free.
+    provenance:
       source: observed
       source_url: https://prospeo.io/api-docs/enrich-person
       checked: '2026-09-16'
       confidence: verified
-      note: One credit when a verified email is returned; a miss or free_enrichment=true is free.
     miss:
-      status: 400
-      when: "error_code == 'NO_MATCH'"
-      means: "no verified work email for this person — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_MATCH}
+      ok_when:
+        any: [{path: response.person.email.email, op: absent}, {path: response.person.email.email, op: empty}]
+      means: no verified work email for this person — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)
     docs_url: https://prospeo.io/api-docs/enrich-person
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -88,21 +97,25 @@ endpoints:
       body.only_verified_mobile: true
     test_request:
       body: {only_verified_email: false, enrich_mobile: true, only_verified_mobile: true, data: {linkedin_url: https://www.linkedin.com/in/eoghanmccabe}}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: call
+      note: Fixed ten-credit platform price for a non-free mobile reveal; email is included. Prospeo may internally charge nine incremental credits after a prior email reveal, but its response exposes no numeric charge, so platform settlement deliberately uses the documented ten-credit maximum.
+    provenance:
       source: docs
       source_url: https://prospeo.io/api-docs/enrich-person
       checked: '2026-09-16'
       confidence: documented
-      note: Fixed ten-credit platform price for a non-free mobile reveal; email is included. Prospeo may internally charge nine incremental credits after a prior email reveal, but its response exposes no numeric charge, so platform settlement deliberately uses the documented ten-credit maximum.
     miss:
-      status: 400
-      when: "error_code == 'NO_MATCH'"
-      means: "no mobile number for this person — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_MATCH}
+      ok_when:
+        any:
+          - {path: response.person.mobile.mobile_international, op: absent}
+          - {path: response.person.mobile.mobile_international, op: empty}
+      means: no mobile number for this person — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)
     docs_url: https://prospeo.io/api-docs/enrich-person
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -131,13 +144,22 @@ endpoints:
       body.only_verified_mobile: false
     test_request:
       body: {only_verified_email: false, enrich_mobile: false, only_verified_mobile: false, data: {linkedin_url: https://www.linkedin.com/in/eoghanmccabe}}
-    cost:
-      <<: *one_credit_success
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
       note: One credit for a matched person when free_enrichment=false; a miss or free_enrichment=true is free.
+    provenance:
+      source: observed
+      source_url: https://prospeo.io/api-docs/enrich-person
+      checked: '2026-09-16'
+      confidence: verified
     miss:
-      status: 400
-      when: "error_code == 'NO_MATCH'"
-      means: "nobody matched the identity — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_MATCH}
+      ok_when: {any: [{path: response.person, op: absent}, {path: response.person, op: empty}]}
+      means: nobody matched the identity — a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)
     docs_url: https://prospeo.io/api-docs/enrich-person
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -161,13 +183,22 @@ endpoints:
           note: Identify a company with company_website, company_linkedin_url, company_name or a Prospeo company_id. Prefer website or LinkedIn URL over name alone.
     test_request:
       body: {data: {company_website: intercom.com}}
-    cost:
-      <<: *one_credit_success
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
       note: One credit per matched company; a miss or free_enrichment=true is free.
+    provenance:
+      source: observed
+      source_url: https://prospeo.io/api-docs/enrich-person
+      checked: '2026-09-16'
+      confidence: verified
     miss:
-      status: 400
-      when: "error_code == 'NO_MATCH'"
-      means: "no company matched: a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_MATCH}
+      ok_plugin: prospeo.no_company
+      means: 'no company matched: a normal outcome (and free), not an API failure (400 with error_code NO_MATCH; other 400 bodies are real request errors)'
     docs_url: https://prospeo.io/api-docs/enrich-company
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -195,21 +226,22 @@ endpoints:
         page: {type: integer, required: false, default: 1, min: 1, max: 1000}
     test_request:
       body: {page: 1, filters: {company: {websites: {include: [intercom.com]}}, person_job_title: {include: [CEO], match_mode: CONTAINS}}}
-    cost: &search_cost
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit for a non-empty 25-result page; free=true deduplicated pages and no-result responses are free.
+    provenance:
       source: observed
       source_url: https://prospeo.io/api-docs/search-person
       checked: '2026-09-16'
       confidence: verified
-      note: One credit for a non-empty 25-result page; free=true deduplicated pages and no-result responses are free.
     miss:
-      status: 400
-      when: "error_code == 'NO_RESULTS'"
-      means: "no people matched the search filters — a normal outcome (and free), not an API failure (400 with error_code NO_RESULTS; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_RESULTS}
+      ok_when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+      means: no people matched the search filters — a normal outcome (and free), not an API failure (400 with error_code NO_RESULTS; other 400 bodies are real request errors)
     docs_url: https://prospeo.io/api-docs/search-person
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -238,13 +270,22 @@ endpoints:
         page: {type: integer, required: false, default: 1, min: 1, max: 1000}
     test_request:
       body: {page: 1, filters: {company: {websites: {include: [intercom.com]}}}}
-    cost:
-      <<: *search_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit for a non-empty 25-result page; free=true deduplicated pages and no-result responses are free.
+    provenance:
+      source: observed
       source_url: https://prospeo.io/api-docs/search-company
+      checked: '2026-09-16'
+      confidence: verified
     miss:
-      status: 400
-      when: "error_code == 'NO_RESULTS'"
-      means: "no companies matched the search filters — a normal outcome (and free), not an API failure (400 with error_code NO_RESULTS; other 400 bodies are real request errors)"
+      status: [400]
+      when: {path: response.error_code, op: equals, value: NO_RESULTS}
+      ok_when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+      means: no companies matched the search filters — a normal outcome (and free), not an API failure (400 with error_code NO_RESULTS; other 400 bodies are real request errors)
     docs_url: https://prospeo.io/api-docs/search-company
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -288,9 +329,8 @@ endpoints:
       note: Provide exactly one field. Every search string must contain at least two characters.
     test_request:
       body: {location_search: san francisco}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call

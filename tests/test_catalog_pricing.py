@@ -149,6 +149,8 @@ def test_every_catalog_table_is_shown_and_only_inaccurate_settlement_lines_chang
             assert "found or not" in new["settle"] and "can exceed the reserve" in new["settle"], ep["id"]
         elif "count" in settle:
             assert new["settle"].startswith("count:"), ep["id"]
+        elif "plugin" in settle:
+            assert new["settle"].startswith("plugin:"), ep["id"]
         elif cost.get("type") == "per_call" and cost.get("settle") != "usage":
             assert "charged even when the call finds nothing" in new["settle"], ep["id"]
         elif old:

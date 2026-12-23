@@ -13,7 +13,6 @@ from .schema.v2 import is_v2
 
 
 STRICT_ENDPOINTS = frozenset({
-    "leadmagic.employee-finder",
     "seranking.google.keywords.volume",
 })
 
@@ -247,14 +246,4 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
                     return Result("unknown", "invalid_shape")
                 found = True
         return Result("found", "keyword_data") if found else Result("empty", "no_keyword_data")
-    if not isinstance(doc, dict):
-        return Result("unknown", "invalid_shape")
-    rows = doc.get("data")
-    if not isinstance(rows, list):
-        return Result("unknown", "invalid_shape")
-    if not rows:
-        return Result("empty", "no_people")
-    fields = ("name", "full_name", "first_name", "profile_url")
-    if all(isinstance(row, dict) and any(_text(row.get(f)) for f in fields) for row in rows):
-        return Result("found", "people")
-    return Result("unknown", "invalid_shape")
+    return Result("unknown", "unsupported_endpoint")
