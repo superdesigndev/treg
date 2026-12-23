@@ -497,6 +497,11 @@ export class Catalog {
     });
   }
 
+  /** Public catalog rates in USD, grouped by capability. */
+  pricing(): Promise<Record<string, unknown>> {
+    return this.client.request("GET", "/catalog/pricing");
+  }
+
   /** One tool: its parameters, method and an example. */
   get(id: string): Promise<Record<string, unknown>> {
     return this.client.request("GET", `/catalog/endpoints/${enc(id)}`);

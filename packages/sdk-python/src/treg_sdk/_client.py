@@ -383,6 +383,10 @@ class Catalog:
     def __init__(self, client: Treg):
         self._client = client
 
+    def pricing(self) -> dict:
+        """Public catalog rates in USD, grouped by capability."""
+        return self._client._json("GET", "/catalog/pricing")
+
     def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
         """Find tools by the job they do. Each result has an id and a price. ``free=True`` lists
         only the tools this team may call with the ``:free`` variant."""
@@ -532,6 +536,10 @@ class AsyncEndUsers:
 class AsyncCatalog:
     def __init__(self, client: AsyncTreg):
         self._client = client
+
+    async def pricing(self) -> dict:
+        """Public catalog rates in USD, grouped by capability."""
+        return await self._client._json("GET", "/catalog/pricing")
 
     async def search(self, q: str, *, limit: Optional[int] = None, free: bool = False) -> dict:
         return await self._client._json("GET", "/catalog/search",

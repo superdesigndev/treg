@@ -50,6 +50,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_pricing",
+    "path": "/catalog/pricing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_platforms",
     "path": "/catalog/platforms"
   },

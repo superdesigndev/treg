@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
 from collections.abc import Callable
+from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -110,6 +113,66 @@ def _platforms_payload() -> dict:
 
 def _endpoint_observation_reader(request: Request) -> endpoint_stats.EndpointObservationReader:
     return request.app.state.endpoint_observation_reader
+
+
+def _pricing_body(cat: catalog_store.Catalog) -> bytes:
+    logos = Path(__file__).resolve().parents[1] / "web" / "logos"
+    provider_icons = {p.stem for p in logos.glob("*.svg")}
+    platform_icons = {p.stem for p in (logos / "platforms").glob("*.svg")}
+    providers: dict[str, dict] = {}
+    platforms: dict[str, dict] = {}
+    groups: dict[tuple[str | None, str], dict] = {}
+    routes = {ep["capability"]: ep for ep in cat.endpoints
+              if ep["kind"] == "routed" and not ep.get("status") and not catalog_store.paused(ep)
+              and catalog_store.routed_live(ep, cat)} if catalog_store.routed_discovery_on() else {}
+    for ep in cat.endpoints:
+        if ep.get("status") or not catalog_store.browsable(ep) or catalog_store.paused(ep):
+            continue
+        provider = ep["provider"]
+        if provider not in providers:
+            providers[provider] = {"name": _provider_display(provider), "logo": provider in provider_icons}
+        cap = ep.get("capability")
+        route = routes.get(cap)
+        slug = (route or ep)["platform"]
+        platform = cat.platforms[slug]
+        platforms[slug] = {"label": platform["label"], "category": platform["category"],
+                           "logo": slug in platform_icons}
+        key = (cap, cap or ep["id"])
+        if key not in groups:
+            groups[key] = {"capability": cap, "name": cat.capabilities.get(cap) or ep["name"],
+                           "platform": slug, "route_id": route["id"] if route else None, "endpoints": []}
+        cost = cat.cost_view(ep.get("cost"), provider)
+        groups[key]["endpoints"].append({
+            "id": ep["id"], "name": ep["name"], "provider": provider,
+            "routed": bool(route and ep["id"] in route["routed_children"]),
+            "price": pricing.unit_price(cost, cat.platform_eligible(ep)),
+        })
+    return json.dumps({"currency": "USD", "providers": providers, "platforms": platforms,
+                       "groups": list(groups.values())}, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+_price_cache: tuple[catalog_store.Catalog, frozenset[str], bool, bytes, str] | None = None
+_price_lock = Lock()
+
+
+@app.get("/catalog/pricing")
+def catalog_pricing(request: Request) -> Response:
+    """Public provider rates in USD, grouped by capability. Each ungrouped tool has its own row.
+    Estimated unit prices can differ from final charges. Rates exclude team allowances and discounts."""
+    global _price_cache
+    with _price_lock:
+        cat = catalog_store.load()
+        paused, discovery = catalog_store.paused_providers(), catalog_store.routed_discovery_on()
+        cache = _price_cache
+        if cache is None or cache[0] is not cat or cache[1:3] != (paused, discovery):
+            body = _pricing_body(cat)
+            tag = f'W/"{hashlib.sha256(body).hexdigest()}"'
+            cache = _price_cache = (cat, paused, discovery, body, tag)
+    body, tag = cache[3:]
+    headers = {"Cache-Control": "public, max-age=60, s-maxage=300", "ETag": tag}
+    if tag in (value.strip() for value in request.headers.get("if-none-match", "").split(",")):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
 
 
 @app.get("/catalog/platforms")
