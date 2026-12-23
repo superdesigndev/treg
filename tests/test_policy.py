@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import pytest
 from sqlmodel import select
 
-from conftest import verified_identity, unproven_member
+from conftest import verified_identity, verified_session, unproven_member
 from treg import policy
 from treg.bootstrap import create_app
 from treg.config import get_settings
@@ -186,7 +186,8 @@ def test_create_app_refuses_a_missing_required_extension(monkeypatch):
 
 
 async def _team(client, token, name):
-    r = await client.post("/orgs", json={"name": name}, headers={"X-Treg-Token": token})
+    headers = token if isinstance(token, dict) else {"X-Treg-Token": token}
+    r = await client.post("/orgs", json={"name": name}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()["org_id"]
 
@@ -205,7 +206,7 @@ async def test_deferred_credit_stays_claimable(clients, monkeypatch, caplog):
         seen.append(ctx)
         return decision
     monkeypatch.setattr(policy, "registry", _registry(handler))
-    token = await verified_identity(clients, "Farm.Er+one@GMail.com")
+    token = await verified_session(clients, "Farm.Er+one@GMail.com")
 
     with caplog.at_level(logging.INFO, logger="treg"):
         first = await _team(clients, token, "deferred")

@@ -4974,7 +4974,7 @@
     },
     "/auth/cli-token": {
       "get": {
-        "description": "Mint a fresh CLI/bearer token for the authenticated caller (session cookie OR token). Identity\ntokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets\nthe dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human\ndoesn't have to hunt for it in `~/.treg/config.json`.\n\nWhen the caller names a team (the dashboard sends `X-Treg-Org` for the active org, and only after\nconfirming membership), the org slug is BAKED into the token. That is what makes the dashboard's\n\"your API key\" work as a bare bearer where no `X-Treg-Org` header can travel — pasted into an MCP\nserver's Authorization it resolves to that team, no header, no per-org agent token to manage. A\ncaller who sends no team receives a seven-day bootstrap credential for onboarding only. It\ncannot access team resources or use itself to mint a Default key. The response also identifies\nthe selected Default control and its active/disabled state so Getting Started never reveals a\ndisabled token.",
+        "description": "Mint a CLI token from a session, live Default key or legacy org-less identity. Identity\ntokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets\nthe dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human\ndoesn't have to hunt for it in `~/.treg/config.json`.\n\nWhen the caller names a team (the dashboard sends `X-Treg-Org` for the active org, and only after\nconfirming membership), the org slug is BAKED into the token. That is what makes the dashboard's\n\"your API key\" work as a bare bearer where no `X-Treg-Org` header can travel — pasted into an MCP\nserver's Authorization it resolves to that team, no header, no per-org agent token to manage. A\ncaller who sends no team receives a seven-day bootstrap credential for onboarding only. It\ncannot access team resources or use itself to mint a Default key. The response also identifies\nthe selected Default control and its active/disabled state so Getting Started never reveals a\ndisabled token.",
         "operationId": "auth_cli_token_auth_cli_token_get",
         "parameters": [
           {
@@ -5710,7 +5710,7 @@
     },
     "/auth/revoke-tokens": {
       "post": {
-        "description": "Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND\nevery browser session this user holds, in one step. Bumping user.token_version makes all previously\nminted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this\nkeeps the user active; unlike rotating TREG_SESSION_SECRET it affects ONLY this user. We then re-issue\na fresh session cookie + token for the caller, so the device that pressed the button stays signed in\nwhile every other device is signed out. (Org membership tokens from accept-invite are a separate token\ntype and are unaffected — those are revoked by removing the membership.)",
+        "description": "Invalidate this user's signed identity tokens and browser sessions.\n\nA browser session, live Default key or legacy org-less identity can request this change.\nThe caller receives a fresh session and bootstrap token with the same SSO scope.\nHash-backed team keys have their own lifecycle.",
         "operationId": "auth_revoke_tokens_auth_revoke_tokens_post",
         "parameters": [
           {
@@ -10182,7 +10182,7 @@
     },
     "/invites/accept": {
       "post": {
-        "description": "Join a team with an invite code, signed in as the invited email.\n\nThe code is also returned to the admin who created the invite, so it only names the invite; it\nnever proves who the caller is. The caller's own sign-in (email code, GitHub or Google) proves\nthe email, exactly as on `POST /invites/{id}/accept`. A key pinned to one team cannot accept.",
+        "description": "Join a team with an invite code, signed in as the invited email.\n\nThe code is also returned to the admin who created the invite, so it only names the invite; it\nnever proves who the caller is. The caller's own sign-in (email code, GitHub or Google) proves\nthe email, exactly as on `POST /invites/{id}/accept`. A bootstrap token can join only while the\naccount has no memberships. Otherwise sign in with a session or a human identity token.",
         "operationId": "accept_invite_invites_accept_post",
         "parameters": [
           {

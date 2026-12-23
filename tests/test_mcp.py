@@ -664,6 +664,16 @@ async def test_a_team_default_token_resolves_its_team(clients):
 
 
 
+async def test_a_default_key_follows_one_team_rename_in_mcp(clients):
+    token = clients.headers["X-Treg-Token"]
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    response = await clients.patch(f"/orgs/{org_id}", json={"slug": "renamed"})
+    assert response.status_code == 200
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out.get("team") == "renamed" and "balance_usd" in out, out
+
+
 async def test_a_revoked_team_key_names_the_oauth_repair_not_a_missing_team(clients):
     """Pinned dead key: `/orgs` 401 must NOT say the team is gone - the key died. Name the repair.
 

@@ -1993,7 +1993,9 @@ calls). The fold:
 Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
 team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the
 cursor row: a run finding a live lease skips, each team is replaced in one transaction that re-checks
-the lease and records progress, and `--max-recount-seconds` bounds one run.
+the lease and records progress, and `--max-recount-seconds` bounds one run. A day whose calls
+`callrecord` no longer holds whole, or whose day before it does not, is left as it was folded: a
+recount would find no key for its charges ([data-model](data-model.md), "`callrecord` can begin later").
 
 ## Call settlement and provider evidence
 

@@ -10,9 +10,9 @@ history is being prepared until the first backfill catches up, and name where it
 from __future__ import annotations
 
 import asyncio
-from datetime import timedelta
+from datetime import datetime, timedelta
 
-from sqlalchemy import event, func, select
+from sqlalchemy import delete, event, func, select
 
 from treg.application import call_usage, call_usage_rollup as rollup
 from treg.routers import orgs
@@ -229,3 +229,27 @@ async def test_the_tail_after_the_cursor_counts_only_from_the_first_day_on(clien
         got = await call_usage.rows(db, org_id, midnight)
     assert sum(n for *_, n, _ in got) == 2
     assert {day for day, *_ in got} == {midnight.strftime("%Y-%m-%d")}
+
+
+async def test_a_new_history_begins_with_the_first_day_call_records_hold_whole(clients, monkeypatch):
+    """Also when `callrecord` is replaced while the first build is under way: it had read the 5th."""
+    org_id, _ = await _team(clients)
+    now, whole = datetime(2026, 10, 9, 12), []
+
+    async def whole_from(db):
+        return whole[0] if whole else None
+    monkeypatch.setattr(rollup, "whole_from", whole_from)
+    await _add(*(_call(org_id, "a@example.test", "t", datetime(2026, 10, day, 12)) for day in (5, 6, 7, 8)))
+    assert not (await rollup.refresh(session_maker, now=now, max_rows=1))["caught_up"]
+    async with session_maker() as db:
+        await db.execute(delete(CallRecord).where(CallRecord.created_at < datetime(2026, 10, 6, 13)))
+        await db.commit()
+    whole.append(datetime(2026, 10, 7))
+    await rollup.refresh(session_maker, now=now)
+    async with session_maker() as db:
+        assert (await db.get(CallUsageCursor, rollup.CURSOR_ID)).history_from == "2026-10-07"
+        assert sum(n for *_, n, _ in await call_usage.rows(db, org_id, datetime(2026, 10, 7))) == 2
+    whole[0] = datetime(2026, 10, 9)                      # a history that was built does not get shorter
+    await rollup.refresh(session_maker, now=now)
+    async with session_maker() as db:
+        assert (await db.get(CallUsageCursor, rollup.CURSOR_ID)).history_from == "2026-10-07"

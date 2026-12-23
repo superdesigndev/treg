@@ -14,10 +14,11 @@ import logging
 from datetime import datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from treg import crypto
 from treg.application import key_spend_rollup as rollup
+from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import ApiKeySpendCursor, ApiKeySpendDay, CallRecord, LedgerEntry, Org
 
@@ -190,6 +191,53 @@ async def _three_teams(clients) -> list[int]:
     # Behind the fold's back, one late charge per team: only a recount picks it up.
     await _add(*[_entry(o, f"{o}-late", -5, day - timedelta(hours=1)) for o in orgs])
     return orgs
+
+
+def _whole_from(monkeypatch, day: datetime) -> None:
+    async def whole_from(db):
+        return day
+    monkeypatch.setattr(rollup, "whole_from", whole_from)
+
+
+async def test_the_recount_leaves_the_days_alone_whose_calls_are_gone(clients, monkeypatch):
+    """Each day's charges were folded while their calls were there. Then `callrecord` begins later, as
+    after retention or the swap of alembic 0168: a recount would book them to no key, for good."""
+    org_id, _ = await _orgs(clients)
+    await _add(_record(org_id, "first", 1, datetime(2026, 10, 6, 22)))
+    for day in (5, 6, 7, 8):
+        at = datetime(2026, 10, day, 23, 50)
+        settled = at + timedelta(minutes=20)   # after midnight, on the next day
+        await _add(_record(org_id, f"c{day}", 1, at), _entry(org_id, f"c{day}", -5, settled))
+    await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 0, 1))   # folded, not yet recounted
+    before = await _rows(org_id)
+    assert before == {(f"2026-10-0{day}", 1, "exa.search"): (5, 1) for day in (6, 7, 8)}
+    async with session_maker() as db:
+        await db.execute(delete(CallRecord).where(CallRecord.call_ref.in_(["c5", "c6"])))
+        await db.commit()
+    _whole_from(monkeypatch, datetime(2026, 10, 7))
+    # The 7th is whole now, so the charges of the 8th can be recounted: here one the fold had passed.
+    await _add(_entry(org_id, "c7", -2, datetime(2026, 10, 8, 0, 5)))
+    result = await rollup.refresh(session_maker, now=NOW)
+    assert result["recounted"] == 1
+    after = await _rows(org_id)
+    assert after[("2026-10-07", 1, "exa.search")] == (5, 1)
+    assert after[("2026-10-08", 1, "exa.search")] == (7, 2)
+    assert not [row for row in after if row[1] == rollup.NOT_ATTRIBUTED]
+
+
+async def test_a_plain_table_is_recounted_however_late_it_begins(clients, monkeypatch):
+    """The audit row of a team's first call was lost. Nothing was left out of the table since, so the
+    late first row is no reason to leave a day alone."""
+    org_id, _ = await _orgs(clients)
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 1)   # a plain table drops nothing
+    async with session_maker() as db:
+        (await db.get(Org, org_id)).first_call_at = datetime(2026, 10, 6, 22)
+        await db.commit()
+    await _add(_record(org_id, "one", 7, datetime(2026, 10, 7, 1)), _entry(org_id, "one", -5, datetime(2026, 10, 7, 23)))
+    await rollup.refresh(session_maker, now=datetime(2026, 10, 8, 0, 1))
+    await _add(_entry(org_id, "one", -2, datetime(2026, 10, 7, 22)))   # behind the fold
+    assert (await rollup.refresh(session_maker, now=datetime(2026, 10, 8, 12)))["recounted"] == 1
+    assert await _rows(org_id) == {("2026-10-07", 7, "exa.search"): (7, 2)}
 
 
 async def test_an_overlapping_run_never_starts_the_same_recount(clients, monkeypatch):
@@ -428,3 +476,22 @@ async def test_the_replay_check_runs_its_sql_on_postgres(clients):
     result = await rollup.refresh(session_maker, now=NOW, read_session_factory=reader)
     assert result["caught_up"] and not result["replica_behind"]
     assert await _rows(org_id) == {("2026-10-05", 19, "exa.search"): (123, 1)}
+
+
+@pytest.mark.parametrize("rows_first", [None, 1])
+async def test_a_new_history_begins_where_the_keys_of_its_charges_are_known(clients, monkeypatch, rows_first):
+    """`callrecord` is whole from the 6th: a charge of the 6th can be of a call it does not hold. Also when
+    it is replaced while the first build is under way."""
+    org_id, _ = await _orgs(clients)
+    await _add(_record(org_id, "c5", 1, datetime(2026, 10, 5, 9)), _entry(org_id, "c5", -3, datetime(2026, 10, 5, 9)),
+               _entry(org_id, "gone", -9, datetime(2026, 10, 6, 1)),
+               _record(org_id, "c7", 1, datetime(2026, 10, 7, 9)), _entry(org_id, "c7", -5, datetime(2026, 10, 7, 9)))
+    if rows_first:
+        assert not (await rollup.refresh(session_maker, now=NOW, max_rows=rows_first))["caught_up"]
+    _whole_from(monkeypatch, datetime(2026, 10, 6))
+    assert (await rollup.refresh(session_maker, now=NOW))["caught_up"]
+    async with session_maker() as db:
+        begins = (await db.get(ApiKeySpendCursor, rollup.CURSOR_ID)).history_from
+    assert begins == "2026-10-07"
+    assert {key: row for key, row in (await _rows(org_id)).items() if key[0] >= begins} \
+        == {("2026-10-07", 1, "exa.search"): (5, 1)}

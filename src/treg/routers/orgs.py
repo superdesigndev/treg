@@ -38,12 +38,15 @@ from ..domain.connections import end_users as end_user_rules
 from ..domain.governance import teams
 from ..domain.governance.teams import slugify
 from ..domain.identity.access import (
-    NoTeam,
     Caller,
-    role_at_least,
+    Identity,
+    NoTeam,
+    lock_first_team,
     require_identity,
-    require_person,
     require_member,
+    require_onboarding,
+    require_team_joiner,
+    role_at_least,
 )
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import mcp_oauth
@@ -439,16 +442,12 @@ signup_router = app
 @app.post("/orgs")
 async def create_org(
     body: OrgIn, request: Request, response: Response,
-    user: User = Depends(require_identity),
-    treg_session: str = Cookie(default=""),
-    x_treg_token: str = Header(default=""),
+    joiner: Identity = Depends(require_team_joiner),
 ) -> dict:
-    if not x_treg_token and (identity_session.read_session_claims(treg_session) or {}).get("sso_org_id") is not None:
-        raise HTTPException(403, "sign in normally to create another team")
     require_managed_cli(request, team_change=True)
     try:
         result = await signup_use_cases.create_org(
-            user=user,
+            user=joiner.user, first_team_only=joiner.bootstrap,
             name=body.name,
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
@@ -590,15 +589,19 @@ async def create_invite(
 
 @app.post("/invites/accept")
 async def accept_invite(
-    body: AcceptIn, request: Request, response: Response, user: User = Depends(require_person),
+    body: AcceptIn, request: Request, response: Response, joiner: Identity = Depends(require_team_joiner),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Join a team with an invite code, signed in as the invited email.
 
     The code is also returned to the admin who created the invite, so it only names the invite; it
     never proves who the caller is. The caller's own sign-in (email code, GitHub or Google) proves
-    the email, exactly as on `POST /invites/{id}/accept`. A key pinned to one team cannot accept."""
+    the email, exactly as on `POST /invites/{id}/accept`. A bootstrap token can join only while the
+    account has no memberships. Otherwise sign in with a session or a human identity token."""
     require_managed_cli(request, team_change=True)
+    user = joiner.user
+    if joiner.bootstrap:
+        await lock_first_team(db, user.id)
     invite = (
         await db.execute(select(Invite).where(Invite.code_hash == crypto.hash_token(body.code)))
     ).scalar_one_or_none()
@@ -652,7 +655,7 @@ async def _join_invited_team(
 
 @app.get("/invites/mine")
 async def my_invites(
-    user: User = Depends(require_identity), db: AsyncSession = Depends(get_session)
+    user: User = Depends(require_onboarding), db: AsyncSession = Depends(get_session)
 ) -> list[dict]:
     """Every pending invite addressed to MY email — the code-free door. Proving my email (via any
     login method) is enough to see these; the invite code becomes a shortcut, not a requirement."""
@@ -707,12 +710,14 @@ invite_management_router = app
 
 @app.post("/invites/{invite_id}/accept")
 async def accept_my_invite(
-    invite_id: int, request: Request, response: Response, user: User = Depends(require_person),
+    invite_id: int, request: Request, response: Response, joiner: Identity = Depends(require_team_joiner),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     """Accept an invite addressed to my already-proven email by its id (the dashboard's list)."""
     require_managed_cli(request, team_change=True)
-    return await _join_invited_team(db, response, await db.get(Invite, invite_id), user)
+    if joiner.bootstrap:
+        await lock_first_team(db, joiner.user.id)
+    return await _join_invited_team(db, response, await db.get(Invite, invite_id), joiner.user)
 
 
 @app.get("/orgs/{org_id}/invites")
