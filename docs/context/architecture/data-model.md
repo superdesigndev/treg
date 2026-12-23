@@ -566,16 +566,11 @@ the plain `callrecord`; this section is the preparation only.
      (`delete_rows_of_deleted_teams`: the distinct teams walked through the `(org_id, id)` index,
      each kept only `NOT EXISTS` in `org`, deleted in committed batches with the same pause and
      replica brake between them): what a deletion outside `cascade_delete_org` left.
-   - Each run last resyncs late `hit`/`verdict`/`cost_charged_micro` values (an async call's settled charge lands late too) (`_resync_late_verdicts`): a row copied
-     before its verdict landed is stale, and a verdict lands at most a day after its row (an async
-     task's answer is kept 24 h). A pass covers the rows created from `RESYNC_LOOK_BACK` (25 hours)
-     before the previous pass began (before the first run began, while no pass has completed) up
-     to the top copied id, then
-     one short pass up to the top id copied meanwhile. It writes its cursor (`resync_pass`) to the
-     note after each batch, so a stopped run resumes, and on completion `resynced_upto` and
-     `resynced_at` (when the pass began), which the swap reads. A resumed pass is followed by one
-     from 25 hours before it began, for the values that landed behind its cursor while it was
-     stopped; `resync_pass` stays until that one is through.
+   - Each run last takes the late `hit`/`verdict`/`cost_charged_micro` values: a row copied before
+     its async task ended is stale. `AsyncTaskRecord.completed_at` says when a task ended, so a run
+     looks up the calls of the tasks that ended since the first run began, or since the moment the
+     last one noted (`NOTE_LATE_VALUES_UPTO`), less `LATE_VALUE_LAG` for the audit queue. The age of
+     the call does not matter: a task can wait for a worker for days.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a

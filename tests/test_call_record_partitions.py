@@ -555,55 +555,49 @@ async def test_the_staged_table_has_the_live_tables_indexes(at_head):
     assert len(live) > 10
 
 
-async def test_each_run_resyncs_verdicts_that_landed_after_the_copy(before_swap):
-    first = await partitions.backfill(31, batch_rows=10, pause=0)
-    note = json.loads(await _scalar("SELECT obj_description('callrecord_partitioned'::regclass, 'pg_class')"))
-    assert note[partitions.NOTE_RESYNCED_UPTO] == 40 and partitions.NOTE_RESYNC_PASS not in note
-    assert first["done"]
-    async with db.session_maker() as session:     # 20 hours old: inside the 25-hour look-back
-        await session.execute(text("UPDATE callrecord SET hit = true, verdict = 'valid' WHERE id = 20"))
+async def _task_ends(org_id: int, ref: str, at: datetime | None = None) -> None:
+    """The async task of a call ends, and its values land on the call's row."""
+    async with db.session_maker() as session:
+        await session.execute(text(
+            "INSERT INTO asynctaskrecord (call_id, org_id, provider, endpoint_id, reserved_micro, descriptor, "
+            "settlement_basis, created_at, next_check_at, attempts, consecutive_failures, status, error, "
+            "completed_at) VALUES (:ref, :org_id, 'p', 'e', 0, '{}', '{}', :at, :at, 0, 0, 'settled', '', :at)"),
+            {"ref": ref, "org_id": org_id, "at": at or utcnow_naive()})
+        await session.execute(text("UPDATE callrecord SET hit = true, verdict = 'valid', "
+                                   "cost_charged_micro = 1234 WHERE call_ref = :ref"), {"ref": ref})
         await session.commit()
-    again = await partitions.backfill(31, batch_rows=10, pause=0)
-    assert again["resynced"] == 1
-    assert await _scalar("SELECT verdict FROM callrecord_partitioned WHERE id = 20") == "valid"
 
 
-async def test_a_late_charge_is_resynced_like_a_late_verdict(before_swap):
-    """An async call's settled charge lands on its record after the copy, as its verdict does."""
+async def _late(ref: str):
+    async with db.session_maker() as session:
+        return tuple((await session.execute(text(
+            "SELECT hit, verdict, cost_charged_micro FROM callrecord_partitioned WHERE call_ref = :ref"),
+            {"ref": ref})).one())
+
+
+async def test_each_run_takes_the_late_values_of_calls_of_any_age(before_swap):
+    """The task of a call made 39 hours ago ends only now: it waited for a worker."""
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["resynced"] == 0
+    await _task_ends(before_swap, "ref-1")
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["resynced"] == 1
+    assert await _late("ref-1") == (True, "valid", 1234)
+    assert (await partitions.backfill(31, batch_rows=10, pause=0))["resynced"] == 0
+
+
+async def test_late_values_stopped_half_way_go_on_from_the_note(before_swap):
     await partitions.backfill(31, batch_rows=10, pause=0)
-    async with db.session_maker() as session:     # 20 hours old: inside the 25-hour look-back
-        await session.execute(text("UPDATE callrecord SET cost_charged_micro = 1234 WHERE id = 20"))
-        await session.commit()
-    again = await partitions.backfill(31, batch_rows=10, pause=0)
-    assert again["resynced"] == 1
-    assert await _scalar("SELECT cost_charged_micro FROM callrecord_partitioned WHERE id = 20") == 1234
-
-
-async def test_a_resync_pass_ends_with_a_short_pass_to_the_current_top(before_swap, monkeypatch):
-    """Rows copied while a pass runs (another copy, a catch-up) get their late values too."""
-    await partitions.backfill(31, batch_rows=10, pause=0)
-    real_note, injected = partitions._write_note, []
-
-    async def copy_arrives_mid_pass(db_, note):
-        await real_note(db_, note)
-        if partitions.NOTE_RESYNC_PASS in note and not injected:
-            injected.append(1)
-            async with db.session_maker() as session:
-                await session.execute(_ROWS, {"org_id": before_swap, "count": 1,
-                                              "step": timedelta(seconds=1), "newest": utcnow_naive()})
-                await session.execute(text(
-                    "INSERT INTO callrecord_partitioned SELECT * FROM callrecord WHERE id = 41"))
-                await session.execute(text("UPDATE callrecord SET verdict = 'valid' WHERE id = 41"))
-                await session.commit()
-    monkeypatch.setattr(partitions, "_write_note", copy_arrives_mid_pass)
-    async with db.session_maker() as session:     # make the next run's pass have work to do
-        await session.execute(text("UPDATE callrecord SET verdict = 'invalid' WHERE id = 39"))
-        await session.commit()
-    await partitions.backfill(31, batch_rows=10, pause=0)
-    assert injected
-    assert await _scalar("SELECT verdict FROM callrecord_partitioned WHERE id = 41") == "valid"
-    note = json.loads(await _scalar("SELECT obj_description('callrecord_partitioned'::regclass, 'pg_class')"))
-    assert note[partitions.NOTE_RESYNCED_UPTO] == 41
+    async with db.session_maker() as session:
+        note = await partitions.staged_note(session)
+        note.update({partitions.NOTE_BACKFILL_STARTED: (utcnow_naive() - timedelta(hours=6)).isoformat()})
+        del note[partitions.NOTE_LATE_VALUES_UPTO]
+        await partitions._write_note(session, note)
+    await _task_ends(before_swap, "ref-1", utcnow_naive() - timedelta(hours=5))
+    await _task_ends(before_swap, "ref-2", utcnow_naive() - timedelta(hours=1))
+    first = await partitions.backfill(31, batch_rows=10, pause=0, max_seconds=0)
+    assert (first["done"], first["resynced"]) == (False, 1)
+    assert (await _late("ref-1"), await _late("ref-2")) == ((True, "valid", 1234), (None, None, None))
+    second = await partitions.backfill(31, batch_rows=10, pause=0)
+    assert (second["done"], second["resynced"]) == (True, 1)
 
 
 async def test_the_orphan_sweep_paces_between_delete_batches(before_swap):
@@ -679,56 +673,15 @@ async def test_a_column_added_during_a_run_is_copied_from_the_next_batch_on(befo
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned WHERE extra = 'x'") == 30
 
 
-async def test_a_first_pass_split_over_two_runs_resyncs_from_the_first_run(before_swap, monkeypatch):
-    """The first run copies the newest rows and stops on its time budget; a verdict lands on one
-    of them; the second run, two days later, finishes the copy and the resync. With no completed
-    pass yet, the resync looks back from when the first run began, not from the second run."""
-    first = await partitions.backfill(5, batch_rows=4, max_seconds=0, pause=0)
-    assert first["done"] is False
-    assert await _scalar("SELECT min(id) FROM callrecord_partitioned") == 37
-    async with db.session_maker() as session:
-        await session.execute(text("UPDATE callrecord SET hit = true WHERE id = 38"))
-        await session.commit()
+async def test_a_copy_split_over_two_runs_takes_late_values_from_the_first_run_on(before_swap, monkeypatch):
+    """The first run stops on its time budget before it looked for late values; the second is two days
+    later. It looks back to when the first run began, not to its own start."""
+    assert (await partitions.backfill(5, batch_rows=4, max_seconds=0, pause=0))["done"] is False
+    await _task_ends(before_swap, "ref-38")
     later = utcnow_naive() + timedelta(days=2)
     monkeypatch.setattr(partitions, "utcnow_naive", lambda: later)
-    second = await partitions.backfill(5, batch_rows=4, pause=0)
-    assert second["done"] is True
-    assert await _scalar("SELECT hit FROM callrecord_partitioned WHERE id = 38") is True
-
-
-async def test_a_resumed_resync_takes_what_landed_behind_its_cursor(before_swap, monkeypatch):
-    """A pass is stopped, and a value lands on a row it had already read. Finishing the pass alone
-    would report done without it; until the pass that follows is through, the note says unfinished."""
-    async def note() -> dict:
-        async with db.session_maker() as session:
-            return await partitions.staged_note(session)
-
-    async def killed(db_, written) -> None:
-        await real_note(db_, written)
-        if written.get(partitions.NOTE_RESYNC_PASS, {}).get("cursor", 0) >= stop_at:
-            raise RuntimeError("killed")
-    real_note = partitions._write_note
-    await partitions.backfill(31, batch_rows=10, pause=0)
-    monkeypatch.setattr(partitions, "_write_note", killed)
-    stop_at = 25
-    with pytest.raises(RuntimeError, match="killed"):
-        await partitions.backfill(31, batch_rows=10, pause=0)
-    behind = (await note())[partitions.NOTE_RESYNC_PASS]["cursor"]
-    assert 20 < behind < 40
-    async with db.session_maker() as session:
-        await session.execute(text("UPDATE callrecord SET hit = true, verdict = 'valid', "
-                                   "cost_charged_micro = 1234 WHERE id = 20"))
-        await session.commit()
-
-    stop_at = 40       # killed again, where the resumed pass ends and the next would begin
-    with pytest.raises(RuntimeError, match="killed"):
-        await partitions.backfill(31, batch_rows=10, pause=0)
-    assert partitions.NOTE_RESYNC_PASS in await note()
-    monkeypatch.setattr(partitions, "_write_note", real_note)
-    out = await partitions.backfill(31, batch_rows=10, pause=0)
-    assert (out["done"], out["resynced"]) == (True, 1)
-    assert await _scalar("SELECT cost_charged_micro FROM callrecord_partitioned WHERE id = 20") == 1234
-    assert partitions.NOTE_RESYNC_PASS not in await note()
+    assert (await partitions.backfill(5, batch_rows=4, pause=0))["done"] is True
+    assert await _late("ref-38") == (True, "valid", 1234)
 
 
 async def test_a_run_goes_on_above_the_noted_id_not_the_highest_copied_one(before_swap):
@@ -759,21 +712,6 @@ async def test_a_second_backfill_while_one_runs_does_nothing(before_swap):
     assert busy["busy"] is True and busy["copied"] == 0
     assert await _scalar("SELECT count(*) FROM callrecord_partitioned") == 0
     assert (await partitions.backfill(31, batch_rows=10, pause=0))["copied"] == 40
-
-
-async def test_a_resync_batch_reads_only_its_id_range_of_the_staged_table(before_swap):
-    """The resync joins the staged table to the live one by id; both sides carry the batch's
-    bounds, so the staged side is probed within the range instead of read whole."""
-    await partitions.backfill(31, batch_rows=10, pause=0)
-    compiled = str(partitions._RESYNC.compile())
-    async with db.session_maker() as session:
-        await session.execute(text("SET LOCAL enable_seqscan = off"))
-        plan = "\n".join((await session.execute(
-            text("EXPLAIN " + compiled.replace(":after", "10").replace(":upto", "20")))).scalars().all())
-    lines = plan.splitlines()
-    staged_conditions = [lines[i + 1] for i, line in enumerate(lines[:-1])
-                         if "Scan" in line and " on callrecord_w" in line]
-    assert staged_conditions and all("id > 10" in c for c in staged_conditions), plan
 
 
 def test_a_refused_backfill_exits_2(monkeypatch, capsys):

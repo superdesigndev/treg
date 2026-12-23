@@ -54,14 +54,11 @@ NOTE_BACKFILL_STARTED = "backfill_started_at"
 # Every row up to this id, down to the lowest copied one, is copied, and none can still commit there.
 # The highest copied id says neither: an upgrade that stopped may have copied past an open writer.
 NOTE_COPIED_UPTO = "copied_upto"
-# Late `hit`/`verdict`/`cost_charged_micro` values: how far the backfill's resync got, when that pass began, and the
-# cursor of a pass that has not finished. The swap reads them.
-NOTE_RESYNCED_UPTO = "resynced_upto"
-NOTE_RESYNCED_AT = "resynced_at"
-NOTE_RESYNC_PASS = "resync_pass"
-# A verdict lands at most a day after its row (an async task's answer is kept 24 h); the resync
-# looks back a little further.
-RESYNC_LOOK_BACK = timedelta(hours=25)
+# The rows of the async tasks that ended before this moment have their late values.
+NOTE_LATE_VALUES_UPTO = "late_values_upto"
+# A late value is written this long after its task ended, at most (it waits in the audit queue).
+LATE_VALUE_LAG = timedelta(hours=1)
+LATE_VALUE_STEP = timedelta(minutes=10)
 # The copy runs on the primary beside live traffic and its WAL is replayed by every replica, so by
 # default it leaves the database idle about as long as each batch keeps it busy.
 BACKFILL_BATCH_ROWS = 5_000
@@ -352,7 +349,7 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     look for. `waiting` counts those still open when the wait ended; `done` is then false.
 
     Each run first deletes the copied rows of teams deleted since (`delete_rows_of_deleted_teams`),
-    and last resyncs late `hit`/`verdict`/`cost_charged_micro` values (`_resync_late_verdicts`). With
+    and last takes late `hit`/`verdict`/`cost_charged_micro` values (`_copy_late_values`). With
     `max_replica_lag` (seconds), it waits between batches while the read replica is further behind
     than that; without a replica behind the read pool it refuses (`refused`) and copies nothing.
     """
@@ -360,7 +357,6 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
         raise ValueError("days and batch_rows must be >= 1")
     started = time.monotonic()
     cutoff = utcnow_naive() - timedelta(days=days)
-    run_started = utcnow_naive()
     out = {"phase": None, "copied": 0, "batches": 0, "reached": None, "done": True, "waiting": 0,
            "deleted_orphans": 0, "replica_waits": 0, "resynced": 0}
 
@@ -376,13 +372,13 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     async with only_one_run(BACKFILL_LOCK_KEY) as alone:
         if not alone:
             return {**out, "done": False, "busy": True}
-        return await _backfill(out, cutoff=cutoff, run_started=run_started, batch_rows=batch_rows,
-                               pause=pause, max_replica_lag=max_replica_lag, spent=spent, remaining=remaining,
+        return await _backfill(out, cutoff=cutoff, batch_rows=batch_rows, pause=pause,
+                               max_replica_lag=max_replica_lag, spent=spent, remaining=remaining,
                                session_factory=session_factory)
 
 
-async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: float,
-                    max_replica_lag: float | None, spent, remaining, session_factory) -> dict:
+async def _backfill(out: dict, *, cutoff, batch_rows: int, pause: float, max_replica_lag: float | None,
+                    spent, remaining, session_factory) -> dict:
     async def between_batches() -> bool:
         """Pause, and wait for the replica -> False when the time budget is spent: stop there."""
         if spent():
@@ -459,90 +455,41 @@ async def _backfill(out: dict, *, cutoff, run_started, batch_rows: int, pause: f
 
         if not await copy():
             return {**out, "done": False}
-        if not await _resync_late_verdicts(db, out, run_started=run_started, batch_rows=batch_rows,
-                                           between_batches=between_batches):
+        if not await _copy_late_values(db, out, note, between_batches):
             return {**out, "done": False}
         return out
 
 
-async def _first_id_at(db, since: datetime, top: int) -> int:
-    """The smallest id of `callrecord` whose row is at or after `since`, by bisection on the
-    primary key: ids and `created_at` rise together, and there is no index on `created_at` alone."""
-    low, high = 0, top + 1
-    while low < high:
-        mid = (low + high) // 2
-        row = (await db.execute(text(
-            f"SELECT id, created_at FROM {TABLE} WHERE id >= :mid ORDER BY id LIMIT 1"),
-            {"mid": mid})).first()
-        if row is None or row.created_at >= since:
-            high = mid
-        else:
-            low = row.id + 1
-    await db.commit()
-    return low
-
-
-_RESYNC = text(
-    f"UPDATE {STAGED} n SET hit = o.hit, verdict = o.verdict, "
-    f"cost_charged_micro = o.cost_charged_micro FROM {TABLE} o "
-    # Bounded on both sides, so a batch reads its id range of the staged table, not all of it.
-    "WHERE o.id > :after AND o.id <= :upto AND n.id > :after AND n.id <= :upto "
+_LATE_VALUES = text(
+    f"UPDATE {STAGED} n SET hit = o.hit, verdict = o.verdict, cost_charged_micro = o.cost_charged_micro "
+    f"FROM asynctaskrecord t JOIN {TABLE} o ON o.call_ref = t.call_id "
+    "WHERE t.completed_at >= :since AND t.completed_at < :until "
     "AND n.id = o.id AND n.created_at = o.created_at "
     "AND (n.hit IS DISTINCT FROM o.hit OR n.verdict IS DISTINCT FROM o.verdict "
     "OR n.cost_charged_micro IS DISTINCT FROM o.cost_charged_micro)")
 
 
-async def _resync_late_verdicts(db, out: dict, *, run_started: datetime, batch_rows: int,
-                                between_batches) -> bool:
-    """Give the copied rows the late `hit`/`verdict`/`cost_charged_micro` values the live table got since they were
-    copied -> False when the time budget stopped it (it resumes on the next run).
+async def _copy_late_values(db, out: dict, note: dict, between_batches) -> bool:
+    """Give the copied rows the `hit`/`verdict`/`cost_charged_micro` the live table got since they were
+    copied -> False when the time budget stopped it (the next run goes on from the note).
 
-    A verdict lands at most `RESYNC_LOOK_BACK` after its row (an async task's answer is kept 24 h).
-    A pass covers the rows created from `RESYNC_LOOK_BACK` before the previous pass began (before
-    this run, for the first) up to the top copied id, then one short pass up to the top id copied
-    meanwhile. It notes its cursor after each batch (`resync_pass`), and on completion
-    `resynced_upto` and `resynced_at` (when it began), which the swap reads.
-
-    A value may have landed behind the cursor of a pass that was stopped, on a row it had read. So
-    a resumed pass is followed by one from `RESYNC_LOOK_BACK` before it began, and the note says
-    unfinished until that one is through."""
-    note = await staged_note(db)
-    top = int((await db.execute(text(f"SELECT max(id) FROM {STAGED}"))).scalar() or 0)
-    await db.commit()
-    unfinished = note.get(NOTE_RESYNC_PASS)
-    resumed = isinstance(unfinished, dict)
-    if resumed:
-        began, after = unfinished["began"], int(unfinished["cursor"])
-    else:
-        began = run_started.isoformat()
-        # No completed pass yet: the first copy began with the first run, which may be a
-        # stopped one days ago, not this one.
-        since = datetime.fromisoformat(
-            note.get(NOTE_RESYNCED_AT) or note.get(NOTE_BACKFILL_STARTED) or began)
-        after = max(await _first_id_at(db, since - RESYNC_LOOK_BACK, top) - 1, 0)
-    while after < top or resumed:
-        if after >= top:
-            resumed, since = False, datetime.fromisoformat(began)
-            began = run_started.isoformat()
-            after = max(await _first_id_at(db, since - RESYNC_LOOK_BACK, top) - 1, 0)
-            continue
-        upto = min(after + batch_rows, top)
-        result = await db.execute(_RESYNC, {"after": after, "upto": upto})
-        out["resynced"] += int(result.rowcount or 0)
+    Only the end of a call's async task changes them after the row was written
+    (`audit.record_async_call_terminal`), and `AsyncTaskRecord.completed_at` says when that was. So the
+    rows of the tasks that ended since the first run began are compared, however old the call is."""
+    began = utcnow_naive()
+    at = datetime.fromisoformat(note.get(NOTE_LATE_VALUES_UPTO) or note[NOTE_BACKFILL_STARTED]) - LATE_VALUE_LAG
+    while True:
+        at = (await db.execute(text("SELECT min(completed_at) FROM asynctaskrecord WHERE completed_at >= :at"),
+                               {"at": at})).scalar() or began
+        until = min(at + LATE_VALUE_STEP, began)
+        if at < began:
+            result = await db.execute(_LATE_VALUES, {"since": at, "until": until})
+            out["resynced"] += int(result.rowcount or 0)
         await db.commit()
-        after = upto
-        note[NOTE_RESYNC_PASS] = {"began": began, "cursor": after}
+        note[NOTE_LATE_VALUES_UPTO] = until.isoformat()
         await _write_note(db, note)
-        if (after < top or resumed) and not await between_batches():
+        if until >= began:
+            return True
+        at = until
+        if not await between_batches():
             return False
-    # One short pass up to what is copied now: rows another run copied while this pass ran.
-    latest = int((await db.execute(text(f"SELECT max(id) FROM {STAGED}"))).scalar() or 0)
-    if latest > after:
-        result = await db.execute(_RESYNC, {"after": after, "upto": latest})
-        out["resynced"] += int(result.rowcount or 0)
-        await db.commit()
-        after = latest
-    note.pop(NOTE_RESYNC_PASS, None)
-    note[NOTE_RESYNCED_UPTO], note[NOTE_RESYNCED_AT] = after, began
-    await _write_note(db, note)
-    return True
