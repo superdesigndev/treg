@@ -67,7 +67,7 @@ async def _sign_up_and_fund(client, email, token=""):
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
         team = await client.post("/orgs", json={"name": email.split("@")[0]},
-                                 headers={"X-Treg-Token": proof.json()["token"]})
+                                 headers={"X-Treg-Token": ""})
         assert team.status_code == 200, team.text
     finally:
         client.cookies = previous

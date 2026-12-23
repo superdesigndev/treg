@@ -17,11 +17,11 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, event, func, select, text, update
 
 from conftest import seed_teams
 from treg import archive, worker
-from treg.application import call_history, feedback, old_calls
+from treg.application import call_history, feedback, old_calls, old_calls_check
 from treg.application.old_calls import OldCallsUnavailable, Scope
 from treg.application.onboard import demo
 from treg.config import Settings, get_settings
@@ -1220,6 +1220,56 @@ async def test_the_check_expects_calls_from_before_a_demo_team_alone(clients, te
     code = await worker._admin_old_calls_check(SimpleNamespace(org=[team], teams=20, limit=200))
     result = json.loads(capsys.readouterr().out)
     assert (code, result["before_team"], result["missing"]) == ((0, 0, 0) if is_demo else (1, 1, 0))
+
+
+def _naive_newest_ids(org: int, limit: int):
+    return (select(CallRecord.id).where(CallRecord.org_id == org, CallRecord.created_at >= SINCE,
+                                        CallRecord.created_at < LINE, CallRecord.kind != "async_poll")
+            .order_by(CallRecord.id.desc()).limit(limit))
+
+
+@pytest.mark.parametrize("limit", [1, 3, 6, 200])
+async def test_the_check_lists_the_newest_ids_whatever_their_times(team, limit):
+    """Ids and times do not agree: a row is written up to a while after its call ended."""
+    await seed_teams(team + 1)
+    await store(*(call(team, at) for at in (-9000, -30, -3000, -20, -10)), call(team, -1800), call(team, -5),
+                call(team, -4, kind="async_poll"), call(team + 1, -3), call(team, 5), call(team, -40))
+    async with session_maker() as db:
+        expected = list((await db.execute(_naive_newest_ids(team, limit))).scalars())
+    found = await old_calls_check._ours(Scope(team, SINCE, None, None), LINE, limit, by_time=False)
+    assert [c.id for c in found] == expected and len(expected) == min(limit, 8)
+
+
+@pytest.mark.skipif(infra_db._engine.dialect.name != "postgresql", reason="PostgreSQL query plans")
+async def test_the_check_does_not_walk_the_newer_calls_of_every_team(team):
+    await seed_teams(team + 1)
+    rows = text("""INSERT INTO callrecord (org_id, user_email, tool_name, method, path, status_code, kind,
+                       client, call_ref, budget_dim, budget_val, created_at, cached)
+                   SELECT :org, '', 't', 'GET', '/', 200, 'call', '', '', '', '',
+                          CAST(:newest AS timestamp) - n * interval '1 second', false
+                   FROM generate_series(1, :count) AS n""")
+    async with session_maker() as db:
+        await db.execute(rows, {"org": team, "newest": LINE, "count": 3000})
+        await db.execute(rows, {"org": team + 1, "newest": TODAY, "count": 30000})
+        await db.commit()
+        await db.execute(text("ANALYZE callrecord"))
+        await db.commit()
+    statements = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        if "callrecord" in statement:
+            statements.append((statement, parameters))
+    event.listen(infra_db._engine.sync_engine, "before_cursor_execute", record)
+    try:
+        assert len(await old_calls_check._ours(Scope(team, SINCE, None, None), LINE, 100, by_time=False)) == 100
+    finally:
+        event.remove(infra_db._engine.sync_engine, "before_cursor_execute", record)
+    assert len(statements) == 2
+    async with infra_db._engine.connect() as conn:
+        for statement, parameters in statements:
+            plan = (await conn.exec_driver_sql("EXPLAIN " + statement, parameters)).scalars().all()
+            assert any("ix_callrecord_org_id_created_at" in line for line in plan), plan
+            assert not any("callrecord_pkey" in line for line in plan), plan
 
 
 async def test_not_configured_every_reader_reads_this_database_alone(clients, team, monkeypatch, archived):

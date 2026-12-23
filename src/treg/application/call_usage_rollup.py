@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infra.db import session_maker
 from ..models import CallRecord, CallUsageCursor, CallUsageDay
 from ..timeutil import utcnow_naive
+from .call_record_partitions import whole_from
 from .catalog_stats import _first_id_at
 
 CURSOR_ID = "callrecord"
@@ -113,6 +114,9 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 select(CallRecord.id, CallRecord.org_id, CallRecord.created_at, CallRecord.user_email,
                        CallRecord.kind, CallRecord.tool_name, CallRecord.client)
                 .where(CallRecord.id > state.cursor_id).order_by(CallRecord.id).limit(limit))).all()
+            if state.caught_up_at is None:      # the first build: days it can no longer read are not in it
+                since = max(since, await whole_from(db) or since)
+                state.history_from = _day(since)
             buckets: dict[Bucket, list] = {}
             last: tuple[int, datetime] | None = None
             deferred = False

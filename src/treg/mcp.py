@@ -1774,8 +1774,8 @@ async def _signed_in(grant: _Grant) -> auth_use_cases.CurrentIdentity | None:
 async def _teams(grant: _Grant) -> list[dict]:
     """The teams `grant` sees, as `GET /orgs` lists them. Raises that route's `HTTPException`."""
     async with session_maker() as db:
-        user, _ = await identify(grant.credential, grant.team, "", db, scope_allows=lambda _org_id: True)
-        return await teams.visible_orgs(user.id, grant.credential, grant.team, "", db)
+        identity = await identify(grant.credential, grant.team, "", db, scope_allows=lambda _org_id: True)
+        return await teams.visible_orgs(identity.user.id, grant.credential, grant.team, "", db)
 
 
 def _refusal(exc: HTTPException) -> dict:
@@ -2091,6 +2091,12 @@ async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | No
         for o in orgs:
             if o.get("slug") == pinned:
                 return int(o["org_id"]), pinned, None
+            if o.get("active"):
+                # A Default key can still name the team's previous slug.
+                from .domain.identity import session
+
+                if (session.read_identity_claims(grant.credential) or {}).get("org") == pinned:
+                    return int(o["org_id"]), o["slug"], None
         return None, None, {"error": f"{_PINNED_TEAM_ERROR_PREFIX}{pinned}) is no longer available"}
 
     try:

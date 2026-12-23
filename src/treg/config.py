@@ -575,6 +575,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -1211,7 +1214,8 @@ class Settings(BaseSettings):
     archive_retention_object_grace_s: int = 900
 
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
-    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
     callrecord_retention_days: int = 0
 
     # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight

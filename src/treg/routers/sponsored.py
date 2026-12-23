@@ -136,7 +136,7 @@ class _Credential:
         key. Any other credential is keyed on its bytes."""
         claims = identity_session.read_identity_claims(self.token)
         proves: Any = self.token
-        if claims is not None and claims.get("aud") == identity_session.IDENTITY_AUDIENCE and "exp" in claims:
+        if identity_session.is_oauth_bridge(claims):
             proves = {name: value for name, value in claims.items() if name != "exp"}
         return hashlib.sha256(json.dumps([proves, self.org, self.session], sort_keys=True).encode()).digest()
 

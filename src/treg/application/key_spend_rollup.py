@@ -56,6 +56,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..infra.db import read_session_maker, session_maker
 from ..models import ApiKeySpendCursor, ApiKeySpendDay, CallRecord, LedgerEntry
 from ..timeutil import utcnow_naive
+from .call_record_partitions import whole_from
 
 CURSOR_ID = "ledger"
 NOT_ATTRIBUTED = 0
@@ -188,6 +189,14 @@ def _values(buckets: dict[Bucket, list[int]], at: datetime) -> list[dict]:
             for (org_id, day, key_id, endpoint_id), (spent, charges) in sorted(buckets.items())]
 
 
+async def _attributable(db: AsyncSession, start: datetime) -> datetime:
+    """`start`, or the first later day whose charges could all find their call: one counted without it is
+    "not attributed" for good. A call can settle a day later, so `callrecord` must hold the day before
+    whole too. Asked after the calls were looked up (`whole_from`)."""
+    whole = await whole_from(db)
+    return start if whole is None else max(start, whole + timedelta(days=1))
+
+
 def _history_start(at: datetime) -> datetime:
     return _midnight(at) - timedelta(days=HISTORY_DAYS - 1)
 
@@ -263,6 +272,9 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 50_000,
                 log.warning("spend rollup stopped: the read replica has not replayed to %s", exc.args[0])
                 behind = True
                 break
+            if state.caught_up_at is None:      # the first build: it begins where the keys are known
+                state.history_from = _day(await _attributable(db, datetime.fromisoformat(state.history_from)))
+                buckets = {key: spent for key, spent in buckets.items() if key[1] >= state.history_from}
             if buckets:
                 stmt = insert_for(ApiKeySpendDay).values(_values(buckets, at))
                 table = ApiKeySpendDay.__table__
@@ -396,6 +408,10 @@ async def _recount_team(session_factory, org_id: int, first: datetime, until: da
         if state.recount_owner != owner:
             await db.rollback()
             return None
+        # Of a day before, the fold's rows are the better ones: they were counted with the calls there.
+        kept_before = _day(await _attributable(db, first))
+        days = [day for day in days if day >= kept_before]
+        buckets = {key: spent for key, spent in buckets.items() if key[1] >= kept_before}
         folded = (await db.execute(
             select(ApiKeySpendDay.day, func.sum(ApiKeySpendDay.spent_micro), func.sum(ApiKeySpendDay.charges))
             .where(ApiKeySpendDay.org_id == org_id, ApiKeySpendDay.day.in_(days))

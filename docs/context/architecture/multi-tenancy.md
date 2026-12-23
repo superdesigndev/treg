@@ -77,9 +77,10 @@ host passthrough to the org ([proxy-model](proxy-model.md)). Health runs take an
   identity, so more keys never mean more quota. A known disabled or revoked key never falls back to `Membership.token_hash`
   (legacy, left empty for new memberships). A signed Default token carries the row's team-local
   generation; rotation increments it, invalidating the prior token without touching other teams.
-  After membership removal the detached, revoked Default row keeps the old token unauthorized.
+  Authentication requires the current membership and its active Default row. A removed
+  membership's detached row remains for audit. Rejoining creates a fresh generation.
 - **`Invite`** is attached to an email. Both accept doors require the caller to be signed in as that
-  email (`require_identity`): `POST /invites/accept` finds the invite by its one-time code,
+  email (`require_team_joiner`). `POST /invites/accept` finds the invite by its one-time code,
   `POST /invites/{id}/accept` by id; both run `_join_invited_team`. The code is returned to the
   admin who created the invite, so it only names the invite: it never signs anyone in, never
   creates a `User`, and never yields a token for an account the caller has not proven.
@@ -107,13 +108,18 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 `domain.identity.session`: sessions and identity tokens share one HMAC key but carry a signed
 audience (`aud=session`, 7-day `exp`; `aud=identity`), and each reader rejects the other audience.
 `token_version` revokes either family; a session's `jti` lets logout revoke that one session
-alone ([api](../interface/api.md#auth)). Signed human credentials declare `scp`: `scp=team` is a
-Default key whose `org` is authoritative (a conflicting `X-Treg-Org` is rejected, never charged to
-another team); `scp=bootstrap` is the 7-day org-less login credential that may list, create and join
-teams but is rejected by `require_member` even with `X-Treg-Org`.
+alone ([api](../interface/api.md#auth)). A Default key (`scp=team`) and any earlier bearer
+carrying an `org` claim identify the issuing team by its current or previous slug. Team routes
+reject a conflicting `X-Treg-Org`. For a CLI team switch, validate the source key first, then
+check membership and SSO eligibility in the requested team.
 
-Legacy tokens predate `aud`: an `org` claim marks a team-pinned copied key, usable past its former
-`exp`; an untyped no-`exp` key is identity-only; an untyped org-less token with `exp` is
+A seven-day `scp=bootstrap` token can list teams, see pending invites and dismiss onboarding.
+`require_team_joiner` also accepts it to create or join a team while the user has zero
+memberships. Each write rechecks this condition under the user lock through commit.
+`require_member` refuses bootstrap even with `X-Treg-Org`.
+
+Legacy tokens predate `aud`. A signed `org` marks a team-pinned Default key, usable past its former
+`exp` as a bearer only. An untyped org-less token without `exp` is identity-only. With `exp` it is
 indistinguishable from a browser session and works only until that timestamp.
 
 `require_member` checks managed key state before the legacy hash fallback and returns 401 for a
@@ -148,8 +154,7 @@ dependency commits; it never extends the auth transaction.
 
 `/orgs/{id}/agents` (admin+) mints a machine member; re-POSTing a name rotates its token. Invariants:
 
-1. An agent token can never act as a user (`create_org` uses `require_identity`, which refuses machine
-   emails); otherwise an agent could create an org it owns and escape every limit.
+1. Only a human identity can create or join a team. `require_team_joiner` rejects machine identities.
 2. An agent can never be an owner (`create_agent` and `set_member_role`), for the same exemption.
 3. The address is org-scoped (`agent-{org.slug}-{name}@...`) so two orgs' `deploy` agents never share
    a `User`; agents are looked up by org and domain, and `_agent_name` strips the current or previous
@@ -165,7 +170,7 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 
 - `application.signup.find_or_create_user` is the shared registration choke point for every identity
   door; it creates the user only, so a new user has zero teams and must create one. `create_org`
-  therefore uses `require_identity`, not `require_member`. `create_org` stamps ad attribution
+  therefore uses `require_team_joiner`. `create_org` stamps ad attribution
   ([ads-conversions](ads-conversions.md)). A new invitee signs in first (zero teams), then
   `accept_invite` joins them to the invited team only.
 - `find_or_create_user` reports ids it actually inserted, so `signup_completed` fires only for new

@@ -437,6 +437,7 @@ async def _partner_code(db: AsyncSession, code: str) -> str:
 
 async def create_org(
     *, user: User, name: str, ad_cookie: str, utm_cookie: str, referral_cookie: str,
+    first_team_only: bool = False,
     affiliate_cookie: str = "", ref_code: str = "", client_country: str = "", promo_cookie: str = "",
 ) -> dict:
     """`ref_code` is a Dub partner's code typed at a CLI or agent signup; a Dub link click
@@ -458,7 +459,7 @@ async def create_org(
         for _ in range(3):
             try:
                 org, token = await make_org_membership(
-                    db, user, name=name, slug_base=slugify(name), role="owner",
+                    db, user, name=name, slug_base=slugify(name), role="owner", first_team_only=first_team_only,
                 )
                 _default_managed_auth(org)
                 if gclid:
