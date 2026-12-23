@@ -1,0 +1,54 @@
+provider: newscatcher
+# Vendor-raised listing; prices from the published credits page. The News API prices match the rate
+# card GET /news-api/subscription returns. The vendor's self-verification ledger is in the PR body.
+source:
+  docs: https://www.newscatcherapi.com/docs
+  openapi: https://api.newscatcherapi.com/news-api/openapi.json
+  curated: '2026-11-19'
+pricing_url: https://www.newscatcherapi.com/pricing
+limits: "Requests per second are set per plan and per search effort, for the whole organization. GET /news-api/subscription returns the plan's live limits. Over a limit: 429 with Retry-After."
+defaults:
+  provenance: {source: docs, source_url: 'https://www.newscatcherapi.com/docs/get-started/credits-and-pricing', checked: '2026-11-19', confidence: documented}
+  # Only successful work is charged: a refused or failed request (4xx/5xx) is free, but a search
+  # that succeeds and finds nothing is still charged.
+  bill: {miss: charged}
+
+endpoints:
+  - id: newscatcher.web.search.news
+    added: '2026-11-19'
+    capability: web.search.news
+    platform: web
+    domain: search
+    scope: any_account
+    method: GET
+    path: /news-api/search
+    name: Search recent news, ranked and grouped into stories
+    summary: Search the last 30 days of news in every language for the best articles, ranked and grouped into stories with newsroom counts.
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 500, example: "Nvidia", note: "Keywords with AND/OR/NOT or a plain-language question, in any language. An upper-case NOT drops a term."}
+        effort: {type: string, required: false, default: medium, enum: [low, medium, high], example: low, note: "low ranks by relevance, authority, coverage and freshness; medium adds a rerank; high adds an LLM judgement and merges duplicate stories."}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 100, example: 1, note: "The Free plan allows up to 50; a larger limit than the plan allows is refused with 403."}
+        collapse: {type: string, required: false, default: diverse, enum: [diverse, story, duplicates]}
+        sort_by: {type: string, required: false, default: relevancy, enum: [relevancy, published_at, crawled_at]}
+        search_window: {type: string, required: false, default: 7d, example: "1d", note: "A number and a unit counted back from now, e.g. 2h, 1d, 7d; at most 30d (longer gets 422)."}
+        sources: {type: string, required: false, example: "reuters.com,bbc.co.uk", note: "Comma-separated publisher domains, at most 100."}
+        not_sources: {type: string, required: false, note: "Comma-separated publisher domains to leave out."}
+        languages: {type: string, required: false, example: "en,de", note: "Comma-separated ISO 639-1 codes."}
+        not_languages: {type: string, required: false}
+        countries: {type: string, required: false, example: "US,GB", note: "Comma-separated ISO 3166-1 alpha-2 publisher countries."}
+        not_countries: {type: string, required: false}
+        min_newsrooms: {type: integer, required: false, default: 0, min: 0, max: 1000}
+        content_type: {type: string, required: false, default: news, enum: [news, all], note: "all also returns press releases, blogs and opinion."}
+    test_request: {queryParams: {q: "Nvidia", effort: low, limit: 1, search_window: "1d"}}
+    price:
+      table:
+        - {when: [{path: query.effort, op: equals, value: low}], value: '1'}
+        - {when: [{path: query.effort, op: equals, value: medium}], value: '5'}
+        - {when: [{path: query.effort, op: equals, value: high}], value: '10'}
+      fallback: {value: '10', note: "The high-effort price, the documented maximum."}
+      currency: credit
+      unit: call
+      note: "1 credit at effort=low, 5 at medium (the default), 10 at high, whatever the limit."
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    docs_url: https://www.newscatcherapi.com/docs/api-reference/search/search-news
