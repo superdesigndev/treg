@@ -713,9 +713,11 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     only when `name` is the one identifier the caller sent: with a domain, website, LinkedIn page or
     email the lookup is keyed by that, and the returned name may be a trading or legal name. Two
     names match when their distinctive words (`_company_name_key`) are equal (`Stripe` / `stripe,
-    LLC`), or when one is the other followed only by `_BRAND_SUFFIX_WORDS` (`Uber` / `Uber
-    Technologies, Inc.`). Any other extra word names another firm (`Berkshire Hathaway` /
-    `Berkshire Hathaway HomeServices`)."""
+    LLC`), or when the returned name is the one asked followed only by `_BRAND_SUFFIX_WORDS` and the
+    returned domain is the asked brand's own (`Uber` / `Uber Technologies, Inc.` at uber.com;
+    `United` / `United Technologies` at utc.com is another firm). Any other extra word names another
+    firm (`Berkshire Hathaway` / `Berkshire Hathaway HomeServices`), and so does a returned name
+    shorter than the one asked (`Bell Labs` / `Bell`)."""
     if contract is None or contract.capability != "companies.enrich" or not core:
         return None
     sent = {k for k, v in (given or {}).items() if v not in (None, "") and v is not False}
@@ -724,8 +726,13 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     asked, got = identity.get("name"), core.get("name")
     if not isinstance(asked, str) or not isinstance(got, str) or not asked.strip() or not got.strip():
         return None
-    brand, full = sorted((_company_name_key(asked), _company_name_key(got)), key=len)
-    return full[:len(brand)] == brand and _BRAND_SUFFIX_WORDS.issuperset(full[len(brand):])
+    brand, full = _company_name_key(asked), _company_name_key(got)
+    if brand == full:
+        return True
+    if full[:len(brand)] != brand or not _BRAND_SUFFIX_WORDS.issuperset(full[len(brand):]):
+        return False
+    own_domain = re.escape("".join(brand)) + r"\.(?:com?\.)?[a-z]+"
+    return re.fullmatch(own_domain, P.host(core.get("domain")) or "") is not None
 
 
 def _miss_status(endpoint: dict) -> int | None:
