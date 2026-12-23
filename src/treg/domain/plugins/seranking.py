@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from email.utils import parsedate_to_datetime
+
 from . import Answer, Request, at
 
 
@@ -22,11 +24,15 @@ def ranked_keywords_held(request: Request) -> dict[str, int]:
 
 
 def ranked_keywords_found(request: Request, answer: Answer) -> dict[str, int]:
-    """Ranked keywords: each keyword of a past month, else one request. A year and month that are not
-    past return the current snapshot, whose rows alone carry `prev_pos`."""
+    """Ranked keywords: each keyword of a past month, else one request. The vendor answers the current
+    month or a later one with the current snapshot, so the answer's own `Date` says which it was."""
     rows = answer.body
     if "request" in ranked_keywords_held(request) or not isinstance(rows, list):
         return {"request": 1}
-    if any(isinstance(row, dict) and "prev_pos" in row for row in rows):
-        return {"request": 1}
+    try:
+        now = parsedate_to_datetime(answer.headers.get("date") or "")
+        if (int(str(request.query["year"])), int(str(request.query["month"]))) >= (now.year, now.month):
+            return {"request": 1}
+    except ValueError:  # no readable date or month: billed as the past month the request names
+        pass
     return {"keyword": len(rows)}
