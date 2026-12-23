@@ -30,6 +30,10 @@ NOT_A_CALL = ("async_poll", "local_run")
 # sources, whose ids share no space; the letter is the prefix a run's id already carries.
 _RANK = {"c": 2, "l": 1, "s": 0}
 
+# One key's calls are read by id, and audit rows land slightly out of time order: this many rows past
+# the page are read too, so a call that landed late still takes its place by time.
+_LATE_ROWS = 200
+
 
 def server_run_row(r: RunRecord) -> dict:
     return {"id": f"s{r.id}", "user_email": r.user_email, "tool": r.bundle_name,  # bundle_name = tool (historical)
@@ -89,8 +93,7 @@ async def activity_feed(
              .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
              .where(CallRecord.org_id == caller.org_id, CallRecord.kind.notin_(NOT_A_CALL),
                     *pinned_tag_predicates(CallRecord.tags, pins),
-                    *_older(CallRecord.created_at, CallRecord.id, "c", cursor))
-             .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()))
+                    *_older(CallRecord.created_at, CallRecord.id, "c", cursor)))
     local = (select(CallRecord)
              .where(CallRecord.org_id == caller.org_id, CallRecord.kind == "local_run",
                     CallRecord.method == "GRANT", *pinned_tag_predicates(CallRecord.tags, pins),
@@ -100,13 +103,19 @@ async def activity_feed(
               .where(RunRecord.org_id == caller.org_id, *pinned_tag_predicates(RunRecord.tags, pins),
                      *_older(RunRecord.created_at, RunRecord.id, "s", cursor))
               .order_by(RunRecord.created_at.desc(), RunRecord.id.desc()))
-    if api_key_id is not None:
-        calls = calls.where(CallRecord.api_key_id == api_key_id)
+    if api_key_id is None:
+        calls = calls.order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit + 1)
+    else:
+        # No index holds one key's calls by time. Ordered by time, the planner takes a busy key for a
+        # rare one and sorts its whole history; ordered by id, it walks (org_id, api_key_id, id) and
+        # stops. The merge below puts the rows in time order.
+        calls = (calls.where(CallRecord.api_key_id == api_key_id)
+                 .order_by(CallRecord.id.desc()).limit(limit + 1 + _LATE_ROWS))
         local = local.where(CallRecord.api_key_id == api_key_id)
         server = server.where(RunRecord.api_key_id == api_key_id)
-    # One more than a page from each source: the merged page is exact, and anything past it means
-    # there is a next page.
-    found = [(r.created_at, "c", r.id, r) for r in (await db.execute(calls.limit(limit + 1))).scalars()]
+    # At least one more than a page from each source: the merged page is exact, and anything past it
+    # means there is a next page.
+    found = [(r.created_at, "c", r.id, r) for r in (await db.execute(calls)).scalars()]
     found += [(r.created_at, "l", r.id, r) for r in (await db.execute(local.limit(limit + 1))).scalars()]
     found += [(r.created_at, "s", r.id, r) for r in (await db.execute(server.limit(limit + 1))).scalars()]
     found.sort(key=lambda f: (f[0], _RANK[f[1]], f[2]), reverse=True)
