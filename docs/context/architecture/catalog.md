@@ -1224,7 +1224,7 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   hosting domain (a team on notion.so) is a miss for a company asked by its host. A
   `companies.enrich` hit asked by name alone that names another company is weak. A longer
   returned name is the brand asked only when its extra words are legal forms, or are in the closed
-  `_BRAND_SUFFIX_WORDS` and the returned domain is the brand's own; words such as `group`,
+  `_BRAND_SUFFIX_WORDS` and the returned domain is the brand's own (one ending in such a word, like `.software`, is not); words such as `group`,
   `systems`, `holdings` and `platforms` also name separate firms, so they stay out. An unsure pair,
   an answer without a domain included, costs a further lookup. A hit asked by
   domain, website, email or LinkedIn page is not judged by name, since its returned name may be a

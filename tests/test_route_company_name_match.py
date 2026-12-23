@@ -226,6 +226,7 @@ TWO_COMPANIES = [
     ("United", "United Technologies Corporation", "utc.com"),
     ("United Technologies", "United", "united.com"),
     ("Constellation", "Constellation Software Inc.", "csisoftware.com"),
+    ("Constellation", "Constellation Software Inc.", "constellation.software"),
     ("Constellation Software", "Constellation", "constellation.com"),
     ("Bell", "Bell Labs", "bell-labs.com"),
     ("Bell Labs", "Bell", "bell.ca"),

@@ -46,7 +46,9 @@ on, at most two more off-domain hits, each attempt at its own price, and the fir
 answer comes back unaltered only when no on-domain hit turns up.
 
 On `treg.companies.enrich` asked by `name` alone, `_treg.name_match` says whether the returned
-company name is the one asked (legal-form words, case, accents and punctuation aside). A hit naming
+company name is the one asked (legal-form words, case, accents and punctuation aside), or that name
+plus only `_BRAND_SUFFIX_WORDS` at the asked brand's own domain (`Uber Technologies, Inc.` at
+uber.com for `Uber`). A hit naming
 another company is weak: the waterfall goes on, at most two more such hits, each attempt at its own
 price, and the first such answer comes back unaltered, marked, only when no hit names the company
 asked. With the waterfall off it stays a hit and is only marked.
@@ -688,6 +690,7 @@ _LEGAL_FORM_WORDS = frozenset({
 })
 
 _BRAND_SUFFIX_WORDS = frozenset({"technologies", "technology", "labs", "software"})
+_OWN_DOMAIN_SUFFIX = re.compile(r"(?:com?\.)?([a-z]+)")
 
 
 def _company_name_key(value) -> tuple[str, ...]:
@@ -731,8 +734,9 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
         return True
     if full[:len(brand)] != brand or not _BRAND_SUFFIX_WORDS.issuperset(full[len(brand):]):
         return False
-    own_domain = re.escape("".join(brand)) + r"\.(?:com?\.)?[a-z]+"
-    return re.fullmatch(own_domain, P.host(core.get("domain")) or "") is not None
+    label, _, rest = (P.host(core.get("domain")) or "").partition(".")
+    suffix = _OWN_DOMAIN_SUFFIX.fullmatch(rest)
+    return label == "".join(brand) and suffix is not None and suffix[1] not in _BRAND_SUFFIX_WORDS
 
 
 def _miss_status(endpoint: dict) -> int | None:
