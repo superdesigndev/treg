@@ -1181,6 +1181,35 @@ async def test_an_erasure_after_the_swap_reaches_the_legacy_table(before_swap):
     assert await _parts("callrecord_legacy", "ref-1") == _GONE
 
 
+async def test_the_upkeep_analyzes_the_partitioned_table_when_its_estimate_falls_behind(before_swap):
+    await _upgrade_to("head")
+    async with db.session_maker() as session:
+        await session.execute(_ROWS, {"org_id": before_swap, "count": 100, "step": timedelta(seconds=1),
+                                      "newest": utcnow_naive()})
+        await session.commit()
+        for name in (await session.execute(text(
+                "SELECT inhrelid::regclass::text FROM pg_inherits "
+                "WHERE inhparent = 'callrecord'::regclass"))).scalars().all():
+            await session.execute(text(f"ANALYZE {name}"))
+        await session.commit()
+    assert (await partitions.maintain())["analyzed"] is True
+    assert (await partitions.maintain())["analyzed"] is False
+
+
+async def test_the_upkeep_leaves_the_staged_table_to_the_swap(before_swap):
+    """Before the swap the staged table is analyzed by 0169 itself; the cron analyzes only the
+    live `callrecord` once it is partitioned."""
+    await _upgrade_to("0168")
+    await partitions.backfill(35, batch_rows=10, pause=0)
+    async with db.session_maker() as session:
+        for name in (await session.execute(text(
+                "SELECT inhrelid::regclass::text FROM pg_inherits "
+                "WHERE inhparent = 'callrecord_partitioned'::regclass"))).scalars().all():
+            await session.execute(text(f"ANALYZE {name}"))
+        await session.commit()
+    assert await partitions.analyze_if_stale() is False
+
+
 @pytest.fixture
 async def three_days_copied(before_swap, monkeypatch):
     """40 daily calls of which the copy holds the newest, of the last three days."""

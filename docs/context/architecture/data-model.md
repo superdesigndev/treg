@@ -564,7 +564,10 @@ so the coming weeks must exist first. `maintain()` creates the current week and 
 created as a plain table and attached, which takes SHARE UPDATE EXCLUSIVE on `callrecord`, so
 inserts and reads do not wait; `CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There
 is no default partition for the same reason: every attach would lock and scan it, and
-`DETACH ... CONCURRENTLY` refuses to run beside one.
+`DETACH ... CONCURRENTLY` refuses to run beside one. Autovacuum analyzes each partition but
+never the partitioned parent, so `analyze_if_stale` (in `maintain()`) runs `ANALYZE` on the live
+`callrecord` when its row estimate falls below 90 % of its partitions' (the staged table is
+analyzed by the swap).
 
 **Retention** is `TREG_CALLRECORD_RETENTION_DAYS`, 0 by default, which keeps every week. With `N`,
 `maintain()` detaches (`DETACH PARTITION ... CONCURRENTLY`) and drops each partition whose rows are

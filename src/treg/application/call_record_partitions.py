@@ -192,9 +192,31 @@ async def maintain(*, session_factory=session_maker) -> dict:
                                "which day on callrecord is whole, and a recount would replace right counts.")
     dropped = await drop_expired(get_settings().callrecord_retention_days,
                                  session_factory=session_factory)
-    if created or dropped:
-        log.info("callrecord partitions: created %s, dropped %s", created, dropped)
-    return {"created": created, "dropped": dropped}
+    analyzed = await analyze_if_stale(session_factory=session_factory)
+    if created or dropped or analyzed:
+        log.info("callrecord partitions: created %s, dropped %s, analyzed %s", created, dropped, analyzed)
+    return {"created": created, "dropped": dropped, "analyzed": analyzed}
+
+
+async def analyze_if_stale(*, session_factory=session_maker) -> bool:
+    """ANALYZE the partitioned `callrecord` when its own row estimate is below 90 % of its
+    partitions' -> whether it did. Autovacuum analyzes each partition but never the
+    partitioned parent, whose statistics the planner uses for queries over all weeks. The staged
+    table before the swap is analyzed by the swap itself (alembic 0169), not here."""
+    async with session_factory() as db:
+        if await _relkind(db, TABLE) != "p":
+            return False
+        own, parts = (await db.execute(text("""
+            SELECT (SELECT reltuples FROM pg_class WHERE oid = to_regclass(:name)),
+                   (SELECT COALESCE(SUM(GREATEST(c.reltuples, 0)), 0) FROM pg_class c
+                    JOIN pg_inherits i ON i.inhrelid = c.oid
+                    WHERE i.inhparent = to_regclass(:name))"""), {"name": TABLE})).one()
+        await db.commit()
+        stale = parts > 0 and (own or 0) < 0.9 * parts
+        if stale:
+            await db.execute(text(f"ANALYZE {TABLE}"))
+            await db.commit()
+    return stale
 
 
 async def ensure_for_release() -> int:
