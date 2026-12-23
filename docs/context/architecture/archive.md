@@ -404,6 +404,9 @@ What the operator sees:
   rows of this database, so for a call that only ClickHouse has they are 0.
 - A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
   It changes when error evidence goes with the rows that are dropped here: run the dry run again.
+- Where `TREG_CALLRECORD_RETENTION_DAYS` equals `TREG_OLD_CALLS_AFTER_DAYS`, run `find-call-data` again if it
+  ran over 00:00 UTC, on any day: a week dropped here meanwhile can take a day that the search left to this
+  database.
 - Another team's old call is "not found", not "belongs to another team": a read there is bound to
   the team. So is a call from before the team was made (`Scope.team_since`).
 
