@@ -309,7 +309,7 @@ shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or as
 text that holds a backslash is also read with its JSON string escapes decoded (`\uXXXX`, surrogate
 pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison input is also
 searched for the values as such an encoder writes them. Read-only: it
-starts at the window's first call, reads pages of capped statements with a pause between them, and
+walks the window by time, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
@@ -319,8 +319,11 @@ is a dry run that prints what would go and a fingerprint; the same command with
 is a row with no `call_ref` (a local run), which the empty ref cannot single out. An async call
 whose audit row was shed under back-pressure is named by its `AsyncTaskRecord`, which then gives
 the team and the endpoint. A named call brings its own descendants (`<ref>:…`: routed attempts,
-hub steps, polls, checks), read within the time bound `audit.child_rows_since` uses, since a
-prefix match cannot use the `call_ref` index. A named child call brings the calls it was made for
+hub steps, polls, checks, the own-key fallback), read from an hour before to an hour after the call
+(`audit.CHILD_ROWS_MAX`), since a prefix match cannot use the `call_ref` index. After it too, because a
+fallback and the polls of an async submission are sent once the call's own row is written. A
+descendant whose own row was shed is found by its `AsyncTaskRecord`; one that has neither is unknown to
+the plan. The other children of a parent whose row was shed are looked for around the named child. A named child call brings the calls it was made for
 (`a` for `a:r0`) only for what wraps its answer: their replays and error evidence, and, where the
 parent's `served_call_ref` is the named call or one of its descendants, the parent's archive link
 and archive key. A parent's request, its async task and its other children stay: each of those is
@@ -375,7 +378,9 @@ one page and one query at a time, with a pause at least as long as the query too
 most one of the few places at ClickHouse and half of the time none. A read that fails, of a page here or of the
 plan above, is asked again twice, some seconds apart, and what was read before it is kept; then the command ends
 with the error and no list. Error evidence is
-not kept there: once its row is dropped here it is nowhere, and there is nothing of it to find.
+not kept there. While `callrecord_legacy` exists ([data-model](data-model.md)) it still has the evidence of rows that
+`callrecord` no longer has, so the search reads its evidence too and the plan counts it; the erasure blanks it with the
+other copies. Once the row is dropped from every table here, there is nothing of it to find.
 
 What the operator sees:
 
@@ -399,6 +404,9 @@ What the operator sees:
   rows of this database, so for a call that only ClickHouse has they are 0.
 - A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
   It changes when error evidence goes with the rows that are dropped here: run the dry run again.
+- Where `TREG_CALLRECORD_RETENTION_DAYS` equals `TREG_OLD_CALLS_AFTER_DAYS`, run `find-call-data` again if it
+  ran over 00:00 UTC, on any day: a week dropped here meanwhile can take a day that the search left to this
+  database.
 - Another team's old call is "not found", not "belongs to another team": a read there is bound to
   the team. So is a call from before the team was made (`Scope.team_since`).
 
