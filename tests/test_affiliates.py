@@ -785,7 +785,7 @@ async def test_a_partner_earns_on_the_person_not_every_team_they_make(c):
     click = _cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"})
     first = await c.post("/orgs", json={"name": "Bob"}, headers={**click, "X-Treg-Token": token})
     second = await c.post("/orgs", json={"name": "Bob two", "ref": "jane-doe"},
-                          headers={**click, "X-Treg-Token": token})
+                          headers={**click, "X-Treg-Token": first.json()["token"]})
     assert first.status_code == second.status_code == 200
     assert [lead.org_id for lead in await _leads()] == [first.json()["org_id"]]
 
@@ -795,28 +795,28 @@ async def test_a_partner_earns_only_on_new_customers(c):
     token = await verified_identity(c, "bob@superdesign.dev")
     first = await c.post("/orgs", json={"name": "Bob"}, headers={"X-Treg-Token": token})
     second = await c.post("/orgs", json={"name": "Bob two", "ref": "jane-doe"},
-                          headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                          headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": first.json()["token"]})
     assert first.status_code == second.status_code == 200
     assert await _leads() == []
 
 
 async def test_a_member_of_another_team_is_not_a_new_customer(c):
-    from conftest import verified_identity
+    from conftest import verified_session
     ann = await verified_signup(c, json={"email": "ann@superdesign.dev"})
-    token = await verified_identity(c, "bob@superdesign.dev")
+    session = await verified_session(c, "bob@superdesign.dev")
     async with session_maker() as db:
         bob = (await db.execute(select(User).where(User.email == "bob@superdesign.dev"))).scalar_one()
         db.add(Membership(user_id=bob.id, org_id=ann.json()["org_id"], role="member", token_hash=""))
         await db.commit()
     r = await c.post("/orgs", json={"name": "Bob"},
-                     headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                     headers={"Cookie": session["Cookie"] + f"; {AFFILIATE_COOKIE}=cm3w8x2abc"})
     assert r.status_code == 200, r.text
     assert await _leads() == []
 
 
 async def test_a_demo_team_does_not_make_a_customer(c):
-    from conftest import verified_identity
-    token = await verified_identity(c, "bob@superdesign.dev")
+    from conftest import verified_session
+    session = await verified_session(c, "bob@superdesign.dev")
     async with session_maker() as db:
         bob = (await db.execute(select(User).where(User.email == "bob@superdesign.dev"))).scalar_one()
         demo = Org(name="Demo", slug="bob-demo", demo=True)
@@ -825,7 +825,7 @@ async def test_a_demo_team_does_not_make_a_customer(c):
         db.add(Membership(user_id=bob.id, org_id=demo.id, role="owner", token_hash=""))
         await db.commit()
     r = await c.post("/orgs", json={"name": "Bob"},
-                     headers={**_cookies(**{AFFILIATE_COOKIE: "cm3w8x2abc"}), "X-Treg-Token": token})
+                     headers={"Cookie": session["Cookie"] + f"; {AFFILIATE_COOKIE}=cm3w8x2abc"})
     assert r.status_code == 200, r.text
     assert [lead.org_id for lead in await _leads()] == [r.json()["org_id"]]
 

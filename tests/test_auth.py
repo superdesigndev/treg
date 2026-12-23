@@ -20,7 +20,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from treg import crypto
-from treg.domain.identity import session as sess
+from treg.domain.identity import api_keys, session as sess
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
@@ -395,14 +395,17 @@ async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
         s.add(second)
         await s.flush()
         s.add(Membership(user_id=u.id, org_id=first.id, role="owner", token_hash=crypto.hash_token("t1")))
-        s.add(Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2")))
+        membership = Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2"))
+        s.add(membership)
+        await s.flush()
+        default = await api_keys.ensure_default_key(s, membership, u)
         await s.commit()
         uid = u.id
-    pinned = sess.make_identity(uid, org="second-team")
+    pinned = sess.make_identity(uid, org="second-team", key_generation=default.default_generation)
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned})
     assert r.status_code == 200, r.text
     assert [o["slug"] for o in r.json() if o["active"]] == ["second-team"], r.json()
-    # X-Treg-Org still wins over the claim — the same precedence require_member applies
+    # An unscoped key can still select the active entry in the switcher.
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned, "X-Treg-Org": "first-team"})
     assert [o["slug"] for o in r.json() if o["active"]] == ["first-team"], r.json()
 

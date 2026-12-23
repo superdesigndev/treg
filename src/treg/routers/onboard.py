@@ -8,9 +8,12 @@ from ..application import signup as signup_use_cases
 from ..application.onboard import first_run
 from ..domain.identity.access import (
     Caller,
+    Identity,
     require_can_register,
-    require_identity,
     require_member,
+    require_onboarding,
+    require_person,
+    require_team_joiner,
 )
 from ..models import User
 from .auth_helpers import require_managed_cli
@@ -41,7 +44,7 @@ class OnboardIn(BaseModel):
 @app.post("/onboard/demo")
 async def onboard_demo(
     body: OnboardIn | None = None,
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """Seed a demo team owned by the caller: fake teammates (one per role) + a working `echo`
     tool + sample activity, so a brand-new user can feel the product immediately. Idempotent
@@ -57,7 +60,7 @@ async def onboard_demo(
 
 @app.post("/onboard/skip")
 async def onboard_skip(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_onboarding),
 ) -> dict:
     """Dismiss onboarding without seeding — so it's never auto-offered again."""
     return await onboard_use_cases.skip(user_id=user.id)
@@ -65,7 +68,7 @@ async def onboard_skip(
 
 @app.post("/onboard/reset")
 async def onboard_reset(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """Remove the caller's demo team(s) + demo teammates from their real teams — a clean exit."""
     return await onboard_use_cases.reset(user_id=user.id)
@@ -79,14 +82,14 @@ class OnboardTeamIn(BaseModel):
 async def onboard_team(
     request: Request, response: Response,
     body: OnboardTeamIn | None = None,
-    user: User = Depends(require_identity),
+    joiner: Identity = Depends(require_team_joiner),
 ) -> dict:
     """A new account's first team, named for it, so the dashboard never asks for a name.
     Idempotent per user: `created` is false when the account already has its first run."""
     require_managed_cli(request, team_change=True)
     try:
         result = await first_run.first_team(
-            user,
+            joiner.user, first_team_only=joiner.bootstrap,
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",

@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import rankings
 from ..config import get_settings
-from ..domain.identity.access import identify
+from ..domain.identity.access import identify, require_person
 from ..infra.db import get_session
 from .web import _WEB_DIR, _strip_hosted
 
@@ -38,7 +38,8 @@ async def require_staff(x_treg_token: str = Header(default=""), x_treg_org: str 
                         treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session)) -> None:
     """404, not 401/403, so the page's existence isn't advertised."""
     try:
-        user, _ = await identify(x_treg_token, x_treg_org, treg_session, db, scope_allows=lambda _: True)
+        identity = await identify(x_treg_token, x_treg_org, treg_session, db, scope_allows=lambda _: True)
+        user = await require_person(identity)
     except HTTPException:
         raise HTTPException(status_code=404, detail="Not Found") from None
     staff = user.email_verified_at is not None and user.email.lower().endswith(STAFF_DOMAIN)

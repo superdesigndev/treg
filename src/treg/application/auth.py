@@ -32,11 +32,9 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
-    membership_and_key,
-    require_active_default,
+    read_credential,
     resolve_org,
     sso_team_allowed,
-    user_from_identity_token,
     user_from_session,
 )
 from ..domain.identity.emails import is_machine_email, is_plain_address, norm_email
@@ -210,6 +208,7 @@ class CurrentIdentity:
     role: str | None = None
     avatar_key: str | None = None
     user_id: int | None = None
+    is_person: bool = False
 
 
 @dataclass(frozen=True)
@@ -969,47 +968,13 @@ async def complete_google_login(
 
 async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIdentity:
     async with database.session_maker() as db:
-        membership = key = None
-        if x_treg_token:
-            membership, key = await membership_and_key(x_treg_token, db)
-            user = (await db.get(User, membership.user_id) if membership
-                    else await user_from_identity_token(x_treg_token, db))
-            if user is not None and user.suspended:
-                user = None
-            # A team-pinned signed identity credential is the membership's default key. `/auth/me`
-            # is also the CLI's login verifier, so it must enforce the same team-local disable and
-            # revoke state as `require_member`. Short-lived typed MCP OAuth bridge tokens stay on
-            # their separate audience path.
-            claims = sess.read_identity_claims(x_treg_token)
-            oauth_bridge = bool(
-                claims and claims.get("aud") == sess.IDENTITY_AUDIENCE
-                and claims.get("exp") is not None
-            )
-            if membership is None and user is not None and claims and claims.get("org") and not oauth_bridge:
-                org = await resolve_org(claims["org"], db)
-                if org is not None:
-                    membership = (await db.execute(select(Membership).where(
-                        Membership.user_id == user.id, Membership.org_id == org.id,
-                    ))).scalar_one_or_none()
-                    if membership is not None:
-                        key = await managed_keys.ensure_default_key(db, membership, user)
-                        require_active_default(key, claims)
-        else:
-            user = await user_from_session(session_cookie, db)
-        if user is None:
+        identity = await read_credential(x_treg_token, session_cookie, db)
+        if identity is None or identity.user.suspended:
             raise IdentityLookupError
-        org_id = None
-        org_slug = None
-        role = None
-        if membership is not None:
-            # The org this token IS. A machine identity cannot call GET /orgs - `require_identity`
-            # refuses it on purpose, since `create_org` hangs off that dependency and an agent could
-            # otherwise mint an org it owns. But it still has to learn its OWN org id to reach any
-            # /orgs/{id}/... route.
+        user, membership, key = identity.user, identity.membership, identity.api_key
+        org = identity.org
+        if membership is not None and org is None:
             org = await db.get(Org, membership.org_id)
-            org_id = membership.org_id
-            org_slug = org.slug if org else None
-            role = membership.role
         if key is not None:
             await db.commit()
             managed_keys.touch(key)
@@ -1018,9 +983,10 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
             avatar_key=user.avatar_key,
             onboarded=user.onboarded,
             github=bool(get_settings().github_client_id),
-            org_id=org_id,
-            org=org_slug,
-            role=role,
+            org_id=membership.org_id if membership else None,
+            org=org.slug if org else None,
+            role=membership.role if membership else None,
+            is_person=identity.is_person,
             user_id=user.id,
         )
 
