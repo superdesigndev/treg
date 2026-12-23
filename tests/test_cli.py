@@ -1182,6 +1182,36 @@ def test_bare_treg_with_a_team_key_takes_its_team_from_auth_me(monkeypatch, caps
     assert out["help"][0].startswith("treg topup"), "the blocker leads"
 
 
+def test_whoami_with_an_agent_key_names_its_team_and_role(monkeypatch, capsys):
+    """USAGE.md: `treg whoami` prints the account, the active team and the role. An agent key
+    cannot list `/orgs`, so the team has to come from `/auth/me` the way `treg balance` does."""
+    _home_registry(monkeypatch, me={"email": "bot@agents.treg.local", "org_id": 7, "org": "acme",
+                                    "role": "member"})
+    cli.cmd_whoami(None, {"base_url": "https://registry.example.test", "token": "t"})
+    out = capsys.readouterr().out
+    assert "bot@agents.treg.local" in out
+    assert "acme" in out and "member" in out
+
+
+def test_whoami_json_with_an_agent_key_names_its_team_and_role(monkeypatch, capsys):
+    _home_registry(monkeypatch, me={"email": "bot@agents.treg.local", "org_id": 7, "org": "acme",
+                                    "role": "member"})
+    monkeypatch.setattr(cli, "_JSON_OVERRIDE", True)
+    cli.cmd_whoami(None, {"base_url": "https://registry.example.test", "token": "t"})
+    body = json.loads(capsys.readouterr().out)
+    assert body["email"] == "bot@agents.treg.local"
+    assert body["team"] == "acme" and body["role"] == "member"
+
+
+def test_whoami_with_a_person_key_still_reads_the_org_list(monkeypatch, capsys):
+    _home_registry(monkeypatch, me={"email": "a@example.com"},
+                   orgs=[{"org_id": 7, "slug": "acme", "role": "admin", "active": True}])
+    cli.cmd_whoami(None, {"base_url": "https://registry.example.test", "token": "t",
+                          "active_org": "acme"})
+    out = capsys.readouterr().out
+    assert "a@example.com" in out and "acme" in out and "admin" in out
+
+
 @pytest.mark.parametrize("cfg, me, first_help", [
     ({}, None, "treg login"),
     ({"token": "t"}, httpx.Response(401, json={"detail": "no session"}), "treg login"),

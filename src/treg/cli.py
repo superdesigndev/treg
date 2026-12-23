@@ -4463,7 +4463,7 @@ def cmd_whoami(args, cfg) -> None:
     through `treg with` and printed the Mac's user name, which reads like the treg account."""
     with _client(cfg) as c:
         me = c.get("/auth/me")
-        active = _pick_org(_org_rows(c) or [], cfg)
+        active = _active_org(cfg, c, strict=False)
     if me.status_code == 401:
         sys.exit("treg: not signed in, or this token is invalid/expired.\n  Sign in:  treg login")
     who = me.json() if me.status_code == 200 else {}

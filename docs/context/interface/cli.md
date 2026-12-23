@@ -117,6 +117,7 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - `_active_org` resolves `/orgs`, falling back to `/auth/me` when `/orgs` refuses an agent key.
   `strict=False` is for callers that only enrich output: `sys.exit` raises `SystemExit`, which
   `except Exception` does not catch, so a call-site try/except would not save the page.
+  `whoami` uses that fallback too, so an agent key still prints its team and role.
 - **Browser login.** `POST /auth/cli/start` returns a `login_id` and a short pairing code; the CLI
   opens `/login?cli=<id>` and prints the code, and the user types it on that page. The link never
   carries the code, and the page never reads one from it (a `#code=` an older CLI still appends is

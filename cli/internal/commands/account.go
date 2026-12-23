@@ -102,11 +102,10 @@ func whoamiCmd(env *Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			rows, err := env.orgRows(c)
+			active, err := env.activeOrg(c, false)
 			if err != nil {
 				return err
 			}
-			active := env.pickOrg(rows)
 			if me.Status == 401 {
 				return output.Fail("treg: not signed in, or this token is invalid/expired.\n  Sign in:  treg login")
 			}
