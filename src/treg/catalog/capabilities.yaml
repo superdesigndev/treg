@@ -51,6 +51,7 @@ platforms:
   snapchat: {label: "Snapchat", category: "Social", summary: "Public profiles, Spotlight videos and comments from Snapchat."}
   twitch: {label: "Twitch", category: "Social", summary: "Streamer profiles, videos, clips and schedules from Twitch."}
   bluesky: {label: "Bluesky", category: "Social", summary: "Public profiles and posts from Bluesky."}
+  mastodon: {label: "Mastodon", category: "Social", summary: "Public profiles, posts and hashtags from Mastodon servers."}
   truthsocial: {label: "Truth Social", category: "Social", summary: "Public profiles and posts from Truth Social."}
   rumble: {label: "Rumble", category: "Social", summary: "Videos, channels, comments and transcripts from Rumble."}
   kick: {label: "Kick", category: "Social", summary: "Clips and streamer content from Kick."}
@@ -168,6 +169,7 @@ platforms:
   stocks: {label: "Stock Market Data", category: "Market data", featured: 2, summary: "End-of-day and intraday stock prices, tickers, splits and dividends across global exchanges."}
   markets: {label: "Other market data", category: "Market data", summary: "Foreign exchange, commodities, movers and prediction markets."}
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
+  procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 
