@@ -24,6 +24,7 @@ from treg.application.call import keyslots, service as call_service, sponsored a
 from treg.application.call.run import answer_headers
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
+from treg.domain.identity import api_keys
 from treg.infra.db import _engines, session_maker
 from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, User
 from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
@@ -183,6 +184,7 @@ async def test_a_known_caller_costs_the_call_no_team_read(clients, free, platfor
     gates read no deny rule or member cap, so a caller the service already knows costs the call no
     team read at all."""
     assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    await api_keys.drain_last_used()
     with _statements() as reads:
         r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 200, r.text

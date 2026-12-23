@@ -23,7 +23,7 @@ HTTP 响应（状态码、`X-Treg-Call-Id` 恒在、计量时 `X-Treg-Cost-Micro
 
 | # | 用例 | 布置与动作 | 评估什么 |
 |---|---|---|---|
-| B1 | per_success 上游 500 | tier-4 调用，假供应商回 500 | 预扣**全退**（流水 reason=call_failed_500）；500 原样转给调用方；**无** X-Treg-Error（是供应商说不，不是 treg 拒绝） |
+| B1 | per_success 上游 500 | tier-4 调用，假供应商回 500 | 预扣**全退**（流水 reason=provider_failed_500）；500 原样转给调用方；**无** X-Treg-Error（是供应商说不，不是 treg 拒绝） |
 | B2 | per_success 上游 404 | 同上，404（查无结果） | “成功才计费”：未命中免费，全退 |
 | B3 | per_call 上游 400，供应商未报价 | 换 per_call 计费型端点，上游 400，响应体无计费字段 | **退款**（reason=rejected_unbilled_400）——2026-09-07 起，调用方之错的 4xx 只按供应商自报的费用结算，从不按估价；估价定的是“已服务”的价 |
 | B3b | per_call 上游 400，供应商报了费 | 同上，但响应体带 `credits_charged: 1` | **按自报费用计费**——供应商说它收了，调用方就付那么多，不多不少 |

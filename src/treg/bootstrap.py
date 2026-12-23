@@ -35,7 +35,7 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, turnstile
+from .infra import kv, money_timing, org_traffic, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
@@ -918,7 +918,8 @@ def upstream_http_client() -> httpx.AsyncClient:
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with archive_object_store(getattr(app.state, "archive_object_store", None)):
+        async with (request_cpu.metering(get_settings().request_cpu_log),
+                    archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             await verify_db()
             log_connection_budget()
@@ -1093,6 +1094,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
     app.add_middleware(_AdminPortMiddleware)
+    app.add_middleware(request_cpu.RequestCpuMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)

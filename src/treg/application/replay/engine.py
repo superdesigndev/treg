@@ -63,6 +63,8 @@ def platform_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str],
     if schema.is_v2(ep):
         call_cost.require_rates(ep, cat)
     pricing = price_call(ep, query, body, consumed)
+    if schema.is_v2(ep):
+        call_cost.require_request(ep, pricing.request_data)
     cost = cat.cost_view(ep.get("cost"), ep["provider"]) or {}
     return MarketplaceCall(
         tool=None, upstream="", consumed=consumed, endpoint_id=ep["id"], provider=ep["provider"],
