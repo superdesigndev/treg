@@ -619,13 +619,23 @@ class _CallSchemaGate:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "call":
-            hide_projection = not _shows_projection(ctx)
+        if ctx.method == "tools/call":
+            name = (ctx.params or {}).get("name")
+            if name not in ("call", "catalog_get"):
+                return result
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if not hide_projection or not isinstance(content, dict) or "projection" not in content:
+            if not isinstance(content, dict):
                 return result
-            stripped = {k: v for k, v in content.items() if k != "projection"}
+            if name == "catalog_get":
+                # The SDK pads optional fields with null. Only a capped list carries a total.
+                stripped = {k: v for k, v in content.items() if k != "siblings_total" or v is not None}
+            else:
+                if _shows_projection(ctx) or "projection" not in content:
+                    return result
+                stripped = {k: v for k, v in content.items() if k != "projection"}
+            if len(stripped) == len(content):
+                return result
             if isinstance(result, dict):
                 return {**result, "structuredContent": stripped}
             return result.model_copy(update={"structured_content": stripped})
@@ -1062,6 +1072,7 @@ class CatalogGetOut(TypedDict, total=False):
                                            # and `reviews` (what other teams' agents said after using it)
     provider: dict[str, Any] | None
     siblings: list[dict[str, Any]] | None  # other providers of the same capability, for comparison
+    siblings_total: int | None             # full count when the sibling limit applies
     routing: dict[str, Any] | None
     related_capabilities: list[dict[str, Any]] | None
     observed_pending: bool | None
@@ -3203,6 +3214,22 @@ def _mcp_call_template(ep: dict[str, Any], your_values: dict[str, Any] | None = 
     return json.dumps(args, separators=(",", ":"), ensure_ascii=False)
 
 
+_CATALOG_GET_SIBLING_LIMIT = 10
+
+
+def _cap_siblings(siblings: list[dict[str, Any]], *, ranked: bool) -> tuple[list[dict[str, Any]], int | None]:
+    """Keep the leading alternatives and every routed option for this capability."""
+    total = len(siblings)
+    limit = _CATALOG_GET_SIBLING_LIMIT
+    if total <= limit:
+        return siblings, None
+    if not ranked:
+        siblings = sorted(siblings, key=lambda row: row.get("kind") != "routed")
+    while limit < total and siblings[limit].get("kind") == "routed":
+        limit += 1
+    return siblings[:limit], total
+
+
 def _compact_siblings(siblings: list[dict[str, Any]], cat: catalog_store.Catalog) -> list[dict[str, Any]]:
     fields = ("id", "provider", "name", "kind", "hub", "status", "status_note",
               "superseded_by", "verified", "estimated")
@@ -3412,7 +3439,7 @@ async def _catalog_get_impl(
         if raw_ep is not None:
             ep.pop("call_template", None)
     if isinstance(out, dict):
-        out.pop("siblings_ranked", None)
+        ranked = bool(out.pop("siblings_ranked", None))
         if raw_ep is not None and "call_template" in out:
             shown_ep = raw_ep
             if isinstance(offer, dict):
@@ -3427,7 +3454,12 @@ async def _catalog_get_impl(
             out.pop("siblings", None)
             out["routing"] = _compact_routing(out["routing"])
         elif isinstance(out.get("siblings"), list):
-            out["siblings"] = _compact_siblings(out["siblings"], cat)
+            siblings = out["siblings"]
+            if arms.get("mcp_get_siblings") == "cap_10":
+                siblings, total = _cap_siblings(siblings, ranked=ranked)
+                if total is not None:
+                    out["siblings_total"] = total
+            out["siblings"] = _compact_siblings(siblings, cat)
         hints = _mcp_catalog_hints(out, raw_ep) if raw_ep is not None and "call_template" in out else []
         if isinstance(offer, dict) and offer.get("unavailable_until"):
             hints.insert(0, catalog_views.pause_hint(offer))

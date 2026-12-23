@@ -948,14 +948,18 @@ and passes the arms to the view and to `catalog_search_called` / `catalog_get_ca
 one flat `exp_<factor>` property per applicable factor.
 
 On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
-Team discovery events and `_capture_mcp_event` carry the bearer's assignment, including control,
-even if a host cached its tool list. CLI discovery events omit this factor.
+With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
+sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
+including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
+factors.
 Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
 
 `mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
-It requires a bearer enrolled in `mcp_schema_titles` or the projection experiment, including controls.
+It requires a bearer enrolled in `mcp_schema_titles` or the projection experiment, including
+controls. Enrollment in `mcp_get_siblings` alone never triggers this event.
 Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
 `control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
 `call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
