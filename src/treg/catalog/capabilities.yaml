@@ -143,6 +143,7 @@ platforms:
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------
   airbnb: {label: "Airbnb", category: "Reviews & Apps", summary: "Listings, prices and ratings from Airbnb."}
   booking: {label: "Booking.com", category: "Reviews & Apps", summary: "Hotels, prices and ratings from Booking.com."}
+  travel: {label: "Travel", category: "Reviews & Apps", summary: "Trip planning: flights with fares, and hotels and vacation rentals with nightly prices."}
   glassdoor: {label: "Glassdoor", category: "Reviews & Apps", summary: "Job listings and company reviews from Glassdoor."}
   zillow: {label: "Zillow", category: "E-commerce", summary: "Homes, prices and listing facts from Zillow."}
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
@@ -248,6 +249,8 @@ capabilities:
   web.crawl.results: "List the pages produced by a website crawl"
   web.search.news: "Search recent news articles by topic"
   web.search.publications: "Search research papers and publications"
+  web.search.images: "Find images across the web"
+  web.places.search: "Find geographic places by query and location"
   web.answer: "Answer a question from live web research, with cited sources"
   web.answer.research: "Research a question across multiple web sources"
   web.answer.status: "Check a web research task"

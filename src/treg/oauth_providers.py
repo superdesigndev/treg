@@ -3099,14 +3099,15 @@ PARALLEL = OAuthProvider(
         "Create or copy a key.",
     ),
     setup_note=(
-        "Search, Extract and Entity Search spend your Parallel balance. Connecting reads "
+        "Every search, extract and research call spends your Parallel balance. Connecting reads "
         "the free monitor count, which spends nothing."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web, extract pages, and find people or companies from a description.",
+    summary="Search the web, images, places, products, flights and hotels, extract pages, find "
+            "people or companies, and run cited web research.",
     base_url="https://api.parallel.ai",
     docs_url="https://docs.parallel.ai/getting-started/overview",
     # Free read: a bogus key answers 401 {"code":16,"message":"Invalid API key (C.1)"}.
