@@ -28,7 +28,7 @@ source:
 # /reverse-email-lookup is 10 credits per found profile. Phone search is 20 credits per person
 # found and nothing when no number comes back, which makes it the most expensive route in this file. Both /find-people/count and /find-companies/count are
 # explicitly free, so an agent should ALWAYS size a lead-database query with a count first: the
-# search itself is 0.02 credit per row returned, and `pagination.size` (max 200) is the price dial.
+# search itself is 1 credit per started 50 rows returned, and `pagination.size` (max 200) is the price dial.
 #
 # Auth is a single API key in a RAW `Authorization` header — no "Bearer", no second credential. The
 # ICYPEAS_SECRET a user also finds in their dashboard signs INBOUND WEBHOOKS and is not used by any
@@ -376,16 +376,18 @@ endpoints:
     input:
       body:
         query: {type: object, required: true, note: "filter object. Person filters: firstname, lastname, currentJobTitle, pastJobTitle, school, languages, skills, location, profileLocation, workLocation, keyword — each {include: [...], exclude: [...]}; totalYearsOfExperience and timeInCurrentCompany take a range like {\">=\": 5, \"<=\": 10}. Company filters come in currentCompany*/pastCompany* pairs: currentCompanyName, currentCompanyId, currentCompanyWebsite, currentCompanyUrn, currentCompany.type, currentCompany.industry, currentCompany.headcount (range), currentCompany.headcountGrowth ({min, max, timespan: 6months|12months|24months})", example: {"currentCompanyWebsite": {"include": ["stripe.com"]}, "currentJobTitle": {"include": ["Engineer"]}}}
-        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, DEFAULT 100 — and it is the price dial, since every row returned costs 0.02 credit. Pass back the `token` from the previous response to page", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
+        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, DEFAULT 100 — and it is the price dial, since every started 50 rows cost 1 credit. Pass back the `token` from the previous response to page", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
       note: "SYNCHRONOUS — rows arrive in `leads` with the profile, current and past employer, location and headline. Locations are best given as alpha-2 country codes (FR, US); a comma narrows them (\"Paris, France\"). ALWAYS size the query with icypeas.people.search.count first — that route is free"
     test_request:
       body: {query: {currentCompanyWebsite: {include: ["stripe.com"]}, currentJobTitle: {include: ["Engineer"]}}, pagination: {size: 1}}
     price:
-      value: '0.02'
+      value: '1'
       currency: credit
-      per: 1
+      per: 50
+      round: up
       unit: result
-      note: "0.02 credit per row returned — 100 results = 2 credits. `pagination.size` (max 200) sets the bill"
+      note: "1 credit per started 50 rows returned: 1 to 50 rows cost 1 credit, 100 cost 2. The rate card says 0.02 credit per result, and the balance moves by whole credits per search. `pagination.size` (max 200) sets the hold; an empty search is free"
+    provenance: {source: observed, source_url: 'https://api-doc.icypeas.com/credits', checked: '2026-12-23', confidence: verified}
     reserve: {rows: {param: body.pagination.size, default: {value: 100, source: docs}, max: 200}}
     settle: {count: {path: response.leads}}
     bill: {miss: charged, error: charged, free_when: {path: response.success, op: equals, value: false}}
@@ -434,16 +436,18 @@ endpoints:
     input:
       body:
         query: {type: object, required: true, note: "filter object: name, lid (profile vanity id), urn (numeric id), companyId (domain / URN / profile URL / vanity name), type (Privately Held, Public Company, Nonprofit, …), industry, location, keyword — each {include: [...], exclude: [...]}; headcount and revenue take ranges like {\">\": 10}; headcountGrowth takes {min, max, timespan: 6months|12months|24months}", example: {"companyId": {"include": ["stripe.com"]}}}
-        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, default 100, and every row costs 0.02 credit", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
+        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, default 100, and every started 50 rows cost 1 credit", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
       note: "SYNCHRONOUS — rows arrive in `leads` with name, profile id, description, headcount, industry, website and specialties. Size it with icypeas.companies.search.count first (free)"
     test_request:
       body: {query: {companyId: {include: ["stripe.com"]}}, pagination: {size: 1}}
     price:
-      value: '0.02'
+      value: '1'
       currency: credit
-      per: 1
+      per: 50
+      round: up
       unit: result
-      note: "0.02 credit per row returned — 100 results = 2 credits"
+      note: "1 credit per started 50 rows returned: 1 to 50 rows cost 1 credit, 100 cost 2. The rate card says 0.02 credit per result, and the balance moves by whole credits per search. An empty search is free"
+    provenance: {source: observed, source_url: 'https://api-doc.icypeas.com/credits', checked: '2026-12-23', confidence: verified}
     reserve: {rows: {param: body.pagination.size, default: {value: 100, source: docs}, max: 200}}
     settle: {count: {path: response.leads}}
     bill: {miss: charged, error: charged, free_when: {path: response.success, op: equals, value: false}}
