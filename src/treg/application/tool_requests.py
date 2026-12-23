@@ -13,10 +13,10 @@ from .. import ratestore
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity import session as identity_session
 from ..domain.identity.access import (
-    _membership_by_token,
-    _resolve_org,
-    _user_from_identity_token,
-    _user_from_session,
+    membership_by_token,
+    resolve_org,
+    user_from_identity_token,
+    user_from_session,
 )
 from ..models import Membership, ToolRequest, User
 from . import catalog_search as search_app
@@ -58,13 +58,13 @@ async def file(db: AsyncSession, body: ToolRequestIn, *, client_ip: str, credent
         raise Refused(422, "capability is a headline — keep it under 200 chars")
     org_id, user_email = None, ""
     if credential:
-        m = await _membership_by_token(credential, db)
-        user = await db.get(User, m.user_id) if m else await _user_from_identity_token(credential, db)
+        m = await membership_by_token(credential, db)
+        user = await db.get(User, m.user_id) if m else await user_from_identity_token(credential, db)
         if user is not None and not user.suspended:
             org_id, user_email = (m.org_id if m else None), user.email
             if m is None:
                 claims = identity_session.read_identity_claims(credential)
-                org = await _resolve_org((claims or {}).get("org", ""), db)
+                org = await resolve_org((claims or {}).get("org", ""), db)
                 membership = (await db.execute(select(Membership).where(
                     Membership.user_id == user.id,
                     Membership.org_id == org.id,
@@ -74,7 +74,7 @@ async def file(db: AsyncSession, body: ToolRequestIn, *, client_ip: str, credent
                     if key is not None and key.state == managed_keys.ACTIVE:
                         org_id = membership.org_id
     elif session_cookie:
-        user = await _user_from_session(session_cookie, db)
+        user = await user_from_session(session_cookie, db)
         if user is not None:
             user_email = user.email
     query = body.query.strip()[:300]
@@ -92,10 +92,8 @@ async def file(db: AsyncSession, body: ToolRequestIn, *, client_ip: str, credent
     await db.commit()
     filed = row.id
     await db.close()
-    # The Claude directory surface drops the matches (its schema is the submitted one).
-    matches = ({} if source == "claude-connector"
-               else await search_app.request_reply_off_loop(
-                   capability, query, provider_display,
-                   cap_key=search_app.request_cap_key(org_id, user_email, client_ip)))
+    matches = await search_app.request_reply_off_loop(
+        capability, query, provider_display,
+        cap_key=search_app.request_cap_key(org_id, user_email, client_ip))
     return {"id": filed, "status": "received",
             "note": "logged — requests steer which provider gets keyed next", **matches}

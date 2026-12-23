@@ -35,7 +35,7 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, turnstile
+from .infra import kv, money_timing, org_traffic, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
@@ -225,10 +225,13 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/gtag.js', ('GET',), 'gtag_js'),
     ('/resources', ('GET',), 'resources_page'),
     ('/blog', ('GET',), 'blog_index'),
+    ('/blog/claude-code-vs-clay', ('GET',), 'blog_claude_code_vs_clay'),
     ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
+    ('/blog/job-hunt-agent', ('GET',), 'blog_job_hunt_agent'),
     ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),
     ('/blog/security-incident-2026-10-23', ('GET',), 'blog_security_incident_2026_10_23'),
     ('/blog/work-email-finding-bench', ('GET',), 'blog_work_email_finding_bench'),
+    ('/last30days', ('GET',), 'last30days_page'),
     ('/grokbot', ('GET',), 'grokbot_page'),
     ('/fable', ('GET',), 'fable_page'),
     ('/astra', ('GET',), 'astra_page'),
@@ -279,11 +282,14 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/media-files/{key:path}', ('GET',), 'public_image'),
     ('/me/avatar', ('PUT',), 'set_my_avatar'),
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
+    ('/treg-router', ('GET',), 'legacy_treg_router_page'),
+    ('/smart-router', ('GET',), 'treg_router_page'),
     ('/people-search', ('GET',), 'people_search_page'),
     ('/start', ('GET',), 'start_page'),
     ('/leads-signals', ('GET',), 'leads_signals_page'),
     ('/jobs-api', ('GET',), 'jobs_api_page'),
     ('/local-business', ('GET',), 'local_business_page'),
+    ('/company-api', ('GET',), 'company_api_page'),
     ('/reviews', ('GET',), 'reviews_page'),
     ('/recruit', ('GET',), 'recruit_page'),
     ('/web-access', ('GET',), 'web_access_page'),
@@ -294,6 +300,12 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/ai-ads.md', ('GET',), 'ai_ads_md'),
     ('/ai-seo', ('GET',), 'ai_seo_page'),
     ('/ai-seo.md', ('GET',), 'ai_seo_md'),
+    ('/ai-recruiting', ('GET',), 'ai_recruiting_page'),
+    ('/ai-recruiting.md', ('GET',), 'ai_recruiting_md'),
+    ('/ai-job-search', ('GET',), 'ai_job_search_page'),
+    ('/ai-job-search.md', ('GET',), 'ai_job_search_md'),
+    ('/ai-influencer-marketing', ('GET',), 'ai_influencer_marketing_page'),
+    ('/ai-influencer-marketing.md', ('GET',), 'ai_influencer_marketing_md'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
@@ -366,6 +378,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/referrals', ('GET',), 'my_referrals'),
     ('/referrals/code', ('POST',), 'mint_referral_code'),
     ('/billing/stripe/webhook', ('POST',), 'billing_stripe_webhook'),
+    ('/team-accounts/agentline/events', ('POST',), 'agentline_team_account_events'),
     ('/orgs/{org_id}/sso', ('GET',), 'sso_status'),
     ('/orgs/{org_id}/sso/domains', ('GET',), 'sso_domains'),
     ('/orgs/{org_id}/sso/blocked', ('GET',), 'sso_blocked_members'),
@@ -402,6 +415,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs/{org_id}/api-keys/{key_id}/hide', ('POST',), 'hide_api_key'),
     ('/orgs/{org_id}/api-keys/{key_id}/events', ('GET',), 'list_api_key_events'),
     ('/orgs/{org_id}/provider-resources', ('GET',), 'list_provider_resources'),
+    ('/orgs/{org_id}/provider-resources/status', ('GET',), 'provider_resource_statuses'),
     ('/orgs/{org_id}/projects', ('POST',), 'create_project'),
     ('/orgs/{org_id}/projects', ('GET',), 'list_projects'),
     ('/orgs/{org_id}/projects/{project_id}', ('DELETE',), 'delete_project'),
@@ -475,11 +489,15 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/kv', ('GET',), 'admin_kv'),
     ('/admin/users/{user_id}/superadmin', ('POST',), 'admin_set_superadmin'),
     ('/admin/users/{user_id}/suspend', ('POST',), 'admin_suspend_user'),
+    ('/admin/users/{user_id}/deletion-plan', ('GET',), 'admin_user_deletion_plan'),
     ('/admin/users/{user_id}', ('DELETE',), 'admin_delete_user'),
     ('/admin/orgs/{org_id}/suspend', ('POST',), 'admin_suspend_org'),
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
+    ('/admin/promo-campaigns', ('POST',), 'admin_create_promo_campaign'),
+    ('/admin/promo-campaigns/{code}', ('PATCH',), 'admin_change_promo_campaign'),
+    ('/admin/promo-campaigns', ('GET',), 'admin_promo_campaigns'),
     ('/admin/reconcile/drift', ('GET',), 'admin_reconcile_drift'),
     ('/admin/reconcile/spend', ('GET',), 'admin_reconcile_spend'),
     ('/admin/reconcile/repeats', ('GET',), 'admin_reconcile_repeats'),
@@ -498,9 +516,6 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
 _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ("/call/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "call_tool"),
     ("/agentpay/credit", ("GET",), "agent_payment_credit"),
-    ("/catalog/call/{rest:path}",
-     ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"),
-     "call_catalog_endpoint"),
     ("/table/{rest:path}", ("DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"), "table_tool"),
     ("/tasks/{call_id}", ("POST",), "task_submission"),
     ("/tasks/{call_id}", ("GET",), "task_look"),
@@ -508,8 +523,8 @@ _DATAPLANE_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     # dataplane. Token issuance (consent, /oauth/*) stays on control; the dataplane only validates.
     ('/.well-known/oauth-protected-resource/mcp', ('GET',), 'oauth_protected_resource'),
     ('/.well-known/oauth-protected-resource/mcp/', ('GET',), 'oauth_protected_resource'),
-    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource_v2'),
-    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource_v2'),
+    ('/.well-known/oauth-protected-resource/mcp/v2', ('GET',), 'oauth_protected_resource'),
+    ('/.well-known/oauth-protected-resource/mcp/v2/', ('GET',), 'oauth_protected_resource'),
 })
 
 ROLE_BACKGROUND_TASKS: dict[AppRole, tuple[str, ...]] = {
@@ -796,12 +811,15 @@ def check_sponsored_endpoints() -> None:
     from the files shipped with treg once per process, so the set cannot go stale before a restart.
     One whose provider has no platform key here is a deployment fact, not a wrong list: it is logged
     once at error level and closed in the pools for the life of the process, and treg starts."""
-    if endpoints := {e for pool in policy.registry.sponsor_pools for e in pool.endpoints}:
+    pools = policy.registry.sponsor_pools
+    listed = {e for pool in pools for e in pool.endpoints}
+    routes = {route: children for pool in pools for route, children in pool.routes.items()}
+    if endpoints := listed | {e for children in routes.values() for e in children}:
         from .application.call import sponsored as sponsored_call
         from .domain.catalog import sponsored
         from .domain.catalog import store as catalog_store
         cat = catalog_store.load()
-        sponsored.check_sponsored_endpoints(endpoints, cat, sponsored_call.unservable)
+        sponsored.check_sponsored_endpoints(listed, cat, sponsored_call.unservable, routes)
         if closed := sponsored_call.without_platform_key(endpoints, cat):
             logging.getLogger("treg").error(
                 "event=sponsored_endpoints_closed reason=no_platform_key endpoints=%s",
@@ -901,7 +919,8 @@ def upstream_http_client() -> httpx.AsyncClient:
 def _lifespan(role: AppRole):
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        async with archive_object_store(getattr(app.state, "archive_object_store", None)):
+        async with (request_cpu.metering(get_settings().request_cpu_log),
+                    archive_object_store(getattr(app.state, "archive_object_store", None))):
             media.validate_configuration()
             await verify_db()
             log_connection_budget()
@@ -987,9 +1006,6 @@ def _lifespan(role: AppRole):
             try:
                 if role == "control" or _mcp is None:
                     yield
-                elif get_settings().claude_connector_enabled:
-                    async with _mcp.all_mcp_lifespans():
-                        yield
                 else:
                     async with _mcp.mcp_lifespan():
                         yield
@@ -1079,6 +1095,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)
     app.add_middleware(_AdminPortMiddleware)
+    app.add_middleware(request_cpu.RequestCpuMiddleware)
     if get_settings().local_dev:
         app.add_middleware(_DevTitleMiddleware)
     app.add_exception_handler(OverflowError, api_module._id_out_of_range)
@@ -1097,9 +1114,6 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     if role != "control" and _mcp is not None:
         # Claude removes the final slash and does not follow redirects. Normalize before any mount.
         app.add_middleware(_mcp.NormalizeMCPPath)
-        if get_settings().claude_connector_enabled:
-            # Register the nested mount first so the /mcp parent does not consume it.
-            app.mount("/mcp/v2", _mcp.directory_mcp_app)
         app.mount("/mcp", _mcp.mcp_app)
 
     startup_checks = list(ROLE_STARTUP_CHECKS[role])

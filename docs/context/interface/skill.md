@@ -96,9 +96,6 @@ the human the price or cap before any call over $0.01 or a batch loop. Both guid
 `call_id`. They explain when to use `fetch_call` to retrieve an artifact and `call_result` to
 recover a stored answer, including a routed child's result. See
 [MCP](../architecture/mcp-oauth.md#team-mcp-at-mcp) for the reply fields, hints and telemetry.
-The catalog's size (`{ENDPOINTS}`, `{PROVIDERS}`, rounded down) is the exception: `--check` accepts
-any size there, so a listing pull request never touches the copies, and the next regeneration
-brings them up to date.
 
 Sections that depend on a deployment switch sit inside comment blocks that the server keeps or
 drops per request (`routers.web._strip_routed`), in `llms.txt` as in `skill.md`: `<!--routed-->`
@@ -179,8 +176,8 @@ Constraints the hosts impose, which the code cannot explain:
   no `install.sh`. Skills over MCP serves the same file as `treg`.
 - The Claude plugin directory bundle in `plugins/treg-claude/` connects to the team `/mcp/`
   endpoint. Its connector-only `CLAUDE_DIRECTORY_SKILL` limits guidance to data APIs and requires
-  user consent for spending, writes and reports. The deprecated `/mcp/v2/` endpoint remains in
-  maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
+  user consent for spending, writes and reports. The old `/mcp/v2/` URL is an alias.
+  [Reconnect at `/mcp/`](../architecture/mcp-oauth.md#migrating-the-retired-connector) to replace a legacy grant.
 - dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
   disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
   `treg mcp install` lists dsh as a manual agent pointing at the bundle.
@@ -208,9 +205,19 @@ installer, `npx skills` and the plugins copy only that. A skill that needs code 
 as a fenced block the agent saves and runs (`doomscroll`'s merge script);
 `tests/test_skill_md.py` extracts and runs its self-test so the copy that ships is the one tested.
 
-The installer only overwrites a SKILL.md it owns: a missing one, one whose sha256 matches its
-ledger (`~/.treg/skills.json`), or an unledgered copy that names the skill and links this registry.
-Anything else is left alone and reported.
+`skill bootstrap`, `treg update` and the daily check bring every copy to the served text, whether or
+not the CLI itself had an update. `~/.treg/skills.json` holds the sha256 treg last wrote to each path:
+
+- A copy that matches it was never edited and is replaced.
+- Any other copy of the treg skill is saved to `~/.treg/skill-backups/` and replaced: an agent with an
+  old one calls treg wrongly.
+- Any other copy of a workflow skill is the user's and is kept, unless `--skills <name> --force`. One
+  with no record that names the skill and links this registry came from `npx skills add`: it is saved
+  and replaced.
+- A missing copy is written by `skill bootstrap`. `treg update` and the daily check write the treg
+  skill only for an agent it was never written for, so one the user deleted stays deleted.
+
+A copy that cannot be written never stops the others; the command then exits 1.
 
 ## `/integrate.md` - the builder skill
 

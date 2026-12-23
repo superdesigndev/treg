@@ -4,6 +4,7 @@ status: shipped
 sources:
   - src/treg/api.py
   - src/treg/routers/admin.py
+  - src/treg/application/account_deletion.py
   - src/treg/application/evidence_retention.py
   - src/treg/domain/identity/access.py
   - src/treg/config.py
@@ -42,9 +43,9 @@ pool, `get_admin_session`). Read-only reports may use `get_admin_read_session` (
 else the admin pool); a reader failure never retries on the primary. Whole-window aggregates over
 `callrecord` and the ledger (`/admin/archive`, `/admin/reconcile/*`) use `get_admin_report_session`
 instead: the same reader choice, one report at a time per process (a second is refused at once),
-each statement capped by a server-side timeout, refusals and timeouts answered as a 429
-`report_busy`. The timeout is the only thing that stops such a query; a client giving up does not,
-and an uncapped one outlives the instance that started it. No admin path uses the API pool
+each statement capped by a server-side timeout. A full gate, timeout or replica recovery conflict
+returns `429 report_busy`. A client giving up does not cancel the query, so an uncapped one can
+outlive the instance that started it. No admin path uses the API pool
 (`ops/deploy.md`).
 
 `require_member` returns 403 for a suspended user or org; super-admin routes are unaffected.
@@ -59,16 +60,30 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   redacted capture of customer request content ([data-model](data-model.md)). It is super-admin, not
   org-admin, for that reason, and `GET /calls` deliberately neither exposes nor fetches those columns.
   Past `ERROR_EVIDENCE_TTL_DAYS` a row is listed as `expired` even before `treg-worker admin
-  purge-evidence` (`application/evidence_retention.py`) blanks it.
+  purge-evidence` (`application/evidence_retention.py`) blanks it, and `/admin/calls` leaves its
+  `error_reason` null.
 - **Org and user lists** (`GET /admin/orgs`, `/admin/users`) page newest first: `limit` (default 50,
   at most 200) rows with ids below `before`, the last id received. `q` matches an id exactly or a
   case-insensitive part of the name or slug (orgs) or the email (users), `%` and `_` as plain text.
   Counts and memberships are read for the page only; the whole table never loads.
 - **Reconciliation** (`admin_reconcile_*`, `src/treg/reconcile.py`) aggregates platform-tier spend
   across orgs, hence super-admin; query-time, read-only, no scheduler.
-- **Deleting a user** removes memberships, deletes any org left with no members via
-  `cascade_delete_org` (`domain/governance/teams.py`, shared with the owner's own delete) and promotes a
-  survivor to owner in any org left without one.
+- **Deleting an account** (`application/account_deletion.py`) takes two requests.
+  `GET /admin/users/{id}/deletion-plan` changes nothing and returns the teams that go, the teams that
+  stay, unspent paid credit, blockers and a `fingerprint`. `DELETE /admin/users/{id}?fingerprint=`
+  carries out exactly that plan.
+  - A team goes when no other **person** is in it; an agent does not keep it alive and goes with it. It
+    leaves through `cascade_delete_org` (`domain/governance/teams.py`, shared with the owner's own
+    delete), its archive objects first. In a team that stays without an owner, the most senior person
+    left becomes owner.
+  - The fingerprint covers the account, the teams and their members, never activity, so an ordinary
+    call does not void a reviewed plan and a new member does (409 `plan_changed`).
+  - The account and every team it takes along must be suspended first (409 `not_suspended`): deletion
+    has no undo and suspension does. Suspending the account alone leaves a team's agent keys working.
+  - The rows go in one transaction with a time limit. 503 `deletion_unfinished` means it was rolled
+    back and the same request may be sent again; 404 on a repeat means it had succeeded.
+  - A table that names a person must be listed in that module as deleted or kept;
+    `tests/test_account_deletion.py` fails until it is.
 - **Org credit** (`POST /admin/orgs/{org_id}/credit`, HTTP twin of `scripts/manual_grant.py`) grants
   through `money.grant()` with `kind="promotional"` so it burns before purchased balance; `ref` is the
   idempotency key (duplicate for the same org is 409).

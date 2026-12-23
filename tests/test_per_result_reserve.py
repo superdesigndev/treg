@@ -3,11 +3,14 @@ declares `cost.settle.count` settles the rows the provider returned, never above
 
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 from httpx import AsyncClient
 
 from treg import api as A
+from treg.application.call.resolve import _platform_estimate_micro
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 
@@ -28,7 +31,11 @@ def platform(monkeypatch):
 
 
 def _declare(monkeypatch, endpoint_id: str, **fields) -> None:
-    cost = catalog_store.load().by_id[endpoint_id]["cost"]
+    """Price the row in today's spelling, whatever spelling its file is in."""
+    row = catalog_store.load().by_id[endpoint_id]
+    for key in ("price", "provenance", "reserve", "settle", "bill"):
+        monkeypatch.delitem(row, key, raising=False)
+    cost = row["cost"]
     for key, value in fields.items():
         monkeypatch.setitem(cost, key, value)
 
@@ -72,7 +79,8 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
 ):
     platform("seranking")
     endpoint = "seranking.web.url.metrics"
-    assert "reserve" not in catalog_store.load().by_id[endpoint]["cost"]
+    _declare(monkeypatch, endpoint)
+    monkeypatch.delitem(catalog_store.load().by_id[endpoint]["cost"], "reserve")
 
     def upstream(request):
         return _dropleads_response(200, {"pages": [{"url": f"https://example.com/{i}"} for i in range(250)]})
@@ -85,7 +93,7 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
     assert await _hold_and_charge(clients, before) == (15 * 179, 15 * 179)
 
 
-@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 19_800), (20, 2 * 19_800), (21, 3 * 19_800)])
+@pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 49_000), (20, 2 * 49_000), (21, 3 * 49_000)])
 async def test_a_block_priced_row_holds_whole_blocks(
     clients: AsyncClient, monkeypatch, platform, limit, hold,
 ):
@@ -104,7 +112,7 @@ async def test_a_block_priced_row_holds_whole_blocks(
         before = len(await _entries(clients))
         r = await clients.post(f"/call/{LOOKALIKE}", json={"seed": "stripe.com", "limit": limit})
     assert r.status_code == 200, r.text
-    assert await _hold_and_charge(clients, before) == (hold, credits * 19_800)
+    assert await _hold_and_charge(clients, before) == (hold, credits * 49_000)
 
 
 @pytest.mark.parametrize(("returned", "charge"), [(0, 0), (1, 179), (5, 179)])
@@ -148,3 +156,35 @@ async def test_a_nested_body_param_sizes_the_hold_for_a_provider_row_count(
             "id": "1", "method": "SerpstatKeywordProcedure.getRelatedKeywords", "params": params})
     assert r.status_code == 200, r.text
     assert await _hold_and_charge(clients, before) == (hold, charge)
+
+
+def _declared(param: str) -> dict:
+    return {"type": "per_result", "usd": 0.01, "per": 1, "unit": "record",
+            "reserve": {"rows": {"param": param, "default": {"value": 20, "source": "docs"}, "max": 200}}}
+
+
+@pytest.mark.parametrize(("body", "rows"), [
+    ({}, 20),
+    ({"pagination": {"size": 150}}, 150),
+    ({"pagination": {"size": "150"}}, 150),
+    ({"pagination": {"size": 150.0}}, 150),
+    ({"pagination": {"size": 1.5}}, 2),
+    ({"pagination": {"size": 1e9}}, 200),
+    ({"pagination": {"size": "many"}}, 20),
+    ({"limit": 1, "pagination": {"size": 150}}, 150),
+    ({"limit": 1}, 20),
+])
+def test_a_declared_body_field_alone_sizes_the_hold(body, rows):
+    held = _platform_estimate_micro(
+        _declared("body.pagination.size"), httpx.QueryParams({"limit": "1"}), json.dumps(body).encode())
+    assert held == rows * 10_000
+
+
+@pytest.mark.parametrize(("query", "rows"), [
+    ([("limit", "1")], 20),
+    ([("limit", "1"), ("size", "150")], 150),
+    ([("size", "1"), ("size", "150")], 150),
+    ([("size", "150.0")], 150),
+])
+def test_a_declared_query_field_alone_sizes_the_hold(query, rows):
+    assert _platform_estimate_micro(_declared("queryParams.size"), httpx.QueryParams(query)) == rows * 10_000

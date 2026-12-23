@@ -10,7 +10,9 @@ from contextlib import asynccontextmanager
 from functools import cache
 from importlib import import_module
 
-from asyncpg.exceptions import CannotConnectNowError, PostgresConnectionError, TooManyConnectionsError
+from asyncpg.exceptions import (CannotConnectNowError, ConnectionDoesNotExistError, ConnectionFailureError,
+                                PostgresConnectionError, PostgresError,
+                               TooManyConnectionsError)
 from asyncpg.exceptions import InterfaceError as AsyncpgInterfaceError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
 from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, OperationalError
@@ -133,6 +135,29 @@ def is_db_busy(exc: BaseException) -> bool:
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
         if isinstance(exc, DB_BUSY_ERRORS):
+            return True
+        seen.add(id(exc))
+        exc = getattr(exc, "orig", None) or exc.__cause__
+    return False
+
+
+def is_recovery_conflict(exc: BaseException) -> bool:
+    """True when a replica cancelled the statement because it held up replaying the primary's WAL.
+    `exc` is the SQLAlchemy wrapper, or a bare asyncpg error: one raised while connecting or while
+    a stream is read arrives unwrapped."""
+    driver = exc.orig if isinstance(exc, DBAPIError) else exc
+    return (getattr(driver, "sqlstate", None) == _SERIALIZATION_FAILURE
+            and "conflict with recovery" in str(driver).lower())
+
+
+def is_connection_lost(exc: BaseException) -> bool:
+    """True when the server closed the connection under `exc`. A replica does that to a session in
+    its way between two statements (or two fetches of a stream): the reason goes to the server's
+    log, and the client only learns the connection is closed."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, (ConnectionDoesNotExistError, ConnectionFailureError)) or (
+                isinstance(exc, AsyncpgInterfaceError) and "connection is closed" in str(exc).lower()):
             return True
         seen.add(id(exc))
         exc = getattr(exc, "orig", None) or exc.__cause__
@@ -451,6 +476,21 @@ async def own_connection_session(connect_timeout_s: float, statement_timeout_s: 
         await engine.dispose()
 
 
+@asynccontextmanager
+async def own_connection(url, **server_settings: str) -> AsyncIterator:
+    """An AUTOCOMMIT connection to `url` of its own, opened outside every pool with these session
+    settings and closed after: for a statement that cannot run in a transaction block (`DETACH
+    PARTITION ... CONCURRENTLY`), so `SET LOCAL` cannot bound it, and no pooled connection (or a
+    transaction pooler in front of one) may carry its settings to another statement."""
+    engine = create_async_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
+                                 connect_args={"server_settings": server_settings})
+    try:
+        async with engine.connect() as connection:
+            yield connection
+    finally:
+        await engine.dispose()
+
+
 @cache
 def _schema_info() -> tuple[str, frozenset[str]]:
     from alembic.script import ScriptDirectory
@@ -729,16 +769,8 @@ async def get_admin_read_session() -> AsyncIterator[AsyncSession]:
     polled admin report cannot hold the read pool the dashboard reports share.
     """
     maker = read_session_maker if _read_db_url else admin_session_maker
-    async with maker() as session:
-        if session.get_bind().dialect.name == "postgresql":
-            await session.execute(text(
-                f"SET LOCAL statement_timeout = {_ADMIN_READ_STATEMENT_TIMEOUT_MS}"))
-        try:
-            yield session
-        except DBAPIError as exc:
-            if _canceled_by_timeout(exc):
-                raise ReportBusy("timeout") from exc
-            raise
+    async with maker() as session, _report_queries(session, _ADMIN_READ_STATEMENT_TIMEOUT_MS):
+        yield session
 
 
 _REPORT_SLOTS = 2
@@ -746,15 +778,32 @@ _REPORT_WAIT_S = 1.0
 _REPORT_STATEMENT_TIMEOUT_MS = 15_000
 _REPORT_DEADLINE_S = 15.0
 _QUERY_CANCELED = "57014"
+_SERIALIZATION_FAILURE = "40001"
 _report_gate: tuple[object, asyncio.Semaphore] | None = None
 
 
 class ReportBusy(Exception):
-    """A dashboard report was refused before checkout, or cut off by its timeout or deadline."""
+    """A full gate, timeout or replica recovery conflict interrupted a report."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+@asynccontextmanager
+async def _report_queries(session: AsyncSession, timeout_ms: int) -> AsyncIterator[None]:
+    try:
+        if session.get_bind().dialect.name == "postgresql":
+            await session.execute(text(f"SET LOCAL statement_timeout = {timeout_ms}"))
+        yield
+    except (DBAPIError, PostgresError) as exc:
+        # Connect-time asyncpg errors arrive unwrapped instead of DBAPIError.
+        driver = exc.orig if isinstance(exc, DBAPIError) else exc
+        if getattr(driver, "sqlstate", None) == _QUERY_CANCELED:
+            raise ReportBusy("timeout") from exc
+        if is_recovery_conflict(exc):
+            raise ReportBusy("conflict") from exc
+        raise
 
 
 def _report_slots() -> asyncio.Semaphore:
@@ -782,8 +831,7 @@ def _admin_report_slots() -> asyncio.Semaphore:
 async def get_admin_report_session() -> AsyncIterator[AsyncSession]:
     """Whole-window admin aggregates (archive read-out, reconcile): the configured reader,
     otherwise the admin pool, one at a time per process, each statement capped at
-    `_ADMIN_REPORT_STATEMENT_TIMEOUT_MS`. A taken slot or a timeout raises `ReportBusy`. The
-    statement timeout is what stops the query: a client that gives up does not cancel it.
+    `_ADMIN_REPORT_STATEMENT_TIMEOUT_MS`. A client that gives up does not cancel the query.
     Authorization must finish on `get_admin_session` first."""
     slots = _admin_report_slots()
     try:
@@ -793,23 +841,10 @@ async def get_admin_report_session() -> AsyncIterator[AsyncSession]:
         raise ReportBusy("busy") from exc
     try:
         maker = read_session_maker if _read_db_url else admin_session_maker
-        async with maker() as session:
-            if session.get_bind().dialect.name == "postgresql":
-                await session.execute(text(
-                    f"SET LOCAL statement_timeout = {_ADMIN_REPORT_STATEMENT_TIMEOUT_MS}"))
-            try:
-                yield session
-            except DBAPIError as exc:
-                if _canceled_by_timeout(exc):
-                    raise ReportBusy("timeout") from exc
-                raise
+        async with maker() as session, _report_queries(session, _ADMIN_REPORT_STATEMENT_TIMEOUT_MS):
+            yield session
     finally:
         slots.release()
-
-
-def _canceled_by_timeout(exc: BaseException) -> bool:
-    return (isinstance(exc, DBAPIError)
-            and getattr(exc.orig, "sqlstate", None) == _QUERY_CANCELED)
 
 
 async def get_report_session() -> AsyncIterator[AsyncSession]:
@@ -829,16 +864,12 @@ async def get_report_session() -> AsyncIterator[AsyncSession]:
     try:
         async with read_session_maker() as session:
             try:
-                async with asyncio.timeout(_REPORT_DEADLINE_S):
-                    if session.get_bind().dialect.name == "postgresql":
-                        await session.execute(text(
-                            f"SET LOCAL statement_timeout = {_REPORT_STATEMENT_TIMEOUT_MS}"))
+                async with (
+                    asyncio.timeout(_REPORT_DEADLINE_S),
+                    _report_queries(session, _REPORT_STATEMENT_TIMEOUT_MS),
+                ):
                     yield session
             except TimeoutError as exc:
                 raise ReportBusy("timeout") from exc
-            except DBAPIError as exc:
-                if _canceled_by_timeout(exc):
-                    raise ReportBusy("timeout") from exc
-                raise
     finally:
         slots.release()

@@ -37,22 +37,29 @@ endpoints:
         cache_days_private: {type: integer, required: true, enum: [0], note: "0 never reads this account's cache, so the lookup is live."}
       note: "Answers arrive in results[0]. live_status is LIVE, DEAD, ABSENT_SUBSCRIBER, NO_TELESERVICE_PROVISIONED, NOT_AVAILABLE_NETWORK_ONLY, NO_COVERAGE, INCONCLUSIVE or NOT_APPLICABLE; current_network_details names the serving network and is_ported says whether the number moved. Some networks give no live status (NOT_AVAILABLE_NETWORK_ONLY) but the lookup still costs a credit. Landlines and other non-mobile numbers return NO_COVERAGE and bad formats return BAD_FORMAT; both are free. A results[0].error other than NONE (INSUFFICIENT_CREDIT, TOO_MANY_REQUESTS, INTERNAL_ERROR, NULL_RESULT) is free and should be retried later."
     test_request: {body: {telephone_number: '447540822872', save_to_cache: PRIVATE, cache_days_global: 0, cache_days_private: 0}}
-    expect: {json_path: results.0.error, equals: NONE}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.usa_status: 'YES'}, value: 2}
-        - {when: {body.usa_status: 'NO'}, value: 1}
-      fallback: {value: 2, note: "A US mobile looked up with usa_status YES costs two credits, the most a catalog lookup can cost."}
+        - {when: [{path: body.usa_status, op: equals, value: 'YES'}], value: '2'}
+        - {when: [{path: body.usa_status, op: equals, value: 'NO'}], value: '1'}
+      fallback:
+        value: '2'
+        note: A US mobile looked up with usa_status YES costs two credits, the most a catalog lookup can cost.
       currency: credit
       per: 1
       unit: call
+      note: One credit per live mobile lookup; a US mobile with usa_status YES costs two. Landlines, NO_COVERAGE, BAD_FORMAT, per-result errors and HTTP 4xx/5xx are free. A live mobile lookup reported credits_spent 1 and lowered the balance by one credit; a landline reported 0 and left it unchanged. A US mobile with usa_status YES reported credits_spent 2 and lowered the balance by two credits. treg reserves from usa_status and settles results[0].credits_spent.
+    provenance:
       source: observed
       source_url: https://www.hlrlookup.com/knowledge/charging
       checked: '2026-10-08'
       confidence: verified
-      note: "One credit per live mobile lookup; a US mobile with usa_status YES costs two. Landlines, NO_COVERAGE, BAD_FORMAT, per-result errors and HTTP 4xx/5xx are free. A live mobile lookup reported credits_spent 1 and lowered the balance by one credit; a landline reported 0 and left it unchanged. A US mobile with usa_status YES reported credits_spent 2 and lowered the balance by two credits. treg reserves from usa_status and settles results[0].credits_spent."
-      reported_charge: &reported_credits {path: results.0.credits_spent, unit: credit}
+    settle: {reported: {path: response.results.0.credits_spent, unit: credit, ok_only: true}}
+    expect: {path: response.results.0.error, op: equals, value: NONE}
+    miss:
+      when:
+        any:
+          - {path: response.results.0.live_status, op: absent}
+          - {path: response.results.0.live_status, op: empty}
     verified: '2026-10-08'
     added: '2026-10-07'
     example_response: examples/hlrlookup.people.phone.verify.json
@@ -79,19 +86,19 @@ endpoints:
         cache_days_private: {type: integer, required: true, enum: [0], note: "0 never reads this account's cache, so the lookup is live."}
       note: "Answers arrive in results[0]: current_network_details and is_ported. live_status is NOT_AVAILABLE_NETWORK_ONLY because this route does not check the line; use hlrlookup.people.phone.verify for that. For +1 numbers telephone_number_type is omitted. NO_COVERAGE, BAD_FORMAT and per-result errors are free."
     test_request: {body: {telephone_number: '447540822872', save_to_cache: PRIVATE, cache_days_global: 0, cache_days_private: 0}}
-    expect: {json_path: results.0.error, equals: NONE}
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: Half the price of an HLR lookup. A live mobile lookup reported credits_spent 0.5 and lowered the balance by half a credit. NO_COVERAGE, NOT_APPLICABLE and per-result errors are free. treg settles results[0].credits_spent.
+    provenance:
       source: observed
       source_url: https://www.hlrlookup.com/knowledge/charging
       checked: '2026-10-08'
       confidence: verified
-      note: "Half the price of an HLR lookup. A live mobile lookup reported credits_spent 0.5 and lowered the balance by half a credit. NO_COVERAGE, NOT_APPLICABLE and per-result errors are free. treg settles results[0].credits_spent."
-      reported_charge: *reported_credits
+    settle: {reported: {path: response.results.0.credits_spent, unit: credit, ok_only: true}}
+    expect: {path: response.results.0.error, op: equals, value: NONE}
     verified: '2026-10-08'
     added: '2026-10-07'
     example_response: examples/hlrlookup.people.phone.network.json
@@ -115,8 +122,14 @@ endpoints:
         output_format: {type: string, required: false, note: "Format of formatted_telephone_number: E164, PLUS_E164, NATIONAL, or an ISO3 country code."}
       note: "Free: a live call reported credits_spent 0 and left the balance unchanged. Answers arrive in results[0]: telephone_number_type and original_network_details. This is the network that issued the number range, not the one serving it now, and there is no live status."
     test_request: {body: {telephone_number: '447540822872'}}
-    expect: {json_path: results.0.error, equals: NONE}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
+    expect: {path: response.results.0.error, op: equals, value: NONE}
+    miss:
+      when:
+        any:
+          - {path: response.results.0.telephone_number_type, op: absent}
+          - {path: response.results.0.telephone_number_type, op: empty}
+          - {path: response.results.0.telephone_number_type, op: equals, value: UNKNOWN}
     verified: '2026-10-08'
     added: '2026-10-07'
     example_response: examples/hlrlookup.people.phone.validate.json

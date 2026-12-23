@@ -163,6 +163,10 @@ class OAuthProvider:
     # cannot prove the primary half until the user supplies the second; these statuses mean
     # "store it as unchecked and continue the pair setup", never "verified".
     probe_deferred_statuses: tuple[int, ...] = ()
+    # On treg's key, each team is served by its own sub-account that treg opens at the provider
+    # under treg's main account (docs/context/architecture/team-accounts.md). The relay injects that
+    # team's key, never the main key, except on a row that names `platform_account: primary`.
+    team_accounts: bool = False
 
     # Per-provider auth quirks. Defaults match Google, which is the common case.
     auth_params: dict[str, str] | None = None  # extra ?query on the consent URL
@@ -2090,6 +2094,36 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+AGENTLINE = OAuthProvider(
+    service="agentline",
+    display_name="AgentLine",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="al_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://agentline.cloud/dashboard",
+    setup_action_label="Get your AgentLine API key",
+    setup_steps=(
+        "Sign in to AgentLine and open Dashboard → API keys.",
+        "Create a key (it starts with al_live_) and copy it; it is shown once.",
+    ),
+    setup_note="Calls, phone numbers and text messages spend your AgentLine balance; agents, "
+               "knowledge, contacts, webhooks and the balance check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Give an AI agent its own phone number, then have it place calls, answer calls and "
+            "send texts.",
+    base_url="https://api.agentline.cloud",
+    docs_url="https://api.agentline.cloud/docs",
+    # Free and read-only. GET /v1/voices is no probe: it answers 200 without a key.
+    probe_path="/v1/billing/balance",
+    token_verify_field="account_id",
+    team_accounts=True,
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -2111,6 +2145,22 @@ OPENROUTER = OAuthProvider(
     docs_url="https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
     probe_path="/key",
 )
+
+NAREV = OAuthProvider(
+    service="narev",
+    display_name="Narev Pricing API",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Compare AI model prices across providers and look up model and provider metadata.",
+    base_url="https://api.narev.ai",
+    docs_url="https://www.narev.ai/docs/pricing-api/index",
+)
+
 
 TYPESAFE = OAuthProvider(
     service="typesafe",
@@ -3384,7 +3434,7 @@ CLORO = OAuthProvider(
     ),
     setup_note=(
         "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
-        "Google AI Mode / Bing AI Mode / Gemini 6, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
         "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month. Connecting spends nothing — the probe is the free credit-balance route."
@@ -3394,8 +3444,8 @@ CLORO = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Google AI Mode and Bing AI Mode a prompt from supported countries and "
-        "read the answer and its cited sources as structured data — plus "
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
         "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
@@ -4088,6 +4138,40 @@ ICYPEAS = OAuthProvider(
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
     probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
 )
 
 
@@ -4806,12 +4890,12 @@ HIREBASE = OAuthProvider(
         "Copy your key from Profile, then API Key (it starts with hb_).",
         "The Free plan includes 500 jobs, 50 companies, 25 insights and 3 salary benchmarks a month; paid plans raise them.",
     ),
-    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. An empty job or company page is free; an insights call is counted even when it finds nothing.",
+    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. A company's tech stack counts as one company. An empty job or company page is free; an insights call is counted even when it finds nothing.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Jobs data",
-    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs and get salary percentiles for a role and place.",
+    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs, find companies by the technologies they use, read a company's tech stack and get salary percentiles for a role and place.",
     base_url="https://api.hirebase.org/v2",
     docs_url="https://www.hirebase.org/docs",
     probe_path="/billing/usage/summary",  # free; a bad key gets HTTP 401 {"detail": "Invalid API key"}
@@ -4904,7 +4988,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER,
+        OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
@@ -4915,7 +4999,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
@@ -4925,6 +5009,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Phone numbers, calls and text messages for agents
+        AGENTLINE,
     )
 }
 
@@ -5340,7 +5426,7 @@ def listing() -> list[dict]:
 
 
 # One authoritative builder for every caller.
-def platform_bindings(provider, account: str | None = None) -> list[dict]:
+def platform_bindings(provider, account: str | None = None, *, main_account: bool = False) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads
     `platform_setting` from settings at call time. That is the whole security model: treg's key is
@@ -5350,7 +5436,9 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
     `token_encode` is carried for HTTP Basic providers so the injector can ensure Base64 encoding,
     matching `_provider_bindings` for tiers 1/2. `account` names which of treg's accounts for the
     provider the relay injects (`application/call/keyslots.py`); the primary is the deployment's
-    own fields and carries none."""
+    own fields and carries none. On a provider with team accounts each binding also carries
+    `team_account`, and the relay injects the calling team's own key instead, unless the row is
+    served by the main account (`main_account`)."""
     setting = platform_setting_name(provider.service)
     encode_attr = {"token_encode": provider.token_encode} if provider.token_encode else {}
     if provider.token_location in {"query", "json"}:
@@ -5376,4 +5464,6 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
                          "format": "{secret}"})
     if account not in (None, PRIMARY_SLOT):
         bindings = [{**b, "account": f"{provider.service}/{account}"} for b in bindings]
+    if provider.team_accounts and not main_account:
+        bindings = [{**b, "team_account": provider.service} for b in bindings]
     return bindings

@@ -18,6 +18,7 @@ from sqlmodel import select
 
 from ... import crypto
 from . import session as identity_session
+from .emails import is_agent_email, is_machine_email
 from ...infra.db import background_session_maker
 from ...models import ApiKey, ApiKeyEvent, Membership, User
 from ...timeutil import utcnow_naive
@@ -45,14 +46,8 @@ class RotationConflict(Exception):
     """Another request already claimed the key that this request tried to rotate."""
 
 
-def is_agent_email(email: str) -> bool:
-    return email.strip().lower().endswith("@agents.treg.local")
-
-
-def is_machine_email(email: str) -> bool:
-    normalized = email.strip().lower()
-    return is_agent_email(normalized) or normalized.endswith(
-        ("@public-demo.treg.local", "@payers.treg.local"))
+class StateConflict(Exception):
+    """The key left the state a change was decided from before the change was written."""
 
 
 MANAGED_PREFIX = "treg_"
@@ -175,6 +170,15 @@ async def active_agent_key(db: AsyncSession, membership_id: int) -> ApiKey | Non
         ApiKey.kind == AGENT_KIND,
         ApiKey.state.in_((ACTIVE, DISABLED)),
     ))).scalar_one_or_none()
+
+
+async def move_state(db: AsyncSession, key: ApiKey, state: str, **times: datetime | None) -> None:
+    """Write a state decided from `key` only while the row is still in the state `key` shows, so a
+    revoke or rotation committed since it was read is never written over."""
+    moved = await db.execute(update(ApiKey).where(ApiKey.id == key.id, ApiKey.state == key.state)
+                             .values(state=state, **times))
+    if moved.rowcount != 1:
+        raise StateConflict
 
 
 async def _claim_rotation(db: AsyncSession, old: ApiKey, now: datetime) -> None:

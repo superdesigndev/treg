@@ -33,11 +33,10 @@ from test_sponsored_call import (  # noqa: F401 - fixture reuse
 
 FORWARD_URL = "http://sponsored.internal"
 EDGE_ASN = "x-edge-asn"
-NOT_OFFERED = ("This deployment does not offer sponsored calls. Call the endpoint without :free to pay "
-               "its normal price.")
-UNAVAILABLE = "Sponsored calls are unavailable right now. Call the endpoint without :free to pay its normal price."
-MISCONFIGURED = ("Sponsored calls are unavailable: this deployment's forward to its sponsored service is "
-                 "misconfigured. Call the endpoint without :free to pay its normal price.")
+NOT_OFFERED = "Free calls are not offered here. Paid call: the same id without `:free`."
+UNAVAILABLE = "Free calls are unavailable right now. Try again in 5 seconds."
+MISCONFIGURED = ("Free calls are unavailable: this deployment's forward to its sponsored service is "
+                 "misconfigured. Paid call: the same id without `:free`.")
 
 
 class _Target:
@@ -269,9 +268,71 @@ async def test_an_unknown_or_second_variant_is_a_400_that_names_the_supported_on
     assert r.status_code == 400, r.text
     detail = r.json()["detail"]
     assert detail["error"] == "unknown_call_variant" and detail["endpoint_id"] == rest
-    assert detail["message"].endswith("written <endpoint_id>:<variant>, where <variant> is one of: free.")
+    assert detail["message"].endswith("written <endpoint_id>:<variant>, where <variant> is one of: "
+                                      "free, pro, flash.")
     assert (r.headers["X-Treg-Error"], r.headers["X-Treg-Error-Code"]) == ("1", "unknown_call_variant")
     assert target.seen == [] and reads == []
+
+
+# ---- route variants stay on the paid path --------------------------------------------------------
+
+async def _through(rest: bytes, headers: list[tuple[bytes, bytes]] = ()) -> tuple[list[dict], int | None]:
+    """What the app behind the middleware saw for `GET /call/<rest>?a=1`, and the refusal status."""
+    inner, sent = _Target(), []
+    scope = {"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1", "method": "GET",
+             "path": "/call/" + rest.decode(), "raw_path": b"/call/" + rest, "query_string": b"a=1",
+             "headers": list(headers), "app": registry_app}
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        sent.append(message)
+    await sponsored_forward.SponsoredForwardMiddleware(inner)(scope, receive, send)
+    status = next((m["status"] for m in sent if m["type"] == "http.response.start"), None)
+    return inner.seen, None if inner.seen else status
+
+
+@pytest.mark.parametrize("variant", call_variant.ROUTE_VARIANTS)
+@pytest.mark.parametrize("sep", [b":", b"%3A", b"%3a"])
+async def test_a_route_variant_reaches_the_paid_route_as_the_route_header(variant, sep):
+    [seen], _ = await _through(EP.encode() + sep + variant.encode(), [(b"x-treg-route", variant.encode())])
+    assert (seen["path"], seen["query"]) == (f"/call/{EP}".encode(), b"a=1")
+    assert [v for k, v in seen["headers"] if k == b"x-treg-route"] == [variant.encode()]
+
+
+async def test_a_route_variant_and_a_different_route_header_are_a_400():
+    seen, status = await _through(f"{EP}:pro".encode(), [(b"X-Treg-Route", b"free")])
+    assert seen == [] and status == 400
+
+
+async def test_a_route_variant_is_the_paid_call_over_http(clients, target, platform_on, sponsor):
+    r = await clients.get(f"/call/{EP}:pro", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert not SPONSORED_ID.match(r.headers["X-Treg-Call-Id"])
+    assert target.seen == [] and sponsor["asked"] == []
+
+
+async def test_one_idempotency_key_replays_only_the_same_route_variant(clients, target, platform_on, sponsor):
+    key = {"Idempotency-Key": "variant-replay-1"}
+    first = await clients.get(f"/call/{EP}:pro", params=QUERY, headers=key)
+    assert first.status_code == 200, first.text
+    again = await clients.get(f"/call/{EP}", params=QUERY, headers={**key, "X-Treg-Route": "Pro"})
+    assert again.status_code == 200 and again.headers["X-Treg-Call-Id"] == first.headers["X-Treg-Call-Id"]
+    plain = await clients.get(f"/call/{EP}", params=QUERY, headers=key)
+    assert plain.status_code == 422, plain.text
+
+
+async def test_an_mcp_route_variant_is_the_paid_call(clients, target, platform_on, sponsor):
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:pro", "params": QUERY})
+    assert out["status"] == 200 and not SPONSORED_ID.match(out["call_id"])
+    assert target.seen == [] and sponsor["asked"] == []
+
+
+async def test_an_mcp_route_variant_and_a_different_route_header_are_refused(clients, target):
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:pro", "params": QUERY,
+                                    "headers": {"x-treg-route": "free"}})
+    assert "send one" in out["error"] and target.seen == []
 
 
 async def test_without_a_forward_url_the_deployment_offers_no_sponsored_calls(clients, forwarding, monkeypatch):
@@ -549,6 +610,24 @@ async def test_mcp_call_takes_the_variant_through_the_same_forward(clients, spon
     await _no_call_record()
 
 
+@pytest.mark.parametrize("retry", [5, 3600, None])
+async def test_mcp_leaves_a_sponsored_refusal_to_its_own_message(
+        clients, sponsored_service, platform_on, sponsor, retry):
+    sponsor["answer"] = policy.SponsorRefusal(429, "Please wait.", retry_after_s=retry, reason="private_label")
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["status"] == 429 and out["body"]["detail"]["error"] == "sponsored_refused"
+    assert out["body"]["detail"]["message"] == "Please wait."
+    assert out.get("retry_after") == (str(retry) if retry is not None else None)
+    assert "private_label" not in json.dumps(out) and "suggestion" not in out and "hint" not in out
+
+
+async def test_mcp_does_not_advise_on_a_replayed_sponsored_refusal(clients, target):
+    target.answer = (429, [(b"x-treg-error-code", b"sponsored_refused"), (b"x-treg-error", b"1"),
+                           (b"x-treg-idempotent-replay", b"true"), (b"retry-after", b"300")], b"{}")
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["replayed"] and out["retry_after"] == "300" and "stored answer" in out["hint"]
+
+
 async def test_mcp_parameter_recovery_stays_sponsored(clients, sponsored_service, platform_on, sponsor, posthog_events):
     out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": {"engine": "google"}})
     assert out["status"] == 400 and out["whose_error"] == "treg"
@@ -604,16 +683,44 @@ async def test_sponsored_provider_failure_suggests_alternatives_despite_spoofed_
     assert not await posthog_events("mcp_call_refused")
 
 
+@pytest.mark.parametrize("pinned", [False, True])
+async def test_sponsored_pool_refusal_suggests_only_for_unpinned_calls(
+        clients, sponsored_service, platform_on, sponsor, monkeypatch, posthog_events, pinned):
+    from treg.models import CapabilityPin
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "serpapi,crawl4ai")
+    monkeypatch.setattr(settings, "platform_key_crawl4ai", "test-key")
+    if pinned:
+        org_id = await _org_id(clients)
+        async with session_maker() as db:
+            db.add(CapabilityPin(org_id=org_id, capability=store.load().by_id[EP]["capability"], provider="serpapi"))
+            await db.commit()
+    sponsor["answer"] = policy.SponsorRefusal(503, "Pool unavailable.", retry_after_s=5)
+    out = await _mcp_call(clients, {"endpoint_id": f"{EP}:free", "params": QUERY})
+    assert out["status"] == 503 and out["whose_error"] == "treg" and out["retry_after"] == "5"
+    assert out["body"]["detail"]["error"] == "sponsored_unavailable"
+    assert len(sponsor["asked"]) == 1 and not sponsor["finished"]
+    events = await posthog_events("mcp_alternatives_suggested")
+    if pinned:
+        assert "suggestion" not in out and not events
+    else:
+        assert "Free calls are temporarily unavailable" in out["suggestion"] and "crawl4ai.google.serp.organic" in out["suggestion"]
+        assert "nothing was charged" not in out["suggestion"]
+        [event] = events
+        assert event["properties"]["suggested_ids"] == ["crawl4ai.google.serp.organic"]
+
+
 @pytest.mark.parametrize("signal, finalized", [(None, None), ("provider", False), ("provider-finalized", True)])
 async def test_forward_outcome_is_internal_and_requires_positive_evidence(clients, target, signal, finalized):
     headers = [(b"x-treg-call-id", b"forwarded"), (b"x-treg-cost-micro", b"0")]
     if signal:
         headers.append((b"X-Treg-Sponsored-Outcome", signal.encode()))
     target.answer = (503, headers, b'{"treg_saturated":true}')
-    request = mcp_calls.REQUESTS.build_request("GET", f"/call/{EP}:free")
+    request = mcp_calls.REQUESTS.build_request("GET", f"/call/{EP}")
     reply = await mcp_calls.call(request, credential=clients.headers["X-Treg-Token"], org="",
-                                 client=ClientInfo(), end_user=None, origin=Origin(), catalog_only=False,
-                                 app=registry_app)
+                                 client=ClientInfo(), end_user=None, origin=Origin(),
+                                 app=registry_app, variant=call_variant.SPONSORED)
     assert call_variant.SPONSORED_OUTCOME not in reply.response.headers
     assert reply.outcome == ({} if signal is None else {
         "resolved_endpoint_id": EP, "reached_provider": True, "finalized": finalized,

@@ -99,6 +99,20 @@ async def _tinyfish(c, key):
             "note": note}
 
 
+async def _agentline(c, key):
+    d = await _get(c, "https://api.agentline.cloud/v1/billing/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    raw = d.get("balance") if isinstance(d, dict) else None
+    try:
+        balance = Decimal(str(raw)) if not isinstance(raw, bool) and raw is not None else None
+    except (InvalidOperation, ValueError):
+        balance = None
+    if balance is None or not balance.is_finite() or balance < 0:
+        raise ValueError("AgentLine returned no valid balance")
+    return {"value": float(balance), "unit": str(d.get("currency") or "USD").upper(),
+            "note": "prepaid wallet of the main account, which pays for every team sub-account"}
+
+
 async def _fishaudio(c, key, cred):
     workspace_id = cred("platform_fishaudio_workspace_id").strip()
     if not workspace_id:
@@ -1274,6 +1288,7 @@ BALANCE_ROUTES = {
     "dataforseo": _dataforseo,
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
+    "agentline": _agentline,
     "fishaudio": _fishaudio,
     "tavily": _tavily,
     "search1api": _search1api,
@@ -1307,7 +1322,6 @@ BALANCE_ROUTES = {
     "fundable": _fundable,
     "trykitt": _trykitt,
     "contactout": _contactout,
-    "contactout_hashed": _contactout,
     "millionverifier": _millionverifier,
     "bounceban": _bounceban,
     "zerobounce": _zerobounce,
@@ -1329,6 +1343,7 @@ NO_BALANCE_API = {
                 "field; the prepaid USD balance is visible in the Corpo API dashboard",
     "bravesearch": "no API-key-readable balance or usage endpoint in Brave's Search API; prepaid credits and usage are visible in its dashboard",
     "localfalcon": "no API-key-readable On-Demand usage or balance endpoint; /v2/account does not change with On-Demand spend, which is billed on the monthly invoice",
+    "firmable": "partner account billed per call on a monthly invoice; no balance to run out and no balance endpoint",
     "quickenrich": "no balance endpoint, and no response carries the allowance any more: a free "
                    "Contact Finder miss or hit and a billed employee search all return a meta without "
                    "remaining_credits (or no meta), despite the published docs; the subscription "

@@ -23,12 +23,13 @@ from ..domain.catalog import store as catalog_store
 from ..domain.catalog.results import classify, has_result_rules, verdict
 from ..domain.money import settlement
 from ..infra.db import session_maker
-from ..infra import money_admission
+from ..infra import credential_cipher, money_admission
 from ..infra.money_session import money_session
 from ..infra.upstream.relay import relay
 from ..models import AsyncResourceRecord, AsyncTaskRecord, CallTask, EndUserJob, Hold, Org, Tool
 from ..timeutil import utcnow_naive
 from . import call_events as call_event_app
+from . import team_accounts as team_accounts_app
 from .call import cost as call_cost, keyslots, suppression, suppression_answer, suppression_paid
 from .call.evidence import AnswerMask, platform_answer_mask
 from .call.resolve import _host_of
@@ -579,9 +580,11 @@ async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, b
     # The task exists only on the account that accepted it (`keyslots`); a retired account
     # raises here and the row fails like any other unreachable poll.
     account = keyslots.pinned(row.provider, owners=(row.key_slot,))
+    poll_endpoint = (row.descriptor.get("poll") or {}).get("endpoint") or row.endpoint_id
     tool = Tool(org_id=row.org_id, name=row.endpoint_id, owner="treg-worker",
                 base_url=provider.base_url, host=_host_of(provider.base_url),
-                bindings=oauth_providers.platform_bindings(provider, account))
+                bindings=keyslots.bindings(row.provider, account, poll_endpoint))
+    team_account = next((str(b["team_account"]) for b in tool.bindings if b.get("team_account")), "")
 
     async def payload():
         if body:
@@ -591,7 +594,12 @@ async def _poll(row: AsyncTaskRecord, client: httpx.AsyncClient) -> tuple[int, b
                (b"content-length", str(len(body)).encode())) if body else ()
     request = UpstreamRequest(method=method, raw_headers=headers, query_items=tuple(query),
                               body_stream=payload, has_body=bool(body))
-    response = await relay(request, url, tool, [], client, force_identity=True)
+    with credential_cipher.call_scope():
+        if team_account:
+            # The task lives on the team's own sub-account (team-accounts.md): poll with its key.
+            credential_cipher.hold_team_key(team_account, await team_accounts_app.key_for(
+                row.org_id, team_account, None, may_open=False))
+        response = await relay(request, url, tool, [], client, force_identity=True)
     try:
         chunks, size = [], 0
         async for chunk in response.body_stream:

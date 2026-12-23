@@ -610,7 +610,7 @@ async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients)
     """`platform_blocked` is the reason treg's key cannot serve a row; the caller reads it in the
     access preview and in the refusal, beside the way to connect a key."""
     from treg.domain.catalog import store as catalog_store
-    ep_id = "lusha.x.contacts-signals"
+    ep_id = "lusha.contacts-signals"
     reason = catalog_store.load().by_id[ep_id]["platform_blocked"]
     access = await clients.get(f"/catalog/endpoints/{ep_id}/access")
     assert f"treg's own key cannot serve it: {reason}" in access.json()["detail"], access.json()
@@ -737,21 +737,6 @@ def test_a_public_provider_not_enabled_is_logged_as_treg_side(monkeypatch):
     from treg.domain.catalog import store as catalog_store
     monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
         P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "")
-    ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
-    monkeypatch.setitem(ep, "platform_auth", "anonymous")
-    monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
-    assert exc.log_kind == "platform_key_missing", exc.log_kind
-
-
-def test_an_unenabled_public_provider_refusal_logs_platform_key_missing(monkeypatch):
-    import dataclasses
-    from treg.application.call import resolve as R
-    from treg.config import get_settings
-    from treg.domain.catalog import store as catalog_store
-    monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
-        P.REGISTRY["financialdatasets"], auth_kind="public"))
     ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(ep, "platform_auth", "anonymous")
     monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
@@ -831,7 +816,7 @@ async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_m
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/google-analytics.x.analyticsadmin-accountsummaries-list/access")).json()
+    out = (await clients.get("/catalog/endpoints/google-analytics.analyticsadmin-accountsummaries-list/access")).json()
     assert out["tier"] != "tool", out
 
 
@@ -839,10 +824,10 @@ async def test_the_access_preview_probes_a_second_host_row_at_that_host_s_own_ba
     """A row on another approved host is called at that host's base URL (its own path), so a team
     tool registered there must be what the preview finds."""
     from treg.domain.catalog import store as catalog_store
-    row = catalog_store.load().by_id["diffbot.x.extract-analyze"]
+    row = catalog_store.load().by_id["diffbot.extract-analyze"]
     base = P.REGISTRY["diffbot"].profile_for_catalog_host(row["host"]).base_url.rstrip("/")
     base += "/" + row["path"].lstrip("/").split("/")[0]  # a tool on the row's first path segment there
     sid = (await clients.post("/secrets", json={"name": "db-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "our-db", "base_url": base, "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/diffbot.x.extract-analyze/access")).json()
+    out = (await clients.get("/catalog/endpoints/diffbot.extract-analyze/access")).json()
     assert out["tier"] == "tool", (base, out)

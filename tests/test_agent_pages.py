@@ -451,16 +451,26 @@ async def test_jev_page_embeds_the_walkthrough_and_links_the_lead_list(clients: 
     assert visible and [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order
 
 
-async def test_no_served_page_mentions_monid(clients: AsyncClient):
-    """Monid is named on its own comparison page (`/compare/treg-vs-monid`) and the comparison hub,
-    and nowhere else: not in a bench table or copy. The overflow code that routes through it is
-    backend and never rendered."""
+async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
+    """Only the comparison pages and Smart Router's offline chart name Monid.
+    It is a comparison point, never a selectable provider or an exposed overflow route.
+    """
+    import json
     import re
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
     for f in web.rglob("*"):
         if f.suffix in {".html", ".md", ".txt", ".js", ".css", ".json"}:
-            assert "monid" not in f.read_text(encoding="utf-8", errors="ignore").lower(), str(f)
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            if f == web / "media/treg-router/benchmarks.json":
+                snapshot = json.loads(text)
+                for case in snapshot["comparison"]:
+                    case["competitors"].pop("Monid", None)
+                text = json.dumps(snapshot)
+            elif f == web / "media/treg-router/price-quality.js":
+                # Only the vendor list in priceQualityPoints may name this competitor.
+                text = re.sub(r'(for \(const name of \[[^\]]*)"Monid"', r'\1', text, count=1)
+            assert "monid" not in text.lower(), str(f)
     # Every page the sitemap lists, plus the .md twins of the pages that have one. Catalog and
     # provider pages are generated from the catalog, which has no such provider.
     sitemap = (await clients.get("/sitemap.xml")).text
@@ -473,3 +483,15 @@ async def test_no_served_page_mentions_monid(clients: AsyncClient):
         r = await clients.get(path)
         if r.status_code == 200:
             assert "monid" not in r.text.lower(), path
+
+
+@pytest.mark.parametrize("slug", ["youtube-transcript-api", "search-posts-by-keyword", "mine-the-comments"])
+async def test_a_tested_block_renders_in_the_page_and_its_markdown_twin(clients: AsyncClient, slug: str):
+    spec = agent_pages.USE_CASE_PAGES[slug]["tested"]
+    assert all(len(row) == len(spec["columns"]) for row in spec["rows"])
+    page = await clients.get(f"/use-cases/{slug}")
+    assert page.status_code == 200
+    assert 'id="tested"' in page.text and spec["rows"][0][-1] in page.text
+    twin = await clients.get(f"/use-cases/{slug}.md")
+    assert twin.status_code == 200
+    assert f"## {spec['heading']}" in twin.text and "| " + " | ".join(spec["rows"][0]) + " |" in twin.text

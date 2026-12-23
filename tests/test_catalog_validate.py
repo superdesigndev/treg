@@ -493,9 +493,9 @@ def test_cost_table_when_fields_need_required_or_default_and_times_needs_max():
     optional["body"]["duration"].pop("default")
     errors = _table_errors(_valid_table(), optional)
     assert any("must be required or declare a default" in error for error in errors)
-    v2: list[str] = []
-    validator.check_cost_table(_valid_table(), optional, "demo.yaml:submit", v2, needs_default=False)
-    assert v2 == [], "a v2 table's equality on an absent optional field just does not hold"
+    price = {"table": [{"when": [{"path": "body.duration", "op": "equals", "value": 6}], "value": "1"}],
+             "fallback": {"value": "1", "note": "ceiling"}}
+    assert _v2_cost_errors(GEMINI, input=optional, price=price) == []
 
     no_max = _valid_input()
     no_max["body"]["duration"].pop("max")
@@ -691,7 +691,7 @@ def test_flat_price_usage_settlement_is_accepted():
     (lambda c: c.update(usage={"path": "usage.cost", "unit": "tokens"}),
      "needs a numeric fx.yaml unit_rates_usd entry"),
     (lambda c: c.update(settle="base"), "usage is only valid with settle: usage"),
-    (lambda c: c.update(settle="later"), "supports only 'base', 'modifiers', 'usage', 'quantity' or 'terminal_presence'"),
+    (lambda c: c.update(settle="later"), "supports only 'base', 'modifiers', 'usage' or 'terminal_presence'"),
 ])
 def test_flat_price_usage_settlement_rejects_bad_shapes(mutate, message):
     cost = _flat_usage_cost()
@@ -852,65 +852,6 @@ def test_caller_email_names_declared_text_fields(rule, valid):
     assert (not errors) is valid
 
 
-_QTY = {'type': 'per_success', 'value': 1, 'currency': 'credit', 'per': 1, 'unit': 'credit',
-        'quantity': {'field': 'body.credits', 'max': 100000}, 'settle': 'quantity'}
-
-
-@pytest.mark.parametrize('patch,valid', [
-    ({}, True),
-    ({'quantity': {'field': 'body.agent', 'max': 10}}, False),        # not an integer field
-    ({'quantity': {'field': 'body.credits'}}, False),                  # no maximum
-    ({'quantity': {'field': 'body.credits', 'max': 0}}, False),
-    ({'settle': None}, False),                                         # must settle at what was bought
-    ({'type': 'per_call'}, False),
-    ({'quantity': {'field': 'body.credits', 'max': 10, 'applied': 'added'}}, True),
-    ({'quantity': {'field': 'body.credits', 'max': 10, 'applied': 5}}, False),
-    ({'reported_charge': {'path': 'cost', 'unit': 'credit'}}, False),  # a report must not change it
-])
-def test_a_quantity_price_is_bounded_and_settles_at_what_was_bought(patch, valid):
-    cost = {k: v for k, v in {**_QTY, **patch}.items() if v is not None}
-    errors = []
-    validator.check_cost_quantity(cost, _LABEL_INPUT, 'test', errors)
-    assert (not errors) is valid
-
-
-def test_octen_rate_table_matches_displayed_base_and_requires_every_meter():
-    base = {"currency": "USD", "value": 5, "per": 1000,
-            "octen_rates": {"call": 0.005, "full_content_extra": 0.0005}}
-    errors = []
-    validator.check_octen_rates("octen.web.search", base, "test", errors)
-    assert errors == []
-    for cost in (base | {"octen_rates": {"call": 0.005}},
-                 base | {"octen_rates": {"call": 0.005, "full_content_extra": -0.0005}},
-                 base | {"value": 1}):
-        errors = []
-        validator.check_octen_rates("octen.web.search", cost, "test", errors)
-        assert errors
-
-
-def test_enrichlayer_result_rule_requires_bounded_declared_credit_price():
-    schema = {"queryParams": {"page_size": {"type": "string"},
-                              "use_cache": {"type": "string"}}}
-    base = {"type": "per_result", "currency": "credit", "value": 3, "per": 1,
-            "enrichlayer": {"field": "results", "max_page": 10,
-                            "extra_per_result": {"use_cache": {"if-recent": 2}}}}
-    errors = []
-    validator.check_enrichlayer_rule(base, schema, "test", errors)
-    assert errors == []
-    for broken in (
-        {**base, "enrichlayer": {"field": "results", "max_page": 0}},
-        {**base, "enrichlayer": {"field": "results", "max_page": 11}},
-        {**base, "enrichlayer": {"field": "wrong", "max_page": 10}},
-        {**base, "enrichlayer": {"field": "results", "max_page": 10,
-                                  "extra_per_result": {"missing": {"on": 2}}}},
-        {**base, "enrichlayer": {"field": "results", "max_page": 10,
-                                  "extra_per_result": {"use_cache": {"if-recent": -1}}}},
-    ):
-        errors = []
-        validator.check_enrichlayer_rule(broken, schema, "test", errors)
-        assert errors
-
-
 # ---- ContactOut ----
 
 
@@ -922,14 +863,19 @@ def test_contactout_person_routes_cannot_recapture_pii():
             "contactout.companies.search", "contactout.companies.enrich"}
     structural = {"contactout.people.contact.work", "contactout.people.contact.phone",
                   "contactout.people.contact.personal", "contactout.people.audience.email-hash",
-                  "contactout.people.email.verify.batch", "contactout.people.contact.batch"}
+                  "contactout.people.email.verify.batch", "contactout.people.contact.batch",
+                  "contactout.people.search", "contactout.people.search.reveal",
+                  "contactout.people.decision-makers", "contactout.people.decision-makers.reveal",
+                  "contactout.people.linkedin.enrich", "contactout.people.email.enrich"}
+    shared = {"contactout.people.enrich.work_email": "contactout.people.enrich",
+              "contactout.people.enrich.personal_email": "contactout.people.enrich"}
     for ep in endpoints:
         if ep["id"] in safe:
             continue
         assert ep["untestable"]
         assert not any(key in ep for key in ("test_request", "verified"))
-        example = path.parent / "examples" / (ep["id"] + ".json")
-        if ep["id"] in structural:
+        example = path.parent / "examples" / (shared.get(ep["id"], ep["id"]) + ".json")
+        if ep["id"] in structural or ep["id"] in shared or ep["id"] in shared.values():
             assert ep["example_response"] == "examples/" + example.name
             payload = example.read_text()
             if ep.get("terminal_example_response"):
@@ -1503,16 +1449,16 @@ def test_a_v2_row_ships_priced_on_core_with_its_miss_on_the_row(tmp_path, monkey
     assert validator.main(["tikhub"]) == 1
     out = capsys.readouterr().out
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
-    assert "ceiling_param is read from the file header" in out
+    assert "ceiling_param" not in out
 
-def _v2_cost_errors(endpoint_id: str, **keys) -> list[str]:
+def _v2_cost_errors(endpoint_id: str, *, async_default=None, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row
     provider = endpoint_id.split(".")[0]
     raw = next(ep for ep in validator.schema.read_yaml(validator.CATALOG / f"{provider}.yaml")["endpoints"]
                if ep["id"] == endpoint_id)
     ep = {**raw, **keys}
     errors: list[str] = []
-    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors)
+    validator.check_v2_cost(parse_row(ep, "test"), ep, provider, "test", errors, async_default=async_default)
     return errors
 
 
@@ -1548,6 +1494,59 @@ GEMINI = "google-ai.image-gen.gemini-3-1-flash-image"
 ])
 def test_the_v2_cost_checks_refuse_a_unit_without_a_rate_and_a_path_to_no_declared_field(endpoint_id, keys, message):
     assert any(message in error for error in _v2_cost_errors(endpoint_id, **keys))
+
+
+def test_a_v2_fallback_covers_every_row_even_when_the_conditions_cannot_be_shown():
+    price = {"table": [
+        {"when": [{"path": "query.query", "op": "contains", "value": "facet"}], "value": "100"},
+        {"when": [{"path": "query.query", "op": "present"}], "value": "25"},
+    ], "fallback": {"value": "25", "note": "ceiling"}}
+    inputs = {"queryParams": {"query": {"type": "string"}}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert any("price.table[0]" in e and "price.fallback.value" in e for e in errors)
+    price["fallback"]["value"] = "100"
+    assert _v2_cost_errors(GEMINI, input=inputs, price=price) == []
+
+
+@pytest.mark.parametrize("multiplier,ceiling,error", [
+    ({"times": "query.n"}, "0.29", "price.fallback.value"),
+    ({"times": "query.n", "times_min": 2}, "0.3", None),
+    ({"times": "body.items"}, "0.39", "price.fallback.value"),
+    ({"times": "body.items", "times_min": 4}, "0.4", None),
+    ({"times": "body.items", "times_min": 1}, "0.4", "within the times field's declared range"),
+    ({"times": "query.n", "times_min": 4}, "0.4", "within the times field's declared range"),
+    ({"times_min": 1}, "0.4", "only valid on a row with times"),
+    ({"times": "query.unbounded"}, "0.4", "positive input max"),
+    ({"times": "body.unknown"}, "0.4", "is not declared in input"),
+])
+def test_v2_multipliers_are_bounded_even_on_nested_predicates(multiplier, ceiling, error):
+    inputs = {"queryParams": {"n": {"type": "integer", "min": 1, "max": 3},
+                              "unbounded": {"type": "number"}},
+              "body": {"items": {"type": "array", "items": {"type": "string"}, "minItems": 2, "maxItems": 4}}}
+    when = [{"any": [{"path": "query.n", "op": "present"}, {"path": "body.items", "op": "present"}]}]
+    price = {"table": [{"when": when, "value": "0.1", **multiplier}],
+             "fallback": {"value": ceiling, "note": "ceiling"}}
+    errors = _v2_cost_errors(GEMINI, input=inputs, price=price)
+    assert errors == [] if error is None else any(error in e for e in errors)
+
+
+def test_async_submission_cannot_read_a_v2_charge_from_a_header():
+    header = {"reported": {"header": "x-cost", "unit": "usd"}}
+    path = {"reported": {"path": "response.cost", "unit": "usd"}}
+    assert _v2_cost_errors(GEMINI, settle=header) == []
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async(), **{"async": None}) == []
+    assert _v2_cost_errors(GEMINI, settle=path, **{"async": _valid_async()}) == []
+    errors = _v2_cost_errors(GEMINI, settle=header, **{"async": _valid_async()})
+    assert any("async submission billing cannot read settle.reported.header" in e for e in errors)
+    assert _v2_cost_errors(GEMINI, settle=header, async_default=_valid_async()) == errors
+
+
+@pytest.mark.parametrize("display,valid", [
+    ({}, False), ({"display": {"unit": "item"}}, False), ({"display": {"unit": "item", "value": "0.01"}}, True),
+])
+def test_a_rates_price_names_one_items_price_so_its_hold_is_never_shown_as_one(display, valid):
+    errors = _v2_cost_errors("contactout.people.contact.batch", price={"rates": {"phone": "0.25"}, **display})
+    assert errors == [] if valid else "price.rates needs display" in errors[0]
 
 
 def test_a_price_may_name_a_credit_rate_declared_unknown_but_never_a_missing_one():
@@ -1641,13 +1640,67 @@ def test_the_base_names_rows_added_or_changed_and_rows_respelt(tmp_path, monkeyp
         "provider: example\nendpoints:\n- id: example.old\n  summary: Old\n"
         "- id: example.edited\n  summary: Edited\n  added: '2026-10-01'\n- id: example.new\n  summary: New\n")
     (catalog / "other.yaml").write_text("provider: other\nendpoints:\n- id: example.moved\n  summary: Moved\n")
-    assert validator.compare_with_base("main") == ({"example.edited", "example.new"}, [])
+    assert validator.compare_with_base("main") == ({"example.edited", "example.new"}, [], [])
 
     (catalog / "other.yaml").write_text(
         "provider: other\nendpoints:\n- id: example.moved\n  summary: Moved\n  price: {value: '0.01'}\n")
-    changed, respelt = validator.compare_with_base("main")
+    changed, respelt, errors = validator.compare_with_base("main")
     assert changed == {"example.edited", "example.new", "example.moved"}
+    assert not errors
     assert respelt == ["example.moved: written in the legacy spelling on main, now v2"]
+
+    (catalog / "id_aliases.yaml").write_text("aliases: {example.moved: example.renamed}\n")
+    (catalog / "other.yaml").write_text((catalog / "other.yaml").read_text().replace("example.moved", "example.renamed"))
+    assert validator.compare_with_base("main")[1] == [
+        "example.renamed: written in the legacy spelling on main, now v2"]
+
+
+@pytest.mark.parametrize(("existing", "added", "error"), [
+    ([], "cost", "new providers must use the v2 spelling"),
+    (["price"], "cost", "demo uses only v2 on main and cannot add a legacy row"),
+    ([], None, None),
+    (["price"], None, None),
+    ([], "price", None),
+    (["price"], "price", None),
+    (["cost"], "cost", None),
+    (["price", "cost"], "cost", None),
+])
+def test_new_rows_follow_the_providers_spelling_across_tiers(tmp_path, monkeypatch, existing, added, error):
+    base = {}
+    if existing:
+        base["demo.yaml"] = "provider: demo\nendpoints:\n" + "".join(
+            f"- id: demo.{key}\n  {key}: {{}}\n" for key in existing)
+        (tmp_path / "demo.yaml").write_text(base["demo.yaml"])
+    monkeypatch.setattr(validator, "base_texts", lambda ref, directory: base)
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    extra = f"  {added}: {{}}\n" if added else ""
+    (tmp_path / "demo.extended.yaml").write_text(
+        f"provider: demo\nendpoints:\n- id: demo.new\n{extra}")
+    assert validator.compare_with_base("main") == (
+        {"demo.new"}, [], [f"demo.new: {error}"] if error else [])
+
+
+def test_partial_defaults_override_requires_restating_non_default_charge_subkeys():
+    defaults = {
+        "bill": {"miss": "charged", "error": "charged"},
+        "price": {"value": "1", "currency": "credit", "unit": "record", "per": 10, "round": "up", "base": "0.01"},
+    }
+    errors: list[str] = []
+    validator.check_partial_override({"bill": {"error": "charged"}}, defaults, "demo:a", errors)
+    assert errors == ["demo:a: bill replaces the provider's default whole and drops its miss: charged; write miss on the row"]
+
+    errors.clear()
+    validator.check_partial_override({"bill": {"miss": "free", "error": "charged"}}, defaults, "demo:b", errors)
+    validator.check_partial_override({"bill": None, "price": None}, defaults, "demo:c", errors)
+    validator.check_partial_override({"price": {"value": "0"}}, defaults, "demo:d", errors)
+    validator.check_partial_override(
+        {"price": {"rates": {"a": "1"}, "currency": "credit", "unit": "record"}}, defaults, "demo:e", errors)
+    validator.check_partial_override(
+        {"price": {"value": "2"}}, {"price": {"value": "1", "currency": "USD", "per": 1}}, "demo:f", errors)
+    assert errors == []
+
+    validator.check_partial_override({"price": {"table": [], "fallback": {"value": "2"}}}, defaults, "demo:g", errors)
+    assert [e.split("drops its ", 1)[1].split(":", 1)[0] for e in errors] == ["currency", "unit", "base", "per", "round"]
 
 
 def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, monkeypatch, capsys):
@@ -1686,17 +1739,23 @@ def test_a_respelt_row_fails_unless_the_migration_label_allows_it(tmp_path, monk
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     (catalog / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nsource: {spec_urls: [https://example.com/openapi.json]}\nendpoints:\n"
-        "  - id: tikhub.x.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
-        "    summary: Public TikTok profile\n    added: '2026-09-01'\n")
+        "  - id: tikhub.profile\n    platform: tiktok\n    method: GET\n    path: /profile\n"
+        "    summary: Public TikTok profile\n    added: '2026-09-01'\n    tier: extended\n")
     monkeypatch.setattr(validator, "CATALOG", catalog)
-    line = "example.one: written in the legacy spelling on main, now v2"
-    monkeypatch.setattr(validator, "compare_with_base", lambda base: (set(), [line]))
+    base = {"tikhub.yaml": "provider: tikhub\ndefaults: {bill: {miss: charged}}\n"
+                           "endpoints:\n  - id: tikhub.profile\n"}
+    monkeypatch.setattr(validator, "base_texts", lambda ref, directory: base)
+    line = "tikhub.profile: written in the v2 spelling on main, now legacy"
 
     assert validator.main(["--base", "main", "tikhub"]) == 1
     assert f"{line}; keep the row's spelling, or label a migration batch `catalog-migration`" \
         in capsys.readouterr().out.splitlines()
     assert validator.main(["--base", "main", "--allow-respelling", "tikhub"]) == 0
     assert f"WARN {line} (catalog-migration)" in capsys.readouterr().out.splitlines()
+
+    base["tikhub.yaml"] = base["tikhub.yaml"].replace("tikhub.profile", "tikhub.other")
+    assert validator.main(["--base", "main", "--allow-respelling", "tikhub"]) == 1
+    assert "tikhub.profile: tikhub uses only v2 on main and cannot add a legacy row" in capsys.readouterr().out
 
 
 def test_a_public_providers_every_row_is_anonymous():
@@ -1745,3 +1804,17 @@ def test_an_endpoint_id_cannot_contain_a_colon(tmp_path, monkeypatch, capsys):
     _entity_row_catalog(tmp_path, "tikhub.google.keywords.ideas:free", "      reserve: {entities: {}}\n")
     assert validator.main(["tikhub"]) == 1
     assert "id must not contain ':'" in capsys.readouterr().out
+
+
+def test_an_async_row_whose_expect_refuses_the_finished_job_is_refused(tmp_path, monkeypatch):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    (tmp_path / "examples").mkdir()
+    (tmp_path / "examples" / "done.json").write_text('{"code": 200, "data": {"status": "completed"}}')
+    submitted = {"path": "response.task_id", "op": "present"}
+    finished = {"path": "response.code", "op": "equals", "value": 200}
+    row = {"id": "demo.start", "bill": {}, "expect": submitted, "async": {"poll": {"endpoint": "demo.poll"}}}
+    by_id = {"demo.poll": {"example_file": "done.json"}}
+    assert "would settle at 0" in validator.finished_job_errors(row, by_id)[0]
+    assert "terminal_example_response" in validator.finished_job_errors(row, {})[0]
+    assert validator.finished_job_errors({**row, "expect": {"any": [submitted, finished]}}, by_id) == []
+    assert validator.finished_job_errors({**row, "settle": {"reported": {"path": "response.cost"}}}, by_id) == []

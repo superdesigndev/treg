@@ -5,7 +5,7 @@ source:
   spec_urls:
   - https://serpapi.com/search-api
 endpoints:
-- id: serpapi.x.google-maps
+- id: serpapi.google-maps
   capability: google.serp.maps
   platform: google
   method: GET
@@ -45,11 +45,11 @@ endpoints:
         example: ChIJifIePKtZwokRVZ-UdRGkZzs
     note: 'Keyword search answers arrive in `local_results`; a place_id lookup answers in `place_results`. Search: engine=google_maps type=search q=pizza ll=@…. Place lookup: engine=google_maps type=place q=<place name or place_id> place_id=ChIJifIePKtZwokRVZ-UdRGkZzs.'
   price:
-    value: '0.015'
+    value: '0.025'
     currency: USD
     per: 1
     unit: call
-    note: 1 search, entry-level Developer plan rate
+    note: 1 search, at the Starter plan rate
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.local_results, op: present}, {path: response.local_results, op: empty}]}
   test_request:
@@ -61,9 +61,9 @@ endpoints:
   docs_url: https://serpapi.com/google-maps-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-maps.json
+  example_response: examples/serpapi.google-maps.json
   observed_time: 1.95
-- id: serpapi.x.google-shopping
+- id: serpapi.google-shopping
   platform: google
   method: GET
   path: /search
@@ -92,7 +92,7 @@ endpoints:
         required: false
         note: city-level origin
     note: answers arrive in `shopping_results` (also `inline_shopping_results`, `categorized_shopping_results`).
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_shopping
@@ -102,9 +102,9 @@ endpoints:
   docs_url: https://serpapi.com/google-shopping-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-shopping.json
+  example_response: examples/serpapi.google-shopping.json
   observed_time: 1.98
-- id: serpapi.x.google-scholar
+- id: serpapi.google-scholar
   platform: google
   method: GET
   path: /search
@@ -121,7 +121,7 @@ endpoints:
         required: true
         example: biology
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_scholar
@@ -129,9 +129,9 @@ endpoints:
   docs_url: https://serpapi.com/google-scholar-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-scholar.json
+  example_response: examples/serpapi.google-scholar.json
   observed_time: 6.55
-- id: serpapi.x.google-trends
+- id: serpapi.google-trends
   capability: google.keywords.trends
   platform: google
   method: GET
@@ -169,7 +169,7 @@ endpoints:
         note: e.g. "today 12-m", "now 7-d"
         example: today 12-m
     note: 'result key depends on data_type: TIMESERIES interest_over_time (single or multiple q); GEO_MAP compared_breakdown_by_region (multiple q only); GEO_MAP_0 interest_by_region (single q); RELATED_TOPICS related_topics (single q); RELATED_QUERIES related_queries (single q).'
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss:
     when:
@@ -184,9 +184,9 @@ endpoints:
   docs_url: https://serpapi.com/google-trends-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-trends.json
+  example_response: examples/serpapi.google-trends.json
   observed_time: 7.14
-- id: serpapi.x.google-news
+- id: serpapi.google-news
   capability: google.serp.news
   platform: google
   method: GET
@@ -217,7 +217,7 @@ endpoints:
         required: false
         note: opaque token to fetch a specific news topic instead of a query
     note: answers arrive in `news_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.news_results, op: present}, {path: response.news_results, op: empty}]}
   test_request:
@@ -229,9 +229,9 @@ endpoints:
   docs_url: https://serpapi.com/google-news-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-news.json
+  example_response: examples/serpapi.google-news.json
   observed_time: 2.11
-- id: serpapi.x.google-images
+- id: serpapi.google-images
   platform: google
   method: GET
   path: /search
@@ -248,7 +248,7 @@ endpoints:
         required: true
         example: coffee
     note: answers arrive in `images_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_images
@@ -256,9 +256,9 @@ endpoints:
   docs_url: https://serpapi.com/google-images-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-images.json
+  example_response: examples/serpapi.google-images.json
   observed_time: 3.63
-- id: serpapi.x.google-jobs
+- id: serpapi.google-jobs
   platform: google
   method: GET
   path: /search
@@ -291,7 +291,7 @@ endpoints:
         required: false
         note: 1 = filter to work-from-home jobs
     note: answers arrive in `jobs_results`, up to 10 per page; `filters` lists available refinements.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_jobs
@@ -301,9 +301,9 @@ endpoints:
   docs_url: https://serpapi.com/google-jobs-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-jobs.json
+  example_response: examples/serpapi.google-jobs.json
   observed_time: 2.85
-- id: serpapi.x.google-finance
+- id: serpapi.google-finance
   platform: google
   method: GET
   path: /search
@@ -330,7 +330,7 @@ endpoints:
         note: 1D (default) | 5D | 1M | 6M | YTD | 1Y | 5Y | MAX
         example: 1Y
     note: answers arrive in `summary` and `graph`; `knowledge_graph` and `financials` when available.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_finance
@@ -339,9 +339,9 @@ endpoints:
   docs_url: https://serpapi.com/google-finance-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-finance.json
+  example_response: examples/serpapi.google-finance.json
   observed_time: 1.41
-- id: serpapi.x.google-patents
+- id: serpapi.google-patents
   platform: google
   method: GET
   path: /search
@@ -376,7 +376,7 @@ endpoints:
         required: false
         note: GRANT | APPLICATION
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_patents
@@ -385,9 +385,9 @@ endpoints:
   docs_url: https://serpapi.com/google-patents-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-patents.json
+  example_response: examples/serpapi.google-patents.json
   observed_time: 1.59
-- id: serpapi.x.google-flights
+- id: serpapi.google-flights
   platform: google
   method: GET
   path: /search
@@ -428,7 +428,7 @@ endpoints:
         required: false
         example: USD
     note: answers arrive in `best_flights` and `other_flights`; `price_insights` gives the typical price range.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_flights
@@ -439,9 +439,9 @@ endpoints:
   docs_url: https://serpapi.com/google-flights-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-flights.json
+  example_response: examples/serpapi.google-flights.json
   observed_time: 2.45
-- id: serpapi.x.google-hotels
+- id: serpapi.google-hotels
   platform: google
   method: GET
   path: /search
@@ -472,7 +472,7 @@ endpoints:
         required: true
         example: 2
     note: answers arrive in `properties`; sponsored listings in `ads`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_hotels
@@ -483,9 +483,9 @@ endpoints:
   docs_url: https://serpapi.com/google-hotels-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-hotels.json
+  example_response: examples/serpapi.google-hotels.json
   observed_time: 7.59
-- id: serpapi.x.google-local
+- id: serpapi.google-local
   capability: google.serp.local
   platform: google
   method: GET
@@ -515,7 +515,7 @@ endpoints:
         required: false
         example: en
     note: answers arrive in `local_results`; `ads_results` for paid listings.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.local_results, op: present}, {path: response.local_results, op: empty}]}
   test_request:
@@ -526,9 +526,9 @@ endpoints:
   docs_url: https://serpapi.com/google-local-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-local.json
+  example_response: examples/serpapi.google-local.json
   observed_time: 11.29
-- id: serpapi.x.google-lens
+- id: serpapi.google-lens
   platform: google
   method: GET
   path: /search
@@ -550,7 +550,7 @@ endpoints:
         required: false
         note: all (default) | about_this_image | products | exact_matches | visual_matches
     note: answers arrive in `visual_matches`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_lens
@@ -559,9 +559,9 @@ endpoints:
   docs_url: https://serpapi.com/google-lens-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-lens.json
+  example_response: examples/serpapi.google-lens.json
   observed_time: 4.1
-- id: serpapi.x.google-videos
+- id: serpapi.google-videos
   platform: google
   method: GET
   path: /search
@@ -578,7 +578,7 @@ endpoints:
         required: true
         example: coffee
     note: same query grammar as engine=google, restricted to the video vertical; answers arrive in `video_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_videos
@@ -586,9 +586,9 @@ endpoints:
   docs_url: https://serpapi.com/google-videos-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-videos.json
+  example_response: examples/serpapi.google-videos.json
   observed_time: 3.62
-- id: serpapi.x.google-events
+- id: serpapi.google-events
   platform: google
   method: GET
   path: /search
@@ -613,7 +613,7 @@ endpoints:
         required: false
         example: us
     note: answers arrive in `events_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_events
@@ -621,9 +621,9 @@ endpoints:
   docs_url: https://serpapi.com/google-events-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-events.json
+  example_response: examples/serpapi.google-events.json
   observed_time: 1.57
-- id: serpapi.x.google-ads
+- id: serpapi.google-ads
   platform: google
   method: GET
   path: /search
@@ -653,7 +653,7 @@ endpoints:
         note: city-level origin of the search — confirmed REQUIRED live (a bare gl/hl call 400s with "Missing `location` parameter")
         example: Austin, Texas, United States
     note: answers arrive in `ads` (not `ads_results`).
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: google_ads
@@ -663,8 +663,8 @@ endpoints:
   docs_url: https://serpapi.com/google-ads-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-ads.json
-- id: serpapi.x.google-light
+  example_response: examples/serpapi.google-ads.json
+- id: serpapi.google-light
   platform: google
   method: GET
   path: /search
@@ -690,7 +690,7 @@ endpoints:
         required: false
         example: en
     note: sibling of engine=google (see serpapi.google.serp.organic in core); answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -700,9 +700,9 @@ endpoints:
   docs_url: https://serpapi.com/google-light-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-light.json
+  example_response: examples/serpapi.google-light.json
   observed_time: 0.75
-- id: serpapi.x.google-ai-mode
+- id: serpapi.google-ai-mode
   capability: google.serp.ai_mode
   platform: google
   method: GET
@@ -720,7 +720,7 @@ endpoints:
         required: true
         example: best coffee brewing method
     note: sibling of engine=google, params not independently confirmed beyond `q`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss:
@@ -734,8 +734,8 @@ endpoints:
   docs_url: https://serpapi.com/google-ai-mode-api
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.google-ai-mode.json
-- id: serpapi.x.google-ai-overview
+  example_response: examples/serpapi.google-ai-mode.json
+- id: serpapi.google-ai-overview
   added: '2026-07-28'
   platform: google
   method: GET
@@ -753,10 +753,10 @@ endpoints:
         required: true
         note: opaque token copied from an `ai_overview.page_token` field of a prior engine=google response — cannot be supplied standalone
     note: 'chained endpoint: only callable after a regular Google search already returned an ai_overview.page_token.'
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   untestable: requires a page_token minted by a prior engine=google response; no standalone value exists to test with
   docs_url: https://serpapi.com/google-ai-overview-api
-- id: serpapi.x.bing-search
+- id: serpapi.bing-search
   platform: bing
   method: GET
   path: /search
@@ -782,7 +782,7 @@ endpoints:
         required: false
         note: two-letter country code, mutually exclusive with mkt
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -793,10 +793,10 @@ endpoints:
   docs_url: https://serpapi.com/bing-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-search.json
+  example_response: examples/serpapi.bing-search.json
   observed_time: 11.83
   capability: bing.serp.organic
-- id: serpapi.x.bing-news
+- id: serpapi.bing-news
   platform: bing
   method: GET
   path: /search
@@ -813,7 +813,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_news
@@ -821,10 +821,10 @@ endpoints:
   docs_url: https://serpapi.com/bing-news-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-news.json
+  example_response: examples/serpapi.bing-news.json
   observed_time: 1.14
   capability: bing.serp.news
-- id: serpapi.x.bing-images
+- id: serpapi.bing-images
   platform: bing
   method: GET
   path: /search
@@ -841,7 +841,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_images
@@ -849,10 +849,10 @@ endpoints:
   docs_url: https://serpapi.com/bing-images-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-images.json
+  example_response: examples/serpapi.bing-images.json
   observed_time: 1.85
   capability: bing.serp.images
-- id: serpapi.x.bing-videos
+- id: serpapi.bing-videos
   platform: bing
   method: GET
   path: /search
@@ -869,7 +869,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_videos
@@ -877,10 +877,10 @@ endpoints:
   docs_url: https://serpapi.com/bing-videos-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-videos.json
+  example_response: examples/serpapi.bing-videos.json
   observed_time: 2.36
   capability: bing.serp.videos
-- id: serpapi.x.bing-shopping
+- id: serpapi.bing-shopping
   platform: bing
   method: GET
   path: /search
@@ -897,7 +897,7 @@ endpoints:
         required: true
         example: coffee maker
     note: sibling of engine=bing, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_shopping
@@ -905,10 +905,10 @@ endpoints:
   docs_url: https://serpapi.com/bing-shopping-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-shopping.json
+  example_response: examples/serpapi.bing-shopping.json
   observed_time: 3.02
   capability: bing.serp.shopping
-- id: serpapi.x.bing-copilot
+- id: serpapi.bing-copilot
   platform: bing
   method: GET
   path: /search
@@ -925,7 +925,7 @@ endpoints:
         required: true
         note: conversational prompt; param name not independently confirmed
     note: conversational engine — request/response shape differs from the classic SERP engines; not independently fetched.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: bing_copilot
@@ -933,8 +933,8 @@ endpoints:
   docs_url: https://serpapi.com/bing-copilot-api
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.bing-copilot.json
-- id: serpapi.x.baidu-search
+  example_response: examples/serpapi.bing-copilot.json
+- id: serpapi.baidu-search
   platform: baidu
   method: GET
   path: /search
@@ -955,7 +955,7 @@ endpoints:
         required: false
         note: 1 = all languages, 2 = Simplified Chinese, 3 = Traditional Chinese
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: baidu
@@ -963,10 +963,10 @@ endpoints:
   docs_url: https://serpapi.com/baidu-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.baidu-search.json
+  example_response: examples/serpapi.baidu-search.json
   observed_time: 19.5
   capability: baidu.serp.organic
-- id: serpapi.x.baidu-news
+- id: serpapi.baidu-news
   platform: baidu
   method: GET
   path: /search
@@ -983,7 +983,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=baidu, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: baidu_news
@@ -991,10 +991,10 @@ endpoints:
   docs_url: https://serpapi.com/baidu-news-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.baidu-news.json
+  example_response: examples/serpapi.baidu-news.json
   observed_time: 2.89
   capability: baidu.serp.news
-- id: serpapi.x.duckduckgo-search
+- id: serpapi.duckduckgo-search
   platform: duckduckgo
   method: GET
   path: /search
@@ -1017,7 +1017,7 @@ endpoints:
         note: region code, e.g. us-en
         example: us-en
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo
@@ -1026,10 +1026,10 @@ endpoints:
   docs_url: https://serpapi.com/duckduckgo-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.duckduckgo-search.json
+  example_response: examples/serpapi.duckduckgo-search.json
   observed_time: 6.88
   capability: duckduckgo.serp.organic
-- id: serpapi.x.duckduckgo-news
+- id: serpapi.duckduckgo-news
   platform: duckduckgo
   method: GET
   path: /search
@@ -1046,7 +1046,7 @@ endpoints:
         required: true
         example: apple
     note: sibling of engine=duckduckgo, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_news
@@ -1054,10 +1054,10 @@ endpoints:
   docs_url: https://serpapi.com/duckduckgo-news-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.duckduckgo-news.json
+  example_response: examples/serpapi.duckduckgo-news.json
   observed_time: 5.19
   capability: duckduckgo.serp.news
-- id: serpapi.x.duckduckgo-light
+- id: serpapi.duckduckgo-light
   platform: duckduckgo
   method: GET
   path: /search
@@ -1074,7 +1074,7 @@ endpoints:
         required: true
         example: apple
     note: sibling of engine=duckduckgo, reuses the same `q` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_light
@@ -1082,10 +1082,10 @@ endpoints:
   docs_url: https://serpapi.com/duckduckgo-light-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.duckduckgo-light.json
+  example_response: examples/serpapi.duckduckgo-light.json
   observed_time: 1.88
   capability: duckduckgo.serp.organic
-- id: serpapi.x.duckduckgo-maps
+- id: serpapi.duckduckgo-maps
   platform: duckduckgo
   method: GET
   path: /search
@@ -1101,8 +1101,8 @@ endpoints:
         type: string
         required: true
         note: search keyword; location param name not independently confirmed
-    note: 'not independently fetched — maps engines usually need a location param beyond `q` (see serpapi.x.google-maps'' `ll`) that was not confirmed here. Live test confirms `q` alone is sufficient (DuckDuckGo Maps defaults to a location bias without a separate coordinate param).'
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+    note: 'not independently fetched — maps engines usually need a location param beyond `q` (see serpapi.google-maps'' `ll`) that was not confirmed here. Live test confirms `q` alone is sufficient (DuckDuckGo Maps defaults to a location bias without a separate coordinate param).'
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: duckduckgo_maps
@@ -1110,8 +1110,8 @@ endpoints:
   docs_url: https://serpapi.com/duckduckgo-maps-api
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.duckduckgo-maps.json
-- id: serpapi.x.yahoo-search
+  example_response: examples/serpapi.duckduckgo-maps.json
+- id: serpapi.yahoo-search
   platform: yahoo
   method: GET
   path: /search
@@ -1134,7 +1134,7 @@ endpoints:
         note: two-letter country code
         example: us
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -1145,10 +1145,10 @@ endpoints:
   docs_url: https://serpapi.com/yahoo-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yahoo-search.json
+  example_response: examples/serpapi.yahoo-search.json
   observed_time: 3.17
   capability: yahoo.serp.organic
-- id: serpapi.x.yahoo-images
+- id: serpapi.yahoo-images
   platform: yahoo
   method: GET
   path: /search
@@ -1165,7 +1165,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yahoo, reuses the same `p` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yahoo_images
@@ -1173,10 +1173,10 @@ endpoints:
   docs_url: https://serpapi.com/yahoo-images-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yahoo-images.json
+  example_response: examples/serpapi.yahoo-images.json
   observed_time: 1.99
   capability: yahoo.serp.images
-- id: serpapi.x.yahoo-videos
+- id: serpapi.yahoo-videos
   platform: yahoo
   method: GET
   path: /search
@@ -1193,7 +1193,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yahoo, reuses the same `p` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yahoo_videos
@@ -1201,10 +1201,10 @@ endpoints:
   docs_url: https://serpapi.com/yahoo-videos-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yahoo-videos.json
+  example_response: examples/serpapi.yahoo-videos.json
   observed_time: 1.99
   capability: yahoo.serp.videos
-- id: serpapi.x.yandex-search
+- id: serpapi.yandex-search
   platform: yandex
   method: GET
   path: /search
@@ -1227,7 +1227,7 @@ endpoints:
         note: defaults to en on yandex.com
         example: en
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex
@@ -1235,10 +1235,10 @@ endpoints:
   docs_url: https://serpapi.com/yandex-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yandex-search.json
+  example_response: examples/serpapi.yandex-search.json
   observed_time: 2.01
   capability: yandex.serp.organic
-- id: serpapi.x.yandex-images
+- id: serpapi.yandex-images
   platform: yandex
   method: GET
   path: /search
@@ -1255,7 +1255,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yandex, reuses the same `text` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex_images
@@ -1263,10 +1263,10 @@ endpoints:
   docs_url: https://serpapi.com/yandex-images-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yandex-images.json
+  example_response: examples/serpapi.yandex-images.json
   observed_time: 2.15
   capability: yandex.serp.images
-- id: serpapi.x.yandex-videos
+- id: serpapi.yandex-videos
   platform: yandex
   method: GET
   path: /search
@@ -1283,7 +1283,7 @@ endpoints:
         required: true
         example: coffee
     note: sibling of engine=yandex, reuses the same `text` param confirmed on the parent engine.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yandex_videos
@@ -1291,10 +1291,10 @@ endpoints:
   docs_url: https://serpapi.com/yandex-videos-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yandex-videos.json
+  example_response: examples/serpapi.yandex-videos.json
   observed_time: 2.3
   capability: yandex.serp.videos
-- id: serpapi.x.naver-search
+- id: serpapi.naver-search
   platform: naver
   method: GET
   path: /search
@@ -1316,7 +1316,7 @@ endpoints:
         required: false
         note: nexearch | web | video | news | image
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: naver
@@ -1324,10 +1324,10 @@ endpoints:
   docs_url: https://serpapi.com/naver-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.naver-search.json
+  example_response: examples/serpapi.naver-search.json
   observed_time: 2.97
   capability: naver.serp.organic
-- id: serpapi.x.naver-ai-overview
+- id: serpapi.naver-ai-overview
   platform: naver
   method: GET
   path: /search
@@ -1344,7 +1344,7 @@ endpoints:
         required: true
         note: param name inferred from sibling engine=naver, not independently confirmed
     note: sibling of engine=naver; not independently fetched. Live test confirms `query` (not `q`) is the correct param name.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: naver_ai_overview
@@ -1352,8 +1352,8 @@ endpoints:
   docs_url: https://serpapi.com/naver-ai-overview-api
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.naver-ai-overview.json
-- id: serpapi.x.amazon-search
+  example_response: examples/serpapi.naver-ai-overview.json
+- id: serpapi.amazon-search
   platform: amazon
   method: GET
   path: /search
@@ -1377,7 +1377,7 @@ endpoints:
         note: default amazon.com
         example: amazon.com
     note: answers arrive in `organic_results`; sponsored in `product_ads`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
   test_request:
@@ -1388,9 +1388,9 @@ endpoints:
   docs_url: https://serpapi.com/amazon-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.amazon-search.json
+  example_response: examples/serpapi.amazon-search.json
   observed_time: 2.39
-- id: serpapi.x.amazon-product
+- id: serpapi.amazon-product
   platform: amazon
   method: GET
   path: /search
@@ -1413,7 +1413,7 @@ endpoints:
         required: false
         example: amazon.com
     note: answers arrive in `product_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss: {when: {path: response.product_results, op: absent}}
@@ -1425,9 +1425,9 @@ endpoints:
   docs_url: https://serpapi.com/amazon-product-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.amazon-product.json
+  example_response: examples/serpapi.amazon-product.json
   observed_time: 10.71
-- id: serpapi.x.ebay-search
+- id: serpapi.ebay-search
   platform: ebay
   method: GET
   path: /search
@@ -1449,7 +1449,7 @@ endpoints:
         required: false
         note: browse by category instead of keyword
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: ebay
@@ -1457,10 +1457,10 @@ endpoints:
   docs_url: https://serpapi.com/ebay-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.ebay-search.json
+  example_response: examples/serpapi.ebay-search.json
   observed_time: 4.72
   capability: ebay.search.products
-- id: serpapi.x.ebay-product
+- id: serpapi.ebay-product
   platform: ebay
   method: GET
   path: /search
@@ -1481,7 +1481,7 @@ endpoints:
         required: false
         example: ebay.com
     note: answers arrive in `product_results` and `seller_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: ebay_product
@@ -1489,10 +1489,10 @@ endpoints:
   docs_url: https://serpapi.com/ebay-product-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.ebay-product.json
+  example_response: examples/serpapi.ebay-product.json
   observed_time: 2.52
   capability: ebay.product.detail
-- id: serpapi.x.walmart-search
+- id: serpapi.walmart-search
   platform: walmart
   method: GET
   path: /search
@@ -1514,7 +1514,7 @@ endpoints:
         note: default walmart.com
         example: walmart.com
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: walmart
@@ -1522,10 +1522,10 @@ endpoints:
   docs_url: https://serpapi.com/walmart-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.walmart-search.json
+  example_response: examples/serpapi.walmart-search.json
   observed_time: 47.47
   capability: walmart.search.products
-- id: serpapi.x.walmart-product
+- id: serpapi.walmart-product
   platform: walmart
   method: GET
   path: /search
@@ -1542,7 +1542,7 @@ endpoints:
         required: true
         example: '147423982'
     note: answers arrive in `product_result`; `reviews_results` when available.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: walmart_product
@@ -1550,10 +1550,10 @@ endpoints:
   docs_url: https://serpapi.com/walmart-product-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.walmart-product.json
+  example_response: examples/serpapi.walmart-product.json
   observed_time: 5.15
   capability: walmart.product.detail
-- id: serpapi.x.home-depot-search
+- id: serpapi.home-depot-search
   capability: home-depot.products.search
   platform: home-depot
   method: GET
@@ -1575,7 +1575,7 @@ endpoints:
         required: false
         note: us (default) | ca
     note: no dedicated 'home_depot' platform exists in capabilities.yaml — filed under web. Answers arrive in `products`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: home_depot
@@ -1583,9 +1583,9 @@ endpoints:
   docs_url: https://serpapi.com/home-depot-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.home-depot-search.json
+  example_response: examples/serpapi.home-depot-search.json
   observed_time: 13.05
-- id: serpapi.x.yelp-search
+- id: serpapi.yelp-search
   platform: yelp
   method: GET
   path: /search
@@ -1608,7 +1608,7 @@ endpoints:
         note: search query, e.g. business type
         example: Coffee
     note: answers arrive in `organic_results`.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: yelp
@@ -1617,10 +1617,10 @@ endpoints:
   docs_url: https://serpapi.com/yelp-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.yelp-search.json
+  example_response: examples/serpapi.yelp-search.json
   observed_time: 2.49
   capability: yelp.business.search
-- id: serpapi.x.tripadvisor-search
+- id: serpapi.tripadvisor-search
   platform: tripadvisor
   method: GET
   path: /search
@@ -1642,7 +1642,7 @@ endpoints:
         note: a=All, r=Restaurants, A=Things to Do, h=Hotels, g=Destinations, v=Vacation Rentals, f=Forums
         example: r
     note: answers arrive in `places` (or `forums` when ssrc=f).
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: tripadvisor
@@ -1651,10 +1651,10 @@ endpoints:
   docs_url: https://serpapi.com/tripadvisor-search-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.tripadvisor-search.json
+  example_response: examples/serpapi.tripadvisor-search.json
   observed_time: 0.87
   capability: tripadvisor.search.general
-- id: serpapi.x.facebook-profile
+- id: serpapi.facebook-profile
   platform: facebook
   method: GET
   path: /search
@@ -1672,7 +1672,7 @@ endpoints:
         note: Facebook username or numeric id
         example: Modernatx
     note: 'top-level fields: name, id, url, followers, likes, profile_type (PAGE|PROFILE).'
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
   bill: {error: free}
   miss: {when: {path: response.profile_results, op: absent}}
@@ -1683,10 +1683,10 @@ endpoints:
   docs_url: https://serpapi.com/facebook-profile-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.facebook-profile.json
+  example_response: examples/serpapi.facebook-profile.json
   observed_time: 0.79
   capability: facebook.user.profile
-- id: serpapi.x.instagram-profile
+- id: serpapi.instagram-profile
   platform: instagram
   method: GET
   path: /search
@@ -1709,7 +1709,7 @@ endpoints:
         required: false
         note: pagination cursor for posts
     note: profile fields at top level (biography, followers, posts_count); posts in an array with pagination via serpapi_pagination.next_page_token.
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   miss: {when: {path: response.error, op: present}}
   test_request:
     queryParams:
@@ -1718,9 +1718,9 @@ endpoints:
   docs_url: https://serpapi.com/instagram-profile-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.instagram-profile.json
+  example_response: examples/serpapi.instagram-profile.json
   observed_time: 4.84
-- id: serpapi.x.brave-ai-mode
+- id: serpapi.brave-ai-mode
   platform: ai-search
   method: GET
   path: /search
@@ -1737,7 +1737,7 @@ endpoints:
         required: true
         note: param name inferred from the standard SERP convention, not independently confirmed
     note: 'no dedicated ''brave'' platform exists in capabilities.yaml — filed under ai-search (closest existing shelf: aggregated AI-answer-engine data). Not independently fetched. Live test confirms `q` is the correct param name.'
-  price: {value: '0.015', currency: USD, per: 1, unit: call}
+  price: {value: '0.025', currency: USD, per: 1, unit: call}
   test_request:
     queryParams:
       engine: brave_ai_mode
@@ -1745,5 +1745,5 @@ endpoints:
   docs_url: https://serpapi.com/brave-ai-mode-api
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/serpapi.x.brave-ai-mode.json
+  example_response: examples/serpapi.brave-ai-mode.json
   capability: ai-search.brave.answer

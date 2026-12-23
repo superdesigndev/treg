@@ -175,7 +175,7 @@ async def _overflow_verify(args) -> int:
     await verify_db()
     s = get_settings()
     cat = catalog_store.load()
-    by_id = {e["id"]: e for e in cat.endpoints}
+    by_id = cat.by_id
     async with session_maker() as db:
         rows = (await db.execute(select(OverflowRoute))).scalars().all()
     only = {p.strip() for p in (getattr(args, "only", None) or "").split(",") if p.strip()}
@@ -295,6 +295,19 @@ async def _asynctasks_settle(args) -> int:
         await call_events.drain()  # the terminal events this tick observed
     print(json.dumps(result.__dict__, sort_keys=True))
     return 0
+
+
+async def _team_accounts_sweep(args) -> int:
+    import httpx
+
+    from .application import team_account_sweep
+    from .infra.db import verify_db
+
+    await verify_db()
+    async with httpx.AsyncClient() as client:
+        result = await team_account_sweep.sweep(client, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return 1 if team_account_sweep.failed(result) else 0
 
 
 async def _agentpay_reconcile(args) -> int:
@@ -606,11 +619,22 @@ async def _lifecycle_free_credit_used_up(args) -> int:
 
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
+    from .application import call_record_partitions
     from .application.call_usage_rollup import refresh
 
     await verify_db()
+    # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
+    # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
+    # tries again, and the run exits 1 so a scheduler's failure alert names it.
+    upkeep_failed = False
+    try:
+        await call_record_partitions.maintain()
+    except Exception:
+        import logging
+        upkeep_failed = True
+        logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
     print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
-    return 0
+    return 1 if upkeep_failed else 0
 
 
 async def _jev_xboost(args) -> int:
@@ -642,6 +666,39 @@ async def _admin_purge_evidence(args) -> int:
     result = await evidence_retention.purge(batch_size=args.batch_size)
     print(json.dumps(result, sort_keys=True))
     return 1 if result.get("error") else 0
+
+
+async def _admin_callrecord_partitions(args) -> int:
+    """Create the coming week partitions of `callrecord`; with retention on, drop the expired."""
+    from .application import call_record_partitions
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await call_record_partitions.maintain(), sort_keys=True))
+    return 0
+
+
+async def _admin_callrecord_backfill(args) -> int:
+    """Copy `--days` of call records into the partitioned table. No `verify_db()`: it may run
+    from a checkout of a later release while the schema is still at alembic 0165."""
+    from .application import call_record_partitions
+
+    result = await call_record_partitions.backfill(
+        args.days, batch_rows=args.batch_rows, max_seconds=args.max_seconds,
+        pause=args.pause_seconds, max_replica_lag=args.max_replica_lag)
+    print(json.dumps(result, sort_keys=True))
+    if result.get("refused"):
+        print(f"callrecord-backfill: {result['refused']}; nothing was done", file=sys.stderr)
+        return 2
+    if result.get("busy"):
+        print("callrecord-backfill: another backfill is running; nothing was done", file=sys.stderr)
+        return 1
+    if result.get("waiting"):
+        print(f"callrecord-backfill: {result['waiting']} transactions older than this run stayed open, or "
+              "are hidden from this role (it needs pg_read_all_stats); nothing was copied, run it again",
+              file=sys.stderr)
+        return 1
+    return 0
 
 
 async def _admin_purge_ad_clicks(args) -> int:
@@ -1052,6 +1109,15 @@ def main(argv: list[str] | None = None) -> int:
     settle = tasksub.add_parser("settle", help="poll due tasks and complete their existing holds")
     settle.add_argument("--limit", type=int, default=50)
     settle.set_defaults(fn=_asynctasks_settle)
+    tacc = sub.add_parser("team-accounts", help="treg's per-team accounts at providers")
+    taccsub = tacc.add_subparsers(dest="cmd", required=True)
+    tsweep = taccsub.add_parser(
+        "sweep", aliases=["close"],
+        help="close deleted teams' provider accounts, apply missed provider events, delete old "
+             "ones; exits 1 when a close has kept failing for a day")
+    tsweep.add_argument("--limit", type=_positive_int, default=50,
+                        help="accounts of deleted teams to close per run")
+    tsweep.set_defaults(fn=_team_accounts_sweep)
     pay = sub.add_parser("agentpay", help="agent payments (MPP, x402)")
     paysub = pay.add_subparsers(dest="cmd", required=True)
     rec = paysub.add_parser("reconcile", help="credit or fail payments whose settlement went unanswered; "
@@ -1206,6 +1272,21 @@ def main(argv: list[str] | None = None) -> int:
     purge.set_defaults(fn=_admin_purge_evidence)
     clicks = adminsub.add_parser("purge-ad-clicks", help="delete email-to-click stash rows past 90 days")
     clicks.set_defaults(fn=_admin_purge_ad_clicks)
+    parts = adminsub.add_parser("callrecord-partitions",
+                                help="create the coming week partitions of callrecord; drop the expired when retention is on")
+    parts.set_defaults(fn=_admin_callrecord_partitions)
+    backfill = adminsub.add_parser("callrecord-backfill",
+                                   help="copy recent call records into callrecord_partitioned; run again to resume")
+    backfill.add_argument("--days", type=_positive_int, required=True, help="how many days of history to copy")
+    backfill.add_argument("--batch-rows", type=_positive_int, default=5_000,
+                          help="rows per transaction (default 5000)")
+    backfill.add_argument("--pause-seconds", type=float, default=0.5,
+                          help="sleep between batches (default 0.5)")
+    backfill.add_argument("--max-replica-lag", type=float, default=None,
+                          help="wait between batches while the read replica is more seconds behind than this")
+    backfill.add_argument("--max-seconds", type=float, default=None,
+                          help="stop after this long; the next run resumes")
+    backfill.set_defaults(fn=_admin_callrecord_backfill)
     erase = adminsub.add_parser("erase-archive", help="erase what an opted-out team stored in the archive")
     erase.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
     erase.add_argument("--dry-run", action="store_true",

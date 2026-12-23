@@ -43,17 +43,17 @@ endpoints:
         include_phone: {type: boolean, required: false, default: false}
       note: Provide an email, a LinkedIn URL, or a name plus company. Optional email and phone fields add credits only when found.
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/example'}}
-    cost:
-      type: per_success
-      value: 15
+    price:
+      value: '15'
       currency: credit
       per: 1
       unit: call
+      note: BYOK only. Base lookup costs 1 credit for LinkedIn/work email, 2 for name plus company, or 5 for personal email; work email adds 1 and phone adds 10 when found. Fifteen is the documented maximum.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: BYOK only. Base lookup costs 1 credit for LinkedIn/work email, 2 for name plus company, or 5 for personal email; work email adds 1 and phone adds 10 when found. Fifteen is the documented maximum.
     platform_blocked: Variable input and optional-result charges cannot be settled safely from the generic response contract; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -76,17 +76,25 @@ endpoints:
         linkedin_url: {type: string, required: false, example: 'https://www.linkedin.com/company/example'}
       note: Provide at least one identifier.
     test_request: {body: {domain: example.com}}
-    cost: &one_credit_success
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit on a successful response; HTTP errors are not charged.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: One credit on a successful response; HTTP errors are not charged.
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.company, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.company, op: absent}
+      means: No company matched; a miss is free.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -108,10 +116,17 @@ endpoints:
         filter_type: {type: string, required: true, example: revenue_range}
         query: {type: string, required: false, example: '1'}
     test_request: {body: {filter_type: revenue_range, query: '1'}}
-    cost:
-      <<: *one_credit_success
-      source: observed
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
       note: The docs omit a price. A successful live request consumed one credit.
+    provenance:
+      source: observed
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -133,17 +148,17 @@ endpoints:
         filter_expression: {type: string, required: false, example: headquarters_country_name=Canada}
         filters: {type: array, required: false, items: {type: object}}
     test_request: {body: {filter_expression: company_name=treg-nonexistent-company}}
-    cost: &tenth_credit_success
-      type: per_success
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: call
+      note: 0.1 credit for a successful request; HTTP errors are not charged.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: 0.1 credit for a successful request; HTTP errors are not charged.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -160,7 +175,17 @@ endpoints:
     summary: Count people that match a prompt, structured filters, or a filter expression.
     input: *count_input
     test_request: {body: {filter_expression: full_name=treg-nonexistent-person}}
-    cost: *tenth_credit_success
+    price:
+      value: '0.1'
+      currency: credit
+      per: 1
+      unit: call
+      note: 0.1 credit for a successful request; HTTP errors are not charged.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     platform_blocked: LimaData's shared account does not have People Database API access; connect your own LimaData key on a plan that includes People Database access.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -185,17 +210,20 @@ endpoints:
         limit: {type: integer, required: false, min: 1, max: 10000, default: 10}
         offset: {type: integer, required: false, min: 0, max: 10000, default: 0}
     test_request: {body: {filter_expression: company_name=treg-nonexistent-company, limit: 1}}
-    cost: &database_search_cost
-      type: per_result
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: record
+      note: 0.1 credit per returned record, billed in whole-credit blocks of ten, with a one-credit minimum per request.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: 0.1 credit per returned record, billed in whole-credit blocks of ten, with a one-credit minimum per request.
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 10000}}
+    settle: {count: {path: response.results}}
+    bill: {miss: charged, error: charged}
     platform_blocked: Variable result charges and the minimum whole-credit rule cannot be settled safely from the generic response contract; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -213,7 +241,20 @@ endpoints:
     summary: Search the people database with a prompt, structured filters, or a filter expression.
     input: *search_input
     test_request: {body: {filter_expression: full_name=treg-nonexistent-person, limit: 1}}
-    cost: *database_search_cost
+    price:
+      value: '0.1'
+      currency: credit
+      per: 1
+      unit: record
+      note: 0.1 credit per returned record, billed in whole-credit blocks of ten, with a one-credit minimum per request.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 10000}}
+    settle: {count: {path: response.results}}
+    bill: {miss: charged, error: charged}
     platform_blocked: Variable result charges and the minimum whole-credit rule cannot be settled safely from the generic response contract; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -239,7 +280,20 @@ endpoints:
         offset: {type: integer, required: false, min: 0, max: 10000, default: 0}
       note: Provide at least one company domain or LinkedIn URL.
     test_request: {body: {company_domains: [example.com], limit: 1}}
-    cost: *database_search_cost
+    price:
+      value: '0.1'
+      currency: credit
+      per: 1
+      unit: record
+      note: 0.1 credit per returned record, billed in whole-credit blocks of ten, with a one-credit minimum per request.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 10000}}
+    settle: {count: {path: response.results}}
+    bill: {miss: charged, error: charged}
     platform_blocked: Variable result charges and the minimum whole-credit rule cannot be settled safely from the generic response contract; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -263,17 +317,17 @@ endpoints:
         target_network: {type: string, required: false, enum: [meta, google, x, reddit, tiktok, linkedin, snapchat, pinterest, amazon, universal], default: universal}
       note: Provide a LinkedIn URL or work email.
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/example', target_network: universal}}
-    cost: &three_credit_hit
-      type: per_success
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: Three credits only when a profile is found; a 404 miss is free.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: Three credits only when a profile is found; a 404 miss is free.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -295,7 +349,17 @@ endpoints:
         work_email: {type: string, required: false, example: person@example.com}
       note: Provide at least one identifier.
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/example'}}
-    cost: *one_credit_success
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit on a successful response; HTTP errors are not charged.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -319,24 +383,29 @@ endpoints:
         work_email: {type: string, required: false, example: person@example.com}
       note: Provide at least one identifier.
     test_request: {body: {work_email: person@example.com}}
-    cost: &five_credit_hit
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: Five credits only when a result is found; a 404 miss is free.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: Five credits only when a result is found; a 404 miss is free.
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}
+    miss:
+      status: [404]
+      ok_when: {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}
+      means: no personal email found for this identifier — a normal outcome (and free), not an API failure
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
     example_response: examples/limadata.people.email.find.personal.json
-    miss:
-      status: 404
-      means: "no personal email found for this identifier — a normal outcome (and free), not an API failure"
 
   - id: limadata.people.email.verify
     capability: people.email.verify
@@ -352,10 +421,22 @@ endpoints:
       body:
         email: {type: string, required: true, example: person@example.com}
     test_request: {body: {email: treg-limadata-test-20260917@example.com}}
-    cost:
-      <<: *tenth_credit_success
-      value: 0.3
+    price:
+      value: '0.3'
+      currency: credit
+      per: 1
+      unit: call
       note: 0.3 credit for any successful verification outcome; HTTP errors are not charged.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {when: {path: response.result, op: absent}}
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -376,10 +457,25 @@ endpoints:
         full_name: {type: string, required: true, example: Example Person}
         company_domain: {type: string, required: true, example: example.com}
     test_request: {body: {full_name: Example Person, company_domain: example.com}}
-    cost: *one_credit_success
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: One credit on a successful response; HTTP errors are not charged.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.email, op: absent}
     miss:
-      status: 404
-      means: "no email found for this person — a normal outcome (and free), not an API failure"
+      status: [404]
+      ok_when: {path: response.email, op: absent}
+      means: no email found for this person — a normal outcome (and free), not an API failure
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -399,10 +495,25 @@ endpoints:
       body:
         linkedin_url: {type: string, required: true, example: 'https://www.linkedin.com/in/example'}
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/example'}}
-    cost: *three_credit_hit
+    price:
+      value: '3'
+      currency: credit
+      per: 1
+      unit: call
+      note: Three credits only when a profile is found; a 404 miss is free.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.email, op: absent}
     miss:
-      status: 404
-      means: "no email found for this LinkedIn profile — a normal outcome (and free), not an API failure"
+      status: [404]
+      ok_when: {path: response.email, op: absent}
+      means: no email found for this LinkedIn profile — a normal outcome (and free), not an API failure
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -422,10 +533,17 @@ endpoints:
       body:
         domain: {type: string, required: true, example: example.com}
     test_request: {body: {domain: example.com}}
-    cost:
-      <<: *one_credit_success
-      source: observed
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
       note: The docs omit a price. A successful live request reported one credit.
+    provenance:
+      source: observed
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -449,20 +567,26 @@ endpoints:
         company_domain: {type: string, required: false, example: example.com}
       note: Provide a LinkedIn URL or a name plus company.
     test_request: {body: {linkedin_url: 'https://www.linkedin.com/in/example'}}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: call
+      note: Ten credits only when at least one phone number is found; a 404 miss is free.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: Ten credits only when at least one phone number is found; a 404 miss is free.
+    bill: {error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.phone_numbers, op: absent}
     miss:
-      status: 404
-      means: "no phone number found for this person — a normal outcome (and free), not an API failure"
+      status: [404]
+      ok_when: [{path: response.phone_numbers, op: present}, {path: response.phone_numbers, op: empty}]
+      means: no phone number found for this person — a normal outcome (and free), not an API failure
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -486,17 +610,18 @@ endpoints:
         email: {type: string, required: false, example: person@example.com}
       note: Provide full name and at least one company or work-email identifier.
     test_request: {body: {full_name: Treg Missing Person, company_domain: example.com}}
-    cost:
-      type: per_call
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: Two credits on every call, including a 404 miss. Live discovery confirmed the 404 charge.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: Two credits on every call, including a 404 miss. Live discovery confirmed the 404 charge.
+    bill: {miss: charged, error: charged}
     platform_blocked: LimaData bills 404 misses, while the generic platform settlement releases holds on upstream errors; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -519,7 +644,17 @@ endpoints:
         require_linkedin: {type: boolean, required: false, default: true}
         require_x: {type: boolean, required: false, default: false}
     test_request: {body: {email: person@example.com, require_linkedin: true}}
-    cost: *five_credit_hit
+    price:
+      value: '5'
+      currency: credit
+      per: 1
+      unit: call
+      note: Five credits only when a result is found; a 404 miss is free.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -542,17 +677,21 @@ endpoints:
         include_images: {type: boolean, required: false, default: false}
         render_js: {type: boolean, required: false, default: false}
     test_request: {body: {urls: ['https://example.com'], render_js: false}}
-    cost:
-      type: per_result
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: page
+      note: BYOK only. Each URL costs 0.1 credit without JavaScript rendering or 0.2 with it; 0.2 is the documented maximum.
+    provenance:
       source: docs
       source_url: https://api.limadata.com/docs/basic_v2
       checked: '2026-09-17'
       confidence: verified
-      note: BYOK only. Each URL costs 0.1 credit without JavaScript rendering or 0.2 with it; 0.2 is the documented maximum.
+    reserve: {entities: {from: body.urls, max: 10}}
+    bill: {miss: charged, error: charged}
+    error: {when: {path: response.error, op: present}}
+    miss: {plugin: limadata.no_page}
     platform_blocked: URL count and JavaScript rendering change the charge; connect your own LimaData key.
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
@@ -574,10 +713,12 @@ endpoints:
         query: {type: string, required: true, example: 'What does Example Inc make?'}
         output_type: {type: string, required: false, enum: [SearchResults, Research], default: SearchResults}
     test_request: {body: {query: treg limadata test, output_type: SearchResults}}
-    cost:
-      <<: *tenth_credit_success
-      value: 0.3
-      note: 0.3 credit per successful search.
+    price: {value: '0.3', currency: credit, per: 1, unit: call, note: 0.3 credit per successful search.}
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'
@@ -598,7 +739,22 @@ endpoints:
         query: {type: string, required: true, example: example domain}
         page: {type: integer, required: false, min: 0, default: 1}
     test_request: {body: {query: treg limadata test, page: 1}}
-    cost: *tenth_credit_success
+    price:
+      value: '0.1'
+      currency: credit
+      per: 1
+      unit: call
+      note: 0.1 credit for a successful request; HTTP errors are not charged.
+    provenance:
+      source: docs
+      source_url: https://api.limadata.com/docs/basic_v2
+      checked: '2026-09-17'
+      confidence: verified
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.organic, op: absent}, {path: response.organic, op: empty}]}
+    miss: {when: {any: [{path: response.organic, op: absent}, {path: response.organic, op: empty}]}}
     docs_url: https://api.limadata.com/docs/basic_v2
     verified: '2026-09-17'
     added: '2026-09-17'

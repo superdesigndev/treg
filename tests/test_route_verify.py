@@ -30,7 +30,7 @@ VERIFY = "treg.people.email.verify"
 ASK = {"full_name": "Patrick Collison", "domain": "stripe.com"}
 ON = {"X-Treg-Route-Verify": "true"}
 TOMBA_HIT = (200, {"data": {"email": "patrick@stripe.com", "score": 99, "verification": {"status": "valid"}}})
-TOMBA_FIND_PRICE = 8_900
+TOMBA_FIND_PRICE = 9_800
 NO_HIT = {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "no_hit"}
 
 
@@ -214,7 +214,7 @@ async def test_a_check_over_the_cost_limit_does_not_run_and_the_find_stands(
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay({"tomba": [TOMBA_HIT]}, seen))
     before = await _balance(clients)
-    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0095"})
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**ON, "X-Treg-Route-Max-Cost": "0.0105"})
     assert r.status_code == 200, r.text
     assert r.json()["_treg"]["verification"] == {
         "verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": "over_cost_limit"}
@@ -373,8 +373,7 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
         object.__setattr__(contract, "check", original)
 
 
-async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
-    """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
+async def test_mcp_passes_the_header_through(monkeypatch):
     import httpx
 
     from treg import mcp
@@ -389,5 +388,4 @@ async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
-    await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true"]

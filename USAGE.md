@@ -51,7 +51,7 @@ present a per-org token directly.
 | `treg config` | `--base-url URL` | show or set the endpoint (prints base URL, email, active org, logged-in) — use `treg org ls` for the full org list |
 | `treg login` | _(none)_ | GitHub browser sign-in (register-or-login), stores one identity token |
 | `treg login` | `--email EMAIL` | email one-time-code sign-in (register-or-login); prompts for the code. A server that requires a browser check finishes the sign-in in the browser instead |
-| `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it |
+| `treg login` | `--github` · `--source NAME` | binary CLI only. GitHub sign-in from the terminal: type the printed code at github.com/login/device, no treg page. `--source` names the tool that started it, and gives someone without a team a first one, named after their email (or "My team" when the registry refuses that name), whose key the saved token becomes |
 | `treg login` | `--token TOKEN` | agents/CI: use a per-org token directly |
 | `treg login` | `--ref CODE` | binary CLI only. An affiliate partner's code: kept for the first team you create, and spent once you are in a team. Also read from `TREG_REF`, or left by `install.sh --ref CODE` |
 | `treg logout` | — | clear your stored credentials |
@@ -306,6 +306,9 @@ find plus check. The answer adds `_treg.verification: {verdict, checked, served_
 (`valid` / `invalid` / `catch_all` / `risky` / `unknown`). `checked: false` and a `reason`
 (`no_hit`, `over_cost_limit`, `checker_failed`, `no_checker`, `not_allowed`, `spend_limit`) mean
 no check ran and it cost nothing. A miss is never checked: its reason is `no_hit`. Other routed tools refuse the header (422, unbilled).
+The id with no suffix runs Pro, which checks the inputs it covers without the header and returns only an
+address the check calls `valid` (or one it could not check). There `true` changes nothing,
+`strict` also lets `catch_all`, `risky` and `unknown` through, and `false` turns the check off.
 
 `X-Treg-Route-Verify: strict` checks each hit before it counts. One the check calls `invalid` (on a
 phone find, `dead`) is not returned: its attempt is a `miss` with its own `verification`, and the
@@ -360,9 +363,9 @@ kept. With `X-Treg-Route-Waterfall: 0`, or on a routed tool without deciding ver
 header is refused (422, unbilled).
 
 `X-Treg-Route-Complete: 1` keeps looking past a thin hit: one missing a field the contract lists as
-`complete`, or under half the output when it lists none. `treg catalog get <routed id>` shows both
-bars: `stops_at` is the answer a call ends on without the header, `complete` the fields it waits for
-with it. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
+`complete`, or under half the output when it lists none. Without the header a
+call ends on any answer but the one `not_found_when` in `treg catalog get <routed id>` describes;
+`routing.contract.complete` in its `--json` lists the fields the header waits for. The fullest answer so far is kept if nothing fuller turns up; adapters that cannot map a
 complete answer are asked last. It only runs with the waterfall on (`X-Treg-Route-Waterfall: 0`
 makes the header a no-op).
 
@@ -376,7 +379,7 @@ internationally is never sent, because HLR would read its first digits as a coun
 `not_international`, nothing charged.
 
 ```bash
-treg call treg.people.email.find --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
+treg call treg.people.email.find:flash --body '{"full_name": "Patrick Collison", "domain": "stripe.com"}' \
   --header "X-Treg-Route-Verify: true"
 ```
 

@@ -66,10 +66,13 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
     target itself does not exist) decides nothing. An error a row declares inside a 2xx mixes the
     caller's mistakes (a field the provider refused) with the provider's own failures, so it is
     treated as a 4xx is, never a success and never held against the provider, except where the
-    status rule already fails it: an error that found nothing (`hit` False) under `empty_fails`. Any other row keeps the status
-    rule: 2xx succeeds unless an `empty_fails` adapter judged it empty, 5xx and 405 fail, and the
+    status rule already fails it: an error that found nothing (`hit` False) under `empty_fails`.
+    `failed` (the provider's declared own-failure answer, or treg's own key refused) fails whatever
+    its status. Any other row keeps the status rule: 2xx succeeds unless an `empty_fails` adapter judged it empty, 5xx and 405 fail, and the
     rest of 4xx is the caller's. `observed` spells the same rule in SQL."""
     if outcome is not None:
+        if outcome == "failed":
+            return (False, True)
         if outcome == "miss":
             return (not empty_fails, empty_fails)
         if outcome == "error":
@@ -412,7 +415,9 @@ async def observed(
 
     **A row's own `outcome` comes before all of that** (`decided`): a v2 row says what its answers
     mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
-    and neither an error nor an answer it declares `not_found` is held against it.
+    and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
+    one outcome a row in either spelling can carry: the provider's declared own-failure answer, or
+    a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
     if not ids:
@@ -428,6 +433,7 @@ async def observed(
                CallRecord.outcome == "hit",
                (CallRecord.outcome == "miss") & not_(in_strict))
     bad = or_(legacy & ((CallRecord.status_code >= 500) | (CallRecord.status_code == 405) | empty),
+              CallRecord.outcome == "failed",
               (CallRecord.outcome == "miss") & in_strict,
               (CallRecord.outcome == "error") & in_strict & CallRecord.hit.is_(False))
 

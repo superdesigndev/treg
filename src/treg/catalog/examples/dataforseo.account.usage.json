@@ -24,15 +24,15 @@
       },
       "result": [
         {
-          "login": "person@…",
-          "timezone": "Austral…",
+          "login": "REDACTED",
+          "timezone": "REDACTED",
           "rates": {
             "limits": "… {2 field(s) truncated}",
             "statistics": "… {2 field(s) truncated}"
           },
           "money": {
-            "total": 1,
-            "balance": 0.73901,
+            "total": 100,
+            "balance": 100.0,
             "limits": "… {2 field(s) truncated}",
             "statistics": "… {2 field(s) truncated}"
           },
@@ -50,8 +50,8 @@
             "domain_analytics": "… {5 field(s) truncated}",
             "on_page": "… {23 field(s) truncated}"
           },
-          "backlinks_subscription_expiry_date": "2050-01…",
-          "llm_mentions_subscription_expiry_date": "2050-01…"
+          "backlinks_subscription_expiry_date": "REDACTED",
+          "llm_mentions_subscription_expiry_date": "REDACTED"
         }
       ]
     }

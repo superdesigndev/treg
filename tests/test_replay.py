@@ -229,10 +229,10 @@ def _settles_at_its_estimate(line: dict) -> bool:
 def test_a_catalog_price_change_shows_as_a_reserve_and_settle_difference(corpus, monkeypatch):
     record = next(r for r in corpus if r["rid"].endswith(":example")
                   and _settles_at_its_estimate(engine.replay(r))
-                  and isinstance(engine.catalog_store.load().by_id[r["endpoint_id"]]["cost"].get("value"), float))
+                  and float((engine.catalog_store.load().by_id[r["endpoint_id"]].get("price") or {}).get("value") or 0) > 0)
     baseline = {record["rid"]: engine.replay(record)}
     ep = engine.catalog_store.load().by_id[record["endpoint_id"]]
-    monkeypatch.setitem(ep, "cost", {**ep["cost"], "value": ep["cost"]["value"] * 2})
+    monkeypatch.setitem(ep, "price", {**ep["price"], "value": str(float(ep["price"]["value"]) * 2)})
     candidate = {record["rid"]: engine.replay(record)}
     report = differ.compare(baseline, candidate, [])
     assert not report.passed

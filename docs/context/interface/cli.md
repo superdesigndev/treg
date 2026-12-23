@@ -6,6 +6,7 @@ sources:
   - src/treg/routers/views/__init__.py
   - src/treg/routers/views/toon.py
   - src/treg/routers/views/catalog.py
+  - src/treg/domain/catalog/pricing.py
   - src/treg/routers/views/prices.py
   - src/treg/routers/views/account.py
   - src/treg/application/home.py
@@ -15,6 +16,7 @@ sources:
   - src/treg/cli_analytics.py
   - src/treg/web/install.sh
   - src/treg/client_notice.py
+  - src/treg/application/legacy_cli.py
   - src/treg/cli_session.py
   - src/treg/convert.py
   - src/treg/agents.py
@@ -66,10 +68,11 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
 - **TOON views.** The home view and `catalog` print through `routers/views/toon.render` (the
   reference `toon-format` encoder, pinned to one release because `toon` overrides its private table
   decisions). The builders that turn the registry's JSON into a view (`routers/views/catalog.py`,
-  `routers/views/account.py`) are shared with the registry, which renders the same text for a client
-  that asks (`X-Treg-View`, [api](api.md) "Views"); what the CLI fetched in extra requests (connected
-  providers, a capability pin, endpoint access) the builders take as arguments, called lazily so this
-  CLI asks no more than before. The whole output decodes as TOON, which is how tests read it.
+  `routers/views/account.py`) are shared with the registry (`X-Treg-View`, [api](api.md) "Views").
+  For `catalog get`, the registry supplies `pricing.price_table` from the full catalog row so the
+  text can show conditions and settlement rules absent from the public `cost` the Python CLI reads.
+  The builders take connected providers, a capability pin and endpoint access as arguments, fetched
+  lazily so this CLI asks no more than before. The whole output decodes as TOON, which is how tests read it.
   Commands and request values print unquoted so they copy without unescaping. Nothing is clipped
   except a list row's `name`; ids, prices and notes print whole. A refusal is data too: `_fail`
   prints `error`, `message` and `help` on stdout and exits 1.
@@ -149,6 +152,14 @@ is self-teaching. This fragment holds only what the code and help cannot say. Th
   search row. For `cli_legacy_search_notice_percent` of those callers (by token, else address), a
   non-empty `/catalog/search` answer ends with a `treg update` row (`kind: notice`); last, because
   those CLIs build their "next" line from the first row (`client_notice.legacy_search_row`).
+  `cli_legacy_search_refusal_percent` of the signed-in people on such a CLI also have their first
+  search in seven days refused with a 426 that says to run `treg update` or repeat the search
+  (`application/legacy_cli.py`). Only a search is refused, never a `/call/`, which may be one item of
+  an unattended batch, and only a signed-in one: a CLI before 0.26 searches without its token, so
+  it cannot be held to one refusal a week and is never refused. That first search sends
+  `cli_update_prompted` with `refused` for everyone while the percent is above 0, so the two sides
+  can be compared. The window is a key in the shared store; while it cannot answer, nobody is
+  refused.
 
 ## Calls
 

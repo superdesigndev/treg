@@ -43,7 +43,7 @@ Two surfaces read a loose recall through one relevance-judge request:
 
 - **People:** `GET /catalog/find?q=` (`application/catalog_find.py`), behind the dashboard's Catalog
   box and the public `/search` page. Anonymous, rate limited, streamed.
-- **Agents:** `catalog_search` on both MCP surfaces and `/catalog/search?engine=agent` (the CLI's
+- **Agents:** `catalog_search` on `/mcp/` and `/catalog/search?engine=agent` (the CLI's
   search) run `application/catalog_search.py`: the shipped ranker's page
   ([catalog search scoring](catalog.md#search-scoring---most-words-must-match-and-the-rare-ones-decide)),
   then, while `search_experiment` is `v2`, the job-first answer over it. Plain `/catalog/search`
@@ -59,8 +59,13 @@ those.
 TypeSafe's System One API (Jev). One request carries the query and every candidate as `state`, one
 Noul question per candidate, and returns a probability per row. A caller may attach Noul `criteria`
 and `extra` questions (Noul, or Choice with each option's probability); a candidate in `job_view`'s
-shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by (model,
-query, candidate ids, criteria and extras).
+shape is asked about a whole job under `JOB_CRITERIA`. Answers are cached in-process by the request
+(model, state, questions).
+
+A question names its candidate by its key in the state (`job people.email.find`), never by position:
+asked about `candidates[24]`, Jev can score the neighbour. A kept job whose own endpoints score low
+is not by itself a misread: a representative is judged alone because it may not do its job's work,
+so `decide` has no rule against it.
 
 It never raises: a timeout, non-200 or malformed body returns `probs=None` with a reason and the
 caller serves the lexical page. A refusal every later request will also meet (401, 402, 403) is an
@@ -132,7 +137,7 @@ it names (`find_platform_seats` each), the best jobs (`find_jobs`), representati
 
 **The judge request** (`judge_v2`) asks of each job, via `infra.judge.job_view`, whether tools that
 do it accomplish the task; an endpoint keeps the v1 question. Two extras ride along: the name Noul
-and, off a shelf, a Choice over the platforms plus `none` (`platform_question`), which only
+and, off a shelf, a Choice over the platform slugs plus `none` (`platform_question`), which only
 classifies and records. An empty recall still sends the extras, so it is told apart as a gap or not
 a task.
 
@@ -193,7 +198,8 @@ between keep and high is folded to its first few providers, with `children_hidde
 so "4 of 30 providers" adds up to the vendor count the judge saw. An endpoint unit at or over keep
 is its own row (`fit_from: endpoint`); a member judged on its own keeps its own fit and is left out
 under keep. A name's page (`name_page`) is unjudged. Measured success is read by the route's
-`EndpointObservationReader` only for strong or closest answers, after the judge.
+`EndpointObservationReader` only for strong or closest answers and an agent's platform name, after
+the judge.
 
 **Events.** The first `candidates` event is the lexical recall, sent before embedding; a second
 carries the fused units when the vector changes them. `judged` adds `reason`, `platform: {choice,
@@ -220,10 +226,20 @@ ranker and runs nothing here. The values of the retired search experiment (`shad
 (`typesafe_timeout_s`, `find_embed_timeout_s`) and lays it out with `agent_page`:
 
 - A judged answer keeps its best `page_groups(limit)` jobs; the page deals rows round-robin across
-  groups up to `limit`, then lays them out job by job. Inside a job, members the judge rated at or
-  over high on their own lead, then evidence order. A routed parent (`store.routed_parent`) leads
-  its job when `routed_discovery` is on (strong and closest only). A listed hub tool whose
-  capability is a kept job joins that group; none joins an empty page.
+  groups up to `limit`, then lays them out job by job. Uncatalogued endpoints keep the slots their
+  fit earned, since agents do call them, but come after every job. Inside a job, members the judge
+  rated at or over high on their own lead, then evidence order. A routed parent
+  (`store.routed_parent`) leads its job when `routed_discovery` is on (strong, closest and a
+  platform's name). A listed hub tool whose capability is a kept job joins that group; none joins an
+  empty page.
+- A platform's name is laid out the same way (`platform_groups`): platform by platform in `name_of`'s
+  order, so a busier sibling ("tiktok" also matches TikTok Shop) never outranks the platform named;
+  within one, its jobs by observed calls, then by sellers. Failed attempts count: the order
+  reflects what agents ask for, and a rejected request is demand too. Calls, not teams:
+  `EndpointDayStat` names no team, so one heavy team can move a job. `_kept` takes jobs past
+  `page_groups` while rows are left empty, since many platforms sell most jobs through one vendor,
+  and uncatalogued endpoints only once the jobs run out. A provider's or product's name lists what it offers, with no routed
+  row: the caller already chose.
 - Rows carry `job` and, on a job's first row, `more_providers` (folded plus cut); `score` is null;
   `jobs` lists the page's jobs with vendor counts and rows shown.
 - Verdicts: `strong`, `closest` and `name` with a `hint` saying only what to do next (`catalog_get`
@@ -270,17 +286,15 @@ team and email, else `ip:<address>`), checked atomically so concurrent filings c
 in its own session closed before the judge. That cap is what bounds an address exempt from the
 filing limit. Any answer without rows (an
 capped, abstaining, failing, slow or unconfigured judge, or one that kept nothing) falls back to the word
-search above, then the `query`. A short request never reaches the judge. The team `/mcp/` `catalog_request` passes the fields on; a
-`claude-connector` filing skips the matcher and the judge, and `/mcp/v2/` strips the fields
-(`_TEAM_ONLY_REQUEST_FIELDS`), since its schema is the submitted one. The CLI's text view is
-unchanged; `--json` shows them.
+search above, then the `query`. A short request never reaches the judge. MCP `catalog_request` and the CLI's `--json`
+output include the matches. The CLI's text view omits them.
 
 ## What is recorded
 
 All rows are fire-and-forget through `audit`; a dropped row costs one sample.
 
 - **`SearchLog`**, one row per find (mode `find`, source `web-find`, no identity) and per agent
-  search with words while v2 runs (source `mcp`, `claude-connector` or `cli`; with team and email,
+  search with words while v2 runs (source `mcp` or `cli`; with team and email,
   `search_id`, the served page with each row's owner, `baseline_total` (0 means the lexical gate
   admitted nothing), judge latency, tokens and error). The retired search experiment's columns
   (`mode`, `arm`, `baseline_ids`, `differs`) stay in the table and are empty on agent rows. Every
@@ -295,9 +309,9 @@ All rows are fire-and-forget through `audit`; a dropped row costs one sample.
   search files one on an empty lexical page when v2 is off, and on a gap or an empty keyword
   fallback when it runs.
 - Agent searches (MCP and the CLI) emit `catalog_search_called`, which carries the judge's
-  `judge_ms` and `judge_error`, `baseline_empty`, the caller's output experiment arms
-  ([data model](data-model.md), "Output experiments"), and the `search_id` its `SearchLog` row also
-  stores. PostHog is lossy by design. Decisions read the database.
+  `judge_ms` and `judge_error`, its scores when it answered, `baseline_empty`, the caller's output
+  experiment arms ([data model](data-model.md), "Output experiments"), and the `search_id` its
+  `SearchLog` row also stores. PostHog is lossy by design. Decisions read the database.
 
 ## Measuring it
 

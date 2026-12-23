@@ -21,6 +21,7 @@ sources:
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
@@ -93,7 +94,7 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
   credential legitimately backs tools in several projects.
 - **Machine identities** are users on an unroutable domain: agents (`AGENT_DOMAIN`) and verified
   agent payers (`PAYER_DOMAIN`), plus retired `@public-demo.treg.local` and `@sandbox.treg.local`
-  rows refused at authentication time. Machine identities act only by token; `_is_machine_email`
+  rows refused at authentication time. Machine identities act only by token; `is_machine_email`
   keeps them out of every login door and `require_identity`. An agent is just a membership, which is
   what makes cap, ACL and audit per-agent. (`agents.py` is the unrelated skill-directory table.)
 - [Enrich Arena](../interface/enrich-arena.md) runs require both the creating user and the active
@@ -123,7 +124,7 @@ dependency commits; it never extends the auth transaction.
 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
-  may call and list only (`_require_can_register`). A tool name containing a dot is the shape of a
+  may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
   catalog or hub id, and an own tool of that name answers every call to the id in the team, so
   choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
@@ -132,7 +133,7 @@ dependency commits; it never extends the auth transaction.
   (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`_tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
+- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
   NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
   NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
   not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
@@ -227,21 +228,24 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   count). `require_owned_team_slot` locks the user (`lock_user`) through the write and commit; creation,
   demo creation and owner promotion share it. It caps current ownership, not creation rate. A new
   team's slug is chosen before that lock, so the lock covers only the count, the inserts and the commit.
-- **New team slugs:** `_unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
+- **New team slugs:** `unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
   in two queries and takes the first free one, else adds a random six-character suffix. A popular
   name ("My team") never costs one query per team that already took it. A slug taken between the
   check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
-  cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
+  cannot be removed. Deleting a sole owner's account promotes the most senior person left
+  ([super-admin](super-admin.md), "Deleting an account").
 - **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
+  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
   `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
+  It leaves one row behind on purpose, in `callrecordremoval` ([data-model](data-model.md), "Removals
+  of call records").
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
@@ -250,10 +254,14 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
+  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
+  table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
-  409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
-  neither view nor accept.
-- **Email** is case-insensitive (`_norm_email`) at every door and invite comparison.
+  409; a new invite supersedes the prior pending one for that email. Every
+  invite, a repeat to the same address included, counts against a daily limit per team and per
+  inviting account (`teams.take_invite_slot`, 429). Suspended users and orgs can neither view nor
+  accept.
+- **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of
   revoking every copied key; it still resolves and no other team may take it. One alias only. `sbx-`
@@ -266,8 +274,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 ## Agent payer teams
 
 `governance.teams.make_payer_team` creates the team of one agent-payments wallet address on one
-network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.access.PAYER_DOMAIN`, counted by
-`_is_machine_email` and `api_keys.is_machine_email`, so no sign-in door and no signup credit), one
+network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.emails.PAYER_DOMAIN`, a machine email per
+`identity.emails.is_machine_email`, so no sign-in door and no signup credit), one
 `member` membership with an empty `token_hash`, and the `AgentPayer` row. No token or session can
 reach it; `routers.call._paid_call` acts for it only after a verified payment or proof from that
 address on that network
@@ -317,7 +325,9 @@ Every audit writer stores the pin; async task and resource records snapshot subm
 own transaction, and resources found later inherit the task's tags. The reserve ledger entry freezes
 tags in `meta.tags` (an allowance call's `settle` entry, which has no reserve, or before its fold
 its queued `CallCharge`), so `/calls/{call_ref}` and feedback verification can serve ledger-only
-history when audit was shed. An allowance call that was never billed leaves neither. treg's
+history when audit was shed. A free call served without a hold has no ledger entry; its `TagSpend`
+rows, matched on every pin, serve the same two reads. An allowance call that was never billed, or
+a holdless one that failed, leaves none of these. treg's
 replay key includes the full pin; on the shared key the forwarded idempotency label is partitioned by
 it too (unpinned and BYOK forwarding unchanged). Public media URLs stay bearer-by-possession. A
 `TagBudget` is a ceiling on the shared balance, never a sub-account.

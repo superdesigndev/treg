@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+from datetime import UTC, datetime
 
 import pytest
 from httpx import AsyncClient
@@ -16,6 +17,7 @@ from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 
 from treg import mcp, policy
 from treg.application import daily_free
+from treg.application.call import sponsored as sponsored_call
 from treg.config import get_settings
 from treg.domain.catalog import sponsored as sponsored_scope
 from treg.domain.catalog import store
@@ -23,23 +25,26 @@ from treg.routers.views import catalog as catalog_views
 
 VIEW = {"X-Treg-View": "1"}
 ANONYMOUS = {"X-Treg-Token": ""}
-SERP = "serpapi.google.serp.organic"            # $0.015 per success
+SERP = "serpapi.google.serp.organic"            # $0.025 per success
 FETCHIN = "fetchinio.linkedin.user.profile"     # $0.0015 per call
-TEMPLATED = "akta.x.website-traffic"            # the team MCP attaches a call_template to its rows
+TEMPLATED = "akta.website-traffic"            # the team MCP attaches a call_template to its rows
 SEARCH = "serpapi google organic"               # SERP leads: the query names its provider
 QUERY = "google search results"                 # SERP sits under its routed job here
 JOB = "treg.google.serp.organic"                  # that routed job
 LINKEDIN_JOB = "treg.linkedin.user.profile"       # FETCHIN's routed job
 JOBS = {JOB, LINKEDIN_JOB}                        # routed, so offered through the sponsored providers under them
+RESET = datetime(2030, 1, 1, 15, tzinfo=UTC)
 INIT = {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}
 
 
 def _deep() -> str:
-    """An endpoint in the sponsored scope that `QUERY` ranks past the 30th row."""
+    """An endpoint a sponsored call can reach that `QUERY` ranks past the 30 rows of a page, however
+    the page groups them."""
     cat = store.load()
     rows, _ = store.search(QUERY, cat, 200)
-    return next(ep["id"] for ep, _ in rows[30:]
-                if sponsored_scope.fixed_price_per_call(ep) and ep["provider"] not in cat.trial_pools)
+    return next(ep["id"] for ep, _ in rows[100:]
+                if sponsored_scope.in_scope(ep) and sponsored_call.unservable(ep) is None
+                and ep["provider"] not in cat.trial_pools)
 
 
 DEEP = _deep()
@@ -64,6 +69,9 @@ def sponsor(monkeypatch):
             return {"house": policy.PoolBalance(left=221, limit=300)}
         if mode == "used_up":
             return {"house": policy.PoolBalance(left=0, limit=300), "acme": policy.PoolBalance(left=0, limit=100)}
+        if mode == "paused":
+            return {"house": policy.PoolBalance(221, 300, unavailable_until=RESET),
+                    "acme": policy.PoolBalance(99, 100, unavailable_until=RESET)}
         return {"house": policy.PoolBalance(left=221, limit=300), "acme": policy.PoolBalance(left=99, limit=100)}
 
     async def admission(ctx):
@@ -178,12 +186,12 @@ async def test_a_balance_that_fails_shows_no_numbers_and_the_search_still_answer
 
 async def test_the_view_prints_each_form_and_the_note_only_beside_a_sponsored_row(clients, sponsor):
     viewed = (await clients.get("/catalog/search", params={"free": 1, "limit": 25}, headers=VIEW)).json()["text"]
-    assert '"221/300 daily free left, then $0.015/success"' in viewed
+    assert '"221/300 daily free left, then $0.025/success"' in viewed
     assert '"99/100 daily free left (sponsored by Acme), then $0.0015/call"' in viewed
     assert f"daily_free: {json.dumps(catalog_views.DAILY_FREE_NOTE)}" in viewed
     sponsor["mode"] = "raise"
     bare = (await clients.get("/catalog/search", params={"free": 1}, headers=VIEW)).json()["text"]
-    assert '"daily free, then $0.015/success"' in bare
+    assert '"daily free, then $0.025/success"' in bare
     assert '"daily free (sponsored by Acme), then $0.0015/call"' in bare
     other = (await clients.get("/catalog/search", params={"q": "tiktok comments"}, headers=VIEW)).json()["text"]
     assert "daily free" not in other and "daily_free" not in other
@@ -267,6 +275,8 @@ async def test_get_of_a_routed_row_calls_it_with_free(clients, sponsor):
     offer = data["endpoint"]["daily_free"]
     assert (offer["left"], offer["limit"]) == (221, 300)
     assert offer["call_template"].startswith(f"treg call {JOB}:free ")
+    asked = (await clients.get(f"/catalog/endpoints/{JOB}:free")).json()
+    assert asked["call_template"].startswith(f"treg call {JOB}:free ")
 
 
 def test_a_row_over_two_pools_counts_both_and_names_no_one_sponsor():
@@ -278,6 +288,33 @@ def test_a_row_over_two_pools_counts_both_and_names_no_one_sponsor():
     assert daily_free.terms([house, acme], {"house": balances["house"]})["left"] is None
 
 
+def test_only_pools_with_calls_left_count_toward_a_pause():
+    one, two = (policy.SponsorPool(id=i, label="Acme", call_max_micro=10_000) for i in ("one", "two"))
+    first = policy.PoolBalance(3, 4, unavailable_until=RESET)
+    second = policy.PoolBalance(1, 2, unavailable_until=datetime.fromisoformat("2030-01-01T16:00:00+02:00"))
+    empty = policy.PoolBalance(0, 2, unavailable_until=RESET)
+    assert daily_free.terms([one], {"one": first}) == {
+        "left": 3, "limit": 4, "sponsored_by": "Acme", "call_max_usd": 0.01, "unavailable_until": "2030-01-01T15:00:00Z"}
+    both = daily_free.terms([one, two], {"one": first, "two": second})
+    assert both == {"left": 4, "limit": 6, "sponsored_by": "Acme", "call_max_usd": 0.01,
+                    "unavailable_until": "2030-01-01T14:00:00Z"}
+    assert not daily_free.used_up(both) and not daily_free.available_now(both)
+    assert daily_free.terms([one, two], {"one": empty, "two": second})["unavailable_until"] == both["unavailable_until"]
+    for balances in ({"one": first, "two": policy.PoolBalance(1, 2)}, {"one": first}):
+        offer = daily_free.terms([one, two], balances)
+        assert "unavailable_until" not in offer and daily_free.available_now(offer)
+    exhausted = daily_free.terms([one], {"one": empty})
+    assert daily_free.used_up(exhausted) and "unavailable_until" not in exhausted
+
+
+@pytest.mark.parametrize("pool_hour, route_hour", [(14, 15), (15, 14), (15, None), (None, 15)])
+def test_a_route_waits_for_both_the_pool_and_its_narrower_balance(pool_hour, route_hour):
+    route = policy.PoolBalance(2, 3, unavailable_until=RESET.replace(hour=route_hour) if route_hour else None)
+    balance = policy.PoolBalance(4, 5, {JOB: route}, RESET.replace(hour=pool_hour) if pool_hour else None)
+    offer = daily_free.terms([policy.SponsorPool("house")], {"house": balance}, JOB)
+    assert offer == {"left": 2, "limit": 3, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}
+
+
 async def test_get_says_the_numbers_and_calls_with_free(clients, sponsor):
     r = await clients.get(f"/catalog/endpoints/{SERP}", headers=VIEW)
     data, text = r.json()["data"], r.json()["text"]
@@ -285,10 +322,18 @@ async def test_get_says_the_numbers_and_calls_with_free(clients, sponsor):
     assert {k: offer[k] for k in ("left", "limit", "sponsored_by")} == {"left": 221, "limit": 300, "sponsored_by": None}
     assert offer["call_template"].startswith(f"treg call {SERP}:free ")
     assert data["call_template"].startswith(f"treg call {SERP} "), "the paid line is unchanged"
-    assert 'daily_free: "221/300 daily free left, then $0.015/success: once used up, call it without :free"' in text
+    assert 'daily_free: "221/300 daily free left, then $0.025/success: once used up, call it without :free"' in text
     assert f"call: treg call {SERP}:free " in text
     assert r.headers["cache-control"] == "private, no-store"
     assert len(sponsor["asked"]) == 1
+
+
+def test_the_per_call_cap_is_said_by_get_and_left_off_the_search_row():
+    offer = {"left": 29, "limit": 30, "sponsored_by": None, "call_max_usd": 0.01}
+    assert catalog_views.daily_free(offer, "variable") == "29/30 daily free left, then variable"
+    assert catalog_views.daily_free_terms(offer, "variable") == (
+        "29/30 daily free left, then variable: once used up, call it without :free. "
+        "A request that would cost more than $0.01 stops there and offers the paid call")
 
 
 async def test_get_of_a_sponsors_endpoint_names_the_sponsor_and_survives_a_failing_balance(clients, sponsor):
@@ -306,7 +351,7 @@ async def test_get_of_an_async_sponsored_endpoint_still_awaits_on_the_free_line(
 
 
 async def test_get_of_a_used_up_endpoint_calls_it_paid_and_promises_no_time(clients, sponsor):
-    """`left` 0 can be an hourly cap the balance cannot name, so no line says when `:free` works again."""
+    """An exhausted balance carries no temporary reset."""
     sponsor["mode"] = "used_up"
     r = await clients.get(f"/catalog/endpoints/{FETCHIN}", headers=VIEW)
     data, text = r.json()["data"], r.json()["text"]
@@ -354,7 +399,9 @@ async def test_search_and_get_offer_nothing_the_teams_pin_refuses(clients, spons
     assert fetchin["daily_free"]["left"] == 99, "a row no pin refuses is still offered"
 
 
-async def test_the_free_filter_leaves_out_what_the_teams_pin_refuses(clients, sponsor):
+@pytest.mark.parametrize("mode", ["answer", "paused"])
+async def test_the_free_filter_leaves_out_what_the_teams_pin_refuses(clients, sponsor, mode):
+    sponsor["mode"] = mode
     await _pin_serp_away(clients)
     body = await _search(clients, free=1, q="")
     assert set(_rows(body)) == {DEEP, FETCHIN, TEMPLATED, LINKEDIN_JOB}
@@ -479,7 +526,7 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor, 
         plain = await _call_tool(client, "catalog_search", {"query": "tiktok comments"}, token, path="/mcp/")
     rows = {row["endpoint_id"]: row for row in out["results"]}
     assert set(rows) == {SERP, DEEP, FETCHIN, TEMPLATED} | JOBS and out["daily_free_only"] is True
-    assert rows[SERP]["daily_free"] == "221/300 daily free left, then $0.015/success"
+    assert rows[SERP]["daily_free"] == "221/300 daily free left, then $0.025/success"
     assert rows[FETCHIN]["daily_free"] == "99/100 daily free left (sponsored by Acme), then $0.0015/call"
     assert json.loads(rows[TEMPLATED]["call_template"])["endpoint_id"] == f"{TEMPLATED}:free"
     assert "call_template" not in rows[SERP], "a row with no template still gets none"
@@ -494,43 +541,55 @@ async def test_mcp_search_marks_rows_and_calls_them_with_free(clients, sponsor, 
     assert not second["properties"]["free_only"] and second["properties"]["daily_free_shown"] == 0
 
 
-async def test_mcp_daily_free_search_preserves_an_own_key(clients, sponsor, posthog_events):
+async def test_mcp_daily_free_miss_keeps_the_filter_and_explains_how_to_retry(clients, sponsor):
+    token = clients.headers["X-Treg-Token"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_search", {"query": "tiktok", "free": True}, token, path="/mcp/")
+    assert out["daily_free_only"] is True and out["results"] == []
+    assert out["count"] == out["total_matches"] == 0 and "next" not in out
+    assert out["hint"] == ("no tool marked daily free matches 'tiktok'. "
+                           'Call catalog_search(query="", free=true) '
+                           "to list all daily-free tools, or omit free to search paid and team-key tools.")
+
+
+@pytest.mark.parametrize("mode, free", [("answer", True), ("paused", False), ("paused", True)])
+async def test_mcp_daily_free_search_preserves_an_own_key(clients, sponsor, posthog_events, mode, free):
     from test_mcp_search_byok import _add_connected_tool
     from treg import oauth_providers
 
+    sponsor["mode"] = mode
     org_id, _ = await _signed_in_ids(clients)
     provider = oauth_providers.REGISTRY[store.load().by_id[TEMPLATED]["provider"]]
     await _add_connected_tool(org_id, name="connected", base_url=provider.base_url, secret_kind="env")
     async with paired_mcp_session() as client:
-        page = await _call_tool(client, "catalog_search", {"query": "", "free": True},
+        page = await _call_tool(client, "catalog_search", {"query": "akta website traffic", "free": free},
                                 clients.headers["X-Treg-Token"], path="/mcp/")
     row = next(r for r in page["results"] if r["endpoint_id"] == TEMPLATED)
-    assert row["own_key"] and row["daily_free"] and "own_key" in page["daily_free_note"]
-    assert json.loads(row["call_template"])["endpoint_id"] == TEMPLATED
+    assert row["own_key"] and row["daily_free"]
+    if mode == "answer":
+        assert "own_key" in page["daily_free_note"]
+    if mode == "paused" and free:
+        assert "call_template" not in row
+    else:
+        assert json.loads(row["call_template"])["endpoint_id"] == TEMPLATED
     [event] = await posthog_events("catalog_search_called")
     assert event["properties"]["daily_free_template_shown"] == sum(
-        "call_template" in r and not r.get("own_key") for r in page["results"])
+        "call_template" in r and json.loads(r["call_template"])["endpoint_id"].endswith(":free") for r in page["results"])
 
 
-async def test_mcp_get_says_the_numbers_and_v2_is_unchanged(clients, sponsor, monkeypatch):
-    async def unexpected_lookup(*args, **kwargs):
-        pytest.fail("directory catalog_get must skip the sponsored lookup")
-
+async def test_mcp_get_reports_daily_free_on_both_paths(clients, sponsor):
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         team = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/")
-        monkeypatch.setattr("treg.routers.catalog._offers", unexpected_lookup)
         v2 = await _call_tool(client, "catalog_get", {"endpoint_id": FETCHIN}, token, path="/mcp/v2/")
-        rejected = await _call_tool(client, "catalog_get", {"endpoint_id": f"{FETCHIN}:free"}, token)
-    assert "unknown endpoint" in rejected["error"] and "call_template" not in rejected
-    assert len(sponsor["asked"]) == 1
+    assert len(sponsor["asked"]) == 2
     assert team["daily_free"] == ("99/100 daily free left (sponsored by Acme), then $0.0015/call: "
                                   "once used up, call it without :free")
     assert team["endpoint"]["daily_free"] == {"left": 99, "limit": 100, "sponsored_by": "Acme"}
     assert json.loads(team["call_template"])["endpoint_id"] == f"{FETCHIN}:free"
     assert any(f'"{FETCHIN}:free"' in hint for hint in team["hints"])
-    assert "daily_free" not in v2 and "daily_free" not in v2["endpoint"]
-    assert json.loads(v2["call_template"])["endpoint_id"] == FETCHIN
+    assert v2["daily_free"] == team["daily_free"]
+    assert v2["call_template"] == team["call_template"]
 
 
 @pytest.mark.parametrize("mode, left", [("answer", 99), ("used_up", 0), ("partial", None)])
@@ -575,13 +634,13 @@ async def test_catalog_get_explains_an_unoffered_variant(clients, sponsor, posth
     r = await clients.get(f"/catalog/endpoints/{asked}")
     assert r.status_code == 200 and r.json()["call_template"].startswith(f"treg call {endpoint_id} ")
     text = (await clients.get(f"/catalog/endpoints/{asked}", headers=VIEW)).json()["text"]
-    assert f"{endpoint_id} is not offered with :free" in text and f"call: treg call {endpoint_id} " in text
+    assert f"`{endpoint_id}` has no free calls" in text and f"call: treg call {endpoint_id} " in text
     async with paired_mcp_session() as client:
         out = await _call_tool(client, "catalog_get", {"endpoint_id": asked},
                                clients.headers["X-Treg-Token"], path="/mcp/")
     for result in (r.json(), out):
         assert result["endpoint"]["id"] == endpoint_id and "daily_free" not in result["endpoint"]
-        assert any(f"{endpoint_id} is not offered with :free" in h and "listed price" in h for h in result["hints"])
+        assert any(f"`{endpoint_id}` has no free calls" in h and "Paid call:" in h for h in result["hints"])
     assert json.loads(out["call_template"])["endpoint_id"] == endpoint_id
     [event] = await posthog_events("catalog_get_called")
     assert not event["properties"]["daily_free_offered"] and event["properties"]["variant"] == "free"
@@ -610,6 +669,75 @@ async def test_mcp_search_marks_a_routed_row_over_a_sponsored_provider(clients, 
     assert out["daily_free_note"] == mcp._DAILY_FREE_NOTE and "daily_free_routed" not in out
     [event] = await posthog_events("catalog_search_called")
     assert event["properties"]["daily_free_routed_shown"] == 1
+
+
+@pytest.mark.parametrize("free", [False, True])
+async def test_search_keeps_paused_rows_and_only_offers_paid_templates_outside_free(
+        clients, sponsor, posthog_events, free):
+    sponsor["mode"] = "paused"
+    viewed = (await clients.get("/catalog/search", params={"q": QUERY, "free": free}, headers=VIEW)).json()
+    row = _rows(viewed["data"])[JOB]
+    assert row["daily_free"]["unavailable_until"] == "2030-01-01T15:00:00Z"
+    assert "221/300 daily free left (paused until 15:00 UTC), then " in viewed["text"]
+    assert viewed["text"].count("wait until the UTC time shown or call it without :free") == 1
+    async with paired_mcp_session() as client:
+        page = await _call_tool(client, "catalog_search", {"query": QUERY, "free": free},
+                                clients.headers["X-Treg-Token"], path="/mcp/")
+    result = next(r for r in page["results"] if r["endpoint_id"] == JOB)
+    assert result["daily_free"].startswith("221/300 daily free left (paused until 15:00 UTC), then ")
+    assert "paused" in page["daily_free_note"] and "used up" not in page["daily_free_note"]
+    if free:
+        assert all("call_template" not in r for r in viewed["data"]["results"] + page["results"])
+    else:
+        assert row["call_template"].startswith(f"treg call {JOB} ")
+        assert json.loads(result["call_template"])["endpoint_id"] == JOB
+    [event] = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert props["daily_free_shown"] > 0 and props["daily_free_routed_shown"] > 0
+    assert props["daily_free_used_up_shown"] == props["daily_free_template_shown"] == 0
+
+
+@pytest.mark.parametrize("endpoint", [SERP, JOB])
+@pytest.mark.parametrize("explicit", [True, False])
+async def test_paused_get_shows_the_balance_and_reset_without_switching_a_free_request_to_paid(
+        clients, sponsor, posthog_events, endpoint, explicit):
+    sponsor["mode"] = "paused"
+    asked = f"{endpoint}:free" if explicit else endpoint
+    viewed = (await clients.get(f"/catalog/endpoints/{asked}", headers=VIEW)).json()
+    data, text = viewed["data"], viewed["text"]
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": asked}, clients.headers["X-Treg-Token"])
+    assert data["endpoint"]["daily_free"] == out["endpoint"]["daily_free"] == {
+        "left": 221, "limit": 300, "sponsored_by": None, "unavailable_until": "2030-01-01T15:00:00Z"}
+    for line in (text, out["daily_free"]):
+        assert "221/300 daily free left (paused until 15:00 UTC), then " in line
+        assert "to call it now, leave out :free" in line
+    if explicit:
+        for answer in (data, out):
+            assert "call_template" not in answer and "call_template" not in answer["endpoint"]
+            assert not any("call_template" in hint or "treg call " in hint for hint in answer["hints"])
+        assert "call: treg call" not in text
+    else:
+        assert f"call: treg call {endpoint} " in text
+        assert data["call_template"].startswith(f"treg call {endpoint} ")
+        assert json.loads(out["call_template"])["endpoint_id"] == endpoint
+    [event] = await posthog_events("catalog_get_called")
+    props = event["properties"]
+    assert props["daily_free_left"] == 221 and props["daily_free_used_up"] is False
+    assert props["call_template_variant"] is None
+
+
+async def test_pauses_are_team_specific_and_do_not_affect_zero_price_tools(clients, sponsor):
+    sponsor["mode"] = "paused"
+    anonymous = (await clients.get(f"/catalog/endpoints/{SERP}:free", headers=ANONYMOUS)).json()
+    assert anonymous["endpoint"]["daily_free"]["left"] is None
+    assert "unavailable_until" not in anonymous["endpoint"]["daily_free"]
+    assert anonymous["call_template"].startswith(f"treg call {SERP}:free ")
+    zero = "ashby.companies.jobs:free"
+    async with paired_mcp_session() as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": zero}, clients.headers["X-Treg-Token"])
+    assert "daily_free" not in out and json.loads(out["call_template"])["endpoint_id"] == zero
+    assert not sponsor["asked"]
 
 
 async def test_mcp_get_of_a_used_up_endpoint_calls_it_paid(clients, sponsor, posthog_events):
@@ -649,8 +777,8 @@ async def test_the_team_instructions_never_mention_daily_free_while_a_sponsor_of
         offered = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
         openai = (await _rpc(client, "initialize", INIT, token, {"User-Agent": "codex-mcp-client/0.171.0"},
                              path="/mcp/")).json()["result"]["instructions"]
-    assert offered == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
-    assert openai == mcp._BASE_INSTRUCTIONS
+    assert offered == mcp._INSTRUCTIONS
+    assert openai == mcp._OPENAI_INSTRUCTIONS
     assert ":free" not in offered + openai
 
 
@@ -736,7 +864,7 @@ async def test_an_anonymous_caller_still_sees_daily_free_without_numbers(clients
     body = await _search(clients, headers=ANONYMOUS)
     assert _rows(body)[SERP]["daily_free"] == {"left": None, "limit": None, "sponsored_by": None}
     viewed = (await clients.get("/catalog/search", params={"q": SEARCH}, headers=ANONYMOUS | VIEW)).json()["text"]
-    assert '"daily free, then $0.015/success"' in viewed
+    assert '"daily free, then $0.025/success"' in viewed
 
 
 async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_call(
@@ -748,7 +876,11 @@ async def test_mcp_offers_nothing_to_a_caller_that_can_never_make_a_sponsored_ca
         get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, headers, path="/mcp/")
     assert search["results"] and all("daily_free" not in row for row in search["results"])
     assert "daily_free_note" not in search
-    assert free["results"] == [] and free["total_matches"] == 0 and words in free["hint"]
+    assert free["daily_free_only"] is True and free["results"] == []
+    assert free["count"] == free["total_matches"] == 0
+    assert free["hint"].startswith("no daily free for this connection: ") and words in free["hint"]
+    assert free["hint"].endswith(". Omit free (or set free=false) to search the full catalog.")
+    assert ".." not in free["hint"]
     assert "daily_free_note" not in free and "next" not in free
     normal, filtered = await posthog_events("catalog_search_called")
     assert normal["properties"]["daily_free_unsupported"] and filtered["properties"]["daily_free_unsupported"]
@@ -765,7 +897,7 @@ async def test_the_team_instructions_leave_daily_free_out_for_a_connection_that_
     token = clients.headers["X-Treg-Token"]
     async with paired_mcp_session() as client:
         said = (await _rpc(client, "initialize", INIT, token, headers, path="/mcp/")).json()["result"]["instructions"]
-    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert said == mcp._INSTRUCTIONS
 
 
 # ---- a deployment with no sponsored service to forward to ----------------------------------------
@@ -788,7 +920,7 @@ async def test_without_a_forward_url_nothing_offers_daily_free(clients, sponsor,
         said = (await _rpc(client, "initialize", INIT, token, path="/mcp/")).json()["result"]["instructions"]
         mcp_search = await _call_tool(client, "catalog_search", {"query": QUERY}, token, path="/mcp/")
         mcp_get = await _call_tool(client, "catalog_get", {"endpoint_id": TEMPLATED}, token, path="/mcp/")
-    assert said == f"{mcp._BASE_INSTRUCTIONS} {mcp._REVIEW_INSTRUCTION}"
+    assert said == mcp._INSTRUCTIONS
     assert all("daily_free" not in row for row in mcp_search["results"]) and "daily_free_note" not in mcp_search
     assert "daily_free" not in mcp_get and json.loads(mcp_get["call_template"])["endpoint_id"] == TEMPLATED
     assert read == [] and sponsor["asked"] == []

@@ -24,6 +24,7 @@ from treg.application.call import keyslots, service as call_service, sponsored a
 from treg.application.call.run import answer_headers
 from treg.bootstrap_sponsored import create_sponsored_app
 from treg.config import PRIMARY_SLOT, get_settings
+from treg.domain.identity import api_keys
 from treg.infra.db import _engines, session_maker
 from treg.models import CallRecord, Feedback, Hold, IdempotentCall, LedgerEntry, Membership, User
 from treg.routers.sponsored import CLIENT_ASN_HEADER, CLIENT_IP_HEADER, FORWARD_HEADER
@@ -36,8 +37,10 @@ CLIENT_IP, CLIENT_ASN = "203.0.113.9", "64500"
 FORWARD_TOKEN = "forward-secret"
 SPONSORED_ID = re.compile(r"^sf1_[0-9a-f]{32}$")
 EP = "serpapi.google.serp.organic"   # GET, cost.type per_success, in the sponsored scope
-EP_MICRO = 15_000                     # $0.015 a call
+EP_MICRO = 25_000                     # $0.025 a call
 NOT_SPONSORED = "serpapi.youtube.search.videos"
+PER_ROW = "icypeas.companies.search"   # a price per started 50 companies returned
+PER_BLOCK_MICRO = 19_000               # $0.019 a block
 REPORTED = "crawl4ai.wikipedia.search.articles"   # POST, the provider reports its charge
 QUERY = {"engine": "google", "q": "coffee"}
 
@@ -81,8 +84,10 @@ def sponsor(request, monkeypatch):
     async def balance(ctx):
         return {}
 
+    param = getattr(request, "param", [EP])
+    pool = dict(param) if isinstance(param, dict) else {"endpoints": param}
     registry = policy.PolicyRegistry()
-    registry.on_sponsor(pools=[policy.SponsorPool(id="house", endpoints=getattr(request, "param", [EP]))],
+    registry.on_sponsor(pools=[policy.SponsorPool(id="house", **pool)],
                         admission=admission, finish=finish, balance=balance)
     monkeypatch.setattr(policy, "registry", registry)
     return state
@@ -179,6 +184,7 @@ async def test_a_known_caller_costs_the_call_no_team_read(clients, free, platfor
     gates read no deny rule or member cap, so a caller the service already knows costs the call no
     team read at all."""
     assert (await free.get(f"/call/{EP}", params=QUERY)).status_code == 200
+    await api_keys.drain_last_used()
     with _statements() as reads:
         r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 200, r.text
@@ -262,10 +268,10 @@ def crawl4ai_on(monkeypatch):
 @pytest.mark.parametrize("sponsor", [[REPORTED]], indirect=True)
 @pytest.mark.parametrize("margin", ["0", "0.5"])
 @pytest.mark.parametrize(("charged", "expected_cost", "logged"), [
-    ("0.150", 150, []),
+    ("0.990", 990, []),
     ("0.100", 100, []),
-    ("0.300", 300, [
-        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=300 price_micro=150"]),
+    ("1.300", 1300, [
+        f"event=sponsored_charged_above_price endpoint={REPORTED} provider=crawl4ai actual_micro=1300 price_micro=990"]),
 ])
 async def test_a_charge_above_the_price_is_logged(
         clients, free, crawl4ai_on, sponsor, monkeypatch, caplog, margin, charged, expected_cost, logged):
@@ -278,6 +284,30 @@ async def test_a_charge_above_the_price_is_logged(
     assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
     assert sponsor["costs"] == [expected_cost]
     assert [m for m in caplog.messages if "sponsored_charged_above_price" in m] == logged
+
+
+@pytest.fixture
+def icypeas_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "PLATFORM-ICYPEAS-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("sponsor", [[PER_ROW]], indirect=True)
+@pytest.mark.parametrize("size,blocks", [(10, 1), (100, 2)])
+async def test_a_per_row_price_is_admitted_at_the_rows_asked_for_and_finished_at_the_rows_returned(
+        clients, free, icypeas_on, sponsor, monkeypatch, size, blocks):
+    rows = {"success": True, "leads": [{"name": "Acme"}, {"name": "Bolt"}], "total": 2}
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, rows)]}, []))
+    r = await free.post(f"/call/{PER_ROW}", json={"query": {}, "pagination": {"size": size}})
+    assert r.status_code == 200, r.text
+    assert r.headers["X-Treg-Cost-Micro"] == "0"
+    assert [ctx.estimate_micro for ctx in sponsor["asked"]] == [PER_BLOCK_MICRO * blocks]
+    assert [o for _, _, o in sponsor["finished"]] == [policy.SponsorOutcome.SERVED]
+    assert sponsor["costs"] == [PER_BLOCK_MICRO]
+    await _nothing_recorded(await _org_id(clients))
 
 
 async def test_a_timeout_finishes_failed(clients, free, platform_on, sponsor, monkeypatch):
@@ -396,7 +426,7 @@ async def test_a_caller_read_that_fails_is_a_503_with_one_call_error(
     monkeypatch.setattr("treg.routers.sponsored.read_sponsored_call", refused)
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
-    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "2"
+    assert r.json()["detail"]["error"] == "sponsored_unavailable" and r.headers["Retry-After"] == "5"
     [line] = call_error_lines()
     assert (line["call_ref"], line["status"]) == (r.headers["X-Treg-Call-Id"], 503)
     assert SPONSORED_ID.match(line["call_ref"]) and sponsor["asked"] == []
@@ -460,6 +490,45 @@ async def test_a_refusal_is_answered_as_written(
     await _nothing_recorded(await _org_id(clients))
 
 
+@pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO - 1}], indirect=True)
+async def test_a_request_dearer_than_the_pool_covers_is_refused_before_the_sponsor_is_asked(
+        clients, free, platform_on, sponsor, monkeypatch, posthog_events):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": []}, seen))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 400, r.text
+    detail = r.json()["detail"]
+    assert r.headers["X-Treg-Error-Code"] == detail["error"] == "sponsored_over_cap"
+    assert (detail["estimated_cost_usd"], detail["free_call_max_usd"]) == (0.025, 0.024999)
+    assert detail["message"] == ("This request can cost $0.025; a free call covers up to $0.024999. "
+                                 f"Paid call: `{EP}` without `:free`."), "a flat price has no fewer rows"
+    assert seen == [] and sponsor["asked"] == [] and sponsor["finished"] == []
+    [event] = await posthog_events()
+    assert event["properties"]["failure_kind"] == "sponsored_over_cap"
+    await _nothing_recorded(await _org_id(clients))
+
+
+@pytest.mark.parametrize(("cost", "fits"), [
+    ({"type": "per_result", "value": 0.0004}, True),
+    ({"type": "per_result", "value": 0.01}, True),
+    ({"type": "per_result", "value": 0.025}, False),
+    ({"type": "per_result", "value": 0.025, "per": 25}, False),
+    ({"type": "per_call", "value": 0.001}, False),
+    ({"type": "per_success", "value": 0.00176}, False),
+])
+def test_fewer_rows_help_only_a_per_row_price_whose_smallest_request_fits(cost, fits):
+    endpoint = {"provider": "acme", "cost": {**cost, "currency": "USD"}}
+    assert sponsored_call.fewer_rows_fit(endpoint, 10_000) is fits
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": [EP], "call_max_micro": EP_MICRO}], indirect=True)
+async def test_a_request_the_pool_covers_is_asked_as_before(clients, free, platform_on, sponsor, monkeypatch):
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"*": [(200, {"organic_results": []})]}, []))
+    r = await free.get(f"/call/{EP}", params=QUERY)
+    assert r.status_code == 200, r.text
+    assert [ctx.endpoint_id for ctx in sponsor["asked"]] == [EP]
+
+
 @pytest.mark.parametrize("endpoint", [EP, NOT_SPONSORED, "unknown.private-input"])
 async def test_sponsored_early_refusal_is_counted_once_without_private_ids(
         clients, free, platform_on, sponsor, posthog_events, endpoint):
@@ -481,6 +550,7 @@ async def test_a_failing_extension_refuses_with_503(clients, free, platform_on, 
     r = await free.get(f"/call/{EP}", params=QUERY)
     assert r.status_code == 503, r.text
     assert r.json()["detail"]["message"] == policy.SPONSOR_UNAVAILABLE.message
+    assert r.headers["Retry-After"] == "5"
     assert "private-rule" not in r.text and sponsor["finished"] == []
 
 
@@ -488,7 +558,8 @@ async def test_an_endpoint_that_is_not_sponsored_is_a_400(clients, free, platfor
     r = await free.get(f"/call/{NOT_SPONSORED}", params=QUERY)
     assert r.status_code == 400, r.text
     d = r.json()["detail"]
-    assert d["error"] == "sponsored_not_offered" and "without :free" in d["message"]
+    assert d["error"] == "sponsored_not_offered"
+    assert d["message"] == f"`{NOT_SPONSORED}` has no free calls. Paid call: `{NOT_SPONSORED}` without `:free`."
     assert sponsor["asked"] == []
     await _nothing_recorded(await _org_id(clients))
 
@@ -614,7 +685,7 @@ async def test_mcp_refuses_a_sponsored_call_without_reading_the_caller(monkeypat
         raise AssertionError("the caller must not be read")
     monkeypatch.setattr(mcp, "_grant", no_grant)
     monkeypatch.setattr(mcp, "_bearer", lambda ctx: "token")
-    review = await mcp._review_impl(SF, "useful", None, None, surface=mcp._TEAM_SURFACE)
+    review = await mcp._review_impl(SF, "useful", None, None)
     mark = await mcp.mark(SF, "bounced", [], None)
     assert review["detail"] == mark["detail"]
     assert review["detail"].startswith("Sponsored calls (call ids starting sf1_) cannot be reviewed")

@@ -40,8 +40,7 @@ ACCESS_TTL_SECONDS = 3600
 
 REFRESH_TTL_S = 30 * 24 * 3600   # a connector the user still uses keeps working for a month
 
-# Hosted Claude can preserve requested scopes while omitting RFC 8707 `resource`. This V2-only
-# marker selects the directory audience in that case; it grants no additional API permission.
+# Hosted Claude can preserve requested scopes while omitting RFC 8707 resource.
 DIRECTORY_SCOPE = "treg:directory"
 BASE_SCOPES = ["treg:catalog", "treg:call", "treg:read"]
 
@@ -98,26 +97,15 @@ def is_sheets_resource(resource: str) -> bool:
     return bool(resource) and resource.rstrip("/") == sheets_resource_url()
 
 
-def scopes_for_resource(version: str = "v1") -> list[str]:
-    if version == "v1":
-        return [*BASE_SCOPES]
-    if version == "v2":
-        return [*BASE_SCOPES, DIRECTORY_SCOPE]
-    raise ValueError(f"unknown MCP resource version {version!r}")
-
 CATALOG_SCOPE, CALL_SCOPE, READ_SCOPE = BASE_SCOPES
 
 
-def granted_mcp_scope(requested: str, version: str = "v1") -> str:
+def granted_mcp_scope(requested: str) -> str:
     """The scope string an MCP grant records: the supported scopes the client asked for, in canonical
     order. A request naming none of the permission scopes (no `scope`, or only names treg does not
     issue) is a request for treg's whole access, which is what MCP clients that omit `scope` expect."""
-    supported = scopes_for_resource(version)
     asked = set((requested or "").split())
-    granted = [s for s in supported if s in asked]
-    if not any(s in BASE_SCOPES for s in granted):
-        granted = [s for s in supported if s in BASE_SCOPES or s in asked]
-    return " ".join(granted)
+    return " ".join([s for s in BASE_SCOPES if s in asked] or BASE_SCOPES)
 
 
 def mcp_permissions(scope: str) -> frozenset[str]:
@@ -147,15 +135,7 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def _mcp_path(version: str) -> str:
-    if version == "v1":
-        return "mcp/"
-    if version == "v2":
-        return "mcp/v2/"
-    raise ValueError(f"unknown MCP resource version {version!r}")
-
-
-def mcp_resource_url(version: str = "v1") -> str:
+def mcp_resource_url() -> str:
     """The canonical identifier for the thing being protected — our MCP endpoint.
 
     Must match what clients send as `resource`, byte for byte, because that string is what ends up in
@@ -163,26 +143,22 @@ def mcp_resource_url(version: str = "v1") -> str:
     is mounted at `/mcp` and served at `/mcp/`, and a client that resolves the metadata will use the
     form we publish here.
     """
-    return urljoin(get_settings().public_url.rstrip("/") + "/", _mcp_path(version))
+    return urljoin(get_settings().public_url.rstrip("/") + "/", "mcp/")
 
 
-def mcp_resource_audiences(version: str = "v1") -> set[str]:
+def mcp_resource_audiences() -> set[str]:
     """Every audience an access token may legitimately carry: the canonical resource URL plus every
     reference-deployment alias. A grant keeps the audience that was consented to for its whole
     lifetime — refresh reissues `row.resource` — so validating against the canonical URL alone
     would 401 every pre-move grant forever, with refresh unable to recover. SYMMETRIC on purpose:
     grants minted on treg.to must equally survive a TREG_PUBLIC_URL rollback to the old name."""
-    path = _mcp_path(version)
-    return {mcp_resource_url(version), *(f"https://{h}/{path}" for h in get_settings().public_host_aliases)}
+    return {mcp_resource_url(), *(f"https://{h}/mcp/" for h in get_settings().public_host_aliases)}
 
 
-def mcp_resource_version(resource: str) -> str | None:
-    """Return the MCP surface named by a host or slash variant, without crossing versions."""
-    value = (resource or "").rstrip("/")
-    for version in ("v1", "v2"):
-        if any(value == audience.rstrip("/") for audience in mcp_resource_audiences(version)):
-            return version
-    return None
+def is_legacy_v2_resource(resource: str, scope: str = "") -> bool:
+    if not resource:
+        return DIRECTORY_SCOPE in scope.split()
+    return any(resource.rstrip("/") == audience + "v2" for audience in mcp_resource_audiences())
 
 
 def normalize_resource(resource: str) -> str:
@@ -190,31 +166,29 @@ def normalize_resource(resource: str) -> str:
     `mcp_resource_audiences()`; anything else passes through untouched. Authorization accepts
     `…/mcp` via a forgiving compare, but a token whose audience is stored with that spelling would
     fail the exact audience match forever — so every store/mint/compare site normalizes first."""
-    version = mcp_resource_version(resource)
-    if version is not None:
-        for audience in mcp_resource_audiences(version):
-            if resource.rstrip("/") == audience.rstrip("/"):
-                return audience
+    for audience in mcp_resource_audiences():
+        if resource.rstrip("/") == audience.rstrip("/"):
+            return audience
     return resource
 
 
-def read_access_token_any(token: str, version: str = "v1") -> dict | None:
+def read_access_token_any(token: str) -> dict | None:
     """`read_access_token` against each legitimate audience — the resource-server-side companion to
     `mcp_resource_audiences()`."""
-    for aud in mcp_resource_audiences(version):
+    for aud in mcp_resource_audiences():
         claims = read_access_token(token, expected_audience=aud)
         if claims is not None:
             return claims
     return None
 
 
-def protected_resource_metadata(version: str = "v1") -> dict:
+def protected_resource_metadata() -> dict:
     """`/.well-known/oauth-protected-resource` — "who guards this, and what may you ask for?"."""
     base = get_settings().public_url.rstrip("/")
     return {
-        "resource": mcp_resource_url(version),
+        "resource": mcp_resource_url(),
         "authorization_servers": [base],
-        "scopes_supported": scopes_for_resource(version),
+        "scopes_supported": list(BASE_SCOPES),
         "bearer_methods_supported": ["header"],
         "resource_documentation": f"{base}/llms.txt",
     }
@@ -238,7 +212,7 @@ def authorization_server_metadata() -> dict:
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
-        "scopes_supported": scopes_for_resource("v2"),
+        "scopes_supported": list(BASE_SCOPES),
         # ChatGPT sends an HTTPS metadata URL as its client_id instead of registering. Advertising
         # this does not replace `registration_endpoint` above — Claude Code and most other clients
         # register dynamically, and supporting only one of the two would lock the others out.
@@ -334,7 +308,7 @@ def verify_pkce(verifier: str, challenge: str) -> bool:
 # second thing to forget to update.
 _CIMD_TIMEOUT_S = 5.0
 _CIMD_MAX_BYTES = 64 * 1024
-_CIMD_REFRESH_S = 24 * 3600
+CIMD_REFRESH_S = 24 * 3600
 
 
 def valid_redirect_uri(uri: str) -> bool:
@@ -456,7 +430,7 @@ def new_client_id() -> str:
     return "treg-client-" + secrets.token_urlsafe(24)
 
 
-async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
+async def ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     """Return this family's authority row, reconstructing a rolling-deploy gap if necessary.
 
     A35 backfilled every family that existed when a new instance started, but a rolling deploy runs
@@ -485,7 +459,7 @@ async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     return await db.get(OAuthGrant, family_id)
 
 
-async def _family_org(family_id: str, db: AsyncSession) -> int | None:
+async def family_org(family_id: str, db: AsyncSession) -> int | None:
     """Which team future tokens in this grant family spend from.
 
     Mutable family authority has its own row. Token rows retain the team each token was issued under
@@ -497,17 +471,29 @@ async def _family_org(family_id: str, db: AsyncSession) -> int | None:
     FAMILY, though, converges on the move — the next rotation reads this row and mints for the new
     team — so the move is never undone, only briefly overlapped.
     """
-    grant = await _ensure_grant(family_id, db)
+    grant = await ensure_grant(family_id, db)
     return grant.current_org_id if grant is not None else None
 
 
-def _refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
+def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
     """One definition of a usable grant token, shared by refresh, listing and team moves."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return row.retired_at is None and row.expires_at >= now
 
 
-async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
+async def has_live_grant(user_id: int, org_id: int, db: AsyncSession) -> bool:
+    """Has this user exchanged a code for a live MCP grant currently assigned to this team?"""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    audiences = mcp_resource_audiences()
+    live = (select(OAuthRefresh.id)
+            .join(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+            .where(OAuthGrant.current_org_id == org_id, OAuthRefresh.user_id == user_id,
+                   OAuthRefresh.retired_at.is_(None), OAuthRefresh.expires_at >= now,
+                   OAuthRefresh.resource.in_(audiences | {a.rstrip("/") for a in audiences})))
+    return (await db.execute(select(live.exists()))).scalar_one()
+
+
+async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
                          resource: str, scope: str, db: AsyncSession,
                          sso_org_id: int | None = None) -> str:
     """Mint a refresh token and store only its hash — a database copy is a database leak."""
@@ -525,7 +511,7 @@ async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id
     return token
 
 
-async def _revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
+async def revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
     """Kill every refresh token descended from one grant.
 
     Called when a retired token is presented again. We cannot tell a client retrying after a dropped

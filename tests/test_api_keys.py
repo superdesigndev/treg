@@ -13,9 +13,10 @@ from sqlmodel import select
 from treg import audit, cli, crypto
 from treg.api import app
 from treg.domain.identity import api_keys as managed_keys
+from treg.domain.identity import session
 from treg.infra.db import reset_db, session_maker
-from treg.models import ApiKey, ApiKeyEvent, Membership, User
-from conftest import accept_with_code
+from treg.models import ApiKey, ApiKeyEvent, Membership, Org, User
+from conftest import accept_with_code, statements_seen
 
 
 def _h(token: str) -> dict[str, str]:
@@ -40,6 +41,42 @@ def sent_otps(monkeypatch):
 async def _start_code(client: AsyncClient, email: str, sent_otps: dict[str, str]) -> str:
     started = await client.post("/auth/email/start", json={"email": email})
     return started.json().get("dev_code") or sent_otps[email]
+
+
+async def test_a_key_reads_its_own_row_and_its_user_once(clients):
+    from treg.domain.identity.access import identify
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    secret = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "agent"})).json()["secret"]
+    with statements_seen() as as_member:
+        r = await clients.get("/tools", headers=_h(secret))
+    assert r.status_code == 200, r.text
+    with statements_seen() as as_person:
+        async with session_maker() as db:
+            await identify(secret, "", "", db, scope_allows=lambda _: True)
+    for seen in as_member, as_person:
+        assert len([s for s in seen if "from apikey where apikey.key_hash" in s]) == 1
+        assert len([s for s in seen if "from user where user.id" in s.replace('"', "")]) == 1
+
+
+async def test_a_disable_never_writes_over_a_revoke_committed_since_the_key_was_read(clients, monkeypatch):
+    from treg.routers import api_keys as routes
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    made = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "agent"})).json()
+    read = routes._key
+
+    async def revoked_right_after_the_read(*args):
+        row = await read(*args)
+        async with session_maker() as other:
+            (await other.get(ApiKey, made["id"])).state = managed_keys.REVOKED
+            await other.commit()
+        return row
+    monkeypatch.setattr(routes, "_key", revoked_right_after_the_read)
+    r = await clients.post(f"/orgs/{org_id}/api-keys/{made['id']}/disable", headers=_h(made["secret"]))
+    assert r.status_code == 409, r.text
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, made["id"])).state == managed_keys.REVOKED
 
 
 async def test_new_human_team_has_only_default_key_with_visible_prefix(sent_otps):
@@ -279,6 +316,55 @@ async def test_last_used_is_persisted_as_throttled_display_metadata(clients):
     async with session_maker() as db:
         row = await db.get(ApiKey, key["id"])
         assert row.last_used_at == first
+
+
+async def _browser_team(clients):
+    claims = session.read_identity_claims(clients.headers.pop("X-Treg-Token"))
+    clients.cookies.set("treg_session", session.make_session(claims["uid"], token_version=claims["tv"]))
+    clients.headers["X-Treg-Org"] = claims["org"]
+    return (await clients.get("/orgs")).json()[0]["org_id"]
+
+
+@pytest.mark.parametrize("action", ["disable", "revoke", "rotate"])
+async def test_first_call_counts_only_used_active_additional_keys(clients, action):
+    org_id = await _browser_team(clients)
+    path = f"/orgs/{org_id}/first-call"
+    keys = f"/orgs/{org_id}/api-keys"
+    key = (await clients.post(keys, json={"name": "Laptop"})).json()
+    assert (await clients.get("/auth/me")).status_code == 200
+    await managed_keys.drain_last_used()
+    assert (await clients.get(path)).json() == {"connected": False, "first_call": None}
+
+    assert (await clients.get("/auth/me", headers=_h(key["secret"]))).status_code == 200
+    await managed_keys.drain_last_used()
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, key["id"])).last_used_at is not None
+    assert (await clients.get(path)).json() == {"connected": True, "first_call": None}
+
+    changed = await clients.post(f"{keys}/{key['id']}/{action}")
+    assert changed.status_code == 200, changed.text
+    assert (await clients.get("/auth/me", headers=_h(key["secret"]))).status_code == 401
+    replacement = (changed if action == "rotate" else await clients.post(keys, json={"name": "New key"}))
+    assert (await clients.get(path)).json()["connected"] is False
+    assert (await clients.get("/auth/me", headers=_h(replacement.json()["secret"]))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert (await clients.get(path)).json()["connected"] is True
+
+
+async def test_first_call_needs_key_use_beyond_session_bootstrap_or_oauth_bridge(clients):
+    default = clients.headers["X-Treg-Token"]
+    claims = session.read_identity_claims(default)
+    org_id = await _browser_team(clients)
+    path = f"/orgs/{org_id}/first-call"
+    bootstrap = session.make_identity(claims["uid"], ttl=600, scope=session.BOOTSTRAP_SCOPE)
+    bridge = session.make_identity(claims["uid"], ttl=120, org=claims["org"])
+    for token in ("", bootstrap, bridge):
+        assert (await clients.get("/auth/me", headers=_h(token))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert (await clients.get(path)).json()["connected"] is False
+    assert (await clients.get("/auth/me", headers=_h(default))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert (await clients.get(path)).json()["connected"] is True
 
 
 async def test_human_admin_rules_for_rename_hide_and_activity(clients):
@@ -584,6 +670,9 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         assert (await client.get("/tools", headers=_h(first_token))).json()["detail"] == "revoked key"
         assert (await client.get("/tools", headers=_h(replacement))).status_code == 200
         assert (await client.get("/tools", headers=_h(second_token))).status_code == 200
+        assert (await client.get("/auth/me", headers=_h(first_token))).status_code == 401
+        assert (await client.get("/auth/me", headers=_h(replacement))).status_code == 200
+        assert (await client.get("/auth/me", headers=_h(second_token))).status_code == 200
         refused = await client.post(
             f"/orgs/{first['org_id']}/api-keys/{default['id']}/revoke",
             headers=_h(replacement),
@@ -600,3 +689,41 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         )).json()
         assert issued["default_key_id"] == default["id"]
         assert issued["default_key_state"] == managed_keys.DISABLED
+
+
+async def test_rotated_default_key_is_refused_by_auth_me_without_touching_last_used(clients):
+    stale_default = clients.headers["X-Treg-Token"]
+    org_id = await _browser_team(clients)
+    rows = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
+    default = next(row for row in rows if row["kind"] == managed_keys.DEFAULT_KIND)
+
+    rotated = await clients.post(f"/orgs/{org_id}/api-keys/{default['id']}/rotate")
+    assert rotated.status_code == 200, rotated.text
+    replacement = rotated.json()["secret"]
+
+    assert (await clients.get("/auth/me", headers=_h(stale_default))).status_code == 401
+    await managed_keys.drain_last_used()
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, default["id"])).last_used_at is None
+    assert (await clients.get(f"/orgs/{org_id}/first-call")).json()["connected"] is False
+
+    assert (await clients.get("/auth/me", headers=_h(replacement))).status_code == 200
+    await managed_keys.drain_last_used()
+    async with session_maker() as db:
+        assert (await db.get(ApiKey, default["id"])).last_used_at is not None
+    assert (await clients.get(f"/orgs/{org_id}/first-call")).json()["connected"] is True
+
+
+@pytest.mark.parametrize("email", ["agent-1@agents.treg.local.", "0xabc.base@payers.treg.local."])
+async def test_machine_user_gets_no_default_key_whatever_its_stored_spelling(email):
+    await reset_db()
+    async with session_maker() as db:
+        org = Org(name="Machines", slug="machines")
+        user = User(email=email)
+        db.add_all([org, user])
+        await db.flush()
+        membership = Membership(user_id=user.id, org_id=org.id, role="member", token_hash="")
+        db.add(membership)
+        await db.flush()
+
+        assert await managed_keys.ensure_default_key(db, membership, user) is None

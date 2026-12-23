@@ -18,6 +18,7 @@ _sem = None
 _sem_loop = None
 _RECENT_UPLOADS = 20_000
 _RETRYABLE_FAILURES = frozenset({"timeout", "rate_limited", "upstream_error", "store_error"})
+_ROUTINE_UPLOADS = frozenset({"not_requested", "uploaded", "skipped_duplicate", "coalesced"})
 _WRITE_ATTEMPT_MAX_S = 4.0
 _READ_ATTEMPTS = 2
 _READ_ATTEMPT_MAX_S = 1.0
@@ -126,11 +127,17 @@ class StorageReport:
         data.update({phase + "_ms": round(ms, 3) if ms is not None else None
                      for phase, ms in self.timings.items()})
         data["failure_phase"] = self.failure_phase
+        from . import analytics
+        routine = (reason in (None, "policy_or_size") and self.failure_phase is None
+                   and data["upload_status"] in _ROUTINE_UPLOADS and data["upload_attempts"] <= 1)
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is None:
+            return
+        data["sample_weight"] = weight
         if self.emit is not None:
             self.emit(data)
         elif self.call_ref:
-            from . import analytics
-            analytics.capture("archive", "archive_body_stored", data)
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_stored", data)
 
 
 def _upload_sem():
@@ -367,6 +374,7 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
     Storage labels describe the original write, not later hash-addressed backfills. R2-first
     probes every selected hash, including legacy rows whose DB copy was subsequently pruned.
     Missing objects still use the original snapshot/carrier; never substitute another answer.
+    A DB-mode result read tries the object last, when the snapshot's label says there is one.
     """
     from . import analytics
 
@@ -391,6 +399,12 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
             raise
         finally:
             report["db_read_ms"] = round((time.monotonic() - db_started) * 1000, 3)
+        if body is None and path == "result" and pointer.storage in ("r2", "both") and not _r2_first(path):
+            # The prune strips the database copy of a "both" row and leaves the object.
+            body = await _read_object(pointer, path, report)
+            if body is not None:
+                report.update(source="r2", outcome="r2", bytes=len(body))
+            return body
         if body is not None:
             report.update(source="db", outcome="db_fallback" if report["r2_attempts"] else "db",
                           bytes=len(body))
@@ -412,7 +426,11 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
                                cache_r2_retry_recovered=report["r2_retry_recovered"])
         # Best-effort completion event; snapshot identity is limited to unresolved reads.
         # A completed fallback records whether DB rescued the read, unlike a fallback log.
-        analytics.capture("archive", "archive_body_read", report)
+        fell_back = report["read_mode"] == "db" and report["source"] == "r2"
+        routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1 and not fell_back
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is not None:
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_read", report | {"sample_weight": weight})
 
 
 async def _read_object(pointer, path, report):

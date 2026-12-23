@@ -8,7 +8,6 @@ sources:
   - src/treg/domain/catalog/schema/common.py
   - src/treg/domain/catalog/schema/legacy.py
   - src/treg/domain/catalog/schema/v2.py
-  - src/treg/domain/catalog/schema/manifest.py
   - src/treg/domain/catalog/schema/files.py
   - src/treg/domain/catalog/schema/violations.py
   - src/treg/domain/catalog/schema/violations.yaml
@@ -115,21 +114,32 @@ other row is in **today's spelling**. Mixing `cost` with a v2 key is refused.
   `settle`, `bill`, `expect`, `error`, `miss`, `not_found`, `ceiling_param`): every key present,
   `None` where absent, `bill` with its defaults filled in, money as the quoted decimal strings it
   was written as, predicates as written, and `tier` from the filename. `schema.is_v2(endpoint)`
-  tells them apart. The validator refuses a row's own `ceiling_param` until non-negotiable 4 names
-  that key; the file header's applies to v2 rows as to today's.
+  tells them apart. A row's own `ceiling_param` is held to the rules of a `cost.ceiling_param`
+  in today's spelling and read before the file header's, which applies to v2 rows as to today's.
 - A v2 row also serves `cost` in today's shape, derived from its price, provenance, reserve and
-  settle: a `type` label (free; per_result when a reserve, count or plugin decides the bill;
+  settle: a `type` label (free; per_success for a call-priced row whose settle is a plugin, which
+  bills what each answer returned; per_result when a reserve, count or plugin decides the bill;
   per_call when a miss is charged; else per_success), a price table as today's equality maps
   (omitted when a condition is not one equality; its floor `table_min` is served either way),
   `reserve.rows` (its `platform_max` included) with its parameter back in
-  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `price.base` as `call_fee`
+  `queryParams`/`pathParams`, `reserve.entities` as `{entities: {}}`, `price.rates` at the most one
+  call is held at (`reserve.max`) unless a `display.value` not marked `maximum` names the price it
+  quotes, `price.base` as `call_fee`
   (the per-call fee routing's ranking adds), `settle.count` and a
   `settle.reported` path (`reported_charge`) with answer-relative paths, and `settle: usage` with its
   meters; `round` is not shown. Every view, eligibility check and price display that reads `cost`
-  reads a v2 row unchanged; billing never reads it
+  reads a v2 row unchanged. Async submission billing also reads `reported_charge`, so the validator
+  rejects `settle.reported.header` on async rows. Only a body path reaches that view
   ([money](money.md#rows-in-the-v2-spelling)). When `price.unit: call` pairs a reserve plugin
   with a reported charge, the plugin estimates the hold and `bill.miss` determines whether the
   catalog shows `per_call` or `per_success`.
+- A v2 row whose provider still charges for some answers treg counts as a miss declares
+  `bills_miss: true` on the row (only `true` is accepted), and its served `cost` carries
+  `bills_miss: true`, which routing reads as it reads `cost.bills_miss` on a row in today's spelling.
+  A row that does not declare it is served without the key, so the loaded catalog of every other
+  row stays as it was. Routing also reads numeric `bill.miss` as the miss-charge ranking estimate
+  and the fallback for an unreadable report (not a guaranteed minimum when a `settle.reported`
+  figure settles lower), and honors a v2 free `bill.miss` over `price.base` when no report applies.
 
 The byte-identical claim is checked by the catalog dump in [replay](replay.md).
 
@@ -150,7 +160,7 @@ defaults and type coercion. A usage meter is one value: no `*` and no root filte
 `domain/catalog/outcome.py` judges one answer to a v2 row from its one declaration: a non-2xx is a
 miss when a `miss` rule lists its status and its `when` or `plugin` holds, else an error; a 2xx is
 an error when `expect` does not hold or `error` holds, a miss when it is a 204 or a status-less
-`miss` rule holds, or the `ok_when` beside a rule's `status` holds (a provider that answers one miss
+`miss` rule holds, or the `ok_when` (or `ok_plugin`) beside a rule's `status` holds (a provider that answers one miss
 with a 404 and another with an empty 2xx), else a hit. Billing reads it in the settlement order; `results.judged_outcome`
 records it on each call with `not_found` ahead of it, and reliability counts that word before the
 status ([catalog](catalog.md)); `results.classify` (the hit verdict, cache admission) reads it for a
@@ -171,7 +181,9 @@ behavior, not a wished one: a per_result or per_call row bills misses and errors
 row gets today's error envelope as an `error` rule, an adapter's `miss` moves to the row. Two
 adapter spellings are read as today's evaluator reads them: `x == []` is `x` present and empty (a
 null list stays a hit), and `coalesce(a, b, []) == []`, whose coalesce skips null, `''` and `[]`,
-is one absent-or-empty rule per path. A per_success row with an `expect` keeps its error envelope
+is one absent-or-empty rule per path. On a per_success row the `error` rule is the envelope beside
+no result: free when the adapter's `miss` reads a bare envelope as a miss, else `bill.error: charged`.
+A per_success row with an `expect` keeps its error envelope
 out of the `error` rule: today its failed `expect` is free while an envelope is charged unless it
 misses, which one `bill.error` cannot say, so billing and routing read the envelope by the miss rule
 and stats and archive admission stop calling it an error. Dry-run (the default) prints each rewrite, warns where it reads
@@ -205,11 +217,12 @@ declared `usd: null`, which keeps the row off treg's key; a settle may not), a f
 no `settle.reported` (it opts out with `settle: null`, as today's spelling refuses
 `reported_charge` beside `type: free`), usage `terms` are in USD, and the request
 paths of `reserve.rows.param`, `reserve.entities.from`, `reserve.money.param` (a number or
-string field) and `price.table` (`when` and `times`) name declared input fields; an equality-only table also meets today's table checks (enum and range, a
-bounded `times`, a fallback at least every row's maximum), except that it may compare an optional
-field without a default: an equality on an absent field does not hold, so a later row or the
-fallback prices that request. A
-`provenance.checked` older than 90 days warns, as `cost.checked` does.
+string field) and `price.table` (`when` and `times`) name declared input fields. Every table's
+`fallback.value` covers each row at its maximum, including rows whose predicates the cost view
+cannot show. A multiplier needs a positive `max` or `maxItems`, and `times_min` must lie within
+that field's range. Equality-only tables also keep the enum, range and shadowing checks. They
+may compare an optional field without a default because an absent field fails the comparison.
+A `provenance.checked` older than 90 days warns, as `cost.checked` does.
 
 **The worst case a hold covers.** A row whose provider-reported figure settles the call may declare
 the most one call can cost: `cost.worst_case` (a number in the cost's currency, beside `settle:
@@ -235,7 +248,12 @@ write their email, phone or LinkedIn on purpose (profiles, bios, contact and bus
 enrichment, finders, LinkedIn tools, direct messages, listings, job ads, event pages, tools that
 read any caller-given URL, contact lists), not where one would only appear by accident (lists or
 details of posts, videos, comments, reviews, notes, hashtags, content search results, ids, stats,
-QR codes, analytics), even when each item repeats the author's bio. It is not a cost key, so
+QR codes, analytics), even when each item repeats the author's bio. One exception, written
+`people_data: false` on the row: a tool that returns only the team's own first-party contacts on
+its own account, namely the submissions to its own lead forms and its own direct messages. Those
+people contacted the team; treg shares nothing about them, so the opt-out checks do not run there.
+Every other direct-message or contact tool is labelled.
+It is not a cost key, so
 both spellings and `defaults:` take it the same way. A row's own value wins over its capability's,
 which sits in `capability_people_data:` of `capabilities.yaml` (a provider file proposes one in
 `proposed_people_data:`; two provider files proposing opposite values for one capability fail
@@ -285,6 +303,16 @@ requires each path to hold text in the row's example answer (`check_result_links
 be `people_data` with `read_with` a `people_data` row of the same provider (`result_link_errors`).
 
 A catalog that does not load fails the validator with these checks skipped.
+
+## A row whose answers say what the provider charges treg
+
+`provider_cost: {path: response.x}` (`RowBase`, both spellings, usually in `defaults:`) names the
+member, in USD. It is never a price by itself: treg records it on the call as `cost_observed_micro` and bills
+by the row's own rules (a row may also settle from the same member through `settle.reported`), and `reconcile` flags the row only when it exceeds the price. A metered 2xx answer reaches the caller without it, whatever
+`TREG_STRIP_REPORTED_CHARGE` and `X-Treg-Keep-Reported-Charge` say, and the team's call history
+serves `cost_observed_micro` as null ([proxy-model](proxy-model.md)). `hide: [response.y]` names
+other members to remove with it, such as one describing treg's account. A team's own key is relayed
+unchanged.
 
 ## A row whose answers quote the credential
 
@@ -343,9 +371,11 @@ A note in that shape: "Answers for a private account are empty: check `is_privat
 The validator warns when a summary runs over about 50 tokens or a note over about 75, and when the
 summary, the note or a parameter or charge note contains a word from the reflection list
 (`scripts/catalog_text_reflect.txt`); each warning names the word and why, and the author decides.
-With `--base` it adds one error: a row respelled between `cost:` and `price:` without the
-`catalog-migration` label. Run `uv run python scripts/catalog_validate.py --base origin/main`
-locally to see the warnings for the rows you touched.
+With `--base`, existing rows keep their spelling unless the pull request carries the
+`catalog-migration` label. Even with that label, new rows must use v2 unless their provider
+already has a legacy row in either tier on the base branch; prefer v2 for new rows at legacy
+providers as well. Run
+`uv run python scripts/catalog_validate.py --base origin/main` locally to check the rows you touched.
 
 ## The shrink-only violation list
 
@@ -356,10 +386,8 @@ validator refuse (each with its reason), and v2 legacy holds. The validator fail
 list does not name and on an entry nothing uses any more; `scripts/catalog_shrink_only.py` fails a
 pull request that adds an entry the base branch lacks. Fix the data; never grow the list.
 
-## Manifests, plugins and editors
+## Plugins and editors
 
-- `schema.Manifest` models a provider manifest (`src/treg/catalog/providers/<slug>.yaml`). The
-  validator checks any that exist; the loader reads none yet.
 - A v2 row names a plugin as `<module>.<function>`; `domain/plugins` resolves it by import from the
   row's own provider module (the slug with `-` as `_`) and calls it with read-only views of the
   request and the answer; it may do no I/O ([import-boundaries](import-boundaries.md)). One that
@@ -368,14 +396,24 @@ pull request that adds an entry the base branch lacks. Fix the data; never grow 
   (`miss: {plugin: <module>.<function>}`) when its row moves to v2. Any outcome plugin (`expect`,
   `error`, `miss`, `not_found`) may be called without the request, since stats and routing judge an
   answer alone.
+- `settle.usage.submission: {path, value}` is what an async row's submission bills by itself, in the
+  price's currency, when `path` holds a value: alone when no job starts, else on top of the
+  finished job's meter (Apollo's phone lookup, whose submission may already return an email).
+- `settle.reported.ok_only: true` reads the reported charge on a 2xx alone. Absent, a 4xx that is the
+  caller's fault bills the charge it reports; with it, every 4xx is free (Crawl4AI's failed pages).
+- `bill.cancelled: charged` keeps the hold of a call its caller cancels after the request left: a
+  purchase the provider may have completed, whose retry comes back free. Absent, a cancelled call
+  gives the hold back.
+- An async row's `expect` and `miss` are read on the submission and again on the finished job, so
+  each accepts both documents (`any`).
 - `platform_check: {plugin: <module>.<function>}` is a request check treg's key runs before any
   hold (`resolve._enforce_platform_check`): the plugin reads the query and the body (a strict JSON
-  object, or a strict JSON array on a row whose `input.body` declares the whole body an array) and
-  returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
+  object, or a strict JSON array on a row whose `input.body` declares the whole body an array, and
+  None when the request has no body) and returns None to serve the call, or `{message, parameter?, expected?}`, refused with 400
   `catalog_parameter_invalid`. Unlike the other hooks it fails closed: a check that raises refuses
   the call. A team's own key never runs it. It holds a request shape the row's words cannot say
-  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap), so the
+  (Apify's run options, Sumble's account-independent selections, Openmart's 25-record cap,
+  Apollo's webhook options), so the
   core names no provider.
-- In the editor JSON Schemas (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
-  fact, account term, deployment switch, catalog curation) and credential placement carries
-  `x-gated`.
+- In the editor JSON Schema (`scripts/catalog_schema.py`) every field carries `x-kind` (provider
+  fact, account term, deployment switch, catalog curation).

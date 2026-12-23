@@ -1,0 +1,58 @@
+/* 100 people as 50 cells: right, wrong, no answer */
+.strip{--okc:var(--acc);display:block;height:12px;background:linear-gradient(90deg,var(--okc) 0 calc(var(--ok)*1%),var(--bad) 0 calc((var(--ok) + var(--no))*1%),rgba(16,17,15,.12) 0);-webkit-mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 1.5px),transparent 0 2%);mask:repeating-linear-gradient(90deg,#000 0 calc(2% - 1.5px),transparent 0 2%);animation:wipe .8s steps(25) calc(var(--k,0)*35ms + .12s) backwards}
+.strip.q{--okc:rgba(16,17,15,.32)}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+
+/* benchmark: jobs on the left, a lined table or a vendor × segment grid on the right */
+#benchmarks, #benchmarks > .wrap{container-type:inline-size}
+.bench{display:grid;grid-template-columns:272px minmax(0,1fr);border-radius:20px;overflow:hidden;background:var(--card);border:1px solid var(--line);box-shadow:0 30px 70px -50px rgba(16,17,15,.3)}
+.rail{border-right:1px solid var(--line);padding:18px 10px;display:flex;flex-direction:column;gap:2px;background:var(--bg)}
+.rail .lab{padding:6px 14px 12px}
+.rail button{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:11px 14px;border-radius:10px;font-weight:500;font-size:14.5px;line-height:1.3;letter-spacing:-.01em;color:var(--ink2);transition:background .2s,color .2s}
+.rail button small{font:11.5px var(--mono);color:var(--ink3);padding-top:2px}
+.rail button span span{display:block;font:400 11.5px/1.4 var(--mono);letter-spacing:0;color:var(--ink3);margin-top:4px}
+.rail button:hover{background:rgba(16,17,15,.04);color:var(--ink)}
+.rail button[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--line),0 6px 16px -10px rgba(16,17,15,.25)}
+.rail button[aria-selected=true]::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:2px;border-radius:2px;background:var(--acc)}
+.rail button:focus-visible{outline:2px solid var(--acc)}
+.board{min-width:0;padding:24px 0 20px}
+.board .tt{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:0 28px}
+.board .tt b{display:block;font-weight:500;font-size:24px;line-height:1.15;letter-spacing:-.025em;margin-bottom:8px}
+.key{display:flex;gap:16px;font:11.5px var(--mono);color:var(--ink2)}
+.key i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:7px}
+.tabs{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--bg2);margin:18px 28px 0;max-width:calc(100% - 56px);overflow-x:auto}
+.tabs button{background:none;border:0;color:var(--ink2);font-weight:500;font-size:13.5px;padding:7px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:color .2s}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected=true]{color:var(--ink);background:#fff;box-shadow:0 0 0 1px var(--line),0 2px 6px -2px rgba(16,17,15,.2)}
+.tr{display:grid;grid-template-columns:22px 26px minmax(110px,1fr) minmax(140px,1.6fr) 58px 96px 44px;align-items:center;gap:14px;min-height:44px;padding:0 28px;border-top:1px solid var(--line2);font-size:14px;animation:rowin .5s var(--ease) calc(var(--k,0)*28ms) backwards}
+.tr .tile{width:26px;height:26px}
+.tr .nm{font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tr .num,.tr em{font:normal 12px var(--mono);color:var(--ink3)}
+.tr em,.tr b{text-align:right;white-space:nowrap}
+.tr b{font:400 17px/1 var(--pixel)}
+.tr.th{min-height:38px;border-top:0;margin-top:16px;border-block:1px solid var(--line);background:var(--bg);font:10.5px/1.3 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);animation:none}
+.tr.th b,.tr.th em{font:inherit;color:inherit;white-space:normal}
+.tr.th+.tr{border-top:0}
+.tr.me{background:rgba(17,132,83,.07)}
+.tr.me .nm,.tr.me b,.tr.top b{color:var(--acc)}
+.tr.me .strip.q,.tr.top .strip.q{--okc:var(--acc)}
+.board:not(.all) .tr.extra,.board:not(.all) .mr.extra{display:none}
+.board .end{border-top:1px solid var(--line);padding:14px 28px 0;display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.board .ft{margin:0;font:11.5px/1.6 var(--mono);color:var(--ink3);flex:1 1 320px}
+.more{cursor:pointer;font-size:13.5px;font-weight:500;height:34px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#fff;white-space:nowrap}
+.more:hover{border-color:var(--ink3)}
+.mxw{overflow-x:auto;margin-top:16px}
+.mx{min-width:calc(230px + var(--n)*48px)}
+.mr{display:grid;grid-template-columns:26px minmax(96px,160px) repeat(var(--n),minmax(40px,1fr));align-items:center;gap:5px;min-height:40px;padding:0 28px;border-top:1px solid var(--line2);font-size:14px;animation:rowin .5s var(--ease) calc(var(--k,0)*28ms) backwards}
+.mr .tile{width:26px;height:26px}
+.mr .nm{font-weight:500;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:8px}
+.mr.th{border-block:1px solid var(--line);background:var(--bg);padding-top:9px;padding-bottom:9px;align-items:end;font:10.5px/1.25 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink3);animation:none}
+.mr.th em{font:500 12px/1.25 var(--sans);text-transform:none;letter-spacing:0;text-align:center;color:var(--ink2)}
+.mr.th small{display:block;font:10px var(--mono);color:var(--ink3);margin-top:3px}
+.mr.th+.mr{border-top:0}
+.mr.me{background:rgba(17,132,83,.07)}
+.hc{height:28px;border-radius:5px;display:grid;place-items:center;font:normal 12px var(--mono);background:rgba(17,132,83,var(--a,0));color:var(--ink)}
+.hc.best{background:var(--acc);color:#fff;font-weight:500}
+.hc.na{background:none;color:var(--ink3)}
+@container(max-width:915px){.bench{grid-template-columns:minmax(0,1fr)}.rail{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px}.rail .lab,.rail button small,.rail button span span,.rail button[aria-selected=true]::before{display:none}.rail button{white-space:nowrap;flex:none}}
+@container(max-width:640px){.tr{grid-template-columns:20px 26px minmax(0,1fr) 54px 70px;gap:10px;padding:0 16px}.tr .strip,.tr.th>span:nth-child(4),.tr>:last-child{display:none}.board .tt,.board .end,.mr{padding-left:16px;padding-right:16px}.tabs{margin-left:16px;margin-right:16px;max-width:calc(100% - 32px)}}

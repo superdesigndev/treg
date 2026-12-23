@@ -418,6 +418,20 @@ async def credit_bound(db: AsyncSession, org_id: int) -> int:
     return max(0, int(bound or 0))
 
 
+async def unspent(db: AsyncSession, org_id: int) -> int:
+    """The team's money no call has spent yet: `credit_bound` plus its open call holds, in one
+    statement. A hold is money set aside, not money spent: its call may settle for less, or for
+    nothing. Not a balance to spend against: the holds are out of every other call's reach."""
+    from_hold, outright = _charge_parts(org_id)
+    queued = func.coalesce(select(func.sum(from_hold + outright)).where(
+        CallCharge.org_id == org_id).scalar_subquery(), 0)
+    held = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+        Hold.org_id == org_id).scalar_subquery(), 0)
+    found = (await db.execute(
+        select(Org.balance_micro + held - queued).where(Org.id == org_id))).scalar()
+    return max(0, int(found or 0))
+
+
 async def committed_today(db: AsyncSession, org_id: int) -> int:
     """The most a team can turn out to have spent today from what is already committed: the
     number a daily cap is checked against. One statement.
@@ -721,13 +735,6 @@ async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int 
         params.update(after_org=after[0], after_oldest=after[1])
     rows = await db.execute(_FIRST_PAGE if after is None else _NEXT_PAGE, params)
     return [(row[0], row[1]) for row in rows]
-
-
-async def orgs_with_queued_charges(db: AsyncSession, queued_before: datetime, *,
-                                   limit: int = 500, shard: Shard | None = None) -> list[int]:
-    """The team numbers of `queued_teams`' first page."""
-    return [org_id for org_id, _ in await queued_teams(
-        db, queued_before, limit=limit, shard=shard)]
 
 
 async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,

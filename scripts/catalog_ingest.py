@@ -152,8 +152,7 @@ def short_name(candidate: str, summary: str) -> str:
 
 
 def slug_id(provider: str, path: str) -> str:
-    body = re.sub(r"[^a-z0-9]+", "-", path.lower().lstrip("/")).strip("-")
-    return f"{provider}.x.{body}"
+    return f"{provider}.{re.sub(r'[^a-z0-9]+', '-', path.lower().lstrip('/')).strip('-')}"
 
 
 def core_routes(provider: str) -> set[tuple[str, str]]:
@@ -232,6 +231,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "note",
             # Whether the row handles a person's data: a reviewed decision, true or false.
             "people_data",
+            # A reviewed cache decision: no ingest writes one on a row.
+            "cache",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
             "authorization_method", "authorization_methods", "authorization_paths",
@@ -304,11 +305,13 @@ def place_added(ep: dict) -> None:
 
 def write_extended(provider: str, source: dict, endpoints: list[dict], notes: list[str],
                    *, carry_capability: bool = True, carry_input: bool = True,
-                   fresh_price_note: bool = False) -> Path:
+                   fresh_price_note: bool = False, after_carry=None) -> Path:
     carried = carry_verification(provider, endpoints, carry_capability=carry_capability,
                                  carry_input=carry_input, fresh_price_note=fresh_price_note)
     if carried:
         print(f"  carried {carried} verification stamp(s) forward", file=sys.stderr)
+    for ep in endpoints if after_carry else ():
+        after_carry(ep)
     endpoints = sorted(endpoints, key=lambda e: (e["platform"], e["path"], e["method"]))
     seen: set[str] = set()
     for ep in endpoints:
@@ -1029,7 +1032,7 @@ def ingest_dataforseo(refresh: bool) -> tuple[Path, dict]:
             if "{id}" in entry["path"]:
                 entry.setdefault("input", {"pathParams": {"id": {
                     "type": "string", "required": True,
-                    "note": "tasks[].id from dataforseo.x.on-page-task-post"}}})
+                    "note": "tasks[].id from dataforseo.on-page-task-post"}}})
             entry["resource_ownership"] = {"requires": {
                 "kind": DFS_ON_PAGE_TASK, "param": "id",
                 **({"in": "body"} if entry["method"] == "POST" else {})}}
@@ -1192,10 +1195,13 @@ def core_body_models(provider: str, method: str, path: str) -> set[str]:
     return models
 
 
+# Bumped by hand when the rate card is re-read, so a re-run with no price change is byte-identical.
+OPENROUTER_CHECKED = "2026-12-21"
+
+
 def _openrouter_price(model: dict) -> dict:
-    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the rate
-    card provenance and the terminal usage.cost settle are inherited, so a priced row carries only
-    its price."""
+    """A generated row's v2 cost keys, written against the `defaults:` of openrouter.yaml: the
+    terminal usage.cost settle is inherited; the price and its rate-card provenance are today's."""
     model_id = str(model["id"])
     skus = model.get("pricing_skus") or {}
     unsupported = (
@@ -1203,9 +1209,9 @@ def _openrouter_price(model: dict) -> dict:
     )
     if any(str(name).startswith(unsupported) for name in skus):
         return {
-            "price": {"value": None, "note": "The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only."},
+            "price": {"value": None, "note": "The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does."},
             "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
-                           "checked": "2026-09-02", "confidence": "unknown"},
+                           "checked": OPENROUTER_CHECKED, "confidence": "unknown"},
             "settle": None,
         }
     durations = [int(v) for v in (model.get("supported_durations") or []) if isinstance(v, int)]
@@ -1252,11 +1258,42 @@ def _openrouter_price(model: dict) -> dict:
         "table": table,
         "fallback": {
             "value": _money(round(upper + 0.000000001, 9)),
-            "note": "The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.",
+            "note": "A request no row prices reserves the model's longest clip at its highest rate.",
         },
         "currency": "USD",
-        "note": "Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).",
-    }}
+        "note": "Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.",
+    }, "provenance": {"source": "rate_card_api", "source_url": "https://openrouter.ai/api/v1/videos/models",
+                      "checked": OPENROUTER_CHECKED, "confidence": "documented"}}
+
+
+def _openrouter_refuse_continuation(ep: dict) -> None:
+    """OpenRouter continues a `previous_job_id` job of any team on treg's shared account, so treg's
+    key refuses the field. Applied after the carry, which would otherwise restore an older input."""
+    body = ep["input"]["body"]
+    body["previous_job_id"] = {
+        "type": "string", "required": False,
+        "note": "Continues a completed job of the same account; refused on treg's key, where the account is shared.",
+    }
+    ep["platform_request"] = {"headers.x-api-key": None, "body.previous_job_id": None}
+
+
+def keep_retired(provider: str, endpoints: list[dict], note: str) -> list[str]:
+    """Rows the last ingest wrote that the provider no longer lists stay as retired tombstones, so a
+    caller still holding the id gets the catalog's 410 instead of an unknown tool. Appends them to
+    `endpoints` and returns their ids."""
+    old_file = CATALOG / f"{provider}.extended.yaml"
+    old = (yaml.safe_load(old_file.read_text()) or {}).get("endpoints") or [] if old_file.is_file() else []
+    live = {ep["id"] for ep in endpoints}
+    kept = []
+    for prev in old:
+        if prev["id"] in live:
+            continue
+        row = {"id": prev["id"], "status": "retired",
+               "status_note": prev.get("status_note") if prev.get("status") else note}
+        row.update({k: v for k, v in prev.items() if k not in row})
+        endpoints.append(row)
+        kept.append(row["id"])
+    return kept
 
 
 def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
@@ -1302,12 +1339,34 @@ def ingest_openrouter(refresh: bool) -> tuple[Path, dict]:
             "docs_url": f"https://openrouter.ai/{model_id}",
         }
         endpoints.append(ep)
-    source = {"spec_urls": [url], "ingested": "2026-09-02"}
+    fresh = {ep["id"]: {k: ep[k] for k in ("price", "provenance", "settle") if k in ep} for ep in endpoints}
+    fresh_body = {ep["id"]: (ep.get("input") or {}).get("body") or {} for ep in endpoints}
+
+    def after_carry(ep: dict) -> None:
+        # Every generated price is the live rate card's, so it replaces the carried one; a price
+        # reviewed by hand belongs in core openrouter.yaml.
+        if ep["id"] in fresh:
+            for key in ("price", "provenance", "settle"):
+                ep.pop(key, None)
+            ep.update(fresh[ep["id"]])
+            # The price table names the rate card's current values, so the carried input takes
+            # its enums and new fields while keeping hand-written notes and requirements.
+            body = ep.setdefault("input", {}).setdefault("body", {})
+            for name, spec in fresh_body[ep["id"]].items():
+                if name not in body:
+                    body[name] = spec
+                elif "enum" in spec and isinstance(body[name], dict):
+                    body[name]["enum"] = spec["enum"]
+        _openrouter_refuse_continuation(ep)
+
+    retired = keep_retired("openrouter", endpoints,
+                           "OpenRouter no longer serves this model; a call answers 404 No endpoints found.")
+    source = {"spec_urls": [url], "ingested": OPENROUTER_CHECKED}
     out = write_extended("openrouter", source, endpoints, [
         "Generated from the live video model rate card. Each row fixes one model on POST /videos.",
         "pricing_skus become a first-match reserve table; terminal usage.cost remains authoritative.",
-    ], carry_capability=False)
-    return out, {"models": len(endpoints)}
+    ], carry_capability=False, after_carry=after_carry)
+    return out, {"models": len(endpoints) - len(retired), "retired": len(retired)}
 
 
 def _replicate_schema(model: dict) -> dict:
@@ -1319,6 +1378,8 @@ def _replicate_schema(model: dict) -> dict:
                             key=lambda item: (item[1].get("x-order", 9999), item[0])):
         field = {key: raw[key] for key in ("type", "description", "default", "minimum", "maximum", "enum")
                  if key in raw}
+        if "description" in field:
+            field["note"] = field.pop("description")
         if "minimum" in field:
             field["min"] = field.pop("minimum")
         if "maximum" in field:
@@ -1333,6 +1394,7 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
     if not token:
         raise SystemExit("replicate ingest requires REPLICATE_API_TOKEN")
     headers = {"Authorization": f"Bearer {token}"}
+    ingested = "2026-09-01"
     collections: dict[tuple[str, str], tuple[dict, set[str]]] = {}
     urls = []
     for slug in ("text-to-image", "text-to-video", "image-to-video"):
@@ -1353,9 +1415,9 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
         if ("POST", path) in skip:
             continue
         platform = "video-gen" if groups & {"text-to-video", "image-to-video"} else "image-gen"
+        docs_url = str(model.get("url") or f"https://replicate.com/{owner}/{name}")
         ep = {
             "id": slug_id("replicate", f"{owner}/{name}"),
-            "tier": "extended",
             "platform": platform,
             "domain": "models",
             "method": "POST",
@@ -1363,30 +1425,17 @@ def ingest_replicate(refresh: bool) -> tuple[Path, dict]:
             "name": f"{owner}/{name}"[:60],
             "summary": clean(str(model.get("description") or f"Run the official {owner}/{name} model."))[:400],
             "input": {"body": {"input": _replicate_schema(model)}, "bodyType": "json"},
-            "cost": {"type": "per_success", "value": None, "confidence": "unknown",
-                     "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
-            "docs_url": str(model.get("url") or f"https://replicate.com/{owner}/{name}"),
+            "price": {"value": None,
+                      "note": "Replicate does not expose this model's price in the collection API; the generated row is BYOK-only."},
+            "provenance": {"source": "docs", "source_url": docs_url, "checked": ingested, "confidence": "unknown"},
+            "docs_url": docs_url,
         }
         endpoints.append(ep)
-    async_default = {
-        "id_from": "id",
-        "poll": {"url_from": "urls.get", "url_hosts": ["api.replicate.com"]},
-        "status": {"path": "status", "success": ["succeeded"],
-                   "failure": ["failed", "canceled"]},
-        "result": {"path": "output"},
-        "interval": 2,
-    }
-    out = write_extended("replicate", {"spec_urls": urls, "ingested": "2026-09-01"}, endpoints, [
+    out = write_extended("replicate", {"spec_urls": urls, "ingested": ingested}, endpoints, [
         "Generated from Replicate's maintained text-to-image, text-to-video, and image-to-video collections.",
         "Only official models are included. Input fields come from latest_version.openapi_schema.",
         "Generated rows intentionally carry no price; an unpriced row is BYOK-only.",
     ], carry_capability=False)
-    generated = yaml.safe_load(out.read_text())
-    doc = {"provider": generated["provider"], "source": generated["source"],
-           "async": async_default, "endpoints": generated["endpoints"]}
-    header, _, _ = out.read_text().partition("provider:")
-    out.write_text(header + yaml.safe_dump(doc, sort_keys=False, allow_unicode=True, width=4096))
-    one_vocabulary(out)
     return out, {"models": len(endpoints)}
 
 
@@ -1808,7 +1857,7 @@ def google_entry(
     desc = clean(m.get("description") or "")
     tail = ".".join(mid.split(".")[-2:])
     entry: dict = {
-        "id": f"{provider}.x." + re.sub(r"[^a-z0-9]+", "-", mid.lower()).strip("-"),
+        "id": slug_id(provider, mid),
         "tier": "extended",
         "platform": platform,
         "method": str(m["httpMethod"]).upper(),
@@ -2048,14 +2097,14 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
             if _route_key(e["method"], e["path"]) in skip:
                 continue
             # discovery ids collide across the six services (accounts.list exists in three of them)
-            e["id"] = f"{provider}.x.{service.removeprefix('mybusiness')}-" + e["id"].split(".x.", 1)[1]
+            e["id"] = slug_id(provider, f"{service.removeprefix('mybusiness')}-{m['id']}")
             off_host += bool(host)
             endpoints.append(e)
     for slug, method, path, summary in GBP_V4:
         if _route_key(method, path) in skip:
             continue
         endpoints.append({
-            "id": f"{provider}.x.v4-{slug}", "tier": "extended", "platform": "google-business",
+            "id": f"{provider}.v4-{slug}", "tier": "extended", "platform": "google-business",
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "host": "mybusiness.googleapis.com", "cost": FREE_QUOTA,
             "docs_url": "https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews",
@@ -2231,7 +2280,7 @@ def ingest_google_ads(refresh: bool) -> tuple[Path, dict]:
         if _route_key("POST", path) in skip:
             break
         endpoints.append({
-            "id": f"{provider}.x.gaql-{resource.replace('_', '-')}",
+            "id": f"{provider}.gaql-{resource.replace('_', '-')}",
             "tier": "extended",
             "platform": "google-ads",
             "method": "POST",
@@ -2302,7 +2351,7 @@ X_OWN = re.compile(
 # stranger to it, so a connected member reading their own timeline pays the ordinary Posts rate.
 # Pricing those routes at $0.001 would have under-billed the calls treg is charged the most for.
 X_PRICING_URL = "https://docs.x.com/x-api/getting-started/pricing"
-X_PRICE_CHECKED = "2026-08-18"
+X_PRICE_CHECKED = "2026-12-22"
 
 # (value, cost type, unit) exactly as the card states it. Reads are per RESOURCE RETURNED; the
 # entries marked per_call are the card's own per-REQUEST rows (counts and trends sit in the write
@@ -2338,6 +2387,9 @@ X_RATES = {
 # `api._oauth_billed_estimate` falls back to, so the published price still equals the metered one —
 # `inferred` says we are quoting treg's fallback, not a rate X published.
 X_FALLBACK_READ, X_FALLBACK_WRITE = "posts", "post_create"
+
+# Page sizes X documents in prose and leaves out of the spec.
+X_PAGE_DEFAULTS = {"/2/users/{id}/mentions": 10}
 
 # (methods, path regex, rate key, confidence). FIRST MATCH WINS, so the specific rows precede the
 # families they sit inside. `documented` means the card names this resource; `inferred` means the
@@ -2394,12 +2446,23 @@ X_ROUTE_RATES: list[tuple[str, str, str, str]] = [
 _X_COMPILED = [(set(ms.split("|")), re.compile(rx), key, conf) for ms, rx, key, conf in X_ROUTE_RATES]
 
 
-def _x_cost(method: str, path: str, scope: str = "") -> dict:
-    """The rate `api._oauth_billed_estimate` will actually charge this route, written down.
+def _x_reserve(path: str, query: dict[str, dict]) -> dict | None:
+    """The most resources one read can return, by the page size or the id list its spec declares.
+    A page size without a documented default holds the largest default X documents elsewhere. A
+    route with neither holds, and bills at most, one resource."""
+    if "max_results" in query:
+        size = query["max_results"]
+        return {"rows": {"param": "query.max_results", "max": size["maximum"],
+                         "default": {"value": size.get("default") or X_PAGE_DEFAULTS.get(path, 100), "source": "docs"}}}
+    for name in ("ids", "usernames", "user_ids", "media_keys"):
+        if name in query:
+            return {"entities": {"from": f"query.{name}", "max": 100}}
+    return None
 
-    Never returns `free`: nothing on X's v2 API is free to treg any more, and a `free` block here
-    both misleads the catalog reader and is skipped by the meter (its `usd` is 0, which is falsy),
-    so the two numbers silently disagree — the display says $0 and the balance says otherwise."""
+
+def _x_cost(method: str, path: str, query: dict[str, dict]) -> dict:
+    """The billing keys of one route. Nothing on X's v2 API is free to treg, so a route whose
+    resource the card does not name takes the rate an unlisted route is billed at."""
     key = conf = None
     for methods, rx, k, c in _X_COMPILED:
         if method in methods and rx.search(path):
@@ -2416,11 +2479,16 @@ def _x_cost(method: str, path: str, scope: str = "") -> dict:
                 f"{'per resource' if ctype == 'per_result' else 'per request'} — the same figure "
                 f"the proxy falls back to") if key in (X_FALLBACK_READ, X_FALLBACK_WRITE) else \
                (f"{note}; which row applies is a judgement call, and this takes the dearer reading")
-    if key == "post_create" and conf == "documented":
-        note += " — $0.200 when the text carries a URL, which the proxy prices at the higher rate"
-    return {"type": ctype, "value": value, "currency": "USD", "per": 1, "unit": unit,
-            "source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
-            "confidence": conf, "note": note}
+    out = {"price": {"value": _money(value), "currency": "USD", "per": 1, "unit": unit, "note": note},
+           "provenance": {"source": "docs", "source_url": X_PRICING_URL, "checked": X_PRICE_CHECKED,
+                          "confidence": conf}}
+    if ctype == "per_call":
+        return {**out, "bill": {"miss": "charged", "error": "charged"}}
+    reserve = _x_reserve(path, query)
+    return {**out,
+            **({"reserve": reserve, "settle": {"count": {"path": "response.data"}}} if reserve else {}),
+            "miss": {"when": [{"path": "response", "op": "present"},
+                              {"any": [{"path": "response.data", "op": op} for op in ("absent", "empty")]}]}}
 
 
 def _x_scopes(op: dict) -> list[str]:
@@ -2449,14 +2517,14 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
             summary = clean(op.get("summary") or "") or clean(op.get("description") or "") or opid
             scope = "own_account" if (method != "GET" or X_OWN.search(path)) else "any_account"
             entry: dict = {
-                "id": f"{provider}.x.{re.sub(r'[^a-z0-9]+', '-', slug).strip('-')}",
-                "tier": "extended",
+                "id": slug_id(provider, slug),
                 "platform": "x",
                 "method": method,
                 "path": path,
                 "summary": summary[:400],
                 "scope": scope,
-                "cost": _x_cost(method, path, scope),
+                **_x_cost(method, path, {p["name"]: p.get("schema") or {} for p in op.get("parameters") or []
+                                         if p.get("name") and p.get("in") == "query"}),
                 "docs_url": "https://docs.x.com/x-api",
             }
             needed = _x_scopes(op)
@@ -2733,7 +2801,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         if (method.upper(), path) in skip:
             continue
         entry: dict = {
-            "id": f"{service}.x.{slug}", "tier": "extended", "platform": platform,
+            "id": f"{service}.{slug}", "tier": "extended", "platform": platform,
             "method": method, "path": path, "summary": summary, "scope": "own_account",
             "cost": {"type": "free", "value": 0.0, "currency": "USD",
                      "unit": "call",

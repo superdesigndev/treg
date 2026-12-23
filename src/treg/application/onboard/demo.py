@@ -19,8 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import crypto
 from ...domain.governance.teams import (
-    _unique_slug,
+    unique_slug,
+    ErasedArchive,
     cascade_delete_org,
+    finish_archive_erasure,
     drop_member_deny_rules,
     require_owned_team_slot,
 )
@@ -73,7 +75,7 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
     await require_owned_team_slot(db, owner.id)
     name = (team_name or "").strip() or "Acme Design"
-    org = Org(name=name, slug=await _unique_slug(_slug(name), db), demo=True)
+    org = Org(name=name, slug=await unique_slug(_slug(name), db), demo=True)
     db.add(org)
     await db.flush()
 
@@ -123,12 +125,12 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
 async def reset(db: AsyncSession, owner: User) -> dict:
     """Remove every demo team this owner has, plus any demo users left with no memberships."""
-    removed = []
+    removed, erased = [], ErasedArchive()
     while True:
         org = await existing_demo_org(db, owner)
         if org is None:
             break
-        await cascade_delete_org(org, db)  # the shared cascade, never a private table list
+        await cascade_delete_org(org, db, erased=erased)  # the shared cascade, never a private table list
         removed.append(org.slug)
         await db.flush()
     # dashboard flow: demo teammates the user invited into their OWN (real) teams — drop those memberships
@@ -149,6 +151,8 @@ async def reset(db: AsyncSession, owner: User) -> dict:
             # `DenyRule.user_id` is a foreign key: sweep first or Postgres refuses the delete.
             await drop_member_deny_rules(db, u.id)
             await db.delete(u)
+    await db.flush()
+    await finish_archive_erasure(db, erased)
     await db.commit()
     return {"removed": removed}
 

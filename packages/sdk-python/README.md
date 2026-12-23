@@ -26,11 +26,19 @@ For a call that starts a slow job, `cost_micro` is the amount treg reserved, not
 is done, read `charged_micro` from `treg.calls.get(call_id)`.
 
 `treg.catalog.get(f"{endpoint_id}:free")` returns the base endpoint's details. Check
-`endpoint.daily_free` for the offer before calling. The plain ID can incur the listed price.
+`endpoint.daily_free` for the offer before calling. If `unavailable_until` is present, wait until
+that UTC time even when `left` is positive. A paused `:free` lookup has no call template.
+The plain ID can incur the listed price.
+
+Use `treg.calls.result(call_id)` to recover an answer without calling the provider again.
+For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
+holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
+When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.
 
 ## Managed Auth: your end users' accounts
 
-**1. Once:** ask treg to turn this on for your team. Then a team admin opens
+**1. Once:** Managed Auth is on for every team, for Google Search Console, Analytics, Tag Manager
+and Business Profile (ask dev@treg.to for another platform). A team admin opens
 **Team > Managed Auth** on the dashboard and sets the platforms, the limits for each end user, and the
 domains treg may send end users back to.
 

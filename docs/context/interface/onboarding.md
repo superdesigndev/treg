@@ -38,12 +38,17 @@ carries the same agent picker and setup line for anyone who skipped it. A use-ca
 `/app?ref=<page>` is stashed in `localStorage['treg-ref']` because sign-in reloads the page, and
 `_welcomeAgentFromRef` preselects that agent (unknown refs are ignored).
 
-Getting started says whether the setup worked. `pollFirstCall` reads `GET /orgs/{id}/first-call`
-when the page opens, then once per pause (bounded rounds, the next pause only after the last read
-settles) until a first call shows; `startStage` turns the answer into "Waiting for your agent…",
-"Connected" or "First call made: <tool>". Copying the setup line or opening the connector or plugin
-link starts a new round; leaving the page or switching teams cancels it, and an answer for another
-team is never shown. A team that already made a call gets one read and no polling.
+Getting started reads `GET /orgs/{id}/first-call`. `startStage` shows "Waiting for your agent…"
+until a team call or check-in identifies a caller, this member uses an active Default or Additional
+key, or this user has a live MCP OAuth grant for this team. That last signal starts at token
+exchange, so consent alone leaves the page waiting. "Connected" gives way to "First call made:
+<tool>" after the team's first successful call.
+
+`pollFirstCall` reads on entry, then waits between reads for a bounded round. Leaving or switching
+teams cancels the round. Returning to a visible tab (`visibilitychange`) restarts an exhausted
+round without interrupting an active read. A 401, 403 or 404 blocks automatic retries for that
+team until an explicit poll, such as "Check again", copying the setup line or opening a connector
+or plugin link. Once the first call is known, polling stops for that team.
 
 Getting started shows the team's signed Default key, which is revealable again on purpose: the
 server derives it from signed identity, team and Default generation. Additional and agent keys are

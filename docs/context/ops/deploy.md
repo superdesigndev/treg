@@ -347,10 +347,11 @@ Team reports that aggregate whole windows of the audit and ledger tables (`/orgs
 `/orgs/{id}/usage/by-tag`, `/orgs/{id}/agents/observed`), and `GET /calls` with its pages of whole
 audit rows, take `get_report_session`, which opens
 `read_session_maker` (the replica when configured, else the API pool). At most `_REPORT_SLOTS`
-reports run per process; a report that cannot get a slot within `_REPORT_WAIT_S`, or exceeds
-`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, answers
-`429 {"report_busy": "busy" | "timeout"}` with `Retry-After: 2`. That is not `treg_saturated` and
-records no `db_pool` fault. The deadline is an `asyncio.timeout` around the dependency's yield:
+reports run per process. A report that cannot get a slot within `_REPORT_WAIT_S`, exceeds
+`_REPORT_STATEMENT_TIMEOUT_MS` per statement or `_REPORT_DEADLINE_S` overall, or conflicts with
+replica recovery answers `429 {"report_busy": "busy" | "timeout" | "conflict"}` with
+`Retry-After: 2`. This records no `db_pool` fault and leaves `treg_saturated` unset.
+The deadline is an `asyncio.timeout` around the dependency's yield:
 FastAPI runs a dependency body and the endpoint in one task, and cancelling an in-flight asyncpg
 query cancels it on the server.
 
@@ -784,6 +785,12 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   waits a bounded time before it exits for the freezes it owes (a hub check settles child calls
   too), waking any that were pausing before another attempt, and says on stderr how many it
   lost.
+- **`team-accounts sweep`** (also `team-accounts close`) closes, with the provider's main key, the
+  provider accounts of deleted teams and blanks their keys, applies the provider events whose
+  delivery it gave up on, and deletes events older than 30 days
+  ([team accounts](../architecture/team-accounts.md), "The sweep"). Run it hourly; until it runs, a
+  deleted team's numbers keep their inbound credit on treg's main account. It exits 1 only when an
+  account has kept failing to close for a day.
 - **`billing reconcile`** checks the top-ups Stripe collected against the ledger
   ([money](../architecture/money.md), "Reconciliation against Stripe"); run it at least daily with an
   overlapping `--hours`. It exits 1 on a gap and posts to `TREG_OPS_SLACK_WEBHOOK_URL` when set.
@@ -835,6 +842,28 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   "Row retention").
 - **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
   being shown or read but stay in the database.
+- **Call record partitions** (PostgreSQL). `usage rollup` creates the coming week partitions of a
+  partitioned `callrecord` before it folds, and every release does the same; while `callrecord`
+  is the plain table both are no-ops. A `usage rollup` run whose partition upkeep failed still
+  folds, logs "callrecord partition upkeep failed" as an error and exits 1, so alert on either.
+  `admin callrecord-partitions` does only that step. `admin callrecord-backfill --days N` copies
+  call records into `callrecord_partitioned` beside live traffic and resumes when run again
+  (`--max-replica-lag S` waits while the replica is more than `S` seconds behind, and refuses
+  with exit 2 when the read pool reaches no replica); it needs only
+  the database, not `verify_db()`. Until the swap, a migration that adds a column or an index to
+  `callrecord` must add it to `callrecord_partitioned` too, and `TREG_API_DATABASE_URL` stays unset
+  (the readers that return a call record id must not sit behind a pooler when its type changes)
+  ([data model](../architecture/data-model.md), "preparing weekly partitions and a 64-bit id").
+  Around the copy:
+  - Start it only when every process, workers and crons included, runs a build that knows the
+    copies: an older one deletes a team, erases call data or purges evidence in `callrecord` alone.
+  - Before rolling back past that build, stop the copy and empty it with its progress note:
+    `TRUNCATE callrecord_partitioned; COMMENT ON TABLE callrecord_partitioned IS NULL;`.
+  - Prefer no `--max-seconds`. Every run first rescans the overlap below the last copied id
+    (`COMMIT_MARGIN`); a limit shorter than that rescan, pauses included, never gets further.
+  - Alembic 0164 changes the type of the rollup cursors. If processes of the build before it linger
+    behind a transaction pooler, their cursor reads keep failing on the pooler's old prepared
+    statements: recycle its server connections (PgBouncer: `RECONNECT`), after a rollback too.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.
 - **`jev xboost`** needs `TREG_JEV_TREG_TOKEN` (a member token, so its spend is an ordinary bill) and

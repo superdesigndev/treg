@@ -81,6 +81,15 @@ async def test_concurrent_instances_never_overissue(store):
     await other.aclose()
 
 
+async def test_a_rule_set_before_a_rename_still_limits_the_tool(store):
+    former, tool = "diffbot.x.web-search", "diffbot.web-search"
+    await put_rule(store, endpoint=former, limit=1)
+    assert await store.admit(42, tool) == "allowed"
+    assert (await state(store, endpoint=former))["used"] == 1
+    assert await store.admit_many(((42, "example.read"), (42, tool))) == ("exceeded", (42, tool))
+    assert await store.admit(43, tool) == "allowed"
+
+
 async def test_zero_quota_and_exact_pairs_and_disabled_tombstone(store):
     await put_rule(store, limit=0, used=5)
     assert await store.admit(42, "example.read") == "exceeded"

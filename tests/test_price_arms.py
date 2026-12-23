@@ -1,13 +1,15 @@
 """The price output experiments (`routers.views.prices`): `routed_price=typical_p90` shows a routed row's
-typical and p90 cost per successful call across teams, `price_units=per_1k` a price under $0.1 per 1K
-units. Each arm reads on catalog search and get, CLI and MCP; the control arm and no arm read as
+typical and p90 cost per successful call across teams, `price_units=per_1k` every price of an answer per
+1K units when their median is under $0.1. Each arm reads on catalog search and get, CLI and MCP; the control arm and no arm read as
 before; numeric price fields never change."""
 from __future__ import annotations
 
 import copy
 import csv
 import json
+import re
 from datetime import datetime, timedelta, timezone
+from statistics import median
 
 import httpx
 import pytest
@@ -28,10 +30,11 @@ from treg.config import get_settings
 from treg.domain.catalog import stats
 from treg.domain.identity import session
 from treg.infra import db
-from treg.routers.views import prices
+from treg.routers.views import catalog as catalog_views, prices
 
 QUERY = "find work email"
-TYPICAL, P90 = "~$0.01/successful call (p90 $0.014, last 7 days)", "~$10/1K successful calls (p90 $14, last 7 days)"
+PHONE = "treg.people.phone.find"
+TYPICAL, P90 = "~$0.01/success (p90 $0.014)", "~$10/1K successes (p90 $14)"
 
 
 def _arms(routed: str | None = None, units: str | None = None) -> str:
@@ -46,13 +49,14 @@ def _arms(routed: str | None = None, units: str | None = None) -> str:
     return json.dumps(config) if config else ""
 
 
-async def _seed_costs(*, teams: int = 11, reaches_back: bool = True) -> None:
+async def _seed_costs(*, teams: int = 11, reaches_back: bool = True, endpoint_id: str = ROUTED) -> None:
     """Team i is charged $0.005 + $0.001*i per successful call, three each, a day ago: a median of
     $0.01 and a p90 of $0.014 across eleven teams. `reaches_back` adds a row before the window."""
     for i in range(teams):
-        await _parent_row(1000 + i, ago=timedelta(days=1), hit=True, charged=5_000 + 1_000 * i, n=3)
+        await _parent_row(1000 + i, ago=timedelta(days=1), hit=True, charged=5_000 + 1_000 * i, n=3,
+                          endpoint_id=endpoint_id)
     if reaches_back:
-        await _parent_row(999, ago=timedelta(days=9), hit=True, charged=5_000)
+        await _parent_row(999, ago=timedelta(days=9), hit=True, charged=5_000, endpoint_id=endpoint_id)
     await _fold()
 
 
@@ -67,18 +71,18 @@ async def caller(clients, enrichment_on):
         mcp.clear_endpoint_observation_reader(reader)
 
 
-async def _answers(clients, account) -> dict:
+async def _answers(clients, account, *, query: str = QUERY, endpoint_id: str = ROUTED) -> dict:
     """What one caller reads: the CLI search and get pages and the MCP search and get results (the
     text block and structuredContent), after the observation caches have settled."""
     token = session.make_identity(account["id"])
-    cli = CLI | {"X-Treg-Token": token, "X-Treg-Org": account["org"], "X-Treg-View": "1"}
+    cli = CLI | {"X-Treg-Catalog-Output": "text", "X-Treg-Token": token, "X-Treg-Org": account["org"], "X-Treg-View": "1"}
 
     async def once() -> dict:
-        search = await clients.get("/catalog/search", params={"q": QUERY}, headers=cli)
-        get = await clients.get(f"/catalog/endpoints/{ROUTED}", headers=cli)
+        search = await clients.get("/catalog/search", params={"q": query}, headers=cli)
+        get = await clients.get(f"/catalog/endpoints/{endpoint_id}", headers=cli)
         async with paired_mcp_session() as client:
-            mcp_search = await _tool(client, "/mcp/", token, "catalog_search", {"query": QUERY}, modern=True)
-            mcp_get = await _get(client, token, ROUTED, modern=True)
+            mcp_search = await _tool(client, "/mcp/", token, "catalog_search", {"query": query}, modern=True)
+            mcp_get = await _get(client, token, endpoint_id, modern=True)
         return {"cli_search": search.json()["text"], "cli_get": get.json()["text"],
                 "mcp_search": mcp_search, "mcp_get": mcp_get}
 
@@ -101,14 +105,30 @@ def _cli_prices(text: str) -> dict[str, str]:
     return {cells[0]: cells[2] for cells in csv.reader(rows) if len(cells) >= 4}
 
 
+def _get_prices(text: str) -> list[str]:
+    """Every price a CLI `catalog get` page prints in a price line or a price column."""
+    return [line for line in text.splitlines() if re.match(r"(price|overflow_price|daily_free): |  [a-z0-9-]+\.", line)]
+
+
+PER_1K = re.compile(r"\$[\d.]+\+?/1K [A-Za-z_]+")
+PER_UNIT = re.compile(r"(?<!\(~)\$[\d.]+\+?/(?!s\b|1K )[A-Za-z_]+(?!\s*\w)")
+
+
+def _units(prices_shown) -> set[str]:
+    """Which of the two ways of naming a unit these prices use."""
+    return {name for price in prices_shown for name, how in (("per 1K", PER_1K), ("per unit", PER_UNIT))
+            if how.search(price)}
+
+
 def _without_price(answer: dict) -> dict:
-    """The MCP answers with the one field a price arm adds taken out."""
+    """The MCP answers with the printed prices, all a price arm may change, taken out."""
     out = copy.deepcopy(answer)
     for body in out["mcp_search"]:
         for row in body["results"]:
             row.pop("price", None)
     for body in out["mcp_get"]:
-        body["endpoint"].pop("price", None)
+        for shown in (body["endpoint"], *body["endpoint"].get("routes", [])):
+            shown.pop("price", None)
     return {"mcp_search": out["mcp_search"], "mcp_get": out["mcp_get"]}
 
 
@@ -132,7 +152,7 @@ async def test_the_control_arm_and_no_arm_read_the_same_on_both_surfaces(caller,
         seen.append(await _answers(clients, caller))
     assert all(answer == seen[0] for answer in seen[1:])
     assert "~$" not in seen[0]["cli_search"] and "/1K" not in seen[0]["cli_search"]
-    assert _cli_prices(seen[0]["cli_search"])[ROUTED] == "$0.00095/success"
+    assert _cli_prices(seen[0]["cli_search"])[ROUTED] == "$0.00099/success"
     assert not any("price" in row for row in seen[0]["mcp_search"][0]["results"])
 
 
@@ -144,7 +164,7 @@ async def test_typical_p90_shows_the_routed_price_and_keeps_every_number(caller,
     shown = await _answers(clients, caller)
 
     assert _cli_prices(shown["cli_search"])[ROUTED] == TYPICAL
-    assert f"price: \"{TYPICAL}\"" in shown["cli_get"]
+    assert f"price: {TYPICAL}\n" in shown["cli_get"]
     assert _row(shown, ROUTED)["price"] == TYPICAL
     assert shown["mcp_get"][0]["endpoint"]["price"] == shown["mcp_get"][1]["endpoint"]["price"] == TYPICAL
     _same_text_on_both_surfaces(shown)
@@ -162,7 +182,7 @@ async def test_a_row_without_a_whole_window_or_a_spread_keeps_its_control_price(
     shown = await _answers(clients, caller)
     assert (shown["cli_search"], shown["cli_get"]) == (control["cli_search"], control["cli_get"])
     assert _without_price(shown) == _without_price(control)
-    assert _row(shown, ROUTED)["price"] == "$0.00095/success", "the arm still says the price, as control prints it"
+    assert _row(shown, ROUTED)["price"] == "$0.00099/success", "the arm still says the price, as control prints it"
     _same_text_on_both_surfaces(shown)
 
 
@@ -174,10 +194,10 @@ async def test_per_1k_shows_small_prices_per_1k_units_beside_unchanged_numbers(c
     shown = await _answers(clients, caller)
 
     cli = _cli_prices(shown["cli_search"])
-    assert cli[ROUTED] == cli["crawl4ai.people.email.find"] == "$0.95/1K successful calls"
-    assert 'price: "variable, $0.00095–$0.218 per hit"' in shown["cli_get"], "a routed get's range is control text"
-    assert _row(shown, "crawl4ai.people.email.find")["price"] == "$0.95/1K successful calls"
-    assert shown["mcp_get"][0]["endpoint"]["price"] == "variable, $0.00095–$0.218 per hit"
+    assert cli[ROUTED] == cli["crawl4ai.people.email.find"] == "$0.99/1K successes"
+    assert 'price: "variable, $0.00099–$0.218 per hit"' in shown["cli_get"], "a routed get's range is control text"
+    assert _row(shown, "crawl4ai.people.email.find")["price"] == "$0.99/1K successes"
+    assert shown["mcp_get"][0]["endpoint"]["price"] == "variable, $0.00099–$0.218 per hit"
     _same_text_on_both_surfaces(shown)
     assert _without_price(shown) == _without_price(control)
 
@@ -187,9 +207,69 @@ async def test_both_factors_compose(caller, clients, monkeypatch):
     monkeypatch.setattr(get_settings(), "output_experiments", _arms("typical_p90", "per_1k"))
     shown = await _answers(clients, caller)
     assert _cli_prices(shown["cli_search"])[ROUTED] == _row(shown, ROUTED)["price"] == P90
-    assert f"price: \"{P90}\"" in shown["cli_get"] and shown["mcp_get"][0]["endpoint"]["price"] == P90
-    assert _row(shown, "crawl4ai.people.email.find")["price"] == "$0.95/1K successful calls"
+    assert f"price: {P90}\n" in shown["cli_get"] and shown["mcp_get"][0]["endpoint"]["price"] == P90
+    assert _row(shown, "crawl4ai.people.email.find")["price"] == "$0.99/1K successes"
     _same_text_on_both_surfaces(shown)
+
+
+async def test_a_page_of_mostly_small_prices_shows_every_price_per_1k(caller, clients, monkeypatch):
+    """Its large prices too, on search and on get, whose routes and other providers count as its page."""
+    await _seed_costs()
+    monkeypatch.setattr(get_settings(), "output_experiments", "")
+    control = await _answers(clients, caller)
+    large = {i for i, p in _cli_prices(control["cli_search"]).items()
+             if (top := re.search(r"\$([\d.]+)/success", p)) and float(top.group(1)) >= 0.1}
+    assert large, "the page has prices on both sides of $0.1"
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms("typical_p90", "per_1k"))
+    shown = await _answers(clients, caller)
+    cli = _cli_prices(shown["cli_search"])
+    assert _units(cli.values()) == _units(r["price"] for r in shown["mcp_search"][0]["results"]) == {"per 1K"}
+    assert all(re.fullmatch(r"\$\d{3,}/1K successes", cli[i]) for i in large)
+    assert _units(_get_prices(shown["cli_get"])) == {"per 1K"}
+    assert _units(r["price"] for r in shown["mcp_get"][0]["endpoint"]["routes"]) == {"per 1K"}
+
+
+async def test_a_page_of_mostly_large_prices_keeps_every_unit(caller, clients, monkeypatch):
+    read = {"query": "image generation", "endpoint_id": "google-ai.image-gen.gemini-3-pro-image"}
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms(units="control"))
+    control = await _answers(clients, caller, **read)
+    tops = [float(top) for p in _cli_prices(control["cli_search"]).values() for top in re.findall(r"([\d.]+)/success", p)]
+    assert min(tops) < 0.1 <= median(tops), "the page has prices on both sides of $0.1, most of them above"
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms(units="per_1k"))
+    shown = await _answers(clients, caller, **read)
+    assert (shown["cli_search"], shown["cli_get"]) == (control["cli_search"], control["cli_get"])
+    assert _without_price(shown) == _without_price(control)
+    _same_text_on_both_surfaces(shown)
+
+
+def test_a_routed_row_keeps_the_units_of_a_page_of_mostly_large_prices():
+    def row(endpoint_id: str, usd: float, **fields) -> dict:
+        return {"id": endpoint_id, "provider": endpoint_id.split(".")[0],
+                "cost": {"type": "per_success", "usd": usd, "currency": "USD"}, **fields}
+
+    def shown(*usd: float) -> dict[str, str]:
+        rows = [row(ROUTED, 0.00099, kind="routed", daily_free={"left": 5, "limit": 10}),
+                *(row(f"p{i}.x", u) for i, u in enumerate(usd))]
+        page = catalog_views.search_prices(rows, BOTH, {ROUTED: _routed_cost(10_000, 14_000)})
+        view, _ = catalog_views.search({"results": rows, "total": len(rows)}, query="x", days=None, sort="best",
+                                       connected=set, shown=page)
+        return {r["id"]: r["price"] for r in view["results"]}
+
+    assert shown(0.02, 0.2, 0.3) == {
+        ROUTED: f"5/10 daily free left, then {TYPICAL}", "p0.x": "$0.02/success", "p1.x": "$0.2/success", "p2.x": "$0.3/success"}
+    assert shown(0.02, 0.05, 0.3) == {
+        ROUTED: f"5/10 daily free left, then {P90}", "p0.x": "$20/1K successes", "p1.x": "$50/1K successes",
+        "p2.x": "$300/1K successes"}
+
+
+async def test_a_providers_price_follows_its_jobs_other_providers_on_both_surfaces(caller, clients, monkeypatch):
+    """The CLI prints them beside it, and the MCP `price` is the CLI's text."""
+    await _seed_costs(endpoint_id=PHONE)
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms("typical_p90", "per_1k"))
+    shown = await _answers(clients, caller, endpoint_id="leadmagic.people.phone.find")
+    assert shown["mcp_get"][0]["endpoint"]["price"] == "$125/1K successes"
+    assert "price: $125/1K successes\n" in shown["cli_get"] and P90 in shown["cli_get"]
+    assert _units(_get_prices(shown["cli_get"])) == {"per 1K"}
 
 
 async def test_events_carry_the_price_arms_and_reading_them_costs_no_database_or_http(
@@ -234,55 +314,94 @@ async def test_events_carry_the_price_arms_and_reading_them_costs_no_database_or
     assert ox.arms(token) == {"routed_price": "typical_p90", "price_units": "per_1k"}
 
 
-def _routed_cost(median: int | None, p90: int | None, *, window: int = 7, first_ago: int = 9) -> dict:
+BOTH = {"routed_price": "typical_p90", "price_units": "per_1k"}
+
+
+def _routed_cost(typical: int | None, p90: int | None, *, window: int = 7, first_ago: int = 9) -> dict:
     at = datetime.now(timezone.utc).replace(tzinfo=None)
-    return {"cost_per_success_median_micro": median, "cost_per_success_p90_micro": p90,
-            "distribution_window_days": window if median is not None else None,
-            "distribution_window_start": stats.window_days(at, days=window) if median is not None else None,
+    return {"cost_per_success_median_micro": typical, "cost_per_success_p90_micro": p90,
+            "distribution_window_days": window if typical is not None else None,
+            "distribution_window_start": stats.window_days(at, days=window) if typical is not None else None,
             "first_day": (at - timedelta(days=first_ago)).strftime("%Y-%m-%d"),
             "computed_at": at.isoformat(timespec="seconds") + "Z"}
 
 
-@pytest.mark.parametrize("cost,routed,units,text", [
-    (_routed_cost(4_210, 9_870), "typical_p90", None, "~$0.00421/successful call (p90 $0.00987, last 7 days)"),
-    (_routed_cost(4_210, 9_870), "typical_p90", "per_1k", "~$4.21/1K successful calls (p90 $9.87, last 7 days)"),
-    (_routed_cost(3_000, 8_000), "typical_p90", "per_1k", "~$3/1K successful calls (p90 $8, last 7 days)"),
-    (_routed_cost(420, 1_330), "typical_p90", "per_1k", "~$0.42/1K successful calls (p90 $1.33, last 7 days)"),
-    (_routed_cost(120_000, 300_000, window=30, first_ago=31), "typical_p90", "per_1k",
-     "~$0.12/successful call (p90 $0.3, last 30 days)"),
-    (_routed_cost(4_210, 9_870, first_ago=6), "typical_p90", None, None),     # the rows start inside the window
-    (_routed_cost(None, None), "typical_p90", None, None),                     # no spread
-    (_routed_cost(4_210, 9_870), "control", "per_1k", None),
+@pytest.mark.parametrize("cost,arms,others,text", [
+    (_routed_cost(4_210, 9_870), {"routed_price": "typical_p90"}, [], "~$0.00421/success (p90 $0.00987)"),
+    (_routed_cost(4_210, 9_870), BOTH, [], "~$4.21/1K successes (p90 $9.87)"),
+    (_routed_cost(420, 1_330), BOTH, [], "~$0.42/1K successes (p90 $1.33)"),
+    (_routed_cost(4_210, 9_870), BOTH, ["$0.2/call", "$0.3/call"], "~$0.00421/success (p90 $0.00987)"),
+    (_routed_cost(120_000, 1_234_000), BOTH, ["$0.002/call", "$0.003/call"], "~$120/1K successes (p90 $1230)"),
+    (_routed_cost(120_000, 300_000, window=30, first_ago=31), BOTH, [], "~$0.12/success (p90 $0.3)"),
+    (_routed_cost(4_210, 9_870, first_ago=6), BOTH, [], None),     # the rows start inside the window
+    (_routed_cost(None, None), BOTH, [], None),                     # no spread
+    (_routed_cost(4_210, 9_870), {"routed_price": "control", "price_units": "per_1k"}, [], None),
 ])
-def test_the_routed_price_reads_as_tested(cost, routed, units, text):
-    shown = prices.prices({"routed_price": routed} | ({"price_units": units} if units else {}), {ROUTED: cost})
-    assert shown.routed_text(ROUTED) == text
+def test_the_routed_price_follows_the_page(cost, arms, others, text):
+    page = [(ROUTED, "$0.00099/success"), *((None, price) for price in others)]
+    assert prices.prices(arms, page, {ROUTED: cost}).routed_text(ROUTED) == text
 
 
 @pytest.mark.parametrize("before,after", [
-    ("$0.00018/success", "$0.18/1K successful calls"),
+    ("$0.00018/success", "$0.18/1K successes"),
     ("$0.00124/call", "$1.24/1K calls"),
-    ("$0.00038/result", "$0.38/1K results"),
-    ("$0.000527/success", "$0.527/1K successful calls"),
     ("$0.0019-$0.095/row", "$1.9-$95/1K rows"),
-    ("$0.276/success", "$0.276/success"),
-    ("$0.05-$0.2/call", "$0.05-$0.2/call"),
-    ("free", "free"),
-    ("variable", "variable"),
-    ("50/50 daily free left, then $0.00095/success", "50/50 daily free left, then $0.95/1K successful calls"),
+    ("$0.276/success", "$276/1K successes"),
+    ("$0.05-$0.2/call", "$50-$200/1K calls"),
+    ("$1.5/call", "$1500/1K calls"),
+    ("$1.2e-07/result", "$0.00012/1K results"),
+    ("$0.0019/URL", "$1.9/1K URLs"),
+    ("50/50 daily free left, then $0.00095/success", "50/50 daily free left, then $0.95/1K successes"),
     ("$0.0064/technology", "$6.4/1K technologies"),
-    ("$0.0245/started 10 emails", "$0.0245/started 10 emails"),
-    ("$0.0001/s", "$0.0001/s"),
+    *((same, same) for same in ("free", "variable", "free trial, 5 calls/day per team", "$0.0245/started 10 emails",
+                                "$0.0001/s", "$0.05/second", "5 api units/call")),
 ])
 def test_per_1k_text_reads_as_tested(before, after):
-    assert prices.prices({"price_units": "per_1k"}).text(before) == after
-    assert prices.prices({"price_units": "control"}).text(before) == before
+    small, large = [(None, "$0.002/call")], [(None, "$0.2/call")]
+    assert prices.prices({"price_units": "per_1k"}, small).text(before) == after
+    assert prices.prices({"price_units": "per_1k"}, large).text(before) == before
+    assert prices.prices({"price_units": "control"}, small).text(before) == before
+
+
+@pytest.mark.parametrize("page,per_1k", [
+    (["$0.01/call", "$0.02/call", "$5/call"], True),
+    (["$0.01/call", "$0.2/call", "$5/call"], False),
+    (["$0.04/call", "$0.16/call"], False),                         # a median of exactly $0.1
+    (["$0.001-$0.3/call"], False),                                 # a range counts by its top
+    (["$0.2/call", "free", "free", "$0.0001/s", "$0.0001/second", "1 api units/call", "variable"], False),
+    (["free", "variable"], False),
+    ([], False),
+])
+def test_the_median_of_the_per_unit_prices_decides(page, per_1k):
+    assert prices.prices({"price_units": "per_1k"}, [(None, price) for price in page]).per_1k is per_1k
+
+
+def test_a_get_counts_the_prices_it_shows():
+    """The overflow price and the routes or providers within the limit and the team's pin, not those
+    the answer leaves out."""
+    def cost(usd: float) -> dict:
+        return {"type": "per_call", "usd": usd, "currency": "USD"}
+
+    def per_1k(body: dict, limit: int | None = None, pin: str | None = None) -> bool:
+        return catalog_views.endpoint_prices(body, {"price_units": "per_1k"}, {}, limit=limit,
+                                             pinned=lambda _: pin).per_1k
+
+    own = {"id": "a.x", "provider": "a", "capability": "x", "cost": cost(0.01)}
+    siblings = [{"id": f"{p}.x", "provider": p, "cost": cost(usd)} for p, usd in (("b", 0.02), ("c", 1), ("d", 1), ("e", 1))]
+    body = {"endpoint": own, "siblings": siblings, "siblings_ranked": True}
+    assert not per_1k(body) and per_1k(body, limit=2) and per_1k(body, pin="b")
+    assert not per_1k({"endpoint": own | {"overflow_price_usd": 0.5}})
+    routed = {"endpoint": {"id": "treg.x", "kind": "routed", "provider": "treg", "cost": cost(0.01)},
+              "routing": {"plan": [{"endpoint_id": "b.x", "cost": cost(0.02), "usd": 5},
+                                   {"endpoint_id": "c.x", "cost": cost(0.02), "usd": 5}],
+                          "also": [{"endpoint_id": f"{p}.x", "cost": cost(1)} for p in "def"]}}
+    assert per_1k(routed) and not per_1k(routed, limit=5)
 
 
 async def test_a_daily_free_row_names_the_same_price_on_both_surfaces(caller, clients, monkeypatch, sponsor):
     monkeypatch.setattr(get_settings(), "output_experiments", _arms(units="per_1k"))
     token = session.make_identity(caller["id"])
-    cli = CLI | {"X-Treg-Token": token, "X-Treg-Org": caller["org"], "X-Treg-View": "1"}
+    cli = CLI | {"X-Treg-Catalog-Output": "text", "X-Treg-Token": token, "X-Treg-Org": caller["org"], "X-Treg-View": "1"}
     query = "fetchinio linkedin profile"
     page = (await clients.get("/catalog/search", params={"q": query}, headers=cli)).json()["text"]
     async with paired_mcp_session() as client:
@@ -292,19 +411,104 @@ async def test_a_daily_free_row_names_the_same_price_on_both_surfaces(caller, cl
     assert row["daily_free"] == _cli_prices(page)[FETCHIN] == "99/100 daily free left (sponsored by Acme), then $1.5/1K calls"
 
 
-async def test_the_frozen_v2_connector_never_shows_a_price_arm(caller, clients, monkeypatch):
+async def test_alias_shows_the_same_price_arm(caller, clients, monkeypatch):
     await _seed_costs()
     token = session.make_identity(caller["id"])
 
-    async def v2() -> list:
-        async with paired_mcp_session() as client:
-            return [await _tool(client, "/mcp/v2/", token, "catalog_search", {"query": QUERY}),
-                    await _get(client, token, ROUTED, path="/mcp/v2/")]
+    monkeypatch.setattr(get_settings(), "output_experiments", _arms("typical_p90", "per_1k"))
+    async with paired_mcp_session() as client:
+        await _tool(client, "/mcp/", token, "catalog_search", {"query": QUERY}, modern=True)
+        await app.state.endpoint_observation_reader.wait_for_idle()
+        for path in ("/mcp/", "/mcp/v2/"):
+            search = await _tool(client, path, token, "catalog_search", {"query": QUERY}, modern=True)
+            detail = await _get(client, token, ROUTED, path=path, modern=True)
+            for body in search:
+                assert next(row for row in body["results"] if row["endpoint_id"] == ROUTED)["price"] == P90
+            for body in detail:
+                assert body["endpoint"]["price"] == P90
 
-    await v2()
-    await app.state.endpoint_observation_reader.wait_for_idle()
-    seen = []
-    for config in ("", _arms("typical_p90", "per_1k")):
-        monkeypatch.setattr(get_settings(), "output_experiments", config)
-        seen.append(await v2())
-    assert seen[0] == seen[1]
+
+def _trial(arm, units="control"):
+    weights = {a: 100 if a == arm else 0 for a in ("control", "typical", "typical_p90")}
+    return json.dumps({**json.loads(_arms(units=units)), "routed_price_v2": {"arms": weights, "salt": "trial"}})
+
+
+@pytest.mark.parametrize("units,full", [("control", TYPICAL), ("per_1k", P90)])
+async def test_three_price_arms_compare_the_same_page(caller, clients, monkeypatch, posthog_events, units, full):
+    await _seed_costs()
+    seen = {}
+    for arm in ("control", "typical", "typical_p90"):
+        monkeypatch.setattr(get_settings(), "output_experiments", _trial(arm, units))
+        answer = seen[arm] = await _answers(clients, caller)
+        _same_text_on_both_surfaces(answer)
+        assert "price" in answer["mcp_get"][0]["endpoint"]
+        for body in answer["mcp_get"]:
+            if arm != "control":
+                assert body["endpoint"]["price"] == full
+        if arm != "control":
+            assert f"price: {full}\n" in answer["cli_get"]
+        expected = {"control": "$0.99/1K successes" if units == "per_1k" else "$0.00099/success",
+                    "typical": full.split(" (")[0], "typical_p90": full}[arm]
+        assert _cli_prices(answer["cli_search"])[ROUTED] == _row(answer, ROUTED)["price"] == expected
+        assert _without_price(answer) == _without_price(seen["control"])
+    events = [e["properties"] for e in await posthog_events("catalog_search_called")]
+    for source in ("cli", "mcp"):
+        for arm in seen:
+            rows = [e for e in events if e["source"] == source and e.get("exp_routed_price_v2") == arm]
+            assert len(rows) == 2
+            last = rows[-1]
+            assert last["routed_price_eligible"] == 1
+            assert last["routed_price_shown"] == int(arm != "control")
+            assert last["price_per_1k"] == (units == "per_1k")
+
+
+async def test_unavailable_estimates_never_count_as_exposure(caller, clients, monkeypatch, posthog_events):
+    await _seed_costs(reaches_back=False)
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+    page = await _answers(clients, caller)
+    _same_text_on_both_surfaces(page)
+    assert "~$" not in page["cli_search"]
+    rows = [e["properties"] for e in await posthog_events("catalog_search_called")]
+    assert {e["source"] for e in rows} == {"cli", "mcp"}
+    assert all(e["routed_price_shown"] == e["routed_price_eligible"] == 0 for e in rows)
+
+
+@pytest.mark.parametrize("mode", ["json", None])
+async def test_no_exposure_when_cli_output_is_json_or_unknown(caller, clients, monkeypatch, posthog_events, mode):
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+    headers = CLI | {"X-Treg-View": "1", "X-Treg-Token": session.make_identity(caller["id"])}
+    if mode:
+        headers["X-Treg-Catalog-Output"] = mode
+    result = await clients.get("/catalog/search", params={"q": QUERY}, headers=headers)
+    assert result.status_code == 200
+    event, = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert props["exp_routed_price_v2"] == "typical"
+    assert props["catalog_output"] == (mode or "unknown")
+    assert "routed_price_shown" not in props and "routed_price_eligible" not in props
+
+
+async def test_failed_cli_render_keeps_assignment_without_exposure(caller, clients, monkeypatch, posthog_events):
+    monkeypatch.setattr(get_settings(), "output_experiments", _trial("typical"))
+
+    def fail(*args, **kwargs):
+        raise ValueError("broken view")
+
+    monkeypatch.setattr(catalog_views, "search", fail)
+    headers = CLI | {"X-Treg-View": "1", "X-Treg-Token": session.make_identity(caller["id"]),
+                     "X-Treg-Catalog-Output": "text"}
+    result = await clients.get("/catalog/search", params={"q": QUERY}, headers=headers)
+    assert result.status_code == 200 and "results" in result.json()
+    event, = await posthog_events("catalog_search_called")
+    props = event["properties"]
+    assert props["exp_routed_price_v2"] == "typical"
+    assert "routed_price_shown" not in props and "routed_price_eligible" not in props
+
+
+def test_only_one_active_routed_price_factor(monkeypatch):
+    both = {**json.loads(_arms("control")), **json.loads(_trial("typical"))}
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(both))
+    assert not ox.running()
+    both["routed_price"]["enabled"] = False
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(both))
+    assert ox.arms("test") == {"routed_price_v2": "typical", "price_units": "control"}

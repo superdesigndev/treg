@@ -164,14 +164,21 @@ When a pull request changes loader, schema or validator source (anything under
 workflow), the same job also dumps the base checkout's catalog (`scripts/catalog_dump.py`: every
 field of the loaded `Catalog` and each row's cost view, sorted keys; a dataclass field at its
 default is left out, so adding a field nobody sets yet is not a difference) with the base's code and with
-the merge result's code (`--catalog`) and fails on any byte difference, naming the first differing
+the merge result's code (`--catalog`, which also reads that checkout's violation list) and fails on any byte difference, naming the first differing
 path ([catalog-schema](catalog-schema.md)). A pull request that also rewrites rows is held to that
 on its code alone; the replay judges the rows. A pull request that means to change how existing
 rows are served declares the dotted paths it changes in a fenced `dump-declared` block of its body,
 one glob per line with an optional `#` reason (`by_id.*.note`); the report names each glob and how
 many differences it covered, and any other difference still fails. A pure catalog data pull request
-skips it. The replay diff still runs and reports
-when the dump check fails.
+skips it. The replay diff still runs and reports when a catalog check fails.
+
+Changes to catalog data, the loader, routing, CLI views, call pricing, the dump script or the
+workflow also run `scripts/catalog_dump.py --views` on each checkout's own catalog. It compares
+quotes, platform eligibility, CLI prices and tables, route costs and miss charges for every base
+id. New ids pass. Declare changed fields and removed ids in a fenced `views-declared` block, one
+glob per line as above (`views.demo.*.cost_usd` or `views.demo.retired`). A new child can still
+change an existing route's view. Use `--views --compare BASE.json CANDIDATE.json --declared-in PR_BODY.md`
+to check locally.
 
 A base without the engine skips the comparison. The ordinary test suite also replays the whole
 fixture corpus, so a seam that starts raising fails every pull request, not only those that differ.

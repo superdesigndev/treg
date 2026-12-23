@@ -35,6 +35,28 @@ async def test_skill_md_explains_priced_mcp_templates_and_budget(clients):
     assert "agree on the expected total" in body
 
 
+@pytest.mark.parametrize("path", ["/llms.txt", "/skill.md", "/routing.md"])
+async def test_the_documents_say_which_route_a_bare_id_runs_and_how_to_pick_the_other(clients, monkeypatch, path):
+    """An agent that calls from a document alone sees no search row or catalog entry to tell it."""
+    from treg import call_variant
+    from treg.routers import web
+    monkeypatch.setattr(web, "routed_discovery_on", lambda: True)
+    body = " ".join((await clients.get(path)).text.split())
+    default = call_variant.NAMES[call_variant.DEFAULT_ROUTE].split()[-1]
+    assert re.search(rf"(bare id|id alone|with no suffix) runs (Treg Router )?{default}\b", body), path
+    for other in call_variant.offered_routes():
+        assert f":{other}`" in body, (path, other)
+
+
+def test_no_guide_shows_the_verify_header_on_a_bare_email_find():
+    """The bare id runs Pro, which checks an email find itself: the header adds nothing there."""
+    repo = Path(__file__).resolve().parent.parent
+    guides = [repo / "USAGE.md", *(repo / "src/treg/web").rglob("*.md"), *(repo / "plugins").rglob("*.md")]
+    shown = [(str(g.relative_to(repo)), m[0]) for g in guides for m in re.finditer(
+        r"treg call treg\.people\.email\.find(?:\.personal)? (?:[^\n]*\\\n)*[^\n]*", g.read_text(encoding="utf-8"))]
+    assert shown and not [x for x in shown if "Route-Verify" in x[1]]
+
+
 async def test_well_known_skills_index_advertises_the_skill(clients):
     """The agentskills.io convention: a host that serves this is itself a skill source, so treg can
     be installed from treg.to with no directory and no review queue in between."""
@@ -138,9 +160,11 @@ def test_served_skills_name_only_endpoints_that_exist():
     retired row would send it to a 404 mid-run, after money is spent on earlier steps; this fails first."""
     from treg.domain.catalog import store as catalog_store
 
-    ids = {e["id"] for e in catalog_store.load().endpoints}
+    endpoints = catalog_store.load().endpoints
+    ids, providers = {e["id"] for e in endpoints}, {e["provider"] for e in endpoints}
     skills = sorted((Path(__file__).resolve().parent.parent / "src/treg/web/skills").glob("*/SKILL.md"))
-    named = {p.parent.name: set(re.findall(r"`([a-z0-9]+(?:\.[a-z0-9_-]+){2,})`", p.read_text(encoding="utf-8")))
+    named = {p.parent.name: {token for token in re.findall(r"`([a-z0-9-]+(?:\.[a-z0-9_-]+)+)`", p.read_text(encoding="utf-8"))
+                             if token.split(".")[0] in providers}
              for p in skills}
     assert len(named["rea-growth"]) > 20 and len(named["rea-marketing"]) > 20 and len(named["rea-seo"]) > 20 and len(named["ai-ugc-video"]) >= 8
     assert {name: sorted(n - ids) for name, n in named.items() if n - ids} == {}

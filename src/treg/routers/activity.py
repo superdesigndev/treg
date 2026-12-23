@@ -8,7 +8,7 @@ that a later page fills in above rows already shown.
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import or_
+from sqlalchemy import literal_column, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlmodel import select
@@ -29,6 +29,13 @@ NOT_A_CALL = ("async_poll", "local_run")
 # The feed's order is (created_at, rank, id), newest first. Rank breaks a timestamp tie between
 # sources, whose ids share no space; the letter is the prefix a run's id already carries.
 _RANK = {"c": 2, "l": 1, "s": 0}
+
+# A constant, so the partial index `ix_callrecord_org_local_run` matches in a generic plan too.
+_LOCAL_RUN = literal_column("'local_run'")
+
+# One key's calls are read by id, and audit rows land slightly out of time order: this many rows past
+# the page are read too. A call that landed before more than this many older ones is not shown.
+_LATE_ROWS = 200
 
 
 def server_run_row(r: RunRecord) -> dict:
@@ -89,10 +96,9 @@ async def activity_feed(
              .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
              .where(CallRecord.org_id == caller.org_id, CallRecord.kind.notin_(NOT_A_CALL),
                     *pinned_tag_predicates(CallRecord.tags, pins),
-                    *_older(CallRecord.created_at, CallRecord.id, "c", cursor))
-             .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()))
+                    *_older(CallRecord.created_at, CallRecord.id, "c", cursor)))
     local = (select(CallRecord)
-             .where(CallRecord.org_id == caller.org_id, CallRecord.kind == "local_run",
+             .where(CallRecord.org_id == caller.org_id, CallRecord.kind == _LOCAL_RUN,
                     CallRecord.method == "GRANT", *pinned_tag_predicates(CallRecord.tags, pins),
                     *_older(CallRecord.created_at, CallRecord.id, "l", cursor))
              .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()))
@@ -100,15 +106,23 @@ async def activity_feed(
               .where(RunRecord.org_id == caller.org_id, *pinned_tag_predicates(RunRecord.tags, pins),
                      *_older(RunRecord.created_at, RunRecord.id, "s", cursor))
               .order_by(RunRecord.created_at.desc(), RunRecord.id.desc()))
-    if api_key_id is not None:
-        calls = calls.where(CallRecord.api_key_id == api_key_id)
+    if api_key_id is None:
+        calls = calls.order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit + 1)
+    else:
+        calls = (calls.where(CallRecord.api_key_id == api_key_id)
+                 .order_by(CallRecord.id.desc()).limit(limit + 1 + _LATE_ROWS))
         local = local.where(CallRecord.api_key_id == api_key_id)
         server = server.where(RunRecord.api_key_id == api_key_id)
-    # One more than a page from each source: the merged page is exact, and anything past it means
-    # there is a next page.
-    found = [(r.created_at, "c", r.id, r) for r in (await db.execute(calls.limit(limit + 1))).scalars()]
-    found += [(r.created_at, "l", r.id, r) for r in (await db.execute(local.limit(limit + 1))).scalars()]
+    # At least one more than a page from each source, so anything past the merged page means there is
+    # a next page.
+    found = [(r.created_at, "l", r.id, r) for r in (await db.execute(local.limit(limit + 1))).scalars()]
     found += [(r.created_at, "s", r.id, r) for r in (await db.execute(server.limit(limit + 1))).scalars()]
+    if api_key_id is not None and db.get_bind().dialect.name == "postgresql":
+        # No index holds one key's calls by time, and the planner takes a busy key for a rare one: it
+        # would read the key's whole history and sort it. Without a sort it walks
+        # (org_id, api_key_id, id) and stops. Last, because it holds for the rest of the transaction.
+        await db.execute(text("SET LOCAL enable_sort = off"))
+    found += [(r.created_at, "c", r.id, r) for r in (await db.execute(calls)).scalars()]
     found.sort(key=lambda f: (f[0], _RANK[f[1]], f[2]), reverse=True)
     page = found[:limit]
     await db.close()  # release the request session before terminal archive object I/O

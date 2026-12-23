@@ -15,6 +15,7 @@ import httpx
 
 from ... import analytics, audit, call_variant, hints
 from ...client_identity import mcp_host_of
+from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...ids import new_id, new_sponsored_call_id
 from ...infra import org_concurrency, org_flow_control, org_traffic
@@ -32,6 +33,7 @@ from .types import (
     CallFailure,
     CallInput,
     ClientInfo,
+    ResolutionFailed,
     UpstreamResponse,
 )
 
@@ -41,7 +43,7 @@ E = TypeVar("E", bound="CallEnded")
 
 FlowRejected = (org_concurrency.AdmissionRejected, org_flow_control.PauseRejected)
 _ROUTED_FALLBACK_FAILURE_KINDS = frozenset({
-    "share_busy", "provider_rate_limited", "provider_capacity", "provider_paused", "upstream_busy",
+    "share_busy", "provider_rate_limited", "provider_capacity", "upstream_busy",
     "connect_failed", "read_timeout", "platform_account_retired", "platform_account_split",
     "platform_account_unavailable",
 })
@@ -69,6 +71,20 @@ class CallRefused(CallEnded):
         self.failure = failure
         self.routed_tool = routed_tool
 
+    def alternative_context(self) -> CallContext | None:
+        """The resolved catalog call for a capacity refusal that permits other providers.
+
+        A preflight refusal can occur after checking a pin but before building the MarketplaceCall.
+        """
+        ctx, failure = self.context, self.failure
+        if (not isinstance(failure, CallFailure)
+                or failure.kind not in ("provider_capacity", "provider_rate_limited", "sponsored_unavailable")
+                or ctx is None or ctx.input.catalog_only or ctx.target is not None or not ctx.endpoint_id
+                or (ctx.marketplace and ctx.marketplace.capability_pinned)
+                or (isinstance(failure, ResolutionFailed) and failure.capability_pinned)):
+            return None
+        return ctx
+
 
 class CallSaturated(CallEnded):
     """treg's database refused it a connection."""
@@ -91,6 +107,7 @@ class CallResult:
 class Hint:
     kind: str
     text: str | None
+    for_user: bool = False
 
 
 async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_path: str,
@@ -131,8 +148,11 @@ async def run_call(call: CallInput, upstream_client: httpx.AsyncClient, *, exit_
     except FlowRejected as exc:
         raise await exit.refused(exc) from exc
     except CallFailure as exc:
-        routed = (routed_alternative(context, exc.status_code, availability_failure=True)
-                  if exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS and not sponsored else None)
+        routed = None
+        if exc.kind == "provider_paused" and not sponsored:
+            routed = exc.detail.get("replacement") if isinstance(exc.detail, dict) else None
+        elif exc.kind in _ROUTED_FALLBACK_FAILURE_KINDS and not sponsored:
+            routed = routed_alternative(context, exc.status_code, availability_failure=True)
         raise await exit.refused(exc, routed_tool=routed) from exc
     except Exception as exc:
         if answers_db_busy(exc):
@@ -316,7 +336,7 @@ def async_descriptor(context: CallContext) -> bytes | None:
     return json.dumps(descriptor, ensure_ascii=True, separators=(",", ":")).encode("ascii")
 
 
-_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-review", b"x-treg-routed-tool",
+_RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-hint-audience", b"x-treg-review", b"x-treg-routed-tool",
                        call_variant.SPONSORED_OUTCOME.encode()})
 
 
@@ -336,6 +356,8 @@ async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[
             headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
         if hint.text is not None:
             headers.append((b"x-treg-hint-text", hint.text.encode("latin-1", "replace")))
+        if hint.for_user:
+            headers.append((b"x-treg-hint-audience", b"user"))
     if result.routed_tool:
         headers.append((b"x-treg-routed-tool", result.routed_tool.encode()))
     return tuple(headers)
@@ -382,9 +404,8 @@ def routed_alternative(context: CallContext, status: int, *, result_state: str |
     if not (availability_failure or 200 <= status < 300 or status == 429 or status >= 500
             or result_state == "empty"):
         return None
-    by_id = catalog_store.load().by_id
-    capability = (by_id.get(endpoint_id) or {}).get("capability")
-    route = by_id.get(f"treg.{capability}") if capability else None
+    catalog = catalog_store.load()
+    route = catalog_store.routed_parent(catalog, (catalog.by_id.get(endpoint_id) or {}).get("capability"))
     if route is None or endpoint_id not in (route.get("routed_children") or ()):
         return None
     return route["id"]
@@ -396,34 +417,45 @@ async def offer_hint(result: CallResult) -> Hint | None:
     context, answer = result.context, result.answer
     client = context.input.client
     try:
+        served_via = _header(answer, "x-treg-served-via") or ""
         if (_header(answer, "x-treg-upstream-failed") or context.result_error
-                or (_header(answer, "x-treg-served-via") or "").startswith("overflow:")):
+                or "overflow:" in served_via):
             return None
+        empty = _header(answer, "x-treg-result-state") == "empty"
+        pending = (bool(_header(answer, "x-treg-reserved-micro"))
+                   or _header(answer, "x-treg-route-outcome") == "pending"
+                   or context.submission_pending)
         kind = await invitation(context, answer.status,
                                 replayed=bool(_header(answer, "x-treg-idempotent-replay")),
-                                accepts=hints.accepted_kinds(client.hints, client.name))
+                                accepts=hints.accepted_kinds(client.hints, client.name),
+                                empty=empty, pending=pending)
         if kind is None:
             return None
         text = variant = None
+        for_user = False
         if kind == "custom":
-            variant, text = campaign_words(context)
+            variant, text, for_user = campaign_words(context)
         # Words only for a client that declared what it shows: an older one prints its own line,
         # and these name flags (`--rows`) its release may not have.
         elif kind == "mark" or client.hints is not None:
             variant, text = hints.header_text(kind, context.call_ref)
         _capture_hint(context, kind, variant)
-        return Hint(kind, text)
+        return Hint(kind, text, for_user)
     except Exception:  # noqa: BLE001 - a fault here can only lose the invitation
         return None
 
 
 def _capture_hint(context: CallContext, kind: str, variant: int | None) -> None:
-    """One event per invitation actually sent, on every surface: the response-rate denominator.
+    """The invitations sent, on every surface: the response-rate denominator, by `sample_weight`.
     Attachment is not display; the client's name says who was asked."""
+    weight = (analytics.sample_weight(get_settings().hint_event_sample_percent)
+              if kind in ("review", "feedback") else 1.0)
+    if weight is None:
+        return
     slug = context.input.caller.org.slug
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {
-        "kind": kind, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
+        "kind": kind, "sample_weight": weight, "call_ref": context.call_ref, "client": client.name, **mcp_host_of(client),
         "endpoint_id": catalog_endpoint(context),
         **({"variant": variant} if variant is not None else {}),
         **({"budget": context.review_budget, "credited_endpoint": review_endpoint(context)}

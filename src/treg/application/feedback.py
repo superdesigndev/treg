@@ -11,7 +11,7 @@ from sqlmodel import select
 
 from .. import audit, ratestore
 from . import end_users, review_targets
-from ..domain import feedback
+from ..domain import feedback, money
 from ..domain.feedback import marks, reviews, verdicts
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller
@@ -137,6 +137,8 @@ async def submit(
                 *([LedgerEntry.kind.in_(("reserve", "settle")),
                    *pinned_tag_predicates(LedgerEntry.meta["tags"], pinned_tags)] if pinned_tags else []),
             ))).scalars())
+            if unknown := [ref for ref in lookup if ref not in verified]:
+                verified |= await money.holdless_calls(db, org_id, unknown, pinned_tags)
         row = feedback.add(
             db, org_id=org_id, user_email=user_email, category=category, message=message,
             call_ids=call_ids, verified_call_ids=[ref for ref in call_ids if ref in verified],
@@ -355,7 +357,8 @@ async def submit_mark(
         await db.commit()
         return mark_id, True
 
-VERDICTS_TTL_S = 300
+VERDICTS_TTL_S = 30 * 60
+VERDICTS_RETRY_S = 5 * 60   # after a failed refresh
 _verdicts: tuple[float, dict[str, dict]] | None = None
 _verdicts_lock = asyncio.Lock()
 _verdicts_refresh: asyncio.Task | None = None
@@ -364,7 +367,7 @@ _verdicts_refresh: asyncio.Task | None = None
 async def _fold_verdicts() -> dict[str, dict]:
     async with session_maker() as db:
         rows = await verdicts.since(db, utcnow_naive() - timedelta(days=verdicts.WINDOW_DAYS))
-    return verdicts.summarize(rows)
+    return await asyncio.to_thread(verdicts.summarize, rows)
 
 
 async def _refresh_verdicts() -> None:
@@ -373,7 +376,8 @@ async def _refresh_verdicts() -> None:
     try:
         fold = await _fold_verdicts()
     except Exception:  # noqa: BLE001 - keep serving the previous fold on any refresh failure
-        fold = _verdicts[1]   # keep serving the previous fold; retry after a full TTL, not per request
+        _verdicts = (time.monotonic() - VERDICTS_TTL_S + VERDICTS_RETRY_S, _verdicts[1])
+        return
     _verdicts = (time.monotonic(), fold)
 
 

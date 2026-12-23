@@ -12,8 +12,8 @@ from starlette.background import BackgroundTask
 from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .. import call_variant
-from ..application import agent_payments, daily_free
+from .. import analytics, call_variant, user_notice
+from ..application import agent_payments, daily_free, referrals
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
@@ -41,6 +41,7 @@ from ..application.call.intake import (
 )
 from ..application.call.types import (
     CallerSnapshot,
+    CallContext,
     CallFailure,
     CallInput,
     FinalizationState,
@@ -49,7 +50,6 @@ from ..application.call.types import (
     UpstreamResponse,
 )
 from ..call_surface import split_call_path
-from ..config import get_settings
 from ..ids import new_id
 from ..domain.governance import access as access_policy
 from ..domain.governance import usage as usage_policy
@@ -135,7 +135,7 @@ class AnswerResponse(StreamingResponse):
 
 def _require_tool_use_http(caller: Caller, tool: Tool) -> None:
     try:
-        access_policy._require_tool_use(caller, tool)
+        access_policy.require_tool_use(caller, tool)
     except access_policy.AccessPolicyError as exc:
         raise HTTPException(status_code=403, detail=exc.detail) from exc
 
@@ -155,7 +155,7 @@ async def _enforce_daily_cap(caller: Caller, db: AsyncSession) -> None:
 _log = logging.getLogger("treg")
 
 def _translate_call_failure(exc: CallFailure, *, routed: str | None = None) -> HTTPException:
-    headers = {"X-Treg-Error-Code": exc.kind}
+    headers = {**exc.headers, "X-Treg-Error-Code": exc.kind}
     if exc.retry_after_s is not None:
         headers["Retry-After"] = str(exc.retry_after_s)
     if routed:
@@ -309,8 +309,29 @@ async def call_tool(
 ):
     if caller is None:
         return await _paid_call(rest, request)
-    prefix = "/catalog/call/" if getattr(request.state, "catalog_only", False) else "/call/"
-    return await run_call_surface(rest, request, caller, prefix=prefix, finish=_relay_answer)
+    try:
+        return await run_call_surface(rest, request, caller, prefix="/call/", finish=_relay_answer)
+    except HTTPException as exc:
+        await _with_user_notice(exc, request, caller)
+        raise
+
+
+async def _with_user_notice(exc: HTTPException, request: Request, caller: Caller) -> None:
+    """The treg CLI prints a refusal's body as it comes, so its balance refusal carries the caller's
+    referral offer first in `detail`. Only for the CLI's `treg/` User-Agent, never on an end user's
+    behalf, and not while auto top-up is on."""
+    detail = exc.detail
+    if not (exc.status_code == 402 and isinstance(detail, dict)
+            and detail.get("error") == "insufficient_balance" and not detail.get("autotopup_enabled")):
+        return
+    _relayed, client, options = call_request.split(request.headers.raw)
+    if not client.user_agent.startswith("treg/") or client.name == "mcp" or options.end_user is not None:
+        return
+    if (offer := await referrals.share_offer_or_none(caller.user.id)) is not None:
+        text, _ = user_notice.referral(offer, channel="cli", opening="Your team is out of treg credit.")
+        exc.detail = {"user_notice": text, **detail}
+        analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "call"},
+                          groups={"team": caller.org.slug} if caller.org else None)
 
 
 async def _paid_call(rest: str, request: Request) -> Response:
@@ -453,8 +474,8 @@ def _raw_rest(request: Request, prefix: str, rest: str) -> str:
 
 async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefix: str, finish,
                            headers=None) -> Response:
-    """One member's call from the request at a call surface (`/call/`, `/catalog/call/`,
-    `/table/`); only `finish(request, result)`, which turns the answer into the HTTP response,
+    """One member's call from the request at a call surface (`/call/` or `/table/`);
+    only `finish(request, result)`, which turns the answer into the HTTP response,
     differs. `headers`, when given, replaces the request's raw headers for the upstream call
     (`/table/` asks the provider for uncompressed bytes; a paid `/call/` drops its payment
     credential)."""
@@ -472,7 +493,6 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         origin=call_request.origin(request),
         client=client,
         options=options,
-        catalog_only=bool(getattr(request.state, "catalog_only", False)),
         surface="table" if prefix == "/table/" else None,
     )
     return await run_call_input(request, call_input, finish=finish)
@@ -504,12 +524,16 @@ async def run_sponsored_call(rest: str, request: Request, caller: CallerSnapshot
     return await run_call_input(request, call_input, finish=_sponsored_answer)
 
 
+def _sponsored_outcome(context: CallContext) -> str:
+    stage = "provider" if context.reached_provider else "resolved"
+    return stage + ("-finalized" if context.finalization is FinalizationState.FINALIZED else "")
+
+
 async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     result.answer.raw_headers = await answer_headers(result, guidance=False)
     response = AnswerResponse(result.answer)
     if result.context.reached_provider:
-        finalized = result.context.finalization is FinalizationState.FINALIZED
-        response.headers[call_variant.SPONSORED_OUTCOME] = "provider-finalized" if finalized else "provider"
+        response.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(result.context)
     return response
 
 
@@ -555,25 +579,11 @@ async def run_call_input(request: Request, call_input: CallInput, *, finish) -> 
             raise exc.__cause__ from None
         failure = exc.failure
         if isinstance(failure, CallFailure):
-            raise _translate_call_failure(failure, routed=exc.routed_tool) from failure
+            refusal = _translate_call_failure(failure, routed=exc.routed_tool)
+            if (call_input.sponsored is not None and call_input.client.name == "mcp"
+                    and (context := exc.alternative_context())
+                    and context.endpoint_id == call_input.raw_rest):
+                refusal.headers[call_variant.SPONSORED_OUTCOME] = _sponsored_outcome(context)
+            raise refusal from failure
         raise HTTPException(status_code=failure.status_code, detail=failure.detail,
                             headers={"Retry-After": str(failure.retry_after_s)}) from failure
-
-
-@app.api_route(
-    "/catalog/call/{rest:path}",
-    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"],
-    include_in_schema=False,
-)
-async def call_catalog_endpoint(
-    rest: str,
-    request: Request,
-    caller: Caller = Depends(require_member),
-):
-    """Call one catalog endpoint through the same policy, billing, audit, and relay path as /call."""
-    org_traffic.identify(request.scope, caller.org_id,
-                         api_key_id=caller.api_key.id if caller.api_key else None)
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    request.state.catalog_only = True
-    return await call_tool(rest, request, caller)

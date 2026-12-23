@@ -10,7 +10,7 @@ from typing import Any
 from ..asynctasks import json_path as _path
 
 
-def _micro(value: float, unit_micro: int) -> int:
+def ceil_micro(value: float, unit_micro: int) -> int:
     raw = round(float(value) * int(unit_micro), 9)
     whole = int(raw)
     return whole + 1 if raw > whole else whole
@@ -38,7 +38,7 @@ def request_evidence(
     return {"queryParams": query, "pathParams": path, "body": parsed}
 
 
-def _with_defaults(request: dict, input_schema: dict) -> dict:
+def with_defaults(request: dict, input_schema: dict) -> dict:
     out = {"queryParams": dict(request.get("queryParams") or {}),
            "pathParams": dict(request.get("pathParams") or {}),
            "body": request.get("body") if isinstance(request.get("body"), dict) else {}}
@@ -73,7 +73,7 @@ def _with_defaults(request: dict, input_schema: dict) -> dict:
     return out
 
 
-def _spec_for(input_schema: dict, dotted: str) -> dict:
+def spec_for(input_schema: dict, dotted: str) -> dict:
     """The input field declaration behind a location-qualified dotted path (`body.input.duration`)."""
     parts = dotted.split(".")
     block = input_schema.get(parts[0]) if isinstance(input_schema, dict) else None
@@ -88,14 +88,18 @@ def _spec_for(input_schema: dict, dotted: str) -> dict:
     return spec
 
 
-def _bounded_multiplier(value: object, spec: dict) -> float | None:
+def bounded_multiplier(value: object, spec: dict) -> float | None:
     """A `times` value the table may multiply by: a finite POSITIVE number inside the field's
-    declared range, or a list's length inside its declared item count. Anything else is None - the row does not price that request and the explicit
+    declared range, or the length of a list the field is declared to take, inside its declared item
+    count. Anything else is None - the row does not price that request and the explicit
     fallback does, so a caller cannot reserve zero with `duration: 0` or bill past the validated
     ceiling with `duration: 100`. Positive holds even when the declared minimum is not: a field
     that admits a sentinel (Seedance's `-1` auto duration) has it priced by a flat row of its own,
     never multiplied."""
     if isinstance(value, list):
+        declared = spec.get("type")
+        if "array" not in ([declared] if isinstance(declared, str) else declared or ()):
+            return None
         value, low, high = len(value), spec.get("minItems"), spec.get("maxItems")
     else:
         low, high = spec.get("min"), spec.get("max")
@@ -112,18 +116,18 @@ def _bounded_multiplier(value: object, spec: dict) -> float | None:
 
 def table_amount_micro(cost: dict, request: dict, input_schema: dict, unit_micro: int) -> int:
     """Evaluate the frozen first-match table, falling back to its explicit global upper bound."""
-    values = _with_defaults(request, input_schema)
+    values = with_defaults(request, input_schema)
     for row in cost.get("table") or []:
         when = row.get("when") or {}
         if all(_path(values, field) == expected for field, expected in when.items()):
             if not row.get("times"):
-                return _micro(float(row["value"]), unit_micro)
-            multiplier = _bounded_multiplier(
-                _path(values, row["times"]), _spec_for(input_schema, str(row["times"])))
+                return ceil_micro(float(row["value"]), unit_micro)
+            multiplier = bounded_multiplier(
+                _path(values, row["times"]), spec_for(input_schema, str(row["times"])))
             if multiplier is None:
                 break
-            return _micro(float(row["value"]) * multiplier, unit_micro)
-    return _micro(float(cost["fallback"]["value"]), unit_micro)
+            return ceil_micro(float(row["value"]) * multiplier, unit_micro)
+    return ceil_micro(float(cost["fallback"]["value"]), unit_micro)
 
 
 def derive_basis(
@@ -145,7 +149,7 @@ def derive_basis(
             "fallback_micro": estimate, "reserve_micro": estimate,
         }
     if cost.get("table") or cost.get("settle") == "usage":
-        fallback = _micro(float(cost["fallback"]["value"]), unit_micro)
+        fallback = ceil_micro(float(cost["fallback"]["value"]), unit_micro)
         if cost.get("settle") == "usage":
             # Reserve what the rate card says THIS request costs, not the matrix ceiling. The
             # provider's reported cost settles and may exceed the reserve; the ledger takes the
@@ -164,12 +168,6 @@ def derive_basis(
             amount = {"kind": "table", "cost": cost, "input": input_schema,
                       "request": request, "unit_micro": unit_micro}
             reserve = table_amount_micro(cost, request, input_schema, unit_micro)
-        if cost.get("non_deferred_charge"):
-            rule = cost["non_deferred_charge"]
-            amount["non_deferred_charge"] = {
-                "path": rule["path"],
-                "micro": _micro(float(rule["value"]), unit_micro),
-            }
         return {"when": "terminal" if terminal else "response", "amount": amount,
                 "fallback_micro": fallback,
                 "reserve_micro": reserve}
@@ -277,7 +275,7 @@ def settle(basis: dict, evidence: dict[str, Any]) -> int:
         # Bases frozen before `unit_micro` existed carry only `unit: usd`.
         per_unit = amount.get("unit_micro") or (1_000_000 if amount.get("unit") == "usd" else None)
         if value is not None and isinstance(per_unit, int) and per_unit > 0:
-            return _micro(float(value), per_unit) + max(0, int(basis.get("submission_charge_micro") or 0))
+            return ceil_micro(float(value), per_unit) + max(0, int(basis.get("submission_charge_micro") or 0))
         # A successful task whose terminal response no longer carries the usage field (or whose
         # meter has no frozen rate): the caller got their result, so they pay - the reserve (the
         # rate-card estimate), not the ceiling. The worker marks the row for review.

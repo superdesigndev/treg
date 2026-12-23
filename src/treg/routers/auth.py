@@ -34,7 +34,7 @@ from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
 from .signup_cookies import (
-    REFERRAL_COOKIE, _client_country, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+    REFERRAL_COOKIE, _client_country, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
 )
 
 app = APIRouter()
@@ -886,6 +886,8 @@ async def auth_me(
            "uploads": images.enabled()}
     if (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
+    if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):
+        out["signup_credit"] = signup_credit
     if identity.org_id is not None:
         out |= {"org_id": identity.org_id, "org": identity.org, "role": identity.role}
     return out
@@ -1152,7 +1154,6 @@ def _vendor_console_consent_page(*, user_email: str, teams: list, new_team: str,
 
 
 _wrong_resource = auth_use_cases._wrong_resource
-_effective_mcp_resource = auth_use_cases._effective_mcp_resource
 _same_mcp_resource = auth_use_cases._same_mcp_resource
 
 
@@ -1286,6 +1287,7 @@ async def oauth_authorize_approve(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=_take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except auth_use_cases.OAuthServerError as exc:
         return _oauth_server_failure(exc, redirect_uri, state)
@@ -1296,7 +1298,9 @@ async def oauth_authorize_approve(
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
-    return RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    _forget_promo(resp)
+    return resp
 
 
 _refresh_grant = auth_use_cases._refresh_grant
@@ -1331,7 +1335,7 @@ def _basic_client_credentials(authorization: str) -> tuple[str, str] | None:
 async def oauth_token(
     grant_type: str = Form(default=""), code: str = Form(default=""),
     redirect_uri: str = Form(default=""), client_id: str = Form(default=""),
-    code_verifier: str = Form(default=""), resource: str = Form(default=""),
+    code_verifier: str = Form(default=""), resource: str = Form(default=""), scope: str = Form(default=""),
     refresh_token: str = Form(default=""), client_secret: str = Form(default=""),
     authorization: str = Header(default=""),
 ):
@@ -1354,6 +1358,7 @@ async def oauth_token(
             client_id=client_id,
             code_verifier=code_verifier,
             resource=resource,
+            scope=scope,
             refresh_token=refresh_token,
             client_secret=client_secret,
         )
@@ -1365,6 +1370,8 @@ async def oauth_token(
     return JSONResponse(token, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
+@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
+@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp/", include_in_schema=False)
@@ -1377,16 +1384,6 @@ async def oauth_protected_resource():
     served directly because some clients do not follow a redirect during discovery.
     """
     return JSONResponse(mcp_oauth.protected_resource_metadata(),
-                        headers={"Cache-Control": "public, max-age=3600"})
-
-
-@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
-@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
-async def oauth_protected_resource_v2():
-    """Protected-resource metadata for the catalog-only connector."""
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    return JSONResponse(mcp_oauth.protected_resource_metadata("v2"),
                         headers={"Cache-Control": "public, max-age=3600"})
 
 

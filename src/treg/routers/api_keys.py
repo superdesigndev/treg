@@ -12,7 +12,8 @@ from ..application import key_spend
 from ..domain.governance import teams
 from ..domain.identity import api_keys as managed
 from ..domain.identity import session as identity_session
-from ..domain.identity.access import Caller, _role_at_least, require_member
+from ..domain.identity.access import Caller, role_at_least, require_member
+from ..domain.identity.emails import is_agent_email, is_machine_email
 from ..infra.db import get_session
 from ..models import ApiKey, ApiKeyEvent, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive
@@ -35,7 +36,7 @@ def _name(value: str) -> str:
 
 
 def _admin(caller: Caller) -> bool:
-    return _role_at_least(caller.role, "admin")
+    return role_at_least(caller.role, "admin")
 
 
 def _assigned(caller: Caller, key: ApiKey) -> bool:
@@ -118,7 +119,7 @@ async def _ensure_team_records(org_id: int, db: AsyncSession) -> None:
             continue
         await managed.ensure_default_key(db, membership, user)
         if membership.token_hash and membership.token_hash not in known_hashes:
-            agent = managed.is_agent_email(user.email)
+            agent = is_agent_email(user.email)
             db.add(ApiKey(
                 org_id=org_id,
                 membership_id=membership.id,
@@ -226,7 +227,7 @@ async def create_api_key(
         raise HTTPException(status_code=403, detail="use this team's credential")
     if caller.role == "viewer":
         raise HTTPException(status_code=403, detail="viewers cannot create additional keys")
-    if managed.is_machine_email(caller.email):
+    if is_machine_email(caller.email):
         raise HTTPException(status_code=403, detail="machine identities cannot create human keys")
     enterprise = await db.get(EnterpriseSSO, org_id)
     secret, prefix, key_hash = managed.mint_secret()
@@ -278,14 +279,12 @@ async def _set_state(
     if target == managed.DISABLED:
         if row.state != managed.ACTIVE:
             raise HTTPException(status_code=409, detail="only an active key can be disabled")
-        row.state = target
-        row.disabled_at = now
+        moved = {"disabled_at": now}
         action = "default_key_disabled" if row.kind == managed.DEFAULT_KIND else "disabled"
     elif target == managed.ACTIVE:
         if row.state != managed.DISABLED:
             raise HTTPException(status_code=409, detail="only a disabled key can be enabled")
-        row.state = target
-        row.disabled_at = None
+        moved = {"disabled_at": None}
         action = "default_key_enabled" if row.kind == managed.DEFAULT_KIND else "enabled"
     else:
         if row.kind == managed.DEFAULT_KIND:
@@ -306,9 +305,14 @@ async def _set_state(
                 await db.delete(user)
             await db.commit()
             return {"id": row.id, "state": managed.REVOKED, "agent_revoked": True}
-        row.state = managed.REVOKED
-        row.revoked_at = now
+        moved = {"revoked_at": now}
         action = "default_key_revoked" if row.kind == managed.DEFAULT_KIND else "revoked"
+    try:
+        await managed.move_state(db, row, target, **moved)
+    except managed.StateConflict as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409, detail="this key was just changed; reload and try again") from exc
     managed.audit_event(db, row, caller.email, action)
     await db.commit()
     return _view(row, caller)

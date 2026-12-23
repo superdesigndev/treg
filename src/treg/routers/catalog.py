@@ -19,13 +19,18 @@ from ..application import daily_free
 from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
+from ..application import legacy_cli
 from ..application import view_context
+from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
+from ..client_identity import _norm_client
 from ..config import get_settings
 from ..infra.db import get_session
 from ..domain.capacity.routes_view import view as overflow_routes_view
+from ..domain.catalog import pricing
 from ..domain.catalog import store as catalog_store
 from ..domain.catalog import stats as endpoint_stats
+from ..domain.catalog.routing.contracts import Contract
 from . import view
 from .views import account as account_views
 from .views import catalog as catalog_views
@@ -45,8 +50,14 @@ def _provider_display(service: str) -> str:
     return p.display_name if p else service
 
 
-def _run_hint(ep: dict) -> str:
-    return f"{catalog_store.call_template(ep)}   # run it — {catalog_store.provider_auth_hint(ep)}"
+def _run_hint(ep: dict, variant: str = "") -> str:
+    return f"{catalog_store.call_template(ep, variant)}   # run it — {catalog_store.provider_auth_hint(ep)}"
+
+
+def _with_sponsored_template(ep: dict, offer: dict) -> dict:
+    if not daily_free.available_now(offer):
+        return offer
+    return offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
 
 
 def _platform_rows() -> list[dict]:
@@ -109,9 +120,10 @@ async def catalog_platforms() -> dict:
 
 
 @app.get("/catalog/platforms/{slug}")
-async def catalog_platform(slug: str, include_hidden: int = 0,
-                           observations: endpoint_stats.EndpointObservationReader | None = Depends(
-                               _endpoint_observation_reader)) -> dict:
+async def catalog_platform(request: Request, response: Response, slug: str, include_hidden: int = 0,
+                           observations: endpoint_stats.EndpointObservationReader = Depends(
+                               _endpoint_observation_reader),
+                           db: AsyncSession = Depends(get_session)) -> dict:
     """Open: one platform's operations, grouped by capability so the same job across providers sits
     on one row — that grouping is what makes comparison (and a future failover router) possible.
 
@@ -120,7 +132,27 @@ async def catalog_platform(slug: str, include_hidden: int = 0,
     carries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always
     reports how many were set aside so a caller can label that expander without a second request.
     Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
-    agents actually use; `observations=None` (the server-rendered page) leaves it out."""
+    agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
+    paste-ready `:free` line while available; its numbers make the answer the reader's own,
+    never kept by a shared cache, and without them it is the same for every reader."""
+    from .sponsored import callers_of   # sponsored imports call, which imports this module
+
+    answer = await platform_answer(slug, include_hidden, observations)
+    rows = [e for cap in answer["capabilities"] for e in cap["endpoints"]] + answer["extended"]
+    offered, private = await _offers(_reader(request), db, [e["id"] for e in rows], callers_of(request.app))
+    cat = catalog_store.load()
+    for row in rows:
+        if (offer := offered.rows.get(row["id"])) is not None:
+            row["daily_free"] = _with_sponsored_template(cat.by_id[row["id"]], offer)
+    if private:
+        _private(response)
+    return answer
+
+
+async def platform_answer(slug: str, include_hidden: int = 0,
+                          observations: endpoint_stats.EndpointObservationReader | None = None) -> dict:
+    """`/catalog/platforms/{slug}`'s answer before `daily_free`, the same for every reader: the
+    server-rendered platform page reads it directly. `observations=None` leaves `observed` out."""
     cat = catalog_store.load()
     eps = cat.for_platform(slug)
     if not eps:
@@ -246,6 +278,45 @@ def _quote_skip(ep: dict, cat) -> str | None:
     if not get_settings().platform_key_for(ep["provider"]):
         return f"no {ep['provider']} key on this deployment and no own key"
     return None
+
+
+def _job_options(contract: Contract | None) -> dict[str, str]:
+    """The route options only some jobs have, each in the words every surface shows."""
+    if contract is None:
+        return {}
+    out = {}
+    if contract.complete:
+        out["X-Treg-Route-Complete"] = (
+            f"1 = keep going until an answer has {', '.join(contract.complete)}, each try at its own price; "
+            "the fullest answer wins if none does")
+    if check := contract.check:
+        strict = (f"strict = check the {check.field} and never return one the check calls {' or '.join(check.reject)}; "
+                  if check.reject else "")
+        named = ""
+        if by_name := contract.check_name:
+            named = (f" name = look past a {by_name.field} on record under another person's name"
+                     + (f"; send full_name too, or {by_name.name_from} looks it up at its own price."
+                        if by_name.name_from else "."))
+        out["X-Treg-Route-Verify"] = (
+            f"{strict}true = check it and report _treg.verification.verdict. Each check ({check.endpoint}) and "
+            f"each further find has its own price.{named}"
+            + (f" Where Pro runs its own stricter {check.field} check, true keeps it." if check.accept else ""))
+    if contract.ad_hashes:
+        out["X-Treg-Route-Ad-Hashes"] = (f"true = add the {contract.ad_hashes}'s LinkedIn, Meta and Google "
+                                         "audience-upload hashes as _treg.ad_hashes, free")
+    if contract.advice_domain_mismatch:
+        out["X-Treg-Route-Domain-Match"] = (
+            "strict = keep looking when the email is not at the domain you sent (up to 2 more such finds, each at "
+            "its own price); an off-domain email comes back only when nothing on-domain turns up")
+    if contract.confirm:
+        out["X-Treg-Route-Confirm"] = (f"true = keep looking until a second provider returns the same "
+                                       f"{contract.confirm}, each try at its own price; _treg.confirmation says "
+                                       "whether one did")
+    if contract.verdict_decisive:
+        out["X-Treg-Route-Decisive"] = (
+            f"true = when the verdict is not {' or '.join(contract.verdict_decisive)}, ask up to 2 more providers, "
+            "each at its own price; _treg.decision says whether one decided")
+    return out
 
 
 def _route_max_cost(contract) -> float:
@@ -403,19 +474,17 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
-            baseline_empty=meta.get("baseline_empty"))
+            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
+        if outcome == "ok" and "routed_price_v2" in asker.arms:
+            mode = request.headers.get("x-treg-catalog-output")
+            props["catalog_output"] = mode if mode in ("json", "text") else "unknown"
+            if mode == "text":
+                request.state.price_search_event = (asker, props)
+                return
         discovery_events.capture(discovery_events.SEARCH_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
-
-
-def _call_line_variant(body: dict) -> str | None:
-    """The variant of the `treg call <id>[:variant] ...` line `catalog get` prints."""
-    try:
-        return call_variant.split(catalog_views.call_line(body).split()[2])[1]
-    except (KeyError, IndexError, call_variant.UnknownVariant):
-        return None
 
 
 def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str, body, status_code: int,
@@ -424,10 +493,7 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         return
     try:
         cat = catalog_store.load()
-        try:
-            base, variant = call_variant.split(endpoint_id)
-        except call_variant.UnknownVariant:
-            base, variant = endpoint_id, None
+        base, variant = call_variant.read(endpoint_id)
         if status_code == 200:
             outcome = "ok"
         elif status_code == 404:
@@ -437,14 +503,34 @@ def _cli_get_event(request: Request, who_reads: CatalogReader, endpoint_id: str,
         else:
             outcome = "error"
         raw_ep = cat.by_id.get(base)
+        limit = _limit(request)
+        truncated = None
+        if outcome == "ok" and view.is_rendered(request.scope) and isinstance(body, dict):
+            truncated = catalog_views.routed_providers_truncated(body.get("routing"), limit)
         props = discovery_events.get_properties(
             outcome=outcome, status_code=status_code, body=body, started=started, cat=cat,
-            raw_ep=raw_ep, variant=variant,
-            call_template_variant=_call_line_variant(body) if outcome == "ok" and raw_ep is not None else None)
+            raw_ep=raw_ep, variant=variant, requested_limit=limit, routed_providers_truncated=truncated,
+            call_template_variant=(call_variant.SPONSORED if outcome == "ok" and raw_ep is not None
+                                   and (catalog_views.calls_sponsored(body) or variant == call_variant.SPONSORED
+                                        and daily_free.priced_at_zero(raw_ep)) else None))
         asker = _cli_asker(request, who_reads, None)
         discovery_events.capture(discovery_events.GET_EVENT, who_reads.credential, asker, props)
     except Exception:
         logging.getLogger("treg.catalog").warning("get event not captured", exc_info=True)
+
+
+async def _refuse_legacy_cli_search(request: Request, who_reads: CatalogReader) -> None:
+    from .sponsored import callers_of, remembered   # sponsored imports call, which imports this module
+
+    if not (get_settings().cli_legacy_search_refusal_percent and client_notice.legacy_cli(request.headers)):
+        return
+    if (known := await remembered(who_reads, callers_of(request.app))) is None:
+        return
+    if await legacy_cli.refuses_search(
+            known[0].user.email, known[0].org.slug, client=_norm_client(request.headers.get("x-treg-client", "")),
+            version=request.headers.get("x-treg-client-version", "")[:64]):
+        raise HTTPException(status_code=426, detail=client_notice.LEGACY_SEARCH_REFUSAL,
+                            headers={"Cache-Control": "no-store", "X-Treg-Error": "1"})
 
 
 @app.get("/catalog/search")
@@ -475,6 +561,7 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     from .sponsored import callers_of   # sponsored imports call, which imports this module
 
     started, who_reads, meta = time.monotonic(), _reader(request), {}
+    await _refuse_legacy_cli_search(request, who_reads)
     try:
         out, private = await search_answer(who_reads, client_ip.of(request), q, limit, added_within_days, sort,
                                            engine, free, observations, db, callers_of(request.app), meta=meta)
@@ -532,12 +619,28 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             out = await _keyword_search(who_reads, q, limit, cat, observations, db)
         offered, private = await _offers(who_reads, db, [r["id"] for r in out["results"] if r.get("kind") != "hub"],
                                          callers)
+        _mark_routes(out["results"], cat)
         if offered.unsupported:
             return out, private
     for row in out["results"]:
         if row.get("kind") != "hub" and row["id"] in offered.rows:
             row["daily_free"] = offered.rows[row["id"]]
+            if free and not daily_free.available_now(row["daily_free"]):
+                row.pop("call_template", None)
     return out, private
+
+
+def _mark_routes(rows: list[dict], cat) -> None:
+    """`route_default` and `route_variants` on each routed row whose rules make its variants differ
+    (`route_rules.search_notes`). Not on a free page: a `:free` call runs the base rules."""
+    notes: dict[str, dict] = {}
+    for row in rows:
+        ep = None if row.get("kind") == "hub" else cat.by_id.get(row["id"])
+        if ep is None or ep.get("kind") != "routed" or not (cap := ep.get("capability")):
+            continue
+        if cap not in notes:
+            notes[cap] = route_rules_app.search_notes(cap)
+        row.update(notes[cap])
 
 
 async def _offers(who_reads: CatalogReader, db: AsyncSession, endpoint_ids: list[str],
@@ -614,7 +717,7 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
                     else _run_hint(cat.by_id.get(top['id'], ranked[0][0])))
         hints = [f"treg catalog get {top['id']}   # params, cost and an example response", run_hint]
         routed_row = next((r for r in results if r.get("kind") == "routed"), None)
-        if routed_row is not None:
+        if routed_row is not None and len(routed_row.get("routed_children") or []) > 1:
             hints.insert(1, f"{routed_row['id']} is ROUTED: treg picks among {len(routed_row.get('routed_children') or [])} "
                             f"providers and names the one that served; "
                             f"call a child id to choose the provider yourself")
@@ -678,7 +781,8 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
         provider_display=_provider_display, client_ip=client_ip)
     meta.update(search_id=page.search_id, judge_ms=page.log.get("judge_ms"),
                 judge_error=page.log.get("judge_error"),
-                baseline_empty=page.lexical_empty if page.log else None)
+                baseline_empty=page.lexical_empty if page.log else None,
+                found=page.found)
     led = catalog_store.led_by(q, cat)
     results = [
         (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
@@ -893,13 +997,9 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     cat = catalog_store.load()
     variant = None
     if include_daily_free:
-        try:
-            base, variant = call_variant.split(endpoint_id)
-        except call_variant.UnknownVariant:
-            pass
-        else:
-            if variant == call_variant.SPONSORED and base in cat.by_id:
-                endpoint_id = base
+        base, variant = call_variant.read(endpoint_id)
+        if variant == call_variant.SPONSORED and base in cat.by_id:
+            endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
@@ -920,6 +1020,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # Out of search while paused, but a held id is told why instead of "unknown endpoint".
         raise HTTPException(status_code=503, detail=oauth_providers.paused_detail(
             ep["provider"], endpoint_id))
+    endpoint_id = ep["id"]
     view = (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat, detail=True)
             | catalog_store.endpoint_context(ep, cat))
     if ep.get("team_label") or ep.get("caller_email"):
@@ -962,30 +1063,24 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         # at a one-row lookup. Own keys rank first at call time (this route is open, so it cannot
         # know the caller's); nothing is reserved here.
         from ..application.call.resolve import anonymous_served
-        from ..application.call.route import const_table_price
+        from ..application.call.route import quote_child
         from ..domain.catalog.routing.contracts import default_prefer
-        from ..domain.catalog.routing.plan import Candidate, cost_at, miss_charge_micro, rank
+        from ..domain.catalog.routing.plan import Candidate, rank
         contract = cat.contracts.get(ep["capability"])
         kids = [cat.by_id[i] for i in ep.get("routed_children") or [] if i in cat.by_id]
         cands = []
         for k in kids:
             st = stats.get(k["id"]) or {}
             ad = cat.adapters.get(k["id"])
-            cv = cat.cost_view(k.get("cost"), k["provider"])
             # Tiered as `route.build_plan` tiers it for a team with no own key: keyless rows first, free.
             anonymous = anonymous_served(k) is not None
-            variant = ad.accepts[0] if ad and ad.accepts else ()
-            # A price table the adapter's `const` always resolves to one row is quoted at that row,
-            # as `route.build_plan` ranks it; the fallback ceiling would misplace it in the order.
-            fixed = (const_table_price(cat, k, ad, dict(getattr(ad, "test_identity", None) or {}), variant)
-                     if ad is not None and not anonymous else None)
-            price = 0 if anonymous else fixed if fixed is not None else cost_at(cv, {}, ad)
-            cands.append(Candidate(k, ad, variant,
+            accepted = ad.accepts[0] if ad and ad.accepts else ()
+            price, miss = (0, 0) if anonymous else quote_child(cat, k, ad, accepted)
+            cands.append(Candidate(k, ad, accepted,
                                    "anonymous" if anonymous else "platform",
                                    price, st.get("hit_rate"),
                                    st.get("ok_rate"), st.get("p50_ms"), st.get("last_ok_days"),
-                                   miss_micro=0 if anonymous else
-                                   miss_charge_micro(cv, {}, ad, price) if price is not None else None))
+                                   miss_micro=miss))
         # The contract's own order, as a call with no X-Treg-Route-Prefer gets it.
         order = ({"prefer": default_prefer(contract, {}), "one_subject": contract.one_subject,
                   "last": contract.ask_last} if contract else {})
@@ -1007,46 +1102,18 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
             "also": [{"endpoint_id": s["id"], "usd": ((s.get("cost") or {}).get("usd")), "cost": catalog_store.quote_cost(s.get("cost"))}
                      for s in siblings if s["id"] not in set(ep.get("routed_children") or [])],
             "max_cost_usd": _route_max_cost(contract),
-            "headers": {"X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+            "headers": {"X-Treg-Route-Waterfall": "1 (default) = try the next provider on a miss; 0 = stop",
                         "X-Treg-Route-Max-Cost": f"USD ceiling for the whole call (default {_route_max_cost(contract):.2f})",
-                        "X-Treg-Route-Prefer": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Exclude": "provider[,…], the name before an id's first dot (quickenrich), not an endpoint id",
-                        "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default — the answer names what was ignored in X-Treg-Ignored-Filters",
-                        **({"X-Treg-Route-Complete": "1 = keep going until an answer fills every field in "
-                                                     "routing.contract.complete, asking pricier providers if needed; "
-                                                     "the fullest answer wins if none does"}
-                           if contract and contract.complete else {}),
-                        **({"X-Treg-Route-Verify": f"true = check a hit with {contract.check.endpoint} in the same call, at its own price, "
-                                                   "inside X-Treg-Route-Max-Cost; the answer is _treg.verification "
-                                                   "{verdict, checked, served_by, cost_micro}; when the check is still "
-                                                   "running also pending, call_id and async (task_id + poll) — "
-                                                   "cost_micro is then a hold settled later (GET /calls/{{call_id}})"
-                                                   + (f". strict = also look past a hit the check calls {' or '.join(contract.check.reject)}: "
-                                                      "it is a miss, the next provider is asked (at most two more such hits), each find and "
-                                                      "check at its own price, and the call is a miss when none passes"
-                                                      if contract.check.reject else "")
-                                                   + (f". name = as strict, but checks that the person's name is on the {contract.check_name.field} with "
-                                                      f"{contract.check_name.endpoint} and looks past a {' or '.join(contract.check_name.reject)}; "
-                                                      f"send full_name too, or {contract.check_name.name_from} looks it up at its own price"
-                                                      if contract.check_name else "")}
-                           if contract and contract.check else {}),
-                        **({"X-Treg-Route-Ad-Hashes": f"true = add the hit's {contract.ad_hashes} as SHA-256 hashes ready for "
-                                                      "LinkedIn, Meta and Google audience uploads, at no extra charge; the answer "
-                                                      "is _treg.ad_hashes {hashed, linkedin, meta, google}, or {hashed: false, "
-                                                      "reason} (no_hit, no_email)"}
-                           if contract and contract.ad_hashes else {}),
-                        **({"X-Treg-Route-Domain-Match": "strict (or true) = when you sent a domain, an email hit at another domain does not "
-                                                         "end the call: the waterfall goes on (at most two more such hits), each "
-                                                         "attempt at its own price, inside X-Treg-Route-Max-Cost; the first "
-                                                         "off-domain answer comes back (outcome weak, domain_match false) only when "
-                                                         "nothing on-domain turns up"} if contract and contract.advice_domain_mismatch else {}),
-                        **({"X-Treg-Route-Confirm": f"true = a hit counts only once a second provider returns the same {contract.confirm}; "
-                                                    "each attempt at its own price, inside X-Treg-Route-Max-Cost; the answer is "
-                                                    "_treg.confirmation {field, confirmed, confirmed_by}"} if contract and contract.confirm else {}),
-                        **({"X-Treg-Route-Decisive": "true = an answer counts only when its verdict decides ("
-                                                     + ", ".join(contract.verdict_decisive) + "); otherwise up to two more providers, "
-                                                     "best measured quality first, each at its own price; the answer is "
-                                                     "_treg.decision {decided, decided_by, ordered_by}"} if contract and contract.verdict_decisive else {})},
+                        "X-Treg-Route-Prefer": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        "X-Treg-Route-Exclude": "Comma-separated provider IDs (the first segment of a tool ID)",
+                        **({"X-Treg-Route-Strict-Filters":
+                            "1 = skip providers that cannot apply every filter you sent; 422, uncharged, when none can. "
+                            + ("Removes mismatching output rows (raw is unchanged); unchecked rows remain. "
+                               "If empty, tries up to 2 more providers, each billed within Max-Cost. "
+                               if contract.row_filters else "")
+                            + "Default 0; ignored filters appear in X-Treg-Ignored-Filters."}
+                           if contract and contract.filters else {}),
+                        **_job_options(contract)},
         }
     template = catalog_store.call_template(ep)
     hints = [_run_hint(ep)]
@@ -1054,13 +1121,35 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         offered, offers_private = await _offers(who_reads, db, [endpoint_id], callers)
         private = private or offers_private
         if offer := offered.rows.get(endpoint_id):
-            view["daily_free"] = offer if daily_free.used_up(offer) else \
-                offer | {"call_template": catalog_store.call_template(ep, call_variant.SPONSORED)}
-            if variant == call_variant.SPONSORED and not daily_free.used_up(offer):
+            view["daily_free"] = _with_sponsored_template(ep, offer)
+            if offer.get("unavailable_until"):
+                if variant == call_variant.SPONSORED:
+                    template = None
+                    view.pop("call_template", None)
+                    hints.clear()
+                hints.insert(0, catalog_views.pause_hint(offer))
+            elif variant == call_variant.SPONSORED and daily_free.available_now(offer):
                 template = view["daily_free"]["call_template"]
+        elif variant == call_variant.SPONSORED and daily_free.priced_at_zero(ep):
+            callable_ep = catalog_store.zero_price_example(ep)
+            template = catalog_store.call_template(callable_ep, variant)
+            hints[0] = _run_hint(callable_ep, variant)
+            hints.append(daily_free.zero_price_hint(ep))
         elif variant == call_variant.SPONSORED:
             hints.append(daily_free.not_offered_hint(endpoint_id))
     overflow_hint = catalog_store.overflow_billing_hint(ep["provider"], overflow)
+    routed_cap = ep.get("capability") if template and ep.get("kind") == "routed" else None
+    # What a call with no suffix runs, where the default variant's rules order some of its calls.
+    if routed_cap and (default := route_rules_app.default_text(routed_cap)):
+        view["route_default"] = {"variant": call_variant.DEFAULT_ROUTE, "note": default[0]}
+        hints.append(call_variant.default_hint(endpoint_id, *default))
+    # The route variants other than the default, where the published rules make them differ from it.
+    offered = route_rules_app.offered(routed_cap) if routed_cap else ()
+    if offered:
+        texts = {v: route_rules_app.offer_text(ep["capability"], v) for v in offered}
+        view["route_variants"] = {v: {"call_template": catalog_store.call_template(ep, v),
+                                      "note": texts[v][0]} for v in offered}
+        hints.extend(call_variant.route_hint(endpoint_id, v, *texts[v]) for v in offered)
     return {
         "endpoint": view | ({"routed_children": ep.get("routed_children")} if ep.get("kind") == "routed" else {}),
         "provider": {"service": ep["provider"], "display_name": _provider_display(ep["provider"]),
@@ -1071,7 +1160,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         **({"observed_pending": True} if _observation_pending(observations, observed_ids) else {}),
         **({"related_capabilities": rel} if (rel := _related_capabilities(ep, cat)) else {}),
         **({"routing": routing} if routing is not None else {}),
-        "call_template": template,
+        **({"call_template": template} if template else {}),
         "example_response": example,
         "hints": hints
                  + ([overflow_hint] if overflow_hint else [])
@@ -1206,15 +1295,29 @@ async def _platform_view(answer: view.Answer) -> str:
 async def _search_view(answer: view.Answer) -> str:
     if answer.status != 200:
         return _refusal_text(answer)
-    params, body = answer.request.query_params, answer.object()
-    days = params.get("added_within_days")
-    held = await _held(answer.request) if body.get("results") else set()
-    arms = _arms(answer.request)
-    costs = await _routed_costs(answer.request, arms, [e["id"] for e in body.get("results") or ()
-                                                       if e.get("kind") == "routed"])
-    return toon.printed(*catalog_views.search(body, query=params.get("q", ""), days=None if days is None else int(days),
-                                              sort=params.get("sort") or "best", connected=lambda: held,
-                                              arms=arms, routed_costs=costs))
+    pending = getattr(answer.request.state, "price_search_event", None)
+    rendered = None
+    try:
+        params, body = answer.request.query_params, answer.object()
+        days = params.get("added_within_days")
+        rows = body.get("results") or []
+        held = await _held(answer.request) if rows else set()
+        arms = _arms(answer.request)
+        costs = await _routed_costs(answer.request, arms, [e["id"] for e in rows if e.get("kind") == "routed"])
+        shown = catalog_views.search_prices(rows, arms, costs)
+        rendered = toon.printed(*catalog_views.search(
+            body, query=params.get("q", ""), days=None if days is None else int(days),
+            sort=params.get("sort") or "best", connected=lambda: held, shown=shown))
+        return rendered
+    finally:
+        if pending:
+            asker, props = pending
+            try:
+                if rendered is not None:
+                    props.update(shown.search_properties())
+                discovery_events.capture(discovery_events.SEARCH_EVENT, _reader(answer.request).credential, asker, props)
+            except Exception:
+                logging.getLogger("treg.catalog").warning("search event not captured", exc_info=True)
 
 
 @view.renders(catalog_endpoint)
@@ -1241,13 +1344,15 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
 
     access, pin = await view.quietly(view.with_caller(request, facts)) or (None, None)
     arms = _arms(request)
-    routed = [e["id"]] if e.get("kind") == "routed" else \
-        [s["id"] for s in body.get("siblings") or () if s.get("kind") == "routed"]
-    page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda capability: pin, limit=limit,
-                                              base_url=get_settings().public_url, arms=arms,
-                                              routed_costs=await _routed_costs(request, arms, routed))
-    if endpoint_id != e["id"] and "daily_free" not in e:
-        help_lines.insert(0, daily_free.not_offered_hint(e["id"]))
+    costs = await _routed_costs(request, arms, catalog_views.priced_routed_ids(body))
+    shown = catalog_views.endpoint_prices(body, arms, costs, limit=limit, pinned=lambda _: pin)
+    ep = catalog_store.load().by_id.get(e["id"])
+    table = pricing.price_table(ep, e.get("cost")) if ep is not None and e.get("kind") != "routed" else None
+    page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda _: pin, limit=limit,
+                                              base_url=get_settings().public_url, shown=shown, price_table=table)
+    if ep is not None and call_variant.read(endpoint_id)[1] and "daily_free" not in e:
+        help_lines.insert(0, daily_free.zero_price_hint(ep) if daily_free.priced_at_zero(ep)
+                          else daily_free.not_offered_hint(e["id"]))
     return toon.printed(page, help_lines, catalog_views.GET_GROUPS)
 
 
@@ -1260,7 +1365,8 @@ async def _job_view(request: Request, job_id: str, limit: int | None) -> view.Re
     if not cap or not cap.get("endpoints"):
         return None
     if routed := catalog_views.routed_member(cap):
-        status, raw = await view.get(request, f"/catalog/endpoints/{routed}")
+        query = f"limit={limit}" if limit is not None else ""
+        status, raw = await view.get(request, f"/catalog/endpoints/{routed}", query, rendered=True)
         if status != 200:
             return None
         return view.Rendered(await _endpoint_text(request, json.loads(raw), routed, limit), raw, 200)

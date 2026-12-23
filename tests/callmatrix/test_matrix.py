@@ -7,7 +7,6 @@ from collections import Counter
 import logging
 
 import pytest
-
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
@@ -452,78 +451,70 @@ async def _latest_call_record() -> CallRecord:
         )).scalars().one()
 
 
-async def test_b1_per_success_500_refunds(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
+@pytest.mark.parametrize(("path", "status", "reason"), [
+    pytest.param(f"{EP}?aweme_id=7", 500, "provider_failed_500", id="b1-per-success-500"),
+    pytest.param(f"{EP}?aweme_id=missing", 404, "rejected_unbilled_404", id="b2-per-success-404"),
+    # A caller-input rejection under per_call is billed on the provider's word, never at the
+    # estimate: a 400 whose body carries no charge releases the hold (Fiber's validation 400s
+    # settled twenty $0.04 holds against one team on 2026-09-06 under the old rule).
+    pytest.param(f"{EP_CALL}?group_id=1", 400, "rejected_unbilled_400",
+                 id="b3-per-call-400-no-reported-charge"),
+    pytest.param(f"{EP_CALL}?group_id=1", 429, "not_billable_429", id="b4-per-call-429"),
+])
+async def test_b_provider_failure_status_refunds(
+    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on, path, status, reason,
 ) -> None:
     before = await snapshot(matrix_clients, fake_provider)
-    body = b'{"error":"provider exploded"}'
+    body = b'{"error":"the provider said no"}'
+
+    response = await matrix_clients.get(
+        f"/call/{path}", headers={"X-Fake-Status": str(status), "X-Fake-Body": body.decode()},
+    )
+
+    await assert_outcome(
+        matrix_clients, fake_provider, response, before,
+        Expect(
+            status=status,
+            body=body,
+            cost_micro=0,
+            ledger_kinds=("release", "reserve"),
+            ledger_reason=reason,
+            audit={"refused_by": None, "cost_charged_micro": 0},
+        ),
+    )
+
+
+@pytest.mark.parametrize(("net", "hits", "evidence"), [
+    pytest.param("timeout", 0, "timeout", id="b5-read-timeout"),
+    pytest.param("connect", 0, "connection", id="b6-connect-error"),
+    pytest.param("stream", 1, None, id="b7-metered-stream-interruption"),
+])
+async def test_b_broken_connection_refunds_and_keeps_evidence(
+    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on, net, hits, evidence,
+) -> None:
+    before = await snapshot(matrix_clients, fake_provider)
 
     response = await matrix_clients.get(
         f"/call/{EP}?aweme_id=7",
-        headers={"X-Fake-Status": "500", "X-Fake-Body": body.decode()},
+        headers={"X-Fake-Net": net, "X-Fake-Body": '{"partial":true}'},
     )
 
     await assert_outcome(
         matrix_clients, fake_provider, response, before,
         Expect(
-            status=500,
-            body=body,
+            status=502,
             cost_micro=0,
+            treg_error=True,
             ledger_kinds=("release", "reserve"),
-            ledger_reason="provider_failed_500",
+            ledger_reason="call_failed_502",
             audit={"refused_by": None, "cost_charged_micro": 0},
+            upstream_hits=hits,
         ),
     )
-
-
-async def test_b2_per_success_404_refunds(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    before = await snapshot(matrix_clients, fake_provider)
-    body = b'{"error":"not found"}'
-
-    response = await matrix_clients.get(
-        f"/call/{EP}?aweme_id=missing",
-        headers={"X-Fake-Status": "404", "X-Fake-Body": body.decode()},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=404,
-            body=body,
-            cost_micro=0,
-            ledger_kinds=("release", "reserve"),
-            audit={"refused_by": None, "cost_charged_micro": 0},
-        ),
-    )
-
-
-async def test_b3_per_call_400_without_a_reported_charge_refunds(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    """A caller-input rejection under per_call is billed on the provider's word, never at the
-    estimate: a 400 whose body carries no charge releases the hold (Fiber's validation 400s
-    settled twenty $0.04 holds against one team on 2026-09-06 under the old rule)."""
-    before = await snapshot(matrix_clients, fake_provider)
-    body = b'{"error":"bad caller input"}'
-
-    response = await matrix_clients.get(
-        f"/call/{EP_CALL}?group_id=1",
-        headers={"X-Fake-Status": "400", "X-Fake-Body": body.decode()},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=400,
-            body=body,
-            cost_micro=0,
-            ledger_kinds=("release", "reserve"),
-            ledger_reason="rejected_unbilled_400",
-            audit={"refused_by": None, "cost_charged_micro": 0},
-        ),
-    )
+    if evidence:
+        record = await _latest_call_record()
+        assert record.error_request and "aweme_id" in record.error_request
+        assert record.error_response and evidence in record.error_response.lower()
 
 
 async def test_b3b_per_call_400_with_a_reported_charge_bills_exactly_that(
@@ -553,103 +544,6 @@ async def test_b3b_per_call_400_with_a_reported_charge_bills_exactly_that(
     )
 
 
-async def test_b4_per_call_429_refunds(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    before = await snapshot(matrix_clients, fake_provider)
-    body = b'{"error":"rate limited"}'
-
-    response = await matrix_clients.get(
-        f"/call/{EP_CALL}?group_id=1",
-        headers={"X-Fake-Status": "429", "X-Fake-Body": body.decode()},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=429,
-            body=body,
-            cost_micro=0,
-            ledger_kinds=("release", "reserve"),
-            audit={"refused_by": None, "cost_charged_micro": 0},
-        ),
-    )
-
-
-async def test_b5_read_timeout_refunds_and_keeps_evidence(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    before = await snapshot(matrix_clients, fake_provider)
-
-    response = await matrix_clients.get(
-        f"/call/{EP}?aweme_id=7", headers={"X-Fake-Net": "timeout"},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=502,
-            cost_micro=0,
-            treg_error=True,
-            ledger_kinds=("release", "reserve"),
-            ledger_reason="call_failed_502",
-            audit={"refused_by": None, "cost_charged_micro": 0},
-            upstream_hits=0,
-        ),
-    )
-    record = await _latest_call_record()
-    assert record.error_request and "aweme_id" in record.error_request
-    assert record.error_response and "timeout" in record.error_response.lower()
-
-
-async def test_b6_connect_error_refunds_and_keeps_evidence(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    before = await snapshot(matrix_clients, fake_provider)
-
-    response = await matrix_clients.get(
-        f"/call/{EP}?aweme_id=7", headers={"X-Fake-Net": "connect"},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=502,
-            cost_micro=0,
-            treg_error=True,
-            ledger_kinds=("release", "reserve"),
-            ledger_reason="call_failed_502",
-            audit={"refused_by": None, "cost_charged_micro": 0},
-            upstream_hits=0,
-        ),
-    )
-    record = await _latest_call_record()
-    assert record.error_response and "connection" in record.error_response.lower()
-
-
-async def test_b7_metered_stream_interruption_is_call_failed(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    before = await snapshot(matrix_clients, fake_provider)
-
-    response = await matrix_clients.get(
-        f"/call/{EP}?aweme_id=7",
-        headers={"X-Fake-Net": "stream", "X-Fake-Body": '{"partial":true}'},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=502,
-            cost_micro=0,
-            treg_error=True,
-            ledger_kinds=("release", "reserve"),
-            ledger_reason="call_failed_502",
-            audit={"refused_by": None, "cost_charged_micro": 0},
-        ),
-    )
-
-
 # C group: settlement chooses a trustworthy observed cost or the catalog estimate.
 
 
@@ -675,71 +569,26 @@ async def test_c1_reported_cost_below_estimate_refunds_difference(
             ledger_kinds=("settle", "reserve"),
             audit={
                 "cost_estimated_micro": EP_DFS_MICRO,
-                "cost_observed_micro": observed,
+                "cost_observed_micro": None,
                 "cost_charged_micro": charged,
             },
         ),
     )
 
 
-async def test_c2_missing_reported_cost_falls_back_to_estimate(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
+@pytest.mark.parametrize("headers", [
+    pytest.param({"X-Fake-Body": '{"tasks":[]}'}, id="c2-missing"),
+    pytest.param({"X-Fake-Cost": '"garbage"'}, id="c3-malformed"),
+    pytest.param({"X-Fake-Cost": "0.00005", "X-Fake-Gzip": "1"}, id="c4-gzip"),
+])
+async def test_c_unreadable_reported_cost_falls_back_to_estimate(
+    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on, headers,
 ) -> None:
     charged = with_margin(EP_DFS_MICRO)
     before = await snapshot(matrix_clients, fake_provider)
 
     response = await matrix_clients.post(
-        f"/call/{EP_DFS}",
-        json=[{"url": "https://example.com/"}],
-        headers={"X-Fake-Body": '{"tasks":[]}'},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=200,
-            cost_micro=charged,
-            balance_delta=-charged,
-            ledger_kinds=("settle", "reserve"),
-            audit={"cost_observed_micro": None, "cost_charged_micro": charged},
-        ),
-    )
-
-
-async def test_c3_malformed_reported_cost_falls_back_to_estimate(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    charged = with_margin(EP_DFS_MICRO)
-    before = await snapshot(matrix_clients, fake_provider)
-
-    response = await matrix_clients.post(
-        f"/call/{EP_DFS}",
-        json=[{"url": "https://example.com/"}],
-        headers={"X-Fake-Cost": '"garbage"'},
-    )
-
-    await assert_outcome(
-        matrix_clients, fake_provider, response, before,
-        Expect(
-            status=200,
-            cost_micro=charged,
-            balance_delta=-charged,
-            ledger_kinds=("settle", "reserve"),
-            audit={"cost_observed_micro": None, "cost_charged_micro": charged},
-        ),
-    )
-
-
-async def test_c4_gzip_reported_cost_falls_back_to_estimate(
-    matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on,
-) -> None:
-    charged = with_margin(EP_DFS_MICRO)
-    before = await snapshot(matrix_clients, fake_provider)
-
-    response = await matrix_clients.post(
-        f"/call/{EP_DFS}",
-        json=[{"url": "https://example.com/"}],
-        headers={"X-Fake-Cost": "0.00005", "X-Fake-Gzip": "1"},
+        f"/call/{EP_DFS}", json=[{"url": "https://example.com/"}], headers=headers,
     )
 
     await assert_outcome(
@@ -976,12 +825,8 @@ async def test_h2_unexpected_500_is_reported_once_as_treg_owned(
     assert {key: event["properties"][key] for key in expected} == expected
 
 
-@pytest.mark.parametrize(("path", "surface"), [
-    ("/call/tikhub.tiktok.video.comments", "call"),
-    (f"/catalog/call/{EP}?aweme_id=7", "catalog_call"),
-])
 async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
-    matrix_clients: AsyncClient, monkeypatch, posthog_events, path: str, surface: str,
+    matrix_clients: AsyncClient, monkeypatch, posthog_events,
 ) -> None:
     """The first database checkout is authentication. If that checkout times out, no caller or
     target has been resolved, so the attempt must not enter the attributed `tool_called` funnel.
@@ -989,21 +834,21 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
     async def _no_auth_slot(*args, **kwargs):
         raise PoolTimeoutError("QueuePool limit of size 5 overflow 10 reached, connection timed out")
 
-    monkeypatch.setattr(identity_access, "_membership_by_token", _no_auth_slot)
-    response = await matrix_clients.get(path)
+    monkeypatch.setattr(identity_access, "_read_token", _no_auth_slot)
+    response = await matrix_clients.get("/call/tikhub.tiktok.video.comments")
 
     assert response.status_code == 503
     assert response.json()["treg_saturated"] is True
     assert response.headers.get("X-Treg-Call-Id")
     assert await posthog_events() == []
     (event,) = await posthog_events("call_intake_failed")
-    assert event["distinct_id"] == "treg-server"
+    assert event["distinct_id"] == "treg-server-personless"
     expected = {
         "status_code": 503,
         "outcome": "gateway_failed",
         "failure_kind": "db_pool",
         "phase": "caller_identity",
-        "surface": surface,
+        "surface": "call",
     }
     assert {key: event["properties"][key] for key in expected} == expected
     assert "$groups" not in event["properties"]
@@ -1014,7 +859,6 @@ async def test_h3_pool_saturation_before_identity_uses_an_intake_event(
 async def test_h4_catalog_saturation_releases_idempotency_claim(
     matrix_clients: AsyncClient, fake_provider: FakeProvider, platform_on, monkeypatch, posthog_events,
 ) -> None:
-    """The catalog-only call surface has the same failure and retry contract as `/call/`."""
     original_reserve = call_service._platform_reserve
     attempts = 0
 
@@ -1029,8 +873,8 @@ async def test_h4_catalog_saturation_releases_idempotency_claim(
     monkeypatch.setattr(call_service, "_platform_reserve", _fail_once)
     headers = {"Idempotency-Key": "catalog-saturation-retry"}
 
-    first = await matrix_clients.get(f"/catalog/call/{EP}?aweme_id=7", headers=headers)
-    second = await matrix_clients.get(f"/catalog/call/{EP}?aweme_id=7", headers=headers)
+    first = await matrix_clients.get(f"/call/{EP}?aweme_id=7", headers=headers)
+    second = await matrix_clients.get(f"/call/{EP}?aweme_id=7", headers=headers)
     await audit.drain()
 
     assert first.status_code == 503

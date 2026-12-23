@@ -10,7 +10,6 @@ from pydantic import AfterValidator, Field
 from ..routing.paths import parse as parse_expression
 from .base import Model, field
 from .common import CeilingParam, Input, Json, ParamSpec, RowBase, Statuses
-from .manifest import Defaults
 
 Number = int | float
 
@@ -72,6 +71,8 @@ class ReportedCharge(Model):
     unit: str
 
 
+# No row uses the next two models, nor `settle: quantity`; they stay one release so the loader still
+# reads the previous catalog (docs/context/architecture/replay.md).
 class NonDeferredCharge(Model):
     path: Annotated[str, Field(min_length=1)]
     value: Annotated[Number, Field(gt=0)]
@@ -122,19 +123,15 @@ class Cost(Model):
     ceiling_param: CeilingParam | None = field(kind="P")
     bills_miss: bool | None = None
     miss_units: int | None = None
+    call_fee: Number | None = None
     source: str | None = field(kind="C")
     source_url: str | None = field(kind="C")
     checked: str | None = field(kind="C")
     confidence: str | None = field(kind="C")
     # single-provider keys: each is on the shrink-only list until its provider's batch
-    call_fee: Number | None = None
-    call_fee_per: list[str] | None = None
     contactout: dict[str, Json] | None = None
-    sumble: dict[str, Json] | None = None
     enrichlayer: dict[str, Json] | None = None
     octen_rates: dict[str, Number] | None = None
-    tavily_rates: dict[str, Number] | None = None
-    rate_card: dict[str, str] | None = field(kind="C")
 
 
 class Expect(Model):
@@ -185,8 +182,22 @@ class Source(Model):
     spec_urls: list[str] | None = None
 
 
+FORBIDDEN_DEFAULTS = frozenset({"host", "auth", "credential", "base_url", "hosts"})
+
+
+def _defaults(value: dict[str, Json]) -> dict[str, Json]:
+    if forbidden := sorted(FORBIDDEN_DEFAULTS & value.keys()):
+        raise ValueError(f"defaults may not hold {', '.join(forbidden)}: placement is provider-only")
+    if nulls := sorted(k for k, v in value.items() if v is None):
+        raise ValueError(f"defaults may not hold null ({', '.join(nulls)}): there is nothing to opt out of")
+    return value
+
+
+Defaults = Annotated[dict[str, Json], AfterValidator(_defaults)]
+
+
 class EndpointFile(Model):
-    """An endpoint file's header in today's spelling, plus the interim `defaults:` block."""
+    """An endpoint file's header in today's spelling, plus the provider's `defaults:` block."""
 
     provider: str
     source: Source | None = field(kind="C")

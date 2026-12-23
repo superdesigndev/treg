@@ -36,16 +36,17 @@ from .application.call import suppression as call_suppression
 from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
+from .domain import money
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
 from .infra.db import get_report_session, get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
-from .domain.governance.teams import _unique_slug
+from .domain.governance.teams import unique_slug
 from .domain.identity.access import (
     Caller,
-    _require_can_register,
-    _role_at_least,
+    require_can_register,
+    role_at_least,
     require_member,
 )
 from .domain.identity import api_keys as managed_keys
@@ -66,6 +67,7 @@ from .routers import suppression as suppression_routes
 from .routers import images as images_routes
 from .routers import auth as auth_routes
 from .routers import billing as billing_routes
+from .routers import team_accounts as team_account_routes
 from .routers import call as call_routes
 from .routers import catalog as catalog_routes
 from .routers import connections as connection_routes
@@ -127,7 +129,7 @@ async def _bootstrap_single_user() -> None:
         )).scalars().first()
         token = ""
         if membership is None:
-            org = Org(name=LOCAL_ORG_NAME.title(), slug=await _unique_slug(LOCAL_ORG_NAME, db))
+            org = Org(name=LOCAL_ORG_NAME.title(), slug=await unique_slug(LOCAL_ORG_NAME, db))
             db.add(org)
             await db.flush()
             token = crypto.new_token()
@@ -326,6 +328,7 @@ router.routes.extend(org_routes.tag_controls_router.routes)
 router.routes.extend(billing_routes.billing_router.routes)
 router.routes.extend(referral_routes.router.routes)
 router.routes.extend(billing_routes.webhook_router.routes)
+router.routes.extend(team_account_routes.router.routes)
 router.routes.extend(enterprise_sso_routes.router.routes)
 router.routes.extend(org_routes.member_management_router.routes)
 router.routes.extend(org_routes.machine_identity_router.routes)
@@ -512,7 +515,7 @@ async def grant_local_run(
     deny check happens here, where the secret lives. Unlike /call (which injects server-side and
     leaks nothing), a grant HANDS the credential value to the caller's machine — so it needs member+
     (a viewer may call but not extract). Loosening this to a per-tool run ACL is a future policy knob."""
-    _require_can_register(caller)
+    require_can_register(caller)
     from . import providers as prov
     tool = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id, Tool.name == name))).scalar_one_or_none()
     if tool is None:
@@ -548,7 +551,7 @@ async def grant_local_run(
     # you already hold.
     inject_sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
     needs_proof = False
-    if not _role_at_least(caller.role, "admin"):
+    if not role_at_least(caller.role, "admin"):
         for sid in (s for s in inject_sids if s is not None):
             sec = await get_team_secret(db, sid)
             if sec is not None and sec.owner != caller.email:
@@ -606,7 +609,7 @@ async def report_local_run(
     """The client's post-run verdict (it matches stderr against the grant's error patterns LOCALLY
     and sends only this enum — raw output never leaves the machine). credential_invalid flips the
     granted secrets to invalid via the same health fields the runner uses."""
-    _require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
+    require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
     if body.verdict not in localrun.VERDICTS:
         raise HTTPException(status_code=422, detail=f"verdict must be one of {localrun.VERDICTS}")
     grant_rec = await db.get(CallRecord, body.audit_id)
@@ -679,9 +682,11 @@ async def get_call_result(
     credentials for its provider masked, and a metered one as its caller received it: where treg
     removes the provider's reported charge, without it unless this request sends
     `X-Treg-Keep-Reported-Charge: true`. Own-tool calls are
-    relayed without being stored, a failed call never is, and the redacted failure evidence stays admin-only — `stored` is false
-    with a `note` saying which. A routed call's answer is its children's: its row lists them in
-    `children`, each readable here by its call ref. The request shape is the vendor-facing one
+    relayed without being stored. Failure evidence stays admin-only. When `stored` is false,
+    `note` explains why. A routed call lists its `children` and returns the verified raw provider
+    answer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify
+    the child that supplied it. A pending 202 stays a receipt even after the task finishes.
+    The request shape is the vendor-facing one
     BEFORE credential injection, so no secret can appear in it.
 
     A settled async submission can return its terminal JSON from the archive without an audit
@@ -732,7 +737,9 @@ async def get_call(
         CallCharge.org_id == caller.org_id, CallCharge.call_id == call_ref,
         *pinned_tag_predicates(CallCharge.meta["tags"], caller.membership.pinned_tags),
     ))).scalar_one_or_none()
-    if row is None and queued is None and caller.membership.pinned_tags:
+    holdless = row is None and queued is None and bool(await money.holdless_calls(
+        db, caller.org_id, [call_ref], caller.membership.pinned_tags))
+    if row is None and queued is None and not holdless and caller.membership.pinned_tags:
         owned = (await db.execute(select(LedgerEntry.id).where(
             LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref,
             LedgerEntry.kind.in_(("reserve", "settle")),
@@ -743,7 +750,7 @@ async def get_call(
     entries = (await db.execute(select(LedgerEntry).where(
         LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref)
         .order_by(LedgerEntry.created_at))).scalars().all()
-    if row is None and queued is None and not entries:
+    if row is None and queued is None and not holdless and not entries:
         raise HTTPException(status_code=404, detail="no call with that id")
     await db.close()
     task = (await async_task_app.views_for(
@@ -758,7 +765,7 @@ async def get_call(
                 "endpoint_id": row.endpoint_id, "provider": row.provider,
                 "credential_tier": row.credential_tier,
                 "cost_estimated_micro": row.cost_estimated_micro,
-                "cost_observed_micro": row.cost_observed_micro,
+                "cost_observed_micro": call_history_app.observed_micro(row),
                 "cost_charged_micro": call_history_app.async_charged(row, task),
                 "duration_ms": row.duration_ms, "response_bytes": row.response_bytes,
                 "refused_by": row.refused_by, "budget_dim": row.budget_dim,

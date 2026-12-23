@@ -30,16 +30,21 @@ endpoints:
         max_size: {type: integer, required: false, min: 1, max: 1000000}
         cache: {type: boolean, required: false}
     test_request: {body: {url: "https://example.com", return_format: markdown, request: http}}
-    cost: &variable_cost
-      type: per_success
+    price:
       value: null
       currency: USD
       unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
       source: observed
       source_url: https://spider.cloud/pricing/
       checked: '2026-09-29'
       confidence: unknown
-      note: "Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.0.content, op: absent}, {path: response.0.content, op: empty}]}
+    miss: {when: {any: [{path: response.0.content, op: absent}, {path: response.0.content, op: empty}]}}
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/scrape/
@@ -67,7 +72,16 @@ endpoints:
         max_size: {type: integer, required: false, min: 1, max: 1000000}
         respect_robots: {type: boolean, required: false, enum: [true]}
     test_request: {body: {url: "https://example.com", limit: 1, depth: 1, return_format: markdown, request: http}}
-    cost: *variable_cost
+    price:
+      value: null
+      currency: USD
+      unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
+      source: observed
+      source_url: https://spider.cloud/pricing/
+      checked: '2026-09-29'
+      confidence: unknown
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/crawl/
@@ -91,16 +105,21 @@ endpoints:
         fetch_page_content: {type: boolean, required: true, enum: [false]}
       note: "Spider charged ten API credits for live listing searches, including an effective two-result limit. The response has no costs object. Fetching result pages through the raw BYOK tool has variable cost and can produce a very large answer."
     test_request: {body: {search: "IANA example domains", search_limit: 2, fetch_page_content: false}}
-    cost:
-      type: per_success
-      value: 0.001
+    price:
+      value: '0.001'
       currency: USD
       unit: call
+      note: Four live listing searches each reduced the balance by ten credits ($0.001), including one with search_limit=2. The documented num field did not limit live results. This row forbids page-content fetching, which has variable cost.
+    provenance:
       source: observed
       source_url: https://spider.cloud/docs/api/search/
       checked: '2026-09-29'
       confidence: verified
-      note: "Four live listing searches each reduced the balance by ten credits ($0.001), including one with search_limit=2. The documented num field did not limit live results. This row forbids page-content fetching, which has variable cost."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.content, op: absent}, {path: response.content, op: empty}]}
+    miss: {when: {any: [{path: response.content, op: absent}, {path: response.content, op: empty}]}}
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/search/
@@ -124,7 +143,16 @@ endpoints:
         limit: {type: integer, required: true, min: 1, max: 1000, example: 10}
         request: {type: string, required: false, enum: [http, smart, browser], example: http}
     test_request: {body: {url: "https://example.com", limit: 1, request: http}}
-    cost: *variable_cost
+    price:
+      value: null
+      currency: USD
+      unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
+      source: observed
+      source_url: https://spider.cloud/pricing/
+      checked: '2026-09-29'
+      confidence: unknown
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/links/
@@ -147,7 +175,16 @@ endpoints:
         url: {type: string, required: true, format: url, example: "https://example.com"}
         return_format: {type: string, required: false, enum: [markdown, text, raw], example: markdown}
     test_request: {body: {url: "https://example.com", return_format: markdown}}
-    cost: *variable_cost
+    price:
+      value: null
+      currency: USD
+      unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
+      source: observed
+      source_url: https://spider.cloud/pricing/
+      checked: '2026-09-29'
+      confidence: unknown
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/unblocker/
@@ -172,7 +209,16 @@ endpoints:
         binary: {type: boolean, required: true, enum: [false]}
         block_images: {type: boolean, required: false, default: false}
     test_request: {body: {url: "https://example.com", full_page: false, binary: false}}
-    cost: *variable_cost
+    price:
+      value: null
+      currency: USD
+      unit: call
+      note: Spider bills variable bandwidth and compute and reports each page's USD total in costs.total_cost. The API budget fields did not establish a safe shared-key reserve. BYOK calls are unmetered by treg.
+    provenance:
+      source: observed
+      source_url: https://spider.cloud/pricing/
+      checked: '2026-09-29'
+      confidence: unknown
     verified: '2026-09-29'
     added: '2026-09-29'
     docs_url: https://spider.cloud/docs/api/screenshot/

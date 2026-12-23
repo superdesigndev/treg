@@ -8,6 +8,7 @@ from typing import Annotated, Any, Literal
 from pydantic import Discriminator, Field, Tag
 
 from .base import Date, Model, field
+from .paths import ResponsePath
 
 Json = Any
 
@@ -93,6 +94,14 @@ class TestRequest(Model):
     files: dict[str, Json] | None = None
 
 
+class ProviderCost(Model):
+    """The member of an answer that says what the provider charges treg, and the members to `hide`
+    with it because they describe treg's own account."""
+
+    path: ResponsePath
+    hide: list[ResponsePath] | None = None
+
+
 class RowBase(Model):
     x_kind = "C"
     id: str = field(..., min_length=1)
@@ -145,6 +154,7 @@ class RowBase(Model):
     raw_response: Literal["audio"] | None = field(kind="P")
     spooled_response: bool | None = field(kind="P")
     echoes_credential: bool | None = field(kind="P")
+    provider_cost: ProviderCost | None = field(kind="P")
     resource_ownership: dict[str, Json] | None = field(kind="P")
     result_links: dict[str, Json] | None = field(kind="P")
     managed_resource: dict[str, Json] | None = field(kind="P")
@@ -159,9 +169,14 @@ class RowBase(Model):
 
 
 class CeilingParam(Model):
-    in_: Literal["query"] = Field(alias="in")
+    """Where a call's ceiling goes upstream: a query pair or a top-level JSON body member, in USD
+    or the provider's credits. `value: hold` sends what the call holds, lowered to the caller's own
+    ceiling when one was sent; absent, only a caller's ceiling is sent."""
+
+    in_: Literal["query", "body"] = Field(alias="in")
     name: str
-    unit: Literal["usd"]
+    unit: Literal["usd", "credit"]
+    value: Literal["hold"] | None = None
 
 
 Statuses = Annotated[list[int], Field(min_length=1)]

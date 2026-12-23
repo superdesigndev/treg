@@ -28,11 +28,12 @@ from sqlalchemy import func, or_, select, text
 from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
 from ..domain.governance.teams import (
+    ErasedArchive, finish_archive_erasure,
     archive_bodies_only_under, archive_keys_of_questions, archive_snapshots_under,
     erase_archive_keys, erase_org_archive_marks_on, still_unshared,
 )
 from ..infra.db import session_maker
-from ..models import ArchiveKey, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall
+from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall
 from ..timeutil import utcnow_naive
 from . import asynctasks, evidence_retention
 from .call import idempotency
@@ -68,6 +69,7 @@ class Plan:
     archive_keys_shared: int = 0
     archive_keys_kept_for_other_calls: int = 0
     other_calls_on_archive_keys: list[str] = field(default_factory=list)
+    calls_to_name_too: list[str] = field(default_factory=list)
     archive_snapshots: int = 0
     archive_marks: list[str] = field(default_factory=list)
     archive_objects: list[str] = field(default_factory=list)
@@ -96,6 +98,7 @@ class ExecuteResult:
     marks_deleted: int = 0
     comparisons_deleted: int = 0
     replays_erased: int = 0
+    replays_lost: list[str] = field(default_factory=list)
     archive_keys_deleted: int = 0
     archive_keys_shared_kept: int = 0
     archive_marks_deleted: int = 0
@@ -215,6 +218,16 @@ async def _other_users_of_keys(db, org_id: int, key_hashes: set[str], rows_kept:
     return sorted({(ref, h) for ref, h in [*on_rows, *on_replays]})
 
 
+def _name_too(ref: str) -> str:
+    return (f"call {ref}: a retry of it still replays an answer this would delete; "
+            "name it too, or erase once its retry window has ended")
+
+
+async def _key_hashes(db, key_ids: list[int]) -> list[str]:
+    return list((await db.execute(
+        select(ArchiveKey.key_hash).where(ArchiveKey.id.in_(key_ids)))).scalars().all())
+
+
 async def _owned(db, org_id: int, kind: str, ids: list[int], org_of) -> list[str]:
     seen = await org_of(db, ids)
     errors = []
@@ -278,6 +291,11 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
             plan.archive_key_ids, shared = await archive_keys_of_questions(db, org_id, key_hashes)
             plan.archive_keys_shared = len(shared)
             plan.archive_marks = key_hashes
+            # The same question holds the same person's data, so its key is neither kept for these
+            # calls nor deleted under them: the caller names them and erases them together.
+            plan.calls_to_name_too = await idempotency.replaying_from(
+                db, org_id, await _key_hashes(db, plan.archive_key_ids), touched)
+            plan.errors += [_name_too(ref) for ref in plan.calls_to_name_too]
             plan.archive_snapshots = sum((await archive_snapshots_under(db, plan.archive_key_ids)).values())
             if archive_bodies.uses_r2():
                 plan.archive_objects = sorted(await archive_bodies_only_under(db, plan.archive_key_ids))
@@ -345,7 +363,23 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         key_ids = await still_unshared(db, org_id, plan.archive_key_ids)
         result.archive_keys_shared_kept = plan.archive_keys_shared + len(plan.archive_key_ids) - len(key_ids)
         result.archive_marks_deleted = await erase_org_archive_marks_on(db, org_id, plan.archive_marks)
-        result.archive_keys_deleted = await erase_archive_keys(db, key_ids)
+        going, erased = await _key_hashes(db, key_ids), ErasedArchive()
+        # Deleting an object that was never there succeeds too, so the count alone proves nothing.
+        names_deleted = bool(plan.archive_objects) and not set(plan.archive_objects).isdisjoint(
+            (await db.execute(select(ArchiveSnapshot.content_hash).distinct().where(
+                ArchiveSnapshot.key_id.in_(plan.archive_key_ids),
+                ArchiveSnapshot.body_storage.in_(("r2", "both"))))).scalars())
+        result.archive_keys_deleted = await erase_archive_keys(db, key_ids, erased=erased)
+        # The trim holds a key while it points a retry at it, so with the keys deleted here none can
+        # be added: this sees every one the plan was too early for. If snapshots here name an object
+        # that is already deleted, a rollback would bring them back, and the trim would trust those and drop more
+        # retries' own copies: the erasure is finished instead, and says which retries it cost.
+        late = await idempotency.replaying_from(db, org_id, going, touched)
+        if late and not names_deleted:
+            await db.rollback()
+            return ExecuteResult(org_id=org_id, archive_objects_deleted=result.archive_objects_deleted,
+                                 errors=[_name_too(ref) for ref in late])
+        result.replays_lost = late
         # A parent's replay and error answer wrap or quote the named call's answer; its archive
         # link goes only when its answer is a named call's answer.
         result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
@@ -357,6 +391,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, full)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
+        await finish_archive_erasure(db, erased)
         await db.commit()
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result
