@@ -1,0 +1,252 @@
+provider: goma
+source:
+  docs: https://trygoma.com/docs
+  openapi: https://trygoma.com/openapi.json
+  curated: 2026-11-30
+limits: "Live people searches and new hires: one call at a time per Goma account, 3 on treg's platform account. Location searches: 10 a minute per account, 60 on treg's. Every endpoint: 10 calls a second on treg's account. Free job-search counts: 30 a minute per key."
+pricing_url: https://trygoma.com/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://trygoma.com/#pricing', checked: '2026-11-30', confidence: documented}
+proposed_capabilities:
+  companies.linkedin.find: Resolve a company's website domain to its LinkedIn page
+  companies.domain.from_linkedin: Find a company's website domain from its LinkedIn company page
+endpoints:
+
+  - id: goma.people.enrich
+    added: '2026-11-30'
+    capability: people.enrich
+    platform: people
+    domain: contacts
+    scope: any_account
+    method: GET
+    path: /person/person_linkedin_to_profile_live
+    name: "Person profile, live"
+    summary: "Read a person's current LinkedIn profile live from its URL: name, headline, location, every current position with company and start date, experience, education and skills"
+    input:
+      queryParams:
+        person_linkedin: {type: string, required: true, note: "a LinkedIn profile URL (linkedin.com/in/…)", example: "https://www.linkedin.com/in/satyanadella"}
+    test_request:
+      queryParams: {person_linkedin: "https://www.linkedin.com/in/satyanadella"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a miss is free"}
+    miss: {status: [404], means: "no LinkedIn profile at this URL"}
+    docs_url: https://trygoma.com/docs#tag/person
+
+  - id: goma.people.search
+    added: '2026-11-30'
+    capability: people.search
+    platform: people
+    domain: search
+    scope: any_account
+    method: GET
+    path: /person/search_people_live
+    name: "People search, live"
+    summary: "Find people in a role now at a list of companies or a company size, by title or persona and location, checked live: name, current title, company, start month, location, profile URL"
+    note: "One page of up to 25 people a call; call again with the next `page` while `meta.has_more` is true."
+    input:
+      queryParams:
+        title: {type: array, items: {type: string}, required: false, note: "titles to match, any of them; each title needs all its words", example: ["VP Sales", "Head of Sales"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern", "assistant"]}
+        persona: {type: string, required: false, enum: [marketing_leaders, legal_leaders, sales_leaders, revops_leaders, finance_leaders, people_leaders], note: "a tested title group instead of `title`", example: "sales_leaders"}
+        companies: {type: array, items: {type: string}, required: false, note: "up to 25 company domains or LinkedIn company URLs; send `companies` or `band`", example: ["stripe.com"]}
+        band: {type: string, required: false, enum: ["51-200", "501-1000", "1001-5000"], note: "a company size band (LinkedIn members) instead of `companies`", example: "1001-5000"}
+        location: {type: array, items: {type: string}, required: false, note: "up to 5 location IDs from search_locations, or `worldwide`; default United States", example: ["103644278"]}
+        page: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request:
+      queryParams: {companies: "stripe.com", title: "Head of Sales"}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "live search: at least 40 credits ($0.10) a call, an empty page too; a full page of 25 is 50"}
+    settle: {reported: {path: response.meta.credits_charged, unit: credit}, worst_case: '50'}  # a page is at most 25 people
+    bill: {miss: charged}
+    miss: {when: {path: response.data.people, op: empty}}
+    docs_url: https://trygoma.com/docs#tag/person
+
+  - id: goma.people.signals
+    added: '2026-11-30'
+    capability: people.signals
+    platform: people
+    domain: search
+    scope: any_account
+    method: GET
+    path: /person/companies_to_new_hires_live
+    name: "New hires and promotions, live"
+    summary: "List people who started a role in the last 90 days at a list of companies or a company size, by title or persona: new hire or promotion, start month, title, location, profile URL"
+    note: "One page of up to 25 people a call; call again with the next `page` while `meta.has_more` is true."
+    input:
+      queryParams:
+        title: {type: array, items: {type: string}, required: false, note: "titles to match, any of them; each title needs all its words", example: ["VP Sales", "Head of Sales"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern", "assistant"]}
+        persona: {type: string, required: false, enum: [marketing_leaders, legal_leaders, sales_leaders, revops_leaders, finance_leaders, people_leaders], note: "a tested title group instead of `title`", example: "sales_leaders"}
+        companies: {type: array, items: {type: string}, required: false, note: "up to 25 company domains or LinkedIn company URLs; send `companies` or `band`", example: ["stripe.com"]}
+        band: {type: string, required: false, enum: ["51-200", "501-1000", "1001-5000"], note: "a company size band (LinkedIn members) instead of `companies`", example: "1001-5000"}
+        location: {type: array, items: {type: string}, required: false, note: "up to 5 location IDs from search_locations, or `worldwide`; default United States", example: ["103644278"]}
+        page: {type: integer, required: false, min: 1, max: 100, example: 1}
+    test_request:
+      queryParams: {companies: "stripe.com"}
+    price: {value: '2', currency: credit, per: 1, unit: result, note: "live search: at least 40 credits ($0.10) a call, an empty page too; a full page of 25 is 50"}
+    settle: {reported: {path: response.meta.credits_charged, unit: credit}, worst_case: '50'}  # a page is at most 25 people
+    bill: {miss: charged}
+    miss: {when: {path: response.data.people, op: empty}}
+    docs_url: https://trygoma.com/docs#tag/person
+
+  - id: goma.companies.jobs
+    added: '2026-11-30'
+    capability: companies.jobs
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /job/domain_to_jobs_db
+    name: "A company's open jobs, by website"
+    summary: "List a company's open jobs from its own job board, re-read weekly: title, URL, department, locations, remote, posted and first-seen dates; filter by title, location, remote and date"
+    note: "Pages of up to 25 jobs; `meta.has_more` says when to ask for the next `page`."
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: "stripe.com"}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive", "solutions engineer"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern", "assistant"]}
+        location: {type: string, required: false, note: "one location ID from search_locations: a country, US state, city or metro area", example: "103644278"}
+        remote: {type: boolean, required: false, example: true}
+        since: {type: string, required: false, note: "only jobs first seen on or after this date (YYYY-MM-DD)", example: "2026-11-01"}
+        page: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {domain: "stripe.com", title: "account executive"}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 1 credit a call"}
+    settle: {reported: {path: response.meta.credits_charged, unit: credit}}
+    miss: {status: [404], means: "we hold no job board for this company yet (it is queued for our reader)"}
+    docs_url: https://trygoma.com/docs#tag/jobs
+
+  - id: goma.companies.jobs.by_linkedin
+    added: '2026-11-30'
+    capability: companies.jobs
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /job/company_linkedin_to_jobs_db
+    name: "A company's open jobs, by LinkedIn page"
+    summary: "List a company's open jobs from its own job board, found by its LinkedIn company page: title, URL, department, locations, remote, posted and first-seen dates; same filters as by website"
+    note: "Pages of up to 25 jobs; `meta.has_more` says when to ask for the next `page`."
+    input:
+      queryParams:
+        company_linkedin: {type: string, required: true, note: "a LinkedIn company URL", example: "https://www.linkedin.com/company/stripe"}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive", "solutions engineer"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern", "assistant"]}
+        location: {type: string, required: false, example: "103644278"}
+        remote: {type: boolean, required: false, example: true}
+        since: {type: string, required: false, example: "2026-11-01"}
+        page: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {company_linkedin: "https://www.linkedin.com/company/stripe", title: "account executive"}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 1 credit a call"}
+    settle: {reported: {path: response.meta.credits_charged, unit: credit}}
+    miss: {status: [404], means: "we hold no job board for this company yet (it is queued for our reader)"}
+    docs_url: https://trygoma.com/docs#tag/jobs
+
+  - id: goma.companies.jobs.search
+    added: '2026-11-30'
+    capability: companies.jobs.search
+    platform: companies
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /job/search_jobs_db
+    name: "Search open jobs across companies"
+    summary: "Search open jobs from companies' own job boards by title, location (country, state, city or metro), remote and date, optionally within a list of companies: title, company, URL, locations, posted date"
+    note: "Pages of up to 25 jobs. A company list we don't hold yet answers 202 and is queued; nothing is charged."
+    input:
+      queryParams:
+        title: {type: array, items: {type: string}, required: false, example: ["account executive", "solutions engineer"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern", "assistant"]}
+        companies: {type: array, items: {type: string}, required: false, note: "up to 1,000 company domains", example: ["stripe.com"]}
+        location: {type: string, required: false, note: "one location ID from search_locations", example: "103644278"}
+        remote: {type: boolean, required: false, example: true}
+        since: {type: string, required: false, example: "2026-11-01"}
+        page: {type: integer, required: false, min: 1, example: 1}
+    test_request:
+      queryParams: {title: "controller", location: "103644278"}
+    price: {value: '1', currency: credit, per: 1, unit: result, note: "at least 1 credit a call, an empty page too"}
+    settle: {reported: {path: response.meta.credits_charged, unit: credit}}
+    bill: {miss: charged}
+    miss: {when: {path: response.data.jobs, op: empty}}
+    docs_url: https://trygoma.com/docs#tag/jobs
+
+  - id: goma.companies.jobs.search.count
+    added: '2026-11-30'
+    capability: companies.jobs.search.count
+    platform: companies
+    domain: jobs
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /job/search_jobs_db
+    name: "Count open jobs for a search"
+    summary: "Count the open jobs a job search would return, and its pages, before paying for rows"
+    input:
+      queryParams:
+        count_only: {type: boolean, required: true, enum: [true], example: true}
+        title: {type: array, items: {type: string}, required: false, example: ["controller"]}
+        title_exclude: {type: array, items: {type: string}, required: false, example: ["intern"]}
+        companies: {type: array, items: {type: string}, required: false, example: ["stripe.com"]}
+        location: {type: string, required: false, example: "103644278"}
+        remote: {type: boolean, required: false, example: true}
+        since: {type: string, required: false, example: "2026-11-01"}
+    test_request:
+      queryParams: {count_only: true, title: "controller", location: "103644278"}
+    price: {value: '0', currency: USD, unit: call, note: "free, up to 30 a minute per key"}
+    docs_url: https://trygoma.com/docs#tag/jobs
+
+  - id: goma.companies.linkedin.find
+    added: '2026-11-30'
+    capability: companies.linkedin.find
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /company/domain_to_company_linkedin_db
+    name: "A company's LinkedIn page from its website"
+    summary: "Find a company's LinkedIn company page from its website domain: page URL, numeric ID and name"
+    input:
+      queryParams:
+        domain: {type: string, required: true, example: "stripe.com"}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a miss is free"}
+    miss: {status: [404], means: "no LinkedIn company page known for this domain"}
+    docs_url: https://trygoma.com/docs#tag/companies
+
+  - id: goma.companies.domain.find
+    added: '2026-11-30'
+    capability: companies.domain.from_linkedin
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /company/company_linkedin_to_domain_db
+    name: "A company's website from its LinkedIn page"
+    summary: "Find a company's website domain from its LinkedIn company page: domain, page URL, numeric ID and name"
+    input:
+      queryParams:
+        company_linkedin: {type: string, required: true, note: "a LinkedIn company URL", example: "https://www.linkedin.com/company/stripe"}
+    test_request:
+      queryParams: {company_linkedin: "https://www.linkedin.com/company/stripe"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "a miss is free"}
+    miss: {status: [404], means: "no website known for this company page"}
+    docs_url: https://trygoma.com/docs#tag/companies
+
+  - id: goma.people.search.filters
+    added: '2026-11-30'
+    capability: people.search.filters
+    platform: people
+    domain: search
+    kind: utility
+    scope: any_account
+    method: GET
+    path: /location/search_locations
+    name: "Location IDs"
+    summary: "Look up location IDs by place name (country, US state, city or metro area) for the people searches and the job filters"
+    input:
+      queryParams:
+        name: {type: string, required: true, minLength: 2, maxLength: 100, example: "san francisco"}
+    test_request:
+      queryParams: {name: "san francisco"}
+    price: {value: '0', currency: USD, unit: call}
+    docs_url: https://trygoma.com/docs#tag/utilities
