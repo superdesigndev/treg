@@ -14,6 +14,7 @@ from test_sponsored_call import _statements
 from treg import analytics, mcp, mcp_calls
 from treg.application import callers
 from treg.bootstrap_handlers import SATURATED
+from treg.ids import PG_INT64_MAX
 from treg.infra import org_traffic
 
 TOOLS = [
@@ -149,7 +150,9 @@ async def test_out_of_range_row_ids_do_not_bind_integer_columns(clients, row_id)
     assert response.status_code == 404
     assert correction == response.json()
     assert "replaces must name an earlier mark" in correction["detail"]
-    assert not any("callrecord.id =" in query or "from callmark" in query for query in sql)
+    # A mark id is 32-bit; a call record id is 64-bit, so only a number past that range is not one.
+    assert not any("from callmark" in query for query in sql)
+    assert any("callrecord.id =" in query for query in sql) == (row_id <= PG_INT64_MAX)
 
 
 @pytest.mark.parametrize(("tool", "args"), [("call", {"endpoint_id": "exa.web.search.deep"}), ("my_tools", {})])

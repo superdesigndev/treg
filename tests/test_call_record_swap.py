@@ -1210,6 +1210,25 @@ async def test_the_upkeep_leaves_the_staged_table_to_the_swap(before_swap):
     assert await partitions.analyze_if_stale() is False
 
 
+async def test_a_call_past_the_32_bit_range_is_found_by_its_numeric_id():
+    """`GET /calls/{id}/result` reads an all-digit id as the row id; a 64-bit one must still be.
+    Runs on SQLite too."""
+    from types import SimpleNamespace
+
+    from treg.application import call_history
+
+    await db.reset_db()
+    caller = SimpleNamespace(org_id=7, membership=SimpleNamespace(pinned_tags=None),
+                             org=SimpleNamespace(created_at=datetime(2026, 1, 1)))
+    async with db.session_maker() as session:
+        session.add(CallRecord(id=INT4_MAX + 1, org_id=7, user_email="a@example.test",
+                               tool_name="echo", method="GET", path="/", status_code=200))
+        await session.commit()
+        assert (await call_history.result(session, caller, str(INT4_MAX + 1)))["id"] == INT4_MAX + 1
+        with pytest.raises(call_history.CallNotFound):
+            await call_history.result(session, caller, "9" * 20)
+
+
 @pytest.fixture
 async def three_days_copied(before_swap, monkeypatch):
     """40 daily calls of which the copy holds the newest, of the last three days."""

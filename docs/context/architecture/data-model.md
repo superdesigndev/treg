@@ -716,7 +716,8 @@ that returns the id is prepared with its type; when the type changes, a direct c
 that statement once and prepares it again, but a transaction pooler keeps the server statement
 and refuses every later run. The audit writer returns no id for that reason ("Audit writer"),
 and `0169` refuses, changing nothing, while `TREG_API_DATABASE_URL` is set and the table holds
-rows; it may be set again once the swap has run.
+rows; it may be set again once the swap has run. A numeric call id in `GET /calls/{id}/result` is read as a row id up to
+the 64-bit range (`call_history.result`).
 
 Why a copy and not a view or two reads: a view over both tables must cast the legacy `integer` id
 to `bigint`, and a cast column cannot use the legacy indexes, so every read by id would scan the
