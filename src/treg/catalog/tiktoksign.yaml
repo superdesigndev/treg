@@ -6,8 +6,8 @@ provider: tiktoksign
 source:
   docs: https://sign.54-38-243-162.nip.io/openapi.json
   openapi: https://sign.54-38-243-162.nip.io/openapi.json
-  curated: '2026-12-22'
-limits: "Per-key token buckets: free 2 req/s (burst 20), starter 10 req/s (burst 100), pro 30 req/s (burst 300), scale 100 req/s (burst 1000), PAYG 15 req/s (burst 150). Monthly quotas: free 2,500 units, starter 100,000, pro 500,000, scale 2,500,000; PAYG $10 buys 25,000 credits. All three /v1/data/* managed read endpoints are available to free and paid plans."
+  curated: '2026-12-23'
+limits: "Per-key token buckets: free 2 req/s (burst 20), starter 10 req/s (burst 100), pro 30 req/s (burst 300), scale 100 req/s (burst 1000), PAYG 15 req/s (burst 150). Monthly quotas: free 2,500 units, starter 100,000, pro 500,000, scale 2,500,000; PAYG $10 buys 25,000 credits. All five /v1/data/* managed read endpoints are available to free and paid plans."
 pricing_url: https://sign.54-38-243-162.nip.io/pricing
 
 proposed_capabilities:
@@ -144,3 +144,40 @@ endpoints:
     miss: {when: {path: response.comments, op: empty}}
     bill: {miss: charged, error: free}
     added: '2026-12-22'
+  - id: tiktoksign.tiktok.video.detail
+    capability: tiktok.video.detail
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/data/video_detail
+    name: "TikTok video detail"
+    summary: "Get normalized TikTok video metadata (author, video, statistics, music and text_extra) by aweme_id."
+    input:
+      queryParams:
+        aweme_id: {type: string, required: true, minLength: 1, maxLength: 64, example: "7665075736742530317", note: "numeric TikTok aweme (video) id (1-64 ASCII digits)"}
+    test_request:
+      queryParams: {aweme_id: "7665075736742530317"}
+    price: {value: '0.0004', currency: USD, per: 1, unit: call, note: "1 quota unit per successful call on free and paid plans (free monthly cap 2,500 units); PAYG $0.40 per 1,000 units. Charged only after a successful read; 402/403/422/429/503 reads and validation errors are not charged."}
+    bill: {miss: free, error: free}
+    provenance: {source: docs, source_url: 'https://sign.54-38-243-162.nip.io/pricing', checked: '2026-12-23', confidence: documented}
+    added: '2026-12-23'
+
+  - id: tiktoksign.tiktok.video.captions
+    capability: tiktok.video.captions
+    platform: tiktok
+    scope: any_account
+    method: GET
+    path: /v1/data/transcript
+    name: "TikTok video transcript"
+    summary: "Get a TikTok video's extracted captions/transcript (cues, plain text, tracks and raw WebVTT) by aweme_id."
+    input:
+      queryParams:
+        aweme_id: {type: string, required: true, minLength: 1, maxLength: 64, example: "7722257662485875999", note: "numeric TikTok aweme (video) id (1-64 ASCII digits)"}
+        lang: {type: string, required: false, maxLength: 32, example: "eng-US", note: "optional caption language filter; matches exact language first, then prefix, else the first usable track"}
+    test_request:
+      queryParams: {aweme_id: "7722257662485875999"}
+    price: {value: '0.0004', currency: USD, per: 1, unit: call, note: "1 quota unit per successful call on free and paid plans (free monthly cap 2,500 units); PAYG $0.40 per 1,000 units. A video with no caption tracks returns a valid empty transcript and costs 1 unit; 402/403/422/429/503 reads and validation errors are not charged."}
+    miss: {when: {path: response.cues, op: empty}}
+    bill: {miss: charged, error: free}
+    provenance: {source: docs, source_url: 'https://sign.54-38-243-162.nip.io/pricing', checked: '2026-12-23', confidence: documented}
+    added: '2026-12-23'
