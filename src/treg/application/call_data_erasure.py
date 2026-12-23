@@ -25,7 +25,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 from urllib.parse import quote, quote_plus
 
-from sqlalchemy import func, or_, select, text
+from sqlalchemy import column, func, or_, select, table, text
 
 from .. import archive, archive_bodies, audit
 from ..domain.feedback import comparisons, marks, reviews
@@ -37,7 +37,7 @@ from ..domain.governance.teams import (
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
 from ..timeutil import utcnow_naive
-from . import asynctasks, evidence_retention, old_calls
+from . import asynctasks, call_record_partitions, evidence_retention, old_calls
 from .call import idempotency
 
 _log = logging.getLogger("treg.call_data_erasure")
@@ -52,6 +52,11 @@ _FIND_OLD_PAGE = 10_000
 _FIND_OLD_TRIES = 3
 OLD_CALLS_UNREADABLE = ("the older call records in ClickHouse could not be read, so this would miss calls; "
                         "nothing was erased, run it again")
+OLD_CALLS_NOT_SEARCHED = (
+    "callrecord_legacy holds older calls than callrecord does, and no ClickHouse is configured here, so this would "
+    "miss calls; nothing was erased, run it with the web service's TREG_OLD_CALLS_URL, TREG_OLD_CALLS_USER, "
+    "TREG_OLD_CALLS_PASSWORD and TREG_OLD_CALLS_AFTER_DAYS; where there is no ClickHouse, drop callrecord_legacy "
+    "once it is no longer needed")
 
 
 @dataclass
@@ -138,6 +143,20 @@ async def _bounded(db) -> None:
     snapshot open for minutes."""
     if db.bind.dialect.name == "postgresql":
         await db.execute(text(f"SET LOCAL statement_timeout = {_STATEMENT_TIMEOUT_MS}"))
+
+
+async def _misses_old_calls(db) -> bool:
+    """Without ClickHouse: whether the table that `callrecord` replaced has calls from before its first.
+
+    `callrecord` is read first: its lock keeps the two from trading names until the session ends."""
+    if old_calls.line() is not None:
+        return False
+    first = (await db.execute(select(func.min(CallRecord.id)))).scalar()
+    if call_record_partitions.LEGACY not in await call_record_partitions.copies(db):
+        return False
+    before = (await db.execute(select(func.min(column("id"))).select_from(
+        table(call_record_partitions.LEGACY)))).scalar()
+    return before is not None and (first is None or before < first)
 
 
 async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -> list[CallRecord] | None:
@@ -336,6 +355,9 @@ async def _plan(org_id: int, call_ids: list[str], review_ids: list[int], mark_id
     old = around or []
     async with session_factory() as db:
         await _bounded(db)
+        if await _misses_old_calls(db):
+            plan.errors = [OLD_CALLS_NOT_SEARCHED]
+            return plan
         refs, plan.errors = await _resolve(db, org_id, call_ids, old)
         plan.errors += await _owned(db, org_id, "review", plan.review_ids, reviews.org_of)
         plan.errors += await _owned(db, org_id, "mark", plan.mark_ids, marks.org_of)
@@ -582,7 +604,7 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
     For locating what an erasure request covers. Read-only, and the values never appear in the
     output: only call refs and where each matched. Pages of the team's calls, one capped
     statement each. Calls that ClickHouse has are searched there too; when it cannot be read whole,
-    the answer is an `error` and no list."""
+    or old calls are known to be out of reach, the answer is an `error` and no list."""
     days = max(1, min(int(days), FIND_MAX_DAYS))
     needles = _needles(values)
     if not needles:
@@ -592,6 +614,8 @@ async def find_calls(org_id: int, values: list[str], *, days: int = 30,
     scanned = 0
     async with session_factory() as db:
         await _bounded(db)
+        if await _misses_old_calls(db):
+            return {"org_id": org_id, "days": days, "error": OLD_CALLS_NOT_SEARCHED}
         # Start at the window: paging from the team's first call would read its whole history.
         first = (await db.execute(
             select(CallRecord.id).where(CallRecord.org_id == org_id,

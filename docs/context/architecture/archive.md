@@ -378,8 +378,15 @@ not kept there: once its row is dropped here it is nowhere, and there is nothing
 
 What the operator sees:
 
-- Run `find-call-data` and `erase-call-data` with the `TREG_OLD_CALLS_*` settings of the web service. Without them they
-  read this database alone and say nothing of the calls it no longer has.
+- Run `find-call-data` and `erase-call-data` with the `TREG_OLD_CALLS_*` settings of the web service. Without them
+  they read `callrecord` alone. They refuse, erase nothing and name the settings while `callrecord_legacy`, the table
+  that the partitioned one replaced ([data-model](data-model.md)), has a lower id than `callrecord`: those calls would
+  be missed. A legacy table whose rows are all in `callrecord` is no obstacle. A registry without ClickHouse
+  can run them again once it has dropped the legacy table, which it does when it no longer needs it, also when it
+  is retention that took those rows from `callrecord`.
+- Calls that `TREG_CALLRECORD_RETENTION_DAYS` dropped, with no legacy table and no ClickHouse, are gone: they are not
+  found, and the commands do not say that there were any. Nor do they when an operator's ClickHouse has them
+  and only the settings are missing.
 - When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
   call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
   no object either: run the same command again. The execute reads ClickHouse for its own plan and

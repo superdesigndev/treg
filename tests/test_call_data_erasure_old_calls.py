@@ -6,7 +6,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 
 from conftest import seed_teams
 from treg import archive_bodies
@@ -260,6 +260,62 @@ async def test_without_clickhouse_the_output_is_what_it_was(clients, team, monke
     result = await call_data_erasure.execute(team, ["aa"], plan.fingerprint)
     assert (plan.child_call_refs, result.errors, result.calls_trimmed) == (["aa:r0"], [], 2)
     assert not {"old_call_refs", "old_calls_listed"} & (plan.to_json().keys() | result.to_json().keys())
+
+
+@pytest.fixture
+async def legacy(clients, team):
+    """The calls 1 to 3 of a team, and the table that `callrecord` replaced with a copy of each."""
+    if infra_db._is_sqlite:
+        pytest.skip("callrecord is replaced on PostgreSQL only")
+    await store(*(call(team, i, id=i, call_ref=f"c{i}", path=SOMEONE, archive_key_hash=f"k{i}") for i in (1, 2, 3)))
+    await _sql("CREATE TABLE callrecord_legacy (LIKE callrecord)",
+               "INSERT INTO callrecord_legacy SELECT * FROM callrecord")
+    yield team
+    await _sql("DROP TABLE callrecord_legacy")
+
+
+async def _sql(*statements: str) -> None:
+    async with session_maker() as db:
+        for statement in statements:
+            await db.execute(text(statement))
+        await db.commit()
+
+
+@pytest.mark.parametrize("gone", ["id = 1", "true"])
+async def test_calls_left_in_the_replaced_table_are_not_passed_over(legacy, bodies, gone):
+    """The named call is here, and one of its children could be there."""
+    await answers_on_file(legacy, "k3")
+    fingerprint = (await call_data_erasure.dry_run(legacy, ["c3"])).fingerprint
+    assert fingerprint
+    await _sql(f"DELETE FROM callrecord WHERE {gone}")
+    refused = [call_data_erasure.OLD_CALLS_NOT_SEARCHED]
+    plan = await call_data_erasure.dry_run(legacy, ["c3"])
+    assert (plan.errors, plan.fingerprint) == (refused, "")
+    assert (await call_data_erasure.execute(legacy, ["c3"], fingerprint)).errors == refused
+    assert (bodies, await keys_left(), await removals()) == ([], ["k3"], [])
+    assert await call_data_erasure.find_calls(legacy, ["someone@example.com"], days=DAYS) == {
+        "org_id": legacy, "days": DAYS, "error": refused[0]}
+
+
+@pytest.mark.parametrize("change", [
+    "SELECT 1",                                       # every row was copied
+    "DELETE FROM callrecord_legacy WHERE id = 1",     # `callrecord` reaches further back
+    "DELETE FROM callrecord_legacy",
+])
+async def test_a_replaced_table_whose_calls_are_all_here_is_no_obstacle(legacy, change):
+    await _sql(change)
+    found = await call_data_erasure.find_calls(legacy, ["someone@example.com"], days=DAYS)
+    assert found["call_refs"] == ["c1", "c2", "c3"]
+    plan = await call_data_erasure.dry_run(legacy, ["c3"])
+    result = await call_data_erasure.execute(legacy, ["c3"], plan.fingerprint)
+    assert (result.errors, result.calls_trimmed, await removals()) == ([], 1, [("c3", True)])
+
+
+@needs_clickhouse
+async def test_with_clickhouse_the_replaced_table_is_no_obstacle(legacy, ch):
+    await _sql("DELETE FROM callrecord WHERE id = 1")
+    assert (await call_data_erasure.dry_run(legacy, ["c3"])).errors == []
+    assert "error" not in await call_data_erasure.find_calls(legacy, ["someone@example.com"], days=DAYS)
 
 
 # --- finding the calls ------------------------------------------------------------------------
