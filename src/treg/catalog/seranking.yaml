@@ -6,8 +6,8 @@ source:
 
 # VERIFIED 2026-07-31 — all 11 endpoints below were live-called against a real Data API key and
 # returned 2xx with real data. Paths and parameters were transcribed from SE Ranking's official
-# Data API docs 2026-07-28 and are now confirmed; the two prices marked `source: observed` were
-# measured, and one of them was WRONG in the docs (see seranking.web.url.metrics).
+# Data API docs 2026-07-28 and are now confirmed; the price marked `source: observed` was
+# measured.
 #
 # THE METER IS LAGGED — read this before trying to price an endpoint here. `units_left` on
 # /v1/account/subscription does NOT move when the call returns; it settles 20-60s later, in
@@ -18,8 +18,7 @@ source:
 # same-run delta is worse than no measurement because it looks like an answer.
 #
 # The sweep's arithmetic, for reference: 625 credits observed against 540 predicted from the
-# per-endpoint values below. 5 of the gap is url.metrics (corrected below); the remaining ~85 is
-# unattributed and is why the nine endpoints that were not isolated stay `confidence: documented`.
+# values catalogued then. The gap is unattributed and is why the nine endpoints that were not isolated stay `confidence: documented`.
 #
 # House rules for this provider (they apply to EVERY endpoint below, so they are stated once):
 #
@@ -110,17 +109,16 @@ endpoints:
       queryParams: {source: us}
       body: {keywords: ["seo platform"]}
     price:
-      value: '10'
+      value: '100'
       currency: credit
       per: 1
-      unit: keyword
-      note: 10 credits per keyword RETURNED, 0 per request. Batching 5,000 keywords into one call costs the same as 5,000 single-keyword calls (50,000 credits) but saves the round trips — batch for latency, not for price.
+      unit: call
+      note: '100 credits per REQUEST, however many keywords it sends or finds. Batch up to 5,000 keywords into one call rather than sending them one by one.'
     provenance:
       source: docs
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-28'
+      source_url: https://seranking.com/api/data/keyword-research/#export
+      checked: '2026-12-23'
       confidence: documented
-    reserve: {entities: {from: body.keywords}}
     bill: {miss: charged, error: charged}
     bills_miss: true
     error:
@@ -231,27 +229,31 @@ endpoints:
         type: {type: string, required: false, note: "organic (default) | adv — `adv` returns the paid keywords instead"}
         with_subdomains: {type: [boolean, integer], required: false, note: "default true"}
         page: {type: integer, required: false, note: "1-based page number; default 1"}
-        limit: {type: integer, required: false, note: "1 to 1,000, default 100. Pricing is flat per request, so a LARGE limit is the cheap choice here", example: 100}
+        limit: {type: integer, required: false, note: "1 to 1,000, default 100. The current snapshot is flat per request, so a LARGE limit is the cheap choice there; a historical one bills each keyword returned", example: 100}
         order_field: {type: string, required: false, note: "column to sort by"}
         order_type: {type: string, required: false, note: "asc | desc (default desc)"}
         cols: {type: string, required: false, note: "comma-separated column selection"}
-        year: {type: integer, required: false, note: "with `month`, returns a historical snapshot"}
+        year: {type: integer, required: false, note: "with `month`, returns a historical snapshot at 5 credits per keyword returned"}
         month: {type: integer, required: false, note: "1-12"}
       note: "one of `domain` or `url` is required. Set `type=adv` to get the domain's paid keywords from the same endpoint."
     test_request:
       queryParams: {source: us, domain: seranking.com, limit: 10}
     price:
-      value: '100'
+      rates: {request: '100', keyword: '5'}
       currency: credit
       per: 1
       unit: call
-      note: '100 credits per REQUEST, 0 per record. Because rows are free, pull `limit: 1000` per page rather than paging in small chunks — small pages multiply the per-request charge.'
+      display: {unit: call, value: '100'}
+      note: '100 credits per REQUEST for the current snapshot, however many rows it returns, so pull `limit: 1000` per page rather than paging in small chunks. With both `year` and `month` it is 5 credits per keyword RETURNED instead, up to 5,000 credits at `limit: 1000`.'
     provenance:
       source: docs
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-28'
+      source_url: https://seranking.com/api/data/domain-analysis/#domain-keywords
+      checked: '2026-12-23'
       confidence: documented
+    reserve: {plugin: seranking.ranked_keywords_held, max: '5000'}
+    settle: {plugin: seranking.ranked_keywords_found}
     bill: {miss: charged, error: charged}
+    bills_miss: true
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.domain.ranked_keywords.json
@@ -460,16 +462,16 @@ endpoints:
     test_request:
       queryParams: {target: seranking.com}
     price:
-      value: '15'
+      value: '10'
       currency: credit
       per: 1
       unit: target
-      note: '15 credits per TARGET, 0 per request. OBSERVED 2026-07-31 — one isolated call on a fresh target moved units_left by exactly 15, twice-settled. The docs list 10, and the 10 is the DOMAIN half alone: /v1/backlinks/authority/domain is 10 and /v1/backlinks/authority/page is 5, and this combined route returns both and charges their sum. Ask for the half you need if you only need one side — the combined call is 50% more than the domain score by itself.'
+      note: '10 credits per TARGET, 0 per request: 5 for the page half and 5 for the domain half. /v1/backlinks/authority/domain and /v1/backlinks/authority/page answer one half each at 5 credits.'
     provenance:
-      source: observed
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-31'
-      confidence: verified
+      source: docs
+      source_url: https://seranking.com/api/data/backlinks/
+      checked: '2026-12-23'
+      confidence: documented
     reserve: {entities: {from: query.target}}
     bill: {miss: charged, error: charged}
     bills_miss: true

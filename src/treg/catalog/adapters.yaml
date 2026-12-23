@@ -2096,8 +2096,6 @@ adapters:
     accepts: [[keywords]]
     in:  {keywords: body.keywords}
     in_expr: {queryParams.source: "seranking_source(country)"}
-    # Billed per keyword sent, and an empty answer settles at the whole hold.
-    cost_units: "len(list(keywords))"
     out: {rows: "."}
     # A miss when the body is a list and no row has is_data_found: true.
   dataforseo.keywords-data-dataforseo-trends-explore-live:

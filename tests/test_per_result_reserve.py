@@ -90,7 +90,7 @@ async def test_an_undeclared_entity_unit_row_keeps_its_one_entity_hold(
         before = len(await _entries(clients))
         r = await clients.get(f"/call/{endpoint}", params={"target": "example.com", "limit": "300"})
     assert r.status_code == 200, r.text
-    assert await _hold_and_charge(clients, before) == (15 * 179, 15 * 179)
+    assert await _hold_and_charge(clients, before) == (10 * 179, 10 * 179)
 
 
 @pytest.mark.parametrize(("limit", "hold"), [(15, 2 * 49_000), (20, 2 * 49_000), (21, 3 * 49_000)])
