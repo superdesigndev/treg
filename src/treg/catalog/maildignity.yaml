@@ -48,6 +48,7 @@ endpoints:
     path: /check
     name: "Fast audit of an email draft"
     summary: "Run the fast gate only and return a PASS / REVIEW / FAIL `verdict` with `flagged` rules and their scores (0 to 1), without quoted snippets, fixes or a rewrite."
+    note: "A quick pre-send gate that is stricter than the full audit and can flag drafts the full audit passes; use maildignity.ai-judge.email.audit for the final verdict."
     input:
       body:
         email_text: {type: string, required: true, minLength: 1, maxLength: 8000, note: "the full draft, subject line optional", example: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?"}
