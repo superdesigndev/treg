@@ -31,7 +31,7 @@ proposed_capabilities:
 
 endpoints:
   - id: warm.warm.context.detail
-    added: '2026-12-02'
+    added: '2026-12-23'
     capability: warm.context.detail
     platform: warm
     scope: own_account
@@ -45,7 +45,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.context.meta
-    added: '2026-12-02'
+    added: '2026-12-23'
     kind: utility
     capability: warm.context.meta
     platform: warm
@@ -58,7 +58,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.transactions.list
-    added: '2026-12-02'
+    added: '2026-12-23'
     capability: warm.transactions.list
     platform: warm
     scope: own_account
@@ -76,7 +76,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.dataset.export
-    added: '2026-12-02'
+    added: '2026-12-23'
     capability: warm.dataset.export
     platform: warm
     scope: own_account
@@ -97,7 +97,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.operations.search
-    added: '2026-12-02'
+    added: '2026-12-23'
     capability: warm.operations.search
     platform: warm
     scope: own_account
@@ -113,7 +113,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.operation.detail
-    added: '2026-12-02'
+    added: '2026-12-23'
     capability: warm.operation.detail
     platform: warm
     scope: own_account
@@ -132,7 +132,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.operation.run
-    added: '2026-12-02'
+    added: '2026-12-23'
     kind: action
     capability: warm.operation.run
     platform: warm
@@ -151,7 +151,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.handoff.create
-    added: '2026-12-02'
+    added: '2026-12-23'
     kind: action
     capability: warm.handoff.create
     platform: warm
@@ -169,7 +169,7 @@ endpoints:
     docs_url: https://warm.io/developers/
 
   - id: warm.warm.handoff.status
-    added: '2026-12-02'
+    added: '2026-12-23'
     kind: utility
     capability: warm.handoff.status
     platform: warm
