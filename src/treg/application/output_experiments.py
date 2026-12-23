@@ -36,6 +36,7 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "routed_price_v2": ("control", "typical", "typical_p90"),
     "price_units": ("control", "per_1k"),
     "mcp_schema_titles": ("control", "strip"),
+    "mcp_get_siblings": ("control", "cap_10"),
 }
 
 
