@@ -4978,6 +4978,31 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TAPLINE = OAuthProvider(
+    service="tapline",
+    display_name="Tapline",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Tapline API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://tapline.sh",
+    setup_action_label="Get a Tapline API key",
+    setup_steps=(
+        "Sign up at tapline.sh. New accounts get 100 free credits.",
+        "Copy the API key from the dashboard.",
+    ),
+    setup_note="Each call spends Tapline credits; the endpoint reference lists the cost of each call. The balance check (/v1/account/credits) is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Airbnb search, prices and availability; Instagram, LinkedIn, X and Facebook data; Google Maps places; Brave web search; ChatGPT and Gemini answers; the Meta Ad Library.",
+    base_url="https://api.tapline.sh",
+    docs_url="https://api.tapline.sh/docs",
+    probe_path="/v1/account/credits",  # free; a bad key gets HTTP 401
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5003,6 +5028,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Airbnb listings, prices, availability and reviews
+        TAPLINE,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,

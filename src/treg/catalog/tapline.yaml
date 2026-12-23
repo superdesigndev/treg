@@ -1,0 +1,330 @@
+# Tapline listing for treg: Airbnb, then jobs other providers already do. Prices are in Tapline
+# credits at the Starter rate (see fx.yaml), per endpoint as the OpenAPI's x-tapline-credit-cost
+# states them and the account balance confirmed.
+provider: tapline
+source:
+  docs: https://api.tapline.sh/docs
+  openapi: https://api.tapline.sh/openapi.json
+  curated: '2026-12-13'
+pricing_url: https://tapline.sh/pricing
+proposed_capabilities:
+  airbnb.search.listings: "Search Airbnb listings in an area, with prices for given dates"
+  airbnb.listing.price: "Get the total price of an Airbnb stay for given dates"
+  airbnb.listing.calendar: "Check an Airbnb listing's availability day by day"
+defaults:
+  provenance: {source: observed, source_url: 'https://api.tapline.sh/openapi.json', checked: '2026-12-13', confidence: verified}
+endpoints:
+  - id: tapline.airbnb.search.listings
+    added: '2026-12-13'
+    capability: airbnb.search.listings
+    platform: airbnb
+    domain: search
+    scope: any_account
+    method: POST
+    path: /v1/airbnb/search
+    name: "Airbnb listings search by city and dates - prices, ratings"
+    summary: "Search Airbnb rentals in a city or area for given dates, with each stay's total price, rating, review count, coordinates and photos"
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "a city, neighborhood or region; or send lat, lon and radius_km", example: "Porto Alegre, Brazil"}
+        lat: {type: number, required: false}
+        lon: {type: number, required: false}
+        radius_km: {type: number, required: false, note: "radius around lat and lon"}
+        check_in: {type: string, required: false, note: "YYYY-MM-DD; with check_out, each listing carries the price of that stay", example: "2027-07-06"}
+        check_out: {type: string, required: false, note: "YYYY-MM-DD", example: "2027-07-09"}
+        adults: {type: integer, required: false, example: 2}
+        currency: {type: string, required: false, note: "ISO 4217, default USD; read the currency in each price"}
+        price_min: {type: integer, required: false}
+        price_max: {type: integer, required: false}
+        min_bedrooms: {type: integer, required: false}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    test_request:
+      body: {query: "Porto Alegre, Brazil", check_in: "2027-07-06", check_out: "2027-07-09", adults: 2}
+    miss: {when: {path: response.listings, op: empty}}
+    bill: {miss: charged}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "an empty result is charged"}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.airbnb.listing.price
+    added: '2026-12-13'
+    capability: airbnb.listing.price
+    platform: airbnb
+    scope: any_account
+    method: POST
+    path: /v1/airbnb/price
+    name: "Airbnb stay price by listing ID and dates - fees, total"
+    summary: "Get the price of a stay at one Airbnb listing for given dates: availability, nightly rate, discounts, cleaning and service fees, taxes and total"
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        room_id: {type: string, required: true, note: "the number after /rooms/ in the listing URL", example: "916549599005924536"}
+        check_in: {type: string, required: true, note: "YYYY-MM-DD", example: "2027-07-06"}
+        check_out: {type: string, required: true, note: "YYYY-MM-DD", example: "2027-07-09"}
+        adults: {type: integer, required: false, note: "1-16, default 1", example: 2}
+        currency: {type: string, required: false, note: "ISO 4217, default USD; read the answer's currency"}
+    test_request:
+      body: {room_id: "916549599005924536", check_in: "2027-07-06", check_out: "2027-07-09", adults: 2}
+    miss: {status: [404], means: "no listing with this room_id"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.airbnb.listing.calendar
+    added: '2026-12-13'
+    capability: airbnb.listing.calendar
+    platform: airbnb
+    scope: any_account
+    method: POST
+    path: /v1/airbnb/calendar
+    name: "Airbnb availability calendar by listing ID - open dates"
+    summary: "Check whether an Airbnb listing is available: open dates day by day, check-in and check-out days, and minimum and maximum nights"
+    note: "The calendar has no prices: use tapline.airbnb.listing.price for a stay's price."
+    people_data: false
+    input:
+      bodyType: json
+      body:
+        room_id: {type: string, required: true, example: "916549599005924536"}
+        month: {type: integer, required: true, note: "first month, 1-12", example: 7}
+        year: {type: integer, required: true, example: 2027}
+        count: {type: integer, required: false, note: "months to return, 1-12, default 12", example: 1}
+    test_request:
+      body: {room_id: "916549599005924536", month: 7, year: 2027, count: 1}
+    miss: {status: [404], means: "no listing with this room_id"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.facebook.post.comments
+    added: '2026-12-13'
+    capability: facebook.post.comments
+    platform: facebook
+    scope: any_account
+    method: GET
+    path: /v1/facebook/comments
+    name: "Facebook post comments by feedback ID - text, author, likes"
+    summary: "List the comments on a public Facebook post, photo, video or reel: comment text, author, date, reactions and reply count"
+    input:
+      queryParams:
+        feedback_id: {type: string, required: true, note: "the post's feedback_id (base64), as Tapline's Facebook post, photo, video and reel routes return it"}
+        sort: {type: string, required: false, note: "relevant (default), newest or all"}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    untestable: "the only input is a base64 Facebook feedback_id, which the catalog's credential scan refuses as a literal; take one from a Facebook post route"
+    miss: {status: [404], ok_when: {path: response.comments, op: empty}, means: "no post or comment has this feedback id"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.linkedin.user.profile
+    added: '2026-12-13'
+    capability: linkedin.user.profile
+    platform: linkedin
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/profile
+    name: "LinkedIn person profile by URL - jobs, education, skills"
+    summary: "Get a person's public LinkedIn profile by profile URL: headline, location, work experience, education, skills, posts and recommendations"
+    note: "The logged-out page can mask the headline, About, connection count, job titles and dates."
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "the full LinkedIn profile URL, such as https://www.linkedin.com/in/satyanadella/", example: "https://www.linkedin.com/in/satyanadella/"}
+    test_request: {queryParams: {url: "https://www.linkedin.com/in/satyanadella/"}}
+    miss: {status: [404], means: "LinkedIn has no profile at this URL"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.google.serp.maps
+    added: '2026-12-13'
+    capability: google.serp.maps
+    platform: google
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/google-maps/search
+    name: "Google Maps search for local businesses - rating, address"
+    summary: "Find local businesses and places on Google Maps by keyword and area: name, rating, review count, address, phone, website, hours and coordinates"
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "what and where, as typed in the Maps search box", example: "dentist in Austin TX"}
+        latitude: {type: number, required: false, note: "send with longitude to search around a point"}
+        longitude: {type: number, required: false}
+        min_rating: {type: number, required: false, note: "2.0 to 4.5 in steps of 0.5"}
+        open_now: {type: boolean, required: false}
+        limit: {type: integer, required: false, min: 1, max: 20, note: "places per page, default 20", example: 20}
+        hl: {type: string, required: false, note: "language code, default en"}
+        gl: {type: string, required: false, note: "two-letter region, default us"}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    test_request: {queryParams: {query: "dentist in Austin TX", limit: 1}}
+    miss: {when: {path: response.results, op: empty}}
+    price: {value: '2', currency: credit, per: 1, unit: call, note: "2 credits per page of up to 20 places"}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.linkedin.company.profile
+    added: '2026-12-13'
+    capability: linkedin.company.profile
+    platform: linkedin
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /v1/linkedin/company
+    name: "LinkedIn company profile by URL - employees, industry"
+    summary: "Get a LinkedIn company page by URL: description, industry, employee count, headquarters, website, similar companies and newest posts"
+    input:
+      queryParams:
+        url: {type: string, required: true, note: "https://www.linkedin.com/company/<slug>/, /school/<slug>/ or /showcase/<slug>/", example: "https://www.linkedin.com/company/canva/"}
+    test_request: {queryParams: {url: "https://www.linkedin.com/company/canva/"}}
+    miss: {status: [404], means: "LinkedIn has no page at this URL"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.instagram.user.profile
+    added: '2026-12-13'
+    capability: instagram.user.profile
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/profile
+    name: "Instagram profile by username - followers, bio, posts"
+    summary: "Get a public Instagram profile by username: bio, follower and following counts, post count, its 12 newest posts and reels, and story highlights"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the Instagram username, with or without @", example: "nasa"}
+    test_request: {queryParams: {handle: "nasa"}}
+    miss: {status: [404], means: "no Instagram account with this username"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.ai-search.chatgpt.scrape
+    added: '2026-12-13'
+    capability: ai-search.chatgpt.scrape
+    platform: ai-search
+    scope: any_account
+    method: GET
+    path: /v1/chatgpt/answer
+    name: "ChatGPT answer to a prompt - text, sources, brands"
+    summary: "Ask ChatGPT a prompt from a chosen country and see what it says: the answer text, the sources it cites, and the brands and products it mentions"
+    input:
+      queryParams:
+        prompt: {type: string, required: true, note: "the question, up to 1,500 characters", example: "What is the capital of Australia?"}
+        country: {type: string, required: false, note: "country to ask from, default us"}
+        retry_on_refusal: {type: boolean, required: false, note: "ask once more when moderation blocks the answer; a refused attempt is not charged"}
+    test_request: {queryParams: {prompt: "What is the capital of Australia?"}}
+    miss: {when: {path: response.is_refused, op: equals, value: true}}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "a refused answer and a failed request are not charged"}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.web.search
+    added: '2026-12-13'
+    capability: web.search
+    platform: web
+    domain: search
+    scope: any_account
+    method: GET
+    path: /v1/brave-search/search
+    name: "Brave web search - results, titles, URLs, snippets"
+    summary: "Search the web with Brave Search: 20 ranked web results a page with title, URL and snippet, plus related news, videos and answers"
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "search text; Brave operators such as site: and quotes work", example: "postgres vacuum tuning guide"}
+        country: {type: string, required: false, note: "country to search from, default us"}
+        search_language: {type: string, required: false, note: "default en"}
+        freshness: {type: string, required: false, enum: [any, day, week, month, year], note: "default any"}
+        safe_search: {type: string, required: false, note: "default moderate"}
+        cursor: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    test_request: {queryParams: {query: "postgres vacuum tuning guide"}}
+    miss: {when: {path: response.results, op: empty}}
+    price: {value: '5', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.ai-search.gemini.scrape
+    added: '2026-12-13'
+    capability: ai-search.gemini.scrape
+    platform: ai-search
+    scope: any_account
+    method: GET
+    path: /v1/gemini/answer
+    name: "Gemini answer to a prompt - text, sources, products"
+    summary: "Ask Google Gemini a prompt from a chosen country and see what it says: the answer text, the sources it cites, and the products it mentions"
+    input:
+      queryParams:
+        prompt: {type: string, required: true, note: "the question, up to 1,500 characters", example: "What is the tallest mountain in Africa?"}
+        country: {type: string, required: false, note: "country to ask from, default us"}
+        retry_on_refusal: {type: boolean, required: false, note: "ask once more when Gemini refuses; a refused attempt is not charged"}
+    test_request: {queryParams: {prompt: "What is the tallest mountain in Africa?"}}
+    miss: {when: {path: response.is_refused, op: equals, value: true}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "a refused answer and a failed request are not charged"}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.instagram.user.reels
+    added: '2026-12-13'
+    capability: instagram.user.reels
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/user/reels
+    name: "Instagram reels by username - views, likes, captions"
+    summary: "List an Instagram account's reels by username, 12 a page, with caption, views, likes, comments, video URL and date"
+    input:
+      queryParams:
+        handle: {type: string, required: false, note: "the Instagram username; send this or user_id", example: "spacex"}
+        user_id: {type: string, required: false, note: "the numeric Instagram user id"}
+        max_id: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    test_request: {queryParams: {handle: "spacex"}}
+    miss: {status: [404], ok_when: {path: response.posts, op: empty}, means: "no Instagram account with this username"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.x.user.posts
+    added: '2026-12-13'
+    capability: x.user.posts
+    platform: x
+    scope: any_account
+    method: GET
+    path: /v1/twitter/user-tweets
+    name: "X (Twitter) tweets by username - latest posts"
+    summary: "Get an X (Twitter) account's latest tweets by username: its pinned post, then up to five newest original posts with text, date and engagement"
+    note: "One page only: there are no further pages."
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the X username, with or without @", example: "NASA"}
+    test_request: {queryParams: {handle: "NASA"}}
+    miss: {status: [403, 404], means: "404: no X account with this username; 403: the account is protected"}
+    price: {value: '1', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.instagram.user.posts
+    added: '2026-12-13'
+    capability: instagram.user.posts
+    platform: instagram
+    scope: any_account
+    method: GET
+    path: /v1/instagram/user/posts
+    name: "Instagram posts by username - captions, likes, comments"
+    summary: "List an Instagram account's posts by username, 12 a page, with caption, likes, comments, media URLs and date"
+    input:
+      queryParams:
+        handle: {type: string, required: true, note: "the Instagram username, with or without @", example: "natgeo"}
+        next_max_id: {type: string, required: false, note: "pagination.next_cursor from the previous page"}
+    test_request: {queryParams: {handle: "natgeo"}}
+    miss: {status: [404], ok_when: {path: response.posts, op: empty}, means: "no Instagram account with this username, or it is private"}
+    price: {value: '3', currency: credit, per: 1, unit: call}
+    docs_url: https://api.tapline.sh/docs
+
+  - id: tapline.meta-ads.library.advertiser
+    added: '2026-12-13'
+    capability: meta-ads.library.advertiser
+    platform: meta-ads
+    scope: any_account
+    method: GET
+    path: /v1/facebook/ad-library/advertisers/{page_id}
+    name: "Facebook ads a page runs, by page ID - Meta Ad Library"
+    summary: "Get a Facebook page's Meta Ad Library profile by page ID, with its active Facebook and Instagram ads, ad count and spend"
+    input:
+      pathParams:
+        page_id: {type: string, required: true, note: "the advertiser's Facebook page ID", example: "15087023444"}
+      queryParams:
+        country: {type: string, required: false, note: "ISO 3166-1 alpha-2, upper case, or ALL (default)", example: "US"}
+    test_request: {pathParams: {page_id: "15087023444"}, queryParams: {country: "US"}}
+    miss: {status: [404], ok_when: {path: response.ads.first_page, op: empty}, means: "no advertiser with this page ID"}
+    bill: {miss: charged, free_when: {path: response.code, op: equals, value: not_found}}
+    price: {value: '3', currency: credit, per: 1, unit: call, note: "a page with no active ads is charged"}
+    docs_url: https://api.tapline.sh/docs
