@@ -2762,8 +2762,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-info-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per app, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -2910,8 +2917,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-list-task-post.json
-  price: {value: '0.0024', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3143,8 +3157,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-reviews-task-post.json
-  price: {value: '0.006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 25 reviews of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_25_held, max: '3.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3285,8 +3306,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-apple-app-searches-task-post.json
-  price: {value: '0.0024', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/app-store', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -3750,8 +3778,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-baidu-organic-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth`, ten times that with `get_website_url`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/baidu-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '120.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: baidu.serp.organic
   resource_ownership:
@@ -4821,10 +4856,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/ai-optimization/llm-scraper
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -5263,10 +5295,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/ai-optimization/llm-scraper
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -5417,8 +5446,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-google-extended-reviews-task-post.json
-  price: {value: '0.0015', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    base: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, value: '0.0015', variable: true}
+    note: 'Standard queue: $0.00075 per started 20 reviews of each task''s `depth`, plus $0.0015 for a `keyword` or $0.00075 for a `place_id` or `cid`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/google-reviews-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.extended_reviews_held, max: '39.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -5848,8 +5885,16 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-google-my-business-updates-task-post.json
-  price: {value: '0.00225', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    base: '0.0015'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, value: '0.00225', variable: true}
+    note: 'Standard queue: $0.00075 per started 10 updates of each task''s `depth`, plus $0.0015 per task, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.updates_held, max: '67.6500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -8887,8 +8932,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-product-info-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per product, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9061,8 +9113,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-products-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per started 40 products of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.ads_held, max: '3.6000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9246,8 +9305,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.merchant-google-sellers-task-post.json
-  price: {value: '0.001', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.001'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.001 per started 10 sellers of each task''s `depth`, twice that with `get_shops_on_google`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/merchant/google-shopping-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '200.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9423,8 +9489,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-ads-advertisers-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per task, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-ads-advertisers-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -9831,10 +9904,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/serp/google-ai-mode-serp-api
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.tasks_held, max: '0.2400'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -10919,10 +10989,7 @@ endpoints:
     source_url: https://dataforseo.com/pricing/serp/google-maps-serp-api
     checked: '2026-11-16'
     confidence: verified
-  reserve:
-    entities:
-      from: body.*
-      max: 100
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '120.0000'}
   expect:
     path: response.tasks.0.status_code
     op: equals
@@ -11585,8 +11652,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-search-by-image-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per page of 100 results, twice that with `calculate_rectangles`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-search-by-image-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '120.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -11769,8 +11843,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-info-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per app, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1200'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -11919,8 +12000,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-list-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 100 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_100_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -12159,8 +12247,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-reviews-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 150 reviews of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_150_held, max: '100.0500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -12301,8 +12396,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.app-data-google-app-searches-task-post.json
-  price: {value: '0.0012', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0012'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0012 per started 30 apps of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/app-data/google-play', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_30_held, max: '1.6800'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   resource_ownership:
     produces:
@@ -12483,8 +12585,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-naver-organic-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 20 results of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/naver-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_20_held, max: '12.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: naver.serp.organic
   resource_ownership:
@@ -12783,8 +12892,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-seznam-organic-task-post.json
-  price: {value: '0.0006', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.0006'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.0006 per started 10 results of each task''s `depth`, twice that with `calculate_rectangles`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/serp/seznam-organic-serp-api', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '24.0000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: seznam.serp.organic
   resource_ownership:
@@ -12971,8 +13087,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-tripadvisor-reviews-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 10 reviews of each task''s `depth`, plus $0.00075 for a task that names a language, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-tripadvisor-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tripadvisor_reviews_held, max: '67.5000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: tripadvisor.business.reviews
   resource_ownership:
@@ -13100,8 +13223,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-tripadvisor-search-task-post.json
-  price: {value: '0.00075', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 30 listings of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-tripadvisor-search-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_30_held, max: '1.0500'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: tripadvisor.search.businesses
   resource_ownership:
@@ -13351,8 +13481,15 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.business-data-trustpilot-search-task-post.json
-  price: {value: '0.0015', currency: USD, per: 1, unit: call}
-  provenance: {source: observed, checked: '2026-07-28', confidence: verified}
+  price:
+    value: '0.00075'
+    currency: USD
+    per: 1
+    unit: call
+    display: {unit: call, variable: true}
+    note: 'Standard queue: $0.00075 per started 10 listings of each task''s `depth`, twice that at `priority` 2. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-data-api-trustpilot-search-pricing', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.pages_of_10_held, max: '2.1000'}
   expect: {path: response.tasks.0.status_code, op: equals, value: 20100}
   capability: trustpilot.search.businesses
   resource_ownership:

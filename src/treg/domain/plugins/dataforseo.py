@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import replace
 
 from . import Request
@@ -119,9 +120,64 @@ def organic_held(request: Request) -> dict[str, int]:
     return {"units": serp_held(replace(request, body=plain)), "base": sum(_restores(task) * _priority_times(task) for task in tasks)}
 
 
-def ads_held(request: Request) -> int:
-    """Pages of 40 ads held for an ads search, over every task sent, twice over at `priority` 2."""
-    return sum(_blocks(task, 40, 40, 700) * _priority_times(task) for task in _tasks(request) or [{}])
+def _flag(task: dict, name: str) -> bool:
+    return task.get(name) not in (None, False, "false", 0)
+
+
+def _batch(units: Callable[[dict], int]) -> Callable[[Request], int]:
+    """A hold over every task sent, each twice over at `priority` 2."""
+    def held(request: Request) -> int:
+        return sum(units(task) * _priority_times(task) for task in _tasks(request) or [{}])
+    return held
+
+
+def _pages(size: int, top: int, *, operators: bool = False) -> Callable[[dict], int]:
+    """A task's pages of `size` results: its `depth`, at most `max_crawl_pages`, multiplied by each
+    paid option it sets."""
+    def pages(task: dict) -> int:
+        held = _blocks(task, size, size, top)
+        if (crawl := task.get("max_crawl_pages")) is not None:
+            crawl = _whole(crawl, 1, _CRAWL_PAGES_MAX)
+            held = crawl if task.get("depth") is None else min(held, crawl)
+        if operators and _OPERATOR.search(str(task.get("keyword") or "")):
+            held *= _OPERATOR_TIMES
+        for option, times in (("calculate_rectangles", 2), ("get_website_url", 10), ("get_shops_on_google", 2)):
+            held *= times if _flag(task, option) else 1
+        return held
+    return pages
+
+
+def _with_language(task: dict) -> int:
+    return _blocks(task, 10, 10, 4490) + (_flag(task, "language_code") or _flag(task, "language_name"))
+
+
+tasks_held = _batch(lambda task: 1)
+pages_of_10_held = _batch(_pages(10, 700))
+pages_of_20_held = _batch(_pages(20, 700))
+pages_of_25_held = _batch(_pages(25, 500))
+pages_of_30_held = _batch(_pages(30, 210))
+pages_of_100_held = _batch(_pages(100, 700, operators=True))
+pages_of_150_held = _batch(_pages(150, 100_000))
+ads_held = _batch(_pages(40, 700))
+tripadvisor_reviews_held = _batch(_with_language)
+
+
+def updates_held(request: Request) -> dict[str, int]:
+    """Blocks of 10 business updates, with one task fee per task as the base."""
+    return {"units": _batch(_pages(10, 4490))(request), "base": tasks_held(request)}
+
+
+def extended_reviews_held(request: Request) -> dict[str, int]:
+    """Blocks of 20 reviews; the base is the surcharge for how the business is named, two for a
+    keyword and one for an id. A search operator in the keyword multiplies the whole charge."""
+    def operator_times(task: dict) -> int:
+        return _OPERATOR_TIMES if _OPERATOR.search(str(task.get("keyword") or "")) else 1
+
+    def fees(task: dict) -> int:
+        by_id = task.get("keyword") is None and (_flag(task, "place_id") or _flag(task, "cid"))
+        return (1 if by_id else 2) * operator_times(task)
+
+    return {"units": _batch(_pages(20, 1000, operators=True))(request), "base": _batch(fees)(request)}
 
 
 def google_reviews_held(request: Request) -> int:
