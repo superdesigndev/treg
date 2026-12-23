@@ -92,6 +92,19 @@ async def test_home_says_who_is_signed_in_and_never_the_clients_own_lines(client
 
     rejected = decode((await _view(clients, "/home", status=401, headers={"X-Treg-Token": "not-a-key"}))["text"])
     assert rejected["account"] == "token rejected: invalid token"
+    assert rejected["help"][0].startswith("treg login")
+
+
+async def test_home_points_a_disabled_key_to_team_settings(clients):
+    org_id = await _org_id(clients)
+    keys = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
+    key = next(row for row in keys if row["kind"] == "default_human")
+    assert (await clients.post(f"/orgs/{org_id}/api-keys/{key['id']}/disable")).status_code == 200
+    response = await _view(clients, "/home", status=401)
+    home = decode(response["text"])
+    assert home["account"] == "token rejected: disabled key"
+    assert home["help"][0] == response["data"]["hint"]
+    assert home["help"][0].endswith("/app#orgs/keys")
 
 
 async def test_balance_names_the_team_it_is_for(clients: AsyncClient):

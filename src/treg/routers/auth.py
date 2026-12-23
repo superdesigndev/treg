@@ -599,6 +599,10 @@ _CLI_HTTP_ERRORS = {
     "wrong_code": (400, "that code doesn't match the one in your terminal"),
     "not_member": (403, "not a member of that team"),
     "sign_in_through_sso": (403, "sign in through this team's SSO"),
+    "default_key_disabled": (
+        409, "Your Default key for this team is disabled. A team admin can enable it in Team > API Keys; "
+        "then pick the team again, or pick another one.",
+    ),
     "unavailable": (503, "login storage unavailable — please try again"),
 }
 
@@ -781,7 +785,7 @@ function toggleDoors(){const d=document.getElementById('doors');if(!d)return;
 const err=m=>{document.getElementById('err').textContent=m||''};
 async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  let d={};try{d=await r.json()}catch(e){}
- if(!r.ok)throw new Error(d.detail||('error '+r.status));return d}
+ if(!r.ok){const e=new Error(d.detail||('error '+r.status));e.status=r.status;throw e}return d}
 function done(email){const c=document.getElementById('card');const brand=c.querySelector('.brand');c.innerHTML='';
  const mk=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt)e.textContent=txt;c.appendChild(e);return e};
  if(brand)c.appendChild(brand);
@@ -806,7 +810,12 @@ function done(email){const c=document.getElementById('card');const brand=c.query
 async function approve(org){err('');
  const pc=pairCode();
  if(!pc.trim()){err('Enter the code shown in your terminal to continue.');const el=document.getElementById('paircode');if(el)el.focus();return}
- try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}catch(e){err(e.message)}}
+ try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}
+ catch(e){err(e.message);
+  if(e.status===409){
+   const a=document.createElement('a');a.href='/app#orgs/keys';a.target='_blank';a.rel='noopener';a.textContent='Open API Keys ↗';
+   a.onclick=()=>{if(org)try{localStorage.setItem('treg-active',org)}catch{}};
+   document.getElementById('err').append(' ',a)}}}
 let CREATED_ORG=null;  // remember a just-created team so a retry (e.g. after a wrong code) reuses it, never makes a 2nd
 async function createTeam(){err('');
  const pc=pairCode();

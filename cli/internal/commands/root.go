@@ -81,12 +81,15 @@ func (e *Env) useOrgOnce(cmd *cobra.Command) error {
 	cfg := e.Cfg
 	org := e.OrgOverride
 	if org == "" || !cfg.Identity || cfg.Token == "" || os.Getenv("TREG_TOKEN") != "" ||
-		org == cfg.ActiveOrg || cmd.CommandPath() == "treg org use" {
+		org == cfg.ActiveOrg || cmd.CommandPath() == "treg org use" || cmd.CommandPath() == "treg login" {
 		return nil
 	}
-	token, detail := e.defaultTokenForOrg(org, nil)
-	if token == "" {
-		return output.Fail("--org %s: %s. Your teams: `treg org ls`.", org, detail)
+	token, failure := defaultTokenForOrg(e.Client(), org, nil)
+	if failure != nil {
+		if failure.status == 401 {
+			return failure.activeKeyError("")
+		}
+		return output.Fail("--org %s: %s. Your teams: `treg org ls`.", org, failure.detail)
 	}
 	cfg.UseOnce(token, org)
 	return nil

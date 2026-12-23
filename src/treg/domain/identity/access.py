@@ -115,12 +115,15 @@ async def _membership_and_key_by_token(
     return (await _caller_by_token(token, db))[:2]
 
 
-def _require_active_key(key: ApiKey | None) -> None:
-    if key is None or key.state == managed_keys.ACTIVE:
+def require_active_default(key: ApiKey | None, claims: dict | None = None) -> None:
+    if key is None:
         return
     if key.state == managed_keys.DISABLED:
         raise HTTPException(status_code=401, detail="disabled key")
-    raise HTTPException(status_code=401, detail="revoked key")
+    if key.state != managed_keys.ACTIVE or (
+        claims and claims.get("org") and int(claims.get("kg", 0)) != key.default_generation
+    ):
+        raise HTTPException(status_code=401, detail="revoked key")
 
 
 async def user_from_session(cookie: str, db: AsyncSession) -> User | None:
@@ -239,10 +242,7 @@ async def identify(
                     ))).scalar_one_or_none()
                     if m is not None:
                         key = await managed_keys.ensure_default_key(db, m, user)
-                        _require_active_key(key)
-                        if claims.get("org") and key is not None:
-                            if int(claims.get("kg", 0)) != key.default_generation:
-                                raise HTTPException(status_code=401, detail="revoked key")
+                        require_active_default(key, claims)
             # Release the auth read transaction before a handler opens an application session;
             # holding this pool slot while waiting for a second one can deadlock a bounded pool.
             await db.commit()
@@ -307,7 +307,7 @@ class NoTeam(HTTPException):
 
 
 NOT_A_MEMBER = "not a member of this org"
-TEAM_SETUP_PENDING = "finish team setup first — this temporary login token cannot access team resources"
+TEAM_SETUP_PENDING = "this temporary login token cannot access team resources - run `treg login` and pick or create a team"
 
 
 async def require_member(
@@ -392,7 +392,7 @@ async def require_member(
                     ApiKey.identity_label == user.email,
                     ApiKey.kind == managed_keys.DEFAULT_KIND,
                 ).order_by(ApiKey.id.desc()))).scalars().first()
-                _require_active_key(retained_default)
+                require_active_default(retained_default)
             raise NoTeam(status_code=403, detail=NOT_A_MEMBER)
         # Browser sessions are not API keys. A signed identity bearer maps to this membership's
         # default control, except the short-lived typed identity token used only by MCP OAuth.
@@ -404,12 +404,7 @@ async def require_member(
         )
         if x_treg_token and not oauth_bridge:
             api_key = await managed_keys.ensure_default_key(db, membership, user)
-            _require_active_key(api_key)
-            # Only team-pinned signed credentials are dashboard Default keys. Org-less login and
-            # short-lived bridge tokens are intentionally outside per-team Default rotation.
-            if claims and claims.get("org") and api_key is not None:
-                if int(claims.get("kg", 0)) != api_key.default_generation:
-                    raise HTTPException(status_code=401, detail="revoked key")
+            require_active_default(api_key, claims)
     if user is None or org is None:
         raise HTTPException(status_code=401, detail="invalid token")
     if user.suspended:

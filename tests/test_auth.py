@@ -254,7 +254,9 @@ async def test_cli_social_callback_storage_failure_uses_the_browser_error_page(l
 
 
 async def test_no_session_no_token_is_401(gc):
-    assert (await gc.get("/auth/me")).status_code == 401
+    for headers in ({}, {"X-Treg-Token": "unknown"}, {"Cookie": f"treg_session={sess.make_session(1, ttl=-1)}"}):
+        refused = await gc.get("/auth/me", headers=headers)
+        assert refused.status_code == 401 and refused.json() == {"detail": "no session"}
     assert (await gc.get("/tools")).status_code == 401
 
 
@@ -317,6 +319,7 @@ async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
     # Supplying a team header cannot turn this onboarding token into a team credential.
     ok = await clients.get("/tools", headers={"X-Treg-Token": tok, "X-Treg-Org": slug})
     assert ok.status_code == 403 and "temporary login token" in ok.json()["detail"]
+    assert "`treg login`" in ok.json()["detail"]
     exchange = await clients.get(
         "/auth/cli-token", headers={"X-Treg-Token": tok, "X-Treg-Org": slug},
     )

@@ -691,17 +691,28 @@ async def test_default_key_rotation_is_team_specific_and_not_revocable(sent_otps
         assert issued["default_key_state"] == managed_keys.DISABLED
 
 
-async def test_rotated_default_key_is_refused_by_auth_me_without_touching_last_used(clients):
+@pytest.mark.parametrize(("action", "reason"), [("disable", "disabled key"), ("rotate", "revoked key")])
+async def test_inactive_default_key_is_refused_by_auth_me_without_touching_last_used(clients, action, reason):
     stale_default = clients.headers["X-Treg-Token"]
     org_id = await _browser_team(clients)
     rows = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
     default = next(row for row in rows if row["kind"] == managed_keys.DEFAULT_KIND)
 
-    rotated = await clients.post(f"/orgs/{org_id}/api-keys/{default['id']}/rotate")
-    assert rotated.status_code == 200, rotated.text
-    replacement = rotated.json()["secret"]
-
-    assert (await clients.get("/auth/me", headers=_h(stale_default))).status_code == 401
+    path = f"/orgs/{org_id}/api-keys/{default['id']}"
+    changed = await clients.post(f"{path}/{action}")
+    assert changed.status_code == 200, changed.text
+    refused = await clients.get("/auth/me", headers=_h(stale_default))
+    assert refused.status_code == 401 and refused.json()["detail"] == reason
+    assert refused.headers["X-Treg-Error-Code"] == reason.replace(" ", "_")
+    hint = refused.json()["hint"]
+    if action == "disable":
+        assert "Signing in again does not enable it" in hint and "pick another team" in hint
+        assert "Team > API Keys" in hint and hint.endswith("/app#orgs/keys")
+        assert (await clients.post(f"{path}/enable")).status_code == 200
+        replacement = stale_default
+    else:
+        assert hint.startswith("Sign in with `treg login`")
+        replacement = changed.json()["secret"]
     await managed_keys.drain_last_used()
     async with session_maker() as db:
         assert (await db.get(ApiKey, default["id"])).last_used_at is None

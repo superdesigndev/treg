@@ -69,8 +69,11 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
   `scp=bootstrap` login tokens are seven-day onboarding credentials, not managed keys.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
   a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write. `GET /auth/me` records managed key use this way too. Browser sessions, bootstrap tokens
-  and MCP OAuth bridge tokens leave it untouched.
+  write. `GET /auth/me` records managed key use this way too. For a team-pinned Default key,
+  `require_active_default` checks state before generation on both identity and team reads.
+  Disabled keys return 401 `disabled key` and stale generations return 401 `revoked key` before
+  any touch. An unknown or expired session still gives `no session` on `/auth/me`. Browser
+  sessions, bootstrap tokens and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.
