@@ -620,14 +620,28 @@ and refuses every later run. The audit writer returns no id for that reason ("Au
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
 `maintain()` creates the current week and the next `WEEKS_AHEAD` of a partitioned
-`callrecord`, and with `TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week)
-detaches and drops the weeks whose rows are all older than that. Neither touches the partitions of
+`callrecord`. `drop_expired` detaches and drops the weeks whose rows are all older than
+`TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week), but `maintain()` refuses that setting
+on a partitioned `callrecord` until a dropped week moves `whole_from` too. Neither touches the partitions of
 `callrecord_partitioned`, which only the backfill creates. It runs at every release (`maintenance.RELEASE_TASKS`), in the
 `treg-worker usage rollup` cron and as `treg-worker admin callrecord-partitions`, and is a no-op
 while `callrecord` is the plain table, as it is on SQLite. A partition is created as a plain table
 and attached, which takes SHARE UPDATE EXCLUSIVE on its parent, so inserts and reads do not wait;
 `CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There is no default partition: every
 attach would lock and scan it, and `DETACH ... CONCURRENTLY` refuses to run beside one.
+
+**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+`call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
+call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
+transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
+transaction that writes, after it read the calls: asked before, the table could be replaced in between.
+
+- A catalog day repair leaves the counts of a day before that alone: what was counted then is right.
+
+Some readers only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the
+weeks of a newly approved Showcase app (4) are short until that many days have passed. A new reader of a
+long window belongs on a rollup.
 
 Why a copy and not a view or two reads: a view over both tables must cast the plain table's
 `integer` id to `bigint`, and a cast column cannot use its indexes, so every read by id would scan

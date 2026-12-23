@@ -19,6 +19,7 @@ from sqlalchemy import func, select, text
 from treg import audit, worker
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention
+from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
 from treg.models import CallRecord, Org
@@ -382,6 +383,18 @@ async def test_an_erasure_waits_for_the_copy_batch_in_flight(before_swap):
         await batch.commit()
     await erasure
     assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+
+
+async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkeypatch):
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 14)
+    assert await partitions.maintain() == {"created": [], "dropped": []}       # a plain table has nothing to drop
+    await _trade_names()
+    async with db.session_maker() as session:
+        assert await partitions.whole_from(session) is None                    # no call was left out
+    with pytest.raises(RuntimeError, match="TREG_CALLRECORD_RETENTION_DAYS must stay 0"):
+        await partitions.maintain()
+    async with db.session_maker() as session:                                  # the coming weeks are there all the same
+        assert len(await partitions._week_tables(session)) == partitions.WEEKS_AHEAD + 1
 
 
 async def test_without_partitions_every_step_is_a_no_op():

@@ -58,6 +58,8 @@ NOTE_COPIED_UPTO = "copied_upto"
 NOTE_LATE_VALUES_UPTO = "late_values_upto"
 # A pass over them that has not finished: when it began, and how far it got.
 NOTE_LATE_VALUES_PASS = "late_values_pass"
+# In the comment of `callrecord` itself, once the swap left calls out of it: see `whole_from`.
+NOTE_WHOLE_FROM = "whole_from"
 # A late value is written this long after its task ended, at most (it waits in the audit queue).
 LATE_VALUE_LAG = timedelta(hours=1)
 LATE_VALUE_STEP = timedelta(minutes=10)
@@ -180,6 +182,10 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
 async def maintain(*, session_factory=session_maker) -> dict:
     """One pass: the coming partitions exist, and with retention on, the expired ones are gone."""
     created = await ensure(session_factory=session_factory)
+    async with session_factory() as db:
+        if get_settings().callrecord_retention_days > 0 and await _relkind(db, TABLE) == "p":
+            raise RuntimeError("TREG_CALLRECORD_RETENTION_DAYS must stay 0: dropping a week does not note yet from "
+                               "which day on callrecord is whole, and a recount would replace right counts.")
     dropped = await drop_expired(get_settings().callrecord_retention_days,
                                  session_factory=session_factory)
     if created or dropped:
@@ -248,15 +254,26 @@ async def _copy_ids(db, source: str, target: str, first: int, below: int, sessio
     return int(result.rowcount or 0)
 
 
-async def staged_note(db) -> dict:
-    """The JSON note on the staged table (empty when there is none or it is not JSON)."""
+async def staged_note(db, table: str = STAGED) -> dict:
+    """The JSON note on the staged table, or on `table` (empty when there is none or it is not JSON)."""
     raw = (await db.execute(text("SELECT obj_description(to_regclass(:name), 'pg_class')"),
-                            {"name": STAGED})).scalar()
+                            {"name": table})).scalar()
     try:
         note = json.loads(raw) if raw else {}
     except ValueError:
         return {}
     return note if isinstance(note, dict) else {}
+
+
+async def whole_from(db) -> datetime | None:
+    """The first UTC midnight from which `callrecord` holds every call; None when no call was ever left
+    out of it, as in a plain table. The swap that replaces the plain table with the days it copied notes
+    it in the table's comment, in its own transaction. So ask after reading the calls, on the primary: a
+    day this says is whole was whole when they were read."""
+    if await _relkind(db, TABLE) != "p":
+        return None
+    noted = (await staged_note(db, TABLE)).get(NOTE_WHOLE_FROM)
+    return datetime.fromisoformat(noted) if noted else None
 
 
 async def _write_note(db, note: dict) -> None:

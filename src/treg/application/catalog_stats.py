@@ -44,6 +44,7 @@ from ..infra import catalog_stat_dirty
 from ..infra.db import session_maker
 from ..models import CallRecord, EndpointDayStat, EndpointStatCursor, EndpointStatDirty, RoutedCostDay
 from ..timeutil import utcnow_naive
+from .call_record_partitions import whole_from
 
 CURSOR_ID = "callrecord"
 LAG = timedelta(seconds=60)      # same allowance the Arena collector gives audit commits
@@ -118,8 +119,11 @@ async def _seed_corrections(session_factory, at: datetime) -> None:
             EndpointStatCursor.id == CURSOR_ID).with_for_update())).scalar_one_or_none()
         if state is None:
             return
-        await catalog_stat_dirty.prune(db, stats.window_days(at))
-        await catalog_stat_dirty.seed_legacy(db, mutable, stats.window_days(at), at)
+        oldest, whole = stats.window_days(at), await whole_from(db)
+        if whole:      # a day before that keeps the counts it has
+            oldest = max(oldest, _day(whole))
+        await catalog_stat_dirty.prune(db, oldest)
+        await catalog_stat_dirty.seed_legacy(db, mutable, oldest, at)
         await db.commit()
 
 
@@ -161,6 +165,11 @@ async def _repair_bucket(session_factory, endpoint_id: str, day: str, at: dateti
                 await asyncio.sleep(0)
         finally:
             await rows.close()
+        # `callrecord` may have been replaced since the pass chose this day.
+        whole = await whole_from(db)
+        if whole and start < whole:
+            await db.rollback()
+            return False
         await _store_tally(db, endpoint_id, day, tally, at, terminal_reconciled=True)
         # UPDATE + mark is one audit transaction. A marker changed while the source scan ran is
         # retained; an upsert waiting on this DELETE recreates it after our commit.
