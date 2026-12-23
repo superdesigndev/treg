@@ -363,9 +363,9 @@ async def test_search_finds_the_job_across_providers_best_first(clients: AsyncCl
     assert set(top[1:]) == {
         "crawl4ai.tiktok.video.comments",
         "anyapi.tiktok.video.comments",
-        "justoneapi.tiktok.video.comments",
         "tikhub.tiktok.video.comments",
         "scrapecreators.tiktok.video.comments",
+        "virloai.tiktok.video.comments",
     }
     # anyapi is the fourth seller of this job and ranks on price like the rest; it carries no
     # `verified` stamp yet because a vendor never stamps its own rows — the maintainers' own

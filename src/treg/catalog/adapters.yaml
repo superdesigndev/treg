@@ -4409,6 +4409,18 @@ adapters:
     out: {ads: output.data.ads, page_id: "output.data.ads[0].pageId", count: "len(output.data.ads)",
           next_cursor: output.data.nextCursor}
     paging: {cursor: body.cursor}
+  virloai.meta-ads.library.advertiser:
+    accepts: [[page_id]]
+    in: {page_id: pathParams.page_id}
+    out: {ads: data, page_id: "data[0].advertiser.page_id", page_name: "data[0].advertiser.name", count: "len(data)",
+          next_cursor: pagination.next_cursor}
+    paging: {cursor: queryParams.cursor}
+  virloai.meta-ads.library.advertiser.by_name:
+    accepts: [[company_name]]
+    in: {company_name: queryParams.name}
+    out: {ads: data, page_id: advertiser.page_id, page_name: advertiser.name, count: "len(data)",
+          next_cursor: pagination.next_cursor}
+    paging: {cursor: queryParams.cursor}
   adyntel.meta-ads.library.advertiser:
     accepts: [[company_domain]]
     in: {company_domain: body.company_domain}
@@ -4850,6 +4862,10 @@ adapters:
     accepts: [[q]]
     in: {q: body.query, country: body.country}
     out: {ads: rows}
+  virloai.meta-ads.library.search:
+    accepts: [[q]]
+    in: {q: queryParams.q, country: queryParams.country}
+    out: {ads: data}
 
   # ---- google.serp.ai_mode (call events only) ----
   cloro.google.serp.ai_mode:
