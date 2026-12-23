@@ -27,7 +27,8 @@ holds those accounts and bills a fraction of a cent per call.
   treg's own X app is billed per call, because X bills the app owner for every use. When the
   team's own key fails a catalog call (rejected, out of credit, rate-limited), treg sends the call
   once more on its own key, billed to the balance and marked `X-Treg-Served-Via: own-key-fallback`;
-  a team can turn this off in its settings.
+  a team can turn this off in its settings. What the team already made on treg's key (a cloned
+  voice, a phone number) stays in treg's account, so calls on it keep using treg's key.
 - **Managed Auth**: a product built on treg can let each of its end users connect their own
   account through treg's app (`POST {BASE}/end-users/<user-id>/connect`) and then call tools
   as that end user with the `X-Treg-End-User: <user-id>` header. Such a call uses only that

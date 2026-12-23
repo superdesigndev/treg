@@ -147,7 +147,8 @@ treg call hunter.people.email.find --query domain=reddit.com --query full_name="
 The anonymous price assumes the caller does not send a provider credential header. The faithful
 relay preserves caller headers, so a caller-supplied provider key can use that key's credits.
 Your own credential always beats treg's, so connecting a key you already pay for makes those calls
-free of the balance rather than duplicating them. An endpoint treg has no published price for is
+free of the balance rather than duplicating them. What the team already made on treg's key (a cloned
+voice, a phone number) stays in treg's account, so calls on it keep using treg's key. An endpoint treg has no published price for is
 **refused**, not served free — you are told to connect your own key instead. Where several providers
 serve one capability, `treg catalog search` shows them side by side with prices; **choosing is
 yours** — treg does not silently pick or fail over between providers for you. (When treg's own
