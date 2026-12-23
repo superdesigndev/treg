@@ -36,6 +36,12 @@ def _placeholder(declared: object) -> object:
     return "…" if "string" in types else next((_PLACEHOLDERS[t] for t in types if t in _PLACEHOLDERS), "…")
 
 
+def _fixed_units(adapter: Adapter) -> int:
+    """The priced units an adapter asks for on every call (`cost_units: "10"`), else one."""
+    units = (adapter.cost_units or "").strip()
+    return int(units) if units.isdecimal() else 1
+
+
 def _declared(spec: dict | None) -> dict:
     spec = spec or {"type": "string"}
     return {k: spec[k] for k in _DECLARED if k in spec}
@@ -59,7 +65,8 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
     if len(kids) < (1 if contract.single_provider else 2):
         return None
     priced = {e["id"]: cost_view(e.get("cost"), e["provider"]) or {} for e in kids}
-    usd = {i: None if v.get("usd") is None else round(v["usd"] + call_fee_micro(v) / 1_000_000, 9)
+    usd = {i: None if v.get("usd") is None
+           else round(v["usd"] * _fixed_units(adapters[i]) + call_fee_micro(v) / 1_000_000, 9)
            for i, v in priced.items()}
     prices = sorted(p for p in usd.values() if p is not None)
     lo, hi = (prices[0], prices[-1]) if prices else (None, None)

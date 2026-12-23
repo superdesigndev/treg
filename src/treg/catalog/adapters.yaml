@@ -2022,6 +2022,8 @@ adapters:
     const: {queryParams.maxTotalChargeUsd: "0.12", queryParams.timeout: "90", queryParams.memory: "1024",
             body.maxCrawledPlacesPerSearch: 10, body.maxCrawledPlaces: 10, body.scrapeContacts: false,
             body.scrapePlaceDetailPage: false, body.maxReviews: 0}
+    # Each place is billed, and a hit holds up to ten.
+    cost_units: "10"
     out: {places: ".", count: "len(.)"}
 
   # ---- tiktok.user.videos (batch 5) ------------------------------------------------------------

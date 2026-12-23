@@ -5377,6 +5377,38 @@ async def test_a_routed_list_longer_than_declared_is_refused_before_any_hold(
             assert (await db.execute(select(LedgerEntry).where(LedgerEntry.kind == "reserve"))).scalars().all() == []
 
 
+async def test_a_full_maps_page_billed_per_place_stays_inside_the_quoted_range(
+    clients: AsyncClient, monkeypatch, platform_on,
+):
+    """The route asks this provider for ten places and it bills each one."""
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "apify")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_APIFY", "APIFY-KEY")
+    get_settings.cache_clear()
+    ep = catalog_store.load().by_id["treg.google.serp.maps"]
+    quoted = next(row["usd"] for row in (await clients.get("/catalog/endpoints/treg.google.serp.maps")).json()["routing"]["plan"]
+                  if row["endpoint_id"] == "apify.google.serp.maps")
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"apify": [(201, [{"title": f"Cafe {i}"} for i in range(10)])]}, seen))
+    r = await clients.post("/call/treg.google.serp.maps", json={"q": "coffee"})
+    get_settings.cache_clear()
+    assert r.status_code == 200 and seen, r.text
+    charged = int(r.headers["X-Treg-Cost-Micro"]) / 1_000_000
+    assert charged == quoted <= ep["cost_range_usd"][1]
+
+
+def test_a_routed_range_covers_every_child_that_always_asks_for_several_rows():
+    cat = catalog_store.load()
+    short = {}
+    for ep in cat.by_id.values():
+        for eid in ep.get("routed_children") or ():
+            child, adapter = cat.by_id[eid], cat.adapters[eid]
+            if (adapter.cost_units or "").isdecimal():
+                price = cost_at(cat.cost_view(child["cost"], child["provider"]), {}, adapter)
+                if price > ep["cost_range_usd"][1] * 1_000_000 + 1:
+                    short[ep["id"], eid] = price
+    assert short == {}
+
+
 async def test_a_provider_that_caps_a_filter_is_skipped_above_the_cap(clients: AsyncClient, monkeypatch):
     """`max: {limit: N}` on an adapter: a request asking for more than N skips that provider with a
     named drop instead of answering less than was asked; at or under N it stays a candidate."""
