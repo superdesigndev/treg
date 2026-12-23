@@ -432,6 +432,9 @@ every pinned tag; foreign and unattributed ids answer 404. Tag for counting, tok
 
 ### Call inspection
 
+Where an operator keeps old calls outside this database, the reads of call history
+cross over to it by the rules in [old calls](../architecture/old-calls.md).
+
 `GET /calls` excludes `kind=async_poll` in SQL before pagination; it is analytics, not an
 invoice. A page is up to 500 whole audit rows scattered over the table, so `/calls` takes the
 dashboard report session ([deploy](../ops/deploy.md), "Dashboard reports"): the replica when one is

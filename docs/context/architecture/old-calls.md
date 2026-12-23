@@ -5,6 +5,7 @@ sources:
   - src/treg/application/old_calls.py
   - src/treg/infra/clickhouse.py
   - src/treg/config.py
+  - src/treg/routers/activity.py
   - tests/test_old_calls.py
 related:
   - architecture/data-model.md
@@ -79,3 +80,11 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   the earlier one's, in this database as in ClickHouse.
 - **A pin is a string.** Two stores would read a repeated JSON key, or a number as a tag's value,
   differently; intake refuses both.
+
+## Readers
+
+- **`GET /activity`** asks for as many old rows as the page lacks. When they cannot be read it still
+  answers: the rows from the line on, `old_records` with the sentence to show, and a `next` that
+  starts at the line (or repeats the cursor already past it), so the history never looks finished.
+  Server runs older than the line wait with the calls: shown first, the cursor would skip the calls
+  between them.

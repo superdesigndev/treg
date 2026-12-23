@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 import httpx
 import pytest
 from pydantic import ValidationError
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 
 from conftest import seed_teams
 from treg.application import old_calls
@@ -26,7 +26,8 @@ from treg.domain.identity.access import Caller
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import reset_db, session_maker
-from treg.models import CallRecord, CallRecordRemoval, EndUser, LedgerEntry, Org, User
+from treg.models import CallRecord, CallRecordRemoval, EndUser, LedgerEntry, Org, RunRecord, User
+from test_tag_billing import _mint_agent
 
 ADMIN = os.environ.get("TREG_TEST_CLICKHOUSE_URL", "")
 needs_clickhouse = pytest.mark.skipif(not ADMIN, reason="needs TREG_TEST_CLICKHOUSE_URL")
@@ -511,3 +512,158 @@ def test_a_configuration_that_would_lose_calls_or_leak_is_refused(change):
 
 def test_not_configured_has_no_line():
     assert old_calls.line() is None
+
+
+# --- the customer's reads ---------------------------------------------------------------------
+#
+# Each walk is taken three times: from this database alone, then across the line while this database
+# still has the old calls, then after they were dropped here. All three must be the same.
+
+
+@pytest.fixture
+async def team(clients):
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    await made(org_id, SINCE)
+    return org_id
+
+
+async def made(org_id: int, at: datetime) -> None:
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(created_at=at))
+        await db.commit()
+
+
+def _off(monkeypatch) -> None:
+    monkeypatch.setattr(get_settings(), "old_calls_url", "")
+
+
+async def the_same_on_both_sides(monkeypatch, ch: str, read) -> object:
+    url = get_settings().old_calls_url
+    _off(monkeypatch)
+    alone = await read()
+    await copy(ch)
+    monkeypatch.setattr(get_settings(), "old_calls_url", url)
+    assert await read() == alone, "while both have the old calls"
+    await drop_old_calls()
+    assert await read() == alone, "once only ClickHouse has them"
+    return alone
+
+
+async def feed(client, **params) -> list[list]:
+    """Every page of the feed."""
+    pages, before = [], None
+    while True:
+        r = await client.get("/activity", params={**params, **({"before": before} if before else {})})
+        assert r.status_code == 200, r.text
+        page = r.json()
+        assert "old_records" not in page
+        pages.append(page["rows"])
+        before = page["next"]
+        if before is None:
+            return pages
+
+
+def run(org: int, at: float, **extra) -> RunRecord:
+    return RunRecord(**{"org_id": org, "user_email": "a@example.com", "bundle_name": "sh", "argv": ["x"],
+                        "exit_code": 0, "duration_ms": 5, "created_at": LINE + timedelta(seconds=at), **extra})
+
+
+def grant(org: int, at: float, **extra) -> CallRecord:
+    return call(org, at, **{"kind": "local_run", "method": "GRANT", "path": "gh pr list", **extra})
+
+
+def around_the_line(org: int, other: int) -> list:
+    """Rows of every source on both sides, ties on both, ids out of time order across the line."""
+    key = {"api_key_id": 7}
+    return [call(org, 5, **key), call(org, -40, **key), run(org, -40), grant(org, -40, **key), call(org, -40),
+            call(org, -50), run(org, -45, **key), call(org, 0), call(org, -0.000001, **key), call(org, 0, **key),
+            grant(org, 0), run(org, 0), run(org, -0.000001), call(org, -86400 * 40, **key), call(org, 60, **key),
+            call(org, -30, kind="async_poll"), call(org, -30, kind="local_run", method="REPORT"),
+            call(org, -20, tags={"customer": "a"}), call(org, 20, tags={"customer": "a"}),
+            call(org, -20, tags={"customer": "b"}), call(other, -20, **key), call(other, 20, **key), run(org, -90)]
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("limit", [1, 2, 3, 7, 100])
+@pytest.mark.parametrize("params", [{}, {"api_key_id": 7}])
+async def test_the_feed_is_the_same_across_the_line(clients, team, ch, monkeypatch, limit, params):
+    await seed_teams(team + 1)
+    await store(*around_the_line(team, team + 1))
+    pages = await the_same_on_both_sides(monkeypatch, ch, lambda: feed(clients, limit=limit, **params))
+    rows = [(r["source"], r["id"]) for page in pages for r in page]
+    assert len(rows) == len(set(rows)) == (8 if params else 19)
+
+
+@needs_clickhouse
+async def test_a_pinned_reader_walks_only_its_pin_across_the_line(clients, team, ch, monkeypatch):
+    await store(*around_the_line(team, team))
+    token = await _mint_agent(clients, team, "a", role="viewer", pinned_tags={"customer": "a"})
+    clients.headers["X-Treg-Token"] = token
+    pages = await the_same_on_both_sides(monkeypatch, ch, lambda: feed(clients, limit=1))
+    assert [r["tags"] for page in pages for r in page] == [{"customer": "a"}] * 2
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("recent, old", [(0, 5), (4, 5), (4, 0), (4, 1), (3, 1), (5, 5), (0, 0)])
+async def test_a_page_may_be_full_exactly_at_the_line(clients, team, ch, monkeypatch, recent, old):
+    await store(*(call(team, i) for i in range(recent)), *(call(team, -1 - i) for i in range(old)))
+    pages = await the_same_on_both_sides(monkeypatch, ch, lambda: feed(clients, limit=4))
+    assert sum(map(len, pages)) == recent + old
+
+
+async def test_a_feed_page_without_old_rows_never_asks_clickhouse(clients, team, monkeypatch):
+    await store(*(call(team, i) for i in range(4)), run(team, -5))
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        for limit in (3, 4):   # at 4 the old run alone says that there is a next page
+            page = (await clients.get("/activity", params={"limit": limit})).json()
+            assert (len(page["rows"]), page["next"] is None, "old_records" in page) == (limit, False, False)
+    assert asked == []
+
+
+async def test_a_feed_without_clickhouse_keeps_its_recent_rows_and_can_be_retried(clients, team, failing):
+    await store(*(call(team, i) for i in range(3)), run(team, 1), run(team, -5), call(team, -9))
+    first = (await clients.get("/activity")).json()
+    assert [r["created_at"] >= LINE.isoformat() for r in first["rows"]] == [True] * 4
+    assert first["old_records"] == old_calls.UNAVAILABLE and first["next"]
+    again = (await clients.get("/activity", params={"before": first["next"]})).json()
+    assert (again["rows"], again["old_records"]) == ([], old_calls.UNAVAILABLE) and again["next"]
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("recent, limit", [(3, 100), (0, 100), (4, 4), (6, 4)])
+async def test_the_feed_goes_on_where_an_outage_stopped_it(clients, team, ch, monkeypatch, recent, limit):
+    await store(*(call(team, i) for i in range(recent)), run(team, -5), call(team, -5), call(team, -9), run(team, -12))
+    await copy(ch)
+    whole = [r for page in await feed(clients, limit=limit) for r in page]
+    address, rows, before = get_settings().old_calls_url, [], None
+    monkeypatch.setattr(get_settings(), "old_calls_url", "http://127.0.0.1:1")
+    for up in (False, False, True, False, False, True, True, True):
+        monkeypatch.setattr(get_settings(), "old_calls_url", address if up else "http://127.0.0.1:1")
+        page = (await clients.get("/activity", params={"limit": limit, **({"before": before} if before else {})})).json()
+        rows += page["rows"]
+        before = page["next"]
+        if before is None:
+            break
+    assert before is None and rows == whole
+
+
+LISTS = {"/activity": lambda r: r["rows"]}
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("path", LISTS)
+async def test_a_list_does_not_go_back_before_the_team(clients, team, ch, path):
+    await store(grant(team, -120), grant(team, -60))
+    await copy(ch)
+    await made(team, LINE - timedelta(seconds=90))
+    assert len(LISTS[path]((await clients.get(path)).json())) == 1
+
+
+@pytest.mark.parametrize("path", LISTS)
+async def test_a_team_made_after_the_line_does_not_depend_on_clickhouse(clients, team, monkeypatch, path):
+    await made(team, LINE)
+    await store(grant(team, 60))
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        r = await clients.get(path)
+    assert (r.status_code, len(LISTS[path](r.json())), asked) == (200, 1, [])
+    assert path != "/activity" or (r.json()["next"], "old_records" in r.json()) == (None, False)
