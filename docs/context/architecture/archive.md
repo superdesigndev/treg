@@ -372,8 +372,9 @@ job has applied it.
 
 The search asks there as well, first. It walks the team's old calls in the order they are stored,
 one page and one query at a time, with a pause at least as long as the query took, so it holds at
-most one of the few places at ClickHouse and half of the time none. A page that fails is asked again
-from where the search was, twice; then the search ends with the error and no list. Error evidence is
+most one of the few places at ClickHouse and half of the time none. A read that fails, of a page here or of the
+plan above, is asked again twice, some seconds apart, and what was read before it is kept; then the command ends
+with the error and no list. Error evidence is
 not kept there: once its row is dropped here it is nowhere, and there is nothing of it to find.
 
 What the operator sees:

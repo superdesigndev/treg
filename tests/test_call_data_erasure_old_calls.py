@@ -204,7 +204,7 @@ async def test_a_change_among_old_calls_needs_a_new_dry_run(clients, team, ch, b
     assert (bodies, await keys_left(), await removals()) == ([], ["k"], before)
 
 
-async def test_nothing_is_erased_while_clickhouse_fails(clients, team, failing, monkeypatch, bodies):
+async def test_nothing_is_erased_while_clickhouse_fails(clients, team, failing, monkeypatch, bodies, quick):
     """However it fails, and also for calls that are here: one of theirs may be there."""
     await store(call(team, 5, call_ref="aa", archive_key_hash="k"))
     await answers_on_file(team, "k")
@@ -214,6 +214,7 @@ async def test_nothing_is_erased_while_clickhouse_fails(clients, team, failing, 
     monkeypatch.setattr(old_calls.get_settings(), "old_calls_url", url)
     plan = await call_data_erasure.dry_run(team, ["aa"])
     assert (plan.errors, plan.fingerprint) == ([call_data_erasure.OLD_CALLS_UNREADABLE], "")
+    assert quick == [old_calls.RETRY_AFTER_S] * 2 and len(failing) == 3
     result = await call_data_erasure.execute(team, ["aa"], fingerprint)
     assert result.errors == [call_data_erasure.OLD_CALLS_UNREADABLE]
     assert (bodies, await keys_left(), await removals()) == ([], ["k"], [])
@@ -221,7 +222,33 @@ async def test_nothing_is_erased_while_clickhouse_fails(clients, team, failing, 
         assert (await db.execute(select(CallRecord.archive_key_hash))).scalars().all() == ["k"]
 
 
-async def test_calls_that_cannot_be_old_need_no_clickhouse(clients, team, monkeypatch):
+@needs_clickhouse
+@pytest.mark.parametrize("busy, waits", [(1, 1), (2, 2), (3, 2)])
+@pytest.mark.parametrize("read", range(6))
+async def test_a_plan_waits_out_a_busy_moment(clients, team, ch, monkeypatch, quick, read, busy, waits):
+    """Whichever of its reads meets it: the read is asked again, up to twice, and no other one is."""
+    await store(*routed(team, "aa", -5, [-20, -10]), named := call(team, -60, call_ref="b"))
+    await copy(ch)
+    await drop_old_calls()
+    names, asked, real = [str(named.id), "aa:r0"], [], clickhouse.query
+    whole = await call_data_erasure.dry_run(team, names)
+
+    async def query(*args, **kwargs):
+        asked.append(args)
+        if read < len(asked) <= read + busy:
+            raise clickhouse.ClickHouseUnavailable
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(clickhouse, "query", query)
+    plan = await call_data_erasure.dry_run(team, names)
+    if busy > 2:
+        assert (plan.errors, plan.fingerprint, len(asked)) == ([call_data_erasure.OLD_CALLS_UNREADABLE], "", read + 3)
+    else:
+        assert (plan, len(asked)) == (whole, 6 + busy)
+    assert quick == [old_calls.RETRY_AFTER_S] * waits
+
+
+async def test_calls_that_cannot_be_old_need_no_clickhouse(clients, team, monkeypatch, quick):
     await store(*routed(team, "aa", 2 * HOUR, [2 * HOUR - 9, 2 * HOUR - 5]), call(team, -60, call_ref="old"))
     async with server(monkeypatch, FAILURES["error"]) as asked:
         plan = await call_data_erasure.dry_run(team, ["aa:r0"])
@@ -323,7 +350,7 @@ async def test_with_clickhouse_the_replaced_table_is_no_obstacle(legacy, ch):
 
 @pytest.fixture
 def quick(monkeypatch) -> list[float]:
-    """The search's pauses, recorded and not slept."""
+    """The pauses, recorded and not slept."""
     slept: list[float] = []
 
     async def sleep(seconds):

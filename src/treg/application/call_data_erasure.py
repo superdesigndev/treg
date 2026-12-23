@@ -23,6 +23,7 @@ import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
+from functools import partial
 from urllib.parse import quote, quote_plus
 
 from sqlalchemy import column, func, or_, select, table, text
@@ -48,7 +49,7 @@ _FIND_PAGE = 2000
 _FIND_PAUSE_S = 0.2
 FIND_MAX_DAYS = 400
 _FIND_OLD_PAGE = 10_000
-# A long search meets a busy moment sooner or later, and starting over would cost more than waiting.
+# Many reads meet a busy moment sooner or later, and starting over would cost more than waiting.
 _OLD_TRIES = 3
 OLD_CALLS_UNREADABLE = ("the older call records in ClickHouse could not be read, so this would miss calls; "
                         "nothing was erased, run it again")
@@ -161,7 +162,7 @@ async def _misses_old_calls(db) -> bool:
 
 async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -> list[CallRecord] | None:
     """What ClickHouse has of the named calls, the calls they were made for and the children of
-    both; None when none is configured. Raises `OldCallsUnavailable`.
+    both; None when none is configured. Raises `OldCallsUnavailable` once a read failed each time.
 
     Read before the plan's own session, since no connection may be held meanwhile. The plan adds
     these rows to what it finds in this database, which can still have the same ones: only here is
@@ -181,7 +182,7 @@ async def _old_calls_around(org_id: int, call_ids: list[str], session_factory) -
     scope = old_calls.Scope(org_id, team_since, None, None)
     found: dict[int, CallRecord] = {}
     for call_id in ids:
-        if call_id not in named and (call := await old_calls.by_id(scope, line, call_id)):
+        if call_id not in named and (call := await _patiently(partial(old_calls.by_id, scope, line, call_id))):
             found[call.id], named[call.id] = call, call.call_ref
     refs |= {ref for ref in named.values() if ref}
     for family in (refs, _ancestors(refs)):
@@ -200,14 +201,14 @@ async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_fac
             .group_by(CallRecord.call_ref))).all())
     # All of a run that ended this long after the line is in this database.
     refs = [ref for ref in refs if ref not in at or at[ref] < line + audit.CHILD_ROWS_MAX]
-    found = await old_calls.by_refs(scope, line, refs)
+    found = await _patiently(partial(old_calls.by_refs, scope, line, refs))
     for call in found:
         at[call.call_ref] = max(at.get(call.call_ref, call.created_at), call.created_at)
     for ref in refs:
         if ref in at:
-            found += await old_calls.children(
-                scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
-                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MARGIN)
+            found += await _patiently(partial(
+                old_calls.children, scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
+                at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MARGIN))
     return found
 
 
