@@ -4303,6 +4303,31 @@ ATLY = OAuthProvider(
     probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
 )
 
+KORZY = OAuthProvider(
+    service="korzy",
+    display_name="Korzy",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="korzy_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.korzy.co/account",
+    setup_action_label="Get your Korzy API key",
+    setup_steps=(
+        "Sign in to Korzy and open your Account page.",
+        "Create an API key with the api:read scope and copy it.",
+    ),
+    setup_note="Data lookups spend credits (starting at 1 credit per address or parcel lookup); /v1/layers is free and new accounts include 56 starter credits.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="US tax parcels, zoning, flood zones, utilities, energy, environmental, and logistics records at and near any address or point.",
+    base_url="https://api.korzy.co",
+    docs_url="https://korzy.co/docs/",
+    probe_path="/v1/layers",  # free; an invalid key gets HTTP 401
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -5001,8 +5026,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
-        # Places: intent-scored local search
-        ATLY,
+        # Places: intent-scored local search and US property/infrastructure data
+        ATLY, KORZY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
