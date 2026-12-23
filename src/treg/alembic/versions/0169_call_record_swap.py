@@ -68,9 +68,9 @@ An erasure of call data rewrites the copies too (`evidence_retention.erase_for_c
 advisory lock the backfill's batches take, and a team deletion takes a second one before its last
 delete of call records. The catch-up takes both around each batch, the second only tried, so a
 batch commits before either reads the copies, or reads its rows after they committed; it is never
-part of the swap's own transaction. That one copies only under ACCESS EXCLUSIVE on `callrecord`,
-which neither can have touched and still be open, and holds the erasure lock with it: an erasure
-started then waits for the swap or times out and is run again.
+part of the swap's own transaction. That one needs neither: it copies only under ACCESS EXCLUSIVE on
+`callrecord`, which neither can have touched and still be open. One that starts then waits for the swap
+at its first statement on `callrecord`, and finds the tables under their new names.
 
 A statement prepared before the swap whose result includes `callrecord.id` is refused from then on
 ("cached statement plan is invalid"), because that column changed type. On a direct connection the
@@ -574,7 +574,6 @@ def _end_autovacuum(bind) -> None:
 def _take_locks() -> list[str]:
     """ACCESS EXCLUSIVE on both tables and their partitions. The new one first: nothing else uses it."""
     return [f"SET LOCAL lock_timeout = '{_LOCK_TRY}'",
-            f"PERFORM pg_advisory_xact_lock({_ERASURE_LOCK_KEY})",
             f"LOCK TABLE {NEW} IN ACCESS EXCLUSIVE MODE", f"LOCK TABLE {LIVE} IN ACCESS EXCLUSIVE MODE"]
 
 
