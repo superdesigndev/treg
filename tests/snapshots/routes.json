@@ -3296,6 +3296,15 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "admin_user_deletion_plan",
+    "path": "/admin/users/{user_id}/deletion-plan"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "DELETE"
     ],
     "name": "admin_delete_user",

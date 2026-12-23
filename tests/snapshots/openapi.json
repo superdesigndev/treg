@@ -4675,6 +4675,7 @@
     },
     "/admin/users/{user_id}": {
       "delete": {
+        "description": "Delete an account as its deletion plan said, and every team it leaves with no person.\n\n`fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the\naccount or a team it takes along is not suspended; 503 when it was rolled back and may be sent\nagain.",
         "operationId": "admin_delete_user_admin_users__user_id__delete",
         "parameters": [
           {
@@ -4684,6 +4685,16 @@
             "schema": {
               "title": "User Id",
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Fingerprint",
+              "type": "string"
             }
           },
           {
@@ -4722,6 +4733,58 @@
           }
         },
         "summary": "Admin Delete User"
+      }
+    },
+    "/admin/users/{user_id}/deletion-plan": {
+      "get": {
+        "description": "What deleting this account would take with it. Changes nothing.",
+        "operationId": "admin_user_deletion_plan_admin_users__user_id__deletion_plan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin User Deletion Plan Admin Users  User Id  Deletion Plan Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin User Deletion Plan"
       }
     },
     "/admin/users/{user_id}/superadmin": {

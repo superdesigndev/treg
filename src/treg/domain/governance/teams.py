@@ -76,6 +76,7 @@ from ...models import (
     ProviderResource,
     Referral,
     RunRecord,
+    SearchLog,
     Secret,
     TagBudget,
     TagSpend,
@@ -347,6 +348,7 @@ ORG_SCOPED_MODELS = (
     IdempotentCall,            # a remembered answer belongs to the team that paid for it
     ToolRequest,  # attribution rows go with the team; anonymous filings carry no org_id and stay
     Feedback,
+    SearchLog,
     HubListing,   # a tool's search listing goes with the team that asked for it
     HubTool,      # a maker's published tools go with the team that owned them
     CallReview,
@@ -734,9 +736,7 @@ async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchiv
     if org.id in held:
         await _retire_allowance_counter(org.id, held[org.id])
     for model in ORG_SCOPED_MODELS:
-        for r in (await db.execute(select(model).where(model.org_id == org.id))).scalars().all():
-            await db.delete(r)
-        await db.flush()   # honour the ordering above rather than leaving it to the unit of work
+        await db.execute(delete(model).where(model.org_id == org.id))
     # The archive keys no foreign key at the team (an own answer's reach is its KEY's scope), so
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.

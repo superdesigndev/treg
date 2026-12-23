@@ -7,7 +7,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream, verified_signup, seed_teams
+from conftest import delete_account, make_upstream, seed_teams, verified_signup
 
 from treg.api import app
 from treg.config import get_settings
@@ -116,7 +116,7 @@ async def test_force_delete_org(c):
 async def test_delete_user_cascades_empty_orgs(c):
     u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    r = (await c.delete(f"/admin/users/{uid}", headers=_a())).json()
+    r = (await delete_account(c, uid, _a())).json()
     assert o1["org_id"] in r["deleted_empty_orgs"]  # a@x.dev solely owned Org One
     assert (await c.get("/tools", headers=_h(o1["token"]))).status_code == 401
 
@@ -439,6 +439,8 @@ async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
 
     from treg.models import Membership, Org, User
 
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("team guards: Postgres only")
     async with session_maker() as db:
         org = Org(name="erasures", slug=f"erasures-{uuid4().hex}")
         users = [User(email=f"{name}-{uuid4().hex}@x.dev") for name in ("owner", "admin", "stays")]
@@ -451,9 +453,17 @@ async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
         await db.commit()
         org_id, ids = org.id, [user.id for user in users]
 
-    answers = await asyncio.gather(*(c.delete(f"/admin/users/{uid}", headers=_a())
-                                     for uid in ids[:2]))
-    assert [answer.status_code for answer in answers] == [200, 200], [a.text for a in answers]
+    prints = []
+    for uid in ids[:2]:
+        prints.append((await c.get(f"/admin/users/{uid}/deletion-plan", headers=_a())).json()["fingerprint"])
+        await c.post(f"/admin/users/{uid}/suspend", headers=_a(), json={"value": True})
+    answers = await asyncio.gather(*(
+        c.delete(f"/admin/users/{uid}", headers=_a(), params={"fingerprint": fingerprint})
+        for uid, fingerprint in zip(ids[:2], prints)))
+    # The first one changes who the team's next owner is, so the other's plan no longer holds.
+    assert sorted(answer.status_code for answer in answers) == [200, 409], [a.text for a in answers]
+    left_out = ids[[answer.status_code for answer in answers].index(409)]
+    assert (await delete_account(c, left_out, _a())).status_code == 200
     async with session_maker() as db:
         left = (await db.execute(select(Membership.user_id, Membership.role)
                                  .where(Membership.org_id == org_id))).all()

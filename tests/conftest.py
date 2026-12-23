@@ -613,6 +613,16 @@ async def verified_signup(client, *, json, headers=None, cookies=None):
         json={**response.json(), "id": user_id, "email": email}, request=response.request)
 
 
+async def delete_account(client, user_id, headers):
+    """Delete an account the way staff do: suspend it and the teams it takes along, then carry out
+    the plan. Returns the DELETE's response."""
+    path = f"/admin/users/{user_id}"
+    plan = (await client.get(f"{path}/deletion-plan", headers=headers)).json()
+    for target in [path, *(f"/admin/orgs/{t['org_id']}" for t in plan["teams"])]:
+        assert (await client.post(f"{target}/suspend", headers=headers, json={"value": True})).status_code == 200
+    return await client.delete(path, headers=headers, params={"fingerprint": plan["fingerprint"]})
+
+
 async def accept_with_code(client, *, json, headers=None):
     """Redeem an invite code the way an invitee does: prove the invited email, then accept."""
     token = await verified_identity(client, json["email"])

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from conftest import delete_account
 import pytest
 from sqlalchemy import func, select
 
@@ -47,7 +48,7 @@ async def test_deleting_a_person_lists_each_team_it_empties(clients, org_id, mon
     async with session_maker() as db:
         user_id = (await db.execute(select(Membership.user_id).where(Membership.org_id == org_id))).scalar_one()
     monkeypatch.setattr(get_settings(), "admin_token", "sa-token")
-    r = await clients.delete(f"/admin/users/{user_id}", headers={"X-Treg-Token": "sa-token"})
+    r = await delete_account(clients, user_id, {"X-Treg-Token": "sa-token"})
     assert r.status_code == 200 and sorted(r.json()["deleted_empty_orgs"]) == sorted([org_id, second])
     assert sorted(await _removals()) == sorted([(org_id, None, False), (second, None, False)])
 
