@@ -316,6 +316,24 @@ async def test_week_partitions_are_created_ahead_and_dropped_by_retention(before
     assert await _scalar("SELECT count(*) FROM callrecord") == kept
 
 
+async def test_every_week_has_the_storage_settings_of_the_table_it_replaces(before_swap):
+    """A partition does not inherit them. One week was made by a backfill of a build without them."""
+    await _upgrade_to("0168")
+    await partitions.ensure([utcnow_naive().date()], parent=partitions.STAGED)
+    async with db.session_maker() as session:
+        name = partitions._name(partitions._week(utcnow_naive().date()))
+        await session.execute(text(f"ALTER TABLE {name} RESET ({', '.join(o.split(' =')[0] for o in partitions.STORAGE.split(', '))})"))
+        await session.commit()
+    await _upgrade_to("head")
+    await partitions.ensure([partitions._week(utcnow_naive().date(), 50)])
+    options = "SELECT ARRAY(SELECT unnest(reloptions) ORDER BY 1) FROM pg_class WHERE oid = {}"
+    legacy = await _scalar(options.format("'callrecord_legacy'::regclass"))
+    async with db.session_maker() as session:
+        weeks = (await session.execute(text(options.format(
+            "ANY(SELECT inhrelid FROM pg_inherits WHERE inhparent = 'callrecord'::regclass)")))).scalars().all()
+    assert len(legacy) == 6 and len(weeks) > 5 and all(week == legacy for week in weeks)
+
+
 async def test_retention_keeps_every_week_that_still_holds_a_day_it_covers(before_swap, monkeypatch):
     """A week goes only once its last day is out of the kept days, whatever weekday it is run on."""
     await _upgrade_to("head")

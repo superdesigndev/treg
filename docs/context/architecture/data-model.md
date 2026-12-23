@@ -723,6 +723,11 @@ Before the swap, team deletion also deletes the team's rows from `callrecord_par
 last pass, after the team guard. While `callrecord_legacy` exists: only an erasure of call data
 writes it; and team deletion deletes the team's rows from it too (`cascade_delete_org`).
 
+**Autovacuum.** Storage settings on a partitioned parent do not reach its partitions, so `ensure`
+gives each week the settings alembic `0160` gave the plain table (`STORAGE`), and `0169` gives them to
+a week made without. A busy week is large enough to need them: with the server's defaults its rows
+would wait for one late, long vacuum, and its statistics would lag behind a tenth of the week.
+
 ## `IdempotentCall`
 
 A caller-scoped replay cache keyed by `(membership_id, key)`. `delete_membership` removes it

@@ -78,6 +78,10 @@ DELETED_TEAM_BATCH = 10_000
 ERASURE_LOCK_KEY = 0x63726572
 # How long a batch leaves its locks free after a team deletion kept it from starting.
 COPY_LOCK_RETRY_SECONDS = 0.2
+# Alembic 0160's settings for the plain `callrecord`; a partition does not inherit its parent's.
+STORAGE = ("autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_threshold = 5000000, "
+           "autovacuum_analyze_scale_factor = 0.02, autovacuum_freeze_min_age = 0, "
+           "autovacuum_vacuum_cost_delay = 10, autovacuum_vacuum_cost_limit = 200")
 _NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 
@@ -127,7 +131,8 @@ async def _attach(db, week: date, parent: str) -> None:
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADVISORY_KEY})
     if week in await _attached(db, parent):
         return
-    await db.execute(text(f"CREATE TABLE IF NOT EXISTS {name} (LIKE {parent} INCLUDING DEFAULTS)"))
+    await db.execute(text(f"CREATE TABLE IF NOT EXISTS {name} (LIKE {parent} INCLUDING DEFAULTS) "
+                          f"WITH ({STORAGE})"))
     await db.execute(text(
         f"ALTER TABLE {parent} ATTACH PARTITION {name} FOR VALUES FROM ('{week}') TO ('{end}')"))
 

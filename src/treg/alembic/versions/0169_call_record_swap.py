@@ -131,6 +131,10 @@ _WEEKS_AHEAD = 4
 # A late value is written this long after its task ended, at most (it waits in the audit queue).
 _LATE_VALUE_LAG = timedelta(hours=1)
 _LATE_VALUE_BATCH = 1_000
+# `call_record_partitions.STORAGE`: alembic 0160's settings, which a partition does not inherit.
+_STORAGE = ("autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_threshold = 5000000, "
+            "autovacuum_analyze_scale_factor = 0.02, autovacuum_freeze_min_age = 0, "
+            "autovacuum_vacuum_cost_delay = 10, autovacuum_vacuum_cost_limit = 200")
 # Each lock attempt waits at most this long, so it never stalls inserts for longer.
 _LOCK_TRY = "50ms"
 _VACUUM_TRY = "3s"
@@ -276,6 +280,10 @@ def _create_partitions(bind, after: int) -> None:
             f"CREATE TABLE IF NOT EXISTS callrecord_w{begin:%Y%m%d} PARTITION OF {NEW} "
             f"FOR VALUES FROM ('{begin}') TO ('{end}')"))
         begin = end
+    for name in bind.execute(sa.text(
+            "SELECT c.oid::regclass::text FROM pg_class c JOIN pg_inherits i ON i.inhrelid = c.oid "
+            "WHERE i.inhparent = to_regclass(:name) AND c.reloptions IS NULL"), {"name": NEW}).scalars().all():
+        bind.execute(sa.text(f"ALTER TABLE {name} SET ({_STORAGE})"))
 
 
 def _copy_batch(bind, copy, batch: dict) -> None:
