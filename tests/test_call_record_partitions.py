@@ -18,11 +18,11 @@ from sqlalchemy import func, select, text
 
 from treg import audit, worker
 from treg.application import call_record_partitions as partitions
-from treg.application import evidence_retention
+from treg.application import evidence_retention, key_spend_rollup
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import CallRecord, Org
+from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Org
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -383,6 +383,53 @@ async def test_an_erasure_waits_for_the_copy_batch_in_flight(before_swap):
         await batch.commit()
     await erasure
     assert await _parts("callrecord_partitioned", "ref-40") == _GONE
+
+
+async def _swapped(whole_from: datetime, keep: str) -> None:
+    """The swap as the jobs beside it see it: one transaction leaves in `callrecord` the rows `keep` names."""
+    async with db.session_maker() as session:
+        for statement in (
+                "ALTER TABLE callrecord RENAME TO callrecord_legacy",
+                "ALTER TABLE callrecord_partitioned RENAME TO callrecord",
+                f"INSERT INTO callrecord SELECT * FROM callrecord_legacy WHERE {keep} ON CONFLICT DO NOTHING",
+                f"COMMENT ON TABLE callrecord IS '{json.dumps({partitions.NOTE_WHOLE_FROM: whole_from.isoformat()})}'"):
+            await session.execute(text(statement))
+        await session.commit()
+
+
+async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(before_swap, monkeypatch):
+    """It chose the last two days before the swap, and looks their calls up after it."""
+    today = utcnow_naive().replace(hour=0, minute=0, second=0, microsecond=0)
+    async with db.session_maker() as session:
+        await session.execute(text("DELETE FROM callrecord"))
+        for age in (1, 2, 3):
+            at = today - timedelta(days=age, hours=-9)
+            session.add(CallRecord(org_id=before_swap, user_email="a@example.test", tool_name="t", method="GET",
+                                   path="/", status_code=200, call_ref=f"c{age}", api_key_id=7, created_at=at))
+            session.add(LedgerEntry(id=f"e{age}", org_id=before_swap, kind="settle", amount_micro=-5,
+                                    call_id=f"c{age}", endpoint_id="exa.search", created_at=at))
+        await session.commit()
+    await partitions.ensure([(today - timedelta(days=age)).date() for age in range(4)], parent=partitions.STAGED)
+
+    async def spend():
+        async with db.session_maker() as session:
+            return {(row.day, row.api_key_id): row.spent_micro
+                    for row in (await session.execute(select(ApiKeySpendDay))).scalars()}
+    await key_spend_rollup.refresh(db.session_maker, now=today + timedelta(minutes=1))     # folded, not recounted
+    right = {(f"{today - timedelta(days=age):%Y-%m-%d}", 7): 5 for age in (1, 2, 3)}
+    assert await spend() == right
+    real, swapped = key_spend_rollup._recount_team, []
+
+    async def after_the_swap(*args, **kwargs):
+        await _swapped(today - timedelta(days=1), "call_ref = 'c1'")
+        swapped.append(1)
+        return await real(*args, **kwargs)
+    monkeypatch.setattr(key_spend_rollup, "_recount_team", after_the_swap)
+    await key_spend_rollup.refresh(db.session_maker, now=today + timedelta(hours=1))
+    assert swapped and await spend() == right
+    monkeypatch.setattr(key_spend_rollup, "_recount_team", real)
+    await key_spend_rollup.refresh(db.session_maker, now=today + timedelta(days=1, hours=1))   # the next night
+    assert await spend() == right
 
 
 async def test_retention_is_refused_on_the_partitioned_table(before_swap, monkeypatch):

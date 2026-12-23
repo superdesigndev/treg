@@ -408,6 +408,10 @@ async def _recount_team(session_factory, org_id: int, first: datetime, until: da
         if state.recount_owner != owner:
             await db.rollback()
             return None
+        # Of a day before, the fold's rows are the better ones: they were counted with the calls there.
+        kept_before = _day(await _attributable(db, first))
+        days = [day for day in days if day >= kept_before]
+        buckets = {key: spent for key, spent in buckets.items() if key[1] >= kept_before}
         folded = (await db.execute(
             select(ApiKeySpendDay.day, func.sum(ApiKeySpendDay.spent_micro), func.sum(ApiKeySpendDay.charges))
             .where(ApiKeySpendDay.org_id == org_id, ApiKeySpendDay.day.in_(days))
