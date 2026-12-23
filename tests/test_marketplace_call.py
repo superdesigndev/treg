@@ -2676,10 +2676,18 @@ async def test_a_sync_usage_settled_call_charges_the_providers_reported_cost(
 
 
 @pytest.mark.parametrize(("endpoint", "body", "usage", "base", "charged"), [
-    # Live 2026-10-09: 15 turbo results reported the search plus five results past ten.
+    # Parallel renamed the meter for results past ten; a stored answer can still carry the old name.
+    ("parallel.web.search", {"search_queries": ["x"], "mode": "fast",
+                             "advanced_settings": {"max_results": 15}},
+     [{"name": "sku_search", "count": 1}, {"name": "sku_additional_search_results", "count": 5}],
+     "0.001", 6_000),
     ("parallel.web.search", {"search_queries": ["x"], "mode": "fast",
                              "advanced_settings": {"max_results": 15}},
      [{"name": "sku_search", "count": 1}, {"name": "sku_extract_excerpts", "count": 5}], "0.001", 6_000),
+    ("parallel.web.search.advanced", {"search_queries": ["x"], "mode": "advanced",
+                                      "advanced_settings": {"max_results": 15}},
+     [{"name": "sku_search", "count": 1}, {"name": "sku_additional_search_results", "count": 5}],
+     "0.005", 10_000),
 ])
 async def test_parallel_platform_call_settles_its_reported_usage_skus(
     clients, monkeypatch, endpoint, body, usage, base, charged,
