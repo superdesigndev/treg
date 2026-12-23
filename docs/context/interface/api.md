@@ -184,11 +184,14 @@ existence query scoped to the live key, never a history scan; an old key's histo
 a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.
 
-`GET /orgs/{id}/first-call` (any member, `no-store`) answers Getting started's progress:
-`connected` (any audited row for the team, or the caller's Default key used by a CLI or agent) and
-`first_call` (`{tool, at}` of the team's earliest successful call, read only once
-`Org.first_call_at` is set; `tool` is null when that audit row was shed). Each answer reads at most
-one indexed row.
+`GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
+`Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
+call as `{tool, at}` (`tool` is null if the audit row was shed). Until then `first_call` is null.
+The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
+
+1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
+2. An active Default or Additional key for this membership with a recorded `last_used_at`.
+3. A live MCP OAuth grant for this user whose family currently points to this team.
 
 ## Teams and governance
 

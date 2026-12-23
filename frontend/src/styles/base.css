@@ -76,10 +76,6 @@
   .godot{width:6px;height:6px;border-radius:50%;background:var(--green);flex:0 0 6px;
     box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 24%,transparent)}
   .chip.any{color:var(--muted)}
-  /* onboarding "waiting for your agent" status: a soft pulsing dot */
-  .wc-wait{display:inline-flex;align-items:center;gap:8px;font-family:var(--sans);font-size:13px;color:var(--muted)}
-  .wc-waitdot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none;animation:wcpulse 1.4s ease-in-out infinite}
-  @keyframes wcpulse{0%,100%{opacity:.35;box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 40%,transparent)}50%{opacity:1;box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 0%,transparent)}}
   /* Marketplace tab bar: All + one tab per catalog category + Platform (the provider shelves).
      Scrolls rather than wraps — ten tabs and a narrow window must not become two ragged rows.
      The rule under the tabs lives on the WRAPPER, not the scroller: the scroller carries a mask,
