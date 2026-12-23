@@ -206,17 +206,25 @@ async def _old_family(scope: old_calls.Scope, line, refs: list[str], session_fac
         at = dict((await db.execute(select(CallRecord.call_ref, func.max(CallRecord.created_at)).where(
             CallRecord.org_id == scope.org_id, CallRecord.call_ref.in_(refs))
             .group_by(CallRecord.call_ref))).all())
+        guess = await _submitted_at(db, scope.org_id, refs)
     # All of a run that ended this long after the line is in this database.
     refs = [ref for ref in refs if ref not in at or at[ref] < line + audit.CHILD_ROWS_MAX]
     found = await _patiently(partial(old_calls.by_refs, scope, line, refs))
     for call in found:
         at[call.call_ref] = max(at.get(call.call_ref, call.created_at), call.created_at)
+    at = guess | at
     for ref in refs:
         if ref in at:
             found += await _patiently(partial(
                 old_calls.children, scope, line, CallRecord(call_ref=ref, created_at=at[ref]),
                 at[ref] - audit.CHILD_ROWS_MAX, audit.CHILD_ROWS_MAX))
     return found
+
+
+async def _submitted_at(db, org_id: int, refs: Iterable[str]) -> dict[str, datetime]:
+    """When those of these calls that are async submissions were made, for one whose row was shed."""
+    return dict((await db.execute(select(AsyncTaskRecord.call_id, AsyncTaskRecord.created_at).where(
+        AsyncTaskRecord.org_id == org_id, AsyncTaskRecord.call_id.in_(sorted(refs))))).all())
 
 
 async def _resolve(db, org_id: int, call_ids: list[str],
@@ -289,23 +297,26 @@ async def _answering_parents(db, org_id: int, parents: list[str], answered: set[
 
 async def _children(db, org_id: int, refs: list[str], old: Sequence[CallRecord]) -> list[str]:
     """The team's calls made on behalf of `refs` (routed attempts `:r{n}`, hub steps `:s{n}`,
-    polls): each holds its own archive answer and evidence."""
+    polls): each holds its own archive answer and evidence. One whose row was shed is found by its
+    durable task."""
     found: list[str] = []
+    submitted = await _submitted_at(db, org_id, refs)
     for ref in refs:
         # A prefix match cannot use the call_ref index, so the read is bounded by time. Most children
         # are written before their parent's row, but an own-key fallback and the polls of an async
         # submission start after it and can each take a whole upstream timeout.
         at = (await db.execute(select(func.max(CallRecord.created_at)).where(
             CallRecord.org_id == org_id, CallRecord.call_ref == ref))).scalar()
-        at = max((t for t in (at, *(c.created_at for c in old if c.call_ref == ref)) if t), default=None)
+        at = max((t for t in (at, *(c.created_at for c in old if c.call_ref == ref)) if t), default=submitted.get(ref))
         if at is None:
             continue
-        rows = await db.execute(select(CallRecord.call_ref).where(
-            CallRecord.org_id == org_id,
-            CallRecord.created_at >= at - audit.CHILD_ROWS_MAX,
-            CallRecord.created_at <= at + audit.CHILD_ROWS_MAX,
-            CallRecord.call_ref.startswith(f"{ref}:", autoescape=True)))
-        found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
+        for name, table_ in ((CallRecord.call_ref, CallRecord), (AsyncTaskRecord.call_id, AsyncTaskRecord)):
+            rows = await db.execute(select(name).where(
+                table_.org_id == org_id,
+                table_.created_at >= at - audit.CHILD_ROWS_MAX,
+                table_.created_at <= at + audit.CHILD_ROWS_MAX,
+                name.startswith(f"{ref}:", autoescape=True)))
+            found.extend(r[0] for r in rows if r[0] not in refs and r[0] not in found)
         found.extend({c.call_ref for c in old if c.call_ref.startswith(f"{ref}:")
                       and abs(c.created_at - at) <= audit.CHILD_ROWS_MAX}
                      .difference(refs, found))

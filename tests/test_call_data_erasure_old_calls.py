@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select, text, update
 
 from conftest import seed_teams
-from treg import archive_bodies
+from treg import archive, archive_bodies
 from treg.application import call_data_erasure, evidence_retention, old_calls
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
@@ -105,6 +105,31 @@ async def test_a_child_sent_after_its_parent_was_recorded_is_erased_too(clients,
     assert (plan["errors"], plan["child_call_refs"], len(plan["archive_key_ids"])) == ([], [child], 1)
 
 
+def submission(org: int, ref: str, at: float) -> AsyncTaskRecord:
+    return AsyncTaskRecord(call_id=ref, org_id=org, provider="video", endpoint_id="video.make", reserved_micro=5,
+                           created_at=LINE + timedelta(seconds=at), next_check_at=LINE, status="settled",
+                           settled_micro=4,
+                           settlement_basis={"terms": {"method": "POST", "request": {"prompt": "someone"}}})
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -20, 5])
+@pytest.mark.parametrize("name", ["aa", "aa:r0"])
+async def test_a_submission_whose_row_was_shed_is_erased_with_its_polls(clients, team, ch, monkeypatch, at, name):
+    """Only its task is left between the call and the poll."""
+    terminal = archive.cache_key("GET", "video.make", "treg://asynctasks/aa:r0", b"", {})
+    await store(call(team, at + 60, call_ref="aa"), call(team, at + 30, call_ref="aa:r0:p1", archive_key_hash="k"),
+                submission(team, "aa:r0", at), submission(team, "ab:r0", at))
+    await answers_on_file(team, "k", terminal)
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, name))
+    assert (plan["errors"], sorted({*plan["call_refs"], *plan["child_call_refs"]} - {"aa"})) == (
+        [], ["aa:r0", "aa:r0:p1"])
+    assert (plan["async_requests"], len(plan["archive_key_ids"])) == (1, 2)
+    await call_data_erasure.execute(team, [name], plan["fingerprint"])
+    assert ("aa:r0", True) in await removals() and ("aa:r0:p1", True) in await removals()
+    assert await keys_left() == []
+
+
 @needs_clickhouse
 async def test_an_old_call_is_named_by_its_number_too(clients, team, ch, monkeypatch):
     await seed_teams(team + 1)
@@ -182,7 +207,6 @@ async def test_an_old_parent_that_served_the_answer_loses_its_copy(clients, team
 
 @needs_clickhouse
 async def test_an_old_async_calls_terminal_answer_and_request_go(clients, team, ch):
-    from treg import archive
     terminal = archive.cache_key("GET", "video.make", "treg://asynctasks/task", b"", {})
     await store(call(team, -60, call_ref="task", endpoint_id="video.make", archive_key_hash="k"))
     await answers_on_file(team, "k", terminal)
