@@ -85,8 +85,8 @@ async def _pages(clients, **params) -> list[dict]:
 
 async def test_one_keys_feed_is_paged_by_time_whatever_order_its_rows_landed_in(clients):
     org = await _org_id(clients)
-    late = activity._LATE_ROWS
-    # In id order: a call that landed before `late` older ones, then calls sharing one timestamp.
+    late = 200
+    # In id order: a call that landed before 200 older ones, then calls sharing one timestamp.
     times = [late + 50, *range(late), 900, 900, 900]
     async with session_maker() as db:
         for at in times:
