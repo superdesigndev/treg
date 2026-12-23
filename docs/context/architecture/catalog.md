@@ -1142,7 +1142,16 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   of the provider's own JSON field; TikHub's 400 "Request failed. Please retry"), paid providers
   included. treg's own transient team-level
   refusals are skipped without spending the error allowance; balance and spend-cap refusals end the
-  call.
+  call, with the answer already paid for when there is one.
+- **An answer already paid for is returned** (`kept` in `_run_routed`): when a refusal, a later
+  child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
+  as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that
+  keeps answers is added there and nowhere else. An answer about another subject
+  (`X-Treg-Route-Complete`) is not kept. A `not_found` is never charged, and still ends the call
+  free when nothing else was charged and no answer came from the team's own key.
+- **Nobody could be asked**: 402 `route_max_cost` only when the ceiling kept a candidate out; else
+  503 `provider_capacity_unavailable` when treg's account is out, or the 429
+  `org_endpoint_quota_exceeded` of the team's allowance.
 - **Miss or failure**: the call is a 200 miss as soon as one provider answered a miss and none hit,
   even if another failed on the way (`_treg.incomplete`); the failed attempts are unbilled. Only a
   call where nobody answered is 502 `route_failed` (429 when every request that left was rate
@@ -1172,7 +1181,9 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The routed read is bounded** at 8 MiB, as settlement is; a child cut there is an unbilled error
   naming the endpoint to call directly.
 - **Async children** go through the shared bridge; one still pending after the wait returns 202 with
-  its poll descriptor and stops the walk, because it may still charge.
+  its poll descriptor and stops the walk, because it may still charge. The answer already paid for
+  is in that body as `_treg.kept`, with the marks a finished call gives it (`marks`), and nowhere else: `/tasks/{call_id}` returns the pending child's
+  alone. A 2xx submission without a task id is an uncharged error, and the walk goes on.
 - **The answer never hides what treg did**: ignored filters, a capped walk, rows past `limit` and
   rows removed by strict filters are named in `_treg` and in headers; `output` and `raw` are never
   altered, and a long provider cursor stays in `raw`.
@@ -1253,8 +1264,7 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   the page and `bill.miss` charges it. Ranking prices the row's miss as before: only some of its misses
   are billed. In the walk a billed miss is kept like an answer the row filters emptied and bounded
   like a wall: at most `MAX_WEAK_FALLBACKS` more providers are asked, and when none answers the
-  call returns that body as a miss the caller paid for, never a `route_failed` without one. A later
-  child's `not_found` ends the walk with that kept answer too, instead of ending the call free.
+  call returns that body as a miss the caller paid for, never a `route_failed` without one.
 - **Strict place filters** remove a row only when it names another state or country, never another
   city: plain text cannot tell a city from a borough, a metro area or its name in another language.
   An ambiguous code is read both ways and removes a row only when both readings do.
