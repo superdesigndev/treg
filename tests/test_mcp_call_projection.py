@@ -222,7 +222,7 @@ async def test_projection_refusal_precedes_grant_and_spend(clients, shadow, post
     before = await balance()
     monkeypatch.setattr(mcp, "_call_grant", lambda *a, **kw: pytest.fail("reached grant"))
     seen = stub_mcp_calls(monkeypatch, lambda _: pytest.fail("unexpected call"))
-    invalid = [["a..b"], ["id"] * 21, ["x" * 121], [""], [12]]
+    invalid = [["a..b"], ["body."], ["body..a"], ["body." + "x" * 116], ["id"] * 21, ["x" * 121], [""], [12]]
     masks = [["id,name"], ["candidates(id)"], ["a("], ["a)"], ["a{"], ["a}"], "id,name", "id", "", {"email": True}, {}]
     cases = invalid + masks if arm == "treatment" else [["id"], "id,name", {"email": True}, [], None]
     async with paired_mcp_session() as client:
@@ -307,23 +307,57 @@ async def test_projection_keeps_invites_numbers_and_provider_fields(clients, mon
     assert "items[]" not in json.dumps(props) and "id,name" not in json.dumps(props)
 
 
-async def test_any_missing_path_keeps_the_full_answer_and_bounds_metadata(clients, monkeypatch, posthog_events):
+@pytest.mark.parametrize(("body", "fields", "expected", "missing"), [
+    ({"items": [{"name": "one", "extra": 2}]}, ["body.items[].name"], {"items": [{"name": "one"}]}, []),
+    ([{"id": 1, "other": 2}, {"other": 3}], ["body.id", "body.absent"], [{"id": 1}, {}], ["body.absent"]),
+    ({"body": {"id": 1, "other": 2}, "id": 3}, ["body.id"], {"body": {"id": 1}}, []),
+    ({"body": None, "id": 1, "other": 2}, ["body.id", "id"], {"id": 1}, ["body.id"]),
+    ({"a": None, "other": 2}, ["a", "missing", "missing"], {"a": None}, ["missing"]),
+    ({"a": 1, "other": 2}, ["body.a", "a", "body.z", "b", "z", "body.b"], {"a": 1}, ["body.z", "b"]),
+])
+def test_call_projection_matches_unique_paths_and_reports_first_spelling(body, fields, expected, missing):
+    projected, meta = mcp._project_call_body(body, fields, None, 123)
+    assert projected == expected
+    assert meta == {"applied": True, "full_bytes": 123, **({"missing_fields": missing} if missing else {})}
+
+
+@pytest.mark.parametrize(("body", "fields", "missing"), [
+    ({"other": 1}, ["a", "a"], ["a"]),
+    ({"id": 1}, ["body.body.id", "body.id_missing", "id_missing"], ["body.body.id", "body.id_missing"]),
+    ({"body": {}, "id": 1}, ["body.id"], ["body.id"]),
+    ([{"other": 1}], ["body.id", "id"], ["body.id"]),
+    ([], ["body.id", "[]"], ["body.id", "[]"]),
+    ({}, ["body.id"], ["body.id"]),
+])
+def test_call_projection_without_matches_keeps_full_body(body, fields, missing):
+    projected, meta = mcp._project_call_body(body, fields, None, 123)
+    assert projected == body
+    assert meta == {"applied": False, "reason": "missing_fields", "missing_fields": missing}
+
+
+@pytest.mark.parametrize("applied", [False, True])
+async def test_missing_paths_are_bounded_and_counted(clients, monkeypatch, posthog_events, applied):
     _rate(monkeypatch, 1)
     token = clients.headers["X-Treg-Token"]
-    body = {"id": 1, "other": 2}
-    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json=body))
-    paths = [f'["{i}{"漢" * 110}"]' for i in range(20)]
+    body = {"id": "漢", "other": 2}
+    response = httpx.Response(200, json=body)
+    stub_mcp_calls(monkeypatch, lambda _: response)
+    paths = [f'body.data["{i}{"漢" * 100}"]' for i in range(19)]
+    fields = ["id", *paths] if applied else paths
     async with paired_mcp_session() as client:
-        for fields in (["absent"], ["id", "absent"], paths):
-            out = await _call_tool(client, "call", {"endpoint_id": EP, "response_fields": fields}, token, path="/mcp/")
-            assert out["body"] == body and "hint" not in out
-            meta = out["projection"]
-            if fields == paths:
-                assert len(json.dumps(meta, ensure_ascii=False, indent=2).encode()) <= 2048
-                assert meta["missing_fields"] == paths[:-meta["missing_fields_omitted"]]
-            else:
-                assert meta == {"applied": False, "reason": "missing_fields", "missing_fields": ["absent"]}
-    assert [e["properties"]["missing_count"] for e in await posthog_events(EVENT)] == [1, 1, 20]
+        out = await _call_tool(client, "call", {"endpoint_id": EP, "response_fields": fields}, token, path="/mcp/")
+    assert out["body"] == ({"id": "漢"} if applied else body) and "hint" not in out
+    meta = out["projection"]
+    assert meta["applied"] is applied
+    assert len(json.dumps(meta, ensure_ascii=False, indent=2).encode()) <= mcp._MAX_PAGE_PROJECTION_BYTES
+    assert 0 < meta["missing_fields_omitted"] < len(paths)
+    assert meta["missing_fields"] == paths[:-meta["missing_fields_omitted"]]
+    event, = await posthog_events(EVENT)
+    assert event["properties"].items() >= {
+        "applied": applied, "reason": None if applied else "missing_fields", "fields_count": len(fields),
+        "missing_count": len(paths), "full_bytes": len(response.content),
+        "returned_bytes": len(httpx.Response(200, json=out["body"]).content),
+    }.items()
 
 
 async def test_routed_projection_preserves_all_metadata(clients, monkeypatch):
@@ -331,12 +365,22 @@ async def test_routed_projection_preserves_all_metadata(clients, monkeypatch):
     token = clients.headers["X-Treg-Token"]
     meta = {"next_cursor": "next", "incomplete": True, "capped": True, "charged_micro": 100, "tried": ["one"]}
     body = {"items": [{"id": 1, "name": "other"}], "_treg": meta, "other": 1}
-    stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json=body, headers={"X-Treg-Route-Outcome": "hit"}))
+    response = httpx.Response(200, json=body, headers={"X-Treg-Route-Outcome": "hit"})
+    stub_mcp_calls(monkeypatch, lambda _: response)
     async with paired_mcp_session() as client:
         for fields in (["items[].id"], ["items[].id", "_treg.next_cursor"]):
             out = await _call_tool(client, "call", {"endpoint_id": "treg.web.search", "response_fields": fields},
                                    token, path="/mcp/")
             assert out["body"] == {"items": [{"id": 1}], "_treg": meta}
+        args = {"endpoint_id": "treg.web.search", "response_fields": ["body.items[].id", "body.absent"]}
+        partial = await _call_tool(client, "call", args, token, path="/mcp/")
+        assert partial["body"] == {"items": [{"id": 1}], "_treg": meta}
+        assert partial["projection"] == {
+            "applied": True, "full_bytes": len(response.content), "missing_fields": ["body.absent"],
+        }
+        missed = await _call_tool(client, "call", args | {"response_fields": ["absent"]}, token, path="/mcp/")
+        assert missed["body"] == body
+        assert missed["projection"] == {"applied": False, "reason": "missing_fields", "missing_fields": ["absent"]}
         for endpoint in (EP, "own/read"):
             direct = await _call_tool(client, "call", {"endpoint_id": endpoint, "response_fields": ["items[].id"]},
                                       token, path="/mcp/")
