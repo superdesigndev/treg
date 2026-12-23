@@ -1,0 +1,92 @@
+provider: framecrawl
+response_retention: forbidden
+source:
+  docs: https://framecrawl.com/docs/
+  openapi: null
+  curated: '2026-12-19'
+pricing_url: https://framecrawl.com/pricing/
+limits: "Public discovery defaults to 15 scans per hour per client IP and 30 requests per minute. Up to 25 candidates per page."
+proposed_capabilities:
+  web.video.list: "List embedded videos and media streams on one public webpage"
+  web.video.transcribe: "Submit one video or podcast for transcription"
+  web.video.transcript: "Get a transcription job and its result by ID"
+proposed_people_data:
+  web.video.transcribe: true
+  web.video.transcript: true
+  web.video.list: true
+defaults:
+  provenance: {source: docs, source_url: 'https://framecrawl.com/skill.md', checked: '2026-12-19', confidence: documented}
+endpoints:
+  - id: framecrawl.web.video.list
+    added: '2026-12-20'
+    capability: web.video.list
+    platform: web
+    scope: any_account
+    method: POST
+    path: /v1/discover
+    name: "Find embedded videos"
+    summary: "Find video players and streams on a public page and return candidate IDs for clip selection without transcribing"
+    input:
+      body:
+        url: {type: string, required: true, note: "Full URL of an authorized public webpage", example: "https://www.w3schools.com/html/html5_video.asp"}
+    test_request:
+      body: {url: "https://www.w3schools.com/html/html5_video.asp"}
+    price: {value: '0', currency: USD, unit: call}
+    miss: {when: {path: response.status, op: equals, value: empty}}
+    docs_url: https://framecrawl.com/docs/
+
+  - id: framecrawl.web.video.transcribe
+    added: '2026-12-20'
+    capability: web.video.transcribe
+    platform: web
+    scope: own_account
+    method: POST
+    path: /v1/batch/jobs
+    body_allowlist: true
+    name: "Transcribe one video or podcast"
+    summary: "Charges your Framecrawl account up to your approved limit. Returns a job ID. Use framecrawl.web.video.transcript to get the result and spent_cents."
+    platform_blocked: "Connect your own Framecrawl key. The final price depends on cache, captions, duration and plan."
+    input:
+      bodyType: json
+      body:
+        items:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 1
+          items: {type: object}
+          item_required_all: [url]
+          note: "One object with an authorized media url. For a discovery result include page_url and candidate_id."
+          example: [{url: "https://vimeo.com/76979871"}]
+        spend_limit_cents:
+          type: integer
+          required: true
+          min: 1
+          note: "Maximum approved spend in US cents. PAYG cache hits cost zero, captions 1 cent, podcasts 1 cent and uncaptioned web videos 3 cents per started minute. Plan rates vary."
+        idempotency_key: {type: string, required: true, note: "Generate a new UUID per job. Reuse it only for retries of that job."}
+        timestamps: {type: boolean, note: "Include timestamps (default true)."}
+    price:
+      value: '0.01'
+      currency: USD
+      unit: call
+      display: {unit: success, variable: true}
+      note: "Customer key only. Reference price for one captioned video. Cached results are free. PAYG podcasts cost $0.01 and uncaptioned web videos $0.03 per started minute. Actual charge is spent_cents on the completed job."
+    skipped: "Automated verification would debit a customer wallet. Test manually with an explicit spending cap."
+    docs_url: https://framecrawl.com/docs/
+
+  - id: framecrawl.web.video.transcript
+    added: '2026-12-20'
+    capability: web.video.transcript
+    platform: web
+    scope: own_account
+    method: GET
+    path: /v1/batch/jobs/{job_id}
+    name: "Get one transcription job"
+    summary: "Poll with the id from framecrawl.web.video.transcribe on the same Framecrawl account. Read status, spent_cents and items[].result when complete."
+    platform_blocked: "Private job results require your own Framecrawl key."
+    input:
+      pathParams:
+        job_id: {type: string, required: true, note: "The batch ID returned by the submission."}
+    price: {value: '0', currency: USD, unit: call}
+    untestable: "Requires a private job ID from a prior submission on the same account."
+    docs_url: https://framecrawl.com/docs/
