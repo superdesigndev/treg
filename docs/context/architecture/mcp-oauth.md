@@ -159,9 +159,12 @@ responses on all four paths and checks that retired calls never reach a provider
   provider-specific `fields` belongs in `params`, `query` or `body` in every group.
 - For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
   decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
-  before sending. An omitted, null or empty selection keeps the full answer. Choose stable
-  required paths. Any path absent throughout the answer returns the full body and a bounded
-  list of missing paths. A present null counts as a match.
+  before sending. An omitted, null or empty selection keeps the full answer. Paths start at
+  the JSON root. `call` ignores one leading `body.` unless the root object has a `body` key.
+  If any path matches, including a present null, `call` returns the selected fields. If none
+  match, it returns the full body. `projection.missing_fields` lists unmatched paths in request
+  order, using the first spelling of each distinct path. When the receipt would exceed 2 KiB,
+  `missing_fields_omitted` counts the paths left off the list.
 - Selection runs after guidance and invitations on final 2xx JSON objects or arrays up to
   8 MiB. Failed, pending (including `reserved_usd`) and empty answers stay whole. A routed
   `miss` counts as `empty`, preserving the raw fallback. Exceeding depth 64 (`too_deep`) or
