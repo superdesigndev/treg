@@ -66,41 +66,18 @@ endpoints:
     method: GET
     path: /active-ats
     name: List a company's open jobs
-    summary: "List the jobs a company has open on its own career site, by its website domain, with AI-enriched salary, seniority, skills, work arrangement, apply link and normalized locations."
+    summary: "List the jobs a company has open on its own career site, by its website domain or LinkedIn company slug, with AI-enriched salary, seniority, skills, work arrangement, apply link and normalized locations."
     input:
       queryParams:
-        domain: {type: array, items: {type: string}, required: true, note: "the employer's website without scheme; covers every ATS the company posts on", example: ["netflix.com"]}
+        domain: {type: array, items: {type: string}, required: false, note: "the employer's website without scheme; covers every ATS the company posts on. Send domain or organization_slug", example: ["netflix.com"]}
+        organization_slug: {type: array, items: {type: string}, required: false, note: "the part after linkedin.com/company/, exact match: tesla-motors for linkedin.com/company/tesla-motors. Send domain or organization_slug", example: ["netflix"]}
         time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m for every open job", example: "6m"}
         description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
         limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
         offset: {type: integer, required: false, min: 0}
-      note: "Size the list first with fantasticjobs.companies.jobs.search.count and the same domain."
+      note: "Without domain or organization_slug this returns jobs from every company. Size the list first with fantasticjobs.companies.jobs.search.count and the same filter."
     test_request: {queryParams: {domain: ["netflix.com"], time_frame: "6m", limit: 1}}
-    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown domain answers an empty list for free. treg holds limit jobs (100 when omitted)."}
-    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
-    settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
-    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
-    docs_url: https://developer.fantastic.jobs/api/new-jobs
-
-  - id: fantasticjobs.companies.jobs.by_linkedin_slug
-    added: '2026-12-23'
-    capability: companies.jobs
-    platform: companies
-    domain: jobs
-    scope: any_account
-    method: GET
-    path: /active-ats
-    name: List a company's open jobs by LinkedIn company slug
-    summary: "List the jobs a company has open on its own career site, by its LinkedIn company slug, with AI-enriched salary, seniority, skills, work arrangement, apply link and normalized locations."
-    input:
-      queryParams:
-        organization_slug: {type: array, items: {type: string}, required: true, note: "the part after linkedin.com/company/, exact match: tesla-motors for linkedin.com/company/tesla-motors", example: ["netflix"]}
-        time_frame: {type: string, required: true, enum: ['1h', '24h', '7d', '6m'], note: "send 6m for every open job", example: "6m"}
-        description_format: {type: string, required: false, enum: [text, html], note: "omit to leave the description out of the answer"}
-        limit: {type: integer, required: false, default: 100, min: 1, max: 1000, note: "each job returned is charged", example: 1}
-        offset: {type: integer, required: false, min: 0}
-    test_request: {queryParams: {organization_slug: ["netflix"], time_frame: "6m", limit: 1}}
-    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown slug answers an empty list for free. treg holds limit jobs (100 when omitted)."}
+    price: {value: '0.00475', currency: USD, per: 1, unit: record, note: "Per job returned; an unknown domain or slug answers an empty list for free. treg holds limit jobs (100 when omitted)."}
     reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
     settle: {reported: {header: x-api-jobs-this-request, unit: usd, scale: 0.00475}}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
