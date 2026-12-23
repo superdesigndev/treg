@@ -1291,7 +1291,7 @@ def _row_link(row: dict) -> str | None:
     return next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
 
 
-_FULL_HOST = re.compile(r"[\w-]+(?:\.[\w-]+)+")
+_FULL_HOST = re.compile(r"(?:[\w-]+\.)+(?:xn--[a-z0-9-]+|[^\W\d_]{2,})")
 
 
 def goto_destinations(rows: Any) -> list[dict[str, Any]]:
@@ -1306,7 +1306,7 @@ def goto_destinations(rows: Any) -> list[dict[str, Any]]:
         except ValueError:
             continue
         shown = _breadcrumb_link(row.get("breadcrumb"))
-        if shown and _FULL_HOST.fullmatch(shown[1]):
+        if shown and "@" not in shown[0] and "\\" not in shown[0] and _FULL_HOST.fullmatch(shown[1]):
             found.append({"index": i, "host": shown[1]})
     return found
 

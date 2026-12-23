@@ -70,7 +70,9 @@ async def test_nothing_to_say_is_no_member_and_a_direct_call_never_has_one(clien
 @pytest.mark.parametrize("breadcrumb", [
     None, "", 7, ["https://example.org"], "example.org › wiki", "2.4M+ followers", "https://", "https:// › wiki",
     "https://[bad", "https://exam… › wiki", "https://example.org... › wiki", "https://localhost › wiki",
-    "https://*.example.org", "https://example.org>wiki", "https://example.org,wiki"])
+    "https://*.example.org", "https://example.org>wiki", "https://example.org,wiki",
+    "https://user@example.org › wiki", "https://example.org\\@other.example", "https://example.org\\wiki",
+    "https://192.0.2.7 › wiki", "https://1.2 › wiki", "https://example.c › wiki", "https://example.c0m › wiki"])
 def test_an_unclear_breadcrumb_names_no_host(breadcrumb):
     assert paths.goto_destinations([_row(breadcrumb)]) == []
 
@@ -84,3 +86,8 @@ def test_odd_answers_are_read_without_failing(rows):
 def test_any_link_field_and_an_international_host_are_read(key):
     row = {key: "https://google.com/goto/token", "breadcrumb": "HTTPS://WWW.Bücher.example:443/a › b"}
     assert paths.goto_destinations([row]) == [{"index": 0, "host": "bücher.example"}]
+
+
+@pytest.mark.parametrize("host", ["xn--e1afmkfd.xn--p1ai", "пример.рф", "a-b.example.co.uk"])
+def test_a_host_on_any_real_ending_is_named(host):
+    assert paths.goto_destinations([_row(f"https://{host} › a")]) == [{"index": 0, "host": host}]
