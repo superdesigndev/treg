@@ -8,6 +8,7 @@ source:
 limits: An account can use up to 20% of its plan's monthly searches in any one hour
 pricing_url: https://www.searchapi.io/pricing
 defaults:
+  strict_query: true  # `engine` alone picks the product, so a row takes only its own
   provenance:
     source: docs
     source_url: https://www.searchapi.io/pricing
@@ -129,6 +130,10 @@ endpoints:
         type: string
         required: false
         enum:
+        - last_1_minute
+        - last_5_minutes
+        - last_15_minutes
+        - last_30_minutes
         - last_hour
         - last_day
         - last_week
@@ -163,6 +168,17 @@ endpoints:
         enum:
         - 'true'
         note: true searches the exact words with no spelling, synonym or stemming changes, and ignores time filters
+      ad_preview:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        note: true sends the search in Google's ad preview mode, so its ads carry no `tracking_link`
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `organic_results`.
   test_request:
     queryParams:
@@ -221,6 +237,10 @@ endpoints:
         type: string
         required: false
         note: the `pagination.conversation_token` of a previous answer, to ask a follow-up
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `text_blocks`.
   test_request:
     queryParams:
@@ -343,6 +363,10 @@ endpoints:
         enum:
         - most_recent
         note: sort order for results
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `organic_results`.
   test_request:
     queryParams:
@@ -397,6 +421,10 @@ endpoints:
         default: 1
         min: 1
         note: 1-based page of results
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `local_results`.
   test_request:
     queryParams:
@@ -475,6 +503,10 @@ endpoints:
         type: string
         required: false
         note: the `pagination.next_page_token` of the previous answer, to get the next page
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `reviews`.
   test_request:
     queryParams:
@@ -547,9 +579,9 @@ endpoints:
         required: false
         note: 'phased out. A Google redirect link now comes with a link_token: send it to the Google Resolve API to get the destination URL'
       zero_retention:
-        type: string
+        type: boolean
         required: false
-        note: true turns off logging and storage of the request and its answer on SearchApi's side
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `local_results`.
   test_request:
     queryParams:
@@ -626,6 +658,7 @@ endpoints:
         enum:
         - relevance
         - review_score
+        - rating_high_to_low
         - price_low_to_high
         - price_high_to_low
         note: sort results by specific criteria
@@ -656,6 +689,22 @@ endpoints:
         type: boolean
         required: false
         note: include base64 image URLs in results
+      is_on_sale:
+        type: boolean
+        required: false
+        note: true returns only products on sale
+      is_small_business:
+        type: boolean
+        required: false
+        note: true returns only products sold by small businesses
+      is_free_delivery:
+        type: boolean
+        required: false
+        note: true returns only products with free delivery
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `shopping_results`.
   test_request:
     queryParams:
@@ -773,6 +822,10 @@ endpoints:
         default: 1
         min: 1
         note: 1-based page of results
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `organic_results`.
   test_request:
     queryParams:
@@ -850,6 +903,14 @@ endpoints:
         type: string
         required: false
         note: google property to search within
+      include_low_search_volume:
+        type: boolean
+        required: false
+        note: true includes places with low search volume; GEO_MAP only
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `interest_over_time`.
   test_request:
     queryParams:
@@ -926,6 +987,10 @@ endpoints:
         type: string
         required: false
         note: the `pagination.next_page_token` of the previous answer, to get the next page
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `ad_creatives`.
   test_request:
     queryParams:
@@ -1035,6 +1100,10 @@ endpoints:
         type: integer
         required: false
         note: results per page
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `organic_results`.
   test_request:
     queryParams:
@@ -1168,6 +1237,17 @@ endpoints:
         - auto
         - manual
         note: type of transcript to retrieve
+      transcript_name:
+        type: string
+        required: false
+        note: a transcript name from the answer's `available_languages`, instead of lang
+      only_available:
+        type: string
+        required: false
+        enum:
+        - 'true'
+        - 'false'
+        note: true returns the first available transcript when none matches lang or transcript_name
     note: Answers arrive in `transcripts`.
   test_request:
     queryParams:
@@ -1232,7 +1312,7 @@ endpoints:
       currency:
         type: string
         required: false
-        note: ISO 4217 code of the currency Amazon displays prices in. Supported on amazon.com (only with a delivery_country other than us and br), amazon.ae, amazon.co.jp,…
+        note: ISO 4217 code of the currency Amazon displays prices in. Supported on amazon.com (only with a delivery_country other than us and br), amazon.ae, amazon.co.jp, amazon.co.uk, amazon.com.au, amazon.de, amazon.es, amazon.fr and amazon.it
       price_min:
         type: number
         required: false
@@ -1265,6 +1345,14 @@ endpoints:
         type: string
         required: false
         note: area/district within the city for city-based marketplaces that support it (e.g. business_bay on amazon.ae). Max 100 characters
+      seller_id:
+        type: string
+        required: false
+        note: an Amazon seller id, to list that seller's products; use the `amazon_domain` the id came from
+      zero_retention:
+        type: boolean
+        required: false
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `organic_results`.
   test_request:
     queryParams:
@@ -1298,9 +1386,9 @@ endpoints:
         note: the Instagram username, without @
         example: cristiano
       zero_retention:
-        type: string
+        type: boolean
         required: false
-        note: true turns off logging and storage of the request and its answer on SearchApi's side
+        note: true keeps no copy of the search or its answer on SearchApi's side and leaves out the saved-copy links; Enterprise plans only
     note: Answers arrive in `profile`.
   test_request:
     queryParams:
