@@ -519,6 +519,8 @@ TEXT: dict[str, dict] = {
     "instagram-reels": {
         "summary": "List the latest reels of a public Instagram account, newest first, with plays, likes, "
                    "comments and thumbnail.",
+        "note": "taken_at, caption, audio_title, hashtags, mentions and video_url are null on every row: for posting "
+                "timestamps or captions use treg.instagram.user.reels.",
         "input": {"username": "the account: @name or an instagram.com URL",
                   "user_id": "the account's numeric id; without a login, which treg does not send, the reels are "
                              "read by `username`",

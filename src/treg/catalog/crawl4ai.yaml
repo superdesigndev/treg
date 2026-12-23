@@ -2767,6 +2767,7 @@ endpoints:
     path: /tools/instagram-reels
     name: Reels of an Instagram account
     summary: List the latest reels of a public Instagram account, newest first, with plays, likes, comments and thumbnail.
+    note: 'taken_at, caption, audio_title, hashtags, mentions and video_url are null on every row: for posting timestamps or captions use treg.instagram.user.reels.'
     body_allowlist: true
     input:
       bodyType: json
