@@ -1,0 +1,84 @@
+provider: leadiq
+source:
+  docs: https://data.leadiq.com/docs
+  openapi: https://data.leadiq.com/openapi.json
+  curated: 2026-12-14
+pricing_url: https://leadiq.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://leadiq.com/pricing', checked: '2026-12-14', confidence: documented}
+endpoints:
+  - id: leadiq.people.email.find
+    added: '2026-12-14'
+    domain: contacts
+    capability: people.email.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v1/emails/find
+    name: "Find a work email"
+    summary: "Find one person's work email from a LinkedIn URL, or a name with a company; returns the address and its verification status"
+    note: "Only Verified and VerifiedLikely addresses are returned; anything weaker answers `found: false`. The strongest clue given is the one used: linkedinUrl, linkedinId, email, then name with company."
+    input:
+      body:
+        linkedinUrl: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/dummy-ada-moreno"}
+        linkedinId: {type: string, required: false, note: "LinkedIn numeric member id, not the profile slug", example: "90000001"}
+        email: {type: string, required: false, note: "an email address already held for the person", example: "mike@leadiq.com"}
+        fullName: {type: string, required: false, note: "needs `company` beside it; or send firstName and lastName", example: "Mike Lynch"}
+        firstName: {type: string, required: false, note: "needs lastName and `company`", example: "Mike"}
+        lastName: {type: string, required: false, note: "needs firstName and `company`", example: "Lynch"}
+        company: {type: object, required: false, note: "the person's employer, by one of domain, name or linkedinId; required with a name", example: {domain: "leadiq.com"}}
+    test_request:
+      body: {linkedinUrl: "https://www.linkedin.com/in/mike-lynch-9a785485/"}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Charged when an email is found; a miss is free, and so is finding the same person again on the same account. A name that matches several people answers the best match among them, charged as one email: prefer linkedinUrl."}
+    miss:
+      when: {path: response.found, op: equals, value: false}
+      means: "no Verified or VerifiedLikely work email on record for this person"
+    docs_url: https://data.leadiq.com/docs
+
+  - id: leadiq.people.phone.find
+    added: '2026-12-14'
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v1/phones/find
+    name: "Find a phone number"
+    summary: "Find one person's phone number from a LinkedIn URL, or a name with a company; returns the number, its type and status, a mobile when there is one"
+    note: "Only people with a personal phone on file are found. A found number carries `status` Verified or Unverified and costs the same either way: read it before dialing. The strongest clue given is the one used: linkedinUrl, linkedinId, email, then name with company."
+    input:
+      body:
+        linkedinUrl: {type: string, required: false, note: "full LinkedIn profile URL", example: "https://www.linkedin.com/in/dummy-ada-moreno"}
+        linkedinId: {type: string, required: false, note: "LinkedIn numeric member id, not the profile slug", example: "90000001"}
+        email: {type: string, required: false, note: "an email address already held for the person", example: "mike@leadiq.com"}
+        fullName: {type: string, required: false, note: "needs `company` beside it; or send firstName and lastName", example: "Mike Lynch"}
+        firstName: {type: string, required: false, note: "needs lastName and `company`", example: "Mike"}
+        lastName: {type: string, required: false, note: "needs firstName and `company`", example: "Lynch"}
+        company: {type: object, required: false, note: "the person's employer, by one of domain, name or linkedinId; required with a name", example: {domain: "leadiq.com"}}
+    test_request:
+      body: {linkedinUrl: "https://www.linkedin.com/in/mike-lynch-9a785485/"}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: "Charged when a number is found; a miss is free. A name that matches several people answers the best match among them, charged as one number: prefer linkedinUrl."}
+    miss:
+      when: {path: response.found, op: equals, value: false}
+      means: "no phone number on record for this person"
+    docs_url: https://data.leadiq.com/docs
+
+  - id: leadiq.people.email.verify
+    added: '2026-12-14'
+    domain: contacts
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v1/emails/verify
+    name: "Verify email addresses"
+    summary: "Check the deliverability of 1 to 10 email addresses; returns a verdict per address: Verified, VerifiedLikely, Unverified or Invalid"
+    note: "The batch is priced as a whole: without credits for every address the call answers 402 and nothing runs. An address with no `status` got no verdict and was not charged: send it again."
+    input:
+      body:
+        emails: {type: array, items: {type: string}, required: true, note: "1 to 10 addresses; a repeated address is verified and charged once", example: ["mike@leadiq.com"]}
+    test_request:
+      body: {emails: ["mike@leadiq.com"]}
+    price: {value: '0.1', currency: credit, per: 1, unit: item, note: "Every verdict is charged, an address verified before included. Each answer slot says whether it was `charged`."}
+    reserve: {entities: {from: body.emails, max: 10}}
+    docs_url: https://data.leadiq.com/docs

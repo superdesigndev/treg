@@ -2785,6 +2785,36 @@ LEADMAGIC = OAuthProvider(
     probe_path="/v1/credits",  # free — no credits consumed
 )
 
+LEADIQ = OAuthProvider(
+    service="leadiq",
+    display_name="LeadIQ",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your LeadIQ API key",
+    token_header="X-API-Key",
+    token_format="{secret}",  # the raw key: no scheme prefix, not Base64-encoded
+    setup_url="https://account.leadiq.com/app/settings/api-keys",
+    setup_action_label="Get your LeadIQ API key",
+    setup_steps=(
+        "Sign in to LeadIQ and open Settings, then API Keys.",
+        "Copy your API key.",
+    ),
+    setup_note=(
+        "Finding an email or a phone is billed in credits only when one is found; every email "
+        "verdict is billed. The credit check is free. On a free LeadIQ account the contact data "
+        "of most people in the United States is suppressed, so email and phone lookups for them "
+        "miss; use a key from a paid plan."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a person's work email or phone number, and verify email addresses.",
+    base_url="https://data.leadiq.com",
+    docs_url="https://data.leadiq.com/docs",
+    probe_path="/v1/credits",  # free; an invalid key gets a 401 here
+)
+
 ENRICHLAYER = OAuthProvider(
     service="enrichlayer", display_name="Enrichlayer", auth_kind="key",
     token_label="API key", token_placeholder="your Enrichlayer API key",
@@ -4998,7 +5028,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
         SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, LEADIQ, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
