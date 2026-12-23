@@ -544,8 +544,8 @@ the plain `callrecord`; this section is the preparation only.
    id when it started; run again, it resumes, and first copies what was written since.
    An id is handed out before its row commits, so after reading that highest id a run waits, at
    most `WRITERS_WAIT_SECONDS`, until every transaction that began before then has ended
-   (`tag_spend_rollup.open_writers`; a session the run's role cannot see counts as open, so the
-   role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
+   (`tag_spend_rollup.open_writers`; a session that the run's role cannot see, or that has
+   `track_activities` off, counts as open, so the role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
    not `done`; a row committing below the copied ids would otherwise be missed for good. The
    proof needs a sequence with `CACHE 1`, and a run refuses another. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
