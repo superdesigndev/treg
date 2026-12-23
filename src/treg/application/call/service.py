@@ -24,7 +24,7 @@ from ...ids import new_id, new_sponsored_call_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
-from ...domain.catalog import schema, store as catalog_store
+from ...domain.catalog import store as catalog_store
 from ...domain.money import with_margin
 from ...domain import provider_resources
 from ...infra import credential_cipher, money_admission, org_endpoint_quota, own_key_credit
@@ -101,7 +101,6 @@ from .resolve import (
 )
 from . import overflow as overflow_cycle
 from . import route as routed
-from .settle import _dig
 from .settle import (
     _finish_cancelled_call as finish_cancelled_call,
     _note_capacity_recovery,
@@ -468,10 +467,7 @@ def _ceiling_rule(endpoint_id: str, provider: str | None) -> dict | None:
     """The `ceiling_param` rule of an endpoint: its row's, else its provider file's."""
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id) or {}
-    cost = ep.get("cost") if isinstance(ep.get("cost"), dict) else {}
-    rule = cost.get("ceiling_param")
-    if not isinstance(rule, dict):
-        rule = ep.get("ceiling_param")  # a row in the v2 spelling
+    rule = ep.get("ceiling_param")
     if not isinstance(rule, dict):
         rule = cat.ceiling_params.get(str(ep.get("provider") or provider or ""))
     name = rule.get("name") if isinstance(rule, dict) else None
@@ -3279,16 +3275,8 @@ def _submission_rejected(mk, body: bytes) -> str:
         # No job started and the answer says so: a finished answer, not a rejected submission.
         return ""
     endpoint = catalog_store.load().by_id.get(mk.endpoint_id) or {}
-    rule = endpoint.get("expect")
-    if schema.is_v2(endpoint):
-        if catalog_outcome.expect_failure(endpoint, document) is not None:
-            return "submission_expect_failed"
-    elif rule:
-        try:
-            if _dig(document, rule["json_path"]) != rule.get("equals"):
-                return "submission_expect_failed"
-        except (KeyError, TypeError):
-            pass
+    if catalog_outcome.expect_failure(endpoint, document) is not None:
+        return "submission_expect_failed"
     try:
         asynctasks_rules.extract_submission(mk.async_descriptor or {}, document)
     except asynctasks_rules.ExtractionError:

@@ -1385,21 +1385,16 @@ unspent credit; a deleted team's block goes with it, so that count can be below 
 
 ## Deferred asynchronous settlement
 
-`domain/money/settlement.py` is the single data-derived calculation seam. Reserve freezes a basis
-with `when: response|terminal` and `amount.kind: table|usage|observed|terminal_presence`;
-`settle(basis, evidence)` returns integer micro-USD and never writes the ledger. Provider differences
-stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the field's declared range
-(always positive): an out-of-range value, or a list where the field takes one value, prices at the
-fallback.
+Reserve freezes a basis with `when: response|terminal` and `amount.kind: usage|observed`, and the
+row's terms ride along (`cost.persisted`), so the worker settles a terminal answer
+(`cost.settle_terminal`) by the rules and rates the call was resolved with. Provider differences stay
+in the catalog. A `times` multiplier is bounded by the field's declared range
+(`settlement.bounded_multiplier`).
 
-- An async row settles at the terminal answer when its price is a table, a `usage` meter, or a plain
-  `per_call` price (`observed`, fixed price as fallback). A provider that bills on submission has
+- An async row settles at the terminal answer. A provider that bills on submission has
   its reported charge frozen into the basis (`submission_charge_micro`), used when the terminal
   answer reports none, `billed_failure` included.
-- Async `per_success` rows without a table settle on the submission response unless they declare
-  `settle: terminal_presence` (catalog.md). An optional `presence.request_field` marks a supplied
-  billable input at submission. A missing or malformed terminal result settles the reserve; a
-  confirmed terminal failure releases.
+- A missing or malformed terminal result settles the reserve; a confirmed terminal failure releases.
 - `reported_charge_list_share` (`TREG_REPORTED_CHARGE_LIST_SHARE`, empty by default) is for an
   account whose provider reports less than its list price: a reported settle on treg's key bills the
   charge divided by the share. `price()` folds it into the frozen `reported_micro`, so a later edit
@@ -1407,13 +1402,12 @@ fallback.
   whose charge is already at list. A misspelled id is not refused and leaves that row on the
   provider's share.
 - `terminal_on_submission` with a success word already present is not deferred.
-- `settle: usage` reserves what the rate-card table says THIS request costs and settles the reported
+- `settle.usage` reserves what the rate-card table says THIS request costs and settles the reported
   figure, which may exceed the reserve: the ledger takes the difference, the next reserve is the
   gate, and `reconcile.async_task_settlement` lists every `overrun` and every
   `absorbed_shortfalls` settle (`block_shortfall_micro > 0`). The next reserve gates only calls in
   sequence; calls in flight together all passed the balance gate already. So a row whose reported
-  figure can exceed the estimate declares its worst case (`cost.worst_case`, `settle.worst_case` in
-  v2; `Pricing.worst_case_micro`, `MarketplaceCall.worst_case_micro`), and `_platform_reserve` holds
+  figure can exceed the estimate declares its worst case (`settle.worst_case`; `Pricing.worst_case_micro`, `MarketplaceCall.worst_case_micro`), and `_platform_reserve` holds
   the higher of the estimate and the worst case, through the tag, member and daily-cap gates as
   well. The settle is unchanged and the unused part of the hold goes back. The estimate stays the
   basis's `reserve_micro`: a success with no usage figure settles
@@ -1993,16 +1987,12 @@ Two pure functions hold the arithmetic: `resolve.price_call` (estimate, units, f
 `settle.decide_settle` (charge or release, and how much); the replay engine calls the same two
 ([replay](replay.md)).
 
-Settlement prefers response evidence through `_observed_cost_micro` and falls back to the estimate
-only when evidence is unavailable; **the estimate is never a substitute for an available
-response-derived charge.** Generic evidence is declared on the catalog row (`reported_charge`, charge
-headers, `settle: usage | count | modifiers | terminal_presence`, an `expect` rule,
-a declared `miss`; [catalog](catalog.md#request--and-response-derived-billing-declarations)).
-Provider-specific readers in `settle.py` and `resolve.py` (row counts, result presence, credit fields
-in the body) exist only where the generic declarations cannot express the provider's bill; each such
-row's cost `note` states the rule. Their shared rules:
+**The estimate is never a substitute for an available response-derived charge.** What a row's answers
+say about their cost is declared on the catalog row
+([catalog](catalog.md#request--and-response-derived-billing-declarations)), with a plugin where the
+declarations cannot express the provider's bill. The shared rules:
 
-- A response-derived row count is capped at the hold. An empty list is free where the provider bills
+- An empty list is free where the provider bills
   per returned row; a documented minimum (one credit on an empty page) is honoured.
 - Missing, malformed, negative or non-finite evidence keeps the frozen estimate for reconciliation;
   it never settles as free and never as the ceiling.
@@ -2013,17 +2003,6 @@ row's cost `note` states the rule. Their shared rules:
 - A balance or account read (`remainingCredits`, a wallet total that updates late) is never per-call
   evidence.
 - BYOK calls never enter this path.
-
-**Sizing the hold.** Without `cost.reserve`, the row-count signal (`resolve._LIMIT_PARAMS` /
-`_body_limit`) reads the caller's page-size fields in query or body (including camelCase spellings and
-a nested `pagination`), or for providers that bill per listed item the length of the target array;
-with no signal it is a 20-row page. A cap key only belongs there if the provider honours it as the
-spend cap; otherwise the reservation follows a cap the bill ignores. A `per_result` cost
-whose unit is an input entity (`resolve._ENTITY_UNITS`) is counted by `_entity_count` (repeated or
-comma-separated query values, a body array including a JSON-RPC `params`, one per task object, else
-one; capped at 10,000, not the page max), because on those providers nothing reports a cost
-afterwards: the reserve IS the charge, and a wrong count is a wrong bill. A row declaring
-`cost.reserve` skips that inference and its counted settle is capped at the hold.
 
 `_platform_settle` uses its own short session and never turns a served response into a 500. A pool
 timeout, a PostgreSQL deadlock (`DBAPIError` with `orig.sqlstate == "40P01"`, never message
@@ -2059,21 +2038,17 @@ upstream retry or extra ledger operation is introduced.
   once, under the task row's lock; a job already settled (at submission, or before the person was
   listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
   its steps stay charged.
-- **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
-  rule first, then the routing adapter, else the estimate; an adapter miss settles at zero unless
-  the adapter's `billed_miss` holds on the answer (a miss the provider charged for settles as a
-  success does, on a direct call and as a routed child); a value in `expect.misses` settles at zero
-  but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
-  rules onto endpoints. An undecidable rule does not imply a free call.
+- **HTTP 200 alone does not prove a billable success.** The row's `expect`, `error` and `miss` rules
+  judge the answer first, and `bill` says what each outcome costs. An undecidable rule does not
+  imply a free call.
 
-## Rows in the v2 spelling
+## The order of a bill
 
-A row in the v2 spelling (architecture/catalog-schema.md) is priced and settled by
-`application/call/cost.py` through the same two seams. `price_call` returns its hold and its cost
+A row ([catalog-schema](catalog-schema.md)) is priced and settled by
+`application/call/cost.py` through those two seams. `price_call` returns its hold and its cost
 terms, frozen at resolve (`Pricing.terms`, carried as `MarketplaceCall.cost_terms`: the unit price,
 the reported unit's rate, the plugin rates and the row's outcome and bill rules), and
-`decide_settle` follows the v2 settlement order; no provider-specific settlement rule reads a v2
-row.
+`decide_settle` follows the settlement order below; no provider-specific rule sits in this code.
 
 - **The hold.** `price` gives the price of `per` units in its `currency` at the rate frozen at
   resolve: `value`, or the first `table` row whose `when` holds on the request (input defaults
@@ -2125,8 +2100,7 @@ row.
   (free by default, `charged`, a number of units at the unit price capped at the hold, or for a miss
   `metered`: what the `settle.usage` meter reads, 0 when the answer has none; ranking and the shown
   price still treat such a miss as free) and a hit
-  is charged. A free outcome with no settle evidence observes a charge of 0, as a row in today's
-  spelling records a free miss, so the call record and the stats fallback read it alike. A charged
+  is charged. A free outcome with no settle evidence observes a charge of 0, so the call record and the stats fallback read it alike. A charged
   answer costs its `count` (non-null items; `response` itself counts a bare top-level array; beside
   `settle.reported` it bills an answer that reports no charge) or
   `plugin` quantity, plus `price.base` (a plugin on a row with a base may return `{units: n, base:
@@ -2143,22 +2117,20 @@ row.
   the answer counts at least one unit: a provider that stops a run at the caller's cap may bill an
   event it never returned. An answer that counts none bills what it reads, the base alone. An answer that
   would be billed is released when it carries a capacity signature.
-- **The frozen basis** keeps the vocabulary both spellings share, so either settles through the
-  same ledger code: a usage settle freezes its meters as today's `usage` basis, every other v2
-  settle is `observed` with the hold as its fallback. An async v2 row's terms ride its persisted
+- **The frozen basis**: a usage settle freezes its meters, every other
+  settle is `observed` with the hold as its fallback. An async row's terms ride its persisted
   basis (`cost.persisted`); the worker settles a terminal answer through `cost.settle_terminal`: a
   `billed_failure` by its `settle` form, a `success` by the order from `free_when` on. An async
   row's `settle.reported` is the charge the provider reported on the submission, when it billed the
-  task (DataForSEO's task_post); the terminal answer's own figure is never read, as a row in today's
-  spelling settles an `observed` basis. Without a submission figure the outcome and `bill` decide.
+  task (DataForSEO's task_post); the terminal answer's own figure is never read. Without a submission figure the outcome and `bill` decide.
   This refines the settlement order for async rows: step 3 reads the submission's report, so a
   provider that reports its charge only on the terminal answer needs its own declared change.
 - The served `cost` of a `rates` row carries the reserve `max` as its `fallback`, the most one
   call is held at, so eligibility on treg's key reads a price for it; `price.display` gives the
   unit price every page shows instead.
 - `MarketplaceCall.unit_micro` is one `price.value` (a table's fallback) and
-  `reported_charge_unit_micro` one frozen credit, as for a row in today's spelling; quotes, the
-  access check and the arena price a v2 row through `cost.price` as well.
+  `reported_charge_unit_micro` one frozen credit; quotes, the
+  access check and the arena price a row through `cost.price` as well.
 
 ## Pricing a cached hit
 
@@ -2559,7 +2531,7 @@ generation.
 
 ## Apify dataset-row settlement
 
-Every metered Apify row is in the v2 spelling, with the provider's `defaults:`. On the platform key a
+On the platform key a
 call requires `maxTotalChargeUsd` (above 0, at most $1), the spend cap Apify enforces; `maxItems`
 does not bind actors whose own input sets the row count. Only the run options `maxTotalChargeUsd`,
 `maxItems`, `memory` and `timeout` are accepted, each once and in plain ASCII, because a dataset-view

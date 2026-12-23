@@ -9,8 +9,8 @@ import pytest
 from sqlalchemy import select, text, update
 
 from conftest import seed_teams
-from treg import archive_bodies
-from treg.application import call_data_erasure, old_calls
+from treg import archive, archive_bodies
+from treg.application import call_data_erasure, evidence_retention, old_calls
 from treg.infra import clickhouse
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
@@ -94,6 +94,43 @@ async def test_the_plan_is_the_same_wherever_the_calls_are(clients, team, ch, mo
 
 
 @needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -60, 5])
+@pytest.mark.parametrize("child", ["aa:fallback", "aa:p7"])
+async def test_a_child_sent_after_its_parent_was_recorded_is_erased_too(clients, team, ch, monkeypatch, at, child):
+    """It waited for a slow provider. On either side of the line, and with the line between the two."""
+    await store(call(team, at, call_ref="aa"), call(team, at + 250, call_ref=child, archive_key_hash="k"),
+                call(team, at + 250, call_ref="ab:fallback"))
+    await answers_on_file(team, "k")
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, "aa"))
+    assert (plan["errors"], plan["child_call_refs"], len(plan["archive_key_ids"])) == ([], [child], 1)
+
+
+def submission(org: int, ref: str, at: float) -> AsyncTaskRecord:
+    return AsyncTaskRecord(call_id=ref, org_id=org, provider="video", endpoint_id="video.make", reserved_micro=5,
+                           created_at=LINE + timedelta(seconds=at), next_check_at=LINE, status="settled",
+                           settled_micro=4,
+                           settlement_basis={"terms": {"method": "POST", "request": {"prompt": "someone"}}})
+
+
+@needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -20, 5])
+@pytest.mark.parametrize("name", ["aa", "aa:r0"])
+async def test_a_submission_whose_row_was_shed_is_erased_with_its_polls(clients, team, ch, monkeypatch, at, name):
+    """Only its task is left between the call and the poll."""
+    terminal = archive.cache_key("GET", "video.make", "treg://asynctasks/aa:r0", b"", {})
+    await store(call(team, at + 60, call_ref="aa"), call(team, at + 30, call_ref="aa:r0:p1", archive_key_hash="k"),
+                submission(team, "aa:r0", at), submission(team, "ab:r0", at))
+    await answers_on_file(team, "k", terminal)
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, name))
+    assert (plan["errors"], sorted({*plan["call_refs"], *plan["child_call_refs"]} - {"aa"})) == (
+        [], ["aa:r0", "aa:r0:p1"])
+    assert (plan["async_requests"], len(plan["archive_key_ids"])) == (1, 2)
+    await call_data_erasure.execute(team, [name], plan["fingerprint"])
+    assert ("aa:r0", True) in await removals() and ("aa:r0:p1", True) in await removals()
+    assert await keys_left() == []
+
+
+@needs_clickhouse
 async def test_an_old_call_is_named_by_its_number_too(clients, team, ch, monkeypatch):
     await seed_teams(team + 1)
     mine, run, theirs = (call(team, -60, call_ref="mine"), call(team, -60), call(team + 1, -60, call_ref="theirs"))
@@ -153,6 +190,22 @@ async def test_an_answer_an_old_call_left_in_place_needs_stays(clients, team, ch
 
 
 @needs_clickhouse
+@pytest.mark.parametrize("at", [-1000, -10, 5, 3 * HOUR])
+@pytest.mark.parametrize("name, sibling", [("aa:s1", "aa:s0"), ("aa:s0", "aa:s1"), ("aa:s1:r0", "aa:s0"),
+                                           ("aa:s1:r0", "aa:s1:r1")])
+async def test_an_answer_a_sibling_needs_stays_though_the_parents_row_was_shed(
+        clients, team, ch, monkeypatch, bodies, at, name, sibling):
+    await store(call(team, at + 20 * (name > sibling), call_ref=name, archive_key_hash="shared"),
+                call(team, at + 20 * (name < sibling), call_ref=sibling, archive_key_hash="shared"))
+    await answers_on_file(team, "shared")
+    plan = await the_same_on_both_sides(monkeypatch, ch, lambda: planned(team, name))
+    assert (plan["errors"], plan["call_refs"], plan["child_call_refs"]) == ([], [name], [])
+    assert (plan["other_calls_on_archive_keys"], plan["archive_key_ids"]) == ([sibling], [])
+    await call_data_erasure.execute(team, [name], plan["fingerprint"])
+    assert (bodies, await keys_left(), await removals()) == ([], ["shared"], [(name, True)])
+
+
+@needs_clickhouse
 async def test_an_old_parent_that_served_the_answer_loses_its_copy(clients, team, ch, bodies):
     """It is listed without `trimmed`: its own request is another question."""
     await store(*routed(team, "aa", -5, [-20, -10]))
@@ -170,7 +223,6 @@ async def test_an_old_parent_that_served_the_answer_loses_its_copy(clients, team
 
 @needs_clickhouse
 async def test_an_old_async_calls_terminal_answer_and_request_go(clients, team, ch):
-    from treg import archive
     terminal = archive.cache_key("GET", "video.make", "treg://asynctasks/task", b"", {})
     await store(call(team, -60, call_ref="task", endpoint_id="video.make", archive_key_hash="k"))
     await answers_on_file(team, "k", terminal)
@@ -345,6 +397,50 @@ async def test_with_clickhouse_the_replaced_table_is_no_obstacle(legacy, ch):
     assert "error" not in await call_data_erasure.find_calls(legacy, ["someone@example.com"], days=DAYS)
 
 
+@needs_clickhouse
+@pytest.mark.parametrize("page", [1, 2, 2000])
+async def test_error_evidence_that_only_the_replaced_table_has_is_found_and_erased(clients, team, ch, monkeypatch, page):
+    """ClickHouse has the calls without it, and those before the line are no longer in `callrecord`. The
+    first of them has the highest id."""
+    if infra_db._is_sqlite:
+        pytest.skip("callrecord is replaced on PostgreSQL only")
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    await seed_teams(team + 1)
+    asked = "POST /x someone@example.com"
+    await store(call(team, -95, id=10**6, call_ref="first"), call(team, -90, call_ref="old", error_request=asked),
+                call(team, -85, call_ref="expired", error_request=evidence_retention.ERROR_EVIDENCE_EXPIRED,
+                     error_response=evidence_retention.ERROR_EVIDENCE_EXPIRED), call(team, -80, call_ref="plain"),
+                call(team, 5, call_ref="new", error_response=asked), call(team, 6, error_request=asked),
+                call(team + 1, -70, call_ref="theirs", error_request=asked),
+                call(team, -500 * 86400, call_ref="before", error_request=asked))
+    await copy(ch)
+    await _sql("CREATE TABLE callrecord_legacy (LIKE callrecord)",
+               "INSERT INTO callrecord_legacy SELECT * FROM callrecord")
+    try:
+        async def look() -> tuple:
+            found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+            plan = await call_data_erasure.dry_run(team, ["old", "new", "plain", "expired"])
+            return found["matched_in"], found["calls_matched"], plan.calls_with_error_evidence, plan.fingerprint
+
+        both = await look()
+        assert both[:3] == ({"old": ["error_evidence"], "new": ["error_evidence"]}, 2, 2)
+        await drop_old_calls()
+        assert await look() == both
+        await call_data_erasure.execute(team, ["old", "new", "plain", "expired"], both[3])
+        assert (await look())[:3] == ({}, 0, 0)
+    finally:
+        await _sql("DROP TABLE callrecord_legacy")
+
+
+@pytest.mark.parametrize("parts, held", [
+    (("<expired>", "<expired>"), 0), (("<expired>", None), 0), (("<erased>", None), 0), ((None, None), 0),
+    (("<expired>", "kept"), 1), (("kept", None), 1)])
+async def test_only_evidence_that_still_has_content_is_counted(clients, team, parts, held):
+    await store(call(team, 5, call_ref="aa", error_request=parts[0], error_response=parts[1]))
+    assert (await call_data_erasure.dry_run(team, ["aa"])).calls_with_error_evidence == held
+
+
 # --- finding the calls ------------------------------------------------------------------------
 
 
@@ -385,6 +481,17 @@ async def test_the_search_finds_the_same_calls_wherever_they_are(clients, team, 
         "body": ["archive_request"], **{ref: ["request_url"] for ref in ("path", "poll", "recent")}}}
     scanned = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
     assert (scanned["calls_scanned"], scanned["old_calls_scanned"]) == (1, 5)
+
+
+@pytest.mark.parametrize("page", [1, 2, 3, 2000])
+async def test_the_search_reads_every_call_whatever_the_order_of_the_ids(clients, team, monkeypatch, page):
+    """Ids do not rise with the time of the call, and calls can share one moment."""
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAGE", page)
+    monkeypatch.setattr(call_data_erasure, "_FIND_PAUSE_S", 0)
+    made = {"a": (102, 0), "b": (101, 0.001), "c": (103, 5), "d": (104, 5), "e": (100, 5), "f": (7, 2 * HOUR)}
+    await store(*(call(team, at, id=n, call_ref=ref, path=SOMEONE) for ref, (n, at) in made.items()))
+    found = await call_data_erasure.find_calls(team, ["someone@example.com"], days=DAYS)
+    assert (found["call_refs"], found["calls_scanned"]) == (list(made), len(made))
 
 
 @needs_clickhouse

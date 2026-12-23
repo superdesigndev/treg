@@ -1,5 +1,5 @@
-"""What both spellings of an endpoint row share: the request contract and the kept keys, which keep
-today's names, shapes and meanings until their module migrates."""
+"""The part of an endpoint row that is not its price or outcome: the request contract and the
+provider facts."""
 
 from __future__ import annotations
 

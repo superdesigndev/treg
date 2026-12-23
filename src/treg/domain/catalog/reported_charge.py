@@ -8,20 +8,12 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 
 from ...jsonspans import elements, members, skip
 from .schema.paths import Path, parse_path, select
-from .schema.v2 import is_v2
 
 
 def path_of(endpoint: dict | None) -> str | None:
-    """The answer path a row settles the provider's reported charge from, in the v2 path syntax:
-    its `settle.reported.path`, or for a row in today's spelling its `cost.reported_charge.path`
-    under `response`, the move `scripts/catalog_v2.py` makes. None when the row reads none, or
-    reads it from a header."""
-    if not endpoint:
-        return None
-    if is_v2(endpoint):
-        return ((endpoint.get("settle") or {}).get("reported") or {}).get("path")
-    path = ((endpoint.get("cost") or {}).get("reported_charge") or {}).get("path")
-    return f"response.{path}" if path else None
+    """The answer path a row settles the provider's reported charge from (`settle.reported.path`).
+    None when the row reads none, or reads it from a header."""
+    return (((endpoint or {}).get("settle") or {}).get("reported") or {}).get("path")
 
 
 def private_path_of(endpoint: dict | None) -> str | None:
@@ -54,11 +46,9 @@ def shown_micro(endpoint: dict | None, observed_micro: int | None) -> int | None
 
 
 def header_of(endpoint: dict | None) -> str | None:
-    """The response header a v2 row settles the provider's reported charge from, lowercased;
-    None when the row reads none (a path, no `settle.reported`, or today's spelling)."""
-    if not endpoint or not is_v2(endpoint):
-        return None
-    header = ((endpoint.get("settle") or {}).get("reported") or {}).get("header")
+    """The response header a row settles the provider's reported charge from, lowercased;
+    None when the row reads none (a path, or no `settle.reported`)."""
+    header = (((endpoint or {}).get("settle") or {}).get("reported") or {}).get("header")
     return header.lower() if header else None
 
 

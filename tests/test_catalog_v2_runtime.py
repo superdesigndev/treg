@@ -259,7 +259,9 @@ def test_a_price_table_matches_after_input_defaults_and_coercion_and_falls_back(
         {"when": [{"path": "body.size", "op": "equals", "value": "2K"}], "value": "0.05", "times": "body.seconds"}]})
     assert call(ep, {})[0] == 100000
     assert call(ep, {"size": "2K", "seconds": 4})[0] == 200000
-    assert call(ep, {"size": "2K", "seconds": 40})[0] == 900000         # out of range: the fallback
+    assert call(ep, {"size": "2K", "seconds": "5"})[0] == 250000        # a query string's number
+    for seconds in (40, 0, -3, float("nan"), float("inf"), [2]):        # out of range: the fallback
+        assert call(ep, {"size": "2K", "seconds": seconds})[0] == 900000
     assert call(ep, {"size": "8K"})[0] == 900000
     assert ep["cost"]["table"][0] == {"when": {"body.size": "1K"}, "value": 0.1}
 
@@ -326,6 +328,15 @@ REPORTED = {"reported": {"path": "response.used", "unit": "credit"}}
 def test_a_reported_charge_settles_uncapped_and_a_4xx_only_when_it_reports_one(status, answer, billable, actual):
     _, decision = call(row(settle=REPORTED), status=status, answer=answer)
     assert (decision.billable, decision.actual_micro) == (billable, actual)
+
+
+@pytest.mark.parametrize("unit,amount,actual", [
+    ("usd", 0, 0), ("usd", "0.0000015", 2), ("usd", 0.025, 25000), ("credit", 3, 60000), ("credit", "2", 40000),
+    *((unit, bad, 20000) for unit in ("usd", "credit") for bad in (None, True, -1, "bad", "NaN", "Infinity", {})),
+])
+def test_a_reported_charge_that_is_not_an_amount_settles_at_the_hold(unit, amount, actual):
+    ep = row(settle={"reported": {"path": "response.billing.actual", "unit": unit}})
+    assert call(ep, answer={"billing": {"actual": amount}, "credits": 999})[1].actual_micro == actual
 
 
 @pytest.mark.parametrize("bill,status,reason", [
@@ -413,6 +424,19 @@ def test_usage_meters_settle_from_the_frozen_basis_and_may_exceed_the_hold():
     assert call(ep, answer={"other": 1})[1].actual_micro == 10000
 
 
+@pytest.mark.parametrize("meters", [{"in": -1, "out": 5}, {"in": "lots", "out": 5}, {}])
+def test_a_malformed_meter_settles_at_the_hold_instead_of_billing_less(meters):
+    ep = row(price={"value": "0.01"}, settle={"usage": {"unit": "usd", "terms": [
+        {"path": "response.in", "rate": "0.001"}, {"path": "response.out", "rate": "0.001"}]}})
+    assert call(ep, answer=meters)[1].actual_micro == 10000
+
+
+def test_a_batch_stream_settles_at_its_closing_summary_line():
+    ep = row(settle={"usage": {"path": "response.summary.cost", "unit": "credit"}})
+    stream = b'{"url": "https://a.example", "cost": "0.250"}\n{"summary": {"cost": "1.250"}}\n'
+    assert call(ep, answer=stream)[1].actual_micro == 25000
+
+
 def test_usage_missing_zero_bills_nothing_when_the_answer_leaves_its_meter_out():
     ep = row(settle={"usage": {"path": "response.used", "unit": "credit", "missing": 0}})
     assert call(ep, answer={"used": 3})[1].actual_micro == 60000
@@ -484,8 +508,6 @@ def test_an_async_terminal_answer_settles_at_the_charge_reported_on_its_submissi
     assert cost.settle_terminal(unreported, "success", {"items": [1], "used": 1}) == hold
     assert cost.settle_terminal(unreported, "success", {"items": [], "used": 1}) == 0
     assert cost.settle_terminal(unreported, "billed_failure", {"used": 1}) == hold
-    legacy = {"when": "terminal", "amount": {"kind": "observed"}, "fallback_micro": 9, "reserve_micro": 9}
-    assert cost.settle_terminal(legacy, "success", {}) == 9
 
 
 def test_a_spooled_v2_row_keeps_every_answer_path_its_rules_read():
@@ -567,7 +589,6 @@ def test_a_v2_miss_opts_into_result_aware_caching_only_beside_a_verified_adapter
     ({**row(miss={"status": [404]}), "capability": "lookup"}, True),
     ({**row(miss={"when": {"path": "response.name", "op": "absent"}}), "capability": "lookup"}, True),
     ({**row(), "capability": "lookup"}, False),
-    ({"capability": "lookup", "miss": {"status": 404, "means": "today's spelling"}}, False),
 ])
 def test_an_adapter_without_a_miss_verifies_beside_any_v2_miss_rule(endpoint, verified):
     from pathlib import Path
@@ -618,7 +639,7 @@ def test_platform_max_bounds_treg_key_only_and_must_sit_below_max():
     assert exc.value.status_code == 400 and exc.value.detail["parameter"] == "body.n"
     assert ep["reserve"]["rows"]["platform_max"] == 100
     for bad in ({**rows, "platform_max": 1000}, {**rows, "platform_max": 2},
-                {"default": {"value": 3, "source": "legacy"}, "max": 10, "platform_max": 5}):
+                {"default": {"value": 3, "source": "docs"}, "max": 10}):
         with pytest.raises(ValueError):
             row(reserve={"rows": bad})
 

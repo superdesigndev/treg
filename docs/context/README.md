@@ -16,7 +16,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Archive - versioned history and cache admission](architecture/archive.md) | building |
 | [Auth & secrets - injectors, encryption, OAuth freshness, health](architecture/auth-secrets.md) | shipped |
 | [Call events - one pseudonymous event per call, to an Iceberg table outside Postgres](architecture/call-events.md) | shipped |
-| [Catalog schema - the strict models every catalog reader shares, in today's spelling and v2](architecture/catalog-schema.md) | building |
+| [Catalog schema - the strict models every catalog reader shares](architecture/catalog-schema.md) | building |
 | [Endpoint catalog - what you can DO with a connected key, and which provider should do it](architecture/catalog.md) | shipped |
 | [Application composition and deployment roles](architecture/composition.md) | shipped |
 | [Data model — the registry tables, async DB, audit writer](architecture/data-model.md) | shipped |

@@ -878,67 +878,6 @@ async def test_a_body_sent_to_a_strict_get_tool_is_told_the_method(clients: Asyn
     assert "query parameters" in detail and detail.endswith("add --method GET")
 
 
-@pytest.mark.parametrize(("body", "expected"), [
-    # a task array (`[{..., "limit": 3}]`): the first task's limit
-    ([{"url": "https://x.co/", "limit": 3}], 3),
-    # companyenrich `pageSize`, exa `numResults`, a nested `pagination.size`: a 2-row page must
-    # not reserve (and settle at) the 20-row default ($0.196 charged live for 2 rows at $0.0098 each)
-    ({"pageSize": 2, "technologies": ["stripe"]}, 2),
-    ({"query": "x", "numResults": 3}, 3),
-    ({"query": {}, "pagination": {"size": 4}}, 4),
-    ({"query": {}, "pagination": {"page": 0}}, None),
-    # influencersclub discovery nests its page under `paging`
-    ({"paging": {"limit": 10}, "filters": {}}, 10),
-    # one row per listed item: moz `targets` (a 1-target body settled 20 quota rows live)
-    ({"targets": ["moz.com"], "distributions": True}, 1),
-    ({"domains": ["a.com", "b.com"]}, 2),
-    # lusha buying-group: `contactsLimit` caps contacts PER COMPANY and is the whole bill
-    ({"companies": [{"domain": "microsoft.com"}], "contactsLimit": 5}, 5),
-    # lusha people.enrich and companies.enrich: the `contacts` / `companies` arrays count, or a
-    # single lookup reserves the 20-row default (20x)
-    ({"contacts": [{"firstName": "Jane", "lastName": "Doe", "companyDomain": "lusha.com"}],
-      "reveal": ["emails"]}, 1),
-    ({"companies": [{"domain": "a.com"}, {"domain": "b.com"}, {"domain": "c.com"}]}, 3),
-])
-def test_body_limit_reads_the_row_count_the_request_names(body, expected):
-    assert call_resolution._body_limit(json.dumps(body).encode()) == expected
-
-
-@pytest.mark.parametrize(("body", "credits"), [
-    ({"query": "fintech companies in San Francisco", "pageSize": 5}, 7),
-    ({"query": "fintech companies in San Francisco", "pageSize": 5, "pageToken": "   "}, 7),
-    ({"pageToken": "tok", "pageSize": 5}, 5),
-    ({"pageToken": " tok ", "pageSize": 5}, 5),
-])
-def test_fiber_ai_natural_language_first_page_reserves_interpretation(body, credits):
-    """A first page holds pageSize credits plus the 2-credit NL fee; a pageToken page does not.
-
-    pageToken counts only as a non-empty string. Raw micro-USD, before margin: one fiber-ai
-    credit is $0.02, so pageSize 5 is 100_000 and a first page is 140_000.
-    """
-    cat = catalog_store.load()
-    endpoint_id = "fiber-ai.people.search.natural_language"
-    cost = cat.cost_view(cat.by_id[endpoint_id]["cost"], "fiber-ai")
-    credit = call_resolution._usd_to_micro(cat.credit_rates["fiber-ai"])
-    assert credit == 20_000
-    estimate, unit = call_resolution._marketplace_pricing(
-        "fiber-ai", endpoint_id, cost, {}, json.dumps(body).encode(),
-    )
-    assert (estimate, unit) == (credits * credit, credit), body
-
-
-def test_fiber_ai_people_search_does_not_add_the_interpretation_fee():
-    """The +2 is only the natural-language run. A filtered people search stays pageSize credits."""
-    cat = catalog_store.load()
-    endpoint_id = "fiber-ai.people.search"
-    cost = cat.cost_view(cat.by_id[endpoint_id]["cost"], "fiber-ai")
-    credit = call_resolution._usd_to_micro(cat.credit_rates["fiber-ai"])
-    estimate, unit = call_resolution._marketplace_pricing(
-        "fiber-ai", endpoint_id, cost, {}, json.dumps({"pageSize": 5}).encode(),
-    )
-    assert (estimate, unit) == (5 * credit, credit)
-
-
 async def test_unmetered_call_keeps_the_callers_readable_encodings(clients: AsyncClient):
     """Tier 2 (org's own key) still streams, and keeps the caller's compression choice minus the
     codings the error scan cannot read."""
@@ -1158,25 +1097,6 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
         get_settings.cache_clear()
 
 
-def test_theirstack_platform_holds_match_the_credit_prices():
-    from treg.domain.catalog import store as catalog_store
-
-    catalog = catalog_store.load()
-    for endpoint, body, hold in (
-        ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, 40_000),
-        ("theirstack.companies.search", {"limit": 2, "company_domain_or": ["stripe.com"]}, 120_000),
-        ("theirstack.companies.technologies", {"company_domain": "stripe.com"}, 60_000),
-    ):
-        ep = catalog.by_id[endpoint]
-        assert catalog.platform_eligible(ep)
-        estimate, unit = call_resolution._marketplace_pricing(
-            "theirstack", endpoint, catalog.cost_view(ep["cost"], "theirstack"), {},
-            json.dumps(body).encode())
-        assert estimate == hold and unit > 0
-    assert not catalog.platform_eligible(catalog.by_id["theirstack.account.balance"])
-    assert not catalog.platform_eligible(catalog.by_id["theirstack.account.credits_consumption"])
-
-
 @pytest.mark.parametrize(("endpoint", "body", "answer", "credits"), [
     ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [], 0),
     ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{"id": "1"}], 1),
@@ -1249,21 +1169,6 @@ def test_a_platform_check_and_the_money_rule_bound_an_apify_run_on_treg_s_key(it
         return
     enforce()
     assert call_resolution.price_call(ep, query, b'{}', set()).estimate_micro == hold
-
-
-@pytest.mark.parametrize(("endpoint", "body", "expected"), [
-    ("openmart.businesses.search", {"query": "coffee", "limit": 1}, 29_800),
-    ("openmart.businesses.search", {"query": "coffee", "limit": 4}, 59_600),
-    ("openmart.companies.search", {"pagination": {"limit": 25}}, 238_400),
-    ("openmart.businesses.lookup.openmart", ["a", "b", "c"], 29_800),
-])
-def test_openmart_reservations_use_the_same_whole_credit_rounding(endpoint, body, expected):
-    cat = catalog_store.load()
-    cost = cat.cost_view(cat.by_id[endpoint]["cost"], "openmart")
-    estimate, unit = call_resolution._marketplace_pricing(
-        "openmart", endpoint, cost, {}, json.dumps(body).encode())
-    assert estimate == expected
-    assert unit == 29_800
 
 
 @pytest.mark.parametrize(("endpoint", "body"), [
@@ -1523,76 +1428,6 @@ def test_local_run_cannot_export_a_platform_binding():
                 cli={"enabled": True, "bin": "sh", "inject": [{"via": "env", "name": "TIKHUB_API_KEY"}]})
     assert all(b.get("secret_id") is None for b in tool.bindings)
     assert localrun._resolve_secret_id(tool.cli["inject"][0], tool) is None
-
-
-def test_platform_estimate_normalizes_per_result_pricing():
-    """A per-row price needs a row count: the caller's own limit param, else a page, and capped so one
-    call can't reserve an org's whole balance."""
-    per_call = {"type": "per_call", "usd": 0.002}
-    assert call_resolution._platform_estimate_micro(per_call, {}) == 2_000
-    per_row = {"type": "per_result", "usd": 0.0001}
-    assert call_resolution._platform_estimate_micro(per_row, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
-    assert call_resolution._platform_estimate_micro(per_row, {"limit": "5"}) == 500
-    assert call_resolution._platform_estimate_micro(per_row, {"limit": "100000"}) == 0.0001 * call_resolution._PLATFORM_PAGE_MAX * 1_000_000
-    assert call_resolution._platform_estimate_micro({"type": "per_call", "usd": None}, {}) == 0
-    # rounds UP — a sub-micro fraction must never round to free
-    assert call_resolution._platform_estimate_micro({"type": "per_call", "usd": 0.0000005}, {}) == 1
-
-
-def test_platform_estimate_prices_text_to_speech_by_input_characters():
-    """MiniMax publishes TTS per character, so the request's text length—not a result-page
-    default or a flat call price—sets the reserve. Unicode code points count as characters."""
-    hd = {"type": "per_success", "unit": "character", "usd": 0.0001}
-    turbo = {"type": "per_success", "unit": "character", "usd": 0.00006}
-    assert call_resolution._platform_estimate_micro(hd, {}, b'{"text":"Hello."}') == 600
-    assert call_resolution._platform_estimate_micro(turbo, {}, ' {"text":"Hi 👋"}'.encode()) == 240
-    assert call_resolution._platform_estimate_micro(hd, {}, b'{"text":""}') == 100
-    assert call_resolution._platform_estimate_micro(hd, {}, b'not-json') == 100
-
-
-def test_platform_estimate_counts_input_entities_not_a_page():
-    """A price per TARGET / DOMAIN / KEYWORD is per thing asked about, never per returned row: with
-    no limit param the 20-row page default billed a one-target SE Ranking summary 20x ($0.358 for a
-    $0.0179 call) and a one-domain Serpstat overview likewise (behavehealth, 2026-09-04). The
-    request names the count — repeated or comma-separated query values, a body array (top level or
-    a JSON-RPC `params`), else exactly one — and `call` is always one."""
-    est = call_resolution._platform_estimate_micro
-    per_target = {"type": "per_result", "unit": "target", "usd": 0.0179}
-    assert est(per_target, {}) == 17_900                                       # catalog display: one call
-    assert est(per_target, {"target": "bestnotes.com", "mode": "domain"}) == 17_900
-    assert est(per_target, {"target": "a.com,b.com,c.com"}) == 3 * 17_900
-    # a real QueryValues-shaped object with repeated keys
-    class Q:
-        def __init__(self, items): self._i = items
-        def get(self, k, d=None): return next((v for kk, v in self._i if kk == k), d)
-        def multi_items(self): return list(self._i)
-    assert est(per_target, Q([("target", "a.com"), ("target", "b.com")])) == 2 * 17_900
-    assert est(per_target, Q([("targets[]", "a.com"), ("targets[]", "b.com")])) == 2 * 17_900
-    # serpstat JSON-RPC: the domains live under params
-    per_domain = {"type": "per_result", "unit": "domain", "usd": 0.0025}
-    body = b'{"id":"1","method":"SerpstatDomainProcedure.getDomainsInfo","params":{"domains":["a.com","b.com"],"se":"g_us"}}'
-    assert est(per_domain, {}, body) == 5_000
-    assert est(per_domain, {}, b'{"params":{"domains":["only.com"],"se":"g_us"}}') == 2_500
-    # seranking keywords export: a 5,000-keyword body is 5,000 keywords, not a 100-row cap
-    per_kw = {"type": "per_result", "unit": "keyword", "usd": 0.00179}
-    kw_body = ('{"keywords":' + str([f"k{i}" for i in range(5000)]).replace("'", '"') + '}').encode()
-    assert est(per_kw, {"source": "us"}, kw_body) == 5000 * 1_790
-    # a limit param on an entity-priced route is NOT a row count
-    assert est(per_target, {"target": "a.com", "limit": "50"}) == 17_900
-    # `call` is the flat case whatever the request carries
-    assert est({"type": "per_result", "unit": "call", "usd": 0.002}, {}, b'{"domain":"x.com","roles":["ceo","cto"]}') == 2_000
-    # row-priced routes keep the page semantics
-    assert est({"type": "per_result", "unit": "row", "usd": 0.0001}, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
-    assert est({"type": "per_result", "unit": "quota_row", "usd": 0.006667}, {}, b'{"target":"x.com","limit":1}') == 6_667
-
-
-def test_brightdata_estimate_counts_the_body_array():
-    """Bright Data bills per record delivered and takes its targets as a bare JSON array, so the
-    reserve has to scale with the array's LENGTH — there is no limit param in the query to read."""
-    cost = {"type": "per_result", "usd": 0.0015}
-    assert call_resolution._platform_estimate_micro(cost, {}, json.dumps([{"url": "a"}]).encode()) == 1_500
-    five = json.dumps([{"url": u} for u in "abcde"]).encode()
-    assert call_resolution._platform_estimate_micro(cost, {}, five) == 7_500
 
 
 # ---- idempotent calls: step 1, the table and its tenant boundary ----------------------------
@@ -2522,7 +2357,7 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
 
 def _x_hold(ep: dict, query: list[tuple[str, str]] = (), body: bytes = b"") -> tuple[int, str]:
     row = call_resolution.billed_row(oauth_providers.get("x"), ep, ep["method"])
-    pricing = call_resolution._v2_pricing(row, settlement_basis.request_evidence(list(query), body))
+    pricing = call_resolution._pricing(row, settlement_basis.request_evidence(list(query), body))
     return pricing.estimate_micro, row["id"]
 
 
@@ -2582,57 +2417,6 @@ async def test_tomba_domain_search_settles_returned_emails(
     assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
     assert telemetry['cost_observed_micro'] == credits * 8_900
     assert telemetry['cost_charged_micro'] == credits * 8_900
-
-
-_TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_result'}
-
-
-@pytest.mark.parametrize(('fields', 'body'), [
-    # unknown result shapes keep the estimate
-    *[(_TOMBA_LIST, body) for body in [b'{}', b'not json']],
-    # the domain-search count does not apply to other endpoints
-    ({'endpoint_id': 'tomba.people.email.verify', 'cost_type': 'per_call'},
-     b'{"data": {"emails": []}}'),
-    # an unknown page size is never guessed from the email count
-    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 8_900},
-       json.dumps({'data': {'emails': [{'email': 'person@company.example'}]},
-                   'meta': {'pageSize': page_size}}).encode())
-      for page_size in [None, "20"]],
-])
-def test_tomba_settles_at_the_estimate_without_countable_evidence(fields, body):
-    assert call_settle._observed_cost_micro(_mk('tomba', **fields), body) is None
-
-
-@pytest.mark.parametrize('endpoint,query,body,expected', [
-    ('people.search.domain', {}, {}, 4834),
-    ('people.search.domain', {'title': 'CEO'}, {}, 96680),
-    ('companies.search', {}, {}, 48340),
-    ('companies.search', {}, {'per_page': 1}, 4834),
-    ('companies.search', {}, {'per_page': 100}, 483400),
-])
-def test_quickenrich_reserves_real_page_size(endpoint, query, body, expected):
-    cat = catalog_store.load()
-    ep = cat.by_id['quickenrich.' + endpoint]
-    cost = cat.cost_view(ep['cost'], 'quickenrich')
-    estimate, unit = call_resolution._marketplace_pricing('quickenrich', ep['id'], cost, query, json.dumps(body).encode())
-    assert (estimate, unit) == (expected, 4834)
-
-
-@pytest.mark.parametrize('unit,amount,expected', [
-    ('usd', 0, 0), ('usd', '0.0000015', 2), ('usd', 0.025, 25000), ('usd', '0.0015', 1500),
-    ('credit', 0, 0), ('credit', 3, 3000), ('credit', '2', 2000),
-    *[(unit, bad, None) for unit in ('usd', 'credit')
-      for bad in (None, True, -1, 'bad', 'NaN', 'Infinity', {})],
-])
-def test_reported_charge_uses_catalog_path_for_any_provider(monkeypatch, unit, amount, expected):
-    endpoint = {'id': 'example.lookup', 'provider': 'example', 'cost': {
-        'type': 'per_call', 'value': 0.03, 'currency': 'USD',
-        'reported_charge': {'path': 'billing.actual', 'unit': unit},
-    }}
-    monkeypatch.setitem(catalog_store.load().by_id, endpoint['id'], endpoint)
-    body = json.dumps({'billing': {'actual': amount}, 'credits': {'jobCredits': 999}}).encode()
-    assert call_settle._observed_cost_micro(
-        _mk('example', endpoint_id=endpoint['id'], reported_charge_unit_micro=1_000), body) == expected
 
 
 @pytest.mark.parametrize('endpoint,name,value', [
@@ -2807,41 +2591,11 @@ def test_email_path_keeps_at_sign_but_cannot_inject_path_or_query():
     assert url.endswith('person@example.com%2Fextra%3Fx%3D1%23fragment')
 
 
-@pytest.mark.parametrize(
-    "endpoint,body,expected",
-    [
-        ("dropleads.companies.enrich", {"domains": [f"{i}.test" for i in range(25)],
-                                         "companyNames": [str(i) for i in range(25)]}, 90_000),
-        ("dropleads.companies.search", {"filters": {},
-                                         "pagination": {"page": 1, "limit": 50}}, 90_000),
-        ("dropleads.companies.search", {"filters": {},
-                                         "pagination": {"page": 1, "limit": "50"}}, 90_000),
-    ],
-)
-def test_dropleads_request_shapes_reserve_exact_valid_maxima(endpoint, body, expected):
-    catalog = catalog_store.load()
-    ep = catalog.by_id[endpoint]
-    cost = catalog.cost_view(ep["cost"], "dropleads")
-    estimate, _ = call_resolution._marketplace_pricing(
-        "dropleads", endpoint, cost, {}, json.dumps(body).encode()
-    )
-    assert estimate == expected
-
-
 def test_every_catalog_row_prices_an_empty_request():
     """Pricing runs on every tier before the credential is chosen, so a row whose fx rate is
-    `usd: null` (own-key only) must price at an informational zero, never raise. A
-    platform-eligible row with a missing rate still raises, which fails this test."""
+    `usd: null` (own-key only) must price at an informational zero, never raise."""
     cat = catalog_store.load()
     for ep in cat.endpoints:
-        call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())
-
-
-def test_platform_eligible_row_with_a_null_rate_still_raises(monkeypatch):
-    cat = catalog_store.load()
-    ep = {k: v for k, v in cat.by_id["findymail.verify"].items() if k != "bill"}
-    monkeypatch.setattr(type(cat), "platform_eligible", lambda self, endpoint: True)
-    with pytest.raises(ValueError):
         call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())
 
 

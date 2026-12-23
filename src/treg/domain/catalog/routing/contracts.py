@@ -16,7 +16,6 @@ from ....free_mail import personal_email
 from ... import plugins
 from .. import outcome
 from ..params import list_only, wire
-from ..schema.v2 import is_v2
 from . import paths as P
 from . import row_filters
 from .segments import SEGMENTERS
@@ -388,8 +387,8 @@ class Adapter:
         return bool(self.billed_miss) and bool(P.evaluate(self.billed_miss, provider_body))
 
     def is_miss(self, provider_body: Any, endpoint: dict | None = None) -> bool:
-        """The adapter's `miss` or `billed_miss` expression, or, for a v2 row (whose adapter only
-        maps fields), the row's own 2xx miss rule."""
+        """The adapter's `miss` or `billed_miss` expression, or, for a row whose adapter only
+        maps fields, the row's own 2xx miss rule."""
         if self.is_billed_miss(provider_body):
             return True
         if self.miss:
@@ -874,60 +873,29 @@ def parse_adapters(doc: dict) -> dict[str, Adapter]:
 
 
 def miss_status(endpoint: dict) -> int | None:
-    """The ERROR status this endpoint's YAML declares as "no result" (`miss: {status, means}`),
-    or None. Only a 4xx counts: a `status: 200` block documents a 2xx the adapter's own `miss`
-    predicate decides, and honouring it here would call every success a miss. A v2 row lists its
-    statuses; this is the first."""
+    """The first ERROR status this endpoint's `miss` rule lists as "no result", or None."""
     m = endpoint.get("miss")
-    if is_v2(endpoint):
-        return m["status"][0] if isinstance(m, dict) and m.get("status") else None
-    if isinstance(m, dict) and m.get("status") is not None:
-        try:
-            status = int(m["status"])
-        except (TypeError, ValueError):
-            return None
-        return status if 400 <= status < 500 else None
-    return None
+    return m["status"][0] if isinstance(m, dict) and m.get("status") else None
 
 
 def declared_miss(endpoint: dict, status: int, body: Any) -> bool:
     """True when a child's ERROR status is the endpoint's declared "no result" answer — the ONE
-    reader of the `miss:` block for the router and the arena, so both agree.
-
-    `miss: {status}` matches on status alone. `miss: {status, when}` adds a body predicate in the
-    adapter expression language (`when: "error_code == 'NO_MATCH'"`) for providers whose one
-    status carries both a miss and a fault (prospeo 400: NO_MATCH vs INVALID_DATAPOINTS). `body`
-    is the raw bytes or the parsed document; only a JSON object can satisfy a predicate, and a
-    predicate that raises reads as "not a miss"."""
-    if is_v2(endpoint):
-        doc = _document(body)
-        raw = bytes(body) if isinstance(body, (bytes, bytearray)) else body.encode() \
-            if isinstance(body, str) else json.dumps(body).encode()
-        return outcome.status_miss(endpoint, status, doc,
-                                   answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
-    if status != miss_status(endpoint):
-        return False
-    return _body_matches((endpoint.get("miss") or {}).get("when"), body)
+    reader of the `miss:` block for the router and the arena, so both agree. `body` is the raw
+    bytes or the parsed document."""
+    doc = _document(body)
+    raw = bytes(body) if isinstance(body, (bytes, bytearray)) else body.encode() \
+        if isinstance(body, str) else json.dumps(body).encode()
+    return outcome.status_miss(endpoint, status, doc,
+                               answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
 
 
 def declared_not_found(endpoint: dict, status: int, body: Any) -> bool:
     """True when a child's answer is the endpoint's declared "the target does not exist" answer
     (`not_found: {status, when?, means}`): the page or record is gone at its source, so another
     provider can only find the same nothing, or answer an empty page that looks like a success.
-    `status` is one status or a list (a 2xx is allowed: some providers answer 200 and name the
-    target's 404 in the body); `when` narrows it with a body predicate, as for `miss:`."""
-    if is_v2(endpoint):
-        return outcome.not_found(endpoint, status, _document(body))
-    nf = endpoint.get("not_found")
-    if not isinstance(nf, dict) or nf.get("status") is None:
-        return False
-    wanted = nf["status"] if isinstance(nf["status"], list) else [nf["status"]]
-    try:
-        if status not in {int(s) for s in wanted}:
-            return False
-    except (TypeError, ValueError):
-        return False
-    return _body_matches(nf.get("when"), body)
+    `status` lists its statuses (a 2xx is allowed: some providers answer 200 and name the target's
+    404 in the body); `when` narrows it with a body predicate, as for `miss:`."""
+    return outcome.not_found(endpoint, status, _document(body))
 
 
 def _document(body: Any) -> Any:
@@ -937,24 +905,6 @@ def _document(body: Any) -> Any:
         except ValueError:
             return None
     return body
-
-
-def _body_matches(when: Any, body: Any) -> bool:
-    """No predicate matches every body; a predicate matches only a JSON object it evaluates true on."""
-    if not when:
-        return True
-    doc = body
-    if isinstance(body, (bytes, bytearray, str)):
-        try:
-            doc = json.loads(body)
-        except ValueError:
-            return False
-    if not isinstance(doc, dict):
-        return False
-    try:
-        return bool(P.evaluate(str(when), doc))
-    except Exception:  # noqa: BLE001 — a broken predicate must never crash a call
-        return False
 
 
 def _as_url(v: Any) -> str | None:
@@ -1099,10 +1049,10 @@ def answer_of(provider_body: Any) -> plugins.Answer:
 
 
 def _found_nothing(endpoint: dict, example: Any) -> bool:
-    """Beside a status-only miss rule, a v2 row's `error` rule says what a 2xx that found nothing
-    looks like, so an example it judges an error is the miss today's adapter expression read."""
+    """Beside a status-only miss rule, a row's `error` rule says what a 2xx that found nothing
+    looks like, so an example it judges an error is the miss its adapter would read."""
     rule = endpoint.get("miss")
-    return (is_v2(endpoint) and isinstance(rule, dict) and "status" in rule
+    return (isinstance(rule, dict) and "status" in rule
             and not outcome.declares_miss(endpoint)
             and outcome.judge(endpoint, 200, example, answer=answer_of(example)).state == "error")
 
@@ -1112,7 +1062,7 @@ def verify(adapter: Adapter, contract: Contract, endpoint: dict, example: Any) -
     view of it, and `out` must fill every required core field from the example response (or the
     example must be a recognised miss). Anything else = not a candidate."""
     if not adapter.accepts or not adapter.out_map or not (
-            adapter.miss or (is_v2(endpoint) and isinstance(endpoint.get("miss"), dict))):
+            adapter.miss or isinstance(endpoint.get("miss"), dict)):
         return False, "adapter incomplete"
     tr = endpoint.get("test_request") or {}
     # Reconstruct the identity from the test request through the adapter's own `in` map.

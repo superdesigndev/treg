@@ -102,20 +102,18 @@ def test_views_price_the_requested_catalog_directory(tmp_path):
 endpoints:
   - id: demo.rows
     platform: web
-    cost:
-      type: per_result
-      value: 0.01
-      confidence: documented
-      reserve: {rows: {param: queryParams.limit, default: {value: 1, source: docs}, max: 25}}
-      bills_miss: true
-      miss_units: 2
+    price: {value: '0.01', unit: result}
+    provenance: {source: docs, source_url: 'https://example.com', checked: '2026-10-01', confidence: documented}
+    reserve: {rows: {param: query.limit, default: {value: 1, source: docs}, max: 25}}
+    settle: {count: {path: response.rows}}
+    bill: {miss: 2}
   - id: demo.table
     platform: web
     input: {body: {mode: {type: string, default: small}}}
-    cost:
-      type: per_success
-      table: [{when: {body.mode: small}, value: 0.2}]
-      fallback: {value: 0.5, note: ceiling}
+    price:
+      table: [{when: [{path: body.mode, op: equals, value: small}], value: '0.2'}]
+      fallback: {value: '0.5', note: ceiling}
+    provenance: {source: docs, source_url: 'https://example.com', checked: '2026-10-01', confidence: documented}
 """)
     out = tmp_path / "views.json"
     assert catalog_dump.main(["--views", str(out), "--catalog", str(tmp_path)]) == 0
@@ -196,14 +194,14 @@ def test_another_checkouts_catalog_is_read_with_its_own_violation_list(tmp_path,
     catalog.mkdir()
     (catalog / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
     (catalog / "demo.yaml").write_text(
-        "provider: demo\nendpoints:\n  - {id: demo.x, platform: web, input: {body: {q: {bogus: 1}}}}\n")
+        "provider: demo\nproposed_capabilities: {}\nendpoints:\n  - {id: demo.x, platform: web}\n")
     try:
-        with pytest.raises(ValueError, match="bogus"):
+        with pytest.raises(ValueError, match="proposed_capabilities"):
             catalog_dump.dump(catalog)
         listed = tmp_path / "domain/catalog/schema"
         listed.mkdir(parents=True)
         (listed / "violations.yaml").write_text(
-            "rejected:\n  - {at: demo.x, path: input.body, reason: kept by that checkout}\n")
+            "rejected:\n  - {at: demo.yaml, path: proposed_capabilities, reason: kept by that checkout}\n")
         assert "demo.x" in json.loads(catalog_dump.dump(catalog))["by_id"]
     finally:
         violations.load.cache_clear()

@@ -8,7 +8,6 @@ import logging
 import tempfile
 import time
 import weakref
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -92,96 +91,9 @@ def _platform_billable(status_code: int, cost_type: str) -> bool:
 _PLATFORM_BODY_MAX = 8 * 1024 * 1024  # complete response evidence ceiling; free final downloads stream
 
 
-def _rows_billed_micro(mk: MarketplaceCall, ep: dict | None, rows: int | None) -> int | None:
-    """What `rows` billed rows cost, never more than the hold. For a credit-priced row
-    `mk.unit_micro` is ONE provider credit, so it is scaled by the row's credits (`cost.value`).
-    Capped at the reserve because a row whose catalog `unit` names an input entity (`call`,
-    `keyword`, `domain`) reserves per thing asked about, not per row returned: counting may only ever
-    lower such a bill."""
-    if rows is None:
-        return None
-    raw = (ep or {}).get("cost") or {}
-    per_row = mk.unit_micro
-    if raw.get("currency") == "credit":
-        try:
-            credits = Decimal(str(raw.get("value", 1)))
-            per_row = int(credits * mk.unit_micro)
-        except (InvalidOperation, ValueError):
-            return None
-    return min(rows * per_row, mk.estimate_micro)
-
-
-def _usage_document(body: bytes):
-    """The document a `settle: usage` path reads: the JSON body, or, for an NDJSON stream, its LAST
-    line (a stream that closes with a summary line totalling the call)."""
-    try:
-        return json.loads(body)
-    except ValueError:
-        pass
-    last = next((ln for ln in reversed(body.splitlines()) if ln.strip()), b"")
-    try:
-        return json.loads(last) if last else None
-    except ValueError:
-        return None
-
-
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
-    """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say.
-    A v2 row reads its own `settle.reported`."""
-    if mk.cost_terms is not None:
-        return call_cost.reported(mk.cost_terms, call_cost.document(body), headers)
-    if not body:
-        return None
-    try:
-        doc = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return None
-    if not isinstance(doc, dict):
-        return None
-    ep = catalog_store.load().by_id.get(mk.endpoint_id)
-    reported = (ep.get("cost") or {}).get("reported_charge") if ep else None
-    if reported:
-        amount = _dig(doc, reported["path"])
-        if isinstance(amount, (int, float, str)) and not isinstance(amount, bool):
-            try:
-                value = Decimal(str(amount))
-                if value.is_finite() and value >= 0:
-                    unit_micro = (1_000_000 if reported["unit"] == "usd"
-                                  else mk.reported_charge_unit_micro)
-                    if unit_micro > 0:
-                        return int((value * unit_micro).quantize(
-                            Decimal("1"), rounding=ROUND_HALF_UP))
-            except (InvalidOperation, ValueError, OverflowError):
-                pass
-        status = doc.get("status")
-        if amount is None and type(status) is int and status >= 400:
-            # HarvestAPI answers a full queue (429) or no backend (503) as a 200 without `cost`.
-            return 0
-        # Missing or invalid charge evidence leaves the normal miss/base rules in force.
-    counted = (ep.get("cost") or {}).get("settle") if ep else None
-    if isinstance(counted, dict) and mk.unit_micro > 0:
-        rows = _dig(doc, counted["count"]["path"])
-        return _rows_billed_micro(mk, ep, len(rows) if isinstance(rows, list) else None)
-    # GENERIC miss rule: a `per_success` endpoint bills only when it found something, and the
-    # routing adapter (catalog/adapters.yaml, fixture-verified at load) already knows what "nothing"
-    # looks like in this provider's body. A miss its `billed_miss` names is one the provider charged
-    # for, so it settles as a success does.
-    if mk.cost_type == "per_success" and isinstance(doc, dict):
-        cat = catalog_store.load()
-        if (rule := (cat.by_id.get(mk.endpoint_id) or {}).get("expect")):
-            try:
-                if _dig(doc, rule["json_path"]) != rule.get("equals"):
-                    return 0
-            except Exception:  # noqa: BLE001
-                pass
-        adapter = cat.adapters.get(mk.endpoint_id)
-        if adapter is not None and adapter.verified:
-            try:
-                if adapter.is_miss(doc) and not adapter.is_billed_miss(doc):
-                    return 0
-            except Exception:  # noqa: BLE001 — a predicate that cannot decide settles at the estimate
-                pass
-    return None
+    """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say."""
+    return call_cost.reported(mk.cost_terms, call_cost.document(body), headers)
 
 
 def rejected_submission_charge_micro(mk: MarketplaceCall, body: bytes, headers) -> int:
@@ -206,12 +118,6 @@ def answered_submission_charge_micro(mk: MarketplaceCall, status: int, body: byt
     if answered_on_submission(mk.async_descriptor, document) is None:
         return None
     return rejected_submission_charge_micro(mk, body, headers)
-
-
-def _dig(doc, dotted: str):
-    """The one dotted-path reader (`domain.asynctasks.json_path`), under the name settle grew up
-    with: an `expect` rule means at settle time exactly what it meant at verification time."""
-    return json_path(doc, dotted)
 
 
 def _buffer_limit(message: str) -> GatewayFailed:
@@ -515,17 +421,13 @@ def decide_settle(
     no network; reads the catalog and settings of this checkout. `cached_headers` are the
     reported-charge headers the archive stored with a hit's answer ({name: value or None}); a hit
     whose snapshot stored none for the row's header settles with that figure unknown."""
-    if mk.cost_terms is not None:
-        header = ((mk.cost_terms.get("settle") or {}).get("reported") or {}).get("header")
-        if cached_hit and header and header.lower() in (cached_headers or {}):
-            # The figure the archive stored with this answer, read as the live answer read it.
-            stored = cached_headers[header.lower()]
-            headers, cached_hit = ({header: stored} if stored is not None else {}), False
-        billable, reason, observed, actual = _decide_v2(mk, status_code, body, headers, reason,
-                                                        observed_override, cached_hit)
-    else:
-        billable, reason, observed, actual = _decide_legacy(mk, status_code, body, headers, reason,
-                                                            observed_override)
+    header = ((mk.cost_terms.get("settle") or {}).get("reported") or {}).get("header")
+    if cached_hit and header and header.lower() in (cached_headers or {}):
+        # The figure the archive stored with this answer, read as the live answer read it.
+        stored = cached_headers[header.lower()]
+        headers, cached_hit = ({header: stored} if stored is not None else {}), False
+    billable, reason, observed, actual = _decide(mk, status_code, body, headers, reason,
+                                                 observed_override, cached_hit)
     repeat_percent = get_settings().archive_hit_repeat_price_percent
     if billable and cached_repeat and actual is not None:
         # The repeat price: the team already paid full price for this question once (live or
@@ -550,10 +452,10 @@ def _capacity_release(mk: MarketplaceCall, status_code: int, headers, body: byte
     return f"capacity_{signal.kind}" if capacity_signatures.is_exhausting(signal) else ""
 
 
-def _decide_v2(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
-               observed_override: int | None,
-               cached_hit: bool = False) -> tuple[bool, str, int | None, int | None]:
-    """The v2 settlement order (`call.cost`): no answer and a 3xx or 5xx release; a 4xx releases
+def _decide(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
+            observed_override: int | None,
+            cached_hit: bool = False) -> tuple[bool, str, int | None, int | None]:
+    """The settlement order (`call.cost`): no answer and a 3xx or 5xx release; a 4xx releases
     unless it reports a charge the row reads (`settle.reported.ok_only`) and is the caller's fault;
     a 2xx is billed by `free_when`, the reported charge, the outcome and `bill`, then the `settle`
     form; and an answer that would be billed is released when it carries a capacity signature. A
@@ -580,45 +482,6 @@ def _decide_v2(mk: MarketplaceCall, status_code: int | None, body: bytes, header
             headers=headers, request_data=mk.request_data, archived=cached_hit)
     if billable and (capacity := _capacity_release(mk, status_code, headers, body)):
         return False, capacity, None, None
-    return billable, reason, observed, actual
-
-
-def _decide_legacy(mk: MarketplaceCall, status_code: int | None, body: bytes, headers, reason: str,
-                   observed_override: int | None) -> tuple[bool, str, int | None, int | None]:
-    billable = status_code is not None and _platform_billable(status_code, mk.cost_type)
-    if billable and mk.tier == "platform":
-        # A 4xx the status set calls the caller's fault, or even a 2xx, may still be OUR account
-        # running dry in a vendor's own dialect (Apollo's 422 "Insufficient credits"). Ask the
-        # signature table before charging: billing it would take the caller's money for treg's empty account, and once
-        # overflow serves the same request through an aggregator they would pay twice. (The
-        # overflow child never reaches here with such a body: `with_vendor_verdict` diverts it.)
-        signal = capacity_signatures.classify(mk.provider, status_code, headers, body[:4096])
-        if capacity_signatures.is_exhausting(signal):
-            billable, reason = False, f"capacity_{signal.kind}"
-    # `observed_override`: the overflow child cycle knows its cost from the aggregator's envelope, not
-    # from the vendor body - the caller pays exactly that, whatever the vendor's own billing shape.
-    observed = ((observed_override if observed_override is not None
-                 else _observed_cost_micro(mk, body, headers)) if billable else None)
-    if billable and status_code >= 400 and not observed:
-        # A rejected request is billed on the provider's word, never on the estimate. The estimate
-        # prices a SERVED call; a 4xx served nothing, and a `per_call` rate card does not say the
-        # vendor takes a credit for a request it bounced at validation. When the body carries the
-        # vendor's own charge (`credits_charged`, `chargeInfo.creditsCharged`, `cost`…) and it is
-        # non-zero, the caller pays exactly that; when the vendor is silent or says 0, the hold is
-        # released — the same "when unclear, don't charge" rule `_NOT_THE_CALLERS_FAULT` follows.
-        billable, observed, reason = False, None, f"rejected_unbilled_{status_code}"
-    # A provider-reported zero (an adapter miss, a failed `expect` envelope, an explicit zero
-    # charge) is a fact about THIS answer and outranks any frozen basis: a price table says what a
-    # success costs, and this was not one.
-    # A `settle: usage` endpoint reads the provider's own charge from the answer (the async worker
-    # hands the terminal document; a synchronous call hands its body the same way, or a per-usage
-    # endpoint would settle at the reserve ceiling instead of the reported charge).
-    terminal = None
-    if billable and (mk.settlement_basis.get("amount") or {}).get("kind") == "usage" and body:
-        terminal = _usage_document(body)
-    actual = ((observed_override if observed_override is not None else
-               0 if observed == 0 else settlement_basis.settle(
-        mk.settlement_basis, {"observed_micro": observed, "terminal": terminal})) if billable else None)
     return billable, reason, observed, actual
 
 

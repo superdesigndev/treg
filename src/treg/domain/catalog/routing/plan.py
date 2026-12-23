@@ -227,14 +227,14 @@ def call_fee_micro(cost: dict | None) -> int:
 
 
 def miss_units(endpoint: dict | None) -> int | None:
-    """A v2 row's numeric `bill.miss`, in units of its matched price."""
+    """A row's numeric `bill.miss`, in units of its matched price."""
     rule = ((endpoint or {}).get("bill") or {}).get("miss")
     return rule if isinstance(rule, int) and not isinstance(rule, bool) and rule > 0 else None
 
 
 def bills_miss(cost: dict | None, *, endpoint: dict | None = None) -> bool:
     """Whether a child charges for a miss: explicit `bills_miss` or numeric `bill.miss` wins, then
-    a v2 free miss waives even `call_fee` unless `settle.reported` overrides it."""
+    a free miss waives even `call_fee` unless `settle.reported` overrides it."""
     cost = cost or {}
     if cost.get("type") in ("free", None):
         return False

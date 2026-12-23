@@ -53,6 +53,8 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
     "leadsforge": {"clientRequestID": "my-request-123", "jobs.[].clientRequestID": "my-request-123"},
     "lusha": {"billing.lowBalance": False},
     "anymailfinder.account": {**_auto("credits_left"), "email": "person@example.com"},
+    "agentline.account.balance": _auto("account_id", "balance", "account_since", "affordable", "rates", "uk.rates",
+                                       "uk.numbers", "uk.renewals_next_30_days"),
     "apify.account.usage": {
         **_auto("data.id", "data.username", "data.email", "data.createdAt", "data.proxy", "data.plan"),
         "data.isPaying": False, "data.profile.name": "Account Owner", "data.plan.id": "PLAN", "data.plan.tier": "TIER",
