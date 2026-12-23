@@ -35,7 +35,7 @@ endpoints:
         prospect: {type: object, required: false, note: "optional recipient context: {name, company, role}, each up to 100 characters", example: {company: "Acme Agency", role: "Founder"}}
     test_request:
       body: {email_text: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?", mode: "full", context: "cold"}
-    price: {value: '0.018', currency: USD, per: 1, unit: call, note: "one check; an identical re-check within 10 minutes is free"}
+    price: {value: '0.018', currency: USD, per: 1, unit: call, note: "one check; an identical re-check within 10 minutes can come back free with already_checked: true (best effort)"}
     people_data: false
     docs_url: https://maildignity.com/docs
 
@@ -50,10 +50,10 @@ endpoints:
     summary: "Run the fast gate only and return a PASS / REVIEW / FAIL `verdict` with `flagged` rules and their scores (0 to 1), without quoted snippets, fixes or a rewrite."
     input:
       body:
-        email_text: {type: string, required: true, minLength: 1, maxLength: 8000, note: "the full draft, subject line optional", example: "Quick question: can we meet tomorrow at 14:00?"}
+        email_text: {type: string, required: true, minLength: 1, maxLength: 8000, note: "the full draft, subject line optional", example: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?"}
         mode: {type: string, required: true, enum: [fast], note: "must be fast", example: "fast"}
     test_request:
-      body: {email_text: "Quick question: can we meet tomorrow at 14:00?", mode: "fast"}
+      body: {email_text: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?", mode: "fast"}
     price: {value: '0.018', currency: USD, per: 1, unit: call, note: "one check, same as a full audit"}
     people_data: false
     docs_url: https://maildignity.com/docs
