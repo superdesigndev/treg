@@ -2682,13 +2682,11 @@ class Pricing:
 
 def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) -> Pricing:
     """Price one catalog call from the caller's query (path params included, named by `consumed`)
-    and body, with the catalog of this checkout. Pure: no session, no network. A v2 row refuses a
-    request its pricing cannot read (`call.cost.require_request`) here, on every tier."""
+    and body, with the catalog of this checkout. Pure: no session, no network."""
     cat = catalog_store.load()
     service = ep["provider"]
     if schema.is_v2(ep):
         request_data = settlement_basis.request_evidence(query.multi_items(), body, path_names=consumed)
-        call_cost.require_request(ep, request_data)
         hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
         return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
                        settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
@@ -2972,6 +2970,7 @@ async def _resolve_catalog_tier(
         _enforce_team_label(ep, caller.org_id, body, request_headers, query)
         _enforce_caller_email(ep, caller.email, body, request_headers, query)
         if schema.is_v2(ep):
+            call_cost.require_request(ep, pricing.request_data)
             call_cost.require_rates(ep, catalog_store.load())
             call_cost.require_rows(ep, pricing.request_data, body)
             call_cost.require_money(ep, catalog_store.load(), pricing.request_data)
@@ -3143,7 +3142,10 @@ def platform_quote(ep: dict, query: QueryValues, body: bytes, *,
     provider = oauth_providers.get(ep["provider"])
     try:
         _, consumed = _marketplace_upstream(ep, provider, query)
-        estimate = price_call(ep, query, body, consumed).estimate_micro
+        pricing = price_call(ep, query, body, consumed)
+        if schema.is_v2(ep):
+            call_cost.require_request(ep, pricing.request_data)
+        estimate = pricing.estimate_micro
     except ResolutionFailed:
         return 0, "invalid_request"
     return (estimate, "") if estimate > 0 or allow_free else (0, "free")
