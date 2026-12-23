@@ -4093,6 +4093,15 @@ adapters:
     test_identity: {linkedin_url: "https://www.linkedin.com/company/google"}
     const: {queryParams.page: "1"}
     out: {posts: elements, count: "len(elements)"}
+  # HarvestAPI takes a post URL and pages by number, so the next page is counted from the answer.
+  harvestapi.linkedin.post.reactions:
+    accepts: [[post_urn], [post_id]]
+    in_expr: {queryParams.post: "coalesce(choose(starts_with(post_urn, 'http'), post_urn, fmt('https://www.linkedin.com/feed/update/{}/', post_urn)), fmt('https://www.linkedin.com/feed/update/urn:li:activity:{}/', post_id))"}
+    test_identity: {post_id: "7503320303024926720"}
+    const: {queryParams.page: "1"}
+    out: {reactions: elements, count: "len(elements)",
+          next_cursor: "choose(at_least(pagination.totalPages, pagination.pageNumber) == pagination.pageNumber, null, add(pagination.pageNumber, 1))"}
+    paging: {cursor: queryParams.page}
 
   # ---- influencers.club enrich tiers: cache result admission only (`routed: false` contracts) --
   # A hit is a platform block under `result`; an unknown creator is HTTP 400 and never recorded.

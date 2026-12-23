@@ -1114,15 +1114,18 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
         token = f"tok-{eid}"
         example = deepcopy(json.loads(catalog_store.example_path(eid).read_text()))
         out_path = adapter.out_map["next_cursor"].removeprefix("coalesce(").split(",")[0].rstrip(")")
-        P.set_path(example, out_path, token)
-        if adapter.from_upstream(example).get("next_cursor") != token:
+        if out_path.startswith("choose("):  # a page number counted from the answer, not a token it carries
+            token = adapter.from_upstream(example).get("next_cursor")
+        else:
+            P.set_path(example, out_path, token)
+        if token is None or adapter.from_upstream(example).get("next_cursor") != token:
             failures[eid] = f"out.next_cursor {out_path} does not read the token back"
             continue
         identity, variant = _fixture_identity(cat, adapter, ep)
         for cap in caps:
             given = {**identity, "limit": 2}
             cursor = call_route._next_cursor(SimpleNamespace(endpoint=ep), token, given)
-            if not cursor or not cursor.startswith("trg1.") or token in cursor:
+            if not cursor or not cursor.startswith("trg1.") or (isinstance(token, str) and token in cursor):
                 failures[eid] = f"{cap}: page one did not carry a treg cursor"
                 continue
             try:
@@ -1133,7 +1136,7 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
             query, body = adapter.to_upstream(identity, variant)
             call_route._resume_at(adapter, query, body, value)
             sent = P.get_path({"queryParams": query, "body": body}, path)
-            if served != eid or sent != token:
+            if served != eid or str(sent) != str(token):
                 failures[eid] = f"{cap}: page two went to {served} with {path}={sent!r}"
             checked += 1
     assert failures == {}, failures

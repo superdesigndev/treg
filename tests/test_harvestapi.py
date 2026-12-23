@@ -200,3 +200,39 @@ async def test_drift_flags_a_provider_cost_only_above_the_price(clients, monkeyp
         async with session_maker() as db:
             report = await reconcile.price_drift(db, datetime(2020, 1, 1), min_calls=5)
         assert [r['flagged'] for r in report if r['endpoint_id'] == COMPANY] == [flagged]
+
+
+async def test_post_reactions_route_builds_the_post_url_and_pages_by_number(clients, monkeypatch, harvest_on):
+    """A provider that pages by number still hands out treg cursors: page two asks for page 2, the
+    last page ends the list, and a post with no reactions is a miss charged as the row says."""
+    asked = []
+    row = {'id': 'r1', 'reactionType': 'LIKE', 'postId': '7', 'actor': {'id': 'a1', 'name': 'Example'}}
+
+    def upstream(request):
+        asked.append((request.url.params['post'], request.url.params['page']))
+        page = int(request.url.params['page'])
+        empty = request.url.params['post'].endswith(':9/')
+        return response(200, json={
+            'elements': [] if empty else [row], 'status': 200, 'cost': 0.004,
+            'pagination': {'pageNumber': page, 'totalPages': 0 if empty else 2, 'pageSize': 50}})
+
+    async def ask(body):
+        answer = await clients.post('/call/treg.linkedin.post.reactions', json=body)
+        assert answer.status_code == 200, answer.text
+        return answer
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
+        monkeypatch.setattr(app.state, 'http', upstream_client)
+        first = (await ask({'post_id': '7'})).json()
+        cursor = first['output']['next_cursor']
+        assert first['output']['reactions'] == [row] and cursor.startswith('trg1.')
+        last = (await ask({'post_id': '7', 'cursor': cursor})).json()
+        assert last['output']['reactions'] == [row] and last['output']['next_cursor'] is None
+        before = (await balance(clients))['balance_micro']
+        none = await ask({'post_urn': 'urn:li:ugcPost:9'})
+    assert none.json()['_treg']['outcome'] == 'miss' and 'next_cursor' not in none.json()['output']
+    assert none.headers['x-treg-cost-micro'] == '4000'
+    assert (await balance(clients))['balance_micro'] == before - 4000
+    feed = 'https://www.linkedin.com/feed/update/'
+    assert asked == [(f'{feed}urn:li:activity:7/', '1'), (f'{feed}urn:li:activity:7/', '2'),
+                     (f'{feed}urn:li:ugcPost:9/', '1')]
