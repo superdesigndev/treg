@@ -29,6 +29,7 @@ from sqlmodel import select
 from . import crypto, localrun, oauth_providers
 from .application import asynctasks as async_task_app
 from .application import call_history as call_history_app
+from .application import old_calls
 from .application import tool_requests as tool_requests_app
 from .application import end_users as end_user_app
 from .application.call import service as call_service
@@ -721,6 +722,7 @@ async def get_call(
     so without it the answer is a 404, ledger included.
     """
     of_end_user = end_user_app.call_predicates(caller.org_id, request.headers.get(END_USER_HEADER))
+    line = old_calls.line()
     # This view does not use failure evidence; forbid an accidental lazy load of those wide fields.
     row = (await db.execute(
         select(CallRecord)
@@ -728,7 +730,12 @@ async def get_call(
                  defer(cast(QueryableAttribute, CallRecord.error_response), raiseload=True))
         .where(CallRecord.org_id == caller.org_id, CallRecord.call_ref == call_ref,
                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+               *([CallRecord.created_at >= line] if line is not None else []),
                *of_end_user))).scalars().first()
+    if row is None and line is not None:
+        await db.close()  # no connection while ClickHouse answers
+        row = await old_calls.by_ref(
+            old_calls.Scope.of(caller, request.headers.get(END_USER_HEADER)), line, call_ref)
     if row is None and of_end_user:
         raise HTTPException(status_code=404, detail="no call with that id")
     # Before the ledger: a fold commits the charge's removal with its settle entry, so a fold in

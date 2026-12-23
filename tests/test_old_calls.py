@@ -814,6 +814,39 @@ async def test_a_routed_result_never_lacks_its_old_children(clients, team, faili
     _unavailable(await clients.get("/calls/aa/result"))
 
 
+@needs_clickhouse
+async def test_one_old_call_and_its_ledger_read_the_same(clients, team, ch, monkeypatch):
+    await seed_teams(team + 1)
+    await store(EndUser(org_id=team, external_id="ann"),
+                *(LedgerEntry(id=f"e{i}", org_id=team, kind=kind, amount_micro=-5, call_id=ref, meta={"tags": {"customer": "a"}},
+                              created_at=LINE - timedelta(seconds=60 - i))
+                  for i, (kind, ref) in enumerate([("reserve", "mine"), ("settle", "mine"), ("settle", "shed")])))
+    await store(call(team, -59, call_ref="mine", tags={"customer": "a"}), call(team, -60, call_ref="b", tags={"customer": "b"}),
+                call(team + 1, -60, call_ref="theirs"), call(team, 5, call_ref="recent"))
+    pinned = {"X-Treg-Token": await _mint_agent(clients, team, "a", role="viewer", pinned_tags={"customer": "a"})}
+
+    async def answers() -> list:
+        return [(r.status_code, r.json()) for headers in ({}, pinned, {"X-Treg-End-User": "ann"})
+                for ref in ("mine", "b", "theirs", "recent", "shed", "unknown")
+                for r in [await clients.get(f"/calls/{ref}", headers=headers)]]
+
+    found = await the_same_on_both_sides(monkeypatch, ch, answers)
+    assert [status for status, _ in found] == [200, 200, 404, 200, 200, 404] + [200, 404, 404, 404, 200, 404] + [404] * 6
+    assert (found[0][1]["call"]["tags"], found[0][1]["charged_micro"], found[4][1]["call"]) == ({"customer": "a"}, 5, None)
+
+
+async def test_one_call_that_may_be_old_is_no_404_while_clickhouse_fails(clients, team, failing):
+    await store(call(team, 60, call_ref="recent"),
+                LedgerEntry(id="old", org_id=team, kind="settle", amount_micro=-1, call_id="old", created_at=LINE),
+                LedgerEntry(id="late", org_id=team, kind="settle", amount_micro=-1, call_id="late", created_at=TODAY),
+                LedgerEntry(id="new", org_id=team, kind="reserve", amount_micro=-1, call_id="new", created_at=TODAY))
+    assert (await clients.get("/calls/recent")).status_code == 200
+    # What was set aside for it shows that this one is recent and only its row is missing.
+    assert (await clients.get("/calls/new")).json()["call"] is None
+    for ref in ("unknown", "old", "late"):
+        _unavailable(await clients.get(f"/calls/{ref}"))
+
+
 LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r}
 
 
@@ -836,7 +869,7 @@ async def test_a_team_made_after_the_line_does_not_depend_on_clickhouse(clients,
     assert path != "/activity" or (r.json()["next"], "old_records" in r.json()) == (None, False)
 
 
-SINGLES = ["/calls/{}/result"]
+SINGLES = ["/calls/{}", "/calls/{}/result"]
 
 
 @needs_clickhouse
