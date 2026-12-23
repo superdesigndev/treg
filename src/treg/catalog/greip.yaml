@@ -1,0 +1,362 @@
+provider: greip
+source:
+  docs: https://docs.greip.io
+  openapi: https://docs.greip.io/openapi/v2.json
+  curated: '2026-12-22'
+limits: "1,000 requests per second per client; monthly request quota by plan (Standard 170,000, Premium 400,000); 3-day trial 1,000 requests"
+pricing_url: https://greip.io/pricing
+# Greip sells monthly request quotas, not credits. Each endpoint is priced at the entry-level paid
+# plan that includes it: Standard $29/month for 170,000 requests, or Premium $89/month for 400,000
+# for the Premium-only scoring and IBAN routes. The provider's HTTP status stays 200 on errors:
+# success:false and the code/type fields in the body tell them apart.
+proposed_capabilities:
+  web.ip.detail: "Look up one or more IP addresses' geolocation, ASN, security, currency, timezone, location and device details"
+  web.asn.detail: "Look up an Autonomous System Number's organization, country, contact details and IP prefixes"
+  web.domain.detail: "Look up a domain's age, DNS and email-authentication flags and disposable or dangerous status"
+  web.country.detail: "Get a country's capital, population, currency, languages, flag and dialing code from its ISO code"
+  web.bin.detail: "Look up a card BIN or IIN's scheme, funding type, issuing bank and country"
+  web.iban.detail: "Validate an IBAN and get its country, central bank, bank name and BIC"
+  ai-judge.ip.score: "Score an IP address's fraud risk from VPN, proxy, Tor, bot and hosting signals"
+  ai-judge.text.moderate: "Detect profanity or offensive language in text and recommend accept or review"
+  ai-judge.payment.score: "Score a payment transaction's fraud risk from customer, card, device and velocity signals"
+proposed_people_data:
+  web.ip.detail: false
+  web.asn.detail: false
+  web.domain.detail: false
+  web.country.detail: false
+  web.bin.detail: false
+  web.iban.detail: false
+  ai-judge.ip.score: false
+  ai-judge.text.moderate: false
+  ai-judge.payment.score: false
+defaults:
+  provenance: {source: docs, source_url: 'https://greip.io/pricing', checked: '2026-12-22', confidence: documented}
+  bill: {miss: charged, error: charged}
+endpoints:
+  - id: greip.web.ip.detail.bulk
+    added: '2026-12-22'
+    capability: web.ip.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /geo/ip/bulk
+    name: "Bulk IP lookup"
+    summary: "Look up geolocation, ASN, security, currency, timezone, location and device data for several IP addresses in one request."
+    input:
+      queryParams:
+        ips: {type: string, required: true, maxLength: 159, note: "comma-separated IPv4 or IPv6 addresses; duplicates and invalid entries are skipped and at least one valid IP is required", example: "1.1.1.1,8.8.8.8"}
+        params: {type: string, required: false, note: "comma-separated optional response modules: security, currency, timezone, location, device; basic ip and geo fields are always included", example: "security,currency,timezone"}
+        lang: {type: string, required: false, enum: [EN, AR, DE, FR, ES, JA, ZH, RU], default: EN, example: EN}
+    test_request:
+      queryParams: {ips: "1.1.1.1"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/bulk-ip
+
+  - id: greip.web.ip.detail
+    added: '2026-12-22'
+    capability: web.ip.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/ip/{ip}
+    name: "IP lookup"
+    summary: "Look up one IP address's geolocation, ASN, security, currency, timezone, location and device details."
+    input:
+      pathParams:
+        ip: {type: string, required: true, note: "IPv4 or IPv6 address", example: "1.1.1.1"}
+      queryParams:
+        params: {type: string, required: false, note: "comma-separated optional response modules: security, currency, timezone, location, device; basic ip and geo fields are always included", example: "security,currency,timezone"}
+        lang: {type: string, required: false, enum: [EN, AR, DE, FR, ES, JA, ZH, RU], default: EN, example: EN}
+    test_request:
+      pathParams: {ip: "1.1.1.1"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/ip
+
+  - id: greip.web.country.detail
+    added: '2026-12-22'
+    capability: web.country.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/countries/{country_code}
+    name: "Country data"
+    summary: "Get a country's continent, capital, population, currency, languages, flag and dialing code from its ISO 3166-1 alpha-2 code."
+    input:
+      pathParams:
+        country_code: {type: string, required: true, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country code", example: "US"}
+      queryParams:
+        params: {type: string, required: false, note: "comma-separated optional response modules: language, flag, currency; the base geo object is always included", example: "language,currency,flag"}
+    test_request:
+      pathParams: {country_code: "US"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/country
+
+  - id: greip.web.asn.detail
+    added: '2026-12-22'
+    capability: web.asn.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/asn/{asn}
+    name: "ASN lookup"
+    summary: "Look up an Autonomous System Number's organization, country, contact details and announced IPv4 and IPv6 prefixes."
+    input:
+      pathParams:
+        asn: {type: string, required: true, note: "AS number with or without the AS prefix, e.g. AS15169 or 15169", example: "AS15169"}
+    test_request:
+      pathParams: {asn: "AS15169"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    miss: {when: {path: response.data.number, op: absent}}
+    note: "An ASN with no record answers success:true with an empty data object."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/asn
+
+  - id: greip.web.bin.detail
+    added: '2026-12-22'
+    capability: web.bin.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/bin/{bin}
+    name: "BIN / IIN lookup"
+    summary: "Look up a card BIN or IIN to get the card scheme, funding type, issuing bank, country and structural validity."
+    input:
+      pathParams:
+        bin: {type: string, required: true, minLength: 6, note: "6 to 8 card digits, or a full card number (only the prefix is used)", example: "424242"}
+    test_request:
+      pathParams: {bin: "424242"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    note: "is_valid checks only the prefix structure: an unknown scheme still answers is_valid:true with scheme:null and reason 'Unknown card scheme.' Check scheme before treating the BIN as recognized."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/bin
+
+  - id: greip.web.iban.detail
+    added: '2026-12-22'
+    capability: web.iban.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/iban/{iban}
+    name: "IBAN validation"
+    summary: "Validate an IBAN and return its country, central bank, bank name and BIC, plus formatted and obfuscated forms."
+    input:
+      pathParams:
+        iban: {type: string, required: true, note: "IBAN with or without spaces; URL-encode spaces in the path", example: "BE71096123456769"}
+    test_request:
+      pathParams: {iban: "BE71096123456769"}
+    price:
+      value: '89.00'
+      currency: USD
+      per: 400000
+      unit: call
+      note: "Premium plan: $89/month for a 400,000-request monthly quota ($0.0002225 per call); one call uses one request."
+    note: "An invalid IBAN returns success:true with is_valid:false and empty country and bank objects; check is_valid."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/iban
+
+  - id: greip.web.domain.detail
+    added: '2026-12-22'
+    capability: web.domain.detail
+    platform: web
+    scope: any_account
+    method: GET
+    path: /lookup/domains/{domain}
+    name: "Domain lookup"
+    summary: "Look up a domain's age, disposable or dangerous flags, DNS and email-authentication records, website status and MX provider class."
+    input:
+      pathParams:
+        domain: {type: string, required: true, note: "fully qualified domain name", example: "stripe.com"}
+    test_request:
+      pathParams: {domain: "stripe.com"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    note: "A domain not in the dataset answers success:true with created_at, is_new, domain_age_days, has_website null and mx_provider_class 'none'."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/data-lookup/domain
+
+  - id: greip.ai-judge.ip.score
+    added: '2026-12-22'
+    capability: ai-judge.ip.score
+    platform: ai-judge
+    scope: any_account
+    method: GET
+    path: /score/ip/{ip}
+    name: "IP risk score"
+    summary: "Score an IP address's fraud risk from VPN, proxy, Tor, bot and hosting signals, with a risk level, detected rules and a recommendation."
+    input:
+      pathParams:
+        ip: {type: string, required: true, note: "IPv4 or IPv6 address", example: "8.8.8.8"}
+    test_request:
+      pathParams: {ip: "8.8.8.8"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/scoring/ip-reputation
+
+  - id: greip.people.email.verify
+    added: '2026-12-22'
+    capability: people.email.verify
+    platform: people
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /score/email/{email}
+    name: "Email scoring"
+    summary: "Validate an email address and score its risk from domain, disposable, role-based and blacklist checks, with a risk level and recommendation."
+    input:
+      pathParams:
+        email: {type: string, required: true, format: email, note: "URL-encoded email address", example: "support@greip.io"}
+    test_request:
+      pathParams: {email: "support@greip.io"}
+    price:
+      value: '89.00'
+      currency: USD
+      per: 400000
+      unit: call
+      note: "Premium plan: $89/month for a 400,000-request monthly quota ($0.0002225 per call); one call uses one request."
+    note: "A malformed address returns success:true with is_valid:false and risk_level:high; the verdict is a hit, not an error."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/scoring/email
+
+  - id: greip.people.phone.verify
+    added: '2026-12-22'
+    capability: people.phone.verify
+    platform: people
+    scope: any_account
+    people_data: true
+    method: GET
+    path: /score/phone/{phone}
+    name: "Phone scoring"
+    summary: "Validate a phone number and score its risk from carrier, disposable and blacklist checks, with a risk level and recommendation."
+    input:
+      pathParams:
+        phone: {type: string, required: true, minLength: 5, maxLength: 17, note: "phone number in international or national format; URL-encode a leading '+' if needed", example: "+447308655892"}
+      queryParams:
+        country_code: {type: string, required: true, minLength: 2, maxLength: 2, note: "ISO 3166-1 alpha-2 country code for the number", example: "GB"}
+    test_request:
+      pathParams: {phone: "+447308655892"}
+      queryParams: {country_code: "GB"}
+    price:
+      value: '89.00'
+      currency: USD
+      per: 400000
+      unit: call
+      note: "Premium plan: $89/month for a 400,000-request monthly quota ($0.0002225 per call); one call uses one request."
+    note: "Numbers outside 5-17 characters or with an invalid country code return a success:false error; other invalid numbers return success:true with is_valid:false."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/scoring/phone
+
+  - id: greip.ai-judge.text.moderate
+    added: '2026-12-22'
+    capability: ai-judge.text.moderate
+    platform: ai-judge
+    scope: any_account
+    method: POST
+    path: /score/text
+    name: "Profanity detection"
+    summary: "Check user text for profanity or offensive language and return a risk level and a recommendation to accept, review or reject."
+    input:
+      body:
+        text: {type: string, required: true, note: "text to screen; whitespace-only text is rejected", example: "This is a sample text without profanity!"}
+    test_request:
+      body: {text: "This is a sample text without profanity!"}
+    price:
+      value: '29.00'
+      currency: USD
+      per: 170000
+      unit: call
+      note: "Standard plan: $29/month for a 170,000-request monthly quota ($0.0001706 per call); one call uses one request."
+    note: "Returns only risk_level and recommendation; no score or matched words."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/scoring/profanity
+
+  - id: greip.ai-judge.payment.score
+    added: '2026-12-22'
+    capability: ai-judge.payment.score
+    platform: ai-judge
+    scope: any_account
+    people_data: false
+    method: POST
+    path: /score/payments
+    name: "Payment fraud scoring"
+    summary: "Score a payment transaction for fraud risk from customer, card, device, velocity and custom-rule signals, with a recommendation and detected rules."
+    input:
+      body:
+        data:
+          type: object
+          required: true
+          note: "transaction payload with at least one field; all other documented fields (website, merchant, shipment, cart, customer name/address/dob, shipping, billing, card_name) are accepted too; customer_id enables velocity counts"
+          example:
+            action: purchase
+            transaction_amount: "10"
+            transaction_currency: USD
+            payment_type: cards
+            customer_id: treg-test
+            customer_ip: 8.8.8.8
+            customer_email: support@greip.io
+            customer_country: GB
+          properties:
+            action: {type: string, required: false, enum: [purchase, deposit, withdrawal], note: "the action the customer is attempting"}
+            website_domain: {type: string, required: false, example: "greip.io"}
+            website_name: {type: string, required: false}
+            merchant_id: {type: [string, integer], required: false}
+            transaction_amount: {type: [string, number], required: false, note: "total transaction amount"}
+            transaction_currency: {type: string, required: false, example: "USD"}
+            payment_type: {type: string, required: false, enum: [cards, cards_mada, applepay, stcpay, bank, crypto, wallet, cod]}
+            customer_id: {type: [string, integer], required: false, note: "the customer's id in your system; also enables velocity counts in the answer"}
+            customer_email: {type: string, required: false, format: email}
+            customer_phone: {type: [string, integer], required: false, note: "international format"}
+            customer_ip: {type: string, required: false, example: "8.8.8.8"}
+            customer_country: {type: string, required: false, note: "ISO 3166-1 alpha-2 code"}
+            customer_useragent: {type: string, required: false}
+            customer_2fa: {type: boolean, required: false}
+            card_number: {type: [string, integer], required: false, note: "at least 6 digits"}
+            card_expiry: {type: string, required: false, example: "29/05"}
+            cvv_result: {type: boolean, required: false}
+            shipping_country: {type: string, required: false}
+            billing_country: {type: string, required: false}
+    test_request:
+      body:
+        data:
+          action: purchase
+          transaction_amount: "10"
+          transaction_currency: USD
+          payment_type: cards
+          customer_id: treg-test
+          customer_ip: 8.8.8.8
+          customer_email: support@greip.io
+          customer_country: GB
+    price:
+      value: '89.00'
+      currency: USD
+      per: 400000
+      unit: call
+      note: "Premium plan: $89/month for a 400,000-request monthly quota ($0.0002225 per call); one call uses one request."
+    bill: {miss: charged, error: free}
+    note: "An empty data object is rejected before authentication with invalid_params; include at least one transaction field."
+    docs_url: https://docs.greip.io/api-reference/v2/endpoint/scoring/payment
