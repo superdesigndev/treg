@@ -2579,7 +2579,7 @@
   "paths": {
     "/activity": {
       "get": {
-        "description": "This team's calls and runs, newest first, `limit` at a time. `next` is the cursor for the\npage after this one (pass it as `before`), null on the last page. Analytics, not an invoice:\nsee `/calls`.",
+        "description": "This team's calls and runs, newest first, `limit` at a time. `next` is the cursor for the\npage after this one (pass it as `before`), null on the last page. Analytics, not an invoice:\nsee `/calls`.\n\nWhile old records cannot be read, the page ends where they begin, `old_records` says so, and\n`next` asks for them again.",
         "operationId": "activity_feed_activity_get",
         "parameters": [
           {

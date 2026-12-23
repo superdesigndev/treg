@@ -29,6 +29,7 @@ from sqlmodel import select
 from . import crypto, localrun, oauth_providers
 from .application import asynctasks as async_task_app
 from .application import call_history as call_history_app
+from .application import old_calls
 from .application import tool_requests as tool_requests_app
 from .application import end_users as end_user_app
 from .application.call import service as call_service
@@ -40,7 +41,7 @@ from .domain import money
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
-from .infra.db import get_report_session, get_session, session_maker
+from .infra.db import get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
 from .domain.governance.teams import unique_slug
 from .domain.identity.access import (
@@ -647,7 +648,7 @@ router.routes.extend(resources_routes.skill_router.routes)
 async def list_calls(
     request: Request, limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
-    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
+    caller: Caller = Depends(require_member)
 ) -> list[dict]:
     """This team's recent calls. `days` windows it and `before_id` pages backwards — a builder
     reconciling a month cannot do it through a newest-first limit alone.
@@ -660,7 +661,7 @@ async def list_calls(
     With `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.
     """
     return await call_history_app.recent(
-        db, caller, limit=limit, days=days, before_id=before_id, api_key_id=api_key_id,
+        caller, limit=limit, days=days, before_id=before_id, api_key_id=api_key_id,
         end_user=request.headers.get(END_USER_HEADER))
 
 
@@ -721,6 +722,7 @@ async def get_call(
     so without it the answer is a 404, ledger included.
     """
     of_end_user = end_user_app.call_predicates(caller.org_id, request.headers.get(END_USER_HEADER))
+    line = old_calls.line()
     # This view does not use failure evidence; forbid an accidental lazy load of those wide fields.
     row = (await db.execute(
         select(CallRecord)
@@ -728,7 +730,12 @@ async def get_call(
                  defer(cast(QueryableAttribute, CallRecord.error_response), raiseload=True))
         .where(CallRecord.org_id == caller.org_id, CallRecord.call_ref == call_ref,
                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+               *([CallRecord.created_at >= line] if line is not None else []),
                *of_end_user))).scalars().first()
+    if row is None and line is not None:
+        await db.close()  # no connection while ClickHouse answers
+        row = await old_calls.by_ref(
+            old_calls.Scope.of(caller, request.headers.get(END_USER_HEADER)), line, call_ref)
     if row is None and of_end_user:
         raise HTTPException(status_code=404, detail="no call with that id")
     # Before the ledger: a fold commits the charge's removal with its settle entry, so a fold in
@@ -810,6 +817,16 @@ async def list_runs(
         local_q
         .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit)
     )).scalars().all()
+    line = old_calls.line()
+    if line is not None:
+        local = [c for c in local if c.created_at >= line]
+        # Every row from the line on comes before every old one.
+        missing = limit - len(local) - sum(r.created_at >= line for r in server)
+        if missing > 0:
+            await db.close()  # no connection while ClickHouse answers
+            local += await old_calls.newest_by_time(
+                old_calls.Scope.of(caller, None), line,
+                limit=missing, api_key_id=api_key_id, only_local_runs=True)
     rows = ([activity_routes.server_run_row(r) for r in server]
             + [activity_routes.local_run_row(c) for c in local])
     rows.sort(key=lambda x: x["created_at"], reverse=True)

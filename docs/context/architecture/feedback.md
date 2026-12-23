@@ -66,7 +66,8 @@ friction even after a workaround, asks for references in `call_ids` (CLI `--call
 agent to continue its task after reporting once.
 
 `POST /feedback` (`require_member`) commits the report and the
-per-team rate-limit hit in one transaction before acknowledging 201. It spends no balance, calls no
+per-team rate-limit hit in one transaction before acknowledging 201 (a report that has to wait for
+[old calls](old-calls.md) takes its hit afterwards, so one refused with a 503 spends none). It spends no balance, calls no
 provider and never goes through the best-effort audit writer, so a storage failure cannot produce a
 success acknowledgement.
 
@@ -80,7 +81,8 @@ team's `CallRecord.call_ref`, `LedgerEntry.call_id` or a still-queued `CallCharg
 cross-team lookup runs. A pinned caller verifies only against rows carrying its own pin (on the
 ledger the `reserve` entry, or an allowance call's `settle` entry or queued charge, carries
 `meta.tags`), and its report is stamped with that pin (`Feedback.tags`). Missing audit records never
-reject a report, and verified provenance does not make the problem true. Intake never ranks providers
+reject a report (a reference found nowhere here while [old calls](old-calls.md) cannot be read is
+a 503 to retry, so it is not stored as unverified), and verified provenance does not make the problem true. Intake never ranks providers
 or adjusts charges.
 
 `GET /feedback/{id}` is team-scoped (404 otherwise), narrowed by pin like `/calls`.

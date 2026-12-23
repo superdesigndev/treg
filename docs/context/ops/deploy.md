@@ -840,6 +840,8 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   when R2 writes are on. Objects of deleted rows go in a later run, once
   `TREG_ARCHIVE_RETENTION_OBJECT_GRACE_S` (900 s) has passed ([archive](../architecture/archive.md),
   "Row retention").
+- **`admin old-calls-check`**: by hand, before `callrecord` drops rows that ClickHouse is to serve
+  ([old calls](../architecture/old-calls.md#before-the-rows-are-dropped-here)).
 - **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
   being shown or read but stay in the database.
 - **Call record partitions** (PostgreSQL). `usage rollup` creates the coming week partitions of a

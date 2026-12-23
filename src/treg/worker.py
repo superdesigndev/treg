@@ -701,6 +701,17 @@ async def _admin_callrecord_backfill(args) -> int:
     return 0
 
 
+async def _admin_old_calls_check(args) -> int:
+    """Compare old calls here and in ClickHouse; 1 on any difference or failed read."""
+    from .application import old_calls_check
+    from .infra.db import verify_db
+
+    await verify_db()
+    result = await old_calls_check.check(orgs=args.org or [], teams=args.teams, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return int(any(result[k] for k in ("before_team", "missing", "unexpected", "out_of_order", "unavailable", "different_fields")))
+
+
 async def _admin_purge_ad_clicks(args) -> int:
     """Delete email-to-click stash rows past the 90-day lookup window (application/signup)."""
     from .application import signup
@@ -1287,6 +1298,12 @@ def main(argv: list[str] | None = None) -> int:
     backfill.add_argument("--max-seconds", type=float, default=None,
                           help="stop after this long; the next run resumes")
     backfill.set_defaults(fn=_admin_callrecord_backfill)
+    old_calls = adminsub.add_parser("old-calls-check",
+                                    help="compare old calls here and in ClickHouse; prints counts, never a call")
+    old_calls.add_argument("--org", type=_positive_int, action="append", help="a team to compare (repeatable)")
+    old_calls.add_argument("--teams", type=_positive_int, default=20, help="random teams without --org (default 20)")
+    old_calls.add_argument("--limit", type=_positive_int, default=200, help="newest old calls per list (default 200)")
+    old_calls.set_defaults(fn=_admin_old_calls_check)
     erase = adminsub.add_parser("erase-archive", help="erase what an opted-out team stored in the archive")
     erase.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
     erase.add_argument("--dry-run", action="store_true",

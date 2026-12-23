@@ -139,6 +139,14 @@ async def erase_for_calls(db: AsyncSession, org_id: int, *, evidence: list[str],
     return counts
 
 
+def erase_from(call: CallRecord, *, trim: bool) -> None:
+    """What `_erase_in` does to an unlinked and, with `trim`, trimmed row, on a call read from a copy
+    outside this database that its removal may not have reached yet."""
+    call.archive_key_hash = call.archive_content_hash = call.served_content_hash = None
+    if trim:
+        call.path, call.params_hash = _origin(call.path or ""), None
+
+
 async def _erase_in(db: AsyncSession, calls, org_id: int, evidence: list[str],
                     unlink: list[str], trim: list[str]) -> tuple[int, int, int]:
     c = calls.c

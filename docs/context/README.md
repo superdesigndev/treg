@@ -33,6 +33,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Media hosting - reference files a vendor can fetch (`treg host`)](architecture/media.md) | shipped |
 | [Money - prepaid balance, the ledger, Stripe, and the reports that check it](architecture/money.md) | shipped |
 | [Multi-tenancy - orgs, memberships, invites, per-org scoping](architecture/multi-tenancy.md) | shipped |
+| [Old calls - call records before a fixed line are read from an operator's ClickHouse](architecture/old-calls.md) | built, off until an address is configured |
 | [Exact organization and endpoint call allowances](architecture/org-endpoint-quota.md) | shipped |
 | [Org admission - published pause, rate and concurrency limits, with optional defaults](architecture/org-flow-control.md) | shipped |
 | [Process-local organization traffic logs](architecture/org-traffic.md) | shipped |

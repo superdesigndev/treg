@@ -11,6 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import analytics, call_variant
+from .application import old_calls
 from .application.call.types import ClientInfo
 from .call_surface import split_call_path
 from .client_identity import _norm_client, mcp_host_of
@@ -99,6 +100,11 @@ def report_busy(exc: ReportBusy) -> dict:
 async def _report_busy(request: Request, exc: ReportBusy) -> JSONResponse:
     """Ask the client to retry the report without recording a `db_pool` fault."""
     return JSONResponse(report_busy(exc), status_code=429, headers={"Retry-After": "2"})
+
+
+async def _old_calls_unavailable(request: Request, exc: old_calls.OldCallsUnavailable) -> JSONResponse:
+    return JSONResponse({"detail": old_calls.UNAVAILABLE}, status_code=503,
+                        headers={"Retry-After": str(old_calls.RETRY_AFTER_S)})
 
 
 async def _mark_treg_own_errors(request: Request, exc: StarletteHTTPException):
