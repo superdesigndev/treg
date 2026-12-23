@@ -212,8 +212,10 @@ the processing record a data-protection request asks for. It rides the call runt
 The gate is a full bypass on every tier: no lookup and no recording, so no key hash reaches the
 settle and no `ArchiveKeyOrg` mark is written. The team is not served public answers either: a
 hit touches demand and marks the team against the question, and the promise is "we do not record
-what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch may still
-land a recording; erasure removes the rest.
+what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch, or
+made within a minute of it in another process ([the caller
+cache](multi-tenancy.md#the-caller-cache)), may still land a recording; an erasure run after that
+removes it.
 
 A call on an end user's connection takes the same bypass (`cache_outcome` `end_user`): see
 [end-user-connections](end-user-connections.md).

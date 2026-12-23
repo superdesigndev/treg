@@ -332,6 +332,10 @@ async def test_org_refusals(monkeypatch, posthog_events, failure, pinned, me, or
         return body
 
     monkeypatch.setattr(mcp, "_grant", grant)
+    async def unknown_caller(*_args):
+        raise HTTPException(401, "invalid token")
+
+    monkeypatch.setattr(mcp.callers, "member", unknown_caller)
     monkeypatch.setattr(mcp, "_signed_in", signed_in)
     monkeypatch.setattr(mcp, "_teams", teams)
     token = "opaque-test-token"

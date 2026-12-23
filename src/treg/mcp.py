@@ -78,7 +78,7 @@ from starlette.responses import JSONResponse
 
 from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
-from .application import daily_free
+from .application import callers, daily_free
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import discovery_events, old_calls, output_experiments
@@ -1736,19 +1736,12 @@ async def _grant(token: str) -> _Grant:
         return _Grant(token, (_session.read_identity_claims(token) or {}).get("org") or "")
 
     from .domain.identity import session
-    from .models import Org, User
 
-    async with session_maker() as db:
-        user = await db.get(User, claims["sub"])
-        if user is None or user.suspended or user.token_version != claims["tv"]:
-            # tv mismatch = the user revoked their tokens after this grant was made.
-            return _Grant(token)
-        org = await db.get(Org, claims["org"])
-        if org is None or org.suspended:
-            return _Grant(token)
-        slug = org.slug
-    return _Grant(session.make_identity(user.id, token_version=user.token_version, ttl=120,
-                                        sso_org_id=claims.get("sso_org_id")), slug)
+    known = await callers.granted_team(claims)
+    if known is None:
+        return _Grant(token)
+    return _Grant(session.make_identity(known.user_id, token_version=known.token_version, ttl=120,
+                                        sso_org_id=claims.get("sso_org_id")), known.team)
 
 
 async def _member(grant: _Grant, slug: str | None = None) -> Caller:
@@ -2061,6 +2054,18 @@ def _dead_mcp_key_problem() -> dict:
     }
 
 
+async def _known_team(grant: _Grant) -> tuple[int, str] | None:
+    """`(org_id, slug)` of the team the call road answers `grant` as, when it does; None sends
+    `_resolve_org` the long way, where each refusal gets its own explanation."""
+    if not grant.credential or (not grant.team and _needs_org_header(grant.credential)):
+        return None
+    try:
+        caller = await callers.member(grant.credential, grant.team)
+    except HTTPException:
+        return None
+    return caller.org_id, caller.org.slug
+
+
 async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | None]:
     """Which team is this caller acting for? Returns `(org_id, slug, problem)`.
 
@@ -2075,6 +2080,8 @@ async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | No
     and NAME them rather than silently picking one: reading the wrong team's balance is a confusing
     answer, and spending from it would be worse.
     """
+    if (known := await _known_team(grant)) is not None:
+        return *known, None
     # An OAuth grant already names its team — the human chose it at the consent screen. Re-deriving
     # it here would ignore that decision and, for a person in several teams, ask a question that has
     # already been answered.
@@ -5860,7 +5867,7 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
                        hint=problem.get("hint", "Use a credential for the team that submitted the task."))
             outcome = "error:org_error"
             return out
-        caller = await _member(grant, slug)
+        caller = await callers.member(grant.credential, slug or grant.team)
         origin = Origin(ip=_caller_ip.get(), asn=_caller_asn.get())
         client = _client_info(token, client_name="mcp", invites=False)
         options = CallOptions(meta=_inbound_meta(ctx).get("X-Treg-Meta"), end_user=_caller_end_user.get())
