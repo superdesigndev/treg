@@ -120,12 +120,6 @@ def answered_submission_charge_micro(mk: MarketplaceCall, status: int, body: byt
     return rejected_submission_charge_micro(mk, body, headers)
 
 
-def _dig(doc, dotted: str):
-    """The one dotted-path reader (`domain.asynctasks.json_path`), under the name settle grew up
-    with: an `expect` rule means at settle time exactly what it meant at verification time."""
-    return json_path(doc, dotted)
-
-
 def _buffer_limit(message: str) -> GatewayFailed:
     """The uncharged refusal for evidence treg will not hold: raised before any header is sent."""
     return GatewayFailed("response_buffer_limit", status_code=502, detail={

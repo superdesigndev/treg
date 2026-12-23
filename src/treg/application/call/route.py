@@ -148,7 +148,7 @@ from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
 from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found, split_values,
-                                                 flags_off, invalid_identity, miss_status)
+                                                 flags_off, invalid_identity)
 from ...domain.catalog.routing.plan import (
     MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
     sampled_provider_allowed, unscoped,
@@ -721,11 +721,6 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     if not isinstance(asked, str) or not isinstance(got, str) or not asked.strip() or not got.strip():
         return None
     return _company_name_key(asked) == _company_name_key(got)
-
-
-def _miss_status(endpoint: dict) -> int | None:
-    """See `routing.contracts.miss_status` — kept as the router's name for it (tests pin it)."""
-    return miss_status(endpoint)
 
 
 def _declared_miss(endpoint: dict, status: int, raw: bytes) -> bool:
