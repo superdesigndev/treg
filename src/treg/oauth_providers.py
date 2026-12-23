@@ -5022,8 +5022,10 @@ TIKTOKSIGN = OAuthProvider(
         "Copy the key that starts with sk_live_ and paste it here.",
     ),
     setup_note=(
-        "Calls spend quota units: POST /v1/sign costs 1 unit and GET /v1/data/creator_posts "
-        "costs 2 units on a paid plan. GET /v1/auth/check is free and consumes no quota."
+        "Calls spend quota units on free and paid plans: POST /v1/sign costs 1 unit; "
+        "GET /v1/data/creator_posts and GET /v1/data/comments cost 2 units each; "
+        "GET /v1/data/user_profile costs 1 unit. The free plan has a 2,500-unit monthly "
+        "quota. GET /v1/auth/check is free and consumes no quota."
     ),
     auth_uri="",
     token_uri="",
