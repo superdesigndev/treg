@@ -69,9 +69,11 @@ relay injects differs:
   pinning read the main account, which pays for every team account. A 402 on any team account means
   treg's main balance is out, for everyone. Objects a team created are pinned by the team itself:
   its calls only ever carry its own key, and the async worker opens the key of the task's team.
-- A team's own key (BYOK) still wins, is never metered, and is relayed unchanged. A team account
-  is not the team's own key: the team cannot paste, read or replace it. The own-key fallback never
-  starts on such a provider (`own_key_fallback_offered`): the team account is another account,
+- A team's own key (BYOK) still wins, is never metered, and is relayed unchanged, except on a call
+  that names a resource made on the team account, where the row declares `managed_resource`: that
+  runs on the team account ([proxy-model](proxy-model.md), "Own key and a resource on treg's
+  account"). A team account is not the team's own key: the team cannot paste, read or replace it.
+  The own-key fallback never starts on such a provider (`own_key_fallback_offered`): the team account is another account,
   with none of the objects the team's own key names.
 - Limits the provider sets on its sub-accounts hold on every team account: AgentLine ends an
   outbound call from one at 5 minutes, which is what bounds a call's hold.
@@ -272,7 +274,8 @@ top-ups.
 ## AGENTS.md
 
 - Non-negotiable 4, the request bullet: the injected credential may be the caller's team account.
-- Non-negotiable 1 is unchanged: a team account is not the team's own key.
+- Non-negotiable 1: a team account is not the team's own key, and a resource made on it is one of
+  that rule's exceptions.
 - Non-negotiable 6: no new way into a call and no new team-level control; every entry reaches a
   team account through `execute_call` or the async worker, which both open the team's key.
 

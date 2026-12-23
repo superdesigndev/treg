@@ -202,7 +202,8 @@ supported generation, prosody, output-format, bitrate, sample-rate, latency, and
 
 Rung 4 only applies where treg has both a key and a published price for that endpoint; anything
 unpriced is refused rather than served, and you are told to connect your own key. Your own key is
-never billed to the balance.
+never billed to the balance. What the team already made on treg's key (a cloned voice, a phone
+number) stays in treg's account, so calls on it keep using rung 4 after you connect your own key.
 
 ## Review a catalog call
 

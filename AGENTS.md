@@ -21,16 +21,16 @@ changing production behavior.
 These are the contract and win over any other passage; the rest of this file is guidance.
 
 1. A team's own key always wins over treg's, is never metered, and is never routed or overflowed,
-   with three exceptions. The own-key fallback, on by default (`own_key_fallback` in the team's
-   settings; `TREG_OWN_KEY_FALLBACK=false` turns it off for all): a root catalog call the team's own
-   key fails (401, 402, 403, 429, or read as out of money or allowance) is sent once more as a
-   separate metered child (`{call_ref}:fallback`) on treg's key, relayed unaltered and marked
-   `X-Treg-Served-Via: own-key-fallback`. The own-key credit hold, off by default
-   (`TREG_OWN_KEY_CREDIT_HOLD_S`): after a streak of out-of-credit answers on one own key for one
-   endpoint, treg answers that key's next calls there itself with a typed 402, before sending. The
-   people opt-out refusal on every key, off by default (`TREG_SUPPRESSION_ENABLED`,
-   [suppression](docs/context/architecture/suppression.md)); an answer on such a tool is checked
-   too (rule 4). Their exact conditions live in
+   with four exceptions. A catalog call naming a resource the team made on treg's key
+   (`managed_resource`) runs on treg's key, metered. The own-key fallback, on by default
+   (`own_key_fallback` in the team's settings): a root catalog call the team's own key fails (401,
+   402, 403, 429, or read as out of money or allowance) is sent once more as a separate metered
+   child (`{call_ref}:fallback`) on treg's key, relayed unaltered and marked
+   `X-Treg-Served-Via: own-key-fallback`. The own-key credit hold, off by default: after a streak
+   of out-of-credit answers on one own key for one endpoint, treg answers that key's next calls
+   there itself with a typed 402, before sending. The people opt-out refusal on every key, off by
+   default ([suppression](docs/context/architecture/suppression.md)); an answer on such a tool is
+   checked too (rule 4). Their exact conditions live in
    [proxy-model](docs/context/architecture/proxy-model.md). An operator's exact org/endpoint call
    allowance applies to every credential tier and counts admitted logical calls, not money
    ([org-endpoint-quota](docs/context/architecture/org-endpoint-quota.md)).

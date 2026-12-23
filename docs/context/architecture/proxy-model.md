@@ -850,6 +850,24 @@ own error code or a 401 that reads as the caller's key never reaches the caller.
 clients retry a 503 at once. The audit row, its error evidence and `tool_called` keep the vendor's status and body. A routed child's
 `provider_capacity` refusal is `skipped` ("treg's account is used up"), never an error.
 
+## Own key and a resource on treg's account
+
+A resource a team made on treg's key (a cloned voice, a phone number, a monitor) is in treg's
+account at the provider, or in the team account treg opened there. The team's own key opens another
+account, where that id does not exist. So a catalog call that names one runs on treg's key, with the
+ownership check, hold and price of any platform call, even when the team has its own key
+(`resolve._made_on_tregs_account`).
+
+- **When.** The row declares `managed_resource` with an operation other than `create`, one of the
+  ids the request names is a `ProviderResource` of this team (a deleted one counts for a `delete`,
+  so a retry reaches the same account), and treg's key can serve the row (`_platform_offer`). It is
+  asked, with one indexed read, only where an own tool or key would otherwise serve the call.
+- **Everything else stays on the own key**: a create, a call that names no resource, another team's
+  id, an id of the team's own account, and a request whose id treg cannot read, which goes out as
+  sent. A member the team's own tool refuses (403) is still refused.
+- **It is not only a key connected later.** The own-key fallback below can itself make a resource on
+  treg's account for a team that has a key.
+
 ## Own-key fallback
 
 A team's own key wins every catalog call it can make, and a team that connected one still gets an

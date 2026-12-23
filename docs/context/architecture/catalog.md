@@ -607,8 +607,9 @@ kind, id location (path/query/body scalar or array, or create response), optiona
 source (`name_from`: a body field, or on create a path in the provider's answer), create-compensation endpoint, and an optional public-resource verification read. It is the
 narrow exception allowing an otherwise account-kind tool onto a platform key: the runtime proves
 org ownership locally, or verifies an unassigned id against the public predicate after closing the
-DB session, before relay. An id assigned to any org is never sent through the public lookup. BYOK
-never applies it. `application.provider_resources.list_for_caller` is the one read of durable
+DB session, before relay. An id assigned to any org is never sent through the public lookup. A call
+on the team's own key never applies it, and one that names a resource the team made on treg's key is
+not on the own key ([proxy-model](proxy-model.md), "Own key and a resource on treg's account"). `application.provider_resources.list_for_caller` is the one read of durable
 objects for HTTP, dashboard, CLI and MCP: the provider's own list when the team holds its own key,
 else the team's `ProviderResource` rows in the same shape; its access-check session closes before
 provider I/O.

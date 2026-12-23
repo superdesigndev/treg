@@ -1817,6 +1817,26 @@ def _managed_values(ep: dict, rule: dict, query: QueryValues, body: bytes, heade
     return [item.strip() for item in values]
 
 
+async def _made_on_tregs_account(
+    ep: dict, provider, query: QueryValues, body: bytes, headers, caller: Caller, db: AsyncSession,
+) -> bool:
+    """Whether the call names a resource this team made on treg's key (`managed_resource`), which
+    treg's key can serve: the team's own key opens another account, where it does not exist. Asked
+    only where an own key would serve the call, and never a refusal: a request whose id cannot be
+    read goes out on the own key as sent."""
+    rule = ep.get("managed_resource") or {}
+    if (rule.get("operation") in (None, "create")
+            or _platform_offer(ep, provider, caller.org) is None):
+        return False
+    try:
+        ids = _managed_values(ep, rule, query, body, headers)
+    except ResolutionFailed:
+        return False
+    return bool(ids) and await provider_resources.owns_any(
+        db, caller.org_id, ep["provider"], str(rule.get("kind") or ""), ids,
+        include_deleted=rule["operation"] == "delete")
+
+
 async def _enforce_platform_managed_ownership(
     ep: dict, query: QueryValues, body: bytes, headers, caller: Caller, db: AsyncSession,
 ) -> tuple[tuple[str, ...], tuple[str | None, ...]]:
@@ -2432,17 +2452,22 @@ async def _resolve_catalog_tier(
         for candidate in candidates:
             try:  # tier 1 - the org registered this provider: their tool, their bindings, their ACLs
                 target = await resolve_call(candidate, caller, db, host_tools=host_tools)
-                return MarketplaceCall(tool=target.tool, tier="tool", **{
-                    **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
             except ResolutionFailed as exc:
                 if exc.status_code != 404:  # 403 (ACL) / 409 (ambiguous) are real answers, not fall-through
                     raise
+                continue
+            if await _made_on_tregs_account(ep, provider, query, body, request_headers, caller, db):
+                skip_own_key = True
+                break
+            return MarketplaceCall(tool=target.tool, tier="tool", **{
+                **common, "upstream": pathsegment.without_dot_segments(target.upstream)})
 
     # tier 2. A public provider has nothing to connect, so a team secret that merely shares its name
     # (a vendor's private-API key saved under the provider's name) is not its credential: the keyless relay serves it.
     secret = None if provider.auth_kind == "public" or skip_own_key or sponsored else (
         chosen_secret or await _marketplace_secret(service, caller.org_id, db))
-    if secret is not None:
+    if secret is not None and not await _made_on_tregs_account(
+            ep, provider, query, body, request_headers, caller, db):
         virtual = Tool(
             org_id=caller.org_id, name=ep["id"], owner=secret.owner,
             base_url=provider.base_url, host=_host_of(provider.base_url),
@@ -2468,8 +2493,9 @@ async def _resolve_catalog_tier(
         )
 
     # tier 4 — treg's own key, metered against the org's balance. Shadowed by tiers 1 and 2 above:
-    # an org that brought its own credential is billed by the provider, not by us. Only a failed
-    # own-key call reaches here with them skipped, as a disclosed child (`skip_own_key`).
+    # an org that brought its own credential is billed by the provider, not by us. Two calls reach
+    # here with them skipped: a failed own-key call, as a disclosed child (`skip_own_key`), and one
+    # on a resource the team made on treg's account (`_made_on_tregs_account`).
     cost = _platform_offer(ep, provider, caller.org)
     async_owner_call_id = job_call_id = job_endpoint_id = None
     async_owners: tuple[str | None, ...] = ()
