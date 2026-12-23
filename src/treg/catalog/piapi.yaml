@@ -322,19 +322,20 @@ endpoints:
       body: {model: gpt-image-2, prompt: "A clean editorial illustration of a paper airplane.", size: 1024x1024, quality: medium, n: 1, output_format: jpeg}
     price:
       table:
-        - {when: [{path: body.size, op: equals, value: 1024x1024}], value: '0.0064', times: body.n}
+        - {when: [{path: body.size, op: equals, value: 1024x1024}], value: '0.0536', times: body.n}
         - {when: [{path: body.size, op: equals, value: 1024x1536}], value: '0.0421', times: body.n}
         - {when: [{path: body.size, op: equals, value: 1536x1024}], value: '0.0421', times: body.n}
       fallback:
-        value: '0.169'
-        note: Four 1536x1024 images at the observed rate ($0.1684), rounded up to clear float comparison.
+        value: '0.215'
+        note: Four 1024x1024 images ($0.2144), rounded up to clear float comparison.
       currency: USD
-      note: Token-metered upstream ($30 per 1M output tokens, passed through at cost); medium is the only quality. Cells are the points PiAPI consumed live on 2026-09-14 (63,450 for 1024x1024; 420,350 for either non-square size, at 10,000,000 points per dollar), rounded up. The docs' ~$0.032 figure for a square image was not what the meter charged.
+      note: 'Every task settles at the points PiAPI reports consumed on the completed task (data.meta.usage.consume). The table is only the hold: a long prompt can settle above it, and the caller pays the difference. Medium is the only quality. Upstream is token-metered at OpenAI''s rates, passed through at cost; a 1024x1024 image consumed 535,550 points on 2026-12-23, at 10,000,000 points per dollar.'
     provenance:
       source: observed
       source_url: https://piapi.ai/docs/gpt-image/gpt-image-api
-      checked: '2026-09-14'
+      checked: '2026-12-23'
       confidence: verified
+    settle: {usage: {terms: [{path: response.data.meta.usage.consume, rate: '0.0000001'}], unit: usd}}
     expect:
       any:
         - {path: response.error.code, op: equals, value: 0}
@@ -342,4 +343,5 @@ endpoints:
     verified: 2026-09-14
     added: '2026-09-14'
     example_response: examples/piapi.image-gen.gpt-image-2.json
+    terminal_example_response: examples/piapi.image-gen.gpt-image-2.terminal.json
     docs_url: https://piapi.ai/docs/gpt-image/gpt-image-api
