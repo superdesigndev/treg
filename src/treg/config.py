@@ -2041,6 +2041,8 @@ class Settings(BaseSettings):
     lifecycle_email_from: str = ""
     lifecycle_email_reply_to: str = ""
     updates_resend_api_key: str = ""
+    # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
+    lifecycle_balance_refused_enabled: bool = False
 
 
 @lru_cache

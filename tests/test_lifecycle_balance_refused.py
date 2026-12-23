@@ -1,0 +1,183 @@
+"""`treg-worker lifecycle balance-refused`: the owner of a paying team that is refused for balance while
+its saved card sits idle hears it at most once every two days, and only after ops turns it on."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from datetime import timedelta
+
+import pytest
+from sqlalchemy import select, update
+
+from conftest import verified_identity
+from test_lifecycle_email import _now, _signup, _user, c, resend  # noqa: F401
+
+from treg import worker
+from treg.application import lifecycle_email as lc
+from treg.config import get_settings
+from treg.domain import money
+from treg.infra import db as infra_db
+from treg.infra.db import session_maker
+from treg.models import CallRecord, Hold, LifecycleEmail, Org, User
+
+
+@pytest.fixture
+def on(resend, monkeypatch):
+    monkeypatch.setattr(get_settings(), "lifecycle_balance_refused_enabled", True, raising=False)
+    return resend
+
+
+async def _refuse(org_id: int, *, ago: timedelta = timedelta(hours=2), call_ref: str = "abc") -> None:
+    async with session_maker() as db:
+        db.add(CallRecord(org_id=org_id, user_email="agent@x.dev", tool_name="x", method="POST", path="/call/x",
+                          status_code=402, refused_by="balance", call_ref=call_ref, created_at=_now() - ago))
+        await db.commit()
+
+
+async def _set(org_id: int, **values) -> None:
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(**values))
+        await db.commit()
+
+
+async def _idle_card_team(c, address: str, *, balance_micro: int = 0, refused: bool = True) -> int:
+    org_id = await _signup(c, address)
+    async with session_maker() as db:
+        await money.topup(db, org_id, 10_000_000, f"pi_{org_id}")
+        await db.commit()
+    await _set(org_id, balance_micro=balance_micro, stripe_default_pm="pm_1", stripe_customer_id="cus_1")
+    if refused:
+        await _refuse(org_id)
+    return org_id
+
+
+async def _rows() -> list[LifecycleEmail]:
+    async with session_maker() as db:
+        return list((await db.execute(select(LifecycleEmail).order_by(LifecycleEmail.id))).scalars().all())
+
+
+async def test_nothing_is_sent_until_it_is_turned_on_and_a_dry_run_still_counts(c, resend):
+    await _idle_card_team(c, "owner@acme.dev")
+    assert type(get_settings()).model_fields["lifecycle_balance_refused_enabled"].default is False
+    assert await lc.run_refused() == {"sent": 0, "failed": 0, "skipped": 0}
+    assert await lc.run_refused(dry_run=True) == {"dry_run": True, "refused": 1, "would_email": 1}
+    assert resend["sent"] == [] and await _rows() == []
+
+
+async def test_the_owner_reads_the_balance_and_where_to_change_it(c, on):
+    await _idle_card_team(c, "owner@acme.dev", balance_micro=30_000)
+    assert (await lc.run_refused())["sent"] == 1
+    (sent,) = on["sent"]
+    assert sent["to"] == ["owner@acme.dev"]
+    assert sent["subject"] == "Calls on owner@acme.dev are being refused: the balance is too low"
+    assert "Balance: $0.03\n" in sent["text"] and "$0.03" in sent["html"]
+    for part in (sent["text"], sent["html"]):
+        assert "/app#billing" in part and "turn on auto top-up" in part
+    user = await _user(owner="owner@acme.dev")
+    assert sent["headers"]["List-Unsubscribe"] == f"<{lc.unsubscribe_url(user.id)}>"
+    async with session_maker() as db:
+        org = (await db.execute(select(Org))).scalar_one()
+    assert (org.autotopup_enabled, org.autotopup_consented_at, org.balance_micro) == (False, None, 30_000)
+
+
+async def test_a_team_hears_at_most_once_in_two_days(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    assert (await lc.run_refused())["sent"] == 1
+    await _refuse(org_id, ago=timedelta(hours=-45, minutes=-30))
+    assert (await lc.run_refused(now=_now() + timedelta(hours=47)))["sent"] == 0
+    assert await lc.run_refused(now=_now() + timedelta(hours=47), dry_run=True) == {
+        "dry_run": True, "refused": 1, "would_email": 0}
+    assert (await lc.run_refused(now=_now() + timedelta(hours=48, minutes=1)))["sent"] == 1
+    assert [r.step for r in await _rows()] == [1, 2]
+    keys = [s["http"]["idempotency-key"] for s in on["sent"]]
+    assert len(set(keys)) == 2
+
+
+async def test_a_run_that_scanned_before_another_run_sent_does_not_send_again(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    owner = lc.Owner(org_id, "t", (await _user(owner="a@x.dev")).id, "a@x.dev")
+    assert await lc._claim_refused(owner, _now()) is not None
+    assert await lc._claim_refused(owner, _now()) is None
+
+
+async def test_each_team_of_one_owner_is_told(c, on):
+    first = await _idle_card_team(c, "two@x.dev")
+    token = await verified_identity(c, "two@x.dev")
+    second = (await c.post("/orgs", json={"name": "second"}, headers={"X-Treg-Token": token})).json()["org_id"]
+    async with session_maker() as db:
+        await money.topup(db, second, 10_000_000, "pi_second")
+        await db.commit()
+    await _set(second, balance_micro=0, stripe_default_pm="pm_2")
+    await _refuse(second)
+    assert (await lc.run_refused())["sent"] == 2
+    assert {r.org_id for r in await _rows()} == {first, second}
+
+
+@pytest.mark.parametrize("values", [
+    {"autotopup_enabled": True}, {"stripe_default_pm": None}, {"balance_micro": 50_000}, {"suspended": True},
+    {"autotopup_disabled_reason": "card_declined"}, {"autotopup_disabled_reason": "authentication_required"},
+    {"autotopup_disabled_reason": "payment_refunded"},
+])
+async def test_a_team_in_any_other_state_is_left_alone(c, on, values):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    owner = lc.Owner(org_id, "t", (await _user(owner="a@x.dev")).id, "a@x.dev")
+    await _set(org_id, **values)
+    assert (await lc.run_refused(dry_run=True))["refused"] == 0
+    assert await lc._claim_refused(owner, _now()) is None   # changed between the scan and the send
+    assert (await lc.run_refused())["sent"] == 0 and on["sent"] == []
+
+
+async def test_no_email_without_a_refused_call_of_the_caller(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev", refused=False)
+    await _refuse(org_id, call_ref="abc:fallback")
+    await _refuse(org_id, ago=timedelta(hours=5))
+    assert (await lc.run_refused())["sent"] == 0
+    await _refuse(org_id)
+    assert (await lc.run_refused())["sent"] == 1
+
+
+async def test_credit_in_the_allowance_hold_counts_as_balance(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    async with session_maker() as db:
+        db.add(Hold(id=f"allowance:{org_id}", org_id=org_id, amount_micro=800_000, allowance=True))
+        await db.commit()
+    assert (await lc.run_refused())["sent"] == 0
+    async with session_maker() as db:
+        await db.execute(update(Hold).where(Hold.org_id == org_id).values(amount_micro=40_000))
+        await db.commit()
+    assert (await lc.run_refused())["sent"] == 1 and "Balance: $0.04\n" in on["sent"][0]["text"]
+
+
+async def test_an_owner_who_opted_out_and_a_team_that_never_paid_are_left_alone(c, on):
+    await _idle_card_team(c, "out@x.dev")
+    never_paid = await _signup(c, "free@x.dev")
+    await _set(never_paid, balance_micro=0, stripe_default_pm="pm_1")
+    await _refuse(never_paid)
+    async with session_maker() as db:
+        await db.execute(update(User).where(User.email == "out@x.dev").values(lifecycle_email_off_at=_now()))
+        await db.commit()
+    assert (await lc.run_refused())["sent"] == 0 and on["sent"] == []
+
+
+async def test_a_refused_send_is_tried_again_and_a_run_stops_at_its_limit(c, on):
+    for i in range(3):
+        await _idle_card_team(c, f"p{i}@x.dev")
+    on["fail"] = True
+    assert await lc.run_refused(limit=2) == {"sent": 0, "failed": 2, "skipped": 0} and await _rows() == []
+    on["fail"] = False
+    assert (await lc.run_refused(limit=2))["sent"] == 2
+    assert (await lc.run_refused(limit=2))["sent"] == 1
+
+
+async def test_the_worker_command_prints_its_counts(c, on, monkeypatch, capsys):
+    async def schema_ok():
+        return None
+
+    monkeypatch.setattr(infra_db, "verify_db", schema_ok)
+    await _idle_card_team(c, "a@x.dev")
+    for dry, said in ((True, {"dry_run": True, "refused": 1, "would_email": 1}),
+                      (False, {"sent": 1, "failed": 0, "skipped": 0})):
+        args = argparse.Namespace(limit=200, lookback_hours=3, dry_run=dry)
+        assert await worker._lifecycle_balance_refused(args) == 0
+        assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == said

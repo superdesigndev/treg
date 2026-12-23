@@ -9,6 +9,7 @@ sources:
   - src/treg/models.py
   - src/treg/alembic/versions/0142_lifecycle_email.py
   - tests/test_lifecycle_email.py
+  - tests/test_lifecycle_balance_refused.py
 ---
 
 # Lifecycle email
@@ -54,6 +55,27 @@ free credit; the send-time check reads the primary.
 The hourly run with the default lookback sees each refusal twice. A longer lookback catches up a
 backlog once; the refusal probe walks every call of a team in the window, so it runs `CHUNK` teams
 per statement on the replica.
+
+## `balance_refused`
+
+Who: the first owner (same reach rules) of a team that has bought credit, has a saved card, has
+auto top-up off by its own choice (no `autotopup_disabled_reason`), has a balance under
+`EMPTY_BELOW_MICRO` and had a call refused for balance in the same window as above. Only the call
+the caller sent counts: a child (`{call_ref}:...`) can be refused while its call is answered. A team that never
+paid belongs to `free_credit_used_up`; one whose auto top-up something else switched off belongs to
+the auto top-up owner email. It charges nothing and turns nothing on.
+
+At most one per team every `REFUSED_SPACING_S` (48 hours), for as long as the calls are refused.
+`step` counts the person's emails of this flow, so the unique row still stops two runs at once.
+The email names no refusal count: a retry after a lost answer from Resend must send the same body
+for the `Idempotency-Key` to hold.
+
+Off until `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED` is true and the sender is set. `--dry-run`
+counts who would get it, on or off, and writes nothing.
+
+The dashboard shows a team admin a banner for the same settings (`balanceRefused` in
+`frontend/src/state/billingComputed.js`), from the billing state it already loads. It has no
+refusals to read, so it waits for a balance of zero or less.
 
 ## Sending once
 
