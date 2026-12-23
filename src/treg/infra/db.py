@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import cache
@@ -19,7 +20,8 @@ from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, Opera
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.engine import make_url
-from sqlalchemy.pool import NullPool
+from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
+from sqlalchemy.util import greenlet_spawn
 from sqlmodel import SQLModel
 
 from ..config import get_settings
@@ -46,7 +48,7 @@ _pooler_urls = {} if _is_sqlite else {
 #
 # The two numbers cost different things. A pool opens connections lazily, never at startup, and
 # keeps up to `pool_size` of them open after they are returned, so once a process has been that
-# busy it holds them while idle, old processes included during a rolling deploy. Overflow
+# busy it holds them until `trim_idle_connections` sees they are not needed. Overflow
 # connections close on return, so they cost only while in use, at the price of a fresh connect per
 # burst. Moving capacity from `pool_size` to `max_overflow` lowers what stays open after traffic
 # subsides; the peak under full load is still `pool_size + max_overflow`.
@@ -181,8 +183,7 @@ def connection_budget(workers: int | None = None) -> dict[str, int]:
     compared with the database's `max_connections` with headroom left.
 
     `retained_per_process` counts only `pool_size`: the most connections a process keeps open
-    after its load subsides, reached once it has used that many at the same moment. It is not
-    opened at startup.
+    after its load subsides, until `trim_idle_connections` closes them. It is not opened at startup.
 
     A pool that `api_database_url` or `background_database_url` routes through a pooler is
     excluded: the database sees the pooler's server connections for it, not its client connections.
@@ -244,6 +245,39 @@ def _abort_socket_after_close(dialect) -> None:
 
 _POOL_TIMEOUT_S = 5
 
+# `trim_idle_connections` looks back this many passes, so a pass runs every idle time / this.
+_TRIM_PASSES = 3
+
+
+class _TrimmedPool(AsyncAdaptedQueuePool):
+    """A pool that knows how many connections were in use at once lately, and gives up the rest.
+
+    SQLAlchemy's pool never closes a connection for being idle: `pool_recycle` acts only on the
+    next checkout, and a process that gets no more traffic makes none."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._peaks: deque[int] = deque([0] * _TRIM_PASSES, maxlen=_TRIM_PASSES)
+
+    def _do_get(self):
+        record = super()._do_get()
+        self._peaks[-1] = max(self._peaks[-1], self.checkedout())
+        return record
+
+    def take_idle(self) -> list:
+        """Remove the idle connections beyond the peak of the last `_TRIM_PASSES` passes, always
+        keeping one, and return them for the caller to close. Nothing here awaits, so no checkout
+        runs in between. Their slots are free at once: a checkout that needs one opens a new
+        connection instead of waiting for the close."""
+        in_use = self.checkedout()   # a connection still being opened is counted here, not in the peaks
+        spare = self.checkedin() - (max(1, in_use, *self._peaks) - in_use)
+        self._peaks.append(in_use)
+        taken = []
+        for _ in range(spare):
+            taken.append(self._pool.get(False))   # the least recently used first
+            self._dec_overflow()
+        return taken
+
 
 def _wait_for_a_server_on_checkout(engine) -> None:
     """A transaction-pooling PgBouncer hands out a client connection at once and queues the first
@@ -294,6 +328,7 @@ def _new_engine(name: str, url: str | None = None):
         kwargs.update(
             pool_pre_ping=not pooled, pool_recycle=300, pool_timeout=_POOL_TIMEOUT_S,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
+            poolclass=_TrimmedPool,
         )
     server_settings: dict[str, str] = {}
     if not is_sqlite:
@@ -349,6 +384,35 @@ _read_engine = _new_engine("read", _read_db_url) if _read_db_url else _engine
 if _read_db_url:
     _engines += (_read_engine,)
     _POOL_NAMES += ("read",)
+
+
+async def _close_idle(record) -> None:
+    try:
+        async with asyncio.timeout(_POOL_TIMEOUT_S):
+            await greenlet_spawn(record.close)
+    except Exception:
+        logging.getLogger("treg").warning("closing an idle database connection failed", exc_info=True)
+
+
+async def trim_idle_connections() -> None:
+    """Close the connections each direct primary pool has not needed for `db_pool_idle_s`.
+
+    For a rolling deploy: the old processes stop getting requests well before they exit, and what
+    they keep open counts against the database's ceiling while the new ones fill their pools. Under
+    traffic a pool's recent peak is what it needs, so it closes little and does not reconnect for
+    every burst. A pool behind a pooler is left alone: its idle client connections hold no server
+    connection."""
+    idle_s = get_settings().db_pool_idle_s
+    pools = [engine for name, engine in zip(_PRIMARY_POOL_NAMES, _engines) if name not in _pooler_urls]
+    if _is_sqlite or not idle_s:
+        return
+    while True:
+        await asyncio.sleep(idle_s / _TRIM_PASSES)
+        try:
+            idle = [record for engine in pools for record in engine.sync_engine.pool.take_idle()]
+            await asyncio.gather(*(_close_idle(record) for record in idle))
+        except Exception:
+            logging.getLogger("treg").exception("idle connection trim pass failed")
 
 
 def pool_snapshot() -> dict[str, dict[str, int]]:
