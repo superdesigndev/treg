@@ -3157,6 +3157,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if (plan.contract.capability == "x.search.posts" and winner_outcome in ("hit", "weak")
             and isinstance(output, dict) and isinstance(given, dict)):
         query_operators = x_operators.check(given.get("q", plan.identity.get("q")), output.get("posts"))
+    destinations = (P.goto_destinations((output or {}).get(_list_field(plan.contract)))
+                    if plan.contract.capability.startswith("google.serp.") else [])
 
     paging_note = ""
     if getattr(cand.adapter, "paging", None) and not merged_from and output:
@@ -3198,6 +3200,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"strict_filtered": strict_filtered} if strict_filtered else {}),
                           **({"limit_exceeded": limit_exceeded} if limit_exceeded else {}),
                           **({"query_operators": query_operators} if query_operators else {}),
+                          **({"destinations": destinations} if destinations else {}),
                           **({"dropped": plan.dropped} if plan.dropped else {})}}
     _summarize(parent, served_by=served, tried_count=len(tried), output=body_out["output"],
                **({"merged_from": merged_from} if merged_from else {}),

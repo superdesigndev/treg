@@ -1187,6 +1187,11 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
 - **The answer never hides what treg did**: ignored filters, a capped walk, rows past `limit` and
   rows removed by strict filters are named in `_treg` and in headers; `output` and `raw` are never
   altered, and a long provider cursor stays in `raw`.
+- **A Google goto link hides the site**: on `google.serp.*` jobs `_treg.destinations`
+  (`paths.goto_destinations`) lists `{index, host}` for each row of the answer's list whose link is a
+  `google.com/goto` link and whose breadcrumb starts with a URL. It is a host, never the page's URL,
+  and a row with an unclear breadcrumb is left out, not guessed. The row itself stays as the provider
+  sent it. A direct call gets no such member (non-negotiable 4).
 - **Who a no-candidate refusal is on**: 503 when capacity or a missing key took the candidates
   (treg's side), 422 for strict-filter and scope drops (the caller's).
 
