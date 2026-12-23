@@ -847,7 +847,32 @@ async def test_one_call_that_may_be_old_is_no_404_while_clickhouse_fails(clients
         _unavailable(await clients.get(f"/calls/{ref}"))
 
 
-LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r}
+@needs_clickhouse
+@pytest.mark.parametrize("limit", [1, 4, 5, 6, 100])
+@pytest.mark.parametrize("params", [{}, {"api_key_id": 7}])
+async def test_the_run_list_is_the_same_across_the_line(clients, team, ch, monkeypatch, limit, params):
+    await seed_teams(team + 1)
+    await store(*around_the_line(team, team + 1), grant(team, 30, **params), grant(team, -80, **params),
+                grant(team + 1, -80), grant(team, -80, tags={"customer": "a"}))
+
+    async def runs() -> list:
+        r = await clients.get("/runs", params={"limit": limit, **params})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    found = await the_same_on_both_sides(monkeypatch, ch, runs)
+    assert len(found) == min(limit, 4 if params else 10)
+
+
+async def test_the_run_list_asks_clickhouse_only_for_what_it_lacks(clients, team, monkeypatch):
+    await store(grant(team, 1), run(team, 2), call(team, 3))
+    async with server(monkeypatch, FAILURES["error"]) as asked:
+        assert len((await clients.get("/runs", params={"limit": 2})).json()) == 2
+        assert asked == []
+        _unavailable(await clients.get("/runs", params={"limit": 3}))
+
+
+LISTS = {"/activity": lambda r: r["rows"], "/calls": lambda r: r, "/runs": lambda r: r}
 
 
 @needs_clickhouse

@@ -817,6 +817,16 @@ async def list_runs(
         local_q
         .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit)
     )).scalars().all()
+    line = old_calls.line()
+    if line is not None:
+        local = [c for c in local if c.created_at >= line]
+        # Every row from the line on comes before every old one.
+        missing = limit - len(local) - sum(r.created_at >= line for r in server)
+        if missing > 0:
+            await db.close()  # no connection while ClickHouse answers
+            local += await old_calls.newest_by_time(
+                old_calls.Scope.of(caller, None), line,
+                limit=missing, api_key_id=api_key_id, only_local_runs=True)
     rows = ([activity_routes.server_run_row(r) for r in server]
             + [activity_routes.local_run_row(c) for c in local])
     rows.sort(key=lambda x: x["created_at"], reverse=True)

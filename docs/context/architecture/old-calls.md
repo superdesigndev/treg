@@ -99,3 +99,4 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   A reference that is nowhere is a 404 only when ClickHouse said so; while it cannot, it is a 503,
   also for a call whose row is not written yet and that has no `reserve` entry. The children of a
   routed call are read from both sides when its run can have begun before the line.
+- **`GET /runs`** takes the local runs its page lacks from there; server runs (`RunRecord`) have no line.
