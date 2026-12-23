@@ -19,7 +19,7 @@ from treg.config import get_settings
 from treg.domain import money
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
-from treg.models import CallRecord, CreditBlock, Hold, LifecycleEmail, Org, User
+from treg.models import CallRecord, CreditBlock, Hold, LifecycleEmail, Membership, Org, User
 
 
 @pytest.fixture
@@ -28,10 +28,12 @@ def on(resend, monkeypatch):
     return resend
 
 
-async def _refuse(org_id: int, *, ago: timedelta = timedelta(hours=2), call_ref: str = "abc") -> None:
+async def _refuse(org_id: int, *, ago: timedelta = timedelta(hours=2), call_ref: str = "abc",
+                  said: str = "insufficient_balance", **more) -> None:
     async with session_maker() as db:
         db.add(CallRecord(org_id=org_id, user_email="agent@x.dev", tool_name="x", method="POST", path="/call/x",
-                          status_code=402, refused_by="balance", call_ref=call_ref, created_at=_now() - ago))
+                          status_code=402, refused_by="balance", call_ref=call_ref, created_at=_now() - ago,
+                          error_response=f"treg: {{'error': '{said}'}}" if said else None, **more))
         await db.commit()
 
 
@@ -65,13 +67,12 @@ async def test_nothing_is_sent_until_it_is_turned_on_and_a_dry_run_still_counts(
     assert resend["sent"] == [] and await _rows() == []
 
 
-async def test_the_owner_reads_the_balance_and_where_to_change_it(c, on):
+async def test_the_owner_reads_why_and_where_to_change_it(c, on):
     await _idle_card_team(c, "owner@acme.dev", balance_micro=30_000)
     assert (await lc.run_refused())["sent"] == 1
     (sent,) = on["sent"]
     assert sent["to"] == ["owner@acme.dev"]
     assert sent["subject"] == "Calls on owner@acme.dev are being refused: the balance is too low"
-    assert "Balance: $0.03\n" in sent["text"] and "$0.03" in sent["html"]
     for part in (sent["text"], sent["html"]):
         assert "/app#billing" in part and "turn on auto top-up" in part
     user = await _user(owner="owner@acme.dev")
@@ -196,7 +197,7 @@ async def test_credit_in_the_allowance_hold_counts_as_balance(c, on):
     async with session_maker() as db:
         await db.execute(update(Hold).where(Hold.org_id == org_id).values(amount_micro=40_000))
         await db.commit()
-    assert (await lc.run_refused())["sent"] == 1 and "Balance: $0.04\n" in on["sent"][0]["text"]
+    assert (await lc.run_refused())["sent"] == 1
 
 
 async def test_an_owner_who_opted_out_and_a_team_that_never_paid_are_left_alone(c, on):
@@ -231,3 +232,66 @@ async def test_the_worker_command_prints_its_counts(c, on, monkeypatch, capsys):
         args = argparse.Namespace(limit=200, lookback_hours=3, dry_run=dry)
         assert await worker._lifecycle_balance_refused(args) == 0
         assert json.loads(capsys.readouterr().out.strip().splitlines()[-1]) == said
+
+
+async def test_a_retry_with_the_same_key_sends_the_same_body_when_the_balance_moved(c, on, monkeypatch):
+    org_id = await _idle_card_team(c, "a@x.dev", balance_micro=30_000)
+    record = lc._record
+
+    async def lost(claim, message_id):   # Resend took the email, its answer never came back
+        return await record(claim, None)
+
+    monkeypatch.setattr(lc, "_record", lost)
+    assert (await lc.run_refused())["failed"] == 1
+    monkeypatch.setattr(lc, "_record", record)
+    await _set(org_id, balance_micro=10_000)
+    assert (await lc.run_refused())["sent"] == 1
+    first, second = on["sent"]
+    assert first["http"]["idempotency-key"] == second["http"]["idempotency-key"]
+    assert {k: v for k, v in first.items() if k != "http"} == {k: v for k, v in second.items() if k != "http"}
+
+
+async def test_the_stop_counts_the_teams_emails_whoever_got_them(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    async with session_maker() as db:
+        await db.execute(update(CreditBlock).where(CreditBlock.org_id == org_id)
+                         .values(created_at=_now() - timedelta(days=30)))
+        await db.commit()
+    await _told_before(org_id, 11, 9, 7, 5, 3)
+    async with session_maker() as db:   # two of the five went to an earlier owner
+        await db.execute(update(LifecycleEmail).where(LifecycleEmail.step <= 2).values(user_id=999_999))
+        await db.commit()
+    assert (await lc.run_refused(dry_run=True))["would_email"] == 0
+
+
+async def test_another_teams_emails_do_not_use_up_this_teams(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    await _told_before(org_id + 1_000, 11, 9, 7, 5, 3)
+    assert (await lc.run_refused())["sent"] == 1
+    assert [r.step for r in await _rows()][-1] == 6
+
+
+async def test_a_first_owner_who_opted_out_is_not_replaced_by_the_next(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    await _signup(c, "second@x.dev")
+    async with session_maker() as db:
+        second = (await db.execute(select(User).where(User.email == "second@x.dev"))).scalar_one()
+        db.add(Membership(org_id=org_id, user_id=second.id, role="owner", token_hash="h2"))
+        await db.execute(update(User).where(User.email == "a@x.dev").values(lifecycle_email_off_at=_now()))
+        await db.commit()
+    assert (await lc.run_refused())["sent"] == 0 and on["sent"] == []
+
+
+@pytest.mark.parametrize(("attempt", "sent"), [("insufficient_balance", 1), ("route_max_cost", 0), (None, 0)])
+async def test_a_routed_call_counts_only_when_an_attempt_was_refused_for_balance(c, on, attempt, sent):
+    org_id = await _idle_card_team(c, "a@x.dev", refused=False)
+    await _refuse(org_id, call_ref="abc", said="", credential_tier="routed")
+    if attempt:
+        await _refuse(org_id, call_ref="abc:r1", said=attempt)
+    assert (await lc.run_refused())["sent"] == sent
+
+
+async def test_a_callers_own_cost_ceiling_is_not_a_low_balance(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev", refused=False)
+    await _refuse(org_id, said="route_max_cost")
+    assert (await lc.run_refused())["sent"] == 0

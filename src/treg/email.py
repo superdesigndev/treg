@@ -450,17 +450,16 @@ async def send_free_credit_used_up(email: str, org_name: str, use: FreeCreditUse
                           api_key=api_key, headers=headers, idempotency_key=idempotency_key)
 
 
-async def send_balance_refused(email: str, org_name: str, balance_micro: int, *, unsubscribe_url: str,
+async def send_balance_refused(email: str, org_name: str, *, unsubscribe_url: str,
                                sender: str, reply_to: str = "", api_key: str = "",
                                idempotency_key: str = "") -> str | None:
     """A paying team's calls are refused for balance while its saved card sits idle, because auto
-    top-up is off. Says so and where to change it; it asks for nothing and starts no charge.
+    top-up is off. Says so and where to change it; it asks for nothing and starts no charge. It names no
+    figure: Resend refuses an `Idempotency-Key` whose body changed, so a retry must send the same one.
     Returns Resend's id, or None when the email was not accepted."""
     url = f"{get_settings().public_url.rstrip('/')}/app#billing"
     headline = "Calls are being refused because the balance is too low"
     lead = "treg refused calls from {} because the balance was too low to pay for them."
-    balance = "less than $0.01" if 0 < balance_micro < 10_000 else (
-        f"{'-' if balance_micro <= -5_000 else ''}${abs(balance_micro) / 1_000_000:,.2f}")
     state = ("This team has a saved card, but auto top-up is off, so treg does not charge the card and "
              "does not add credit by itself.")
     choice = ("In Billing you can top up once, or turn on auto top-up. Both are your choice: treg "
@@ -471,14 +470,13 @@ async def send_balance_refused(email: str, org_name: str, balance_micro: int, *,
     body = (
         f'<p style="{_H}">{headline}</p>'
         f'<p style="{_P}">{lead.format(_who(org_name))}</p>'
-        + _box(_row("Balance", balance, True), "padding:14px 16px") +
-        f'<p style="{_P};margin:18px 0 12px">{state}</p>'
+        f'<p style="{_P}">{state}</p>'
         f'<p style="{_P}">{choice}</p>'
         + _button(url, "Open Billing →") +
         f'<p style="{_FINE}">{fine}</p>'
     )
     footer = f'{why} <a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>'
-    text = (f"{headline}.\n\n{lead.format(org_name)}\n\nBalance: {balance}\n\n{state}\n\n{choice}\n\n"
+    text = (f"{headline}.\n\n{lead.format(org_name)}\n\n{state}\n\n{choice}\n\n"
             f"Open Billing: {url}\n\n{fine}\n\n{why}\nUnsubscribe: {unsubscribe_url}")
     headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     return await _deliver(email, f"Calls on {org_name} are being refused: the balance is too low",

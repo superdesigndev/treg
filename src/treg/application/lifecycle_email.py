@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from sqlalchemy import delete, exists, func, or_, select, text, update
+from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
@@ -34,6 +34,7 @@ FLOW = "free_credit_used_up"
 REFUSED_FLOW = "balance_refused"
 REFUSED_SPACING_S = 48 * 3600
 REFUSED_MAX_UNANSWERED = 5
+_ROUTE_ATTEMPTS = 10
 FREE_KINDS = ("promotional", "referral", "bonus", "campaign")
 EMPTY_BELOW_MICRO = 50_000
 LOOKBACK_S = 3 * 3600
@@ -138,12 +139,20 @@ def _reachable():
             User.is_superadmin.is_(False), User.lifecycle_email_off_at.is_(None)]
 
 
-async def _owners(db, org_ids: list[int]) -> list[Owner]:
-    """Each team's first owner, when that person can be emailed."""
+async def _first_owners(db, org_ids: list[int]) -> list[Owner]:
+    """`_owners`, but a team whose first owner cannot be emailed has none: the email is not passed on
+    to the next owner."""
+    first = (select(func.min(Membership.id)).where(Membership.org_id.in_(org_ids), Membership.role == "owner")
+             .group_by(Membership.org_id))
+    return await _owners(db, org_ids, only=(Membership.id.in_(first),))
+
+
+async def _owners(db, org_ids: list[int], *, only=()) -> list[Owner]:
+    """Each team's first owner among those who can be emailed."""
     rows = (await db.execute(
         select(Membership.org_id, Org.name, Org.slug, User.id, User.email)
         .join(User, User.id == Membership.user_id).join(Org, Org.id == Membership.org_id)
-        .where(Membership.org_id.in_(org_ids), Membership.role == "owner", *_reachable())
+        .where(Membership.org_id.in_(org_ids), Membership.role == "owner", *_reachable(), *only)
         .order_by(Membership.org_id, Membership.id)
     )).all()
     first: dict[int, Owner] = {}
@@ -153,7 +162,7 @@ async def _owners(db, org_ids: list[int]) -> list[Owner]:
 
 
 async def _refused_teams(now: datetime, lookback_s: int, page: int, *, state=_out_of_free_credit,
-                         only=()) -> list[Owner]:
+                         only=(), owners=_owners) -> list[Owner]:
     """Owners of teams in `state` refused for balance between `lookback_s` and `SETTLE_S`
     ago, read from the replica: the teams first, then their refusals `CHUNK` teams per statement,
     because each probe walks that team's calls in the window."""
@@ -180,7 +189,7 @@ async def _refused_teams(now: datetime, lookback_s: int, page: int, *, state=_ou
                 select(Org.id).where(Org.id.in_(teams[start:start + CHUNK]), refused)
             )).scalars().all()
             if ids:
-                found += await _owners(db, list(ids))
+                found += await owners(db, list(ids))
             await db.commit()
     return found
 
@@ -329,22 +338,21 @@ def _told(now: datetime):
 
 
 async def _stopped(db, owners: list[Owner]) -> set[int]:
-    """Teams whose owner got `REFUSED_MAX_UNANSWERED` emails since the team last added credit or
-    agreed to auto top-up."""
+    """Teams that got `REFUSED_MAX_UNANSWERED` emails, whoever read them, since the team last added
+    credit or agreed to auto top-up."""
     topped_up = exists().where(CreditBlock.org_id == LifecycleEmail.org_id, CreditBlock.kind == "purchased",
                                CreditBlock.created_at >= LifecycleEmail.created_at)
     return set((await db.execute(
         select(LifecycleEmail.org_id).join(Org, Org.id == LifecycleEmail.org_id)
-        .where(LifecycleEmail.flow == REFUSED_FLOW, LifecycleEmail.user_id.in_([o.user_id for o in owners]),
-               LifecycleEmail.org_id.in_([o.org_id for o in owners]), ~topped_up,
+        .where(LifecycleEmail.flow == REFUSED_FLOW, LifecycleEmail.org_id.in_([o.org_id for o in owners]), ~topped_up,
                or_(Org.autotopup_consented_at.is_(None), Org.autotopup_consented_at < LifecycleEmail.created_at))
-        .group_by(LifecycleEmail.org_id, LifecycleEmail.user_id)
+        .group_by(LifecycleEmail.org_id)
         .having(func.count() >= REFUSED_MAX_UNANSWERED)
     )).scalars().all())
 
 
-async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int, int] | None:
-    """(row id, step, balance) for one `balance_refused` email, or None when the team left the state
+async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int] | None:
+    """(row id, step) for one `balance_refused` email, or None when the team left the state
     or its owner was told less than `REFUSED_SPACING_S` ago or often enough (`_stopped`). The step counts a person's emails of
     this flow, so of two runs at once the unique row lets one through."""
     async with session_maker() as db:
@@ -353,7 +361,6 @@ async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int, int] | 
         if told or await _stopped(db, [owner]) or not await _still_eligible(db, owner, state=_card_idle):
             await db.commit()
             return None
-        balance = int((await db.execute(select(_balance()).where(Org.id == owner.org_id))).scalar() or 0)
         step = 1 + int((await db.execute(select(func.max(LifecycleEmail.step)).where(
             LifecycleEmail.user_id == owner.user_id, LifecycleEmail.flow == REFUSED_FLOW))).scalar() or 0)
         row = LifecycleEmail(user_id=owner.user_id, org_id=owner.org_id, flow=REFUSED_FLOW, step=step)
@@ -363,7 +370,21 @@ async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int, int] | 
         except IntegrityError:
             await db.rollback()
             return None
-        return row.id, step, balance
+        return row.id, step
+
+
+def _low_balance():
+    """The caller's own call was refused because the balance is low. `refused_by = 'balance'` covers
+    every 402, a caller's own cost ceiling included, so the stored refusal is read; a routed call
+    stores none, and the attempt that ended it (`{call_ref}:r<n>`) does. The attempt is found by its
+    unique `call_ref` alone: a team condition too makes Postgres read that team's whole index."""
+    attempt = aliased(CallRecord)
+    ended = exists().where(attempt.call_ref.in_([CallRecord.call_ref + f":r{n}" for n in range(_ROUTE_ATTEMPTS)]),
+                           attempt.refused_by == "balance",
+                           attempt.error_response.like("%insufficient_balance%"))
+    return (CallRecord.call_ref.not_like("%:%"),
+            or_(CallRecord.error_response.like("%insufficient_balance%"),
+                and_(CallRecord.credential_tier == "routed", ended)))
 
 
 async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback_s: int = LOOKBACK_S,
@@ -378,9 +399,8 @@ async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback
     if not (key or dry_run):
         return out
     now = now or _now()
-    # The caller's own calls only: a child (`{call_ref}:...`) can be refused while its call is answered.
-    owners = await _refused_teams(now, lookback_s, page, state=_card_idle,
-                                  only=(CallRecord.call_ref.not_like("%:%"),))
+    owners = await _refused_teams(now, lookback_s, page, state=_card_idle, only=_low_balance(),
+                                  owners=_first_owners)
     async with session_maker() as db:
         told = set((await db.execute(select(LifecycleEmail.org_id).where(*_told(now)))).scalars().all())
         if owners:
@@ -396,9 +416,9 @@ async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback
         if claimed is None:
             out["skipped"] += 1
             continue
-        claim, step, balance = claimed
+        claim, step = claimed
         message_id = await email_mod.send_balance_refused(
-            owner.email, owner.org_name, balance, unsubscribe_url=unsubscribe_url(owner.user_id),
+            owner.email, owner.org_name, unsubscribe_url=unsubscribe_url(owner.user_id),
             sender=sender, reply_to=s.lifecycle_email_reply_to, api_key=key,
             idempotency_key=f"lifecycle/{REFUSED_FLOW}/{step}/{owner.user_id}/{owner.org_id}")
         out[await _record(claim, message_id)] += 1
