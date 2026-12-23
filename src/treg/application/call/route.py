@@ -46,7 +46,9 @@ on, at most two more off-domain hits, each attempt at its own price, and the fir
 answer comes back unaltered only when no on-domain hit turns up.
 
 On `treg.companies.enrich` asked by `name` alone, `_treg.name_match` says whether the returned
-company name is the one asked (legal-form words, case, accents and punctuation aside). A hit naming
+company name is the one asked (legal-form words, case, accents and punctuation aside), or that name
+plus only `_BRAND_SUFFIX_WORDS` at the asked brand's own domain (`Uber Technologies, Inc.` at
+uber.com for `Uber`). A hit naming
 another company is weak: the waterfall goes on, at most two more such hits, each attempt at its own
 price, and the first such answer comes back unaltered, marked, only when no hit names the company
 asked. With the waterfall off it stays a hit and is only marked.
@@ -687,6 +689,9 @@ _LEGAL_FORM_WORDS = frozenset({
     "asa", "oy", "oyj", "aps", "pte", "pty", "kk", "kft", "sro", "zoo",
 })
 
+_BRAND_SUFFIX_WORDS = frozenset({"technologies", "technology", "labs", "software"})
+_OWN_DOMAIN_SUFFIX = re.compile(r"(?:com?\.)?([a-z]+)")
+
 
 def _company_name_key(value) -> tuple[str, ...]:
     """A company name's distinctive words: `_words` (case, accents, punctuation folded) without a
@@ -711,8 +716,11 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     only when `name` is the one identifier the caller sent: with a domain, website, LinkedIn page or
     email the lookup is keyed by that, and the returned name may be a trading or legal name. Two
     names match when their distinctive words (`_company_name_key`) are equal (`Stripe` / `stripe,
-    LLC` match, `Berkshire Hathaway` / `Berkshire Hathaway HomeServices` do not: the extra word
-    names another firm)."""
+    LLC`), or when the returned name is the one asked followed only by `_BRAND_SUFFIX_WORDS` and the
+    returned domain is the asked brand's own (`Uber` / `Uber Technologies, Inc.` at uber.com;
+    `United` / `United Technologies` at utc.com is another firm). Any other extra word names another
+    firm (`Berkshire Hathaway` / `Berkshire Hathaway HomeServices`), and so does a returned name
+    shorter than the one asked (`Bell Labs` / `Bell`)."""
     if contract is None or contract.capability != "companies.enrich" or not core:
         return None
     sent = {k for k, v in (given or {}).items() if v not in (None, "") and v is not False}
@@ -721,7 +729,14 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     asked, got = identity.get("name"), core.get("name")
     if not isinstance(asked, str) or not isinstance(got, str) or not asked.strip() or not got.strip():
         return None
-    return _company_name_key(asked) == _company_name_key(got)
+    brand, full = _company_name_key(asked), _company_name_key(got)
+    if brand == full:
+        return True
+    if full[:len(brand)] != brand or not _BRAND_SUFFIX_WORDS.issuperset(full[len(brand):]):
+        return False
+    label, _, rest = (P.host(core.get("domain")) or "").partition(".")
+    suffix = _OWN_DOMAIN_SUFFIX.fullmatch(rest)
+    return label == "".join(brand) and suffix is not None and suffix[1] not in _BRAND_SUFFIX_WORDS
 
 
 def _miss_status(endpoint: dict) -> int | None:
