@@ -172,6 +172,27 @@ async def test_the_way_to_recover_is_read_from_the_caller_with_no_session(money_
     assert fast.detail["recovery"]["action"] == "enable_autotopup"
 
 
+@pytest.mark.parametrize("shown,threshold,held", [
+    (None, 500, "above_threshold"), (None, 5_000, None), (1_500, 1_200, None)])
+async def test_a_refusal_from_the_mark_says_the_same_about_the_next_refill(
+        money_db, store, monkeypatch, shown, threshold, held):
+    """The threshold is compared with the balance auto top-up reads, on both roads: money that
+    only the allowance offers is shown, and does not stop a refill."""
+    org_id, caller = await _payer("mark-refill")
+    caller.org.autotopup_enabled, caller.org.autotopup_consented_at = True, ledger._now()
+    caller.org.autotopup_threshold_micro = threshold
+    if shown is not None:
+        async def short(*_args):
+            return allowance_runtime.Onto(False, short=True, shown_micro=shown)
+        monkeypatch.setattr(allowance_runtime, "onto_balance_or_short", short)
+    slow = await _refused(org_id, caller, ref="slow")
+    with Work(store) as work:
+        fast = await _refused(org_id, caller, ref="fast")
+    assert (work.checkouts, work.leases) == (0, 0)
+    assert slow.detail["balance_micro"] == (shown or 1_000)
+    assert slow.detail.get("autotopup_held") == held and fast.detail == slow.detail
+
+
 async def test_the_refusals_it_answers_never_renew_the_mark(money_db, store):
     """Steady traffic: the mark is written once, by the refusal the database decided, so it ends
     at its own lifetime however many calls it answers, and the next call asks the database."""
@@ -482,10 +503,10 @@ async def test_a_credit_that_lands_between_the_confirmation_and_the_write_leaves
     org_id, caller = await _payer("mark-race")
     remember = empty_balance.remember
 
-    async def credit_lands_first(team, required, balance):
+    async def credit_lands_first(team, *figures):
         await _grant(team)
         await _settle_clears()
-        await remember(team, required, balance)
+        await remember(team, *figures)
 
     monkeypatch.setattr(empty_balance, "remember", credit_lands_first)
     await _refused(org_id, caller, amount=2_000, ref="first")

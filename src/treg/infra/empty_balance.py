@@ -30,10 +30,12 @@ _clears: set[asyncio.Task] = set()
 
 
 class Mark(NamedTuple):
-    """A reserve of `required_micro` was refused; the refusal showed `balance_micro`."""
+    """A reserve of `required_micro` was refused; the refusal showed `balance_micro`. `free_micro`
+    is the balance without what the team's allowance offers, the figure auto top-up compares."""
 
     required_micro: int
     balance_micro: int
+    free_micro: int
 
 
 def ttl_s() -> int:
@@ -75,20 +77,24 @@ async def read(org_id: int) -> Read:
             text = await kv.store().get_text(_key(org_id))
         if not text:
             return Read(None)
-        required, balance = (int(part) for part in text.split(":"))
+        required, balance, *free = (int(part) for part in text.split(":"))
     except Exception:  # noqa: BLE001 - an unread mark is a missing one
         return Read(None, answered=False)
-    return Read(Mark(required, balance) if required > 0 else None)
+    return Read(Mark(required, balance, free[0] if free else balance) if required > 0 else None)
 
 
-async def remember(org_id: int, required_micro: int, balance_micro: int) -> None:
+async def remember(org_id: int, required_micro: int, balance_micro: int,
+                   free_micro: int | None = None) -> None:
     """Write the team's mark for `money_empty_mark_ttl_s`. Only a refusal the database decided
     writes it, so a mark is never renewed by the refusals it answers."""
     ttl = ttl_s()
     if ttl <= 0 or required_micro <= 0:
         return
+    text = f"{int(required_micro)}:{int(balance_micro)}"
+    if free_micro is not None and free_micro != balance_micro:
+        text += f":{int(free_micro)}"
     try:
-        await kv.store().set_text(_key(org_id), f"{int(required_micro)}:{int(balance_micro)}", ttl)
+        await kv.store().set_text(_key(org_id), text, ttl)
     except Exception:  # noqa: BLE001 - the call is refused as it was; the next refusal writes it
         pass
 

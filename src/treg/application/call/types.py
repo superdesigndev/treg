@@ -305,6 +305,8 @@ class OrgSnapshot:
     stripe_customer_id: str | None = None
     card_on_file: bool = False
     autotopup_disabled_reason: str | None = None
+    autotopup_failures: int = 0
+    autotopup_last_attempt_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -377,6 +379,8 @@ class CallerSnapshot:
                 stripe_customer_id=org.stripe_customer_id,
                 card_on_file=bool(getattr(org, "stripe_default_pm", None)),
                 autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
+                autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
+                autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,

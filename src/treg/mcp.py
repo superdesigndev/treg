@@ -146,6 +146,8 @@ _BALANCE_HINT = ("Do not retry paid catalog calls until a team admin adds funds 
                  "Switching to another paid catalog provider will also fail. Free tools, available "
                  ":free variants and tools marked own_key: true can still run.")
 
+_REFILL_WAITING = ("auto top-up is on, but its next refill cannot start yet. A team admin can add funds by "
+                   "hand under Team → Billing in the treg dashboard.")
 _BALANCE_AUTOTOPUP_HINT = (
     "the team's prepaid balance is not enough for this call. Auto top-up is enabled, so wait for "
     "`retry_after` before retrying paid catalog calls or ask a team admin to check Team → Billing in the "
@@ -1301,6 +1303,10 @@ def _balance_autotopup_on(body: Any) -> bool:
     return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
 
 
+def _refill_may_come(body: Any) -> bool:
+    return _balance_autotopup_on(body) and not body["detail"].get("autotopup_held")
+
+
 def _refusal_code(body: Any) -> str | None:
     if not isinstance(body, dict):
         return None
@@ -1320,10 +1326,18 @@ def _balance_hint(detail: dict) -> str:
     larger than what is left does not stop the calls the balance still covers."""
     need = detail.get("estimated_cost_micro") or detail.get("price_micro")
     have = detail.get("balance_micro")
-    autotopup = detail.get("autotopup_enabled") is True
+    autotopup, held = detail.get("autotopup_enabled") is True, detail.get("autotopup_held")
     if not (type(need) is int and type(have) is int and 0 < have < need):
+        if autotopup and held:
+            return ("Do not retry paid catalog calls yet: the team's prepaid balance is not enough, and "
+                    f"{_REFILL_WAITING} Free tools, available :free variants and tools marked own_key: true "
+                    "can still run.")
         return _BALANCE_AUTOTOPUP_HINT if autotopup else _BALANCE_HINT
-    fix = ("Auto top-up is enabled, so wait for `retry_after` before retrying this call or ask a team "
+    fix = ("Do not retry this call: auto top-up is on, but no refill starts while the balance is not below "
+           "the team's refill threshold. A team admin can add funds by hand or raise that threshold under "
+           "Team → Billing in the treg dashboard." if autotopup and held == "above_threshold" else
+           f"Do not retry this call yet: {_REFILL_WAITING}" if autotopup and held else
+           "Auto top-up is enabled, so wait for `retry_after` before retrying this call or ask a team "
            "admin to check Team → Billing in the treg dashboard." if autotopup else
            "Do not retry this call until a team admin adds funds under Team → Billing in the treg dashboard.")
     return (f"This call needs about {_usd_exact(need)} and the team's prepaid balance is {_usd_exact(have)}. "
@@ -4569,7 +4583,7 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
         if hint:
             out["hint"] = hint
         if (r.status_code == 402
-                and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
+                and is_balance_refusal(r.headers, out["body"]) and not _refill_may_come(out["body"])):
             out.pop("retry_after", None)
     if (r.status_code == 404 and out.get("whose_error") == "treg"
             and r.headers.get("X-Treg-Error-Code") == "credential_missing"):

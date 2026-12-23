@@ -19,11 +19,12 @@ import json
 import logging
 
 import httpx
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from conftest import statements_seen
 from httpx import AsyncClient
+from sqlmodel import select
 
 from treg import api as A, audit, oauth_providers
 from treg.infra import org_traffic
@@ -31,6 +32,7 @@ from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
 from treg.domain.money import settlement as settlement_basis
 from treg.domain.catalog import store as catalog_store
+from treg.application import billing
 from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
@@ -38,7 +40,7 @@ from treg.application.call import service as call_service
 from treg.application.call.types import ResolutionFailed, UpstreamResponse
 from treg.config import get_settings
 from treg.infra.db import session_maker
-from treg.models import Org
+from treg.models import Membership, Org
 
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
@@ -859,6 +861,58 @@ async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients
     assert row["status_code"] == 402 and row["endpoint_id"] == EP, \
         "a call refused for money is the event the org asks about first — it must be auditable"
     assert row["cost_charged_micro"] == 0
+
+
+async def _refill_refusal(clients, headers=None, **org_fields) -> dict:
+    """The balance refusal of a team with auto top-up on and the given fields."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        for name, value in {"autotopup_enabled": True, "autotopup_consented_at": billing._now(),
+                            "stripe_customer_id": "cus_1", "stripe_default_pm": "pm_1", "balance_micro": 0,
+                            **org_fields}.items():
+            setattr(org, name, value)
+        await db.commit()
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers=headers or {})
+    assert r.status_code == 402 and int(r.headers["Retry-After"]) >= 5, r.text
+    return r.json()["detail"]
+
+
+async def test_402_above_the_refill_threshold_says_no_refill_will_come(clients: AsyncClient, platform_on):
+    d = await _refill_refusal(clients, balance_micro=700, autotopup_threshold_micro=500)
+    assert d["autotopup_held"] == "above_threshold" and d["autotopup_enabled"] is True
+    (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
+    assert "needs more than the $0.0005 refill threshold" in line and "Retrying does not help" in line
+    assert "top up by hand, or raise the refill threshold to $1 or more" in line
+    assert "treg topup" not in line and "http" not in line
+    below = await _refill_refusal(clients, balance_micro=400)
+    assert "autotopup_held" not in below and "at most 5 times per hour" in below["message"]
+
+
+async def test_402_while_the_next_refill_waits_says_so_and_only_an_admin_reads_about_the_card(
+        clients: AsyncClient, platform_on):
+    """A failed charge is named to a caller who may open the Billing tab; a member hears the same
+    text whether the wait follows a failed charge or a paid one."""
+    def ago(seconds):
+        return billing._now() - timedelta(seconds=seconds)
+
+    failed = {"autotopup_failures": 1, "autotopup_last_attempt_at": ago(600)}
+    paid = {"autotopup_failures": 0, "autotopup_last_attempt_at": ago(120)}
+    d = await _refill_refusal(clients, **failed)
+    assert d["autotopup_held"] == "waiting"
+    assert "last automatic charge could not be completed" in d["message"] and "about 50 more minutes" in d["message"]
+    running = await _refill_refusal(clients, **{**failed, "autotopup_last_attempt_at": ago(5)})
+    over = await _refill_refusal(clients, **{**failed, "autotopup_last_attempt_at": ago(3_700)})
+    assert "autotopup_held" not in running and "autotopup_held" not in over
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        member = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalars().one()
+        member.role = "member"
+        await db.commit()
+    seen = [await _refill_refusal(clients, **fields) for fields in (failed, paid)]
+    assert seen[0] == seen[1] and seen[0]["autotopup_held"] == "waiting"
+    assert "none can start yet" in seen[0]["message"] and "charge could not" not in seen[0]["message"]
 
 
 async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: AsyncClient, platform_on):
