@@ -1,0 +1,312 @@
+# Every endpoint acts on the Pallyy account the key belongs to, so every row is `own_account`.
+#
+# One Pallyy account holds social sets: one set per brand or client, each grouping the social
+# accounts posted to together (Instagram, Facebook, X, LinkedIn, Google Business Profile, Pinterest,
+# TikTok, YouTube, Threads, Bluesky). Almost every endpoint takes a `socialSetId` from
+# pallyy.sets.list. A post set is one slot on the calendar: a date, a status and one post per
+# network. The usual flow: list social sets, import media from a URL and poll the upload until it is
+# READY, then create the post set with the upload's `mediaLibraryId`.
+#
+# Every valid key can read. Writes need scopes ticked on the key: `post-sets:write` to draft,
+# `post-sets:publish` on top of it to schedule, `media:write` to import media, `notes:write` for
+# notes. A write without its scope answers 403 `api-key:missing_scope`.
+#
+# DELIBERATELY ABSENT: GET /media/{id} and GET /notes/{id} (each returns the same object its list
+# endpoint already returns). The API has no delete routes.
+provider: pallyy
+source:
+  docs: https://pallyy.com/docs/api/authentication
+  openapi: null
+  curated: 2026-12-14
+
+limits: "5 requests a second per account, shared by all of its keys; a 429 carries Retry-After: 1"
+pricing_url: https://pallyy.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://pallyy.com/pricing', checked: '2026-12-14', confidence: documented}
+  price: {value: '0', currency: USD, unit: call, note: "included with the account's Pallyy plan, the free plan too"}
+
+proposed_capabilities:
+  pallyy.account.detail: "Get the account a key belongs to"
+  pallyy.sets.list: "List your social sets and their accounts"
+  pallyy.set.detail: "Get one social set and its accounts"
+  pallyy.posts.list: "List the posts on your calendar"
+  pallyy.post.detail: "Get one scheduled post in full"
+  pallyy.post.create: "Schedule a post to your social accounts"
+  pallyy.post.update: "Reschedule or edit a scheduled post"
+  pallyy.media.list: "List your media library"
+  pallyy.media.upload: "Import an image or video from a URL for your posts"
+  pallyy.media.upload.status: "Check if a media import is ready"
+  pallyy.pinterest.boards.list: "List the Pinterest boards you can pin to"
+  pallyy.notes.list: "List the notes pinned to your calendar"
+  pallyy.note.create: "Pin a note to a day on your calendar"
+  pallyy.note.update: "Edit a note on your calendar"
+
+endpoints:
+  - id: pallyy.pallyy.account.detail
+    added: '2026-12-10'
+    kind: account
+    capability: pallyy.account.detail
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /me
+    name: "Your Pallyy account id"
+    summary: "Get the id of the Pallyy account the key belongs to"
+    note: "A social set whose `ownedBy` differs from this id was shared with the account through a team invite: posts and uploads into it count against its owner's plan."
+    test_request: {queryParams: {}}
+    docs_url: https://pallyy.com/docs/api/me
+
+  - id: pallyy.pallyy.sets.list
+    added: '2026-12-10'
+    capability: pallyy.sets.list
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /social-sets
+    name: "Your Pallyy social sets — id, name, timezone, accounts"
+    summary: "List the social sets the key can reach, each with id, name, timezone and its connected social accounts with network type, handle and connection state"
+    note: "A set's `id` is the `socialSetId` every other endpoint takes. Each account's `type` (INSTAGRAM, LINKEDIN_PAGE, ...) is the `accountType` of a post to it. An account whose `accessToken.hasError` is true does not publish until it is reconnected in Pallyy. The list is not paginated."
+    test_request: {queryParams: {}}
+    docs_url: https://pallyy.com/docs/api/social-sets
+
+  - id: pallyy.pallyy.set.detail
+    added: '2026-12-10'
+    capability: pallyy.set.detail
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /social-sets/{id}
+    name: "Pallyy social set by id — name, timezone, accounts"
+    summary: "Get one social set with its name, timezone and connected social accounts"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/social-sets
+
+  - id: pallyy.pallyy.posts.list
+    added: '2026-12-10'
+    capability: pallyy.posts.list
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /post-sets
+    name: "Your Pallyy calendar by social set — posts, status, date"
+    summary: "List a social set's post sets, each with its scheduled date, status, approval state and one post per network with caption and media"
+    input:
+      queryParams:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        page: {type: integer, required: false, min: 0, default: 0, note: "zero-based page index", example: 0}
+        size: {type: integer, required: false, min: 1, max: 100, default: 25, note: "post sets per page", example: 25}
+        "filters[startDate]": {type: string, required: false, note: "ISO 8601 date-time; sets scheduled at or after it", example: "2026-12-01T00:00:00.000Z"}
+        "filters[endDate]": {type: string, required: false, note: "ISO 8601 date-time; sets scheduled before it", example: "2027-01-01T00:00:00.000Z"}
+        "filters[status][]": {type: array, items: {type: string}, required: false, note: "one or more of DRAFT, SCHEDULED, PUBLISHING, PUBLISHED", example: [SCHEDULED]}
+        "filters[socialNetworks][]": {type: array, items: {type: string}, required: false, note: "only sets with a post for these networks: INSTAGRAM, FACEBOOK, TWITTER, LINKEDIN, GMB, PINTEREST, TIKTOK, YOUTUBE, THREADS, BLUESKY", example: [INSTAGRAM]}
+        "filters[approval][]": {type: array, items: {type: string}, required: false, note: "one or more of NONE, PENDING, EXTERNAL_PENDING, APPROVED, DENIED", example: [PENDING]}
+        "filters[labelsId][]": {type: array, items: {type: string}, required: false, note: "only sets carrying these label ids"}
+        "filters[search]": {type: string, required: false, minLength: 3, note: "caption text search", example: "launch"}
+        "sort[scheduledAt]": {type: string, required: false, enum: [ASC, DESC], example: "ASC"}
+        "sort[createdAt]": {type: string, required: false, enum: [ASC, DESC], example: "DESC"}
+    unverified: "socialSetId is an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/post-sets
+
+  - id: pallyy.pallyy.post.detail
+    added: '2026-12-10'
+    capability: pallyy.post.detail
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /post-sets/{id}
+    name: "Pallyy post set by id — posts, status, publish results"
+    summary: "Get one post set in full: scheduled date, status, approval state, labels and each network's post with caption, media and, once published, its result"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post set id from pallyy.posts.list", example: "665f1c2ab7e2a4d1f0a1b2c4"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/post-sets
+
+  - id: pallyy.pallyy.post.create
+    added: '2026-12-10'
+    kind: action
+    capability: pallyy.post.create
+    platform: pallyy
+    scope: own_account
+    method: POST
+    path: /post-sets
+    name: "Schedule or draft a Pallyy post to your social accounts"
+    summary: "Create a post set in a social set as a draft or scheduled to publish at a date, with one post per network, each carrying its own caption, media and network fields"
+    input:
+      body:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        scheduledAt: {type: string, required: true, note: "ISO 8601 date-time the set publishes at", example: "2026-12-14T09:30:00.000Z"}
+        status: {type: string, required: true, enum: [DRAFT, SCHEDULED], note: "DRAFT parks the set and never publishes; SCHEDULED publishes at `scheduledAt` and needs the post-sets:publish scope", example: "DRAFT"}
+        approval: {type: string, required: true, enum: [NONE, PENDING, EXTERNAL_PENDING, APPROVED, DENIED], note: "the set's place in Pallyy's approval workflow; any value but NONE needs approvals on the plan", example: "NONE"}
+        posts:
+          type: array
+          required: true
+          items: {type: object}
+          note: "1 to 11 items, one per network: {accountType, caption, media: [{mediaLibraryId, altText?}], ...network fields}. `accountType` is an account `type` from pallyy.sets.list. Network fields: INSTAGRAM needs `type` (IMAGE, CAROUSEL, REEL, STORY) and `collaborators` ([] for none); FACEBOOK needs `type` (TEXT, IMAGE, VIDEO, CAROUSEL, MULTI_IMAGE, REEL, STORY) and `richCaption` ([caption]); LINKEDIN_PAGE and LINKEDIN_PERSONAL need `richCaption`; GMB needs `ctaType` (NONE, SIGN_UP, CALL, SHOP, LEARN_MORE, ORDER, BOOK); PINTEREST needs `title`, `website` and, to schedule, `board` {id, name} from pallyy.pinterest.boards.list; YOUTUBE needs `title` and `privacy` (PUBLIC, PRIVATE, UNLISTED); TWITTER, TIKTOK, THREADS and BLUESKY take caption and media only"
+          example: [{accountType: "TWITTER", caption: "Fresh from the roastery.", media: [{mediaLibraryId: "665f1c2ab7e2a4d1f0a1b2c5"}]}]
+        repeat: {type: object, required: false, note: "{interval: DAY | WEEK | MONTH | YEAR, occurrences: 2 to 50} creates one post set per occurrence at once; each counts against the plan's monthly post limit", example: {interval: "WEEK", occurrences: 4}}
+      note: "Media ids come from pallyy.media.list or a READY pallyy.media.upload.status, and must belong to the same social set. A draft is validated loosely; scheduling checks every post against its network's rules and answers 400 `post-set:invalid_posts` naming each problem. A plan limit (monthly posts, carousels, videos, repeats) answers 403."
+    unverified: "write action: a SCHEDULED set publishes to real social accounts, so it needs a deliberate manual test"
+    price: {value: '0', currency: USD, unit: call, note: "included with the account's Pallyy plan; counts against the plan's monthly post limit"}
+    docs_url: https://pallyy.com/docs/api/post-sets
+
+  - id: pallyy.pallyy.post.update
+    added: '2026-12-10'
+    kind: action
+    capability: pallyy.post.update
+    platform: pallyy
+    scope: own_account
+    method: PATCH
+    path: /post-sets/{id}
+    name: "Reschedule or edit a Pallyy post set by id"
+    summary: "Update a post set's date, status, approval state, labels or posts; fields left out keep their saved values"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a post set id from pallyy.posts.list", example: "665f1c2ab7e2a4d1f0a1b2c4"}
+      body:
+        scheduledAt: {type: string, required: false, note: "ISO 8601 date-time to publish at", example: "2026-12-15T09:30:00.000Z"}
+        status: {type: string, required: false, enum: [DRAFT, SCHEDULED], note: "a set that ends up SCHEDULED needs the post-sets:publish scope", example: "SCHEDULED"}
+        approval: {type: string, required: false, enum: [NONE, PENDING, EXTERNAL_PENDING, APPROVED, DENIED], note: "changing it needs approvals on the plan", example: "APPROVED"}
+        labelsId: {type: array, items: {type: string}, required: false, note: "the complete new list of label ids; [] removes them all", example: []}
+        posts: {type: array, items: {type: object}, required: false, note: "the complete new list of posts, shaped as in pallyy.post.create. An item with an existing post's `id` keeps that post (its accountType cannot change), an item without one is created, and posts left out are removed. Media work the same way: {id} keeps an existing item, {mediaLibraryId} adds one from the library"}
+        repeat: {type: object, required: false, note: "{interval, occurrences} turns the set into a repeating series; refused with 400 `post-set:repeat_not_updatable` on a set already in one"}
+      note: "A PUBLISHING or PUBLISHED set is read-only except for its labels: any field but `labelsId` answers 412 `post-set:read_only`."
+    unverified: "write action: changes a post set in the connected account"
+    docs_url: https://pallyy.com/docs/api/post-sets
+
+  - id: pallyy.pallyy.media.list
+    added: '2026-12-10'
+    capability: pallyy.media.list
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /media
+    name: "Your Pallyy media library by social set — id, type, URL"
+    summary: "List the images and videos in a social set's media library, with the id a post references them by"
+    input:
+      queryParams:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        page: {type: integer, required: false, min: 0, default: 0, note: "zero-based page index", example: 0}
+        size: {type: integer, required: false, min: 1, max: 100, default: 25, note: "items per page", example: 25}
+        "filters[type]": {type: string, required: false, enum: [image, video], example: "image"}
+        "filters[name]": {type: string, required: false, note: "name search", example: "latte"}
+        "filters[folderId]": {type: string, required: false, note: "only items in this folder"}
+        "filters[withScheduledPosts]": {type: string, required: false, enum: ["true", "false"], note: "whether the item is used by scheduled posts", example: "false"}
+        "sort[name]": {type: string, required: false, enum: [ASC, DESC], example: "ASC"}
+        "sort[timestamp]": {type: string, required: false, enum: [ASC, DESC], example: "DESC"}
+    unverified: "socialSetId is an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/media
+
+  - id: pallyy.pallyy.media.upload
+    added: '2026-12-10'
+    kind: action
+    capability: pallyy.media.upload
+    platform: pallyy
+    scope: own_account
+    method: POST
+    path: /media-upload
+    name: "Import an image or video into Pallyy from a URL"
+    summary: "Start importing an image or video from a public URL into a social set's media library; returns the upload's id and status CREATED"
+    input:
+      body:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        sourceUrl: {type: string, required: true, maxLength: 2048, note: "a publicly reachable http or https URL of the file", example: "https://example.com/latte.jpg"}
+      note: "The import runs in the background: poll pallyy.media.upload.status until it is READY, then use its `mediaLibraryId` in a post. A social set holds at most 5 pending uploads (400 `media-upload:pending_exceeded`); the same URL already pending answers 409 with the existing upload's id in `data.conflictId`."
+    unverified: "write action: stores a file in the connected account's media library"
+    price: {value: '0', currency: USD, unit: call, note: "included with the account's Pallyy plan; the file's bytes count against the plan's monthly upload allowance, a failed import included"}
+    docs_url: https://pallyy.com/docs/api/media-uploads
+
+  - id: pallyy.pallyy.media.upload.status
+    added: '2026-12-10'
+    kind: utility
+    capability: pallyy.media.upload.status
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /media-upload/{id}
+    name: "Pallyy media import status by upload id"
+    summary: "Get a media import's status (CREATED, PROCESSING, READY, FAILED), the media library id once it is READY, or the failure reason"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "an upload id from pallyy.media.upload", example: "665f1c2ab7e2a4d1f0a1b2c6"}
+    unverified: "the path takes an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/media-uploads
+
+  - id: pallyy.pallyy.pinterest.boards.list
+    added: '2026-12-10'
+    capability: pallyy.pinterest.boards.list
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /pinterest/boards
+    name: "Pinterest boards of a Pallyy social set — id, name"
+    summary: "List the boards of the Pinterest account connected to a social set, with the id and name a Pinterest post's `board` takes"
+    input:
+      queryParams:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        size: {type: integer, required: false, min: 1, max: 100, default: 25, note: "boards to return; the endpoint always returns the first `size` boards, so raise it to see more", example: 50}
+      note: "A social set with no Pinterest account connected, or whose connection Pinterest refuses, answers 412: reconnect the account in Pallyy."
+    unverified: "socialSetId is an id from the connected account, and the boards are read live from Pinterest"
+    docs_url: https://pallyy.com/docs/api/pinterest-boards
+
+  - id: pallyy.pallyy.notes.list
+    added: '2026-12-10'
+    capability: pallyy.notes.list
+    platform: pallyy
+    scope: own_account
+    method: GET
+    path: /notes
+    name: "Your Pallyy calendar notes by date range — text, date"
+    summary: "List the notes pinned to a social set's calendar between two dates, sorted by date, with text, colour and whether each recurs"
+    input:
+      queryParams:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        "filters[startDate]": {type: string, required: true, note: "ISO 8601 date-time; notes at or after it", example: "2026-12-01T00:00:00.000Z"}
+        "filters[endDate]": {type: string, required: true, note: "ISO 8601 date-time; notes before it. The range spans at most 366 days", example: "2027-01-01T00:00:00.000Z"}
+      note: "Every note in the range comes back in one answer; the list is not paginated."
+    unverified: "socialSetId is an id from the connected account"
+    docs_url: https://pallyy.com/docs/api/notes
+
+  - id: pallyy.pallyy.note.create
+    added: '2026-12-10'
+    kind: action
+    capability: pallyy.note.create
+    platform: pallyy
+    scope: own_account
+    method: POST
+    path: /notes
+    name: "Pin a note to a day on your Pallyy calendar"
+    summary: "Create a note on a social set's calendar at a date, once or as a repeating series"
+    input:
+      body:
+        socialSetId: {type: string, required: true, note: "a social set id from pallyy.sets.list", example: "665f1c2ab7e2a4d1f0a1b2c3"}
+        content: {type: string, required: true, maxLength: 1024, note: "the note text", example: "Product launch, prepare the stories"}
+        hexColor: {type: string, required: true, enum: ["#faf785", "#fff0db", "#ffe5e5", "#ffe4f7", "#f2edff", "#e1effc", "#e4f8e2", "#eee2d7", "#f2f2f2"], example: "#faf785"}
+        scheduledAt: {type: string, required: true, note: "ISO 8601 date-time the note is pinned to", example: "2026-12-14T00:00:00.000Z"}
+        repeat: {type: object, required: false, note: "{interval: DAY | WEEK | MONTH | YEAR, occurrences: 2 to 100} creates one note per occurrence; the answer is the first", example: {interval: "WEEK", occurrences: 4}}
+    unverified: "write action: creates a note in the connected account"
+    docs_url: https://pallyy.com/docs/api/notes
+
+  - id: pallyy.pallyy.note.update
+    added: '2026-12-10'
+    kind: action
+    capability: pallyy.note.update
+    platform: pallyy
+    scope: own_account
+    method: PATCH
+    path: /notes/{id}
+    name: "Edit a Pallyy calendar note by id"
+    summary: "Update a note's text, colour or date; fields left out keep their saved values"
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "a note id from pallyy.notes.list", example: "665f1c2ab7e2a4d1f0a1b2c7"}
+      body:
+        content: {type: string, required: false, maxLength: 1024, note: "the note text", example: "Product launch, prepare the stories and reels"}
+        hexColor: {type: string, required: false, enum: ["#faf785", "#fff0db", "#ffe5e5", "#ffe4f7", "#f2edff", "#e1effc", "#e4f8e2", "#eee2d7", "#f2f2f2"], example: "#e1effc"}
+        scheduledAt: {type: string, required: false, note: "ISO 8601 date-time; refused on a recurring note and on one imported from Google Calendar", example: "2026-12-15T00:00:00.000Z"}
+      note: "Editing one occurrence of a recurring note leaves the rest of the series unchanged."
+    unverified: "write action: changes a note in the connected account"
+    docs_url: https://pallyy.com/docs/api/notes
