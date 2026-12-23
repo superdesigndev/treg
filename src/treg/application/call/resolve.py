@@ -1075,43 +1075,23 @@ def _billed_endpoint_match(service: str, method: str, path: str) -> dict | None:
     return best
 
 
-def _post_has_link(body: bytes) -> bool:
-    """Whether a write body's `text` carries a URL — X prices those at `billed_write_link_usd`
-    (13x a plain post). Sniffs only the text field, not the whole body, so a quote-post id or a
-    docs URL in some other field can't inflate the price."""
-    if not body:
-        return False
-    try:
-        doc = json.loads(body)
-    except (ValueError, UnicodeDecodeError):
-        return False
-    text = doc.get("text") if isinstance(doc, dict) else None
-    return bool(isinstance(text, str) and re.search(r"https?://|www\.", text))
-
-
-def _oauth_billed_estimate(provider, ep: dict | None, method: str, query, body: bytes) -> tuple[int, str, int]:
-    """What this oauth-billed call is expected to cost, RAW micro-USD (ledger applies the margin)
-    → (estimate_micro, cost_type, unit_micro). A priced catalog entry wins (the curated x.yaml
-    carries per-endpoint rates: own-account reads are 5x cheaper, user lookups 2x dearer than the
-    default); the provider-level rates cover the extended/passthrough long tail. `unit_micro` is
-    the per-resource price a `per_result` settle counts the response against."""
-    cv = catalog_store.load().cost_view(ep.get("cost"), provider.service) if ep and ep.get("cost") else None
-    # A ZERO price must fall through to the provider rate, not bill zero - on an oauth-billed
-    # provider the upstream charges us whatever the catalog says, so `free` there is a catalog bug
-    # (a stale ingest), never a fact.
-    if cv and cv.get("type") != "free" and cv.get("usd"):
-        ctype = str(cv.get("type") or "per_call")
-        est = _platform_estimate_micro(cv, query, body)
-        if method != "GET" and provider.billed_write_link_usd and _post_has_link(body):
-            est = max(est, _usd_to_micro(provider.billed_write_link_usd))
-        return est, ctype, (_usd_to_micro(cv["usd"]) if ctype == "per_result" else 0)
-    if method == "GET":
-        rate = provider.billed_read_usd
-        est = _platform_estimate_micro({"type": "per_result", "usd": rate}, query, body)
-        return est, "per_result", _usd_to_micro(rate)
-    if provider.billed_write_link_usd and _post_has_link(body):
-        return _usd_to_micro(provider.billed_write_link_usd), "per_call", 0
-    return _usd_to_micro(provider.billed_write_usd), "per_call", 0
+def billed_row(provider, ep: dict | None, method: str) -> dict:
+    """The row that prices a call on a platform-billed connection: the catalog's own, or, for a
+    route the catalog does not list or lists at no price, one at the provider's rates. Nothing is
+    free there, so a zero price is a stale row, not a fact."""
+    price = (ep or {}).get("price") or {}
+    if price.get("table") or float(price.get("value") or 0) > 0:
+        return ep
+    read = method == "GET"
+    return {
+        "id": f"{provider.service}.passthrough", "provider": provider.service, "method": method,
+        "price": {"value": str(provider.billed_read_usd if read else provider.billed_write_usd),
+                  "currency": "USD", "unit": "result" if read else "call"},
+        **({"reserve": {"rows": {"param": "query.max_results", "default": {"value": 20}, "max": 1000}},
+            "settle": {"plugin": f"{provider.service}.resources"}} if read else {}),
+        "bill": {"miss": "charged", "error": "charged"},
+        "cost": {"type": "per_result" if read else "per_call"},
+    }
 
 
 async def _billed_marketplace(
@@ -1134,14 +1114,12 @@ async def _billed_marketplace(
             params_hash=_params_hash(endpoint_id, query.multi_items(), body))
     else:
         ep = catalog_store.load().by_id.get(mk.endpoint_id)
-    est, ctype, unit = _oauth_billed_estimate(provider, ep, method, query, body)
-    mk.billed_oauth, mk.estimate_micro, mk.cost_type, mk.unit_micro = True, est, ctype, unit
-    # OAuth-app billing can override a catalog estimate (notably X writes containing a URL), so its
-    # response-time basis must be rebuilt from the authoritative billed-app estimate.
-    mk.settlement_basis = {
-        "when": "response", "amount": {"kind": "observed"},
-        "fallback_micro": est, "reserve_micro": est,
-    }
+    row = billed_row(provider, ep, method)
+    pricing = _v2_pricing(row, settlement_basis.request_evidence(query.multi_items(), body, path_names=mk.consumed))
+    mk.billed_oauth, mk.cost_type = True, row["cost"]["type"]
+    mk.estimate_micro, mk.unit_micro = pricing.estimate_micro, pricing.unit_micro
+    mk.settlement_basis, mk.request_data, mk.cost_terms = (
+        pricing.settlement_basis, pricing.request_data, pricing.terms)
     return mk
 
 
@@ -2594,6 +2572,15 @@ class Pricing:
     worst_case_micro: int = 0
 
 
+def _v2_pricing(ep: dict, request_data: dict) -> Pricing:
+    cat = catalog_store.load()
+    hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
+    return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
+                   settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
+                   request_data=request_data, terms=terms,
+                   worst_case_micro=call_cost.worst_case_micro(ep, cat))
+
+
 def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) -> Pricing:
     """Price one catalog call from the caller's query (path params included, named by `consumed`)
     and body, with the catalog of this checkout. Pure: no session, no network."""
@@ -2601,11 +2588,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
     service = ep["provider"]
     if schema.is_v2(ep):
         request_data = settlement_basis.request_evidence(query.multi_items(), body, path_names=consumed)
-        hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
-        return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
-                       settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
-                       request_data=request_data, terms=terms,
-                       worst_case_micro=call_cost.worst_case_micro(ep, cat))
+        return _v2_pricing(ep, request_data)
     raw_cost = {k: v for k, v in (ep.get("cost") or {}).items() if k != "table_default"}
     cv = cat.cost_view(raw_cost, service) if raw_cost else None
     info_est, info_unit = _marketplace_pricing(service, ep["id"], cv, query, body)

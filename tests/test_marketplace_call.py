@@ -29,6 +29,7 @@ from treg import api as A, audit, oauth_providers
 from treg.infra import org_traffic
 from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
+from treg.domain.money import settlement as settlement_basis
 from treg.domain.catalog import store as catalog_store
 from treg.application.call import octen
 from treg.application.call import reserve as call_reserve
@@ -1358,21 +1359,6 @@ def test_settles_from_the_response_credit_header(call, headers, expected):
     assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
 
 
-def test_observed_cost_counts_resources_for_billed_oauth_reads():
-    """An oauth-billed per_result call settles against the RESPONSE — X bills per resource returned,
-    so `data`'s length is the bill: 7 posts back on a 100-post ask settles at 7, an empty page at
-    zero, and a single-object `data` (a profile read) at one. Anything unparseable falls back to
-    the estimate (None), and a non-per_result billed call never counts."""
-    x = _mk("x", tier="tool", billed_oauth=True, cost_type="per_result", unit_micro=5_000)
-    assert call_settle._observed_cost_micro(x, b'{"data": [{}, {}, {}]}') == 15_000
-    assert call_settle._observed_cost_micro(x, b'{"data": []}') == 0
-    assert call_settle._observed_cost_micro(x, b'{"data": {"id": "1"}}') == 5_000
-    assert call_settle._observed_cost_micro(x, b'{"errors": [{}]}') == 0, "no data key = nothing served"
-    assert call_settle._observed_cost_micro(x, b"not json") is None, "unreadable body settles at the estimate"
-    write = _mk("x", tier="tool", billed_oauth=True, cost_type="per_call", unit_micro=0)
-    assert call_settle._observed_cost_micro(write, b'{"data": {"id": "1"}}') is None, "per_call settles at the estimate"
-
-
 @pytest.fixture
 def hunter_platform_on(monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "PLATFORM-HUNTER-KEY")
@@ -2600,35 +2586,37 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
 # `usd` is 0, which is falsy — and charged the provider fallback instead. The catalog said $0 and
 # the balance said $0.10, which is the one disagreement a published price must never have.
 
-def _x_endpoints():
-    from treg.domain.catalog import store as catalog_store
-    return [e for e in catalog_store.load().by_id.values() if e.get("provider") == "x"]
+def _x_hold(ep: dict, query: list[tuple[str, str]] = (), body: bytes = b"") -> tuple[int, str]:
+    row = call_resolution.billed_row(oauth_providers.get("x"), ep, ep["method"])
+    pricing = call_resolution._v2_pricing(row, settlement_basis.request_evidence(list(query), body))
+    return pricing.estimate_micro, row["id"]
 
 
-def test_x_catalog_price_equals_what_the_meter_charges():
-    """For every X route, the price the catalog publishes is the price the proxy reserves. Walked
-    over the whole provider rather than a sample, because the failure mode is one stale entry."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
-    for ep in _x_endpoints():
-        method = (ep.get("method") or "GET").upper()
-        est, ctype, _ = call_resolution._oauth_billed_estimate(x, ep, method, {}, b"")
-        published = call_resolution._platform_estimate_micro(
-            A.catalog_store.load().cost_view(ep["cost"], "x"), {}, b"")
-        assert est == published and ctype == ep["cost"]["type"], (
-            f"{ep['id']}: catalog says {published} micro ({ep['cost']['type']}), "
-            f"meter reserves {est} micro ({ctype})")
+def test_every_x_row_is_metered_at_its_own_price():
+    """Walked over the whole provider rather than a sample, because the failure mode is one stale entry."""
+    rows = [e for e in A.catalog_store.load().by_id.values() if e.get("provider") == "x"]
+    assert rows
+    for ep in rows:
+        hold, row_id = _x_hold(ep)
+        assert row_id == ep["id"] and hold > 0
 
 
 def test_a_zero_price_on_a_billed_provider_falls_back_rather_than_billing_zero():
-    """Belt and braces for the next stale ingest: if a `free` block ever reappears on X, the meter
-    must charge the provider rate rather than serve an upstream we get billed for at $0."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
     ep = {"id": "x.x.stale", "provider": "x", "method": "GET", "path": "/2/tweets",
-          "cost": {"type": "free", "value": 0, "currency": "USD", "unit": "call"}}
-    est, ctype, unit = call_resolution._oauth_billed_estimate(x, ep, "GET", {}, b"")
-    assert est > 0 and ctype == "per_result" and unit == call_resolution._usd_to_micro(x.billed_read_usd)
+          "price": {"value": "0", "currency": "USD", "unit": "call"}}
+    hold, row_id = _x_hold(ep)
+    assert hold > 0 and row_id == "x.passthrough"
+
+
+@pytest.mark.parametrize("endpoint_id,text,linked", [
+    ("x.x.post.create", "see https://example.com", True),
+    ("x.x.post.create", "plain words", False),
+    ("x.create-direct-messages-by-participant-id", "see https://example.com", False),
+])
+def test_only_a_post_with_a_link_takes_the_link_price(endpoint_id, text, linked):
+    ep = A.catalog_store.load().by_id[endpoint_id]
+    plain = _x_hold(ep, body=json.dumps({"text": "hi"}).encode())
+    assert (_x_hold(ep, body=json.dumps({"text": text}).encode()) > plain) is linked
 
 
 # ---- X end to end: the published price is the price the balance loses --------------------------

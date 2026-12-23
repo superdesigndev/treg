@@ -211,12 +211,6 @@ def reads_provider_answer(provider: str, endpoint_id: str) -> bool:
 def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int | None:
     """The provider's OWN reported charge for this call, in micro-USD, or None when it doesn't say.
 
-    For an oauth-billed `per_result` call (X reads), the response body IS the bill: X charges per
-    resource returned, so counting `data` beats trusting the estimate — a timeline asked for 100
-    posts that returned 7 settles at 7, and an empty page settles at zero. The count is capped at
-    the reserved estimate's row assumption only implicitly (a bigger-than-asked response charges
-    more, which `ledger.settle` handles as an overrun).
-
     Providers that volunteer the number, in two different denominations:
       - akta (`credits_consumed`): provider credits, converted through the
         provider's credit rate (fx.yaml) — the same conversion `cost_view` uses, so a settle can't
@@ -287,10 +281,6 @@ def _observed_cost_micro(mk: MarketplaceCall, body: bytes, headers=None) -> int 
     if isinstance(counted, dict) and mk.unit_micro > 0:
         rows = _dig(doc, counted["count"]["path"])
         return _rows_billed_micro(mk, ep, len(rows) if isinstance(rows, list) else None)
-    if mk.billed_oauth and mk.cost_type == "per_result" and mk.unit_micro > 0:
-        data = doc.get("data")
-        n = len(data) if isinstance(data, list) else (1 if data else 0)
-        return n * mk.unit_micro
     found = _read(_READ_LATER, mk, ep, cost, doc)
     if found is not _NEXT:
         return found
