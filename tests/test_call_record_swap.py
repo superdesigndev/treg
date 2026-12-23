@@ -481,29 +481,18 @@ async def test_the_swap_lets_its_lock_go_when_too_many_rows_came_in(before_swap,
     """More rows than `_MAX_TAIL_IDS` were written between the catch-up and the lock. Copying them
     under it would stall every insert, so the swap lets go, catches up and tries again."""
     monkeypatch.setattr(swap, "_MAX_TAIL_IDS", 5, raising=False)
-    real_try, real_copy, tried, tails = swap._swap_under_lock, swap._copy_under_lock, [], []
-    held = text("SELECT count(*) FROM pg_locks WHERE pid = pg_backend_pid() AND granted "
-                "AND mode = 'AccessExclusiveLock' AND relation = 'callrecord'::regclass")
+    monkeypatch.setattr(swap, "_wait_until_quiet", lambda *args: time.sleep(0.1))
+    real_try, tried = swap._swap_under_lock, []
 
-    copied = text("SELECT count(*) FROM callrecord_partitioned")
-
-    def rows_land_before_the_lock(bind, *reached):
+    def rows_land_before_the_lock(bind, columns, reached, copied, *args):
         if not tried:
             bind.execute(_ROWS, {"org_id": before_swap, "count": 50, "step": timedelta(milliseconds=1),
                                  "newest": utcnow_naive()})
-        got = real_try(bind, *reached)
-        tried.append((got, bind.execute(held).scalar()))
-        return got
-
-    def copy_and_measure(bind, *args):
-        before = bind.execute(copied).scalar()
-        real_copy(bind, *args)
-        tails.append(bind.execute(copied).scalar() - before)
+        tried.append((copied, real_try(bind, columns, reached, copied, *args)))
+        return tried[-1][1]
     monkeypatch.setattr(swap, "_swap_under_lock", rows_land_before_the_lock)
-    monkeypatch.setattr(swap, "_copy_under_lock", copy_and_measure)
     await _swap_in_process()
-    assert tried == [(False, 0), (True, 1)]
-    assert tails == [0]
+    assert tried == [(40, swap._TOO_MUCH), (90, None)]     # the 50 were copied before the second lock
     assert await _scalar("SELECT count(*) FROM callrecord") == 90
 
 
@@ -515,20 +504,22 @@ async def _rows(org_id: int, count: int) -> None:
 
 
 def _before_the_lock(monkeypatch, first_time) -> list[bool]:
-    """Run `first_time()` just before the first attempt asks for its locks; the attempts' results."""
-    real_take, real_attempt, results = swap._take_locks, swap._swap_under_lock, []
-
-    def take(bind):
-        if not results:
-            first_time()
-        real_take(bind)
+    """Run `first_time()` just before the first attempt asks for its locks; whether each attempt did it."""
+    real_attempt, results = swap._swap_under_lock, []
 
     def attempt(*args):
-        results.append(real_attempt(*args))
-        return results[-1]
-    monkeypatch.setattr(swap, "_take_locks", take)
+        if not results:
+            first_time()
+        results.append((why := real_attempt(*args)) is None)
+        return why
     monkeypatch.setattr(swap, "_swap_under_lock", attempt)
     return results
+
+
+def _under_the_lock(monkeypatch, *statements: str) -> None:
+    """Run these with the locks held, as if the work there took longer."""
+    real = swap._copy_under_lock
+    monkeypatch.setattr(swap, "_copy_under_lock", lambda *args: [*real(*args), *statements])
 
 
 async def test_ids_that_come_in_while_the_swap_waits_for_quiet_are_confirmed_before_the_lock(before_swap,
@@ -563,22 +554,94 @@ async def test_the_unconfirmed_range_is_counted_again_under_the_lock(before_swap
     assert await _scalar("SELECT count(*) FROM callrecord") == 46
 
 
-async def test_a_statement_that_is_slow_under_the_lock_gives_the_lock_back(before_swap, monkeypatch):
-    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 0.5)
-    real_copy, spent = swap._copy_under_lock, []
+class _Reader(threading.Thread):
+    """A session of its own that reads `callrecord` all the time, and the longest it waited."""
 
-    def slow_once(bind, *args):
-        if not spent:
-            began = time.monotonic()
-            try:
-                bind.execute(text("SELECT pg_sleep(20)"))
-            finally:
-                spent.append(time.monotonic() - began)
-        real_copy(bind, *args)
-    monkeypatch.setattr(swap, "_copy_under_lock", slow_once)
+    def __init__(self):
+        super().__init__(daemon=True)
+        self.longest, self.reads, self.stopped = 0.0, 0, threading.Event()
+        self.start()
+
+    def run(self):
+        async def read():
+            engine = create_async_engine(db._engine.url)
+            async with engine.connect() as connection:
+                connection = await connection.execution_options(isolation_level="AUTOCOMMIT")
+                while not self.stopped.is_set():
+                    began = time.monotonic()
+                    await connection.exec_driver_sql("SELECT count(*) FROM callrecord WHERE id = 1")
+                    self.longest, self.reads = max(self.longest, time.monotonic() - began), self.reads + 1
+                    await asyncio.sleep(0.005)
+            await engine.dispose()
+        asyncio.run(read())
+
+    def stop(self) -> float:
+        self.stopped.set()
+        self.join(timeout=20)
+        assert self.reads > 20
+        return self.longest
+
+
+@pytest.mark.parametrize("slow", [["PERFORM pg_sleep(30)"], ["PERFORM pg_sleep(0.05)"] * 60],
+                         ids=["one slow statement", "many that add up"])
+async def test_nobody_waits_longer_than_the_budget_and_the_lock_is_not_asked_for_again(before_swap, monkeypatch, slow):
+    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 1.0)
     results = _before_the_lock(monkeypatch, lambda: None)
+    with monkeypatch.context() as slowly:
+        _under_the_lock(slowly, *slow)
+        reader = _Reader()
+        with pytest.raises(RuntimeError, match="held its lock for 1 s in all"):
+            await _swap_in_process()
+        waited = reader.stop()
+    assert results == [False] and 0.8 < waited < 1.3
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
     await _swap_in_process()
-    assert results == [False, True] and spent[0] < 2
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
+
+
+async def test_attempts_that_let_go_share_one_budget(before_swap, monkeypatch):
+    """More comes in before each of them than may be copied under the lock."""
+    monkeypatch.setattr(swap, "_LOCK_BUDGET_S", 1.0)
+    monkeypatch.setattr(swap, "_MAX_TAIL_IDS", 5)
+    real_attempt, real_locks, tried = swap._swap_under_lock, swap._take_locks, []
+
+    def attempt(bind, *args):
+        bind.execute(_ROWS, {"org_id": before_swap, "count": 6, "step": timedelta(milliseconds=1),
+                             "newest": utcnow_naive()})
+        tried.append(real_attempt(bind, *args))
+        return tried[-1]
+    monkeypatch.setattr(swap, "_swap_under_lock", attempt)
+    monkeypatch.setattr(swap, "_take_locks", lambda: [*real_locks(), "PERFORM pg_sleep(0.3)"])
+    with pytest.raises(RuntimeError, match="held its lock for 1 s in all"):
+        await _swap_in_process()
+    assert 2 <= len(tried) <= 4
+
+
+async def test_a_slow_client_does_not_make_anybody_wait(before_swap, monkeypatch):
+    """Each statement of the upgrade reaches the server half a second late."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    def late(connection, cursor, statement, *args):
+        if threading.current_thread() is upgrading and tried:
+            time.sleep(0.5)
+    upgrading, tried = threading.current_thread(), []
+    real_attempt = swap._swap_under_lock
+
+    def attempt(*args):
+        tried.append(1)
+        return real_attempt(*args)
+    monkeypatch.setattr(swap, "_swap_under_lock", attempt)
+    reader = _Reader()
+    event.listen(Engine, "before_cursor_execute", late)
+    event.listen(Engine, "after_cursor_execute", late)
+    try:
+        await _swap_in_process()
+    finally:
+        event.remove(Engine, "before_cursor_execute", late)
+        event.remove(Engine, "after_cursor_execute", late)
+        waited = reader.stop()
+    assert waited < 0.5
     assert await _scalar("SELECT count(*) FROM callrecord") == 40
 
 
@@ -707,17 +770,15 @@ async def test_an_erasure_waits_for_the_swap_to_commit_what_it_copied(before_swa
     async with db.session_maker() as session:
         await session.execute(_STORED)
         await session.commit()
-    real_copy, erasures = swap._copy_under_lock, []
+    loop, erasures = asyncio.get_running_loop(), []
 
-    def an_erasure_starts(*args):
-        real_copy(*args)
+    def an_erasure_starts():
+        time.sleep(0.5)            # the swap holds its locks and has copied
         erasures.append(asyncio.run_coroutine_threadsafe(_erase(before_swap, "ref-40"), loop))
-        time.sleep(0.5)
-        assert not erasures[0].done()
-    monkeypatch.setattr(swap, "_copy_under_lock", an_erasure_starts)
-    loop = asyncio.get_running_loop()
-
+    _under_the_lock(monkeypatch, "PERFORM pg_sleep(1.5)")
+    results = _before_the_lock(monkeypatch, threading.Thread(target=an_erasure_starts).start)
     await _swap_in_process()
+    assert results == [True]
     assert await asyncio.wrap_future(erasures[0]) == (1, 1, 1)
     assert await _parts("callrecord", "ref-40") == _GONE
 
@@ -955,15 +1016,9 @@ async def test_late_values_that_are_in_the_copy_are_not_looked_at_under_the_lock
     """Many tasks ended within the time a value may still be on its way. All but one have theirs."""
     _end_tasks(before_swap, [f"ref-{n}" for n in range(1, 40)], timedelta(minutes=30))
     monkeypatch.setattr(swap, "_MAX_LATE_TASKS", 1)
-    real_copy, looked_at = swap._copy_under_lock, []
-
-    def copy(bind, columns, reached, late):
-        looked_at.append(late)
-        real_copy(bind, columns, reached, late)
-    monkeypatch.setattr(swap, "_copy_under_lock", copy)
     results = _before_the_lock(monkeypatch, lambda: _end_tasks(before_swap, ["ref-40"]))
     await _swap_in_process()
-    assert results == [True] and looked_at == [["ref-40"]]
+    assert results == [True]
     assert await _late("ref-40") == (True, "valid", 77)
 
 
@@ -1022,7 +1077,7 @@ async def test_a_row_that_commits_after_the_copy_passed_its_id_is_copied_under_t
     monkeypatch.setattr(swap, "_analyze", a_writer_gets_its_id)
     monkeypatch.setattr(swap, "_swap_under_lock", it_commits)
     await _swap_in_process()
-    assert tried == [True]
+    assert tried == [None]
     assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
     assert await _scalar("SELECT count(*) FROM callrecord") == 46
 
@@ -1049,11 +1104,11 @@ async def test_a_row_that_commits_after_a_stopped_upgrade_is_not_lost(before_swa
         late.append(_OtherWriter(_ROWS, rows))             # id 41
         bind.execute(_ROWS, {**rows, "count": 20_002})
 
-    def stopped(bind):
+    def stopped(*args):
         raise RuntimeError("stopped here")
     with monkeypatch.context() as first_run:
         first_run.setattr(swap, "_analyze", a_writer_gets_its_id)
-        first_run.setattr(swap, "_take_locks", stopped)
+        first_run.setattr(swap, "_swap_under_lock", stopped)
         with pytest.raises(RuntimeError, match="stopped here"):
             await _swap_in_process()
     assert await _scalar("SELECT max(id) FROM callrecord_partitioned") == 20_043
@@ -1069,23 +1124,21 @@ async def test_a_row_that_commits_after_a_stopped_upgrade_is_not_lost(before_swa
 async def test_a_row_that_commits_after_a_lock_was_refused_is_copied_by_the_next_attempt(before_swap, monkeypatch):
     monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
     one = {"org_id": before_swap, "count": 1, "step": timedelta(seconds=1), "newest": utcnow_naive()}
-    real_analyze, real_take, late, taken = swap._analyze, swap._take_locks, [], []
+    real_analyze, real_try, late, taken = swap._analyze, swap._swap_under_lock, [], []
 
     def a_writer_gets_its_id(bind):
         real_analyze(bind)
         late.append(_OtherWriter(_ROWS, one))          # id 41
         bind.execute(_ROWS, {**one, "count": 5})
 
-    def take(bind):
-        taken.append(1)
-        try:
-            real_take(bind)                            # the open insert holds the table: refused
-        finally:
-            late[0].commit()
+    def attempt(*args):
+        taken.append(real_try(*args))                  # the open insert holds the table: refused
+        late[0].commit()
+        return taken[-1]
     monkeypatch.setattr(swap, "_analyze", a_writer_gets_its_id)
-    monkeypatch.setattr(swap, "_take_locks", take)
+    monkeypatch.setattr(swap, "_swap_under_lock", attempt)
     await _swap_in_process()
-    assert len(taken) == 2
+    assert taken == ["lock timeout", None]
     assert await _scalar("SELECT count(*) FROM callrecord WHERE id = 41") == 1
     assert await _scalar("SELECT count(*) FROM callrecord") == 46
 
@@ -1158,7 +1211,7 @@ async def test_waiting_for_an_autovacuum_to_be_cancelled_holds_no_insert_up(befo
     monkeypatch.setattr(swap, "_QUIET_STATEMENT_S", 60.0)
     if table != "callrecord":
         table = partitions._name(partitions._week(utcnow_naive().date()))
-    real_take, tried, slowest = swap._take_locks, [], []
+    real_end, tried, slowest = swap._end_autovacuum, [], []
 
     def behind_a_vacuum(bind):
         vacuum = _OtherWriter(text(f"LOCK TABLE {table} IN SHARE UPDATE EXCLUSIVE MODE"))
@@ -1173,28 +1226,32 @@ async def test_waiting_for_an_autovacuum_to_be_cancelled_holds_no_insert_up(befo
         writer = threading.Thread(target=insert_meanwhile)
         writer.start()
         tried.append(1)
-        real_take(bind)
+        real_end(bind)
         writer.join()
-    monkeypatch.setattr(swap, "_take_locks", behind_a_vacuum)
+    monkeypatch.setattr(swap, "_end_autovacuum", behind_a_vacuum)
     await _swap_in_process()
     assert tried == [1] and slowest[0] < 0.9
     assert await _scalar("SELECT count(*) FROM callrecord") == 41
 
 
-@pytest.mark.parametrize("step", ["_copy_batch", "_analyze", "_wait_until_quiet", "_late_values", "_take_locks",
-                                  "_copy_under_lock", "_repeat_grants", "_rename", "_trade_names"])
+@pytest.mark.parametrize("step", ["_copy_batch", "_analyze", "_wait_until_quiet", "_late_values",
+                                  "_end_autovacuum", "under the lock"])
 async def test_an_upgrade_stopped_at_any_step_changes_nothing_and_can_run_again(before_swap, monkeypatch,
                                                                                 step):
     """Stopped right after `step` ran once, then calls are written, then the upgrade runs again."""
     monkeypatch.setattr(swap, "_BATCH_ROWS", 15)
-    real = getattr(swap, step)
-
-    def then_stop(*args):
-        real(*args)
-        raise RuntimeError("stopped here")
     with monkeypatch.context() as stopped:
-        stopped.setattr(swap, step, then_stop)
-        with pytest.raises(RuntimeError, match="stopped here"):
+        if step == "under the lock":            # after its last statement there
+            real_names = swap._trade_names
+            stopped.setattr(swap, "_trade_names", lambda bind: [*real_names(bind), "RAISE EXCEPTION 'stopped here'"])
+        else:
+            real = getattr(swap, step)
+
+            def then_stop(*args):
+                real(*args)
+                raise RuntimeError("stopped here")
+            stopped.setattr(swap, step, then_stop)
+        with pytest.raises((RuntimeError, DBAPIError), match="stopped here"):
             await _swap_in_process()
     assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
     async with db.session_maker() as session:

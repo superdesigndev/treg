@@ -33,20 +33,21 @@ The steps, of which only the last blocks anyone:
 3. **The swap**, tried for `_QUIET_WAIT_S`: wait, without queuing, until no visible session has run a
    statement on `callrecord`, or kept a transaction open on it, for longer than `_QUIET_STATEMENT_S`
    (a lock request queues every later statement behind the one it waits for); copy what came in;
-   then, in a savepoint, take the locks, copy the rows still missing and the last late values, trade
-   the names of the tables and their indexes, move the id sequence, repeat the grants. Audit inserts
-   wait for this transaction and then land in the new table.
+   then take the locks, copy the rows still missing and the last late values, trade the names of the
+   tables and their indexes, move the id sequence, repeat the grants. Audit inserts wait for this and
+   then land in the new table.
 
-**What bounds step 3.** Each request for ACCESS EXCLUSIVE waits at most `_LOCK_TRY`. With the locks
-held the work is counted before it is done (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`,
-`_MAX_LATE_TASKS`), and every statement has what is left of `_LOCK_BUDGET_S` as its timeout. Over a
-count or out of time, the savepoint is rolled back, which frees the locks, and the loop starts over.
-The commit itself has no limit. A connection that dies or stalls with the locks held is ended by the
-server after the same time.
+**What bounds step 3.** From the locks to the commit it is one statement, so one transaction, that the
+server runs by itself: `statement_timeout` is `_LOCK_BUDGET_S`, and no round trip, slow or lost client
+adds to it. The commit waits for no disk and no replica (`synchronous_commit` off); the stamp after it
+does, so an upgrade that ended is durable. Each request for a lock waits at most `_LOCK_TRY`. With
+the locks held the work is counted before it is done (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`,
+`_MAX_LATE_TASKS`); over a count everything is undone and the loop starts over. What such attempts held
+the lock for comes off the budget of the next, and once it is spent the revision refuses.
 
 An autovacuum of a large table runs for hours, and PostgreSQL cancels it only for a request that
-waits for `deadlock_timeout` (1 s). So SHARE UPDATE EXCLUSIVE on both tables comes first, with
-`_VACUUM_TRY`: neither an insert nor a read waits behind that weaker lock.
+waits for `deadlock_timeout` (1 s). So SHARE UPDATE EXCLUSIVE on both tables is asked for and let go
+first, with `_VACUUM_TRY`: neither an insert nor a read waits behind that weaker lock.
 
 **Late values.** `hit`, `verdict` and `cost_charged_micro` change after a row was written only when
 its async task ends (`audit.record_async_call_terminal`), and the task keeps when that was
@@ -56,11 +57,12 @@ whose values are in the copy is final and is not looked at again, so few are lef
 
 Lock and expected duration: steps 1 and 2 take no lock a reader or a writer waits for and last as
 long as the rows still to copy take, plus the `ANALYZE` (at most 15 minutes). Step 3 holds ACCESS
-EXCLUSIVE on both tables for one short transaction, usually well under a second and at most about
-`_LOCK_BUDGET_S` plus its commit. No other table is locked.
+EXCLUSIVE on both tables for one short transaction, usually well under a second and at most
+`_LOCK_BUDGET_S`. No other table is locked.
 
 Stopped at any point, it can be run again: every batch before the swap is committed and copying a
-row twice changes nothing, and the swap is one transaction with the revision's stamp.
+row twice changes nothing, and the swap is one transaction. Stopped between that and the stamp, the
+tables have traded names under revision 0168, which the build before runs on; the next run only stamps.
 
 An erasure of call data rewrites the copies too (`evidence_retention.erase_for_calls`), under the
 advisory lock the backfill's batches take, and a team deletion takes a second one before its last
@@ -93,7 +95,8 @@ import json
 import math
 import re
 import time
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
 import sqlalchemy as sa
@@ -130,7 +133,7 @@ _MAX_TAIL_IDS = 5_000
 _MAX_UNCONFIRMED_IDS = 100_000
 # tasks whose late values are not in the copy yet:
 _MAX_LATE_TASKS = 5_000
-# and the time for all of it, from the lock to the last statement.
+# and the time it may hold others up, all attempts together.
 _LOCK_BUDGET_S = 3.0
 _WEEKS_AHEAD = 4
 # A late value is written this long after its task ended, at most (it waits in the audit queue).
@@ -311,24 +314,6 @@ def _check_rollups(bind) -> None:
             + ". Nothing was changed by this revision. Then upgrade again.")
 
 
-def _check_rollups(bind) -> None:
-    """Refuse while a stored count still needs a call that the new table will not have: afterwards a first
-    spend history would have a gap in it, and a day marked for repair would keep its wrong counts."""
-    if (whole_from := _whole_from(bind)) is None:
-        return
-    day = whole_from[:10]
-    building = _scalar(bind, "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor WHERE caught_up_at IS NULL)")
-    repairs = _scalar(bind, "SELECT count(*) FROM endpointstatdirty WHERE day < :day", day=day)
-    if building or repairs:
-        raise RuntimeError(
-            f"Refusing the callrecord swap, which leaves calls before {day} behind: "
-            + " and ".join(["the first spend history is not complete (run `treg-worker spend rollup` until it prints "
-                            "caught_up: true)"] * building
-                           + [f"{repairs} catalog days before then wait for a repair (run `treg-worker catalog stats` "
-                              "until it prints repair_pending: 0)"] * bool(repairs))
-            + ". Nothing was changed by this revision. Then upgrade again.")
-
-
 def _create_partitions(bind, after: int) -> None:
     """One partition per week (Monday to Monday), from the week of the oldest row still to copy to a
     few ahead. The oldest by `created_at`, not the lowest id: an id is handed out before its row
@@ -431,35 +416,36 @@ def _catch_up(bind, columns: str, reached: int, deadline: float | None = None) -
     return reached
 
 
-_LATE_VALUES = sa.text(
+# Of a set of calls, `{refs}`.
+_LATE_VALUES = (
     f"UPDATE {NEW} n SET hit = o.hit, verdict = o.verdict, cost_charged_micro = o.cost_charged_micro "
-    f"FROM {LIVE} o WHERE o.call_ref = ANY(:refs) AND n.id = o.id AND n.created_at = o.created_at "
+    f"FROM {LIVE} o WHERE o.call_ref = ANY({{refs}}) AND n.id = o.id AND n.created_at = o.created_at "
     "AND (n.hit IS DISTINCT FROM o.hit OR n.verdict IS DISTINCT FROM o.verdict "
     "OR n.cost_charged_micro IS DISTINCT FROM o.cost_charged_micro)")
-# Of these tasks, those whose copied row has what the task ended with. A task ends once, and one
-# statement writes its values; it leaves `hit` and `verdict` alone when the task has no hit.
-_FINAL = sa.text(
-    f"SELECT t.call_id FROM asynctaskrecord t JOIN {LIVE} o ON o.call_ref = t.call_id "
+# The tasks whose copied row has what the task ended with. A task ends once, and one statement writes its
+# values; it leaves `hit` and `verdict` alone when the task has no hit.
+_FINAL = "pg_temp.callrecord_swap_final"
+_ADD_FINAL = sa.text(
+    f"INSERT INTO {_FINAL} SELECT t.call_id FROM asynctaskrecord t JOIN {LIVE} o ON o.call_ref = t.call_id "
     f"JOIN {NEW} n ON n.id = o.id AND n.created_at = o.created_at WHERE t.call_id = ANY(:refs) "
-    "AND n.cost_charged_micro = t.settled_micro AND (t.hit IS NULL OR n.hit = t.hit)")
+    "AND n.cost_charged_micro = t.settled_micro AND (t.hit IS NULL OR n.hit = t.hit) ON CONFLICT DO NOTHING")
 
 
-def _late_tasks(bind, since: datetime, final: set[str]) -> list[str]:
+def _late_tasks(since: datetime) -> str:
     """The calls whose task ended at or after `since`, but those whose values are in the copy."""
-    ended = bind.execute(sa.text("SELECT call_id FROM asynctaskrecord WHERE completed_at >= :since"),
-                         {"since": since}).scalars()
-    return sorted(set(ended) - final)
+    return (f"SELECT t.call_id FROM asynctaskrecord t WHERE t.completed_at >= '{since.isoformat()}'::timestamp "
+            f"AND NOT EXISTS (SELECT 1 FROM {_FINAL} f WHERE f.call_id = t.call_id)")
 
 
-def _late_values(bind, since: datetime, final: set[str]) -> datetime:
-    """Give the copied rows of the tasks that ended at or after `since` their late values, add the
-    tasks that need no other look to `final`, and return where the next pass starts."""
+def _late_values(bind, since: datetime) -> datetime:
+    """Give the copied rows of the tasks that ended at or after `since` their late values, note the
+    tasks that need no other look, and return where the next pass starts."""
     began = _now(bind)
-    refs = _late_tasks(bind, since, final)
+    refs = bind.exec_driver_sql(_late_tasks(since)).scalars().all()
     for start in range(0, len(refs), _LATE_VALUE_BATCH):
         batch = {"refs": refs[start:start + _LATE_VALUE_BATCH]}
-        bind.execute(_LATE_VALUES, batch)
-        final.update(bind.execute(_FINAL, batch).scalars())
+        bind.execute(sa.text(_LATE_VALUES.format(refs=":refs")), batch)
+        bind.execute(_ADD_FINAL, batch)
     return began - _LATE_VALUE_LAG
 
 
@@ -521,10 +507,11 @@ def _wait_until_quiet(bind, table: str, deadline: float) -> None:
         time.sleep(_QUIET_POLL_S)
 
 
-def _rename(bind, table: str, to: str) -> None:
-    """Rename a table and its indexes. Index names carry their table's name: `callrecord` owns
+def _rename(bind, table: str, to: str) -> list[str]:
+    """The statements that rename a table and its indexes. Index names carry their table's name: `callrecord` owns
     `ix_callrecord_*`, the partitioned table before the swap `ix_callrecord_partitioned_*`, and
     the legacy table `ix_callrecord_*_legacy`."""
+    statements = []
     for name in _index_names(bind, table):
         if name == f"{table}_pkey":
             renamed = f"{to}_pkey"
@@ -534,8 +521,8 @@ def _rename(bind, table: str, to: str) -> None:
             renamed = name.removesuffix("_legacy")
         else:
             renamed = name.replace(f"ix_{table}_", f"ix_{to}_", 1)
-        bind.execute(sa.text(f'ALTER INDEX "{name}" RENAME TO "{renamed}"'))
-    bind.execute(sa.text(f"ALTER TABLE {table} RENAME TO {to}"))
+        statements.append(f'ALTER INDEX "{name}" RENAME TO "{renamed}"')
+    return [*statements, f"ALTER TABLE {table} RENAME TO {to}"]
 
 
 def _grants(bind, table: str) -> list[tuple[str, str, str | None, bool]]:
@@ -552,146 +539,145 @@ def _grants(bind, table: str) -> list[tuple[str, str, str | None, bool]]:
     """), {"name": table}).all()
 
 
-def _repeat_grants(bind, source: str, target: str) -> None:
-    """`target` ends with the grants of `source` and no others: a role that may read some columns of the
-    old table must not get the rest through the database's default privileges."""
-    for grantee in {grant[0] for grant in _grants(bind, target)}:
-        bind.execute(sa.text(f"REVOKE ALL ON {target} FROM {grantee}"))
-    for grantee, privilege, column, grantable in _grants(bind, source):
-        what = f"{privilege} ({column})" if column else privilege
-        bind.execute(sa.text(f"GRANT {what} ON {target} TO {grantee}" + " WITH GRANT OPTION" * grantable))
+def _repeat_grants(bind, source: str, target: str) -> list[str]:
+    """The statements that give `target` the grants of `source` and no others: a role that may read some
+    columns of the old table must not get the rest through the database's default privileges."""
+    revoked = [f"REVOKE ALL ON {target} FROM {grantee}" for grantee in {grant[0] for grant in _grants(bind, target)}]
+    return revoked + [
+        f"GRANT {f'{privilege} ({column})' if column else privilege} ON {target} TO {grantee}"
+        + " WITH GRANT OPTION" * grantable for grantee, privilege, column, grantable in _grants(bind, source)]
 
 
-class _Timed:
-    """`bind` for the time the locks are held: each statement may take what is left of the budget."""
-
-    def __init__(self, bind):
-        self.bind, self.ends = bind, time.monotonic() + _LOCK_BUDGET_S
-
-    def execute(self, statement, params=None):
-        left = max(int((self.ends - time.monotonic()) * 1000), 1)
-        self.bind.execute(sa.text("SELECT set_config('statement_timeout', :left, true)"), {"left": str(left)})
-        return self.bind.execute(statement, params)
-
-
-def _gave_up(exc: DBAPIError) -> bool:
-    return any(reason in str(exc.orig or exc) for reason in ("lock timeout", "statement timeout"))
+@contextmanager
+def _statement_timeout(bind, value: str) -> Iterator[None]:
+    """Another limit for each statement of the block (autocommit)."""
+    before = _scalar(bind, "SHOW statement_timeout")
+    bind.exec_driver_sql(f"SET statement_timeout = '{value}'")
+    try:
+        yield
+    finally:
+        bind.exec_driver_sql(f"SET statement_timeout = '{before}'")
 
 
-def _take_locks(bind) -> None:
-    """ACCESS EXCLUSIVE on both tables, after the lock that ends an autovacuum of them. LOCK TABLE takes
-    the partitions too."""
-    bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_VACUUM_TRY}'"))
-    bind.execute(sa.text(f"LOCK TABLE {NEW}, {LIVE} IN SHARE UPDATE EXCLUSIVE MODE"))
-    bind.execute(sa.text(f"SET LOCAL lock_timeout = '{_LOCK_TRY}'"))
-    # Held to the commit, so an erasure that starts now runs its statements after the swap.
-    bind.execute(sa.text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ERASURE_LOCK_KEY})
-    # The new table first: nothing else uses it, so its wait holds nobody up.
-    bind.execute(sa.text(f"LOCK TABLE {NEW} IN ACCESS EXCLUSIVE MODE"))
-    bind.execute(sa.text(f"LOCK TABLE {LIVE} IN ACCESS EXCLUSIVE MODE"))
+def _as_one(statements: list[str]) -> str:
+    """One statement that runs them all. Each sees what was committed before it began."""
+    return "DO $swap$ DECLARE top bigint; late text[]; BEGIN " + "; ".join(statements) + "; END $swap$"
 
 
-def _copy_under_lock(bind, columns: str, reached: int, late: list[str]) -> None:
+def _end_autovacuum(bind) -> None:
+    """Wait for a lock that conflicts with an autovacuum of either table long enough for PostgreSQL to
+    cancel it. Nothing waits behind this lock, and it is let go at once."""
+    bind.exec_driver_sql(_as_one([f"SET LOCAL lock_timeout = '{_VACUUM_TRY}'",
+                                  f"LOCK TABLE {NEW}, {LIVE} IN SHARE UPDATE EXCLUSIVE MODE"]))
+
+
+def _take_locks() -> list[str]:
+    """ACCESS EXCLUSIVE on both tables and their partitions. The new one first: nothing else uses it."""
+    return [f"SET LOCAL lock_timeout = '{_LOCK_TRY}'",
+            f"PERFORM pg_advisory_xact_lock({_ERASURE_LOCK_KEY})",
+            f"LOCK TABLE {NEW} IN ACCESS EXCLUSIVE MODE", f"LOCK TABLE {LIVE} IN ACCESS EXCLUSIVE MODE"]
+
+
+_TOO_MUCH = "callrecord swap: more came in than may be copied under the lock"
+
+
+def _copy_under_lock(columns: str, reached: int, copied: int, late_since: datetime) -> list[str]:
     """Every row above `reached` that is not in the new table: the tail, and rows that committed
     after a copy had passed their id. No writer is left, and none can commit a row at or below
-    `reached` any more (`_confirmed_top`), so nothing is missed. The same for late values."""
-    bind.execute(sa.text(
-        f"INSERT INTO {NEW} ({columns}) SELECT {columns} FROM {LIVE} o WHERE o.id > :after AND NOT EXISTS "
-        f"(SELECT 1 FROM {NEW} n WHERE n.id = o.id AND n.created_at = o.created_at)"), {"after": reached})
-    bind.execute(_LATE_VALUES, {"refs": late})
+    `reached` any more (`_confirmed_top`), so nothing is missed. The same for late values. No plan may
+    read a whole table, whatever the statistics say, or spend time on being compiled."""
+    return [
+        *(f"SET LOCAL {setting} = off" for setting in ("enable_seqscan", "enable_hashjoin", "enable_mergejoin", "jit")),
+        f"top := (SELECT max(id) FROM {LIVE})",
+        f"late := ARRAY({_late_tasks(late_since)} LIMIT {_MAX_LATE_TASKS + 1})",
+        f"IF top - {copied} > {_MAX_TAIL_IDS} OR top - {reached} > {_MAX_UNCONFIRMED_IDS} "
+        f"OR cardinality(late) > {_MAX_LATE_TASKS} THEN RAISE EXCEPTION '{_TOO_MUCH}'; END IF",
+        f"INSERT INTO {NEW} ({columns}) SELECT {columns} FROM {LIVE} o WHERE o.id > {reached} AND NOT EXISTS "
+        f"(SELECT 1 FROM {NEW} n WHERE n.id = o.id AND n.created_at = o.created_at)",
+        _LATE_VALUES.format(refs="late")]
 
 
-def _trade_names(bind) -> None:
+def _trade_names(bind) -> list[str]:
     sequence = _scalar(bind, f"SELECT pg_get_serial_sequence('{LIVE}', 'id')")
-    empty = _scalar(bind, f"SELECT NOT EXISTS (SELECT 1 FROM {LIVE})")
-    _repeat_grants(bind, LIVE, NEW)
     whole_from = _whole_from(bind)   # `call_record_partitions.whole_from` reads it
     note = f"'{json.dumps({'whole_from': whole_from})}'" if whole_from else "NULL"
-    bind.execute(sa.text(f"COMMENT ON TABLE {NEW} IS {note}"))
-    _rename(bind, LIVE, LEGACY)
-    _rename(bind, NEW, LIVE)
-    bind.execute(sa.text(f"ALTER SEQUENCE {sequence} OWNED BY {LIVE}.id"))
-    if empty:
-        bind.execute(sa.text(f"DROP TABLE {LEGACY}"))
-    else:
-        bind.execute(sa.text(f"ALTER TABLE {LEGACY} ALTER COLUMN id DROP DEFAULT"))
-
-
-# With the locks held: no plan that reads a whole table, whatever the statistics say, and no time spent
-# compiling one. A session that stalls is ended, which frees the locks.
-_UNDER_LOCK = (
-    "SET LOCAL enable_seqscan = off", "SET LOCAL enable_hashjoin = off", "SET LOCAL enable_mergejoin = off",
-    "SET LOCAL jit = off",
-    f"SET LOCAL idle_in_transaction_session_timeout = '{_LOCK_BUDGET_S:.0f}s'",
-)
+    return [
+        *_repeat_grants(bind, LIVE, NEW), f"COMMENT ON TABLE {NEW} IS {note}",
+        *_rename(bind, LIVE, LEGACY), *_rename(bind, NEW, LIVE),
+        f"ALTER SEQUENCE {sequence} OWNED BY {LIVE}.id",
+        f"IF EXISTS (SELECT 1 FROM {LEGACY}) THEN ALTER TABLE {LEGACY} ALTER COLUMN id DROP DEFAULT; "
+        f"ELSE DROP TABLE {LEGACY}; END IF"]
 
 
 def _swap_under_lock(bind, columns: str, reached: int, copied: int, late_since: datetime,
-                     final: set[str]) -> bool:
-    """All that keeps inserts waiting, in a savepoint -> whether it is done. A lock not granted in
-    time, more to do than the limits allow, or the budget spent: rolled back, and nothing is locked."""
-    attempt = bind.begin_nested()
+                     names: list[str], budget_s: float) -> str | None:
+    """All that keeps others waiting, as one statement and one transaction (autocommit) -> None when it
+    is done, or why not: then all of it is undone and nothing is locked.
+
+    The server runs it to its end or to `budget_s`, whatever this client does meanwhile. Its commit waits
+    for no disk and no replica; the revision's stamp, committed after it, does."""
+    swap = _as_one(["SET LOCAL synchronous_commit = off", *_take_locks(),
+                    *_copy_under_lock(columns, reached, copied, late_since), *names])
     try:
-        for setting in _UNDER_LOCK:
-            bind.execute(sa.text(setting))
-        _take_locks(bind)
-        timed = _Timed(bind)
-        top, late = _top(timed), _late_tasks(timed, late_since, final)
-        if (top - copied > _MAX_TAIL_IDS or top - reached > _MAX_UNCONFIRMED_IDS
-                or len(late) > _MAX_LATE_TASKS):
-            attempt.rollback()
-            return False
-        _copy_under_lock(timed, columns, reached, late)
-        _trade_names(timed)
+        with _statement_timeout(bind, f"{math.ceil(budget_s * 1000)}ms"):
+            bind.exec_driver_sql(swap)
     except DBAPIError as exc:
-        attempt.rollback()
-        if not _gave_up(exc):
-            raise
-        return False
-    attempt.commit()
-    return True
+        for reason in ("lock timeout", "statement timeout", _TOO_MUCH):
+            if reason in str(exc.orig or exc):
+                return reason
+        raise
+    return None
 
 
 def _swap(bind, columns: str, reached: int) -> None:
-    deadline = time.monotonic() + _QUIET_WAIT_S
-    copied, late_since, final = reached, _late_since(bind), set()
+    """Copy what came in, then try the lock; until it is done, or the time for either is over (autocommit)."""
+    deadline, held_s = time.monotonic() + _QUIET_WAIT_S, 0.0
+    bind.exec_driver_sql("CREATE TEMP TABLE IF NOT EXISTS callrecord_swap_final (call_id text PRIMARY KEY)")
+    # Read once and before: between two reports the lock may be free for a few milliseconds only.
+    copied, late_since, names = reached, _late_since(bind), _trade_names(bind)
     while True:
-        # Each statement commits by itself: a transaction kept open here would itself hold rows an
-        # erasure or a team deletion cannot see.
-        with op.get_context().autocommit_block():
-            if _top(bind) - reached > _MAX_UNCONFIRMED_IDS:
-                reached = _catch_up(bind, columns, reached, deadline)
-            _wait_until_quiet(bind, LIVE, deadline)
-            # Not confirmed, and not noted: waiting for older transactions takes as long as the longest
-            # of them, and under steady traffic more would come in meanwhile than the lock may wait for.
-            top = _top(bind)
-            _copy_range(bind, columns, max(copied, reached), top)
-            copied = top
-            late_since = _late_values(bind, late_since, final)
+        if _top(bind) - reached > _MAX_UNCONFIRMED_IDS:
+            reached = _catch_up(bind, columns, reached, deadline)
+        _wait_until_quiet(bind, LIVE, deadline)
+        # Not confirmed, and not noted: waiting for older transactions takes as long as the longest
+        # of them, and under steady traffic more would come in meanwhile than the lock may wait for.
+        top = _top(bind)
+        _copy_range(bind, columns, max(copied, reached), top)
+        copied = top
+        late_since = _late_values(bind, late_since)
         # The wait for quiet can take long: past the limit, confirm first and do not ask for the lock.
-        if copied - reached <= _MAX_UNCONFIRMED_IDS and _swap_under_lock(
-                bind, columns, reached, copied, late_since, final):
-            return
+        if copied - reached <= _MAX_UNCONFIRMED_IDS:
+            try:
+                _end_autovacuum(bind)
+            except DBAPIError as exc:
+                if "lock timeout" not in str(exc.orig or exc):
+                    raise
+            else:
+                began = time.monotonic()
+                why = _swap_under_lock(bind, columns, reached, copied, late_since, names,
+                                       _LOCK_BUDGET_S - held_s)
+                if why is None:
+                    return
+                if why != "lock timeout":
+                    held_s += time.monotonic() - began
+                if why == "statement timeout" or held_s >= _LOCK_BUDGET_S:
+                    raise RuntimeError(
+                        f"Refusing the callrecord swap: it held its lock for {_LOCK_BUDGET_S:.0f} s in all and was "
+                        "not done. The lock is free, and nothing but the copy was changed by this revision. Do not "
+                        "try again at once: calls waited. Find what was slow, or choose a quieter hour.")
         if time.monotonic() >= deadline:
             raise RuntimeError(
                 f"Refusing the callrecord swap: for {_QUIET_WAIT_S:.0f} s each attempt found its lock taken "
                 f"for {_LOCK_TRY}, or more to copy under it than {_MAX_TAIL_IDS} new ids, "
-                f"{_MAX_UNCONFIRMED_IDS} unconfirmed ones, {_MAX_LATE_TASKS} late values or "
-                f"{_LOCK_BUDGET_S:.0f} s allow. Pause the jobs that read callrecord, or choose a quieter "
-                "hour, and upgrade again." + _vacuum_note(bind))
+                f"{_MAX_UNCONFIRMED_IDS} unconfirmed ones or {_MAX_LATE_TASKS} late values. Pause the jobs that "
+                "read callrecord, or choose a quieter hour, and upgrade again." + _vacuum_note(bind))
         time.sleep(_LOCK_RETRY_PAUSE_S)
 
 
 def _analyze(bind) -> None:
-    """The new table holds weeks of rows and has no statistics of its own: a longer limit, for this
-    statement only."""
-    statement_timeout = _scalar(bind, "SHOW statement_timeout")
-    bind.execute(sa.text("SET statement_timeout = '15min'"))
-    try:
+    """The new table holds weeks of rows and has no statistics of its own."""
+    with _statement_timeout(bind, "15min"):
         bind.execute(sa.text(f"ANALYZE {NEW}"))
-    finally:
-        bind.execute(sa.text("SELECT set_config('statement_timeout', :value, false)"),
-                     {"value": statement_timeout})
 
 
 def upgrade() -> None:
@@ -705,6 +691,8 @@ def upgrade() -> None:
             "changes. Nothing was changed by this revision. Unset it, release, upgrade again, "
             "and set it back after the swap.")
     columns = _columns(bind)
+    # Each statement commits by itself: a transaction kept open here would itself hold rows an erasure or
+    # a team deletion cannot see.
     with op.get_context().autocommit_block():
         _check_indexes(bind)
         start = _start(bind)
@@ -712,7 +700,7 @@ def upgrade() -> None:
         _create_partitions(bind, start)
         reached = _catch_up(bind, columns, start)
         _analyze(bind)
-    _swap(op.get_bind(), columns, reached)
+        _swap(bind, columns, reached)
 
 
 def downgrade() -> None:
@@ -739,8 +727,7 @@ def downgrade() -> None:
     bind.execute(sa.text(
         f"INSERT INTO {LEGACY} ({columns}) SELECT {columns} FROM {LIVE} c "
         f"WHERE NOT EXISTS (SELECT 1 FROM {LEGACY} l WHERE l.id = c.id)"))
-    _repeat_grants(bind, LIVE, LEGACY)
-    _rename(bind, LIVE, NEW)
-    _rename(bind, LEGACY, LIVE)
+    for statement in (*_repeat_grants(bind, LIVE, LEGACY), *_rename(bind, LIVE, NEW), *_rename(bind, LEGACY, LIVE)):
+        bind.exec_driver_sql(statement)
     bind.execute(sa.text(f"ALTER TABLE {LIVE} ALTER COLUMN id SET DEFAULT nextval('{sequence}')"))
     bind.execute(sa.text(f"ALTER SEQUENCE {sequence} OWNED BY {LIVE}.id"))

@@ -646,12 +646,14 @@ so no reader ever sees a table with part of its history, and only the rename blo
    - It copies up to an id only once every transaction that began before that id was read has ended
      (`_confirmed_top`), and notes that id for a run after it. Under its lock it copies every row
      above that id that is missing. The first copy into an empty table notes 0 before it starts.
-   - What it does under the lock is bounded twice, and past either bound it lets go and catches up
-     outside: by count (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`, `_MAX_LATE_TASKS`), counted again
-     with the lock held, and by time (`_LOCK_BUDGET_S` for all statements together; each gets what
-     is left as its timeout). Waiting for the oldest open transaction
-     again before each attempt would never end under steady traffic, so rows between the confirmed
-     id and the top are found by an anti-join. Plans that read a whole table are off meanwhile.
+   - All it does from its lock to its commit is one statement (`_swap_under_lock`), so the server's
+     `statement_timeout` bounds how long others wait, whatever the client does. A second round trip
+     under the lock would undo that. It is bounded by count too (`_MAX_TAIL_IDS`,
+     `_MAX_UNCONFIRMED_IDS`, `_MAX_LATE_TASKS`), counted again with the lock held: over a count it lets
+     go and catches up outside; out of time it refuses, and never asks for the lock again. Waiting for
+     the oldest open transaction again before each attempt would never end under steady traffic, so rows
+     between the confirmed id and the top are found by an anti-join. Plans that read a whole table are
+     off meanwhile.
    - A late `hit`, `verdict` or `cost_charged_micro` belongs to an async task that ended, as for the
      backfill. A new writer of a late value that leaves no such trace would lose it.
    - A lock request that gives up after `_LOCK_TRY` never makes PostgreSQL cancel an autovacuum, so
