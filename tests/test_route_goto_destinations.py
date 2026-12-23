@@ -91,3 +91,8 @@ def test_any_link_field_and_an_international_host_are_read(key):
 @pytest.mark.parametrize("host", ["xn--e1afmkfd.xn--p1ai", "пример.рф", "a-b.example.co.uk"])
 def test_a_host_on_any_real_ending_is_named(host):
     assert paths.goto_destinations([_row(f"https://{host} › a")]) == [{"index": 0, "host": host}]
+
+
+@pytest.mark.parametrize("host", ["medium.com", "youtube.com", "tiktok.com"])
+def test_an_at_sign_in_the_path_keeps_the_host(host):
+    assert paths.goto_destinations([_row(f"https://www.{host}/@name › a")]) == [{"index": 0, "host": host}]

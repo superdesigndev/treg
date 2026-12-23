@@ -1306,7 +1306,7 @@ def goto_destinations(rows: Any) -> list[dict[str, Any]]:
         except ValueError:
             continue
         shown = _breadcrumb_link(row.get("breadcrumb"))
-        if shown and "@" not in shown[0] and "\\" not in shown[0] and _FULL_HOST.fullmatch(shown[1]):
+        if shown and not set("@\\") & set(shown[0].split("/", 3)[2]) and _FULL_HOST.fullmatch(shown[1]):
             found.append({"index": i, "host": shown[1]})
     return found
 
