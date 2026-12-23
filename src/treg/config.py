@@ -1214,7 +1214,8 @@ class Settings(BaseSettings):
     archive_retention_object_grace_s: int = 900
 
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
-    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
     callrecord_retention_days: int = 0
 
     # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight

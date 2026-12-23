@@ -695,7 +695,7 @@ async def _admin_callrecord_backfill(args) -> int:
         return 1
     if result.get("waiting"):
         print(f"callrecord-backfill: {result['waiting']} transactions older than this run stayed open, or "
-              "are hidden from this role (it needs pg_read_all_stats); nothing was copied, run it again",
+              "hide it (this role needs pg_read_all_stats, and they track_activities on); nothing was copied, run it again",
               file=sys.stderr)
         return 1
     return 0
