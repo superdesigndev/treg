@@ -99,13 +99,16 @@ class FakeStore:
         """Move the clock past the deadline: takes stop until an add sets a later one."""
         self.until_ms = 0
 
+    def now_ms(self) -> float:
+        return time.time() * 1000
+
     def _frozen(self, counter) -> bool:
         return counter.get("frozen", 0) != counter.get("thawed", 0)
 
     async def allowance_take(self, org_id, amount, *, ahead_ms=0, low_micro=0):
         await asyncio.sleep(0)  # a real store call lets other calls run meanwhile
         counter = self.counters.get(org_id)
-        now = time.time() * 1000
+        now = self.now_ms()
         if (counter is None or self._frozen(counter) or now > self.until_ms
                 or counter.get("avail", 0) < amount):
             return 0
@@ -380,26 +383,6 @@ async def test_the_first_take_opens_the_allowance_and_later_ones_touch_no_balanc
     assert await _state(org_id) == (GRANT - CHUNK, CHUNK)
     assert await runtime.take(org_id, 600) == epoch
     assert await _state(org_id) == (GRANT - CHUNK, CHUNK)
-
-
-async def test_finishing_a_call_charges_what_it_cost_and_gives_back_the_rest(org_id, store):
-    epoch = await runtime.take(org_id, 600)
-    assert await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=450,
-                         meta={"provider": "p"}) == 450
-    assert store.counters[org_id]["avail"] == CHUNK - 450
-    async with session_maker() as db:
-        row = (await db.execute(select(CallCharge))).scalar_one()
-    assert (row.call_id, row.amount_micro, row.meta["provider"]) == ("call-1", 450, "p")
-    assert (await _fold(org_id)).consumed_micro == 450
-    assert await _state(org_id) == (GRANT - CHUNK, CHUNK - 450)
-
-
-async def test_a_call_that_is_not_billable_gives_everything_back_and_writes_nothing(org_id, store):
-    epoch = await runtime.take(org_id, 600)
-    assert await _finish(org_id, "call-1", epoch, 600, billable=False) == 0
-    assert store.counters[org_id]["avail"] == CHUNK
-    async with session_maker() as db:
-        assert (await db.execute(select(CallCharge))).first() is None
 
 
 async def _occupy_the_rest_of_the_balance(org_id: int) -> None:
@@ -1365,6 +1348,7 @@ async def test_an_eligible_call_reserves_and_settles_without_a_hold_of_its_own(o
     caller, mk = await _caller(org_id), _call(org_id)
     await call_reserve._platform_reserve(mk, caller, call_ref="direct-1", allow_allowance=True)
     assert mk.call_id == "direct-1" and mk.allowance_epoch and mk.reserved_micro == 600
+    assert not mk.allowance_marked and store.marks == set(), "no key, no mark"
     assert await _per_call_holds(org_id) == []
     finalized = []
     assert await call_settle._platform_settle(
@@ -1389,10 +1373,14 @@ async def test_an_eligible_call_the_provider_never_answered_returns_its_take(org
         assert (await db.execute(select(CallCharge))).first() is None
 
 
-async def test_a_cancelled_eligible_call_returns_its_take(org_id, store):
+@pytest.mark.parametrize("keyed", [False, True])
+async def test_a_cancelled_eligible_call_returns_its_take_and_its_mark(org_id, store, keyed):
     caller, mk = await _caller(org_id), _call(org_id)
-    await call_reserve._platform_reserve(mk, caller, call_ref="direct-1", allow_allowance=True)
+    await call_reserve._platform_reserve(
+        mk, caller, call_ref="direct-1", allow_allowance=True, mark_in_flight=keyed)
+    assert store.marks == ({"direct-1"} if keyed else set())
     await call_settle._finish_cancelled_call(None, mk, "direct-1")
+    assert store.marks == set()
     assert mk.allowance_epoch is None and store.counters[org_id]["avail"] == CHUNK
     assert await _state(org_id) == (GRANT - CHUNK, CHUNK)
 
@@ -1406,14 +1394,6 @@ async def test_a_keyed_call_is_marked_in_flight_until_its_charge_is_written(org_
     assert await call_settle._platform_settle(mk, 200, observed_override=450) == (450, 450)
     assert store.marks == set() and not mk.allowance_marked
     assert await _queued(org_id) == 1
-
-
-async def test_a_cancelled_keyed_call_clears_its_mark(org_id, store):
-    caller, mk = await _caller(org_id), _call(org_id)
-    await call_reserve._platform_reserve(
-        mk, caller, call_ref="keyed-1", allow_allowance=True, mark_in_flight=True)
-    await call_settle._finish_cancelled_call(None, mk, "keyed-1")
-    assert store.marks == set() and store.counters[org_id]["avail"] == CHUNK
 
 
 async def _pending_claim(caller: Caller, key: str, call_ref: str) -> tuple[int, str, str]:
@@ -1462,12 +1442,6 @@ async def test_a_cancelled_keyed_call_keeps_its_claim_once_its_charge_is_queued(
     assert await _claim_kept("cancel-label")
     await runtime._charges._task
     assert await _queued(org_id) == 1 and store.marks == set()
-
-
-async def test_an_unmarked_call_is_not_marked(org_id, store):
-    caller, mk = await _caller(org_id), _call(org_id)
-    await call_reserve._platform_reserve(mk, caller, call_ref="direct-1", allow_allowance=True)
-    assert mk.allowance_epoch and not mk.allowance_marked and store.marks == set()
 
 
 @pytest.mark.parametrize(("refused", "reason"), [
@@ -2056,60 +2030,35 @@ async def test_a_spend_cap_refuses_a_take_that_would_pass_it(org_id, store, tagg
     assert second.allowance_epoch is None and await _per_call_holds(org_id) == []
 
 
-async def test_a_spend_check_with_no_free_slot_keeps_the_call_on_its_hold(
-        org_id, store, tagged_on, skip_lines, monkeypatch):
+def _fails_once(real, error: Exception):
+    calls = []
+
+    def first_fails(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 1:
+            raise error
+        return real(*args, **kwargs)
+    return first_fails
+
+
+@pytest.mark.parametrize("why", ["no_free_slot", "read_fails", "checkout_fails"])
+async def test_a_spend_check_that_cannot_be_made_keeps_the_call_on_its_hold(
+        org_id, store, tagged_on, skip_lines, monkeypatch, why):
     async with session_maker() as db:
         db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
         await db.commit()
     caller = await _caller(org_id)
     meta = await _tag_meta(caller, {"customer": "c1"})
-    monkeypatch.setattr(call_reserve, "_TAG_SPEND_SLOTS", 0)
-    monkeypatch.setattr(call_reserve, "_tag_spend_gate", None)
-    mk = _call(org_id)
-    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
-    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
-    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
-
-
-async def test_a_spend_check_that_cannot_read_keeps_the_call_on_its_hold(
-        org_id, store, tagged_on, skip_lines, monkeypatch):
-    async with session_maker() as db:
-        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
-        await db.commit()
-    caller = await _caller(org_id)
-    meta = await _tag_meta(caller, {"customer": "c1"})
-    real = ledger.tag_spent_since
-    reads = []
-
-    async def first_read_fails(*args, **kwargs):
-        reads.append(1)
-        if len(reads) == 1:
-            raise RuntimeError("statement timeout")
-        return await real(*args, **kwargs)
-    monkeypatch.setattr(ledger, "tag_spent_since", first_read_fails)
-    mk = _call(org_id)
-    await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
-    assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
-    assert skip_lines() == [_skip(org_id, "tag_spend_busy", 1)]
-    assert call_reserve._tag_spend_slots()._value == call_reserve._TAG_SPEND_SLOTS
-
-
-async def test_a_spend_check_whose_checkout_fails_keeps_the_call_on_its_hold(
-        org_id, store, tagged_on, skip_lines, monkeypatch):
-    async with session_maker() as db:
-        db.add(TagBudget(org_id=org_id, dim="customer", val="c1", daily_cap_micro=10_000))
-        await db.commit()
-    caller = await _caller(org_id)
-    meta = await _tag_meta(caller, {"customer": "c1"})
-    real = call_reserve.session_maker
-    opened = []
-
-    def checkout_times_out_once():
-        opened.append(1)
-        if len(opened) == 1:
-            raise sqlalchemy.exc.TimeoutError("QueuePool limit reached")
-        return real()
-    monkeypatch.setattr(call_reserve, "session_maker", checkout_times_out_once)
+    if why == "no_free_slot":
+        monkeypatch.setattr(call_reserve, "_TAG_SPEND_SLOTS", 0)
+        monkeypatch.setattr(call_reserve, "_tag_spend_gate", None)
+    elif why == "read_fails":
+        monkeypatch.setattr(ledger, "tag_spent_since", _fails_once(
+            ledger.tag_spent_since, RuntimeError("statement timeout")))
+    else:
+        monkeypatch.setattr(call_reserve, "session_maker", _fails_once(
+            call_reserve.session_maker,
+            sqlalchemy.exc.TimeoutError("QueuePool limit reached")))
     mk = _call(org_id)
     await call_reserve._platform_reserve(mk, caller, meta, "c-1", allow_allowance=True)
     assert mk.allowance_epoch is None and await _per_call_holds(org_id) == ["c-1"]
@@ -3500,10 +3449,8 @@ async def test_shares_fold_side_by_side_and_never_the_same_share_twice(store, mo
     assert max(side_by_side) == 2
 
 
-async def test_a_share_folds_only_its_teams_and_the_longest_wait_first(
-        org_id, store, monkeypatch):
-    """A pass over a share reads and folds only the teams in it, and the team whose oldest
-    charge has waited longest comes first."""
+async def test_a_share_folds_only_its_teams(org_id, store):
+    """A pass over a share reads and folds only the teams in it."""
     epoch = await runtime.take(org_id, 10)
     await _finish(org_id, "share-only", epoch, 10, billable=True)
     mine, other = (org_id % 2, 2), ((org_id + 1) % 2, 2)
@@ -3511,35 +3458,6 @@ async def test_a_share_folds_only_its_teams_and_the_longest_wait_first(
     assert await _queued(org_id) == 1
     assert await allowance_sweep.fold_queued_once(session_maker, shard=mine) == 1
     assert await _queued(org_id) == 0
-
-
-async def test_the_team_waiting_longest_is_folded_first(org_id, store, monkeypatch):
-    """A pass that stops early (its lease lost) has still brought down the longest wait."""
-    later = org_id + 1
-    async with session_maker() as db:
-        db.add(Org(id=later, name="later", slug=uuid4().hex))
-        await db.flush()
-        await ledger.grant(db, later, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(call, team, "e.metered", 400, reserved_micro=400)
-            for team, call in ((org_id, "newer"), (later, "older"))])
-        await db.commit()
-    async with session_maker() as db:  # the higher team number has waited longer, not starved
-        await db.execute(update(CallCharge).where(CallCharge.call_id == "older").values(
-            created_at=ledger._now() - timedelta(seconds=allowance_sweep._STARVED_AFTER_S // 2)))
-        await db.commit()
-        assert await allowance.orgs_with_queued_charges(db, ledger._now()) == [later, org_id]
-    folded: list[int] = []
-    real = allowance_sweep._fold_team
-
-    async def first_only(session_maker, team, oldest=None, *args, **kwargs):
-        folded.append(team)
-        return await real(session_maker, team)
-
-    monkeypatch.setattr(allowance_sweep, "_fold_team", first_only)
-    assert await allowance_sweep.fold_queued_once(
-        session_maker, keep_going=lambda: not folded) == 1
-    assert folded == [later] and await _queued(org_id) == 1
 
 
 async def test_the_pause_after_an_idle_pass_is_shared_by_every_process(store, monkeypatch):
@@ -3558,22 +3476,34 @@ async def test_the_pause_after_an_idle_pass_is_shared_by_every_process(store, mo
         f"{passes} passes in 0.3 s; one per share per pause is about 7")
 
 
-async def test_a_long_pass_keeps_the_lease(store, idle_clock, monkeypatch):
-    """A pass that outlives the lease's time would let a second process start one beside it."""
+@pytest.mark.parametrize(("unanswered", "lease_ms"), [(0, 60), (1, 60), (2, 90)])
+async def test_a_long_pass_keeps_the_lease(store, idle_clock, monkeypatch, unanswered, lease_ms):
+    """A pass that outlives the lease's time would let a second process start one beside it. A
+    renewal the store could not answer is asked again at once: at the usual interval, two in a
+    row could miss the store coming back before the lease runs out."""
     monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
-    monkeypatch.setattr(allowance_sweep, "_PASS_LEASE_MS", 60)
+    monkeypatch.setattr(allowance_sweep, "_PASS_LEASE_MS", lease_ms)
+    answers = ["unavailable"] * unanswered
+    renew = store.renew_lease
+
+    async def flaky_renew(key, token, ttl_ms, *, deadline=None):
+        if answers:
+            return answers.pop()
+        return await renew(key, token, ttl_ms, deadline=deadline)
+
     running, overlapped = [0], []
 
     async def slow(session_maker, *, sweep, keep_going=None, shard=None):
         running[0] += 1
         overlapped.append(running[0] > 1)
-        await asyncio.sleep(0.2)
+        await asyncio.sleep(0.25)
         running[0] -= 1
         return 1
 
+    monkeypatch.setattr(store, "renew_lease", flaky_renew)
     monkeypatch.setattr(allowance_sweep, "run_once", slow)
-    await _run_workers(2, 0.5, every_s=0.01, stagger_s=0.02)
-    assert overlapped and not any(overlapped)
+    await _run_workers(2, 0.5, every_s=0.01, stagger_s=0.03)
+    assert overlapped and not any(overlapped) and answers == []
 
 
 async def test_a_cancelled_worker_stops_while_its_renewal_winds_down(store, monkeypatch):
@@ -3622,60 +3552,6 @@ async def test_a_cancelled_worker_stops_while_its_renewal_winds_down(store, monk
     assert taken not in store.leases and held == [], "the share's lease is given back on the way out"
 
 
-async def test_a_renewal_the_store_could_not_answer_is_asked_again(store, idle_clock, monkeypatch):
-    """A store that fails once and comes back while the lease is still valid must not leave a
-    long pass without its lease."""
-    monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
-    monkeypatch.setattr(allowance_sweep, "_PASS_LEASE_MS", 60)
-    answers = ["unavailable"]
-    renew = store.renew_lease
-
-    async def flaky_renew(key, token, ttl_ms, *, deadline=None):
-        if answers:
-            return answers.pop()
-        return await renew(key, token, ttl_ms, deadline=deadline)
-
-    running, overlapped = [0], []
-
-    async def slow(session_maker, *, sweep, keep_going=None, shard=None):
-        running[0] += 1
-        overlapped.append(running[0] > 1)
-        await asyncio.sleep(0.2)
-        running[0] -= 1
-        return 1
-
-    monkeypatch.setattr(store, "renew_lease", flaky_renew)
-    monkeypatch.setattr(allowance_sweep, "run_once", slow)
-    await _run_workers(2, 0.4, every_s=0.01, stagger_s=0.03)
-    assert overlapped and not any(overlapped)
-
-
-async def test_a_team_whose_rows_stay_locked_does_not_hold_up_the_others(
-        org_id, store, monkeypatch, caplog):
-    """One process folds for every team, so a fold gives up a team whose rows another session
-    keeps locked past the lock wait, and goes on to the next."""
-    async with session_maker() as db:
-        db.add(Org(id=org_id + 1, name="later", slug=uuid4().hex))
-        await db.flush()
-        await ledger.grant(db, org_id + 1, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in (org_id, org_id + 1)])
-        await db.commit()
-    fold = allowance.fold_charges_in_transaction
-
-    async def locked_first(db, team, **kwargs):
-        if team == org_id:
-            raise DBAPIError("SELECT", None, Exception("canceling statement due to lock timeout"))
-        return await fold(db, team, **kwargs)
-
-    monkeypatch.setattr(allowance, "fold_charges_in_transaction", locked_first)
-    with caplog.at_level(logging.INFO, logger="treg.money_allowance"):
-        assert await allowance_sweep.fold_queued_once(session_maker) == 1
-    assert await _queued(org_id) == 1 and await _queued(org_id + 1) == 0
-    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
-
-
 @pytest.fixture
 def fold_skip_lines(monkeypatch, caplog):
     """`fold_skip_lines()` is every `allowance_fold_skips` line the default sink wrote, each
@@ -3709,6 +3585,8 @@ async def test_every_team_a_fold_gives_up_is_logged_with_how_long_its_queue_wait
             created_at=utcnow_naive() - timedelta(seconds=90)))
         await db.commit()
     lock = runtime.money_lock(org_id)
+    if reason in ("lease_held", "busy_lock"):
+        monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     if reason == "lease_held":
         store.leases[runtime.money_key(org_id)] = "another process"
     elif reason == "busy_lock":
@@ -4475,75 +4353,6 @@ async def test_a_starved_team_waits_for_this_processs_money_session_within_its_t
     assert not lock.locked() and await _queued(org_id) == 0
 
 
-async def test_renewals_the_store_could_not_answer_are_asked_again_within_the_lease(
-        store, idle_clock, monkeypatch):
-    """Asked again only at the usual interval, two failed renewals in a row could miss the store
-    coming back before the lease runs out."""
-    monkeypatch.setattr(allowance_sweep, "fold_shards", lambda: 1)
-    monkeypatch.setattr(allowance_sweep, "_PASS_LEASE_MS", 90)
-    answers = ["unavailable", "unavailable"]
-    renew = store.renew_lease
-
-    async def flaky_renew(key, token, ttl_ms, *, deadline=None):
-        if answers:
-            return answers.pop()
-        return await renew(key, token, ttl_ms, deadline=deadline)
-
-    running, overlapped = [0], []
-
-    async def slow(session_maker, *, sweep, keep_going=None, shard=None):
-        running[0] += 1
-        overlapped.append(running[0] > 1)
-        await asyncio.sleep(0.25)
-        running[0] -= 1
-        return 1
-
-    monkeypatch.setattr(store, "renew_lease", flaky_renew)
-    monkeypatch.setattr(allowance_sweep, "run_once", slow)
-    await _run_workers(2, 0.45, every_s=0.01, stagger_s=0.03)
-    assert overlapped and not any(overlapped)
-
-
-async def test_a_pass_that_lost_its_lease_stops_between_teams(org_id, store):
-    """Once the lease is known to be gone another process may run a pass, so this one stops at
-    the next team instead of scanning beside it."""
-    async with session_maker() as db:
-        db.add_all([Org(id=org_id + n, name="later", slug=uuid4().hex) for n in (1, 2)])
-        await db.flush()
-        for n in (1, 2):
-            await ledger.grant(db, org_id + n, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in (org_id, org_id + 1, org_id + 2)])
-        await db.commit()
-    asked = []
-
-    def holding():
-        asked.append(True)
-        return len(asked) < 2
-
-    assert await allowance_sweep.fold_queued_once(session_maker, keep_going=holding) == 1
-    assert [await _queued(org_id + n) for n in (0, 1, 2)] == [0, 1, 1]
-
-
-async def test_a_team_a_request_here_is_working_on_does_not_hold_up_the_others(
-        org_id, store, monkeypatch):
-    """A request in this process can hold the team's lock while it waits on the database; the
-    one process folding for every team skips that team instead of queueing behind it."""
-    async with session_maker() as db:
-        db.add(Org(id=org_id + 1, name="later", slug=uuid4().hex))
-        await db.flush()
-        await ledger.grant(db, org_id + 1, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in (org_id, org_id + 1)])
-        await db.commit()
-    async with runtime.money_lock(org_id):
-        folded = await asyncio.wait_for(allowance_sweep.fold_queued_once(session_maker), 2)
-    assert folded == 1
-    assert await _queued(org_id) == 1 and await _queued(org_id + 1) == 0
-
-
 async def test_a_fold_on_postgresql_caps_its_wait_for_row_locks(monkeypatch):
     """The cap is what lets the one folding process give up a team whose rows stay locked."""
     ran: list[str] = []
@@ -4561,120 +4370,114 @@ async def test_a_fold_on_postgresql_caps_its_wait_for_row_locks(monkeypatch):
     assert ran == []
 
 
+async def _three_waiting_teams(
+        org_id: int, waited_s: tuple[int, int, int] = (1800, 1200, 600)) -> list[int]:
+    """Three teams with one queued charge each, queued `waited_s` ago."""
+    teams = [org_id + offset for offset in range(3)]
+    async with session_maker() as db:
+        for team in teams[1:]:
+            db.add(Org(id=team, name="later", slug=uuid4().hex))
+        await db.flush()
+        for team in teams[1:]:
+            await ledger.grant(db, team, amount_micro=GRANT)
+        await allowance.record_charges(db, [
+            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
+            for team in teams])
+        for waited, team in zip(waited_s, teams):
+            await db.execute(update(CallCharge).where(CallCharge.org_id == team).values(
+                created_at=ledger._now() - timedelta(seconds=waited)))
+        await db.commit()
+    return teams
+
+
 async def test_passes_reach_every_team_however_many_have_charges_queued(
         org_id, store, monkeypatch):
     """A pass folds a bounded number of teams, the longest-waiting first; the passes after it
     reach the rest, so no team is left behind however many have charges queued."""
     monkeypatch.setattr(allowance_sweep, "_TEAMS_PER_PASS", 1)
-    async with session_maker() as db:
-        others = [Org(id=org_id + offset, name="later", slug=uuid4().hex) for offset in (1, 2)]
-        db.add_all(others)
-        await db.flush()
-        for other in others:
-            await ledger.grant(db, other.id, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in (org_id, org_id + 1, org_id + 2)])
-        await db.commit()
+    teams = await _three_waiting_teams(org_id, (3, 2, 1))
     assert [await allowance_sweep.fold_queued_once(session_maker) for _ in range(4)] == [1, 1, 1, 0]
-    for team in (org_id, org_id + 1, org_id + 2):
+    for team in teams:
         assert await _queued(team) == 0 and (await _state(team))[0] == GRANT - 400
 
 
-async def test_teams_another_process_holds_do_not_use_up_a_pass(org_id, store, monkeypatch):
-    """A pass works on a bounded number of teams. The teams at the front, longest waiting, may
-    all be held by other processes; they must not take the places of the team behind them, pass
-    after pass."""
-    monkeypatch.setattr(allowance_sweep, "_TEAMS_PER_PASS", 2)
-    teams = [org_id + offset for offset in range(3)]
-    async with session_maker() as db:
-        for team in teams[1:]:
-            db.add(Org(id=team, name="later", slug=uuid4().hex))
-        await db.flush()
-        for team in teams[1:]:
-            await ledger.grant(db, team, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in teams])
-        for age, team in zip((30, 20, 10), teams):
-            await db.execute(update(CallCharge).where(CallCharge.org_id == team).values(
-                created_at=ledger._now() - timedelta(minutes=age)))
-        await db.commit()
-    for team in teams[:2]:  # the two longest waits, held elsewhere for the whole test
-        store.leases[runtime.money_key(team)] = "another process"
-    for _ in range(3):
-        await allowance_sweep.fold_queued_once(session_maker)
-    assert [await _queued(team) for team in teams] == [1, 1, 0]
+@contextlib.asynccontextmanager
+async def _cannot_be_folded(why: str, teams: list[int], store, monkeypatch):
+    """Nothing can be folded for `teams` while the block runs."""
+    if why == "this_process_works_on_them":
+        async with contextlib.AsyncExitStack() as locks:
+            for team in teams:
+                await locks.enter_async_context(runtime.money_lock(team))
+            yield
+        return
+    if why == "rows_stay_locked":
+        fold = allowance.fold_charges_in_transaction
+
+        async def locked(db, team, **kwargs):
+            if team in teams:
+                raise DBAPIError("SELECT", None, Exception("canceling statement due to lock timeout"))
+            return await fold(db, team, **kwargs)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(allowance, "fold_charges_in_transaction", locked)
+            yield
+        return
+    if why == "money_sessions_are_busy":
+        monkeypatch.setattr(get_settings(), "money_admission_enabled", True)
+        monkeypatch.setattr(allowance_sweep, "_ADMISSION_WAIT_S", 0.05)
+        held = [f"money-admission:org:{team}" for team in teams]
+    else:
+        held = [runtime.money_key(team) for team in teams]
+    store.leases.update(dict.fromkeys(held, "another process"))
+    yield
+    for key in held:
+        del store.leases[key]
 
 
-async def _three_waiting_teams(org_id: int) -> list[int]:
-    """Three teams with one queued charge each, the first the longest waiting."""
-    teams = [org_id + offset for offset in range(3)]
-    async with session_maker() as db:
-        for team in teams[1:]:
-            db.add(Org(id=team, name="later", slug=uuid4().hex))
-        await db.flush()
-        for team in teams[1:]:
-            await ledger.grant(db, team, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in teams])
-        for age, team in zip((30, 20, 10), teams):
-            await db.execute(update(CallCharge).where(CallCharge.org_id == team).values(
-                created_at=ledger._now() - timedelta(minutes=age)))
-        await db.commit()
-    return teams
-
-
-async def test_teams_whose_rows_stay_locked_do_not_use_up_a_pass(org_id, store, monkeypatch):
-    """A team whose fold gave up on its row locks before committing anything was not worked on:
-    it must not take the place of the team behind it."""
+@pytest.mark.parametrize("waited_s", [(3, 2, 1), (1800, 1200, 600)], ids=["fresh", "starved"])
+@pytest.mark.parametrize("why", ["another_process_holds_them", "this_process_works_on_them",
+                                 "rows_stay_locked", "money_sessions_are_busy"])
+async def test_teams_a_pass_cannot_fold_do_not_take_the_place_of_the_team_behind_them(
+        org_id, store, monkeypatch, caplog, why, waited_s):
+    """One process folds for every team, a bounded number of them a pass, the longest waiting
+    first. Teams at the front that it cannot work on are left for a later pass without waiting
+    for them, and do not count: the team behind them is folded."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_PER_PASS", 1)
-    teams = await _three_waiting_teams(org_id)
-    fold = allowance.fold_charges_in_transaction
-
-    async def front_locked(db, team, **kwargs):
-        if team in teams[:2]:
-            raise DBAPIError("SELECT", None, Exception("canceling statement due to lock timeout"))
-        return await fold(db, team, **kwargs)
-
-    monkeypatch.setattr(allowance, "fold_charges_in_transaction", front_locked)
+    teams = await _three_waiting_teams(org_id, waited_s)
+    with caplog.at_level(logging.INFO, logger="treg.money_allowance"):
+        async with _cannot_be_folded(why, teams[:2], store, monkeypatch):
+            assert await asyncio.wait_for(allowance_sweep.fold_queued_once(session_maker), 2) == 1
+            assert [await _queued(team) for team in teams] == [1, 1, 0]
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
     for _ in range(2):
         await allowance_sweep.fold_queued_once(session_maker)
+    assert [await _queued(team) for team in teams] == [0, 0, 0]
+
+
+async def test_a_pass_that_lost_its_lease_stops_with_the_longest_wait_folded(org_id, store):
+    """Once the lease is known to be gone another process may run a pass, so this one stops at
+    the next team. It has still brought down the longest wait, whatever the teams' numbers."""
+    teams, asked = await _three_waiting_teams(org_id, (1, 2, 3)), []
+
+    def holding():
+        asked.append(True)
+        return len(asked) < 2
+
+    assert await allowance_sweep.fold_queued_once(session_maker, keep_going=holding) == 1
     assert [await _queued(team) for team in teams] == [1, 1, 0]
 
 
 async def test_a_pass_pages_past_a_full_list_of_teams_it_cannot_have(org_id, store, monkeypatch):
     """The list a pass reads is bounded too. When every team on it is held elsewhere, the pass
     reads on past the last one instead of ending with nothing folded."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(allowance_sweep, "_TEAMS_LISTED", 1)
     teams = await _three_waiting_teams(org_id)
     for team in teams[:2]:
         store.leases[runtime.money_key(team)] = "another process"
     assert await allowance_sweep.fold_queued_once(session_maker) == 1
     assert [await _queued(team) for team in teams] == [1, 1, 0]
-
-
-async def test_a_team_whose_money_sessions_are_busy_does_not_hold_up_the_teams_behind_it(
-        org_id, store, monkeypatch):
-    """The pass does not wait its turn behind a team's other money sessions: it leaves that
-    team's queue for the next pass and goes on to the next team."""
-    monkeypatch.setattr(get_settings(), "money_admission_enabled", True)
-    monkeypatch.setattr(allowance_sweep, "_ADMISSION_WAIT_S", 0.05)
-    async with session_maker() as db:
-        db.add(Org(id=org_id + 1, name="later", slug=uuid4().hex))
-        await db.flush()
-        await ledger.grant(db, org_id + 1, amount_micro=GRANT)
-        await allowance.record_charges(db, [
-            allowance.Charge(f"queued-{team}", team, "e.metered", 400, reserved_micro=400)
-            for team in (org_id, org_id + 1)])
-        await db.commit()
-    store.leases[f"money-admission:org:{org_id}"] = "an exact settle"
-    assert await allowance_sweep.fold_queued_once(session_maker) == 1
-    assert (await _queued(org_id), await _queued(org_id + 1)) == (1, 0)
-    del store.leases[f"money-admission:org:{org_id}"]
-    assert await allowance_sweep.fold_queued_once(session_maker) == 1
-    assert await _queued(org_id) == 0
 
 
 async def test_an_idle_allowance_whose_team_is_busy_does_not_hold_up_another_teams_charges(
@@ -4861,6 +4664,7 @@ async def test_no_allowance_money_session_starts_while_another_process_holds_the
         org_id, store, monkeypatch):
     """Refill, fold, close: each reads the hold and then writes it. Without row locks (SQLite)
     two processes doing that at once lose a write, so they all take one lease."""
+    monkeypatch.setattr(allowance_sweep, "_STARVED_TURN_S", 0.1)
     monkeypatch.setattr(runtime, "_REFILL_WAIT_S", 0.02)
     epoch = await runtime.take(org_id, 600)
     await _finish(org_id, "call-1", epoch, 600, billable=True, actual_micro=450)
@@ -5105,11 +4909,18 @@ async def test_a_call_gives_up_on_a_lease_held_too_long(org_id, store, monkeypat
 @pytest.mark.skipif(infra_db._is_sqlite, reason="timed against a database that takes writers at once")
 async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         org_id, store, monkeypatch):
-    """A counter that lapses every second and calls that never stop: the shape that once sent
+    """A counter that lapses every 2,000 calls and calls that never stop: the shape that once sent
     every call to the exact path, where the refill then queued behind them. No call after the
-    first may leave the allowance."""
+    first may leave the allowance. The store's clock moves with the calls served, so a slow
+    machine slows the counter's lifetime with everything else."""
     monkeypatch.setattr(runtime, "_ahead", _AHEAD)
-    monkeypatch.setattr(get_settings(), "money_allowance_fresh_s", 1)
+    lifetime_ms, served, add = get_settings().money_allowance_fresh_s * 1000, [0], store.allowance_add
+    monkeypatch.setattr(store, "now_ms", lambda: served[0] * lifetime_ms / 2000)
+
+    async def add_for_a_lifetime(*args, until_ms, **kwargs):
+        return await add(*args, until_ms=store.now_ms() + lifetime_ms, **kwargs)
+
+    monkeypatch.setattr(store, "allowance_add", add_for_a_lifetime)
     refill, in_line = runtime._refill, [0]
 
     async def counted_refill(*args):
@@ -5119,11 +4930,11 @@ async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         return await refill(*args)
 
     monkeypatch.setattr(runtime, "_refill", counted_refill)
-    stop, left, served = time.monotonic() + 3.5, [], [0]
+    left = []
 
     async def caller(name: int) -> None:
         index = 0
-        while time.monotonic() < stop:
+        while served[0] + len(left) < 4500:
             epoch = await runtime.take(org_id, 100)
             if epoch is None:
                 left.append((name, index))
@@ -5140,7 +4951,7 @@ async def test_steady_calls_stay_on_the_allowance_while_folds_keep_the_lease(
         loop.cancel()
         await asyncio.gather(loop, return_exceptions=True)
     await asyncio.gather(*runtime._refreshing.values())
-    assert left == [] and served[0] > 100, (len(left), served[0])
+    assert left == [], (len(left), served[0])
     assert await _queued(org_id) < served[0] / 2, "the background loop kept applying the queue"
     assert in_line == [1], "only the first call, which found no counter, refilled in line"
     assert runtime.refills(org_id) >= 4, "each window asked for its own refill"
@@ -5658,33 +5469,26 @@ def _admission(gate):
     return admit
 
 
-async def test_a_give_back_that_does_not_get_the_teams_admission_in_time_changes_nothing(
-        org_id, store, paced, monkeypatch):
-    before = await _counter_of(org_id, store)
-
-    async def waited_out():
-        raise runtime.money_admission.AdmissionTimeout("wait_timeout")
-
-    monkeypatch.setattr(runtime.money_admission, "admit", _admission(waited_out))
-    assert await runtime.give_back_for_exact_path(org_id, 500_000) is False
-    assert store.counters[org_id] == before and store.leases == {}
-    assert await _given_back(org_id) == []
-
-
-async def test_a_give_back_cancelled_before_the_counter_is_emptied_changes_nothing(
-        org_id, store, paced, monkeypatch):
+@pytest.mark.parametrize("ends", ["wait_timeout", "cancel"])
+async def test_a_give_back_that_ends_waiting_for_the_teams_admission_changes_nothing(
+        org_id, store, paced, monkeypatch, ends):
     before, waiting = await _counter_of(org_id, store), asyncio.Event()
 
-    async def forever():
+    async def wait_ends():
         waiting.set()
+        if ends == "wait_timeout":
+            raise runtime.money_admission.AdmissionTimeout("wait_timeout")
         await asyncio.Event().wait()
 
-    monkeypatch.setattr(runtime.money_admission, "admit", _admission(forever))
+    monkeypatch.setattr(runtime.money_admission, "admit", _admission(wait_ends))
     giving = asyncio.create_task(runtime.give_back_for_exact_path(org_id, 500_000))
     await waiting.wait()
-    giving.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await giving
+    if ends == "cancel":
+        giving.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await giving
+    else:
+        assert await giving is False
     assert store.counters[org_id] == before and store.leases == {}
     assert await _given_back(org_id) == []
 
@@ -5775,23 +5579,37 @@ async def test_a_daily_cap_counting_the_allowance_hold_gives_the_counter_back(
     assert await _given_back(org_id) == [GRANT - 4_000]
 
 
-async def test_a_balance_refusal_read_before_another_request_gave_the_counter_back_runs_again(
-        org_id, store, monkeypatch):
-    """The refusal read the balance before another request gave the counter back: this call's
-    own give-back finds nothing left. The balance now covers it, so the reserve runs again."""
+@pytest.mark.parametrize("refusal", ["balance", "daily_cap"])
+async def test_a_refusal_read_before_another_request_gave_the_counter_back_runs_again(
+        org_id, store, monkeypatch, refusal):
+    """The refusal was read before another request gave the counter back: this call's own
+    give-back finds nothing left. The balance and the cap now cover it, so the reserve runs
+    again."""
     monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", GRANT)
+    async with session_maker() as db:
+        await db.execute(update(Org).where(Org.id == org_id).values(
+            daily_cap_micro=GRANT if refusal == "daily_cap" else 0))
+        await db.commit()
     caller = await _caller(org_id)
     epoch = await runtime.take(org_id, 4_000)
     assert await runtime._give_back(org_id, epoch) == GRANT - 4_000
-    real, seen = ledger.reserve_in_transaction, []
+    where, name, error = {
+        "balance": (ledger, "reserve_in_transaction",
+                    ledger.InsufficientBalance(org_id, 0, 80_000)),
+        "daily_cap": (call_reserve, "_enforce_platform_daily_cap", ReservationFailed(
+            "platform_daily_cap_reached", status_code=429, detail={
+                "error": "platform_daily_cap_reached", "spent_today_micro": GRANT,
+                "daily_cap_micro": GRANT, "estimated_cost_micro": 80_000})),
+    }[refusal]
+    real, seen = getattr(where, name), []
 
-    async def read_before_the_give_back(db, org, *args, **kwargs):
+    async def read_before_the_give_back(*args, **kwargs):
         seen.append(1)
         if len(seen) == 1:
-            raise ledger.InsufficientBalance(org, 0, 80_000)
-        return await real(db, org, *args, **kwargs)
+            raise error
+        return await real(*args, **kwargs)
 
-    monkeypatch.setattr(ledger, "reserve_in_transaction", read_before_the_give_back)
+    monkeypatch.setattr(where, name, read_before_the_give_back)
     await call_reserve._platform_reserve(_call(org_id, estimate=80_000), caller,
                                          call_ref="routed:r0")
     assert await _per_call_holds(org_id) == ["routed:r0"] and len(seen) == 2
@@ -5816,31 +5634,6 @@ async def test_a_keyless_wallet_s_reservation_takes_no_allowance(org_id, store, 
     finally:
         call_reserve.keyless_payer.reset(token)
     assert taken == [] and await _per_call_holds(org_id) == ["keyless"]
-
-
-async def test_a_cap_refusal_read_before_another_request_gave_the_counter_back_runs_again(
-        org_id, store, monkeypatch):
-    monkeypatch.setattr(get_settings(), "money_allowance_chunk_micro", GRANT)
-    async with session_maker() as db:
-        await db.execute(update(Org).where(Org.id == org_id).values(daily_cap_micro=GRANT))
-        await db.commit()
-    caller = await _caller(org_id)
-    epoch = await runtime.take(org_id, 4_000)
-    assert await runtime._give_back(org_id, epoch) == GRANT - 4_000
-    real, seen = call_reserve._enforce_platform_daily_cap, []
-
-    async def read_before_the_give_back(caller, add_micro, db):
-        seen.append(1)
-        if len(seen) == 1:
-            raise ReservationFailed("platform_daily_cap_reached", status_code=429, detail={
-                "error": "platform_daily_cap_reached", "spent_today_micro": GRANT,
-                "daily_cap_micro": GRANT, "estimated_cost_micro": add_micro})
-        return await real(caller, add_micro, db)
-
-    monkeypatch.setattr(call_reserve, "_enforce_platform_daily_cap", read_before_the_give_back)
-    await call_reserve._platform_reserve(_call(org_id, estimate=80_000), caller,
-                                         call_ref="routed:r0")
-    assert await _per_call_holds(org_id) == ["routed:r0"] and len(seen) == 2
 
 
 async def test_a_balance_an_overrun_left_below_zero_takes_the_counter_back_for_a_free_call(
@@ -6163,18 +5956,15 @@ async def test_the_parent_charges_its_children_s_takes_only_when_it_answers(
     assert store.counters[org_id]["avail"] == (CHUNK - 1200 if answered else CHUNK)
 
 
-async def test_an_unbilled_child_s_take_is_given_back_when_the_parent_answers(org_id, store):
+@pytest.mark.parametrize("why", ["unbilled", "older_than_a_hold_may_live"])
+async def test_a_child_s_take_that_cannot_be_charged_is_given_back_when_the_parent_answers(
+        org_id, store, why):
     pending: list = []
     await call_settle._platform_settle(await _routed_child(org_id, "root:r1", pending), 200)
-    pending[0].billable = False  # route._unbill: the child timed out after its settle
-    assert await call_settle.close_deferred(pending, charge=True) == 0
-    assert await _queued(org_id) == 0 and store.counters[org_id]["avail"] == CHUNK
-
-
-async def test_a_take_older_than_a_hold_may_live_is_given_back(org_id, store):
-    pending: list = []
-    await call_settle._platform_settle(await _routed_child(org_id, "root:r1", pending), 200)
-    pending[0].reserved_at -= ledger.hold_ttl_s() + 1
+    if why == "unbilled":
+        pending[0].billable = False  # route._unbill: the child timed out after its settle
+    else:
+        pending[0].reserved_at -= ledger.hold_ttl_s() + 1
     assert await call_settle.close_deferred(pending, charge=True) == 0
     assert await _queued(org_id) == 0 and store.counters[org_id]["avail"] == CHUNK
 

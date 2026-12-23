@@ -172,10 +172,10 @@ class Org(SQLModel, table=True):
     own_key_fallback_disabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     # Whether the team may connect its own customers and call as them (end-user-connections.md).
-    # Only a super-admin sets it: those customers consent to treg's own apps. Appended last.
+    # Only a super-admin changes it: those customers consent to treg's own apps. Appended last.
     end_users_enabled: bool = Field(
         default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
-    # The providers those customers may connect. Null or empty: none. Only a super-admin sets it.
+    # The providers those customers may connect. Null or empty: none. Only a super-admin changes it.
     end_user_providers: list | None = Field(
         default=None, sa_column=Column("end_user_providers", JSON, nullable=True))
     # Of those, the ones the team turned off itself.
@@ -775,6 +775,22 @@ class CallRecord(SQLModel, table=True):
     # free archive answer, every charge settled). NULL everywhere else. Folded into
     # `RoutedCostDay`; never read by reliability, which keeps the status rule for routed rows.
     route_cost_hit: bool | None = Field(default=None)
+
+
+class CallRecordRemoval(SQLModel, table=True):
+    """A deletion or erasure of `callrecord` rows, for copies kept outside this database
+    (docs/context/architecture/data-model.md, "Removals of call records"). Append-only, written
+    only by `domain/governance/call_removals.py` in the transaction of the removal. `org_id` has no
+    foreign key: the rows outlive their team."""
+
+    id: int | None = Field(default=None, sa_column=Column(
+        BigInteger().with_variant(Integer(), "sqlite"), primary_key=True))
+    created_at: NaiveUTC = Field(default_factory=_now)
+    org_id: int
+    call_ref: str | None = Field(default=None)   # NULL: the team was deleted, with all its calls
+    # The call's `path` was cut to its origin and its `params_hash` cleared, besides its archive
+    # pointers. Always false on a deleted team's row.
+    trimmed: bool = Field(default=False)
 
 
 class RunRecord(SQLModel, table=True):

@@ -40,12 +40,12 @@ endpoints:
       country: {type: string}
       state: {type: string}
       city: {type: string}
-      seniority: {type: string, enum: [Intern, Entry, Senior, Manager, Director, VP, Head, C Suite, Owner, Partner]}
-      industry: {type: string}
-      department: {type: string}
-      functional_area: {type: string}
-      employee_range: {type: string, enum: [1-10, 11-20, 21-50, 51-200, 201-500, 501-1000, 1001-5000, 5001+]}
-      revenue_range: {type: string}
+      seniority: {type: string, enum: [Intern, Entry, Senior, Manager, Director, VP, Head, C Suite, Owner, Partner], note: "One exact value."}
+      industry: {type: string, note: "One exact value. Professional and Business Services, Information Technology, Manufacturing, Retail, Health and Pharmaceuticals, Creative Arts and Entertainment, Construction, Marketing & Advertising, Finance and Banking, Tourism and Hospitality, Non-Profit and Social Services, Food and Beverage, Real Estate, Education, Transportation and Logistics, Media and Publishing, Energy, Government and Public Administration, Automotive, Telecommunications, Agriculture, Utilities."}
+      department: {type: string, note: "One exact value. Operations, Sales, Information Technology, Education, Engineering, Finance, Medical & Health, Marketing, Human Resources, Design, Consulting, Legal."}
+      functional_area: {type: string, note: "Same exact values as department. Use only one of these two filters."}
+      employee_range: {type: string, enum: [1-10, 11-20, 21-50, 51-200, 201-500, 501-1000, 1001-5000, 5001+], note: "One exact value."}
+      revenue_range: {type: string, note: "One exact value. Below $500k, $500k - $1M, $1M - $5M, $5M - $10M, $10M - $20M, $20M - $50M, Above $50M."}
       naics_code: {type: string}
       linkedin_industry: {type: string}
       exclude_company_domain: {type: array, items: {type: string}}

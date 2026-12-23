@@ -84,7 +84,7 @@ from treg.domain.asynctasks import json_path  # noqa: E402
 from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain.catalog.routing import paths as _paths  # noqa: E402
 from treg.domain import plugins  # noqa: E402
-from treg.domain.catalog import params, schema, store  # noqa: E402
+from treg.domain.catalog import outcome, params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
 from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import _legacy_location  # noqa: E402
@@ -1756,6 +1756,21 @@ def people_answer_errors(row: dict) -> list[str]:
             "ANSWER_PEOPLE_EXCEPTIONS with a reason"]
 
 
+def finished_job_errors(row: dict, by_id: dict) -> list[str]:
+    """An async v2 row whose `expect` refuses its job's poll answer: every finished job would settle
+    at 0. A `reported` settle is read off the submission, before `expect`."""
+    if not (row.get("async") and row.get("expect") and "bill" in row) or "reported" in (row.get("settle") or {}):
+        return []
+    poll = by_id.get((row["async"].get("poll") or {}).get("endpoint")) or {}
+    answers = _example_answers({"example_file": row.get("terminal_example_file") or poll.get("example_file")})
+    if not answers:
+        return [f"{row['id']}: its expect also judges the finished job; declare terminal_example_response"]
+    refused = outcome.expect_failure(row, answers[0])
+    return [] if refused is None else [
+        f"{row['id']}: its expect refuses the finished job ({refused}), which would settle at 0; "
+        "accept both answers with `any`"]
+
+
 def stale_answer_exceptions(cat) -> list[str]:
     return [f"ANSWER_PEOPLE_EXCEPTIONS {eid}: no longer needed (not in the catalog, labelled, or no person "
             "in its example answer); remove it"
@@ -2221,6 +2236,7 @@ def main(argv: list[str]) -> int:
             if loaded is not None and str(eid) in loaded.by_id:
                 errors += people_data_errors(loaded.by_id[str(eid)])
                 errors += people_answer_errors(loaded.by_id[str(eid)])
+                errors += finished_job_errors(loaded.by_id[str(eid)], loaded.by_id)
                 errors += linkedin_mark_errors(loaded.by_id[str(eid)])
             legacy = not isinstance(row, schema.V2Row)
             tier = ep.get("tier", "extended" if extended_file else "core")

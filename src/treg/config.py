@@ -1099,6 +1099,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -1313,6 +1316,10 @@ class Settings(BaseSettings):
     # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
     # called through, whatever the team's own list says. Teams' own connections are unaffected.
     end_user_paused_providers: str = ""
+    # A team created from now on starts with Managed Auth on and these providers allowed; a team
+    # that existed before keeps what it had. Empty: new teams start with it off.
+    end_user_default_providers: str = (
+        "google-search-console,google-analytics,google-tag-manager,google-business-profile")
     end_users_max_per_team: int = Field(default=10_000, ge=1)
     end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
@@ -1945,6 +1952,10 @@ class Settings(BaseSettings):
     @property
     def end_user_paused_set(self) -> frozenset[str]:
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
+
+    @property
+    def end_user_default_list(self) -> list[str]:
+        return sorted({p.strip().lower() for p in self.end_user_default_providers.split(",") if p.strip()})
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:
