@@ -958,6 +958,8 @@ def _lifespan(role: AppRole):
                 else None
             )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            from .infra.db import trim_idle_connections
+            trim_task = asyncio.create_task(trim_idle_connections())
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
             segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
@@ -1016,7 +1018,7 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
+                        gauge_task, trim_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
                         allowance_task, suppression_task, segment_lookup_task,
                     ) if task is not None]
                     for task in workers:
