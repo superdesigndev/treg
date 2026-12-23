@@ -657,6 +657,8 @@ so no reader ever sees a table with part of its history, and only the rename blo
    - A lock request that gives up after `_LOCK_TRY` never makes PostgreSQL cancel an autovacuum, so
      a weaker lock that blocks no insert waits for that first (`_VACUUM_TRY`), on both tables and
      their partitions.
+   - It notes on the table from which day on every call is there (`whole_from`): without the note a
+     recount would take a day the copy began in for whole.
    - It refuses while the staged table lacks an index of the live one, or an index of it is not valid.
    A statement prepared before the swap whose result includes `id` is refused from then on (its
    result changed type), and behind a transaction pooler that keeps one server statement per query

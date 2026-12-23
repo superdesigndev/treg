@@ -17,7 +17,8 @@ rows would hide calls that are still read, and give wrong counts to what recount
   somebody still reads here is not copied (`_check_history`), and while more than `_MAX_CATCH_UP_IDS`
   ids were written since: run the backfill again just before the deploy.
 - Calls older than the copy stay in `callrecord_legacy`, where no reader looks. That is allowed only
-  where ClickHouse answers for them (`TREG_OLD_CALLS_URL`).
+  where ClickHouse answers for them (`TREG_OLD_CALLS_URL`). From which day on every call is there is
+  noted on the table (`call_record_partitions.whole_from`).
 - The new table must have every index of the old one, valid on every partition (`_check_indexes`).
 
 The steps, of which only the last blocks anyone:
@@ -278,6 +279,34 @@ def _check_history(bind, below: int) -> None:
                        below=below)
     if left_out is not None and left_out >= (needed := _needed_since(bind)):
         _refuse_uncopied(bind, f"the copy lacks those up to {left_out:%Y-%m-%d}", needed)
+
+
+def _whole_from(bind) -> str | None:
+    """The first UTC midnight from which the new table holds every call; None when it lacks none. Ids and
+    times do not rise in quite the same order, hence the hour."""
+    left_out = _scalar(bind, f"SELECT created_at FROM {LIVE} WHERE id < (SELECT min(id) FROM {NEW}) "
+                             "ORDER BY id DESC LIMIT 1")
+    if left_out is None:
+        return None
+    return f"{(left_out + timedelta(hours=1)).date() + timedelta(days=1)}T00:00:00"
+
+
+def _check_rollups(bind) -> None:
+    """Refuse while a stored count still needs a call that the new table will not have: afterwards a first
+    spend history would have a gap in it, and a day marked for repair would keep its wrong counts."""
+    if (whole_from := _whole_from(bind)) is None:
+        return
+    day = whole_from[:10]
+    building = _scalar(bind, "SELECT EXISTS (SELECT 1 FROM apikeyspendcursor WHERE caught_up_at IS NULL)")
+    repairs = _scalar(bind, "SELECT count(*) FROM endpointstatdirty WHERE day < :day", day=day)
+    if building or repairs:
+        raise RuntimeError(
+            f"Refusing the callrecord swap, which leaves calls before {day} behind: "
+            + " and ".join(["the first spend history is not complete (run `treg-worker spend rollup` until it prints "
+                            "caught_up: true)"] * building
+                           + [f"{repairs} catalog days before then wait for a repair (run `treg-worker catalog stats` "
+                              "until it prints repair_pending: 0)"] * bool(repairs))
+            + ". Nothing was changed by this revision. Then upgrade again.")
 
 
 def _create_partitions(bind, after: int) -> None:
@@ -556,7 +585,9 @@ def _trade_names(bind) -> None:
     sequence = _scalar(bind, f"SELECT pg_get_serial_sequence('{LIVE}', 'id')")
     empty = _scalar(bind, f"SELECT NOT EXISTS (SELECT 1 FROM {LIVE})")
     _repeat_grants(bind, LIVE, NEW)
-    bind.execute(sa.text(f"COMMENT ON TABLE {NEW} IS NULL"))
+    whole_from = _whole_from(bind)   # `call_record_partitions.whole_from` reads it
+    note = f"'{json.dumps({'whole_from': whole_from})}'" if whole_from else "NULL"
+    bind.execute(sa.text(f"COMMENT ON TABLE {NEW} IS {note}"))
     _rename(bind, LIVE, LEGACY)
     _rename(bind, NEW, LIVE)
     bind.execute(sa.text(f"ALTER SEQUENCE {sequence} OWNED BY {LIVE}.id"))

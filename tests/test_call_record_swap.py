@@ -294,6 +294,8 @@ async def test_team_deletion_clears_the_legacy_rows_and_the_table_can_be_dropped
 
 async def test_week_partitions_are_created_ahead_and_dropped_by_retention(before_swap):
     await _upgrade_to("head")
+    async with db.session_maker() as session:
+        assert await partitions.whole_from(session) is None      # every call was copied
     today = utcnow_naive().date()
     ahead = {partitions._name(partitions._week(today, offset))
              for offset in range(partitions.WEEKS_AHEAD + 1)}
@@ -1317,6 +1319,8 @@ async def test_two_whole_days_are_copied_with_the_shortest_line_and_no_call_is_o
     for midnight in (today, today + timedelta(days=1)):
         monkeypatch.setattr(old_calls, "day_start_utc", lambda midnight=midnight: midnight)
         assert left_out < old_calls.line() - timedelta(days=1)
+    async with db.session_maker() as session:      # and no recount or repair takes a day before for whole
+        assert await partitions.whole_from(session) == today - timedelta(days=2)
 
 
 async def test_without_old_calls_every_call_must_be_copied(three_days_copied):
