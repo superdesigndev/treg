@@ -33,6 +33,7 @@ from ..models import (
 FLOW = "free_credit_used_up"
 REFUSED_FLOW = "balance_refused"
 REFUSED_SPACING_S = 48 * 3600
+REFUSED_MAX_UNANSWERED = 5
 FREE_KINDS = ("promotional", "referral", "bonus", "campaign")
 EMPTY_BELOW_MICRO = 50_000
 LOOKBACK_S = 3 * 3600
@@ -327,14 +328,29 @@ def _told(now: datetime):
             LifecycleEmail.created_at > now - timedelta(seconds=REFUSED_SPACING_S)]
 
 
+async def _stopped(db, owners: list[Owner]) -> set[int]:
+    """Teams whose owner got `REFUSED_MAX_UNANSWERED` emails since the team last added credit or
+    agreed to auto top-up."""
+    topped_up = exists().where(CreditBlock.org_id == LifecycleEmail.org_id, CreditBlock.kind == "purchased",
+                               CreditBlock.created_at >= LifecycleEmail.created_at)
+    return set((await db.execute(
+        select(LifecycleEmail.org_id).join(Org, Org.id == LifecycleEmail.org_id)
+        .where(LifecycleEmail.flow == REFUSED_FLOW, LifecycleEmail.user_id.in_([o.user_id for o in owners]),
+               LifecycleEmail.org_id.in_([o.org_id for o in owners]), ~topped_up,
+               or_(Org.autotopup_consented_at.is_(None), Org.autotopup_consented_at < LifecycleEmail.created_at))
+        .group_by(LifecycleEmail.org_id, LifecycleEmail.user_id)
+        .having(func.count() >= REFUSED_MAX_UNANSWERED)
+    )).scalars().all())
+
+
 async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int, int] | None:
     """(row id, step, balance) for one `balance_refused` email, or None when the team left the state
-    or its owner was told less than `REFUSED_SPACING_S` ago. The step counts a person's emails of
+    or its owner was told less than `REFUSED_SPACING_S` ago or often enough (`_stopped`). The step counts a person's emails of
     this flow, so of two runs at once the unique row lets one through."""
     async with session_maker() as db:
         told = (await db.execute(select(LifecycleEmail.id).where(
             *_told(now), LifecycleEmail.org_id == owner.org_id).limit(1))).first()
-        if told or not await _still_eligible(db, owner, state=_card_idle):
+        if told or await _stopped(db, [owner]) or not await _still_eligible(db, owner, state=_card_idle):
             await db.commit()
             return None
         balance = int((await db.execute(select(_balance()).where(Org.id == owner.org_id))).scalar() or 0)
@@ -353,7 +369,7 @@ async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int, int] | 
 async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback_s: int = LOOKBACK_S,
                       page: int = 500, dry_run: bool = False) -> dict:
     """Tell the owner of each paying team that is refused for balance while its saved card is idle,
-    once per `REFUSED_SPACING_S`. Off until `lifecycle_balance_refused_enabled`; `dry_run` counts who
+    once per `REFUSED_SPACING_S` and `REFUSED_MAX_UNANSWERED` times while the team changes nothing. Off until `lifecycle_balance_refused_enabled`; `dry_run` counts who
     would be told, on or off, and writes and sends nothing."""
     s = get_settings()
     sender = s.lifecycle_email_from
@@ -367,6 +383,8 @@ async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback
                                   only=(CallRecord.call_ref.not_like("%:%"),))
     async with session_maker() as db:
         told = set((await db.execute(select(LifecycleEmail.org_id).where(*_told(now)))).scalars().all())
+        if owners:
+            told |= await _stopped(db, owners)
         await db.commit()
     due = [o for o in owners if o.org_id not in told]
     if dry_run:

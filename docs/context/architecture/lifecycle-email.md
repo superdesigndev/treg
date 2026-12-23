@@ -65,7 +65,8 @@ the caller sent counts: a child (`{call_ref}:...`) can be refused while its call
 paid belongs to `free_credit_used_up`; one whose auto top-up something else switched off belongs to
 the auto top-up owner email. It charges nothing and turns nothing on.
 
-At most one per team every `REFUSED_SPACING_S` (48 hours), for as long as the calls are refused.
+At most one per team every `REFUSED_SPACING_S` (48 hours), and at most `REFUSED_MAX_UNANSWERED` (5)
+while the team changes nothing; a top-up or a new consent to auto top-up starts the count again.
 `step` counts the person's emails of this flow, so the unique row still stops two runs at once.
 The email names no refusal count: a retry after a lost answer from Resend must send the same body
 for the `Idempotency-Key` to hold.
@@ -75,7 +76,9 @@ counts who would get it, on or off, and writes nothing.
 
 The dashboard shows a team admin a banner for the same settings (`balanceRefused` in
 `frontend/src/state/billingComputed.js`), from the billing state it already loads. It has no
-refusals to read, so it waits for a balance of zero or less.
+refusals to read, so it names the balance and shows below `EMPTY_BELOW_MICRO`, which `GET /billing`
+carries as `refused_banner_below_micro`: 0, and no banner, until
+`TREG_BALANCE_REFUSED_BANNER_ENABLED` is true.
 
 ## Sending once
 

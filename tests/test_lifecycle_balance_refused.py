@@ -10,7 +10,7 @@ from datetime import timedelta
 import pytest
 from sqlalchemy import select, update
 
-from conftest import verified_identity
+from conftest import verified_identity, verified_signup
 from test_lifecycle_email import _now, _signup, _user, c, resend  # noqa: F401
 
 from treg import worker
@@ -19,7 +19,7 @@ from treg.config import get_settings
 from treg.domain import money
 from treg.infra import db as infra_db
 from treg.infra.db import session_maker
-from treg.models import CallRecord, Hold, LifecycleEmail, Org, User
+from treg.models import CallRecord, CreditBlock, Hold, LifecycleEmail, Org, User
 
 
 @pytest.fixture
@@ -92,6 +92,56 @@ async def test_a_team_hears_at_most_once_in_two_days(c, on):
     assert [r.step for r in await _rows()] == [1, 2]
     keys = [s["http"]["idempotency-key"] for s in on["sent"]]
     assert len(set(keys)) == 2
+
+
+async def _told_before(org_id: int, *days_ago: float) -> None:
+    user_id = (await _user(owner="a@x.dev")).id
+    async with session_maker() as db:
+        for step, days in enumerate(days_ago, start=1):
+            db.add(LifecycleEmail(user_id=user_id, org_id=org_id, flow=lc.REFUSED_FLOW, step=step, message_id="em",
+                                  created_at=_now() - timedelta(days=days)))
+        await db.commit()
+
+
+async def test_five_emails_without_a_change_are_the_last(c, on):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    async with session_maker() as db:
+        await db.execute(update(CreditBlock).where(CreditBlock.org_id == org_id)
+                         .values(created_at=_now() - timedelta(days=30)))
+        await db.commit()
+    await _told_before(org_id, 11, 9, 7, 5)
+    assert (await lc.run_refused())["sent"] == 1   # the fifth
+    async with session_maker() as db:
+        await db.execute(update(LifecycleEmail).where(LifecycleEmail.step == 5)
+                         .values(created_at=_now() - timedelta(days=3)))
+        await db.commit()
+    owner = lc.Owner(org_id, "t", (await _user(owner="a@x.dev")).id, "a@x.dev")
+    assert (await lc.run_refused(dry_run=True))["would_email"] == 0
+    assert await lc._claim_refused(owner, _now()) is None
+    assert (await lc.run_refused())["sent"] == 0 and len(on["sent"]) == 1
+
+
+@pytest.mark.parametrize("change", ["top_up", "auto_top_up_on_then_off"])
+async def test_a_change_by_the_team_starts_the_count_again(c, on, change):
+    org_id = await _idle_card_team(c, "a@x.dev")
+    changed_at = _now() - timedelta(days=4)
+    topped_up_at = changed_at if change == "top_up" else _now() - timedelta(days=30)
+    async with session_maker() as db:
+        await db.execute(update(CreditBlock).where(CreditBlock.org_id == org_id).values(created_at=topped_up_at))
+        await db.commit()
+    if change != "top_up":
+        await _set(org_id, autotopup_consented_at=changed_at)
+    await _told_before(org_id, 13, 11, 9, 7, 5, 3)
+    assert (await lc.run_refused())["sent"] == 1
+
+
+async def test_the_banner_limit_reaches_the_billing_page_only_when_turned_on(c, monkeypatch):
+    r = await verified_signup(c, json={"email": "a@x.dev"})
+    headers = {"X-Treg-Token": r.json()["token"]}
+    assert type(get_settings()).model_fields["balance_refused_banner_enabled"].default is False
+    assert (await c.get("/billing", headers=headers)).json()["refused_banner_below_micro"] == 0
+    monkeypatch.setattr(get_settings(), "balance_refused_banner_enabled", True, raising=False)
+    assert (await c.get("/billing", headers=headers)).json()["refused_banner_below_micro"] == lc.EMPTY_BELOW_MICRO
 
 
 async def test_a_run_that_scanned_before_another_run_sent_does_not_send_again(c, on):

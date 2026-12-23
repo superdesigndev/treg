@@ -12,7 +12,7 @@ const { code } = compileTemplate({ source: descriptor.template!.content, filenam
   compilerOptions: { mode: 'function' } })
 const renderApp = new Function('Vue', code)(Vue)
 
-const refused = { org_id: 3, configured: true, card_on_file: true, balance_micro: 0,
+const refused = { org_id: 3, configured: true, card_on_file: true, balance_micro: 34_900, refused_banner_below_micro: 50_000,
   autotopup: { enabled: false, disabled_reason: null } }
 
 // The real App template over a stand-in dashboard: every name not set here is empty.
@@ -24,11 +24,11 @@ async function page(billingState: any, state: Record<string, any> = {}) {
   const proxy = new Proxy(ctx, { has: () => true, get: (t, k) => (k in t ? t[k] : undefined) })
   return renderToString(createSSRApp({ render: () => renderApp.call(proxy, proxy, [], {}, proxy, {}, proxy) }))
 }
-const said = 'so calls paid from it are refused'
+const said = 'so calls that cost more than this are refused'
 
 test('an admin of a team refused for balance with an idle card reads it, with one button to Billing', async () => {
   const html = await page(refused)
-  expect(html).toContain("This team's balance is $0.00, so calls paid from it are refused. A card is saved, but auto top-up is off.".replaceAll("'", '&#39;'))
+  expect(html).toContain("This team's balance is $0.03, so calls that cost more than this are refused. A card is saved, but auto top-up is off.".replaceAll("'", '&#39;'))
   expect(html).toContain('Open Billing')
 })
 
@@ -39,7 +39,9 @@ test('the banner is still there on the Billing tab, without a button to where yo
 })
 
 test.each([
-  ['a positive balance', { ...refused, balance_micro: 1 }, {}],
+  ['the limit or more left', { ...refused, balance_micro: 50_000 }, {}],
+  ['the banner turned off', { ...refused, balance_micro: 0, refused_banner_below_micro: 0 }, {}],
+  ['a server that does not send the limit', { ...refused, refused_banner_below_micro: undefined }, {}],
   ['auto top-up on', { ...refused, autotopup: { enabled: true, disabled_reason: null } }, {}],
   ['auto top-up switched off by a decline', { ...refused, autotopup: { enabled: false, disabled_reason: 'card_declined' } }, {}],
   ['no saved card', { ...refused, card_on_file: false }, {}],

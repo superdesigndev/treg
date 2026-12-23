@@ -812,6 +812,7 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
 - **`lifecycle balance-refused`** emails the owners of paying teams refused for balance with a saved
   card and auto top-up off (same document); run it hourly with the same settings and
   `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED=true`. `--dry-run` prints the counts and sends nothing.
+  `TREG_BALANCE_REFUSED_BANNER_ENABLED=true` on the web service shows the matching dashboard banner.
 - **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
   than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
   idle ones included (each 0 when none). Run it every minute against the primary and alert on both:

@@ -2043,6 +2043,8 @@ class Settings(BaseSettings):
     updates_resend_api_key: str = ""
     # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
     lifecycle_balance_refused_enabled: bool = False
+    # The dashboard banner for the same teams, apart from the email.
+    balance_refused_banner_enabled: bool = False
 
 
 @lru_cache

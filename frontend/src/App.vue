@@ -56,7 +56,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
         </div>
 
         <div v-if="balanceRefused && !publicCatalog" class="banner auth-warning" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-          <span>This team's balance is {{moneyGlance(billing.balance_micro)}}, so calls paid from it are refused. A card is saved, but auto top-up is off.</span>
+          <span>This team's balance is {{moneyGlance(billing.balance_micro)}}, so calls that cost more than this are refused. A card is saved, but auto top-up is off.</span>
           <button v-if="!(view==='orgs' && orgTab==='billing')" class="btn sm primary" @click="orgTab='billing'; go('orgs')">Open Billing</button>
         </div>
 
