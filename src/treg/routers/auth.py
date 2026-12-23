@@ -34,7 +34,7 @@ from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
 from .signup_cookies import (
-    REFERRAL_COOKIE, _client_country, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+    REFERRAL_COOKIE, _client_country, _forget_affiliate, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
 )
 
 app = APIRouter()
@@ -1280,7 +1280,7 @@ async def oauth_authorize_approve(
             f"Sec-Fetch-Site: {request.headers.get('sec-fetch-site') or 'none'})"))
 
     try:
-        code = await auth_use_cases.approve_oauth_authorization(
+        approved = await auth_use_cases.approve_oauth_authorization(
             decision=decision,
             client_id=client_id,
             redirect_uri=redirect_uri,
@@ -1303,11 +1303,13 @@ async def oauth_authorize_approve(
 
     from urllib.parse import urlencode
 
-    q = {"code": code}
+    q = {"code": approved.code}
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
     resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    if approved.created_team:
+        _forget_affiliate(resp)
     _forget_promo(resp)
     return resp
 

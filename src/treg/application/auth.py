@@ -13,7 +13,7 @@ import hmac
 import re
 import secrets as _secrets
 import time
-from typing import Any
+from typing import Any, NamedTuple
 from urllib.parse import quote
 
 from cryptography.fernet import InvalidToken
@@ -1345,12 +1345,18 @@ def _first_team_due(client: OAuthClient, user: User, memberships: list, sso_org_
             and client.client_id != mcp_oauth.SHEETS_CLIENT_ID)
 
 
+class ApprovedAuthorization(NamedTuple):
+    code: str
+    created_team: bool
+
+
 async def approve_oauth_authorization(
     *, decision: str, client_id: str, redirect_uri: str, response_type: str, scope: str,
     code_challenge: str, code_challenge_method: str, resource: str, org_id: int,
     session_cookie: str, ad_cookie: str = "", utm_cookie: str = "", referral_cookie: str = "",
     affiliate_cookie: str = "", ref_code: str = "", client_country: str = "", promo_cookie: str = "",
-) -> str:
+) -> ApprovedAuthorization:
+    created_team = False
     async with database.session_maker() as db:
         client = await _authorize_request(client_id, redirect_uri, resource, scope, db)
         if decision != "allow":
@@ -1380,6 +1386,7 @@ async def approve_oauth_authorization(
         except signup.SignupError as exc:
             raise _redirect_refusal("access_denied", f"could not create your team ({exc.kind})") from exc
         org_id = made.get("org_id") or 0
+        created_team = bool(made.get("created"))
     async with database.session_maker() as db:
         if client.client_id in (mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.VENDOR_CONSOLE_CLIENT_ID) and not org_id:
             # A Sheets grant names no team at consent: each request picks one with X-Treg-Org. The
@@ -1410,7 +1417,7 @@ async def approve_oauth_authorization(
             + timedelta(seconds=AUTH_CODE_TTL_S))
         db.add(code)
         await db.commit()
-        return code.code
+        return ApprovedAuthorization(code.code, created_team)
 
 
 async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,

@@ -100,7 +100,9 @@ still sends a 500 when an app returns without starting a response on a live conn
 does not hide a genuine missing-response bug. `_DevTitleMiddleware` is registered only when
 `Settings.local_dev` is true; the surface snapshot omits it. `SponsoredForwardMiddleware`
 (`routers/sponsored_forward.py`) is registered first, so it runs innermost, on the roles that serve
-`/call/` ([policy extensions](policy-extensions.md), "Forwarding").
+`/call/` ([policy extensions](policy-extensions.md), "Forwarding"). `AffiliateClickMiddleware`
+(`routers/signup_cookies.py`) runs on every role but the dataplane and skips the calling paths
+([affiliates](affiliates.md), "Click").
 
 `call_surface.split_call_path` lets the pool-saturation and HTTP-exception handlers in
 `bootstrap_handlers.py` treat `/call/` and `/table/` alike (call id, audit,

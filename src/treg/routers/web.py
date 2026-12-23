@@ -3497,7 +3497,6 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
             _remember_referral(resp, request, ref)
         if promo:
             _remember_promo(resp, request, promo)
-        _remember_affiliate_click(resp, request)
         return resp
     return await dashboard(request, treg_session, db)
 
@@ -3545,7 +3544,6 @@ async def dashboard(
     if not index.exists():
         raise HTTPException(503, "Dashboard not bundled")
     resp = HTMLResponse(_dashboard_document(index), headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
-    _remember_affiliate_click(resp, request)
     if owner is not None:
         resp.set_cookie(sess.COOKIE, sess.make_session(owner.id, token_version=owner.token_version),
                         httponly=True, samesite="lax",
@@ -4270,6 +4268,14 @@ async def gtag_js():
     if not f.exists():
         raise HTTPException(status_code=404, detail="gtag.js not bundled")
     return FileResponse(f, media_type="application/javascript", headers=headers)
+
+
+@app.get("/visit", include_in_schema=False)
+async def visit(request: Request):
+    """Park a partner's Dub click for a page another project serves, called by `/sitetrack.js`."""
+    response = Response(status_code=204, headers={"Cache-Control": "private, no-store"})
+    _remember_affiliate_click(response, request)
+    return response
 
 
 @app.get("/sitetrack.js", include_in_schema=False)

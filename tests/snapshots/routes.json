@@ -1214,6 +1214,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "visit",
+    "path": "/visit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sitetrack_js",
     "path": "/sitetrack.js"
   },

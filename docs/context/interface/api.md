@@ -667,7 +667,9 @@ serves.** `GET /` otherwise treats any query string as the SPA's. A `ref`, `prom
 tags and the tracking-only parameters in `web._SHARE_LINK_PARAMS` (Dub's `via`, ad-click ids),
 counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 days), revalidated
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
-parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
+parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
+and through `GET /visit` for a page another project serves
+([affiliates](../architecture/affiliates.md)).
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the
