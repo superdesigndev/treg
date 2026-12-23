@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import event
+from sqlalchemy import event, insert
 
 from treg.infra.db import _engine, session_maker
 from treg.models import CallRecord, Org, RunRecord
+from treg.routers import activity
 from test_tag_billing import _mint_agent, _org_id
 
 T = datetime(2026, 9, 30, 12)
@@ -72,39 +73,63 @@ async def test_a_pinned_agent_pages_only_its_own_rows(clients):
     assert [r["tags"] for r in rows] == [{"customer": "a"}]
 
 
-async def test_one_keys_feed_is_read_by_id_and_still_paged_by_time(clients):
-    """A key's calls come off the (org_id, api_key_id, id) index, so a long history is never sorted;
-    rows that landed out of time order are still served in time order, once each."""
-    org = await _org_id(clients)
-    times = [1, 2, 6, 3, 5, 4, 4, 9, 8, 7]  # in id order
-    async with session_maker() as db:
-        db.add_all([_call(org, at, api_key_id=7) for at in times])
-        await db.flush()
-        db.add_all([_call(org, 10, api_key_id=8), _call(org, 5, api_key_id=7, kind="async_poll"),
-                    _call(org, 5, api_key_id=7, kind="local_run", method="GRANT", path="gh pr list")])
-        await db.commit()
-    statements: list[str] = []
+async def _pages(clients, **params) -> list[dict]:
+    rows, before = [], None
+    while True:
+        page = (await clients.get("/activity", params={**params, **({"before": before} if before else {})})).json()
+        rows += page["rows"]
+        before = page["next"]
+        if before is None:
+            return rows
 
-    def record(conn, cursor, statement, *_):
-        statements.append(statement)
+
+async def test_one_keys_feed_is_paged_by_time_whatever_order_its_rows_landed_in(clients):
+    org = await _org_id(clients)
+    late = activity._LATE_ROWS
+    # In id order: a call that landed before `late` older ones, then calls sharing one timestamp.
+    times = [late + 50, *range(late), 900, 900, 900]
+    async with session_maker() as db:
+        for at in times:
+            db.add(_call(org, at, api_key_id=7))
+            await db.flush()
+        db.add_all([_call(org, 901, api_key_id=8), _call(org, 900, api_key_id=7, kind="async_poll"),
+                    _call(org, 900, api_key_id=7, kind="local_run", method="GRANT", path="gh pr list"),
+                    RunRecord(org_id=org, user_email="a@example.com", bundle_name="sh", argv=["x"], exit_code=0,
+                              duration_ms=5, api_key_id=7, created_at=T + timedelta(seconds=900))])
+        await db.commit()
+    rows = await _pages(clients, limit=3, api_key_id=7)
+    assert [(datetime.fromisoformat(r["created_at"]) - T).seconds for r in rows] == sorted([*times, 900, 900], reverse=True)
+    assert len(set(_keys(rows))) == len(rows)
+
+
+async def test_one_keys_calls_are_never_sorted_from_its_whole_history(clients):
+    """The planner's guess for a busy key can be a handful of rows, which makes sorting all of them
+    look cheap; the read must walk the key's index and stop."""
+    org = await _org_id(clients)
+    async with session_maker() as db:
+        await db.execute(insert(CallRecord), [
+            _call(org, at, api_key_id=7 if at % 3 else 8).model_dump(exclude={"id"}) for at in range(3000)])
+        await db.commit()
+    ran: list[tuple] = []
+
+    def record(conn, cursor, statement, parameters, *_):
+        ran.append((statement, parameters))
 
     event.listen(_engine.sync_engine, "before_cursor_execute", record)
     try:
-        paged, before = [], None
-        while True:
-            page = (await clients.get("/activity", params={
-                "limit": 3, "api_key_id": 7, **({"before": before} if before else {})})).json()
-            paged += page["rows"]
-            before = page["next"]
-            if before is None:
-                break
+        assert len((await clients.get("/activity", params={"limit": 2, "api_key_id": 7})).json()["rows"]) == 2
     finally:
         event.remove(_engine.sync_engine, "before_cursor_execute", record)
-    seconds = [(datetime.fromisoformat(r["created_at"]) - T).seconds for r in paged]
-    assert seconds == sorted([*times, 5], reverse=True)
-    assert len(set(_keys(paged))) == len(paged)
-    calls = [s for s in statements if "FROM callrecord" in s and "NOT IN" in s]
-    assert calls and all("ORDER BY callrecord.id DESC" in s for s in calls)
+    (calls, parameters), = [(s, p) for s, p in ran if "FROM callrecord" in s and "NOT IN" in s]
+    assert "ORDER BY callrecord.id DESC" in calls and "LIMIT" in calls
+    assert 2 + 1 + activity._LATE_ROWS in tuple(parameters)
+    if _engine.dialect.name == "postgresql":
+        assert ran[ran.index((calls, parameters)) - 1][0] == "SET LOCAL enable_sort = off"
+        async with _engine.connect() as c:
+            await c.exec_driver_sql("ANALYZE callrecord")
+            await c.exec_driver_sql("SET LOCAL enable_sort = off")
+            plan = "\n".join(r[0] for r in await c.exec_driver_sql("EXPLAIN " + calls, parameters))
+        assert "Sort" not in plan and "Backward" in plan, plan
 
 
 async def test_a_cursor_the_feed_did_not_return_is_refused(clients):

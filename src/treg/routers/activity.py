@@ -8,7 +8,7 @@ that a later page fills in above rows already shown.
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import literal_column, or_
+from sqlalchemy import literal_column, or_, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 from sqlmodel import select
@@ -34,7 +34,7 @@ _RANK = {"c": 2, "l": 1, "s": 0}
 _LOCAL_RUN = literal_column("'local_run'")
 
 # One key's calls are read by id, and audit rows land slightly out of time order: this many rows past
-# the page are read too, so a call that landed late still takes its place by time.
+# the page are read too. A call that landed before more than this many older ones is not shown.
 _LATE_ROWS = 200
 
 
@@ -109,18 +109,20 @@ async def activity_feed(
     if api_key_id is None:
         calls = calls.order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit + 1)
     else:
-        # No index holds one key's calls by time. Ordered by time, the planner takes a busy key for a
-        # rare one and sorts its whole history; ordered by id, it walks (org_id, api_key_id, id) and
-        # stops. The merge below puts the rows in time order.
         calls = (calls.where(CallRecord.api_key_id == api_key_id)
                  .order_by(CallRecord.id.desc()).limit(limit + 1 + _LATE_ROWS))
         local = local.where(CallRecord.api_key_id == api_key_id)
         server = server.where(RunRecord.api_key_id == api_key_id)
-    # At least one more than a page from each source: the merged page is exact, and anything past it
-    # means there is a next page.
-    found = [(r.created_at, "c", r.id, r) for r in (await db.execute(calls)).scalars()]
-    found += [(r.created_at, "l", r.id, r) for r in (await db.execute(local.limit(limit + 1))).scalars()]
+    # At least one more than a page from each source, so anything past the merged page means there is
+    # a next page.
+    found = [(r.created_at, "l", r.id, r) for r in (await db.execute(local.limit(limit + 1))).scalars()]
     found += [(r.created_at, "s", r.id, r) for r in (await db.execute(server.limit(limit + 1))).scalars()]
+    if api_key_id is not None and db.get_bind().dialect.name == "postgresql":
+        # No index holds one key's calls by time, and the planner takes a busy key for a rare one: it
+        # would read the key's whole history and sort it. Without a sort it walks
+        # (org_id, api_key_id, id) and stops. Last, because it holds for the rest of the transaction.
+        await db.execute(text("SET LOCAL enable_sort = off"))
+    found += [(r.created_at, "c", r.id, r) for r in (await db.execute(calls)).scalars()]
     found.sort(key=lambda f: (f[0], _RANK[f[1]], f[2]), reverse=True)
     page = found[:limit]
     await db.close()  # release the request session before terminal archive object I/O
