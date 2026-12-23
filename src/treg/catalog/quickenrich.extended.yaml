@@ -6,7 +6,6 @@ source:
   - https://app.quickenrich.io/docs
 endpoints:
 - id: quickenrich.country-codes
-  tier: extended
   platform: companies
   kind: utility
   scope: any_account
@@ -18,23 +17,22 @@ endpoints:
     note: Public upstream route; no API key required. Not suitable for validating credentials.
   test_request:
     queryParams: {}
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Public lookup; no credits or upstream key required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Public lookup; no credits or upstream key required.
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
   example_response: examples/quickenrich.country-codes.json
 - id: quickenrich.industries
-  tier: extended
   platform: companies
   kind: utility
   scope: any_account
@@ -46,23 +44,22 @@ endpoints:
     note: Public upstream route; no API key required. Not suitable for validating credentials.
   test_request:
     queryParams: {}
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Public lookup; no credits or upstream key required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Public lookup; no credits or upstream key required.
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
   example_response: examples/quickenrich.industries.json
 - id: quickenrich.employee-ranges
-  tier: extended
   platform: companies
   kind: utility
   scope: any_account
@@ -74,23 +71,22 @@ endpoints:
     note: Public upstream route; no API key required. Not suitable for validating credentials.
   test_request:
     queryParams: {}
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Public lookup; no credits or upstream key required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Public lookup; no credits or upstream key required.
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
   example_response: examples/quickenrich.employee-ranges.json
 - id: quickenrich.revenue-ranges
-  tier: extended
   platform: companies
   kind: utility
   scope: any_account
@@ -102,23 +98,22 @@ endpoints:
     note: Public upstream route; no API key required. Not suitable for validating credentials.
   test_request:
     queryParams: {}
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Public lookup; no credits or upstream key required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Public lookup; no credits or upstream key required.
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'
   example_response: examples/quickenrich.revenue-ranges.json
 - id: quickenrich.company-services
-  tier: extended
   platform: companies
   kind: utility
   scope: any_account
@@ -135,17 +130,17 @@ endpoints:
   test_request:
     queryParams:
       q: software
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     per: 1
     unit: call
+    note: Public lookup; no credits or upstream key required.
+  provenance:
     source: docs
     source_url: https://app.quickenrich.io/docs
     checked: '2026-09-08'
     confidence: documented
-    note: Public lookup; no credits or upstream key required.
   docs_url: https://app.quickenrich.io/docs
   verified: '2026-09-08'
   added: '2026-09-09'

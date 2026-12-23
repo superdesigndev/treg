@@ -28,7 +28,6 @@ sources:
   - src/treg/application/call/route_health.py
   - src/treg/application/call/async_bridge.py
   - src/treg/application/call/octen.py
-  - src/treg/application/call/enrichlayer.py
   - src/treg/infra/catalog_observations.py
   - src/treg/infra/catalog_stat_dirty.py
   - src/treg/infra/route_quality.py

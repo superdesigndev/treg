@@ -2689,7 +2689,7 @@ def _search_price_fields(ep: dict, cost: dict) -> TeamSearchResult:
         or cost.get("unit") in ("character", "utf8_byte")
         or any(cost.get(key) for key in (
             "usage", "reserve", "reported_charge", "octen_rates",
-            "modifiers", "enrichlayer",
+            "modifiers",
         ))
         or cost.get("settle") == "modifiers"
         or contactout.get("job") not in (None, "reverse")

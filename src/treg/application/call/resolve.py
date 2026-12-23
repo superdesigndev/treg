@@ -655,8 +655,7 @@ _PLATFORM_PAGE_DEFAULT = 20
 _PLATFORM_PAGE_MAX = 100
 _LIMIT_PARAMS = ("limit", "count", "depth", "page_size", "per_page", "num", "max_results", "size",
                  "pageSize", "perPage", "numResults", "maxResults",
-                 "contactsLimit",  # camelCase: companyenrich, exa, lusha; contactsLimit: lusha buying-group
-                 "pastNMonths")  # spyfu domain stats: one row per month
+                 "contactsLimit")  # camelCase: companyenrich, exa, lusha; contactsLimit: lusha buying-group
 
 
 # Units that name an INPUT entity rather than a returned row: the caller pays per thing they asked
@@ -734,7 +733,7 @@ def _body_limit(body: bytes) -> int | None:
         val = doc.get(name)  # one row per item: moz targets, dataforseo keywords, companyenrich domains, brightdata urls, lusha contacts/companies
         if isinstance(val, list) and val:
             return len(val)
-    # A nested page size: {"pagination": {"size": 10}}, or influencersclub's {"paging": {"limit": 10}}.
+    # A nested page size: {"pagination": {"size": 10}}, or {"paging": {"limit": 10}}.
     for envelope in ("pagination", "paging"):
         nested = doc.get(envelope)
         if isinstance(nested, dict):
@@ -1014,29 +1013,8 @@ def _marketplace_pricing(
         from . import octen
         rates = _octen_rates_or_fail(endpoint_id, cost)
         return octen.estimate_micro(endpoint_id, rates, body), 0
-    if provider == "enrichlayer" and cost and cost.get("enrichlayer"):
-        from . import enrichlayer
-        credit = _usd_to_micro(catalog_store.load().credit_rates["enrichlayer"])
-        query_values = dict(query.multi_items()) if isinstance(query, QueryValues) else dict(query)
-        return enrichlayer.estimate_micro(endpoint_id, cost, query_values, credit)
     if not cost:
         return 0, 0
-    if provider == "dropleads":
-        doc = _json_object(body)
-        rate = float(cost.get("usd") or 0)
-        unit = _usd_to_micro(rate)
-        if endpoint_id == "dropleads.companies.enrich":
-            domains = doc.get("domains") if isinstance(doc.get("domains"), list) else []
-            names = doc.get("companyNames") if isinstance(doc.get("companyNames"), list) else []
-            # More than 50 is rejected before charging; reserve the maximum valid request.
-            return _usd_to_micro(rate * max(1, min(len(domains) + len(names), 50))), unit
-        if endpoint_id == "dropleads.companies.search":
-            nested = doc.get("pagination") if isinstance(doc.get("pagination"), dict) else {}
-            raw = nested.get("limit", 20)
-            asked = int(str(raw).strip()) if not isinstance(raw, bool) \
-                and str(raw).strip().isdigit() else 20
-            asked = max(1, min(asked, 50))
-            return _usd_to_micro(rate * asked), unit
     estimate = _platform_estimate_micro(cost, query, body)
     credit_rate = (catalog_store.load().credit_rates.get(provider)
                    if cost.get("currency") == "credit" else None)
@@ -1047,17 +1025,6 @@ def _marketplace_pricing(
     else:
         unit = (_usd_to_micro(cost["usd"])
                 if cost.get("type") == "per_result" and cost.get("usd") else 0)
-    if provider == "quickenrich":
-        credit = _usd_to_micro(float(cost.get("usd") or 0))
-        if endpoint_id == "quickenrich.people.search.domain":
-            # Fixed 20-row page; title queries charge each contactable employee, otherwise one page.
-            return credit * (20 if query.get("title") else 1), credit
-        if endpoint_id == "quickenrich.companies.search":
-            doc = _json_object(body)
-            size = doc.get("per_page", 10)
-            size = max(1, min(size, 100)) if type(size) is int else 100
-            return size * credit, credit
-        return estimate, credit
     if provider == "tomba" and endpoint_id == "tomba.companies.emails.list":
         # Tomba bills requested page slots in blocks of ten, with a ten-slot default.
         # A partial non-empty page still costs the full block; settlement frees empty pages.
@@ -2072,20 +2039,6 @@ def _enforce_platform_request(ep: dict, body: bytes, headers=None, query=None) -
                 },
             )
 
-    if ep.get("provider") == "enrichlayer":
-        from . import enrichlayer
-        invalid = enrichlayer.invalid_platform_parameter(
-            ep["id"], dict(query.multi_items()) if query else {}, ep.get("cost") or {})
-        if invalid:
-            raise ResolutionFailed(
-                "catalog_parameter_invalid", status_code=400, rule="platform", detail={
-                    "error": "catalog_parameter_invalid", "endpoint_id": ep["id"],
-                    "parameter": invalid,
-                    "message": "Enrichlayer shared-key calls require a bounded, priced request; "
-                               "connect your own key for other options.",
-                },
-            )
-
     _enforce_platform_check(ep, body, query)
     _enforce_platform_query(ep, query)
 
@@ -2697,7 +2650,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
             (raw_cost.get("reported_charge") or {}).get("unit") == "credit":
         # Freeze one provider credit's replacement cost so a later fx edit cannot re-price a call
         # already in flight. USD reported charges use their fixed micro-USD conversion directly.
-        # Body-reported credit counts (datagma, scrubby) settle against this, never against
+        # Body-reported credit counts settle against this, never against
         # `unit_micro`, which is a whole call on a per_success row.
         reported_charge_unit_micro = _rate_micro(cat.credit_rates.get(service), own_key_only=own_key_only)
     basis = settlement_basis.derive_basis(
@@ -2714,13 +2667,6 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
             "when": "response", "amount": {"kind": "observed"},
             "fallback_micro": info_est, "reserve_micro": info_est,
             "octen_rates_micro": _octen_rates_or_fail(ep["id"], cv),
-        }
-    if service == "enrichlayer" and raw_cost.get("enrichlayer"):
-        basis = {
-            "when": "response", "amount": {"kind": "observed"},
-            "fallback_micro": info_est, "reserve_micro": info_est,
-            "enrichlayer_rule": raw_cost["enrichlayer"],
-            "enrichlayer_unit_micro": info_unit,
         }
     worst = raw_cost.get("worst_case")
     return Pricing(
