@@ -27,7 +27,7 @@ defaults:
     means: the engine found nothing; `error` replaces the results and the search is billed
 endpoints:
 - id: searchapi.google.serp.organic
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.organic
   platform: google
   domain: search
@@ -173,7 +173,7 @@ endpoints:
   note: "A result's `link` can be a google.com/goto URL that redirects to the page; `domain` and `displayed_link` name the site."
   verified: '2026-12-14'
 - id: searchapi.google.serp.ai_mode
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.ai_mode
   platform: google
   domain: search
@@ -241,7 +241,7 @@ endpoints:
     unit: call
     note: a failure is billed too when the image at `url` is unusable or a follow-up comes after the conversation ended
 - id: searchapi.google.serp.news
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.news
   platform: google
   domain: search
@@ -354,7 +354,7 @@ endpoints:
   note: "An article's `link` can be a google.com/goto URL that redirects to the article; `source` names the publisher."
   verified: '2026-12-14'
 - id: searchapi.google.serp.maps
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.maps
   platform: google
   domain: search
@@ -415,7 +415,7 @@ endpoints:
         op: absent
     means: 'Google Maps found nothing: the answer has `error` or no `local_results`; the search is billed'
 - id: searchapi.google.maps.reviews
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.maps.reviews
   platform: google
   domain: search
@@ -484,7 +484,7 @@ endpoints:
   example_response: examples/searchapi.google.maps.reviews.json
   verified: '2026-12-14'
 - id: searchapi.google.serp.local
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.local
   platform: google
   domain: search
@@ -559,7 +559,7 @@ endpoints:
   example_response: examples/searchapi.google.serp.local.json
   verified: '2026-12-14'
 - id: searchapi.google.serp.shopping
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.shopping
   platform: google
   domain: search
@@ -668,7 +668,7 @@ endpoints:
   example_response: examples/searchapi.google.serp.shopping.json
   verified: '2026-12-14'
 - id: searchapi.google.serp.scholar
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.serp.scholar
   platform: google
   domain: search
@@ -782,7 +782,7 @@ endpoints:
   example_response: examples/searchapi.google.serp.scholar.json
   verified: '2026-12-14'
 - id: searchapi.google.keywords.trends
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.keywords.trends
   platform: google
   domain: search
@@ -860,7 +860,7 @@ endpoints:
   example_response: examples/searchapi.google.keywords.trends.json
   verified: '2026-12-14'
 - id: searchapi.google.ads.transparency
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: google.ads.transparency
   platform: google
   domain: search
@@ -936,7 +936,7 @@ endpoints:
   example_response: examples/searchapi.google.ads.transparency.json
   verified: '2026-12-14'
 - id: searchapi.bing.serp.organic
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: bing.serp.organic
   platform: bing
   domain: search
@@ -1045,7 +1045,7 @@ endpoints:
   example_response: examples/searchapi.bing.serp.organic.json
   verified: '2026-12-14'
 - id: searchapi.youtube.search.videos
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: youtube.search.videos
   platform: youtube
   domain: search
@@ -1091,7 +1091,7 @@ endpoints:
   example_response: examples/searchapi.youtube.search.videos.json
   verified: '2026-12-14'
 - id: searchapi.youtube.video.detail
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: youtube.video.detail
   platform: youtube
   domain: search
@@ -1133,7 +1133,7 @@ endpoints:
   example_response: examples/searchapi.youtube.video.detail.json
   verified: '2026-12-14'
 - id: searchapi.youtube.video.captions
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: youtube.video.captions
   platform: youtube
   domain: search
@@ -1177,7 +1177,7 @@ endpoints:
   example_response: examples/searchapi.youtube.video.captions.json
   verified: '2026-12-14'
 - id: searchapi.amazon.search.products
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: amazon.search.products
   platform: amazon
   domain: search
@@ -1274,7 +1274,7 @@ endpoints:
   example_response: examples/searchapi.amazon.search.products.json
   verified: '2026-12-14'
 - id: searchapi.instagram.user.profile
-  added: '2026-12-11'
+  added: '2026-12-23'
   capability: instagram.user.profile
   platform: instagram
   domain: search
