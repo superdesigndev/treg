@@ -1087,7 +1087,7 @@ async def test_task_status_translates_http_auth_errors(clients, monkeypatch, sta
     async def refuse(*args, **kwargs):
         raise HTTPException(status, detail="Task lookup refused.", headers={"Retry-After": "15"})
 
-    monkeypatch.setattr(mcp, "_member", refuse)
+    monkeypatch.setattr(mcp.callers, "member", refuse)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         refused = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
@@ -1114,7 +1114,7 @@ async def test_task_status_reports_a_busy_pool_and_real_retry_delay(clients, mon
         raise busy
 
     if stage == "member":
-        monkeypatch.setattr(mcp, "_member", fail)
+        monkeypatch.setattr(mcp.callers, "member", fail)
     else:
         monkeypatch.setattr(mcp.tasks_app, "look" if stage == "call" else "find", fail)
     monkeypatch.setattr(mcp.analytics, "capture_fault", lambda exc, *, component: captured.append((exc, component)))

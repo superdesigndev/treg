@@ -17,6 +17,7 @@ import httpx
 from fastapi import HTTPException
 
 from . import analytics, call_variant
+from .application import callers
 from .application.call.run import (
     CallCrashed,
     CallEnded,
@@ -39,10 +40,9 @@ from .application.call.types import (
 )
 from .bootstrap_handlers import SATURATED, SATURATED_HEADERS, capture_call_intake_failure, token_refusal
 from .domain.identity import api_keys as managed_keys
-from .domain.identity.access import require_member
 from .ids import new_id
 from .infra import org_traffic
-from .infra.db import answers_db_busy, session_maker
+from .infra.db import answers_db_busy
 from .routers import call_request, sponsored_forward
 from .routers.call import _translate_call_failure
 
@@ -161,8 +161,7 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
     traffic log names. Raises `CallCrashed` for an exception treg did not expect."""
     path = call.path
     try:
-        async with session_maker() as db:
-            member = await require_member(None, credential, org, "", db)
+        caller = await callers.member(credential, org)
     except HTTPException as exc:
         key_prefix = managed_keys.refused_credential_label(credential) if exc.status_code == 401 else None
         return _unstarted(exc.status_code, exc.detail, method=call.method, path=path, rest=call.rest,
@@ -173,8 +172,7 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
         return _intake_saturated(exc, call)
     if routed_async_wait_budget_s is not None:
         call = replace(call, options=replace(call.options, routed_async_wait_budget_s=routed_async_wait_budget_s))
-    return await _caller_call(call, CallerSnapshot.capture(member), origin=origin,
-                              http=http)
+    return await _caller_call(call, caller, origin=origin, http=http)
 
 
 def _intake_saturated(exc: Exception, call: _Call) -> tuple[Reply, str]:

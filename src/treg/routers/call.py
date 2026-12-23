@@ -13,7 +13,7 @@ from starlette.requests import ClientDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import analytics, call_variant, user_notice
-from ..application import agent_payments, daily_free, referrals
+from ..application import agent_payments, callers, daily_free, referrals
 from ..application.call import reserve as call_reserve
 from ..application.call.access import catalog_endpoint_access as get_catalog_endpoint_access
 from ..application.call.access import MAX_ACCESS_ENDPOINTS
@@ -282,20 +282,33 @@ async def endpoints_access(endpoint_ids: list[str], caller: Caller, who_reads: C
     return {"results": results, **({"daily_free": offered.rows} if offered.rows else {})}
 
 
+async def call_caller(
+    request: Request,
+    x_treg_token: str = Header(default=""),
+    x_treg_org: str = Header(default=""),
+    treg_session: str = Cookie(default=""),
+    db: AsyncSession = Depends(get_session),
+) -> CallerSnapshot:
+    """`require_member` for the call road: a token's answer comes from `application.callers`."""
+    if x_treg_token:
+        return await callers.member(x_treg_token, x_treg_org)
+    return CallerSnapshot.capture(await require_member(request, x_treg_token, x_treg_org, treg_session, db))
+
+
 async def member_or_payer(
     request: Request,
     x_treg_token: str = Header(default=""),
     x_treg_org: str = Header(default=""),
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
-) -> Caller | None:
-    """`require_member`, except that a `/call/` request carrying no treg credential at all (no
+) -> CallerSnapshot | None:
+    """`call_caller`, except that a `/call/` request carrying no treg credential at all (no
     token header, even an empty one, and no session cookie) returns None for the agent-payments
     path while that feature is on. Any credential, valid or not, takes the account path."""
     if (agent_payments.enabled() and "x-treg-token" not in request.headers
             and "treg_session" not in request.cookies):
         return None
-    return await require_member(request, x_treg_token, x_treg_org, treg_session, db)
+    return await call_caller(request, x_treg_token, x_treg_org, treg_session, db)
 
 
 @app.api_route(
@@ -305,7 +318,7 @@ async def member_or_payer(
 async def call_tool(
     rest: str,
     request: Request,
-    caller: Caller | None = Depends(member_or_payer),
+    caller: CallerSnapshot | None = Depends(member_or_payer),
 ):
     if caller is None:
         return await _paid_call(rest, request)
@@ -316,7 +329,7 @@ async def call_tool(
         raise
 
 
-async def _with_user_notice(exc: HTTPException, request: Request, caller: Caller) -> None:
+async def _with_user_notice(exc: HTTPException, request: Request, caller: CallerSnapshot) -> None:
     """The treg CLI prints a refusal's body as it comes, so its balance refusal carries the caller's
     referral offer first in `detail`. Only for the CLI's `treg/` User-Agent, never on an end user's
     behalf, and not while auto top-up is on."""
@@ -365,7 +378,7 @@ async def _paid_call(rest: str, request: Request) -> Response:
     # no reservation of the call moves that balance into the allowance (`keyless_payer`).
     keyless = call_reserve.keyless_payer.set(True)
     try:
-        response = await run_call_surface(rest, request, paid.caller, prefix="/call/",
+        response = await run_call_surface(rest, request, CallerSnapshot.capture(paid.caller), prefix="/call/",
                                           finish=_relay_answer, headers=paid.headers)
     except HTTPException as exc:
         if exc.status_code == 402 and paid.admission.settlement is None:
@@ -472,7 +485,7 @@ def _raw_rest(request: Request, prefix: str, rest: str) -> str:
     return rest
 
 
-async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefix: str, finish,
+async def run_call_surface(rest: str, request: Request, caller: CallerSnapshot, *, prefix: str, finish,
                            headers=None) -> Response:
     """One member's call from the request at a call surface (`/call/` or `/table/`);
     only `finish(request, result)`, which turns the answer into the HTTP response,
@@ -489,7 +502,7 @@ async def run_call_surface(rest: str, request: Request, caller: Caller, *, prefi
         query_items=tuple(request.query_params.multi_items()),
         raw_query=request.url.query or "",
         body=_HttpRequestBody(request),
-        caller=CallerSnapshot.capture(caller),
+        caller=caller,
         origin=call_request.origin(request),
         client=client,
         options=options,
@@ -537,7 +550,7 @@ async def _sponsored_answer(request: Request, result: CallResult) -> Response:
     return response
 
 
-def enter_call(request: Request, caller: Caller) -> None:
+def enter_call(request: Request, caller: CallerSnapshot) -> None:
     """Who is calling, stashed before anything can refuse, for the refusal fallback in
     `_mark_treg_own_errors`: a raise before the call starts leaves no audit row, and the exception
     handler, which every such refusal passes through, has no Caller of its own."""
@@ -546,11 +559,7 @@ def enter_call(request: Request, caller: Caller) -> None:
     # mismatch above all) is the row they most need to see while integrating.
     request.state.call_pins = dict(caller.membership.pinned_tags or {}) or None
     request.state.call_team_slug = caller.org.slug
-    request.state.call_key = (
-        caller.api_key.id if caller.api_key else None,
-        caller.api_key.name if caller.api_key else None,
-        caller.api_key.safe_prefix if caller.api_key else None,
-    )
+    request.state.call_key = (caller.api_key_id, caller.api_key_name, caller.api_key_prefix)
 
 
 def note_call_exit(request: Request, exc: CallEnded) -> None:

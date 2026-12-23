@@ -23,6 +23,10 @@ sources:
   - src/treg/domain/identity/access.py
   - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
+  - src/treg/domain/identity/changes.py
+  - src/treg/application/callers.py
+  - tests/test_caller_cache.py
+  - tests/test_identity_changes.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
   - src/treg/alembic/versions/0079_enterprise_sso.py
@@ -125,6 +129,29 @@ indistinguishable from a browser session and works only until that timestamp.
 `require_member` checks managed key state before the legacy hash fallback and returns 401 for a
 missing, disabled or revoked key. Last-used metadata is a throttled background write after the
 dependency commits; it never extends the auth transaction.
+
+### The caller cache
+
+The call road (`/call/`, `/table/`, `/tasks/`, MCP's call tools and `task_status`) and MCP's OAuth
+exchange and team resolution learn a token's caller from `application.callers`, not from the
+database on every call. It keeps `require_member`'s answer, as a `CallerSnapshot`, for 60 s from the start of the read, keyed on
+what the token proves after its signature is checked: a short-lived identity token's claims without
+`exp` (each MCP tool call mints a fresh one), otherwise the token's hash, plus `X-Treg-Org`. It is
+bounded, one read serves concurrent misses, and refusals are not kept. A browser session and every
+management route still read the database on each request. Deny rules, secrets, tools and balances
+are not in it: each call reads them.
+
+A commit in this process that changes a `User`, `Org`, `Membership`, `ApiKey` or `EnterpriseSSO`
+row drops every answer resting on that row at once (`domain.identity.changes`, listeners on every
+session). A bulk `update()` or `delete()` names its row when its condition plainly
+requires one id, and drops every answer otherwise.
+Writes that touch only the columns in `_NOT_IDENTITY` (balance, daily counters, last-used stamps)
+drop nothing; a column belongs there only if no caller's identity, rights or snapshot rests on it.
+
+**A change made by another process reaches the call road within 60 s**, not at once: a suspension, a
+token-version revocation, a removed membership, a disabled, revoked or rotated key, required SSO, a
+role, tool or project access, caps, and the team settings the snapshot carries, the archive opt-out
+among them.
 
 ## Access control
 
