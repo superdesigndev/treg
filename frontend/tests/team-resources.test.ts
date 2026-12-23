@@ -122,3 +122,18 @@ test('a refused destroy says why and keeps the dialog open', async () => {
   expect(ctx.sandboxDialog).toMatchObject({ busy: false, error: 'resource is not owned by this organization' })
   vi.unstubAllGlobals()
 })
+
+test('a sandbox the provider does not find is destroyed only once the list says it is over', async () => {
+  vi.stubGlobal('fetch', async () => ({ ok: false, status: 404, text: async () => '{"error":"Sandbox not found"}' }))
+  const destroy = async (after: any) => {
+    const ctx = board(sandbox(), { sandboxDialog: null })
+    ctx.loadTeamResources = async () => { ctx.teamResources = [after] }
+    ctx.beginDestroySandbox(sandbox())
+    await ctx.submitSandboxDialog()
+    return ctx.sandboxDialog
+  }
+  expect(await destroy(sandbox({ state: 'ended', expires_at: '2026-12-23T10:00:00Z' }))).toBe(null)
+  expect(await destroy(sandbox())).toMatchObject({
+    busy: false, error: 'The provider did not find this sandbox, so it was not destroyed. Ends in 42 min.' })
+  vi.unstubAllGlobals()
+})

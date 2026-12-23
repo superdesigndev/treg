@@ -79,11 +79,18 @@ async submitSandboxDialog(){
           ?await fetch('/call/computesdk.sandboxes.extend'+id,{method:'POST',credentials:'include',headers:{...this.headers(),'content-type':'application/json'},
             body:JSON.stringify({timeoutMs:d.sandbox.details.lifetime_ms+d.minutes*60000})})
           :await fetch('/call/computesdk.sandboxes.destroy'+id,{method:'DELETE',credentials:'include',headers:{...this.headers()}});
-        if(!(r.ok||(d.action==='destroy'&&r.status===404))){
+        const missing=d.action==='destroy'&&r.status===404;
+        if(!r.ok&&!missing){
           const text=await r.text(); let said={}; try{ said=JSON.parse(text)||{}; }catch(_){}
           const detail=said.detail||said; throw new Error(typeof detail==='string'?detail:detail.message||detail.error||text||('HTTP '+r.status));
         }
-        this.sandboxDialog=null; await this.loadTeamResources();
+        if(missing){
+          // Gone only if treg's list says so too: the provider may have looked in another account.
+          await this.loadTeamResources();
+          const row=this.teamResources.find(x=>x.id===d.sandbox.id);
+          if(row&&this.isRunningSandbox(row)) throw new Error('The provider did not find this sandbox, so it was not destroyed. '+this.teamResourceLifeText(row)+'.');
+        }
+        this.sandboxDialog=null; if(!missing) await this.loadTeamResources();
       }catch(err){ d.error=String(err&&err.message||err); d.busy=false; }
     },
 async copyTeamResourceId(resource){
