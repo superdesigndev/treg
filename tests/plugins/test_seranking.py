@@ -34,6 +34,7 @@ ROWS = [{"keyword": "a"}, {"keyword": "b"}]
     ({"year": "2025", "month": "6", "limit": "1000"}, {"keyword": 1000}, ROWS, {"keyword": 2}),
     ({"year": "2025", "month": "6", "limit": "5000"}, {"keyword": 1000}, [], {"keyword": 0}),
     ({"year": 2025, "month": 12}, {"keyword": 100}, ROWS, {"keyword": 2}),
+    ({"year": "2026", "month": "1", "limit": "5"}, {"keyword": 20}, ROWS, {"request": 1}),
     ({"year": "2026", "month": "1"}, {"keyword": 100}, ROWS, {"request": 1}),
     ({"year": "2099", "month": "6"}, {"keyword": 100}, [], {"request": 1}),
     ({"year": "2025", "month": "6"}, {"keyword": 100}, {"error": "x"}, {"request": 1}),
