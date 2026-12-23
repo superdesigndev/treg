@@ -77,6 +77,7 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                                               + ([f"default {spec['default']!r}"] if (spec or {}).get("default") is not None else [])
                                               + ([spec["note"]] if (spec or {}).get("note") else []))})
     cap = contract.capability
+    pro_checks = cap == "people.email.find" and bool(contract.check and contract.check.accept)
     # The section its providers file under, so the platform page shows the row beside theirs.
     domains = [e["domain"] for e in children if e.get("domain")]
     return {
@@ -100,10 +101,15 @@ def routed_endpoint(contract: Contract, children: list[dict], adapters: dict[str
                            + (" When you sent a domain, _treg.domain_match says whether the hit's mailbox domain "
                               "matches it; X-Treg-Route-Domain-Match: strict keeps looking past an off-domain hit, "
                               "each attempt at its own price." if contract.advice_domain_mismatch else "")
+                           + (" Where Treg Router Pro runs (the id with no suffix, on the inputs Pro covers), each hit is "
+                              f"checked with {contract.check.endpoint} at that call's own price, and any completed verdict "
+                              f"but {' or '.join(contract.check.accept)} asks the next provider; :flash skips that check. "
+                              "Elsewhere," if pro_checks else "")
                            + (f" X-Treg-Route-Verify: true also checks a hit with {contract.check.endpoint}, "
                               "at that call's own price, in _treg.verification." if contract.check else "")
                            + (f" X-Treg-Route-Verify: strict asks the next provider when that check says "
-                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes."
+                              f"{' or '.join(contract.check.reject)}, and is a miss when no hit passes"
+                              + (", a looser bar than Pro's." if pro_checks else ".")
                               if contract.check and contract.check.reject else "")
                            + (f" X-Treg-Route-Verify: name does the same with {contract.check_name.endpoint}: is the person's name on record for it (its owner, or someone on the same plan). "
                               "Send full_name too, or it is looked up at that call's price."
