@@ -1401,7 +1401,7 @@ async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapp
         logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
         return
     if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
-                                       opening="Your team is out of treg credit.",
+                                       opening=user_notice.refusal_opening(out["body"]["detail"]),
                                        call_ref=out.get("call_id"))) is not None:
         # The SDK writes the text block in `out`'s order, not the schema's.
         notice, out["referral"] = offer

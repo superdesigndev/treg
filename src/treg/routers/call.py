@@ -328,7 +328,7 @@ async def _with_user_notice(exc: HTTPException, request: Request, caller: Caller
     if not client.user_agent.startswith("treg/") or client.name == "mcp" or options.end_user is not None:
         return
     if (offer := await referrals.share_offer_or_none(caller.user.id)) is not None:
-        text, _ = user_notice.referral(offer, channel="cli", opening="Your team is out of treg credit.")
+        text, _ = user_notice.referral(offer, channel="cli", opening=user_notice.refusal_opening(detail))
         exc.detail = {"user_notice": text, **detail}
         analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "call"},
                           groups={"team": caller.org.slug} if caller.org else None)

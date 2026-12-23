@@ -13,6 +13,13 @@ def _usd(micro: int) -> str:
     return f"${micro / 1_000_000:,.2f}".replace(".00", "")
 
 
+def refusal_opening(detail: dict) -> str:
+    """The first sentence of the line on a balance refusal, from the balance it shows."""
+    if (detail.get("balance_micro") or 0) > 0:
+        return "Your team does not have enough treg credit for this call."
+    return "Your team is out of treg credit."
+
+
 def referral(offer: dict, *, channel: str, opening: str) -> tuple[str, dict]:
     """The out-of-credit line for `offer` (`referrals.share_offer`) and the data behind it. The link
     ends the line, so punctuation an agent adds after it does not become part of the URL."""
