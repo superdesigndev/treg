@@ -93,7 +93,8 @@ explained in [seo](seo.md).
 ## Auth
 
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
-`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. Its 401 responses
+`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. The call
+routes keep its answer for a token a minute ([the caller cache](../architecture/multi-tenancy.md#the-caller-cache)). Its 401 responses
 keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
 For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
 `{"detail": "no session"}`.
