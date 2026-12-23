@@ -43,11 +43,6 @@
           "url": "https://www.instagram.com/…"
         }
       ],
-      "remaining_before": {
-        "concurrent": 1426,
-        "requests": 1995,
-        "search": 2830
-      },
       "units": 2
     },
     "version": 8
