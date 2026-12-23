@@ -5034,23 +5034,23 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
-TASTE = OAuthProvider(
-    service="taste",
-    display_name="Taste",
+TASTELABS = OAuthProvider(
+    service="tastelabs",
+    display_name="Taste Labs",
     auth_kind="key",
     token_label="API key",
-    token_placeholder="your Taste API key (taste_…)",
+    token_placeholder="your Taste Labs API key (taste_…)",
     token_header="X-API-Key",
     token_format="{secret}",
     setup_url="https://engine.tastelabs.com/app/api-keys",
-    setup_action_label="Get your Taste API key",
+    setup_action_label="Get your Taste Labs API key",
     setup_steps=(
         "Sign up at engine.tastelabs.com. A new account starts with 200 free credits.",
         "Open API keys in the dashboard and create a key. Keys start with taste_.",
     ),
     setup_note=(
-        "Taste bills in credits: 1 for a search, 20 for an extraction, 10 or 30 for a brand "
-        "adherence check. A failed job and an empty search are refunded. Account and job reads "
+        "Taste Labs bills in credits: 1 for a search, 20 for an extraction, 10 or 30 for a "
+        "brand adherence check. A failed job and an empty search are refunded. Account and job reads "
         "are free."
     ),
     auth_uri="", token_uri="",
@@ -5082,7 +5082,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, TASTE, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,

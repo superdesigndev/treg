@@ -401,6 +401,7 @@ capabilities:
   jobs.salary.benchmark: "Salary range for a job title in a place, from posted pay"
   companies.news: "Recent news & signals about a company"
   companies.reviews: "Read employee reviews of a company"
+  companies.brand.styleguide: "Extract a site's design system — colors, type scale, spacing, components"
   google-play.search.apps: "Search apps by keyword"
   google.domain.ad_history: "Ads a domain has run over time"
   google.domain.competitors: "Find a domain's keyword competitors"

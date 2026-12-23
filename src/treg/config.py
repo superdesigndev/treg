@@ -736,6 +736,7 @@ class Settings(BaseSettings):
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
     platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
+    platform_key_tastelabs: str = ""  # X-API-Key taste_ key; plan credits, free balance on /v2/account
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
     platform_key_serpapi: str = ""
