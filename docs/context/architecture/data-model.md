@@ -736,7 +736,8 @@ copy keeps one table and one read path.
 
 Before the swap, team deletion also deletes the team's rows from `callrecord_partitioned`, in its
 last pass, after the team guard. While `callrecord_legacy` exists: only an erasure of call data
-writes it; and team deletion deletes the team's rows from it too (`cascade_delete_org`).
+writes it; and team deletion deletes the team's rows from it too (`cascade_delete_org`). The admin total sums
+the partitions of `callrecord` and leaves it out: its recent rows are the same calls.
 
 **Autovacuum.** Storage settings on a partitioned parent do not reach its partitions, so `ensure`
 gives each week the settings alembic `0160` gave the plain table (`STORAGE`), and `0169` gives them to

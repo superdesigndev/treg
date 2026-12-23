@@ -1335,6 +1335,19 @@ async def test_the_upkeep_leaves_the_staged_table_to_the_swap(before_swap):
     assert await partitions.analyze_if_stale() is False
 
 
+async def test_the_admin_total_sums_the_partitions_and_counts_no_copied_call_twice(before_swap):
+    from treg.routers.admin import admin_stats
+
+    await _upgrade_to("head")
+    async with db.session_maker() as session:
+        await session.execute(text("ANALYZE callrecord"))
+        await session.execute(text("ANALYZE callrecord_legacy"))
+        await session.commit()
+    async with db.session_maker() as session:
+        stats = await admin_stats("admin", session)
+    assert stats["totals"]["calls"] == 40
+
+
 async def test_a_call_past_the_32_bit_range_is_found_by_its_numeric_id():
     """`GET /calls/{id}/result` reads an all-digit id as the row id; a 64-bit one must still be.
     Runs on SQLite too."""
