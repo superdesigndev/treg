@@ -58,7 +58,7 @@ endpoints:
       source_url: https://docs.x.com/x-api/getting-started/pricing
       checked: '2026-12-22'
       confidence: documented
-    miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
     verified: 2026-07-28
@@ -94,7 +94,7 @@ endpoints:
       source_url: https://docs.x.com/x-api/getting-started/pricing
       checked: '2026-12-22'
       confidence: documented
-    miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {username: "elonmusk"}
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
@@ -134,7 +134,7 @@ endpoints:
       confidence: documented
     reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
     settle: {count: {path: response.data}}
-    miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {id: "44196397"}
       queryParams: {max_results: 5, "tweet.fields": "id,text,created_at,public_metrics"}

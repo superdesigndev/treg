@@ -61,7 +61,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
 - id: x.validate-account-activity-subscription
   added: '2026-07-28'
@@ -83,7 +83,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read, dm.write'
   input:
@@ -144,7 +144,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -201,7 +201,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -267,7 +267,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 1000, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: like.read'
   input:
@@ -444,7 +444,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read'
   input:
@@ -544,7 +544,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: broadcast.read'
   input:
@@ -671,7 +671,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 200, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -756,7 +756,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -786,7 +786,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1112,7 +1112,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -1144,7 +1144,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1180,7 +1180,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -1209,7 +1209,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1267,7 +1267,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -1324,7 +1324,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1439,7 +1439,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1476,7 +1476,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1587,7 +1587,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1629,7 +1629,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1694,7 +1694,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -1724,7 +1724,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1760,7 +1760,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1825,7 +1825,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -1948,7 +1948,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -2012,7 +2012,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -2050,7 +2050,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -2154,7 +2154,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -2192,7 +2192,7 @@ endpoints:
     confidence: inferred
   reserve: {entities: {from: query.media_keys, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2222,7 +2222,7 @@ endpoints:
     confidence: inferred
   reserve: {entities: {from: query.media_keys, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2347,7 +2347,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2496,7 +2496,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -2525,7 +2525,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2558,7 +2558,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -2645,7 +2645,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2680,7 +2680,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -2745,7 +2745,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
 - id: x.get-spaces-by-ids
   added: '2026-07-28'
@@ -2768,7 +2768,7 @@ endpoints:
     confidence: documented
   reserve: {entities: {from: query.ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2799,7 +2799,7 @@ endpoints:
     confidence: documented
   reserve: {entities: {from: query.user_ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2830,7 +2830,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2864,7 +2864,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2894,7 +2894,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2932,7 +2932,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: space.read'
   input:
@@ -2996,7 +2996,7 @@ endpoints:
     confidence: documented
   reserve: {entities: {from: query.ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3026,7 +3026,7 @@ endpoints:
     confidence: inferred
   reserve: {entities: {from: query.ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3064,7 +3064,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3211,7 +3211,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3280,7 +3280,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3349,7 +3349,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3418,7 +3418,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3487,7 +3487,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3557,7 +3557,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3593,7 +3593,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3650,7 +3650,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3721,7 +3721,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 500, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3776,7 +3776,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3830,7 +3830,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3899,7 +3899,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 1000, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3971,7 +3971,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -3998,7 +3998,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
 - id: x.delete-webhooks-stream-link
   added: '2026-07-28'
@@ -4101,7 +4101,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4130,7 +4130,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: like.read'
   input:
@@ -4168,7 +4168,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4209,7 +4209,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4246,7 +4246,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4316,7 +4316,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -4344,7 +4344,7 @@ endpoints:
     confidence: documented
   reserve: {entities: {from: query.ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -4374,7 +4374,7 @@ endpoints:
     confidence: documented
   reserve: {entities: {from: query.usernames, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -4404,7 +4404,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -4469,7 +4469,7 @@ endpoints:
     confidence: inferred
   reserve: {entities: {from: query.ids, max: 100}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -4499,7 +4499,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: timeline.read'
   input:
@@ -4533,7 +4533,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     queryParams:
@@ -4566,7 +4566,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4595,7 +4595,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -4632,7 +4632,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: block.read'
   input:
@@ -4669,7 +4669,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.read'
   input:
@@ -4741,7 +4741,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.read'
   input:
@@ -4813,7 +4813,7 @@ endpoints:
     confidence: inferred
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: bookmark.read'
   input:
@@ -4944,7 +4944,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -5048,7 +5048,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: follows.read'
   input:
@@ -5086,7 +5086,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: follows.read'
   input:
@@ -5158,7 +5158,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: like.read'
   input:
@@ -5262,7 +5262,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -5299,7 +5299,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -5350,7 +5350,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 1000, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: mute.read'
   input:
@@ -5421,7 +5421,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -5457,7 +5457,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: documented
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: list.read'
   input:
@@ -5553,7 +5553,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   scope_gap: 'treg''s OAuth app does not request this; needs: dm.read'
   input:
@@ -5680,7 +5680,7 @@ endpoints:
     confidence: documented
   reserve: {rows: {param: query.max_results, max: 100, default: {value: 100, source: docs}}}
   settle: {count: {path: response.data}}
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
   input:
     pathParams:
@@ -5798,7 +5798,7 @@ endpoints:
     source_url: https://docs.x.com/x-api/getting-started/pricing
     checked: '2026-12-22'
     confidence: inferred
-  miss: {when: [{path: response, op: present}, {path: response.data, op: absent}]}
+  miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
   docs_url: https://docs.x.com/x-api
 - id: x.create-webhooks
   added: '2026-07-28'

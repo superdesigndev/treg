@@ -2487,7 +2487,8 @@ def _x_cost(method: str, path: str, query: dict[str, dict]) -> dict:
     reserve = _x_reserve(path, query)
     return {**out,
             **({"reserve": reserve, "settle": {"count": {"path": "response.data"}}} if reserve else {}),
-            "miss": {"when": [{"path": "response", "op": "present"}, {"path": "response.data", "op": "absent"}]}}
+            "miss": {"when": [{"path": "response", "op": "present"},
+                              {"any": [{"path": "response.data", "op": op} for op in ("absent", "empty")]}]}}
 
 
 def _x_scopes(op: dict) -> list[str]:

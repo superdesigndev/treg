@@ -154,6 +154,14 @@ async def test_url_passthrough_is_priced_off_the_matched_endpoint(
     assert settle["endpoint_id"] == "x.x.user.profile"
 
 
+async def test_an_empty_list_from_a_read_without_a_page_size_is_free(clients: AsyncClient, billed_on, monkeypatch):
+    await _connect_x(clients)
+    monkeypatch.setattr(call_service, "relay", _stub_relay(200, b'{"data": []}'))
+    r = await clients.get("/call/https://api.x.com/2/users/42/pinned_lists")
+    assert r.status_code == 200, r.text
+    assert int(r.headers["x-treg-cost-micro"]) == 0
+
+
 async def test_unmatched_passthrough_gets_the_default_read_rate(
     clients: AsyncClient, billed_on, monkeypatch
 ):
