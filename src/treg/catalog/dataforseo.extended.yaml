@@ -11172,6 +11172,10 @@ endpoints:
         type: boolean
         required: false
         note: '<p><em>load asynchronous ai overview</em><p>optional field<p>set to <code>true</code> to obtain <code>ai_overview</code> items is SERPs even if they are loaded asynchronously;<p>if set to <code>false</code>, you will only obtain <code>ai_overview</code> items from cache;<p>default value: <code>false'
+      resolve_goto_urls:
+        type: boolean
+        required: false
+        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price, slower answer (dataforseo.google.serp.organic takes 45 seconds to 3 minutes with it): allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing'
       location_name:
         type: string
         required: false
@@ -11280,7 +11284,7 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-organic-live-advanced.json
-  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
+  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
   price:
     value: '0.002'
     base: '0.002'
@@ -17923,7 +17927,7 @@ endpoints:
   price: {value: '0.006', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.appendix-goto-url-converter
-  verified: '2026-11-16'
+  verified: '2026-12-23'
   example_response: examples/dataforseo.appendix-goto-url-converter.json
   added: '2026-11-16'
   kind: utility
@@ -17931,11 +17935,14 @@ endpoints:
   method: POST
   path: /appendix/goto_url_converter
   price:
-    value: '0'
+    value: '0.001'
     currency: USD
+    per: 1
     unit: call
-    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card
-  settle: null
+    display: {unit: call, variable: true}
+    note: '$0.001 per task, up to 100 URLs each. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://docs.dataforseo.com/v3/appendix/goto_url_converter/', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1000'}
   expect: null
   name: "Resolve Google goto redirect URLs"
   summary: The real page behind each google.com/goto URL that Google SERP results carry, returned as `result[] = {goto, url}`; a URL it cannot resolve comes back with no `url`.
