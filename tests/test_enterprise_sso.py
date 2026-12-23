@@ -188,20 +188,20 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
         json={"name": "Before SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     old_agent = (await clients.post(f"/orgs/{org_id}/agents",
         json={"name": "before-sso"})).json()["token"]
+    old_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     await enterprise_sso.set_enforced(org_id, True)
-    old_key = identity_session.make_identity(employee.user_id, employee.token_version,
-                                             org=slug, scope=identity_session.TEAM_SCOPE)
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_key, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_additional, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_agent, "X-Treg-Org": slug})).status_code == 403
-    renewed_key = identity_session.make_identity(employee.user_id, employee.token_version,
-        org=slug, scope=identity_session.TEAM_SCOPE, sso_org_id=org_id)
+    clients.cookies.set(identity_session.COOKIE, scoped)
+    renewed_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": renewed_key, "X-Treg-Org": slug})).status_code == 200
-    clients.cookies.set(identity_session.COOKIE, scoped)
     new_additional = (await clients.post(f"/orgs/{org_id}/api-keys",
         json={"name": "After SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
@@ -1119,7 +1119,9 @@ async def test_sso_session_can_revoke_tokens_without_losing_scope(clients):
     clients.cookies.set(identity_session.COOKIE, response.cookies.get(identity_session.COOKIE))
     key = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "Scoped key"},
         headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})).json()["secret"]
-    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})
+    assert (await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})).status_code == 403
+    default = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
+    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": default})
     assert via_key.status_code == 200
     assert identity_session.read_session_claims(
         via_key.cookies.get(identity_session.COOKIE))["sso_org_id"] == org_id

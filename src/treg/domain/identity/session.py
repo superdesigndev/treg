@@ -140,8 +140,10 @@ def _read_claims(token: str) -> dict | None:
         out = {"uid": int(data["uid"]), "tv": int(data.get("tv", 0))}
         if data.get("exp") is not None:
             out["exp"] = int(data["exp"])
-        if data.get("org"):
-            out["org"] = str(data["org"])
+        if "org" in data:
+            if not isinstance(data["org"], str) or not data["org"]:
+                return None
+            out["org"] = data["org"]
         if data.get("kg") is not None:
             out["kg"] = int(data["kg"])
         if data.get("aud") is not None:
@@ -169,9 +171,20 @@ def read_session_claims(cookie: str) -> dict | None:
     claims = _read_claims(cookie)
     if claims is None or claims.get("aud") not in (None, SESSION_AUDIENCE):
         return None
-    if claims.get("exp", 0) < time.time():
+    if "org" in claims or "scope" in claims or "kg" in claims or claims.get("exp", 0) < time.time():
         return None
     return claims
+
+
+def is_default_key(claims: dict | None) -> bool:
+    """Both scoped Default keys and their unscoped, team-pinned predecessors."""
+    return bool(claims and (claims.get("scope") == TEAM_SCOPE
+                            or (claims.get("scope") is None and claims.get("org"))))
+
+
+def is_oauth_bridge(claims: dict | None) -> bool:
+    return bool(claims and claims.get("aud") == IDENTITY_AUDIENCE and claims.get("exp") is not None
+                and "scope" not in claims and "org" not in claims)
 
 
 def read_identity_claims(token: str) -> dict | None:
@@ -191,7 +204,16 @@ def read_identity_claims(token: str) -> dict | None:
     if claims is None:
         return None
     audience = claims.get("aud")
-    if audience == SESSION_AUDIENCE:
+    scope = claims.get("scope")
+    if scope not in (None, TEAM_SCOPE, BOOTSTRAP_SCOPE):
+        return None
+    if scope is not None and audience != IDENTITY_AUDIENCE:
+        return None
+    if scope == TEAM_SCOPE and "org" not in claims:
+        return None
+    if scope == BOOTSTRAP_SCOPE and ("org" in claims or "exp" not in claims):
+        return None
+    if "kg" in claims and "org" not in claims:
         return None
     if audience == IDENTITY_AUDIENCE:
         if claims.get("exp") is not None and claims["exp"] < time.time():

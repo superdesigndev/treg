@@ -574,7 +574,7 @@ async def email_code(client, email):
     return started.json().get("dev_code") or delivered[started.json()["email"]]
 
 
-async def verified_identity(client, email):
+async def _verified_login(client, email):
     """Real OTP proof, on any database."""
     import httpx
 
@@ -583,9 +583,19 @@ async def verified_identity(client, email):
         code = await email_code(client, email)
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
-        return proof.json()["token"]
+        return proof
     finally:
         client.cookies = previous_cookies
+
+
+async def verified_identity(client, email):
+    return (await _verified_login(client, email)).json()["token"]
+
+
+async def verified_session(client, email):
+    """Browser credentials for an account action, overriding the client's default bearer."""
+    proof = await _verified_login(client, email)
+    return {"X-Treg-Token": "", "Cookie": f"treg_session={proof.cookies['treg_session']}"}
 
 
 # The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
@@ -625,9 +635,8 @@ async def delete_account(client, user_id, headers):
 
 async def accept_with_code(client, *, json, headers=None):
     """Redeem an invite code the way an invitee does: prove the invited email, then accept."""
-    token = await verified_identity(client, json["email"])
-    return await client.post("/invites/accept", json=json,
-                             headers={**(headers or {}), "X-Treg-Token": token})
+    session = await verified_session(client, json["email"])
+    return await client.post("/invites/accept", json=json, headers={**(headers or {}), **session})
 
 
 async def unproven_member(client, email):

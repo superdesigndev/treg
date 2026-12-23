@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections import OrderedDict
 from datetime import datetime, timedelta
 
@@ -113,6 +114,7 @@ async def ensure_default_key(
         identity_label=user.email,
         kind=DEFAULT_KIND,
         name="Default key",
+        default_generation=1 + secrets.randbelow((1 << 30) - 1),
         state=ACTIVE,
         created_by=created_by or user.email,
         created_at=membership.created_at,
@@ -140,9 +142,11 @@ async def register_membership_token(
     *,
     created_by: str | None = None,
     name: str | None = None,
+    provision_default: bool = True,
 ) -> ApiKey:
     """Record a plaintext membership token in the managed table without retaining the secret."""
-    await ensure_default_key(db, membership, user, created_by=created_by)
+    if provision_default:
+        await ensure_default_key(db, membership, user, created_by=created_by)
     key_hash = crypto.hash_token(token)
     existing = (await db.execute(select(ApiKey).where(ApiKey.key_hash == key_hash))).scalar_one_or_none()
     if existing is not None:
