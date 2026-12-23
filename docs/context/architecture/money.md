@@ -2102,11 +2102,12 @@ row.
   does treg's key on a row whose price, reported charge or usage meter is in a credit or meter
   fx.yaml has no rate for (`require_rates`), whatever eligibility decided. `round:
   up` bills whole `per` blocks, in the hold and in a count. Amounts round up to whole micro-USD.
-- **The request it can price.** On every tier, before anything is held, `price_call` refuses with
+- **The request it can price.** On treg's key, before anything is held, `require_request` refuses with
   `catalog_parameter_invalid` (400) a query or path parameter sent more than once when its declared
   type is not an array (an undeclared one is not judged), and a `reserve.rows` count the request
   carries that is not a whole number from 1 to `max` (a JSON integer or ASCII digits; an absent one
-  takes the default). The refusal names the parameter, never its value.
+  takes the default). The refusal names the parameter, never its value. A team's own key is not held
+  to it: the provider judges that request.
 - **The order.** No answer, a 3xx and a 5xx release. A 4xx releases unless `settle.reported`
   (without `ok_only`) reads a charge above zero and the status is not one of
   `_NOT_THE_CALLERS_FAULT`; then that is the bill.

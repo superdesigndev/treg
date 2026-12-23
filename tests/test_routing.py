@@ -106,7 +106,6 @@ def _relay_by_provider(answers: dict[str, list[tuple[int, dict]]], seen: list):
     return _relay
 
 
-
 def test_limit_exceeded_note_names_adapter_shape():
     """why distinguishes a child that never maps limit from one that floors it."""
     from types import SimpleNamespace
@@ -1041,7 +1040,6 @@ def test_prefer_when_is_retired_and_the_validator_refuses_it(tmp_path, monkeypat
                       "publish a route rule for that order"]
 
 
-
 def test_every_shipped_adapter_round_trips_its_fixture():
     cat = catalog_store.load()
     bad = {eid: a.verify_note for eid, a in cat.adapters.items() if not a.verified}
@@ -1306,10 +1304,11 @@ async def _route_tavily_over_its_max_results(clients, monkeypatch, mode: str, an
 _EXA_HIT = (200, {"results": [{"title": "Example", "url": "https://example.com"}], "costDollars": {"total": 0.007}})
 
 
-async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_called(clients, monkeypatch):
+async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_called(clients, monkeypatch, caplog):
     """Tavily declares max_results up to 20: in refuse mode a routed limit of 25 drops it from the
     plan, naming its parameter and never the value, and the next provider serves. Sent, its 400
     would have ended the routed call as the caller's fault."""
+    caplog.set_level(logging.INFO, logger="treg.param_check")
     response, seen = await _route_tavily_over_its_max_results(clients, monkeypatch, "refuse", {"exa": [_EXA_HIT]})
     assert response.status_code == 200, response.text
     data = response.json()
@@ -1317,6 +1316,18 @@ async def test_a_child_whose_request_breaks_its_declaration_is_dropped_not_calle
     assert [row[0] for row in seen] == ["exa"]
     assert {"endpoint_id": "tavily.web.search",
             "why": "needs body.max_results: must be at most 20"} in data["_treg"]["dropped"]
+    assert not any(r.name == "treg.param_check" for r in caplog.records)
+
+
+async def test_preview_collects_parameter_warnings_without_logging_them(monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="treg.param_check")
+    monkeypatch.setattr(get_settings(), "param_check", "log")
+    plan = await call_route.build_plan(
+        catalog_store.load().by_id["treg.web.search"], {"q": "example query", "limit": 25},
+        SimpleNamespace(org_id=None, org=None), call_route.RouteOptions())
+    assert {"endpoint_id": "tavily.web.search", "parameter": "body.max_results",
+            "rule": "range", "tier": "platform"} in plan.would_drop
+    assert not any(r.name == "treg.param_check" for r in caplog.records)
 
 
 async def test_in_log_mode_the_child_is_kept_and_its_drop_is_logged(clients, monkeypatch, caplog):
@@ -1332,11 +1343,12 @@ async def test_in_log_mode_the_child_is_kept_and_its_drop_is_logged(clients, mon
     assert data["_treg"]["served_by"] == "tavily.web.search"
     assert [row[0] for row in seen] == ["tavily"] and seen[0][3]["max_results"] == 25
     assert not any(d["endpoint_id"] == "tavily.web.search" for d in data["_treg"].get("dropped") or [])
+    call_ref = response.headers["X-Treg-Call-Id"]
     lines = [r.getMessage() for r in caplog.records
              if r.name == "treg.param_check" and '"endpoint_id":"tavily.web.search"' in r.getMessage()]
     assert lines == [
         'catalog_parameter_would_refuse {"endpoint_id":"tavily.web.search","parameter":"body.max_results",'
-        '"rule":"range","tier":"platform","road":"routed_plan"}',
+        f'"rule":"range","tier":"platform","road":"routed_plan","call_ref":"{call_ref}"}}',
     ]
 
 
@@ -6238,16 +6250,23 @@ async def test_a_same_named_secret_never_makes_a_public_provider_an_own_key_chil
     assert tiers.get("financialdatasets.prices.snapshot") == "anonymous", tiers
 
 
+@pytest.mark.parametrize(("provider_is_public", "said", "never_said"), [
+    (True, "not enabled", "key on this deployment"),
+    (False, "key", "keyless public API"),
+])
 async def test_a_keyless_child_not_served_is_dropped_and_quoted_with_the_true_reason(
-        clients: AsyncClient, monkeypatch):
+        clients: AsyncClient, monkeypatch, provider_is_public, said, never_said):
     """A keyless row the anonymous tier does not take (provider not allow-listed) is dropped by the
-    router and skipped by the quote as "not enabled" — never as a missing key nobody can connect."""
+    router and skipped by the quote. A public provider has nothing to connect, so it is "not
+    enabled", never a missing key. A key provider's row is refused for its key, which a team's own
+    key would satisfy, never as a keyless public API."""
     import dataclasses
     from treg import oauth_providers
     from treg.models import Org
     from treg.routers.catalog import _quote_skip
-    monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
-        oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
+    if provider_is_public:
+        monkeypatch.setitem(oauth_providers.REGISTRY, "financialdatasets", dataclasses.replace(
+            oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
     row = cat.by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(row, "platform_auth", "anonymous")
@@ -6261,9 +6280,9 @@ async def test_a_keyless_child_not_served_is_dropped_and_quoted_with_the_true_re
                                        SimpleNamespace(org_id=org_id, org=org),
                                        call_route.RouteOptions.from_headers(lambda key: None))
     why = {d["endpoint_id"]: d["why"] for d in plan.dropped}.get("financialdatasets.prices.snapshot", "")
-    assert "not enabled" in why and "key on this deployment" not in why, plan.dropped
+    assert said in why and never_said not in why, plan.dropped
     skip = _quote_skip(row, cat) or ""
-    assert "not enabled" in skip and "key on this deployment" not in skip, skip
+    assert said in skip and never_said not in skip, skip
 
 
 async def test_a_keyless_child_answers_a_routed_call_with_no_credential_hold_or_charge(
@@ -6306,30 +6325,6 @@ async def test_a_keyless_child_answers_a_routed_call_with_no_credential_hold_or_
     assert r.json()["raw"] == answer
     async with session_maker() as db:
         assert (await db.execute(select(Hold))).scalars().all() == []
-
-
-async def test_a_key_providers_keyless_row_is_never_called_a_keyless_public_api(
-        clients: AsyncClient, monkeypatch):
-    """Only a public provider has nothing to connect. A key provider's keyless row not served here
-    is refused for its key, which a team's own key would satisfy — never as a keyless public API."""
-    from treg.models import Org
-    from treg.routers.catalog import _quote_skip
-    cat = catalog_store.load()
-    row = cat.by_id["financialdatasets.prices.snapshot"]
-    monkeypatch.setitem(row, "platform_auth", "anonymous")
-    monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    monkeypatch.setattr(get_settings(), "platform_providers", "")
-    monkeypatch.setattr(get_settings(), "platform_key_financialdatasets", "")
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    async with session_maker() as db:
-        org = await db.get(Org, org_id)
-    plan = await call_route.build_plan(cat.by_id["treg.stocks.quote.live"], {"symbol": "AAPL"},
-                                       SimpleNamespace(org_id=org_id, org=org),
-                                       call_route.RouteOptions.from_headers(lambda key: None))
-    why = {d["endpoint_id"]: d["why"] for d in plan.dropped}.get("financialdatasets.prices.snapshot", "")
-    assert why and "keyless public API" not in why, plan.dropped
-    skip = _quote_skip(row, cat) or ""
-    assert skip and "keyless public API" not in skip, skip
 
 
 async def test_a_route_that_fails_only_on_treg_s_read_cap_is_logged_as_treg_s_limit(

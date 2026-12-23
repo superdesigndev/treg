@@ -354,7 +354,7 @@ dollar limit can refuse a call a little before the limit is used up. The same se
 end users may connect, and `connect_return_hosts`, the domains a connect link may send them back to.
 
 **Where it works.** Every team has Managed Auth on for treg's Google platforms that serve end users
-(Search Console, Analytics, Tag Manager). treg can turn it off per team (`end_users_disabled`) and per
+(Search Console, Analytics, Tag Manager, Business Profile). treg can turn it off per team (`end_users_disabled`) and per
 platform (`end_user_provider_off`); for another platform, ask dev@treg.to. It works on catalog tools, not on the team's own.
 Over MCP, `X-Treg-End-User` is set on the MCP connection itself, not passed in a tool call, and
 `call_result` then lists only that end user's calls of the last 7 days. `GET {BASE}/end-users?q=acme&provider=instagram`

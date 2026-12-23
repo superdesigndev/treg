@@ -1605,11 +1605,11 @@ def param_check_refuses() -> bool:
     return get_settings().param_check == "refuse"
 
 
-def would_refuse(endpoint_id: str, parameter: str, rule: str, tier: str, road: str) -> None:
-    """One `catalog_parameter_would_refuse` line for a request the check lets through in log mode:
-    the endpoint, the parameter, the rule it breaks, the tier and the road, never the value."""
+def would_refuse(endpoint_id: str, parameter: str, rule: str, tier: str, road: str, *, call_ref: str = "") -> None:
+    """Log the declared parameter and rule against the call ID, never the submitted value."""
     _param_log.info("%s %s", "catalog_parameter_would_refuse", json.dumps(
-        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road},
+        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road,
+         "call_ref": call_ref},
         separators=(",", ":")))
 
 
@@ -2633,13 +2633,11 @@ class Pricing:
 
 def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) -> Pricing:
     """Price one catalog call from the caller's query (path params included, named by `consumed`)
-    and body, with the catalog of this checkout. Pure: no session, no network. A v2 row refuses a
-    request its pricing cannot read (`call.cost.require_request`) here, on every tier."""
+    and body, with the catalog of this checkout. Pure: no session, no network."""
     cat = catalog_store.load()
     service = ep["provider"]
     if schema.is_v2(ep):
         request_data = settlement_basis.request_evidence(query.multi_items(), body, path_names=consumed)
-        call_cost.require_request(ep, request_data)
         hold, unit, credit, terms = call_cost.price(ep, cat, request_data)
         return Pricing(estimate_micro=hold, unit_micro=unit, reported_charge_unit_micro=credit,
                        settlement_basis=call_cost.basis(cat, ep, hold, terminal=bool(ep.get("async"))),
@@ -2696,7 +2694,7 @@ def price_call(ep: dict, query: QueryValues, body: bytes, consumed: set[str]) ->
     )
 
 
-async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
+async def _resolve_marketplace_call(ep: dict, *, call_ref: str = "", log_would_refuse: bool = True,
                                     **resolution) -> MarketplaceCall:
     """Resolve a catalog call (`_resolve_catalog_tier`). In log mode (`TREG_PARAM_CHECK`) a call
     the check would refuse is relayed as before and logged once, naming the parameter refuse mode
@@ -2710,7 +2708,7 @@ async def _resolve_marketplace_call(ep: dict, *, log_would_refuse: bool = True,
         return call
     finally:
         for parameter, rule in would if log_would_refuse else ():
-            would_refuse(ep["id"], parameter, rule, tier, "catalog")
+            would_refuse(ep["id"], parameter, rule, tier, "catalog", call_ref=call_ref)
 
 
 async def _resolve_catalog_tier(
@@ -2917,6 +2915,7 @@ async def _resolve_catalog_tier(
         _enforce_team_label(ep, caller.org_id, body, request_headers, query)
         _enforce_caller_email(ep, caller.email, body, request_headers, query)
         if schema.is_v2(ep):
+            call_cost.require_request(ep, pricing.request_data)
             call_cost.require_rates(ep, catalog_store.load())
             call_cost.require_rows(ep, pricing.request_data, body)
             call_cost.require_money(ep, catalog_store.load(), pricing.request_data)
@@ -3088,7 +3087,10 @@ def platform_quote(ep: dict, query: QueryValues, body: bytes, *,
     provider = oauth_providers.get(ep["provider"])
     try:
         _, consumed = _marketplace_upstream(ep, provider, query)
-        estimate = price_call(ep, query, body, consumed).estimate_micro
+        pricing = price_call(ep, query, body, consumed)
+        if schema.is_v2(ep):
+            call_cost.require_request(ep, pricing.request_data)
+        estimate = pricing.estimate_micro
     except ResolutionFailed:
         return 0, "invalid_request"
     return (estimate, "") if estimate > 0 or allow_free else (0, "free")
@@ -3105,6 +3107,7 @@ async def resolve_marketplace_target(
     resolve_call: Callable[..., Awaitable[ResolvedTarget]],
     request_headers=None,
     authorization_method: str = "",
+    call_ref: str = "",
     log_would_refuse: bool = True,
     skip_own_key: bool = False,
     end_user: tuple[int, str] | None = None,
@@ -3133,6 +3136,7 @@ async def resolve_marketplace_target(
             resolve_call=resolve_call,
             request_headers=request_headers,
             authorization_method=authorization_method,
+            call_ref=call_ref,
             log_would_refuse=log_would_refuse,
             skip_own_key=skip_own_key,
             end_user=end_user,

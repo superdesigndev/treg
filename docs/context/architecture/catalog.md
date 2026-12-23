@@ -1023,6 +1023,8 @@ abstains ([find](find.md)). Run `scripts/search_bench.py` before and after a sco
 
 - A query word matches only at the start of a word ("search" matches "searches", not "research");
   a short provider name matches only whole, so "exa" does not match "exact".
+- Search runs on the event loop, so its cost must follow a query's different words, not its length:
+  each word is looked up once in every field's joined text (`_weights`), and a page is ranked once.
 - A query may miss one word in three (one or two words: all required), and each word scores field
   weight times BM25 idf, so dropping a rare word costs more than dropping filler. A platform slug
   scores double: it is the caller's hard filter, but idf prices it low.
