@@ -204,6 +204,18 @@ def _body_names(request_data: dict, raw_body: bytes) -> set[str]:
     return {name.removesuffix("[]") for name, _ in pairs}
 
 
+def _require_exact_name(ep: dict, paths: list[str], request_data: dict) -> None:
+    """Refuse a JSON body key that spells one of the counted body fields in another case: a provider
+    that reads keys in any case would bill a count the hold never saw."""
+    body = request_data.get("body")
+    counted = {path.split(".")[1] for path in paths if path.startswith("body.")}
+    folded = {name.casefold(): name for name in counted}
+    for key in body if isinstance(body, dict) else ():
+        name = folded.get(str(key).casefold())
+        if name is not None and key not in counted:
+            raise _invalid(ep, f"body.{name}", "undeclared", f"{ep['id']} reads {name} spelled exactly so")
+
+
 def require_rows(ep: dict, request_data: dict, raw_body: bytes = b"") -> None:
     """On treg's key, a `reserve.rows` with no default refuses a request without its parameter,
     one with `platform_max` refuses a count above it, and one whose parameter is a query path
@@ -217,6 +229,8 @@ def require_rows(ep: dict, request_data: dict, raw_body: bytes = b"") -> None:
         raise _invalid(ep, f"body.{name}", "platform",
                        f"{ep['id']} reads {name} from the query on treg's key; send it as the query "
                        f"parameter {name}, not in the body")
+    if param and not rule.get("default"):
+        _require_exact_name(ep, [param], request_data)
     top = int(rule.get("platform_max") or rule["max"])
     rows = _rows(rule, request_document(ep, request_data, defaults=False))
     if rows is None:
@@ -264,12 +278,27 @@ def _entities(rule: dict, request: dict) -> int:
 
 def require_entities(ep: dict, request_data: dict) -> None:
     """On treg's key, a request naming more `reserve.entities` than the row's max is refused
-    before anything is held: the hold stops at the max, so the rest would go unheld."""
+    before anything is held: the hold stops at the max, so the rest would go unheld. With
+    `required`, so is one in which none can be counted, or whose body holds something else where
+    the row declares a list."""
     rule = (ep.get("reserve") or {}).get("entities")
     if not rule:
         return
     top = int(rule.get("max") or 10_000)
-    if _entity_total(rule, request_document(ep, request_data, defaults=False)) > top:
+    request = request_document(ep, request_data, defaults=False)
+    total = _entity_total(rule, request)
+    if rule.get("required"):
+        paths = rule["from"] if isinstance(rule["from"], list) else [rule["from"]]
+        _require_exact_name(ep, paths, request_data)
+        fields = (ep.get("input") or {}).get("body") or {}
+        unlisted = [path for path in paths if path.startswith("body.") and path.count(".") == 1
+                    and params.takes_list(fields.get(path.split(".")[1]) or {})
+                    and any(value is not None and not isinstance(value, list) for value in select(path, request))]
+        if unlisted or total == 0:
+            named = " or ".join(path.split(".", 1)[1] for path in paths)
+            raise _invalid(ep, (unlisted or paths)[0], "type" if unlisted else "required",
+                           f"{ep['id']} needs a list with at least one item in {named} on treg's key")
+    if total > top:
         raise ResolutionFailed("catalog_parameter_invalid", status_code=400, rule="platform", detail={
             "error": "catalog_parameter_invalid", "endpoint_id": ep["id"], "parameter": rule["from"],
             "message": f"{ep['id']} takes at most {top} inputs per call on treg's key; split the "
@@ -434,7 +463,8 @@ def basis(cat, ep: dict, hold: int, *, terminal: bool) -> dict:
         return {"when": when, "amount": {"kind": "observed"}, "fallback_micro": hold, "reserve_micro": hold}
     amount_ = {"kind": "usage", "unit": usage["unit"], **(
         {"terms": [{"path": relative(t["path"]), "rate": float(t["rate"])} for t in usage["terms"]]}
-        if "terms" in usage else {"path": relative(usage["path"])})}
+        if "terms" in usage else {"path": relative(usage["path"])}),
+        **({"missing": 0} if usage.get("missing") == 0 else {})}
     meter = _rate(cat, ep["provider"], *_meter(usage["unit"]))
     if meter:
         amount_["unit_micro"] = settlement_basis.ceil_micro(meter, 1_000_000)

@@ -68,20 +68,31 @@ endpoints:
         resolve_catchall: {type: boolean, required: true, enum: [true], example: true, note: "Fixed to true on this tool."}
       note: "On a catch-all domain the address is resolved to verified or invalid (catchall_resolved: true) for five credits in all; an address on an ordinary domain costs one credit as in plain verification, and a catch-all that couldn't be resolved within the time limit stays catchall and is free. Slower than plain verification (seconds to about two minutes)."
     test_request: {body: {email: "user@example.com", resolve_catchall: true}}
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 5, note: "Five credits is the most a verification with catch-all resolution costs."}
+      note: 'credits_used settles the call. A catch-all address resolved to verified reduced the balance by exactly five credits (catchall_resolved: true). Five credits is the most a verification with catch-all resolution costs.'
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-10-29'
       confidence: verified
-      note: "credits_used settles the call. A catch-all address resolved to verified reduced the balance by exactly five credits (catchall_resolved: true)."
+    settle: {usage: {unit: credit, path: response.credits_used}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - any:
+            - {path: response.status, op: absent}
+            - {path: response.status, op: empty}
+            - {path: response.status, op: equals, value: unknown}
+    miss:
+      when:
+        any:
+          - {path: response.status, op: absent}
+          - {path: response.status, op: empty}
+          - {path: response.status, op: equals, value: unknown}
     verified: '2026-11-02'
     example_response: examples/filtrat.people.email.verify.resolve_catchall.json
     docs_url: https://filtrat.io/v1/docs

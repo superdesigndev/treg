@@ -29,17 +29,22 @@ endpoints:
         lead: {type: object, required: true, note: "Person identifiers such as name, company, domain or LinkedIn URL."}
         verify_emails: {type: boolean, required: false, default: true}
         mode: {type: string, required: true, enum: [PROFESSIONAL], example: PROFESSIONAL}
-    cost: &work_email
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       unit: call
-      reported_charge: {path: cost_credits, unit: credit}
+      note: 0.5 credit for a found work email. The response's cost_credits settles the exact charge, including a free miss.
+    provenance:
       source: observed
       source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
       checked: '2026-10-16'
       confidence: verified
-      note: "0.5 credit for a found work email. The response's cost_credits settles the exact charge, including a free miss."
+    settle: {reported: {path: response.cost_credits, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.email.0.0, op: absent}
+    miss: {when: {path: response.email.0.0, op: absent}}
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/find-email
     added: '2026-10-16'
     test_request: {body: {lead: {name: Jane Doe, domain: example.com}, mode: PROFESSIONAL}}
@@ -62,11 +67,22 @@ endpoints:
         lead: {type: object, required: true, note: "Person identifiers such as name, company, domain or LinkedIn URL."}
         verify_emails: {type: boolean, required: false, default: true}
         mode: {type: string, required: true, enum: [PERSONAL], example: PERSONAL}
-    cost:
-      <<: *work_email
-      value: 2
+    price:
+      value: '2'
+      currency: credit
+      unit: call
+      note: 2 credits for a found personal email; the live miss reported cost_credits 0. Exact cost_credits controls settlement.
+    provenance:
+      source: observed
+      source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
+      checked: '2026-10-16'
       confidence: documented
-      note: "2 credits for a found personal email; the live miss reported cost_credits 0. Exact cost_credits controls settlement."
+    settle: {reported: {path: response.cost_credits, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.personal_email.0.0, op: absent}
+    miss: {when: {path: response.personal_email.0.0, op: absent}}
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/find-email
     added: '2026-10-16'
     untestable: "A useful fixture would disclose a real person's personal email; the example is a structural fixture with reserved fake contact data."
@@ -87,12 +103,22 @@ endpoints:
       bodyType: json
       body:
         lead: {type: object, required: true, note: "Person identifiers such as name, email, company or LinkedIn URL."}
-    cost:
-      <<: *work_email
-      type: per_success
-      value: 3
+    price:
+      value: '3'
+      currency: credit
       unit: call
-      note: "3 credits for the single phone field returned by /find-phone; an empty phone is free. Reported cost_credits settles the actual charge."
+      note: 3 credits for the single phone field returned by /find-phone; an empty phone is free. Reported cost_credits settles the actual charge.
+    provenance:
+      source: observed
+      source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.cost_credits, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.phone, op: absent}, {path: response.phone, op: empty}]}
+    miss: {when: {any: [{path: response.phone, op: absent}, {path: response.phone, op: empty}]}}
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/find-phone
     added: '2026-10-16'
     test_request: {body: {lead: {name: Jane Doe, domain: example.com}}}
@@ -112,11 +138,28 @@ endpoints:
       bodyType: json
       body:
         lead: {type: object, required: true, properties: {email: {type: string, required: true}}}
-    cost:
-      <<: *work_email
-      bills_miss: true
+    price:
+      value: '0.5'
+      currency: credit
+      unit: call
       display: {unit: billed lookup}
-      note: "0.5 credit when Sixtyfour reports a charge, including answers with no name that treg judges a miss; exact cost_credits settles the charge, and 0 is free."
+      note: 0.5 credit when Sixtyfour reports a charge, including answers with no name that treg judges a miss; exact cost_credits settles the charge, and 0 is free.
+    provenance:
+      source: observed
+      source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
+      checked: '2026-10-16'
+      confidence: verified
+    settle: {reported: {path: response.cost_credits, unit: credit, ok_only: true}}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - any: [{path: response.reverse_firstname, op: absent}, {path: response.reverse_firstname, op: empty}]
+        - {any: [{path: response.reverse_lastname, op: absent}, {path: response.reverse_lastname, op: empty}]}
+    miss:
+      when:
+        - any: [{path: response.reverse_firstname, op: absent}, {path: response.reverse_firstname, op: empty}]
+        - {any: [{path: response.reverse_lastname, op: absent}, {path: response.reverse_lastname, op: empty}]}
     docs_url: https://docs.sixtyfour.ai/api-reference/endpoint/reverse-email
     added: '2026-10-16'
     test_request: {body: {lead: {email: jane@example.com}}}
@@ -372,18 +415,21 @@ endpoints:
           output_shape: {type: string, required: true, enum: [raw], example: raw}
         cursor: {type: string, required: false, note: "next_cursor from the previous page. Send it alone, without any other field. It expires after cursor_expires_in_seconds."}
       note: "At most ten results per search. A page can be short or empty while has_more is true: call again with only its next_cursor, as cursor, for the rest. The other fields are required on the first page only. Account search history is disabled on the shared key."
-    cost: &search_cost
-      type: per_result
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       unit: result
-      reported_charge: {path: charge_credits, unit: credit}
-      reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
+      note: 0.1 credit per returned row, up to one credit for this page; charge_credits settles the exact amount.
+    provenance:
       source: observed
       source_url: https://docs.sixtyfour.ai/guides/credits-and-pricing
       checked: '2026-10-16'
       confidence: verified
-      note: "0.1 credit per returned row, up to one credit for this page; charge_credits settles the exact amount."
+    reserve: {rows: {param: body.page_size, default: {value: 10, source: docs}, max: 10}}
+    settle:
+      reported: {path: response.charge_credits, unit: credit, ok_only: true}
+      count: {path: response.results}
+    error: {when: {path: response.results, op: absent}, means: a 200 without the list of people is not a page}
     docs_url: https://docs.sixtyfour.ai/api-reference/search/search-query
     added: '2026-10-16'
     untestable: "Search can return personal contact data; live count and charge were checked without storing rows."

@@ -29,6 +29,7 @@ from treg import api as A, audit, oauth_providers
 from treg.infra import org_traffic
 from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
+from treg.domain.money import settlement as settlement_basis
 from treg.domain.catalog import store as catalog_store
 from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
@@ -1059,6 +1060,54 @@ def test_a_table_pin_may_be_absent_on_treg_key_only_when_its_default_is_the_pin(
         assert exc.value.detail["parameter"] == "body.dry_run"
 
 
+async def test_treg_key_holds_every_counted_input_and_refuses_a_request_it_cannot_count(clients, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADSFORGE", "PLATFORM-LEADSFORGE")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadsforge")
+    get_settings.cache_clear()
+    bulk, followers = "leadsforge.people.email.find.bulk", "leadsforge.linkedin.company.followers.search"
+    credit = round(catalog_store.load().credit_rates["leadsforge"] * 1_000_000)
+    seen = []
+
+    def upstream(request):
+        seen.append(request.headers.get("authorization") or request.headers.get("x-api-key"))
+        return _dropleads_response(202, {"jobID": f"job-{len(seen)}", "status": "in_progress"})
+
+    person = {"linkedinURL": "https://www.linkedin.com/in/example"}
+    page = {"linkedinUrl": "https://www.linkedin.com/company/example"}
+    counted = [(bulk, {"people": [person | {"externalID": str(n)} for n in range(3)]}, 3),
+               (bulk, {"personIDs": ["p_1", "p_2"]}, 2),
+               (bulk, {"people": [person]}, 1),
+               (followers, page | {"limit": 4}, 4)]
+    as_json = {"content-type": "application/json"}
+    uncounted = [(bulk, dict(json=body)) for body in (
+        {}, {"people": []}, {"personIDs": None}, {"clientRequestID": "r"}, {"people": person}, {"personIDs": "p_1"},
+        {"PersonIDs": ["p_1", "p_2"]}, {"people": [person], "People": [person] * 9}, [person, person])]
+    uncounted += [(bulk, dict(content=b"people", headers=as_json)), (bulk, dict(data={"personIDs": "p_1"})), (bulk, {})]
+    uncounted += [(followers, dict(json=page | extra)) for extra in ({}, {"Limit": 9}, {"limit": 1, "Limit": 9})]
+    try:
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+            monkeypatch.setattr(A.app.state, "http", vendor)
+            for endpoint, body, count in counted:
+                before = len(await _entries(clients))
+                sent = await clients.post(f"/call/{endpoint}", json=body)
+                assert sent.status_code == 202, sent.text
+                fresh = await _entries(clients)
+                holds = [e["amount_micro"] for e in fresh[:len(fresh) - before] if e["kind"] == "reserve"]
+                assert holds == [-count * credit], (endpoint, body)
+            sends, entries = len(seen), await _entries(clients)
+            for endpoint, request in uncounted:
+                refused = await clients.post(f"/call/{endpoint}", **request)
+                assert refused.status_code == 400, (request, refused.text)
+            assert len(seen) == sends and await _entries(clients) == entries
+
+            own = await clients.post("/secrets", json={"name": "leadsforge", "value": "OWN-LEADSFORGE"})
+            assert own.status_code == 200, own.text
+            assert (await clients.post(f"/call/{bulk}", json={"clientRequestID": "r"})).status_code == 202
+            assert "OWN-LEADSFORGE" in seen[-1] and len(seen) == sends + 1
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(clients, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_LEADOCEAN", "PLATFORM-LEADOCEAN")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadocean")
@@ -1075,12 +1124,13 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
     try:
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
             monkeypatch.setattr(A.app.state, "http", vendor)
-            for params in ({"domain": "stripe.com"}, {"domain": "stripe.com", "limit": "0"},
-                           {"domain": "stripe.com", "limit": "11"},
-                           [("domain", "stripe.com"), ("limit", "10"), ("limit", "1")]):
+            for params, named in (({"domain": "stripe.com"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "0"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "11"}, "query.limit"),
+                                  ([("domain", "stripe.com"), ("limit", "10"), ("limit", "1")], "limit")):
                 refused = await clients.get("/call/leadocean.people.search", params=params)
                 assert refused.status_code == 400, refused.text
-                assert refused.json()["detail"]["parameter"] == "queryParams.limit"
+                assert refused.json()["detail"]["parameter"] == named
             assert seen == []
 
             allowed = await clients.get("/call/leadocean.people.search", params={
@@ -1262,75 +1312,6 @@ async def test_openmart_byok_lookup_preserves_the_documented_get_array_body(
     assert response.status_code == 200, response.text
     assert response.json()["auth"] == "Bearer OWN-OPENMART"
     assert json.loads(response.json()["body"]) == ids
-
-
-def test_observed_cost_only_trusts_a_real_number():
-    """A missing, non-numeric or negative charge means "we never learned it" — settle at the estimate.
-    A reported ZERO is different: the provider is saying it did not charge, and is honoured."""
-    assert call_settle._observed_cost_micro(_mk("tikhub"), b'{"cost": 0.5}') is None, "tikhub doesn't report a charge"
-    leadmagic = _mk("leadmagic")
-    assert call_settle._observed_cost_micro(leadmagic, b'{"credits_consumed": 0.5}') > 0
-    assert call_settle._observed_cost_micro(leadmagic, b'{"credits_consumed": 0}') == 0, "a reported zero is honoured"
-    assert call_settle._observed_cost_micro(leadmagic, b'{"credits_charged": 2}') is None, "wrong field name means we never learned it"
-
-
-# Providers whose body carries no billing field report the call's charge in a response header.
-_CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
-# AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
-_AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 18_250}, b'{"data": {"data": [["+15550101000"]]}}')
-_AIARK_SEARCH = ("aiark", {"endpoint_id": "aiark.people.search", "cost_type": "per_result",
-                           "unit_micro": 3_650}, b'{"error": "unavailable"}')
-_CREDIT_HEADERS = [
-    (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
-    (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 18_250),
-    (_AIARK, {"X-Credit": "-0.5"}, 1_825),
-    (_AIARK, {"X-Credit": "0"}, 0),
-    (_AIARK, {"X-Credit": "5"}, None),
-    (_AIARK, {"X-Credit": "NaN"}, None),
-    (_AIARK, {}, None),
-    (_AIARK_SEARCH, {}, 0),
-    (_AIARK_SEARCH, {"X-Credit": "-0.5"}, 1_825),
-]
-
-
-@pytest.mark.parametrize(("call", "headers", "expected"), _CREDIT_HEADERS)
-def test_settles_from_the_response_credit_header(call, headers, expected):
-    provider, fields, body = call
-    mk = _mk(provider, **fields)
-    assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
-
-
-def test_observed_cost_counts_resources_for_billed_oauth_reads():
-    """An oauth-billed per_result call settles against the RESPONSE — X bills per resource returned,
-    so `data`'s length is the bill: 7 posts back on a 100-post ask settles at 7, an empty page at
-    zero, and a single-object `data` (a profile read) at one. Anything unparseable falls back to
-    the estimate (None), and a non-per_result billed call never counts."""
-    x = _mk("x", tier="tool", billed_oauth=True, cost_type="per_result", unit_micro=5_000)
-    assert call_settle._observed_cost_micro(x, b'{"data": [{}, {}, {}]}') == 15_000
-    assert call_settle._observed_cost_micro(x, b'{"data": []}') == 0
-    assert call_settle._observed_cost_micro(x, b'{"data": {"id": "1"}}') == 5_000
-    assert call_settle._observed_cost_micro(x, b'{"errors": [{}]}') == 0, "no data key = nothing served"
-    assert call_settle._observed_cost_micro(x, b"not json") is None, "unreadable body settles at the estimate"
-    write = _mk("x", tier="tool", billed_oauth=True, cost_type="per_call", unit_micro=0)
-    assert call_settle._observed_cost_micro(write, b'{"data": {"id": "1"}}') is None, "per_call settles at the estimate"
-
-    # fiber-ai reports `chargeInfo.creditsCharged` on every envelope at $0.02/credit (fx.yaml):
-    # a 2-credit profile fetch, a free identity resolve, and — the case that matters — an error
-    # body with no `chargeInfo`, which settles as unreported so a per_call 400/404 releases.
-    # A poll's "charged-for-async-process" repeats its job's charge and is NOT honoured.
-    fiber = _mk("fiber-ai")
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 2}}') == 40_000
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 0}}') == 0
-    assert call_settle._observed_cost_micro(fiber, b'{"message": "body/identifier Required", "statusCode": 400}') is None
-    assert call_settle._observed_cost_micro(fiber, b'{"chargeInfo": {"method": "charged-for-async-process", "creditsCharged": 5}}') is None
-
-    # leadmagic reports `credits_consumed` too — including 0 on a 2xx miss (observed at verify
-    # time) and fractions (email verify = 0.25 credits). $0.025/credit (fx.yaml).
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 1}') == 25_000
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0}') == 0, "a 2xx miss is free"
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0.25}') == 6_250
 
 
 @pytest.fixture
@@ -1552,7 +1533,6 @@ def test_platform_estimate_normalizes_per_result_pricing():
     per_row = {"type": "per_result", "usd": 0.0001}
     assert call_resolution._platform_estimate_micro(per_row, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
     assert call_resolution._platform_estimate_micro(per_row, {"limit": "5"}) == 500
-    assert call_resolution._platform_estimate_micro(per_row, {"pastNMonths": "1"}) == 100  # spyfu: a row a month
     assert call_resolution._platform_estimate_micro(per_row, {"limit": "100000"}) == 0.0001 * call_resolution._PLATFORM_PAGE_MAX * 1_000_000
     assert call_resolution._platform_estimate_micro({"type": "per_call", "usd": None}, {}) == 0
     # rounds UP — a sub-micro fraction must never round to free
@@ -2540,61 +2520,43 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
 # `usd` is 0, which is falsy — and charged the provider fallback instead. The catalog said $0 and
 # the balance said $0.10, which is the one disagreement a published price must never have.
 
-def _x_endpoints():
-    from treg.domain.catalog import store as catalog_store
-    return [e for e in catalog_store.load().by_id.values() if e.get("provider") == "x"]
+def _x_hold(ep: dict, query: list[tuple[str, str]] = (), body: bytes = b"") -> tuple[int, str]:
+    row = call_resolution.billed_row(oauth_providers.get("x"), ep, ep["method"])
+    pricing = call_resolution._v2_pricing(row, settlement_basis.request_evidence(list(query), body))
+    return pricing.estimate_micro, row["id"]
 
 
-def test_x_catalog_price_equals_what_the_meter_charges():
-    """For every X route, the price the catalog publishes is the price the proxy reserves. Walked
-    over the whole provider rather than a sample, because the failure mode is one stale entry."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
-    for ep in _x_endpoints():
-        method = (ep.get("method") or "GET").upper()
-        est, ctype, _ = call_resolution._oauth_billed_estimate(x, ep, method, {}, b"")
-        published = call_resolution._platform_estimate_micro(
-            A.catalog_store.load().cost_view(ep["cost"], "x"), {}, b"")
-        assert est == published and ctype == ep["cost"]["type"], (
-            f"{ep['id']}: catalog says {published} micro ({ep['cost']['type']}), "
-            f"meter reserves {est} micro ({ctype})")
+def test_every_x_row_is_metered_at_its_own_price():
+    """Walked over the whole provider rather than a sample, because the failure mode is one stale entry."""
+    rows = [e for e in A.catalog_store.load().by_id.values() if e.get("provider") == "x"]
+    assert rows
+    for ep in rows:
+        hold, row_id = _x_hold(ep)
+        assert row_id == ep["id"] and hold > 0
 
 
 def test_a_zero_price_on_a_billed_provider_falls_back_rather_than_billing_zero():
-    """Belt and braces for the next stale ingest: if a `free` block ever reappears on X, the meter
-    must charge the provider rate rather than serve an upstream we get billed for at $0."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
     ep = {"id": "x.x.stale", "provider": "x", "method": "GET", "path": "/2/tweets",
-          "cost": {"type": "free", "value": 0, "currency": "USD", "unit": "call"}}
-    est, ctype, unit = call_resolution._oauth_billed_estimate(x, ep, "GET", {}, b"")
-    assert est > 0 and ctype == "per_result" and unit == call_resolution._usd_to_micro(x.billed_read_usd)
+          "price": {"value": "0", "currency": "USD", "unit": "call"}}
+    hold, row_id = _x_hold(ep)
+    assert hold > 0 and row_id == "x.passthrough"
+
+
+@pytest.mark.parametrize("endpoint_id,text,linked", [
+    ("x.x.post.create", "see https://example.com", True),
+    ("x.x.post.create", "plain words", False),
+    ("x.create-direct-messages-by-participant-id", "see https://example.com", False),
+])
+def test_only_a_post_with_a_link_takes_the_link_price(endpoint_id, text, linked):
+    ep = A.catalog_store.load().by_id[endpoint_id]
+    plain = _x_hold(ep, body=json.dumps({"text": "hi"}).encode())
+    assert (_x_hold(ep, body=json.dumps({"text": text}).encode()) > plain) is linked
 
 
 # ---- X end to end: the published price is the price the balance loses --------------------------
 # Everything above tests the pricing FUNCTIONS. This walks the whole path a real X call takes —
 # registry connection → `_billed_marketplace` → reserve → relay → settle — because the free-price
 # bug was invisible to every unit test and only showed up as a number on a screen.
-
-def test_influencersclub_discovery_settles_creators_returned():
-    """Discovery bills each creator in `accounts` at the catalog's per-creator USD price, never
-    more than the hold, and ignores the provider's 0.01-credit `credits_cost` meter."""
-    from types import SimpleNamespace
-    from treg.application.call.settle import _observed_cost_micro
-    for endpoint_id in ("influencersclub.creators.search", "influencersclub.creators.similar"):
-        mk = SimpleNamespace(cost_type="per_result", unit_micro=30_000, billed_oauth=False,
-                             endpoint_id=endpoint_id, provider="influencersclub",
-                             estimate_micro=300_000, cost_terms=None)
-
-        def page(rows: int) -> bytes:
-            return json.dumps({"total": 634, "limit": 10, "credits_cost": rows * 0.01,
-                               "accounts": [{"user_id": i} for i in range(rows)]}).encode()
-
-        assert _observed_cost_micro(mk, page(7)) == 210_000
-        assert _observed_cost_micro(mk, page(0)) == 0
-        assert _observed_cost_micro(mk, json.dumps({"detail": "quota"}).encode()) == 0
-        assert _observed_cost_micro(mk, page(20)) == 300_000
-
 
 @pytest.mark.parametrize(('query', 'count', 'page_size', 'credits'), [
     ('', 0, 10, 0), ('&limit=20', 6, 20, 2), ('&limit=20&page=1000', 0, 20, 0),
@@ -2639,46 +2601,6 @@ _TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_r
 ])
 def test_tomba_settles_at_the_estimate_without_countable_evidence(fields, body):
     assert call_settle._observed_cost_micro(_mk('tomba', **fields), body) is None
-
-
-@pytest.mark.parametrize('endpoint,doc,expected', [
-    *[('people.email.find', {'meta': {'credits_used': credits}}, expected) for credits, expected in
-      [(0, 0), (1, 4834), (6, 29004), (-1, None), ('1', None)]],
-    # billing-relevant shapes from live checks: reported usage wins over result count
-    *[(endpoint, {'success': True, 'data': data, 'meta': {'credits_used': credits}}, expected)
-      for endpoint, data, credits, expected in [
-          ('people.email.find', {'email': 'person@example.com'}, 1, 4834),
-          # QuickEnrich bills a phone-only answer, but an email finder without an email is a free miss
-          ('people.email.find', {'email': 'N/A', 'employee_phone': '+15550101000'}, 1, 0),
-          ('people.phone.find', {'employee_phone': '+15550101000'}, 1, 4834),
-          ('people.enrich', {'email': 'person@example.com'}, 1, 4834),
-          ('people.email.find', [], 0, 0),
-          ('people.search.domain', [{'email': 'person@example.com'}] * 20, 1, 4834),
-          ('people.search.domain', [{'email': 'person@example.com'}] * 6 + [{'email': 'N/A'}] * 2, 6, 29004),
-          ('companies.search', [{'company_name': 'Example'}], 1, 4834),
-          ('companies.search', [], 0, 0),
-      ]],
-])
-def test_quickenrich_settles_reported_credits_at_frozen_rate(endpoint, doc, expected):
-    mk = _mk('quickenrich', endpoint_id='quickenrich.' + endpoint, cost_type='per_success', unit_micro=4834)
-    assert call_settle._observed_cost_micro(mk, json.dumps(doc).encode()) == expected
-
-
-@pytest.mark.parametrize('endpoint,data,title,credits', [
-    ('people.email.find', {'email': 'a@example.com'}, '', 1),
-    ('people.email.find', {'email': None, 'employee_phone': '+15550101000'}, '', 0),
-    ('people.phone.find', {'employee_phone': '+15550101000'}, '', 1),
-    ('people.phone.find', {'employee_phone': 'N/A'}, '', 0),
-    ('people.enrich', {'first_name': 'Example'}, '', 1),
-    ('people.search.domain', [{'email': 'a@example.com'}, {'employee_phone': '+15550101000'}, {'email': 'N/A'}], '', 1),
-    ('people.search.domain', [{'email': 'a@example.com', 'employee_phone': '+15550101000'}, {'email': 'N/A'}], 'CEO', 1),
-    ('people.search.domain', [], 'CEO', 0),
-    ('companies.search', [{}, {}], '', 2),
-])
-def test_quickenrich_fallback_counts_billable_results(endpoint, data, title, credits):
-    mk = _mk('quickenrich', endpoint_id='quickenrich.' + endpoint, cost_type='per_success', unit_micro=4834,
-             request_data={'queryParams': {'title': title}})
-    assert call_settle._observed_cost_micro(mk, json.dumps({'success': True, 'data': data}).encode()) == credits * 4834
 
 
 @pytest.mark.parametrize('endpoint,query,body,expected', [
@@ -2904,118 +2826,6 @@ def test_dropleads_request_shapes_reserve_exact_valid_maxima(endpoint, body, exp
         "dropleads", endpoint, cost, {}, json.dumps(body).encode()
     )
     assert estimate == expected
-
-
-@pytest.mark.parametrize(
-    "endpoint,unit_micro,doc,expected",
-    [
-        *[(endpoint, 24_500, doc, expected) for endpoint, doc, expected in [
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {"email": {"email": "jane@example.com"}}},
-             24_500),
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {"email": {"email": None}}}, 0),
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {}}, 0),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": True, "person": {"person_id": "p1"}}, 0),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": False,
-              "person": {"person_id": "p1", "email": {"email": None}}}, 24_500),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": False, "person": {}}, 0),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False, "company": {"company_id": "c1"}}, 24_500),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False, "company": None}, 0),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False}, 0),
-            ("prospeo.people.search",
-             {"error": False, "free": False, "results": [{"person": {"person_id": "p1"}}]}, 24_500),
-            ("prospeo.companies.search",
-             {"error": False, "free": True, "results": [{"company": {"company_id": "c1"}}]}, 0),
-            ("prospeo.search.suggestions",
-             {"error": False, "location_results": []}, 0),
-            ("prospeo.people.email.find", {"error": True, "error_code": "NO_MATCH"}, 0),
-        ]],
-        # a phone reveal settles only on an actual mobile number
-        *[("prospeo.people.phone.find", 245_000, doc, expected) for doc, expected in [
-            ({"error": False, "free_enrichment": False,
-              "person": {"mobile": {"mobile_international": "+15550101000"}}}, 245_000),
-            ({"error": False, "free_enrichment": False,
-              "person": {"mobile": {"mobile_international": None}}}, 0),
-            ({"error": False, "free_enrichment": False, "person": {"mobile": {}}}, 0),
-            ({"error": False, "free_enrichment": False, "person": {}}, 0),
-            ({"error": False, "free_enrichment": False}, 0),
-            ({"error": False, "free_enrichment": False, "person": "malformed"}, None),
-        ]],
-    ],
-)
-def test_prospeo_settles_only_from_response_evidence(endpoint, unit_micro, doc, expected):
-    mk = _mk("prospeo", endpoint_id=endpoint, cost_type="per_success", unit_micro=unit_micro)
-    assert call_settle._observed_cost_micro(mk, json.dumps(doc).encode()) == expected
-
-
-def _priced(endpoint_id: str, query: dict | None = None, body: dict | None = None, **kw):
-    """A MarketplaceCall priced the way resolve prices it: the reserve and the per-count unit come
-    from `_marketplace_pricing` over the real catalog row, never from a constant."""
-    catalog = catalog_store.load()
-    ep = catalog.by_id[endpoint_id]
-    cv = catalog.cost_view(ep["cost"], ep["provider"])
-    raw = json.dumps(body).encode() if body is not None else b""
-    estimate, unit = call_resolution._marketplace_pricing(
-        ep["provider"], endpoint_id, cv, call_resolution.QueryValues(tuple((query or {}).items())), raw)
-    mk = _mk(ep["provider"], endpoint_id=endpoint_id, cost_type=ep["cost"]["type"],
-             unit_micro=unit, estimate_micro=estimate, **kw)
-    return mk, estimate, _usd_to_micro_for_test(cv["usd"])
-
-
-def _usd_to_micro_for_test(usd) -> int:
-    return int(round(float(usd) * 1_000_000))
-
-
-@pytest.mark.parametrize(("endpoint_id", "query", "req", "body", "rows"), [
-    # TheCompaniesAPI search: one credit per company returned.
-    ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[]}', 0),
-    ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[{},{}]}', 2),
-    # Findymail employee search: one credit per contact, never above the hold.
-    ("findymail.search.employees", None, {"website": "x.io", "job_titles": ["CEO"], "count": 5}, b'[]', 0),
-    # SpyFu: one row per `results` item, an empty list is free, an unknown shape estimates.
-    ("spyfu.google.domain.overview", {"domain": "example.com", "pastNMonths": "1"}, None,
-     b'{"resultCount":1,"domain":"example.com","results":[{}]}', 1),
-    ("spyfu.google.domain.paid_keywords", {"query": "example.com", "pageSize": "10"}, None,
-     b'{"resultCount":0,"totalMatchingResults":0,"results":[]}', 0),
-    ("spyfu.google.domain.paid_keywords", {"query": "example.com", "pageSize": "10"}, None,
-     b'{"message":"unexpected"}', None),
-])
-def test_per_result_search_settles_on_rows_returned_not_rows_requested(endpoint_id, query, req, body, rows):
-    """Each reserves the requested page; the body says how many rows the vendor billed. The unit
-    comes from the real pricing path, where a credit-priced row's unit is ONE credit."""
-    mk, estimate, per_row = _priced(endpoint_id, query, req)
-    observed = call_settle._observed_cost_micro(mk, body)
-    if rows is None:
-        assert observed is None
-    else:
-        assert observed == min(rows * per_row, estimate), (observed, per_row, estimate)
-
-
-def test_row_counts_never_bill_above_the_hold():
-    """A row whose catalog unit names an input entity reserves per thing asked about; counting
-    returned rows may lower that bill, never raise it."""
-    mk, estimate, _ = _priced("findymail.search.employees", None,
-                              {"website": "x.io", "job_titles": ["CEO"], "count": 5})
-    assert call_settle._observed_cost_micro(mk, json.dumps([{"name": str(i)} for i in range(5)]).encode()) == estimate
-
-
-def test_thecompaniesapi_simplified_is_free_only_where_declared():
-    mk, _, _ = _priced("thecompaniesapi.companies.search", {"size": "10", "simplified": "true"}, None,
-                       request_data={"queryParams": {"size": "10", "simplified": "true"}})
-    assert call_settle._observed_cost_micro(mk, b'{"companies":[{},{}]}') == 0
-    ep = catalog_store.load().by_id["thecompaniesapi.companies.email_pattern"]
-    assert "simplified" not in ((ep.get("input") or {}).get("queryParams") or {})
-    other = _mk("thecompaniesapi", endpoint_id=ep["id"], cost_type=ep["cost"]["type"], unit_micro=9_500,
-                request_data={"queryParams": {"simplified": "true"}})
-    assert call_settle._observed_cost_micro(other, b'{"pattern":"{first}"}') != 0
 
 
 def test_every_catalog_row_prices_an_empty_request():

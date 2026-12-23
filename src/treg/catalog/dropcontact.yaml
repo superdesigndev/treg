@@ -37,19 +37,18 @@ endpoints:
         siren: {type: boolean, required: false}
       note: Needs a name and company name, domain, or website; this is not a people search. Dropcontact says its real-time process uses no stored contact database and describes a CNIL audit (https://www.dropcontact.com/help/gdpr-compliance). A found verified email costs one credit, and no-email results are refunded. Poll dropcontact.jobs.get with the request_id.
     test_request: {body: {data: [{first_name: Peter, last_name: Jackson, website: company.com}]}}
-    cost: &single_find_cost
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      settle: terminal_presence
-      presence: {row: data.0, field: email.0.email, request_field: data.0.email}
+      note: A one-record submission holds one credit; a terminal row without email releases it.
+    provenance:
       source: observed
       source_url: https://developer.dropcontact.com/#credits-count
       checked: '2026-10-27'
       confidence: verified
-      note: A one-record submission holds one credit; a terminal row without email releases it.
+    miss: {plugin: dropcontact.no_email}
     docs_url: https://developer.dropcontact.com/#enrich-endpoint
     verified: '2026-10-28'
     example_response: examples/dropcontact.people.email.find.submit.json
@@ -75,7 +74,18 @@ endpoints:
         language: {type: string, required: false, enum: [en, fr]}
       note: A valid LinkedIn profile can find a contact without a company field; Sales Navigator URLs are not documented. Dropcontact says it does not use a stored contact database (https://www.dropcontact.com/help/gdpr-compliance).
     test_request: {body: {data: [{linkedin: 'https://www.linkedin.com/in/example'}]}}
-    cost: *single_find_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: A one-record submission holds one credit; a terminal row without email releases it.
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#credits-count
+      checked: '2026-10-27'
+      confidence: verified
+    miss: {plugin: dropcontact.no_email}
     docs_url: https://developer.dropcontact.com/#request-fields
     verified: '2026-10-28'
     example_response: examples/dropcontact.people.email.find.submit.json
@@ -140,7 +150,21 @@ endpoints:
         language: {type: string, required: false, enum: [en, fr]}
         siren: {type: boolean, required: false}
       note: Growth may return job, job_level, job_function, industry, employee_count, website, and legal fields; fields depend on the input and match. Supplied emails are verified; Dropcontact may correct an invalid one. Dropcontact says it uses no stored contact database and describes a CNIL audit (https://www.dropcontact.com/help/gdpr-compliance).
-    cost: *single_find_cost
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: call
+      note: A one-record submission holds one credit; a terminal row without email releases it.
+    provenance:
+      source: observed
+      source_url: https://developer.dropcontact.com/#credits-count
+      checked: '2026-10-27'
+      confidence: verified
+    bill:
+      free_when:
+        - {any: [{path: response.data.0.email.0.email, op: absent}, {path: response.data.0.email.0.email, op: empty}]}
+        - {any: [{path: body.data.0.email, op: absent}, {path: body.data.0.email, op: empty}]}
     docs_url: https://developer.dropcontact.com/#response-fields
     untestable: A repeatable positive example would publish a person's contact identity.
     cache: forbidden
@@ -164,17 +188,19 @@ endpoints:
         siren: {type: boolean, required: false}
         custom_callback_url: {type: string, required: false}
       note: The POST returns a request_id. Read the result with dropcontact.jobs.get; each verified email consumes one credit and misses are refunded.
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: A two-row batch held two credits, then refunded the no-email row.
+    provenance:
       source: observed
       source_url: https://developer.dropcontact.com/#credits-count
       checked: '2026-10-27'
       confidence: verified
-      note: A two-row batch held two credits, then refunded the no-email row.
+    reserve: {entities: {from: body.data, max: 250}}
+    bill: {miss: charged, error: charged}
     platform_blocked: Per-row terminal charges are not bounded by the current single-result settlement rule; use your own key.
     docs_url: https://developer.dropcontact.com/#enrich-endpoint
     untestable: A repeatable positive batch would publish contact identities.

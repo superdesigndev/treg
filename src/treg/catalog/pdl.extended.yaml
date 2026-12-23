@@ -29,7 +29,6 @@ endpoints:
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     added: '2026-07-28'
     domain: contacts
-    tier: extended
     platform: people
     method: GET
     path: /person/enrich/preview
@@ -61,7 +60,17 @@ endpoints:
         include_if_matched: {type: boolean, required: false, note: "adds a top-level 'matched' field listing which query fields matched"}
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost: {type: per_success, value: null, currency: credit, per: 1, unit: call, source: docs, checked: '2026-07-28', confidence: unknown, note: 'PDL bills a preview at a reduced credit rate vs a full enrich; exact rate is plan-negotiated, not published'}
+    price:
+      value: null
+      currency: credit
+      per: 1
+      unit: call
+      note: PDL bills a preview at a reduced credit rate vs a full enrich; exact rate is plan-negotiated, not published
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: unknown
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-enrich-preview-api
     unverified: "http 402 — payment_required: \"You have hit your account maximum for person_enrich_preview (all matches used)\". This account's Preview allotment is exhausted; the route itself was reached and answered, not a broken endpoint."
     capability: people.enrich
@@ -184,7 +193,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: contacts
-    tier: extended
     capability: people.search
     platform: people
     method: POST
@@ -204,7 +212,20 @@ endpoints:
       note: "core file (pdl.yaml) already curates the GET variant; this is the same route, POST method, for the size>100 case"
     test_request:
       body: {sql: "SELECT * FROM person WHERE location_country='united states'", size: 1}
-    cost: {type: per_result, value: 1, currency: credit, per: 1, unit: record, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit PER RECORD in the data array; a size=1000 call costs 1000 credits}
+    price:
+      value: '1'
+      currency: credit
+      per: 1
+      unit: record
+      note: 1 credit PER RECORD in the data array; a size=1000 call costs 1000 credits
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    reserve: {rows: {param: body.size, default: {value: 1, source: docs}, max: 1000}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.peopledatalabs.com/docs/reference-person-search-api
     verified: 2026-07-28
     added: '2026-07-28'
@@ -214,7 +235,6 @@ endpoints:
     status: retired
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     domain: companies
-    tier: extended
     capability: companies.search
     platform: companies
     method: POST
@@ -233,7 +253,15 @@ endpoints:
       note: "core file (pdl.yaml) already curates the GET variant; this is the same route, POST method"
     test_request:
       body: {sql: "SELECT * FROM company WHERE name='people data labs'", size: 1}
-    cost: {type: per_result, value: 1, currency: credit, per: 1, unit: record, source: docs, source_url: 'https://www.peopledatalabs.com/pricing', checked: '2026-07-28', confidence: documented, note: 1 credit PER RECORD returned}
+    price: {value: '1', currency: credit, per: 1, unit: record, note: 1 credit PER RECORD returned}
+    provenance:
+      source: docs
+      source_url: https://www.peopledatalabs.com/pricing
+      checked: '2026-07-28'
+      confidence: documented
+    reserve: {rows: {param: body.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.peopledatalabs.com/docs/reference-company-search-api
     verified: 2026-07-28
     added: '2026-07-28'

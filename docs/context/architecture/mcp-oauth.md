@@ -20,7 +20,6 @@ sources:
   - tests/test_mcp.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
-  - tests/test_mcp_call_nulls.py
   - tests/test_mcp_call_projection.py
   - tests/test_mcp_routed_deadline.py
   - tests/test_mcp_call_text.py
@@ -159,9 +158,12 @@ responses on all four paths and checks that retired calls never reach a provider
   provider-specific `fields` belongs in `params`, `query` or `body` in every group.
 - For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
   decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
-  before sending. An omitted, null or empty selection keeps the full answer. Choose stable
-  required paths. Any path absent throughout the answer returns the full body and a bounded
-  list of missing paths. A present null counts as a match.
+  before sending. An omitted, null or empty selection keeps the full answer. Paths start at
+  the JSON root. `call` ignores one leading `body.` unless the root object has a `body` key.
+  If any path matches, including a present null, `call` returns the selected fields. If none
+  match, it returns the full body. `projection.missing_fields` lists unmatched paths in request
+  order, using the first spelling of each distinct path. When the receipt would exceed 2 KiB,
+  `missing_fields_omitted` counts the paths left off the list.
 - Selection runs after guidance and invitations on final 2xx JSON objects or arrays up to
   8 MiB. Failed, pending (including `reserved_usd`) and empty answers stay whole. A routed
   `miss` counts as `empty`, preserving the raw fallback. Exceeding depth 64 (`too_deep`) or
@@ -171,14 +173,12 @@ responses on all four paths and checks that retired calls never reach a provider
   positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
   no field. Selection changes only this reply, including on a replay. Provider inputs, price,
   idempotency and archive contents are independent of the selection.
-- `_LeanSchemaGate` applies two independent, opt-in
-  [output experiments](data-model.md#product-analytics-writer-analyticspy) after the hub,
-  OpenAI and `_CallSchemaGate` filters. `mcp_call_desc=lean` puts pricing, retry and media guidance in the first 1,000 UTF-8
-  bytes of the `call` description so it survives host truncation. `mcp_schema_titles=strip` removes
-  string `title` annotations from input and output schemas. A property or definition named `title`,
-  literal JSON values and tool annotations survive. Both changes apply to the current response
-  only. The SDK keeps the original schemas for validation. For bearers in either experiment or
-  the projection treatment or control group, `mcp_tools_list_served` measures the final list
+- After the hub, OpenAI and `_CallSchemaGate` filters, `_LeanSchemaGate` applies the
+  [schema title experiment](data-model.md#product-analytics-writer-analyticspy).
+  `mcp_schema_titles=strip` removes string `title` annotations from the current list's input and
+  output schemas. A property or definition named `title`, literal JSON values and tool annotations
+  survive. The SDK keeps the original schemas for validation. For bearers in the schema title
+  or projection experiment, including controls, `mcp_tools_list_served` measures the final list
   sent by the server (sampled at `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT`, default 1, with
   `sample_weight`). A host can reuse a cached list without requesting another one.
 - `call_result` (scope
@@ -505,15 +505,14 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   which fills every absent key as `null` in `structuredContent`, and a strict client validating
   against `type: string` refuses the whole answer with -32602. FastMCP's own client is lenient, so the
   suite validates real `structuredContent` with `jsonschema` playing the strict client.
-- Only for `/mcp/`'s `call`, the opt-in `mcp_call_nulls=omit` arm drops optional top-level null
-  metadata from `structuredContent` after SDK validation. It keeps `body` last, including a JSON
-  null, and leaves nested values, text blocks, `isError` and the advertised schema unchanged.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
-- Only team `call` opts into compact JSON text when `mcp_call_text=compact`. The registration
-  wrapper encodes the original dict once, with the receipt and hints before `body`. Control
-  and unenrolled callers keep the SDK's indented text. Both paths preserve the same
-  `structuredContent` padding and `projection` visibility. Direct Python calls return the dict.
+- Team `call`, `catalog_search` and `catalog_get` always encode the original dictionary as
+  compact JSON in `content[0].text`. The registration wrapper pads absent top-level fields
+  with `null` for `structuredContent` and validates it against the tool's declared type.
+  `call` keeps the receipt and hints before `body` and applies the usual `projection` visibility
+  rules. Direct Python calls still return the dictionary. Explicit `CallToolResult` errors
+  pass through with their original content and error flag.
 
 ## Responses are gzip-compressed at the origin
 
