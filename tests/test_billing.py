@@ -684,6 +684,21 @@ async def test_disabling_autotopup_clears_the_failure_banner(c: AsyncClient, mon
     assert r.json()["autotopup"]["disabled_reason"] is None
 
 
+@pytest.mark.parametrize("reason,message", [
+    ("max_attempts:card_declined", "Your card was declined, so auto top-up was switched off. "
+                                   "Update your card and switch auto top-up back on."),
+    ("max_attempts:expired_card", "Your card charge failed several times, so auto top-up was switched off. "
+                                  "Update your card and switch auto top-up back on."),
+    ("no_card", None), (None, None)])
+async def test_billing_says_in_words_that_declines_switched_auto_topup_off(
+        c: AsyncClient, monkeypatch, reason, message):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    await _set_org(org_id, autotopup_disabled_reason=reason)
+    auto = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert auto["disabled_message"] == message and auto["disabled_reason"] == reason
+
+
 async def test_setup_checkout_sends_valid_stripe_params(c: AsyncClient, monkeypatch):
     """The fake cannot reject what Stripe rejects, so the call is checked against the SDK's own
     parameter types: an unknown key (`setup_intent_data.usage`) and a missing `currency` in setup

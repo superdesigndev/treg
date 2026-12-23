@@ -606,7 +606,9 @@ export default {
                         <button class="btn primary" style="margin-left:10px" :disabled="billingBusy" @click="openTopup()">Make a manual top-up</button>
                       </template>
                       <template v-else>
-                        Auto top-up switched itself off ({{billing.autotopup.disabled_reason}}). Once the balance runs out, calls will fail until it's funded.
+                        {{billing.autotopup.disabled_message||'Auto top-up was switched off after a payment problem.'}} Once the balance runs out, calls will fail until it's funded.
+                        <button v-if="billing.portal" class="btn primary" style="margin-left:10px" :disabled="billingBusy" @click="openPortal()">Update card</button>
+                        <button class="btn" style="margin-left:10px" :disabled="billingBusy" @click="openTopup()">Make a manual top-up</button>
                       </template>
                     </div>
                     <div v-else-if="billing.autotopup.enabled&&billing.autotopup.cap_reached" class="banner" style="margin:14px 0 0">

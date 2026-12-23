@@ -20,6 +20,7 @@ from sqlmodel import select
 
 from ...application import billing
 from ...caller_metadata import TAG_DEFAULT
+from ...email import autotopup_declined_text
 from ...config import get_settings
 from ...domain import money as ledger
 from ...domain.money import allowance as money_allowance
@@ -679,6 +680,15 @@ def _sees_billing(caller: Caller, meta: CallMeta) -> bool:
     return role_at_least(caller.role, "admin") and meta.end_user_id is None and not keyless_payer.get()
 
 
+def _declined_line(org, sees_billing: bool) -> str:
+    """The line of a team whose card declines switched auto top-up off. No command: the one that
+    turns it on would arm the declined card again."""
+    text = autotopup_declined_text(getattr(org, "autotopup_disabled_reason", None))
+    if not (text and sees_billing) or _auto_on(org):
+        return ""
+    return f"  auto top-up:    off. {text} A team admin does this on the Billing tab of the dashboard."
+
+
 def _auto_on_line(prefs: dict) -> str:
     cap = prefs["monthly_cap_micro"]
     monthly = f" and ${ledger.usd(cap):g}/month" if cap else ""
@@ -718,7 +728,8 @@ def _above_threshold_line(prefs: dict, required_micro: int) -> str:
 
 def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None, *,
                           required_micro: int, balance_micro: int, free_micro: int,
-                          waiting_line: str = "", first_topup: bool = False,
+                          waiting_line: str = "", declined_line: str = "",
+                          sees_billing: bool = True, first_topup: bool = False,
                           card_idle: bool = False, recovery: dict | None = None) -> ReservationFailed:
     wallet, alt = wallet_and_alternative(mk)
     # A team that keeps hitting this by hand is the one that should hear about auto top-up; a team
@@ -731,10 +742,14 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
         held, auto_line = "waiting", waiting_line
     elif auto_on:
         auto_line = _auto_on_line(prefs)
+    elif declined_line:
+        auto_line = declined_line
     elif card_idle:
         auto_line = f"  auto top-up:    off, and this team has a saved card. {AUTOTOPUP_HOW}"
     elif first_topup:
         auto_line = "  first top-up:   this team has not bought credit yet; add some to keep calling: treg topup"
+    elif not sees_billing:
+        auto_line = "  auto top-up:    off. A team admin can manage it on the Billing tab of the dashboard."
     else:
         auto_line = f"  auto top-up:    off — refill automatically instead: {AUTOTOPUP_ON_COMMAND}"
     recovery = recovery or {"action": "topup", "command": "treg topup"}
@@ -861,7 +876,9 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     prefs = billing.autotopup_prefs(caller.org) if auto_on else None
     first_topup = not auto_on and not caller.org.stripe_customer_id and not keyless_payer.get()
     card_idle, recovery = _card_idle(caller.org), balance_recovery(caller.org)
-    waiting_line = _waiting_line(caller.org, prefs, _sees_billing(caller, meta))
+    sees_billing = _sees_billing(caller, meta)
+    waiting_line = _waiting_line(caller.org, prefs, sees_billing)
+    declined_line = _declined_line(caller.org, sees_billing)
     mk.allowance_epoch, mk.allowance_marked = None, False
     # Before the allowance, the money queue and the database: a team just refused for at least
     # this much, with nothing credited since, is refused the same way from the mark alone.
@@ -873,6 +890,7 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=charged,
                                     balance_micro=marked.mark.balance_micro,
                                     free_micro=marked.mark.free_micro, waiting_line=waiting_line,
+                                    declined_line=declined_line, sees_billing=sees_billing,
                                     first_topup=first_topup, card_idle=card_idle, recovery=recovery)
     listed = (retry_short and not keyless_payer.get()
               and allowance_runtime.listed(caller.org_id))
@@ -1018,7 +1036,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
                 await empty_balance.clear([caller.org_id])
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=exc.required_micro,
                                     balance_micro=shown, free_micro=exc.balance_micro,
-                                    waiting_line=waiting_line, first_topup=first_topup,
+                                    waiting_line=waiting_line, declined_line=declined_line,
+                                    sees_billing=sees_billing, first_topup=first_topup,
                                     card_idle=card_idle, recovery=recovery) from exc
     except DBAPIError as exc:
         # The money session's statement_timeout cancelled a statement (57014): the transaction

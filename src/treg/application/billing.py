@@ -2253,6 +2253,7 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
             "month_spend_usd": ledger.usd(spent),
             "cap_reached": autotopup_cap_reached(prefs, spent),
             "disabled_reason": org.autotopup_disabled_reason,
+            "disabled_message": email_mod.autotopup_declined_text(org.autotopup_disabled_reason) or None,
             "failures": int(org.autotopup_failures or 0),
             "last_attempt_at": org.autotopup_last_attempt_at.isoformat() if org.autotopup_last_attempt_at else None,
             "recovery_payment_intent": org.autotopup_recovery_pi,

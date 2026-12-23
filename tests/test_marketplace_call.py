@@ -37,10 +37,12 @@ from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
 from treg.application.call import service as call_service
+from treg.application.call.intake import CallMeta, for_end_user
 from treg.application.call.types import ResolutionFailed, UpstreamResponse
 from treg.config import get_settings
+from treg.domain.identity.access import Caller
 from treg.infra.db import session_maker
-from treg.models import Membership, Org
+from treg.models import Membership, Org, User
 
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
@@ -913,6 +915,35 @@ async def test_402_while_the_next_refill_waits_says_so_and_only_an_admin_reads_a
     seen = [await _refill_refusal(clients, **fields) for fields in (failed, paid)]
     assert seen[0] == seen[1] and seen[0]["autotopup_held"] == "waiting"
     assert "none can start yet" in seen[0]["message"] and "charge could not" not in seen[0]["message"]
+
+
+async def test_402_after_card_declines_points_to_the_card_and_hides_it_from_a_member(
+        clients: AsyncClient, platform_on):
+    """The command that turns auto top-up on would arm the declined card again. A member, and an
+    end user's call on an admin key, read the same line as for a team that never turned it on."""
+    declined = {"autotopup_enabled": False, "autotopup_disabled_reason": "max_attempts:card_declined"}
+    never = {"autotopup_enabled": False, "autotopup_disabled_reason": None, "stripe_default_pm": None}
+
+    def line(detail):
+        (found,) = [ln for ln in detail["message"].splitlines() if "auto top-up:" in ln]
+        return found
+
+    d = await _refill_refusal(clients, **declined)
+    assert "Your card was declined, so auto top-up was switched off. Update your card" in line(d)
+    assert "--auto on" not in d["message"] and "max_attempts" not in json.dumps(d)
+    assert d["recovery"] == {"action": "topup", "command": "treg topup"}
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        member = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalars().one()
+        caller = Caller(member, await db.get(User, member.user_id), org, None)
+        assert call_reserve._sees_billing(caller, CallMeta(tags={}))
+        assert not call_reserve._sees_billing(caller, for_end_user(CallMeta(tags={}), 1, None))
+        member.role = "member"
+        await db.commit()
+    seen = [line(await _refill_refusal(clients, **fields)) for fields in (declined, never)]
+    assert seen[0] == seen[1] and "declined" not in seen[0] and "--auto on" not in seen[0]
 
 
 async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: AsyncClient, platform_on):

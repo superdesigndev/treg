@@ -1780,8 +1780,12 @@ is not below the threshold, only this call needs more: top up by hand or raise t
 `waiting` (the wait between two charges is not over; an attempt under `_REFILL_RUNNING_S` old may still
 be adding money and does not count). A failed charge is named only to a caller `_sees_billing` admits, the
 gate of `GET /billing`; everyone else gets one text for a wait after a failed charge and after a paid
-one. The monthly limit is not among them: the month's spend is a ledger read, which a refusal does not
-make. The org
+one. A reached monthly limit is not reported: the month's spend is a ledger read, which a refusal does not
+make. After card declines switched auto top-up off, the same callers read what the email and the
+Billing tab say (`email.autotopup_declined_text`, `disabled_message` in `GET /billing`): update the card,
+with no command, because the one that turns auto top-up on would arm the declined card again. A caller
+without that access reads one line, that a team admin can manage it, whether auto top-up was never on or
+was switched off. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.
