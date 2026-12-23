@@ -2,6 +2,7 @@
 `/calls/{id}/result` returns it, for any surface that reads them."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import timedelta
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +17,7 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
+from ..infra.db import get_report_session
 from ..models import AsyncTaskRecord, CallRecord, CallTask
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
@@ -90,11 +92,11 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
     }
 
 
-async def recent(db: AsyncSession, caller: Caller, *, limit: int = 50, days: int | None = None,
+async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
                  before_id: int | None = None, api_key_id: int | None = None,
                  end_user: str | None = None) -> list[dict]:
     """The caller's team's recent calls, newest first; with `end_user`, only that end user's of the
-    last 7 days. `db` is a report session (`infra.db.get_report_session`)."""
+    last 7 days. Reads on a report session, so it raises `infra.db.ReportBusy`."""
     limit = max(1, min(limit, 500))
     # The failure-evidence columns are not in the response below and are not fetched either: they are
     # the two wide columns on this table, this endpoint returns up to 500 rows, and a column nobody
@@ -114,10 +116,15 @@ async def recent(db: AsyncSession, caller: Caller, *, limit: int = 50, days: int
         q = q.where(CallRecord.id < before_id)
     if api_key_id is not None:
         q = q.where(CallRecord.api_key_id == api_key_id)
-    rows = (await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars().all()
+    async with asynccontextmanager(get_report_session)() as db:
+        rows = list((await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars())
+        await db.close()  # release the request session before terminal archive object I/O
+        return await _call_rows(caller, rows)
+
+
+async def _call_rows(caller: Caller, rows: list[CallRecord]) -> list[dict]:
     # A metered async submission audited its RESERVE as the charge. The task record is the account
     # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
-    await db.close()  # release the request session before terminal archive object I/O
     stored_terminal: set[str] = set()
     tasks = await async_task_app.views_for(
         caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],

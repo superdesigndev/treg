@@ -5629,12 +5629,11 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
 async def _call_history(caller: Caller, end_user: str | None, call_id: str | None, **page) -> tuple[int, Any]:
     """The caller's GET /calls/{call_id}/result or GET /calls answer."""
     from .application import call_history
-    from .infra.db import ReportBusy, get_report_session
+    from .infra.db import ReportBusy
 
     if call_id is None:
         try:
-            async with asynccontextmanager(get_report_session)() as db:
-                return 200, await call_history.recent(db, caller, end_user=end_user, **page)
+            return 200, await call_history.recent(caller, end_user=end_user, **page)
         except ReportBusy as exc:
             return 429, report_busy(exc)
     try:

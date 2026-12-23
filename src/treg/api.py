@@ -40,7 +40,7 @@ from .domain import money
 from .domain.catalog import store as catalog_store
 from .domain.connections.team_secrets import get_team_secret
 from .infra import team_guard
-from .infra.db import get_report_session, get_session, session_maker
+from .infra.db import get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
 from .domain.governance.teams import unique_slug
 from .domain.identity.access import (
@@ -647,7 +647,7 @@ router.routes.extend(resources_routes.skill_router.routes)
 async def list_calls(
     request: Request, limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
-    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_report_session)
+    caller: Caller = Depends(require_member)
 ) -> list[dict]:
     """This team's recent calls. `days` windows it and `before_id` pages backwards — a builder
     reconciling a month cannot do it through a newest-first limit alone.
@@ -660,7 +660,7 @@ async def list_calls(
     With `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.
     """
     return await call_history_app.recent(
-        db, caller, limit=limit, days=days, before_id=before_id, api_key_id=api_key_id,
+        caller, limit=limit, days=days, before_id=before_id, api_key_id=api_key_id,
         end_user=request.headers.get(END_USER_HEADER))
 
 
