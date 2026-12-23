@@ -61,7 +61,9 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   with `_treg.outcome: pending`, its poll descriptor, `reserved_micro` and `charged_micro: null`. Do
   not retry or start another provider: the task may still finish and charge. When an earlier provider
   gave a billed answer that did not settle the question, `_treg.kept` holds it (`served_by`,
-  `outcome`, `output`, `raw`); save it, since the finished task returns only its own answer.
+  `provider`, `outcome`, `output`, `raw`, plus `detail` and the `domain_match`, `name_match`,
+  `confirmation` or `decision` a finished call carries). Read those before using it, and save it: the
+  finished task returns only its own answer.
 - `catalog_get` (`treg catalog get`) on a routed id shows its price, the first few providers and the
   options only that job has; `limit` (`--limit`) lists more providers.
 

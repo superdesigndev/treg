@@ -19,8 +19,9 @@ from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_org_endpoint_quota_call import _enable
 from test_route_decisive import _word
 from test_route_domain_match import TOMBA_OFF, _hunter
-from test_route_verify import ASK, FIND, TOMBA_FIND_PRICE, VERIFY, _relay
+from test_route_verify import ASK, FIND, TOMBA_FIND_PRICE, VERIFY, _relay, verifiers_on  # noqa: F401
 from test_routing import _ERROR_DOCUMENT, _relay_by_provider
+from test_sponsored_call import forwarding, free, sponsor  # noqa: F401
 
 EXTRACT = "treg.web.extract"
 PAGE = {"url": "https://shop.example/p/9"}
@@ -137,6 +138,49 @@ async def test_a_not_found_after_an_uncharged_wall_page_is_still_a_free_404(clie
     assert await _balance(clients) == before
 
 
+BILLED_GONE = (200, {"output": {"data": {"statusCode": 404, "markdown": ""}}, "costUsd": 0.0009})
+
+
+async def test_a_billed_not_found_after_an_uncharged_wall_page_is_a_free_404(clients, providers, monkeypatch):
+    prefer = providers("linkup", "anyapi")
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"linkup": [(200, {"markdown": WALL})], "anyapi": [BILLED_GONE]}, []))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{EXTRACT}", json=PAGE, headers=prefer)
+    assert (r.status_code, r.json()["detail"]["error"]) == (404, "route_not_found"), r.text
+    assert r.json()["detail"]["released_micro"] > 0, "the provider did bill this not-found"
+    assert await _balance(clients) == before and await _holds() == []
+
+
+async def test_a_billed_not_found_adds_nothing_to_the_answer_already_paid_for(clients, providers, monkeypatch):
+    prefer = providers("keenable", "anyapi")
+    first = (200, {"content": WALL})
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({"keenable": [first], "anyapi": [BILLED_GONE]}, []))
+    before = await _balance(clients)
+    r = await clients.post(f"/call/{EXTRACT}", json=PAGE, headers=prefer)
+    meta = _assert_kept(r, ("keenable",), first)
+    assert [(t["outcome"], t["charged_micro"] > 0) for t in meta["tried"]] == [("weak", True), ("not_found", False)]
+    assert meta["charged_micro"] == meta["tried"][0]["charged_micro"] == before - await _balance(clients)
+    call_id = r.headers["X-Treg-Call-Id"]
+    assert await _settled(call_id) == {":r0": meta["charged_micro"]} and await _holds() == []
+    async with session_maker() as db:
+        closes = [e.kind for e in (await db.execute(select(LedgerEntry).where(
+            LedgerEntry.call_id == f"{call_id}:r1", LedgerEntry.kind != "reserve"))).scalars()]
+    assert closes == ["release"]
+
+
+async def test_a_pending_202_marks_a_kept_answer_at_another_domain(clients, providers, monkeypatch):
+    prefer = providers("tomba", "enrow")
+    monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.01)
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"tomba": [TOMBA_OFF], "enrow": [(200, {"id": "job-1"})]}, []))
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers={**STRICT_DOMAIN, **prefer})
+    assert r.status_code == 202, r.text
+    kept = r.json()["_treg"]["kept"]
+    assert (kept["provider"], kept["outcome"], kept["domain_match"]) == ("tomba", "weak", False)
+    assert kept["detail"] == "email at another domain than the one asked"
+
+
 async def test_a_pending_202_carries_the_answer_already_paid_for(clients, providers, monkeypatch):
     prefer = providers("tomba", "bounceban")
     monkeypatch.setattr(call_route, "ROUTED_ASYNC_WAIT_SECONDS", 0.01)
@@ -153,6 +197,7 @@ async def test_a_pending_202_carries_the_answer_already_paid_for(clients, provid
     kept = meta["kept"]
     assert (kept["served_by"], kept["provider"], kept["outcome"]) == ("tomba.people.email.verify", "tomba", "weak")
     assert kept["raw"] == first[1] and kept["output"]["status"] == "accept_all"
+    assert kept["decision"] == {"decided": False, "decided_by": None, "ordered_by": "price"}
     paid = meta["tried"][0]["charged_micro"]
     assert paid > 0
     assert await _settled(r.headers["X-Treg-Call-Id"]) == {":r0": paid}
@@ -245,3 +290,12 @@ async def test_a_charge_reported_by_a_submission_without_a_task_is_released(clie
     assert [(t["outcome"], t["charged_micro"] > 0) for t in meta["tried"]] == [("error", False), ("hit", True)]
     assert await _settled(r.headers["X-Treg-Call-Id"]) == {":r1": meta["charged_micro"]}
     assert before - await _balance(clients) == meta["charged_micro"] and await _holds() == []
+
+
+@pytest.mark.parametrize("sponsor", [{"endpoints": ["tomba.people.email.verify"], "call_max_micro": 1}], indirect=True)
+async def test_a_skip_with_no_typed_refusal_keeps_the_402(free, verifiers_on, sponsor, monkeypatch):
+    """No shipped skip gets here untyped today; a new one must not read as a provider failure."""
+    monkeypatch.setattr(call_route, "_free_stop", lambda *_: {})
+    monkeypatch.setattr(call_service, "relay", _relay({}, []))
+    r = await free.post(f"/call/{VERIFY}", json={"email": "patrick@stripe.com"})
+    assert (r.status_code, r.json()["detail"]["error"]) == (402, "route_max_cost"), r.text

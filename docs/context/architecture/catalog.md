@@ -1147,8 +1147,8 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   child's `not_found` or the end of the plan stops the walk, the call returns the first answer kept
   as weak, unconfirmed, undecided, off-domain, another company's or emptied by filters. A list that
   keeps answers is added there and nowhere else. An answer about another subject
-  (`X-Treg-Route-Complete`) is not kept. A `not_found` still ends the call free when nothing was
-  charged and no answer came from the team's own key.
+  (`X-Treg-Route-Complete`) is not kept. A `not_found` is never charged, and still ends the call
+  free when nothing else was charged and no answer came from the team's own key.
 - **Nobody could be asked**: 402 `route_max_cost` only when the ceiling kept a candidate out; else
   503 `provider_capacity_unavailable` when treg's account is out, or the 429
   `org_endpoint_quota_exceeded` of the team's allowance.
@@ -1182,7 +1182,7 @@ agent-facing contract is `src/treg/web/skill.md`, and each header's exact behavi
   naming the endpoint to call directly.
 - **Async children** go through the shared bridge; one still pending after the wait returns 202 with
   its poll descriptor and stops the walk, because it may still charge. The answer already paid for
-  is in that body as `_treg.kept` and nowhere else: `/tasks/{call_id}` returns the pending child's
+  is in that body as `_treg.kept`, with the marks a finished call gives it (`marks`), and nowhere else: `/tasks/{call_id}` returns the pending child's
   alone. A 2xx submission without a task id is an uncharged error, and the walk goes on.
 - **The answer never hides what treg did**: ignored filters, a capped walk, rows past `limit` and
   rows removed by strict filters are named in `_treg` and in headers; `output` and `raw` are never

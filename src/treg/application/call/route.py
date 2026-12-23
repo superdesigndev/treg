@@ -1589,13 +1589,14 @@ def _errored(errored: list, call_ref: str, attempt: Attempt) -> Attempt:
     return attempt
 
 
-def _kept_view(held: tuple, tried: list) -> dict:
+def _kept_view(held: tuple, tried: list, marks: Callable[[dict, str], dict]) -> dict:
     """`_treg.kept` on a pending 202: the answer already charged, which the 202 would otherwise drop."""
     cand, doc, output, _ = held
     served = cand.endpoint["id"]
-    outcome = next(t.outcome for t in reversed(tried)
+    attempt = next(t for t in reversed(tried)
                    if t.endpoint_id == served and t.outcome in ("hit", "weak", "miss"))
-    return {"served_by": served, "provider": cand.endpoint["provider"], "outcome": outcome,
+    return {"served_by": served, "provider": cand.endpoint["provider"], "outcome": attempt.outcome,
+            **({"detail": attempt.detail} if attempt.detail else {}), **marks(output, attempt.outcome),
             "output": output, "raw": doc}
 
 
@@ -2256,6 +2257,24 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             return best[1]
         return next((held[0] for held in (off_domain, other_name, strict_emptied) if held), None)
 
+    def marks(output: dict, outcome: str) -> dict:
+        """What `_treg` says about whether an answer is about what was asked, confirmed and decided."""
+        if outcome not in ("hit", "weak"):
+            return {}
+        # Disclose whether the hit's mailbox domain matches the domain the caller sent. Never alter
+        # the answer: a LinkedIn-only child that returns a former employer is still a billed hit
+        # (under `X-Treg-Route-Domain-Match: strict`, returned only when nothing on-domain turned up).
+        domain_match = _email_domain_match(plan.identity, output)
+        # companies.enrich asked by name alone: say whether the returned company is the one named.
+        name_match = _company_name_match(plan.contract, given, plan.identity, output)
+        return {**({"domain_match": domain_match} if domain_match is not None else {}),
+                **({"name_match": name_match} if name_match is not None else {}),
+                **({"confirmation": {"field": plan.contract.confirm, "confirmed": confirmed_by is not None,
+                                     "confirmed_by": confirmed_by}} if options.confirm else {}),
+                **({"decision": {"decided": decided_by is not None, "decided_by": decided_by,
+                                 "ordered_by": "quality" if ordered_on and quality else "price"}}
+                   if options.decisive else {})}
+
     # X-Treg-Route-Quality: the whole plan in order of measured answer quality for this identity,
     # the unrated behind in price order. A caller's own X-Treg-Route-Prefer order stands.
     if options.quality and not options.prefer and quality:
@@ -2523,7 +2542,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                         "tier": cand.tier, "outcome": "pending", "tried": [t.view() for t in tried],
                         "call_ref": child.call_ref, "async": async_view,
                         "reserved_micro": reserved, "charged_micro": None,
-                        **({"kept": _kept_view(held, tried)} if (held := kept()) is not None else {}),
+                        **({"kept": _kept_view(held, tried, marks)} if (held := kept()) is not None else {}),
                         **({"dropped": plan.dropped} if plan.dropped else {}),
                     },
                 }
@@ -2592,8 +2611,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             # 410). Every other provider can only find the same nothing, or answer an empty page that
             # reads as a success, so the call ends here with that answer, charging nothing.
             tried.append(Attempt(cand.endpoint["id"], cand.endpoint["provider"], "not_found", response.status, charged))
-            if (held := kept()) is not None and (spent or held[0].tier in ("tool", "credential")):
-                break   # an answer kept so far is paid for: the call ends with it, not free
+            if (held := kept()) is not None and (spent > charged or held[0].tier in ("tool", "credential")):
+                # An answer kept so far is paid for: the call ends with it, and the not-found
+                # itself stays free, as it is when it ends the call alone.
+                spent = _refund_errors([(tried[-1], child.call_ref)], pending, spent)
+                break
             status = response.status if 400 <= response.status < 500 else 404
             raise ResolutionFailed("route_not_found", status_code=status, detail={
                 "error": "route_not_found", "endpoint_id": ep["id"], "served_by": cand.endpoint["id"],
@@ -2922,15 +2944,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
         if tried and all(t.outcome == "skipped" for t in tried) and not (plan.max_hops is not None and hops()):
             # Under max_hops an attempt that was asked can still read as skipped (the provider's
             # account was out): a provider was asked, so it is route_failed below, not a ceiling.
-            if cost_capped:
-                raise ResolutionFailed("route_max_cost", status_code=402, detail={
-                    "error": "route_max_cost", "endpoint_id": ep["id"],
-                    "max_cost_micro": options.max_cost_micro, "charged_micro": spent,
-                    "tried": [t.view() for t in tried],
-                    "message": "no candidate fits the remaining cost ceiling; nothing was charged",
-                })
             _summarize(parent, tried_count=len(tried))
-            if capacity_waits:
+            if capacity_waits and not cost_capped:
                 wait = min(capacity_waits)
                 raise ResolutionFailed("provider_capacity", status_code=503, detail={
                     "error": "provider_capacity_unavailable", "endpoint_id": ep["id"], "retry_after_s": wait,
@@ -2939,10 +2954,16 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                                "capacity where `tried` says so; nothing about your plan or balance changed and "
                                f"nothing was charged. Try again in {wait} s, or use your own key"},
                     retry_after_s=wait)
-            if quota_refusals:
+            if quota_refusals and not cost_capped:
                 first = quota_refusals[0]
                 raise AuthorizationFailed(first.kind, status_code=first.status_code, detail={
                     **first.detail, "charged_micro": spent, "tried": [t.view() for t in tried]})
+            raise ResolutionFailed("route_max_cost", status_code=402, detail={
+                "error": "route_max_cost", "endpoint_id": ep["id"],
+                "max_cost_micro": options.max_cost_micro, "charged_micro": spent,
+                "tried": [t.view() for t in tried],
+                "message": "no candidate fits the remaining cost ceiling; nothing was charged",
+            })
         # One provider's failure does not turn the others' honest "nobody" into treg's 502: when at
         # least one provider answered a miss, the call is a miss, marked `incomplete` when a
         # provider on the way failed (its attempt says which), so a caller can ask again later.
@@ -3080,23 +3101,13 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
             advice_locked = True
     elif options.verify:
         verification = _unchecked("no_hit")   # a miss is never checked; say why
-    # Disclose whether the hit's mailbox domain matches the domain the caller sent. Never alter
-    # the answer: a LinkedIn-only child that returns a former employer is still a billed hit
-    # (under `X-Treg-Route-Domain-Match: strict`, returned only when nothing on-domain turned up).
-    domain_match = (_email_domain_match(plan.identity, output)
-                    if winner_outcome in ("hit", "weak") else None)
+    marked = marks(output, winner_outcome)
+    domain_match = marked.get("domain_match")
     if (domain_match is False and plan.contract.advice_domain_mismatch and not advice_locked):
         advice = plan.contract.advice_domain_mismatch
-    # companies.enrich asked by name alone: say whether the returned company is the one named.
-    name_match = (_company_name_match(plan.contract, given, plan.identity, output)
-                  if winner_outcome in ("hit", "weak") else None)
     ad_hashes_note = (_ad_hashes(output, plan.contract.ad_hashes, winner_outcome)
                       if options.ad_hashes else None)
-    confirmation = ({"field": plan.contract.confirm, "confirmed": confirmed_by is not None, "confirmed_by": confirmed_by}
-                    if options.confirm and winner_outcome in ("hit", "weak") else None)
-    decision = ({"decided": decided_by is not None, "decided_by": decided_by,
-                 "ordered_by": "quality" if ordered_on and quality else "price"}
-                if options.decisive and winner_outcome in ("hit", "weak") else None)
+    confirmation, decision = marked.get("confirmation"), marked.get("decision")
     # A child (or a merge) that answers more rows than the caller's sent `limit` still returns
     # every billed row: routed endpoints wrap the child's answer and never alter it. Disclose the
     # excess on `_treg` (and a header) instead of trimming. Only a limit the caller SENT counts —
@@ -3146,14 +3157,11 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"next_cursor": long_cursor} if long_cursor else {}),
                           **({"paging": paging_note} if paging_note else {}),
                           **({"advice": advice} if advice else {}),
-                          **({"domain_match": domain_match} if domain_match is not None else {}),
-                          **({"name_match": name_match} if name_match is not None else {}),
+                          **marked,
                           "outcome": winner_outcome, "tried": [t.view() for t in tried], "charged_micro": spent,
                           **({"incomplete": True} if incomplete else {}),
                           **({"verification": verification} if verification is not None else {}),
                           **({"ad_hashes": ad_hashes_note} if ad_hashes_note is not None else {}),
-                          **({"confirmation": confirmation} if confirmation is not None else {}),
-                          **({"decision": decision} if decision is not None else {}),
                           **({"upgrade": upgrade} if upgrade is not None else {}),
                           **({"ordered_by": "quality" if ordered_on and quality else "price"} if options.quality else {}),
                           **({"capped": True} if cost_capped else {}),

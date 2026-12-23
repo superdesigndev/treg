@@ -134,8 +134,8 @@ find people or contacts, the bare id runs Pro: keep it for anyone you will conta
   means it has no more.
 - Filters are best-effort: `_treg.ignored_filters` names one the provider could not apply. Check the
   rows.
-- A 202 with `_treg.outcome: pending` is still running and may still charge: do not retry it or start
-  another provider.
+- A 202 with `_treg.outcome: pending` may still charge: do not retry it or switch provider. Save its
+  `_treg.kept`, if any: an answer you paid for.
 - `X-Treg-Route-*` headers can stop at the first miss, enforce your filters or the domain you sent, or
   fill every field. Read `https://treg.to/routing.md` before sending one, or when an answer carries a `_treg`
   field this page does not explain.
