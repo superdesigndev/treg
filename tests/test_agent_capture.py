@@ -11,11 +11,12 @@ endpoint is admin-only.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, update
 from sqlmodel import select
 
 from conftest import make_upstream
@@ -364,6 +365,34 @@ async def test_first_call_reports_check_in_then_the_first_tool(env):
         await s.commit()
         other_id = other.id
     assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
+
+
+async def test_a_first_call_older_than_the_call_records_is_not_replaced_by_a_later_one(env):
+    """`callrecord` begins at the oldest copied or kept week; `Org.first_call_at` does not."""
+    path = f"/orgs/{env.org_id}/first-call"
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    first_call_at = datetime(2026, 1, 2, 3, 4, 5)
+    async with session_maker() as db:
+        (await db.get(Org, env.org_id)).first_call_at = first_call_at
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {
+        "connected": True, "first_call": {"tool": None, "at": first_call_at.isoformat()}}
+
+
+async def test_a_second_call_soon_after_a_first_that_is_gone_is_not_shown_as_the_first(env):
+    """`callrecord` begins between the two, so the oldest call it has for the team is the second."""
+    path = f"/orgs/{env.org_id}/first-call"
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    async with session_maker() as db:
+        begins = (await db.execute(select(CallRecord).order_by(CallRecord.id))).scalars().first()
+        first_call_at = begins.created_at - timedelta(seconds=1)
+        (await db.get(Org, env.org_id)).first_call_at = first_call_at
+        await db.execute(update(CallRecord).values(id=CallRecord.id + 100))
+        await db.commit()
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {
+        "connected": True, "first_call": {"tool": None, "at": first_call_at.isoformat()}}
 
 
 async def test_first_call_ignores_legacy_and_agent_key_use(env):

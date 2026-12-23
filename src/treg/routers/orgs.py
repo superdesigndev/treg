@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import analytics, crypto, email as email_sender, health, localrun
+from .. import analytics, audit, crypto, email as email_sender, health, localrun
 from .. import oauth_providers
 from .. import providers as _providers
 from ..application import call_usage, key_spend
@@ -1224,13 +1224,20 @@ async def team_first_call(
     response.headers["Cache-Control"] = "no-store"
     first_call = None
     if caller.org.first_call_at is not None:
-        row = (await db.execute(
+        # `callrecord` may begin later than the team did, and the oldest call it still has may then be a
+        # second one. Ids count from 1, so a table that begins there was never cut.
+        begins = (await db.execute(select(CallRecord.id, CallRecord.created_at)
+                                   .order_by(CallRecord.id).limit(1))).first()
+        cut = (begins is not None and begins.id > 1
+               and caller.org.first_call_at - audit.CHILD_ROWS_MARGIN < begins.created_at)
+        row = None if cut else (await db.execute(
             select(CallRecord.endpoint_id, CallRecord.tool_name, CallRecord.created_at)
             .where(CallRecord.org_id == org_id, CallRecord.kind == "call",
-                   CallRecord.status_code >= 200, CallRecord.status_code < 400)
+                   CallRecord.status_code >= 200, CallRecord.status_code < 400,
+                   CallRecord.created_at <= caller.org.first_call_at + audit.CHILD_ROWS_MARGIN)
             .order_by(CallRecord.created_at, CallRecord.id).limit(1)
         )).first()
-        # The audit row can be shed under load; first_call_at is not, so it still answers.
+        # The audit row can also be shed under load; first_call_at still answers then.
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}

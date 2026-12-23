@@ -213,7 +213,8 @@ membership.
 
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
 `Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
-call as `{tool, at}` (`tool` is null if the audit row was shed). Until then `first_call` is null.
+call as `{tool, at}` (`tool` is null if the audit row was shed, or if `callrecord` begins later than
+that call: the oldest call it still has could be a second one). Until then `first_call` is null.
 The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
 
 1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
