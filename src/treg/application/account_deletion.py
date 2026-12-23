@@ -23,7 +23,7 @@ from ..infra import team_guard
 from ..infra.db import admin_session_maker
 from ..models import (
     ROLE_RANK, AdClickStash, AffiliateClaim, AffiliateLead, ArenaEvaluation, ArenaRun, CallRecord,
-    CreditBlock, DenyRule, EnterpriseSSO, EnterpriseSSOBlock, EnterpriseSSOIdentity, Invite, LifecycleEmail,
+    CallUsageDay, CreditBlock, DenyRule, EnterpriseSSO, EnterpriseSSOBlock, EnterpriseSSOIdentity, Invite, LifecycleEmail,
     Membership, OAuthCode, OAuthGrant, OAuthRefresh, Org, Referral, ReferralAffiliateEvent,
     ShowcaseApp, ShowcaseVote, SignupPromoClaim, User, WebArenaRun,
 )
@@ -104,6 +104,9 @@ async def _team(db, org: Org, members: list[tuple[Membership, User]]) -> dict:
         CreditBlock.org_id == org.id, CreditBlock.stripe_payment_intent.is_not(None)))).scalar_one()
     last_call = (await db.execute(select(CallRecord.created_at).where(CallRecord.org_id == org.id)
                                   .order_by(CallRecord.created_at.desc()).limit(1))).scalar_one_or_none()
+    if last_call is None:   # calls from before `callrecord` begins are still counted by day
+        last_call = (await db.execute(select(func.max(CallUsageDay.last_at)).where(
+            CallUsageDay.org_id == org.id))).scalar_one()
     return {
         "org_id": org.id, "suspended": org.suspended,
         "members": [{"user_id": u.id, "role": m.role, "machine": is_machine_email(u.email)} for m, u in members],
