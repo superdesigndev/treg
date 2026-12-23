@@ -19,6 +19,7 @@ import json
 import math
 import re
 import shlex
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -137,6 +138,7 @@ class Catalog:
     # lazy per-instance search index (see _search_fields) — never part of identity or repr
     _search_fields: list | None = field(default=None, init=False, repr=False, compare=False)
     _compared: dict | None = field(default=None, init=False, repr=False, compare=False)  # see compared()
+    _search_text: list | None = field(default=None, init=False, repr=False, compare=False)  # see _search_text()
     # lazy per-instance find index (see find_recall.index) — same pattern as _search_fields
     _find_index: object | None = field(default=None, init=False, repr=False, compare=False)
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
@@ -1539,6 +1541,38 @@ def _search_fields(cat: Catalog) -> list[tuple[dict, list[tuple[int, str]]]]:
     return cached
 
 
+def _search_text(cat: Catalog) -> list[tuple[list[int], str, list[int]]]:
+    """`_search_fields` turned on its side: for each field, every row's weight, every row's text
+    joined into one string, and where each row starts in it. One `str.find` over the joined text
+    replaces a Python loop over the rows, and search runs on the event loop."""
+    cached = cat._search_text
+    if cached is None:
+        cached = []
+        for column in zip(*(fields for _, fields in _search_fields(cat))):
+            starts, at = [], 0
+            for _, text in column:
+                starts.append(at)
+                at += len(text) + 1
+            # No needle holds a newline, so a hit never spans two rows.
+            cached.append(([w for w, _ in column], "\n".join(text for _, text in column), [*starts, at]))
+        object.__setattr__(cat, "_search_text", cached)  # frozen dataclass, deliberate
+    return cached
+
+
+def _weights(needles: Iterable[str], cat: Catalog) -> list[int]:
+    """For every row of `_search_fields`, the weight of its best field holding one of `needles`
+    (0: none does)."""
+    out = [0] * len(cat.endpoints)
+    for weights, text, starts in _search_text(cat):
+        for needle in needles:
+            at = text.find(needle)
+            while at >= 0:
+                n = bisect_right(starts, at) - 1
+                out[n] = max(out[n], weights[n])
+                at = text.find(needle, starts[n + 1])
+    return out
+
+
 # A token matching more than this share of the catalog selects nothing — it may still add score
 # where it matches, but a row is never punished for missing it. Statistical stopwords: "data",
 # "api", "get" are corpus filler no hand list would keep up with, while "search" and "tiktok" stay
@@ -1577,19 +1611,21 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     # platform token matches: same-pattern rows still sum identical floats, ties survive.
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
+    # One column of row weights per DIFFERENT word: a list of tool ids pasted as a query says
+    # "tikhub" and "fetch" dozens of times.
+    by_word: dict[str, list[int]] = {}
+    for tok, vs, b in zip(tokens, variants, boost):
+        if tok not in by_word:
+            by_word[tok] = [b * w for w in _weights(vs, cat)]
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden
-                and (row[0].get("kind") != "routed" or routed_live(row[0], cat))]
+        shown = [n for n, (ep, _) in enumerate(rows) if ep["provider"] not in hidden
+                 and (ep.get("kind") != "routed" or routed_live(ep, cat))]
+        rows = [rows[n] for n in shown]
+        by_word = {tok: [column[n] for n in shown] for tok, column in by_word.items()}
     total = len(rows)
-    best: list[list[int]] = []
-    df = [0] * len(tokens)
-    for _, fields in rows:
-        per_tok = [b * max((w for w, text in fields if any(v in text for v in vs)), default=0)
-                   for vs, b in zip(variants, boost)]
-        best.append(per_tok)
-        for i, w in enumerate(per_tok):
-            if w:
-                df[i] += 1
+    columns = [by_word[tok] for tok in tokens]
+    best: list[tuple[int, ...]] = list(zip(*columns))
+    df = [total - column.count(0) for column in columns]
     idf = [math.log(1 + (total - d + 0.5) / (d + 0.5)) for d in df]
     required = [i for i, d in enumerate(df) if d <= SOFT_DF_SHARE * total] \
         or list(range(len(tokens)))
@@ -1620,6 +1656,13 @@ def search(query: str, cat: Catalog, limit: int = 25,
     same scoped or not. `keep` (the `added` window, `added_keep`) works the same way: it drops rows,
     never rescores them, and a routed parent rides in only if it passes it too.
     """
+    scored = _ranked(query, cat, platform, keep)
+    return scored[:max(limit, 0)], len(scored)
+
+
+def _ranked(query: str, cat: Catalog, platform: str | None,
+            keep: Callable[[dict], bool] | None) -> list[tuple[dict, float]]:
+    """Every row `search` admits, best first."""
     focus = provider_focus(query, cat)
     if focus is not None:
         named, rest = focus
@@ -1630,12 +1673,12 @@ def search(query: str, cat: Catalog, limit: int = 25,
             # The named provider's rows first, each still in its own relevance order.
             scored = [(ep, round(s + top + 1, 4)) if ep["provider"] in named else (ep, s) for ep, s in scored]
             scored.sort(key=_search_order)
-            return scored[:max(limit, 0)], len(scored)
+            return scored
     scored = _scored(query, cat, platform, keep)
     scored = [r for r in with_routed_parents(scored, cat)
               if (not platform or r[0]["platform"] == platform) and (keep is None or keep(r[0]))]
     scored.sort(key=_search_order)
-    return scored[:max(limit, 0)], len(scored)
+    return scored
 
 
 def _search_order(row: tuple[dict, float]):
@@ -1900,16 +1943,16 @@ def rank_band(query: str, cat: Catalog, limit: int, platform: str | None = None,
     already dropped the best-measured row cannot put it back. `tie_truncated` is true when the group
     ran past `RERANK_BAND` and the evidence therefore did not get to see all of it.
     """
-    rows, total = search(query, cat, max(limit, 0), platform, keep)
+    ranked = _ranked(query, cat, platform, keep)
+    rows, total = ranked[:max(limit, 0)], len(ranked)
     if not rows or len(rows) >= total:
         return rows, total, False
     # One row PAST the ceiling, so "was the group actually cut?" is observed rather than inferred.
     # The ceiling bounds the EXTRA rows the tie sweep pulls in; it must never return fewer than the
     # caller asked for.
     ceiling = max(limit, RERANK_BAND)
-    wider, _ = search(query, cat, ceiling + 1, platform, keep)
     edge = rows[-1][1]
-    group = [r for r in wider if r[1] >= edge]
+    group = [r for r in ranked[:ceiling + 1] if r[1] >= edge]
     kept = group[:ceiling]
     return kept, total, len(group) > len(kept)
 
