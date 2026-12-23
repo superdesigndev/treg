@@ -178,13 +178,15 @@ async def _can_be_old(scope: Scope, line: datetime, call_refs: list[str]) -> dic
             for first, reserved in [entries.get(ref, (None, None))] if reserved is None or reserved < line}
 
 
-async def children(scope: Scope, line: datetime, parent: CallRecord, since: datetime) -> list[CallRecord]:
-    """The old children of a routed call, by id: the attempts and polls whose reference extends its."""
+async def children(scope: Scope, line: datetime, parent: CallRecord, since: datetime,
+                   margin: timedelta = timedelta(0)) -> list[CallRecord]:
+    """The old children of a routed call, by id: the attempts and polls whose reference extends its.
+    With `margin`, also one whose row was written that long after the parent's."""
     if not parent.call_ref:
         return []
     return await _read_whole(scope, line, ["startsWith(call_ref, {prefix:String})",
                                            "created_at <= {until:DateTime64(6, 'UTC')}"],
-                             {"prefix": f"{parent.call_ref}:", "until": parent.created_at},
+                             {"prefix": f"{parent.call_ref}:", "until": parent.created_at + margin},
                              since=max(since, parent.created_at - audit.CHILD_ROWS_MAX))
 
 

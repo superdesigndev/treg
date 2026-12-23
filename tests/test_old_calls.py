@@ -348,6 +348,16 @@ async def test_every_row_of_several_references_is_read(database, ch, monkeypatch
 
 
 @needs_clickhouse
+async def test_children_written_after_their_parent_are_read_within_the_margin(database, ch):
+    parent = call(1, -300, call_ref="a")
+    await store(parent, *(call(1, at, call_ref=f"a:r{i}") for i, at in enumerate([-310, -200, -100])))
+    await copy(ch)
+    for margin, refs in ((0, ["a:r0"]), (120, ["a:r0", "a:r1"])):
+        found = await old_calls.children(scope(), LINE, parent, SINCE, timedelta(seconds=margin))
+        assert [c.call_ref for c in found] == refs
+
+
+@needs_clickhouse
 async def test_a_set_that_is_too_large_is_a_failure_and_not_a_part(database, ch, monkeypatch):
     monkeypatch.setattr(old_calls, "_MAX_WHOLE", 1)
     await store(call(1, -60, call_ref="a"), call(1, -60, call_ref="b"))
