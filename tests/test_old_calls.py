@@ -212,7 +212,8 @@ async def every_read(scope: Scope, target: CallRecord) -> list[list[CallRecord]]
             [c for c in [await old_calls.by_id(scope, LINE, target.id)] if c],
             [c for c in [await old_calls.by_ref(scope, LINE, target.call_ref)] if c],
             await old_calls.children(scope, LINE, call(scope.org_id, -1, call_ref=target.call_ref.split(":")[0]),
-                                     LINE - timedelta(hours=2))]
+                                     LINE - timedelta(hours=2)),
+            await old_calls.by_refs(scope, LINE, [target.call_ref])]
 
 
 @needs_clickhouse
@@ -221,11 +222,11 @@ async def test_no_read_gives_another_teams_calls(database, ch):
     nobodys = call(None, -60, call_ref="nobodys:r0")
     await store(mine, theirs, nobodys)
     await copy(ch)
-    assert [[c.id for c in found] for found in await every_read(scope(1), mine)] == [[mine.id]] * 5
+    assert [[c.id for c in found] for found in await every_read(scope(1), mine)] == [[mine.id]] * 6
     for target in (theirs, nobodys):
         lists, single = (await every_read(scope(1), target))[:2], (await every_read(scope(1), target))[2:]
         assert [[c.id for c in found] for found in lists] == [[mine.id]] * 2
-        assert single == [[], [], []]
+        assert single == [[]] * 4
         assert await old_calls.on_file(scope(1), LINE, [target.call_ref, mine.call_ref]) == {mine.call_ref}
 
 
@@ -247,7 +248,7 @@ async def test_pins_keep_only_calls_that_carry_every_one(database, ch, value):
     for target in (pinned, *others):
         lists = await every_read(pins, target)
         assert [[c.call_ref for c in found] for found in lists] == [["pinned:r0"]] * 2 + (
-            [["pinned:r0"]] * 3 if target is pinned else [[]] * 3)
+            [["pinned:r0"]] * 4 if target is pinned else [[]] * 4)
     assert await old_calls.on_file(pins, LINE, [c.call_ref for c in others]) == set()
 
 
@@ -258,11 +259,11 @@ async def test_an_end_user_sees_only_its_own_calls(database, ch):
     hers, other = call(1, -60, end_user_id=ann.id, call_ref="hers:r0"), call(1, -60, call_ref="other:r0")
     await store(hers, other)
     await copy(ch)
-    assert [[c.id for c in found] for found in await every_read(scope(end_user=" ann "), hers)] == [[hers.id]] * 5
-    assert (await every_read(scope(end_user="ann"), other))[2:] == [[], [], []]
+    assert [[c.id for c in found] for found in await every_read(scope(end_user=" ann "), hers)] == [[hers.id]] * 6
+    assert (await every_read(scope(end_user="ann"), other))[2:] == [[]] * 4
     # Another team's end user, and one nobody has: no call, never every call.
     for name in ("bob", "nobody"):
-        assert await every_read(scope(end_user=name), hers) == [[]] * 5
+        assert await every_read(scope(end_user=name), hers) == [[]] * 6
 
 
 @needs_clickhouse
@@ -291,7 +292,7 @@ async def test_only_calls_before_the_line_are_read(database, ch):
     await store(before, at)
     await copy(ch)
     found = [[c.id for c in calls] for calls in await every_read(scope(), at)]
-    assert found[:4] == [[before.id], [before.id], [], []]
+    assert [*found[:4], found[5]] == [[before.id], [before.id], [], [], []]
 
 
 @needs_clickhouse
@@ -336,21 +337,42 @@ async def test_a_reference_is_found_whatever_its_ledger_entry_says(database, ch,
 
 
 @needs_clickhouse
+async def test_every_row_of_several_references_is_read(database, ch, monkeypatch):
+    """Over more than one query, both rows of a reference that has two, and none of another team's."""
+    monkeypatch.setattr(old_calls, "_REFS", 2)
+    mine = [call(1, -60 - i, call_ref=ref) for i, ref in enumerate(["a", "a", "b", "c"])]
+    await store(*mine, call(1, -60, call_ref="d"), call(2, -60, call_ref="b"), call(1, 60, call_ref="c"))
+    await copy(ch)
+    found = await old_calls.by_refs(scope(), LINE, ["c", "a", "", "b", "unknown"])
+    assert [c.id for c in found] == [c.id for c in mine]
+
+
+@needs_clickhouse
+async def test_a_set_that_is_too_large_is_a_failure_and_not_a_part(database, ch, monkeypatch):
+    monkeypatch.setattr(old_calls, "_MAX_WHOLE", 1)
+    await store(call(1, -60, call_ref="a"), call(1, -60, call_ref="b"))
+    await copy(ch)
+    assert len(await old_calls.by_refs(scope(), LINE, ["a"])) == 1
+    with pytest.raises(OldCallsUnavailable):
+        await old_calls.by_refs(scope(), LINE, ["a", "b"])
+
+
+@needs_clickhouse
 async def test_no_read_goes_back_before_the_team(database, ch):
     """What a deleted team of the same id left there, one row with a reference and one without."""
     left, mine = call(1, -120, call_ref="left:r0"), call(1, -60, call_ref="mine:r0")
     await store(left, call(1, -120), mine)
     await copy(ch)
     since = Scope(1, LINE - timedelta(seconds=90), None, None)
-    assert [[c.id for c in found] for found in await every_read(since, left)] == [[mine.id]] * 2 + [[]] * 3
-    assert [[c.id for c in found] for found in await every_read(since, mine)] == [[mine.id]] * 5
+    assert [[c.id for c in found] for found in await every_read(since, left)] == [[mine.id]] * 2 + [[]] * 4
+    assert [[c.id for c in found] for found in await every_read(since, mine)] == [[mine.id]] * 6
     assert await old_calls.on_file(since, LINE, ["left:r0", "mine:r0"]) == {"mine:r0"}
 
 
 async def test_a_team_made_at_the_line_never_asks(database, monkeypatch):
     async with server(monkeypatch, FAILURES["error"]) as asked:
         at = Scope(1, LINE, None, None)
-        assert await every_read(at, call(1, -60, id=1, call_ref="ref:r0")) == [[]] * 5
+        assert await every_read(at, call(1, -60, id=1, call_ref="ref:r0")) == [[]] * 6
         assert await old_calls.on_file(at, LINE, ["ref"]) == set()
         assert asked == []
 

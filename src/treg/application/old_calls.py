@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -45,6 +46,7 @@ _IN_FEED = "kind != 'async_poll' AND (kind != 'local_run' OR method = 'GRANT')"
 _LOCAL_RUN = "kind = 'local_run' AND method = 'GRANT'"
 
 _MAX_WHOLE = 5_000   # rows of a set that is read whole: past it the answer is a failure, not a part
+_REFS = 200          # references that one query looks for
 _NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
 _PER_TEAM = 2   # simultaneous reads of one team in this process: fewer than all of ClickHouse's slots
 _reading: Counter[int] = Counter()
@@ -129,17 +131,32 @@ async def by_ref(scope: Scope, line: datetime, call_ref: str) -> CallRecord | No
     return None
 
 
+async def by_refs(scope: Scope, line: datetime, call_refs: list[str]) -> list[CallRecord]:
+    """Every old call with one of these references, by id. More than one row can have the same: an
+    overflow answer and its direct attempt."""
+    possible = list(await _can_be_old(scope, line, call_refs))
+    found = []
+    for start in range(0, len(possible), _REFS):
+        names, params = _refs(possible[start:start + _REFS])
+        found += await _read_whole(scope, line, [f"call_ref IN ({names})"], params)
+    return sorted(found, key=lambda call: call.id)
+
+
 async def on_file(scope: Scope, line: datetime, call_refs: list[str]) -> set[str]:
     """Which of these references name an old call."""
     possible = await _can_be_old(scope, line, call_refs)
-    params = {f"ref{i}": ref for i, ref in enumerate(possible)}
-    if not params:
+    if not possible:
         return set()
-    names = ", ".join(f"{{{name}:String}}" for name in params)
+    names, params = _refs(possible)
     # A reference can name more than one row (an overflow answer and its direct attempt).
     rows = await _select(scope, line, ["call_ref"], [f"call_ref IN ({names})"], params,
                          tail="GROUP BY call_ref", limit=len(params))
     return {ref for ref, in rows}
+
+
+def _refs(call_refs: Iterable[str]) -> tuple[str, dict[str, str]]:
+    params = {f"ref{i}": ref for i, ref in enumerate(call_refs)}
+    return ", ".join(f"{{{name}:String}}" for name in params), params
 
 
 async def _can_be_old(scope: Scope, line: datetime, call_refs: list[str]) -> dict[str, datetime | None]:
