@@ -1,0 +1,7 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Calendar">
+  <!-- A calendar page: a rounded rectangle, a header rule and two binding rings. -->
+  <g fill="none" stroke="#334155" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.5" y="5" width="17" height="15" rx="2"/>
+    <path d="M3.5 9.5h17M8 3.2v3.4M16 3.2v3.4"/>
+  </g>
+</svg>
