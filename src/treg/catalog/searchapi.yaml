@@ -191,6 +191,7 @@ endpoints:
 - id: searchapi.google.serp.ai_mode
   added: '2026-12-23'
   capability: google.serp.ai_mode
+  people_data: true  # `url` reads any image the caller names, a profile or business card included
   platform: google
   domain: search
   scope: any_account
