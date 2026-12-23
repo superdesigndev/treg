@@ -79,10 +79,10 @@ endpoints:
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
-        - {path: response.data.full_name, op: absent}
+        - {path: response.likelihood, op: absent}
     miss:
       status: [404]
-      ok_when: {path: response.data.full_name, op: absent}
+      ok_when: {path: response.likelihood, op: absent}
       means: no person matched (or none above min_likelihood) — an expected outcome (and free, per the cost note), not an API failure; do not retry the same identifiers
     verified: 2026-07-31
     added: '2026-07-28'
@@ -169,10 +169,10 @@ endpoints:
     error:
       when:
         - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
-        - {path: response.name, op: absent}
+        - {path: response.likelihood, op: absent}
     miss:
       status: [404]
-      ok_when: {path: response.name, op: absent}
+      ok_when: {path: response.likelihood, op: absent}
       means: No company matched; a miss is free.
     verified: 2026-07-31
     added: '2026-07-28'
