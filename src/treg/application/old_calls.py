@@ -39,6 +39,8 @@ COLUMNS = (
     "archive_content_hash", "api_key_id", "api_key_name", "api_key_prefix", "served_call_ref",
     "served_content_hash", "route_cost_hit", "end_user_id",
 )
+# What a search of a team's whole history reads: a few columns keep each page cheap.
+_SEARCHED = ("id", "org_id", "created_at", "path", "call_ref", "archive_key_hash")
 # The order of the activity feed among rows of one moment (routers/activity.py): a call is above a
 # local run. Audited polling and a local run's report are no rows of it.
 _RANK = "if(kind = 'local_run', 1, 2)"
@@ -107,6 +109,20 @@ async def newest_by_id(scope: Scope, line: datetime, *, limit: int, since: datet
         params["before_id"] = before_id
     return await _read(scope, line, where, params, order="id DESC", limit=limit, since=since,
                        api_key_id=api_key_id)
+
+
+async def oldest_by_time(scope: Scope, line: datetime, *, limit: int, since: datetime,
+                         after: tuple[datetime, int] | None = None) -> list[CallRecord]:
+    """A page of every old call since `since`, of any kind, oldest first, after `after` (created_at,
+    id): the order the rows are stored in, so a page reads little more than itself. Only the
+    `_SEARCHED` columns are set."""
+    where, params = [], {}
+    if after is not None:
+        since = max(since, after[0])
+        where.append("(created_at, id) > ({at:DateTime64(6, 'UTC')}, {after_id:Int64})")
+        params.update(at=after[0], after_id=after[1])
+    return await _read(scope, line, where, params, order="created_at, id", limit=limit, since=since,
+                       columns=_SEARCHED)
 
 
 async def by_id(scope: Scope, line: datetime, call_id: int) -> CallRecord | None:
@@ -199,10 +215,11 @@ async def _read_whole(scope: Scope, line: datetime, where: list[str], params: di
 
 
 async def _read(scope: Scope, line: datetime, where: list[str], params: dict, *, order: str, limit: int,
-                since: datetime | None = None, api_key_id: int | None = None) -> list[CallRecord]:
-    rows = await _select(scope, line, list(COLUMNS), where, params, tail=f"ORDER BY {order}", limit=limit,
+                since: datetime | None = None, api_key_id: int | None = None,
+                columns: tuple[str, ...] = COLUMNS) -> list[CallRecord]:
+    rows = await _select(scope, line, list(columns), where, params, tail=f"ORDER BY {order}", limit=limit,
                          since=since, api_key_id=api_key_id)
-    calls = [_call(row) for row in rows]
+    calls = [_call(row, columns) for row in rows]
     if any(call.org_id != scope.org_id for call in calls):
         raise RuntimeError("old calls of another team were read")
     await _apply_removals(scope.org_id, calls)
@@ -251,10 +268,11 @@ async def _select(scope: Scope, line: datetime, columns: list[str], where: list[
             del _reading[scope.org_id]
 
 
-def _call(row: list) -> CallRecord:
-    values = dict(zip(COLUMNS, row, strict=True))
+def _call(row: list, columns: tuple[str, ...]) -> CallRecord:
+    values = dict(zip(columns, row, strict=True))
     values["created_at"] = datetime.fromisoformat(values["created_at"])
-    values["tags"] = json.loads(values["tags"]) if values["tags"] is not None else None
+    if values.get("tags") is not None:
+        values["tags"] = json.loads(values["tags"])
     return CallRecord(**values)
 
 
