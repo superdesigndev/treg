@@ -1227,18 +1227,30 @@ def comparable_host(value: Any) -> str | None:
     return h if "." in h and "*" not in h and not h.startswith(".") else None
 
 
-def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
-    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+def _is_google_goto(h: str, path: str) -> bool:
+    return h == "google.com" and (path == "/goto" or path.startswith("/goto/"))
+
+
+def _breadcrumb_link(breadcrumb: Any) -> tuple[str, str, str] | None:
+    """The leading URL of a result's breadcrumb as (URL as written, host, path), or None when the
+    breadcrumb is other text or its host is cut."""
     if not isinstance(breadcrumb, str) or not breadcrumb.lower().startswith(("https://", "http://")):
         return None
-    head, *labels = breadcrumb.split("›")
-    token = head.split(maxsplit=1)[0]
+    token = breadcrumb.split("›", 1)[0].split(maxsplit=1)[0]
     try:
         h, path = host_path(token)
     except ValueError:
         return None
-    if not h or "..." in h or "…" in h:
+    return (token, h, path) if h and "..." not in h and "…" not in h else None
+
+
+def _breadcrumb_on_site(sites: list[tuple[str, str]], breadcrumb: Any, *, strict: bool = False) -> bool | None:
+    """Google display labels can confirm a path but cannot rule one out. Only a complete URL can."""
+    link = _breadcrumb_link(breadcrumb)
+    if link is None:
         return None
+    token, h, path = link
+    head, *labels = breadcrumb.split("›")
     if strict:
         h = comparable_host(h)
         if not h:
@@ -1264,7 +1276,7 @@ def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = Non
         h, path = host_path(url)
     except ValueError:
         return None
-    if h == "google.com" and (path == "/goto" or path.startswith("/goto/")):
+    if _is_google_goto(h, path):
         return _breadcrumb_on_site(sites, breadcrumb, strict=strict)
     if "/url?" in url and (strict or path == "/url"):
         return None
@@ -1273,6 +1285,30 @@ def result_on_site(sites: list[tuple[str, str]], url: Any, breadcrumb: Any = Non
         if not h or "%" in url:
             return None
     return any(on_site(site, (h, path)) for site in sites)
+
+
+def _row_link(row: dict) -> str | None:
+    return next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
+
+
+_FULL_HOST = re.compile(r"[\w-]+(?:\.[\w-]+)+")
+
+
+def goto_destinations(rows: Any) -> list[dict[str, Any]]:
+    """`{index, host}` for each row whose link is a Google /goto link and whose breadcrumb starts
+    with a URL on a complete host. Any other row is left out: its site is unknown or in its link."""
+    found = []
+    for i, row in enumerate(rows if isinstance(rows, list) else []):
+        link = _row_link(row) if isinstance(row, dict) else None
+        try:
+            if link is None or not _is_google_goto(*host_path(link)):
+                continue
+        except ValueError:
+            continue
+        shown = _breadcrumb_link(row.get("breadcrumb"))
+        if shown and _FULL_HOST.fullmatch(shown[1]):
+            found.append({"index": i, "host": shown[1]})
+    return found
 
 
 def no_result_on_site(q: Any, rows: Any) -> bool:
@@ -1287,8 +1323,7 @@ def no_result_on_site(q: Any, rows: Any) -> bool:
     off_site = False
     for row in rows:
         if isinstance(row, dict):
-            link = next((row[k] for k in ("url", "link", "href") if isinstance(row.get(k), str) and row[k]), None)
-            match = result_on_site(sites, link, row.get("breadcrumb"))
+            match = result_on_site(sites, _row_link(row), row.get("breadcrumb"))
             if match is True:
                 return False
             if match is False:
