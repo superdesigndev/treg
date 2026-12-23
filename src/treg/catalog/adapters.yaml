@@ -4469,7 +4469,8 @@ adapters:
   crawl4ai.youtube.channel.videos:
     accepts: [[channel_id]]
     in: {channel_id: body.channel}
-    out: {videos: rows}
+    out: {videos: rows, next_cursor: next_cursor}
+    paging: {cursor: body.cursor}
   # The recipe takes the post's feed URL, the form its live request sends.
   crawl4ai.linkedin.post.comments:
     accepts: [[post_urn], [post_id]]

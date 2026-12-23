@@ -859,6 +859,7 @@ TEXT: dict[str, dict] = {
         "summary": "List the latest videos of a YouTube channel, newest first, with title, link, publish time, "
                    "views and thumbnail.",
         "input": {"channel": "a channel id (UC…), a handle (@name or name) or a channel URL",
+                  "cursor": "the next page: the previous answer's next_cursor, sent with the same channel; valid for 7 days",
                   "limit": "at most 30"},
     },
     "youtube-comments": {

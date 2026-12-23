@@ -1099,7 +1099,14 @@ def test_every_routed_list_adapter_pages_through_a_treg_cursor():
     for eid, adapter in sorted(cat.adapters.items()):
         ep = cat.by_id[eid]
         caps = [c for c in (ep["capability"], *adapter.verified_capabilities) if c in routed]
-        if not adapter.route or not adapter.verified or "next_cursor" not in adapter.out_map or not caps:
+        if not adapter.route or not adapter.verified or not caps:
+            continue
+        if "next_cursor" not in adapter.out_map:
+            path = catalog_store.example_path(eid)
+            sample = json.loads(path.read_text()) if path and path.exists() else None
+            if (isinstance(sample, dict) and sample.get("next_cursor")
+                    and any("cursor" in cat.contracts[c].filters for c in caps)):
+                failures[eid] = "its answer carries next_cursor and the adapter does not map it"
             continue
         if not adapter.paging:
             failures[eid] = "maps out.next_cursor without paging: the provider's own token leaks"
