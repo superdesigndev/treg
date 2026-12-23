@@ -10,6 +10,7 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -169,19 +170,43 @@ def test_a_shim_that_hides_the_launcher_gives_way_to_the_next_treg(box):
     assert (code, out) == (0, f"{box.real}\nls\n"), err
 
 
-def test_a_chain_through_ever_new_shims_ends_in_an_error(box):
-    for n in range(MAX_NODES):
-        _script(box.root / "shims" / str(n) / "treg", f'#!/bin/sh\nexec "{box.npx}/treg" "$@"\n')
-    code, out, err = box.run(box.npx, path=[box.root / "shims" / str(n) for n in range(MAX_NODES)])
-    assert (code, out) == (1, "") and "keeps starting the npm launcher again" in err
+def test_a_shim_that_hides_the_launcher_does_not_stop_the_install(box):
+    shim = _script(box.root / "shims" / "treg", f'#!/bin/sh\nexec "{box.npx}/treg" "$@"\n')
+    code, out, err = box.run(box.npx, "ls", path=[shim.parent])
+    assert (code, out) == (0, f"{box.home}/.local/bin/treg\nls\n"), err
+    assert len(box.curl_log.read_text().splitlines()) == 1
 
 
-def test_an_agent_started_by_treg_can_use_the_launcher_again(box):
-    agent = _script(box.root / "agent" / "treg", f"""#!/bin/sh
-[ "$1" = claude ] && exec "{box.npx}/treg" balance
-echo "ran $1"
+def test_a_loop_the_launcher_cannot_recognize_ends_in_an_error(box):
+    shim = _script(box.root / "shims" / "treg", f"""#!/bin/sh
+[ "$1" = --version ] && echo "treg 1.0.0" && exit
+exec "{box.npx}/treg" "$@"
 """)
-    assert box.run(box.npx, "claude", path=[box.npx, agent.parent])[:2] == (0, "ran balance\n")
+    code, out, err = box.run(box.npx, "ls", path=[shim.parent, box.real.parent])
+    assert (code, out) == (1, "") and "keeps starting the npm launcher again" in err
+    assert not box.curl_log.exists()
+
+
+def test_the_real_treg_is_used_at_every_level_of_nested_agents(box):
+    agent = _script(box.root / "agent" / "treg", f"""#!/bin/sh
+[ "$1" = --version ] && echo "treg 1.0.0" && exit
+echo "level $1"
+[ "$1" = 6 ] || "{box.npx}/treg" $(($1 + 1))
+""")
+    code, out, err = box.run(box.npx, "1", path=[box.npx, agent.parent, box.real.parent])
+    assert (code, out) == (0, "".join(f"level {n}\n" for n in range(1, 7))), err
+    assert not box.curl_log.exists()
+
+
+def test_a_shell_that_kept_an_old_marker_starts_a_new_chain(box):
+    code, out, err = box.run(box.npx, "ls", path=[box.real.parent],
+                             TREG_NPM_LAUNCHER_CHAIN="12:1700000000000")
+    assert (code, out) == (0, f"{box.real}\nls\n"), err
+
+
+def test_a_script_that_only_mentions_the_package_is_a_treg(box):
+    _script(box.real, "#!/bin/sh\n# not @superdesign/treg, nor /x/@superdesign/treg/bin/treg.js\necho mine\n")
+    assert box.run(box.npx, path=[box.npx, box.real.parent])[:2] == (0, "mine\n")
 
 
 def test_windows_skips_npms_shims_and_explains_the_install(box):
@@ -227,3 +252,60 @@ def test_a_signal_reaches_treg_and_its_answer_comes_back(box, sig):
 def test_a_treg_killed_by_a_signal_reports_it(box):
     _script(box.real, "#!/bin/sh\nkill -KILL $$\n")
     assert box.run(box.npx, path=[box.real.parent])[0] == 128 + signal.SIGKILL
+
+
+def test_a_signal_leaves_the_shared_stdin_readable(box):
+    _script(box.real, "#!/bin/sh\ntrap 'go=1; echo caught' INT\necho ready\n"
+                      "while [ -z \"$go\" ]; do sleep 0.05; done\nsleep 0.3\nexec cat\n")
+    proc = box.start(box.npx, path=[box.real.parent])
+    try:
+        assert proc.stdout.readline() == "ready\n"
+        proc.send_signal(signal.SIGINT)
+        assert proc.stdout.readline() == "caught\n"
+        with pytest.raises(subprocess.TimeoutExpired):
+            proc.wait(timeout=1)
+        out, err = proc.communicate("late", timeout=20)
+        assert (proc.returncode, out) == (0, "late"), err
+    finally:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+
+
+ON_A_TERMINAL = """
+import os, pty, sys
+pid, fd = pty.fork()
+if pid == 0:
+    os.execvp("sh", ["sh", "-c", sys.argv[1]])
+seen = b""
+while b"ready" not in seen:
+    seen += os.read(fd, 1024)
+os.write(fd, b"\\x03")
+try:
+    while chunk := os.read(fd, 1024):
+        seen += chunk
+except OSError:
+    pass
+os.waitpid(pid, 0)
+sys.stdout.write(seen.decode())
+"""
+
+
+@pytest.mark.parametrize("command", ["{0}", "sleep 5 | {0}"])
+def test_ctrl_c_on_a_terminal_reaches_treg_once(box, command):
+    _script(box.real, f"""#!{sys.executable}
+import signal, time
+seen = []
+signal.signal(signal.SIGINT, lambda *_: seen.append(1))
+print("ready", flush=True)
+end = time.monotonic() + 1.5
+while time.monotonic() < end:
+    time.sleep(0.01)
+print(f"interrupts={{len(seen)}}")
+""")
+    done = subprocess.run(
+        [sys.executable, "-c", ON_A_TERMINAL, f"trap : INT; {command.format(box.npx / 'treg')}"],
+        env={"PATH": os.pathsep.join(map(str, [box.real.parent, box.tools])), "HOME": str(box.home)},
+        capture_output=True, text=True, timeout=30)
+    assert "interrupts=1" in done.stdout, done
