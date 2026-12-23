@@ -1290,7 +1290,7 @@ adapters:
 
   # ---- Bright Data datasets: a URL-array body built from the identity (routing debt, 2026-08-28)
   brightdata.instagram.user.profile:
-    # Direct calls only: a scrape that finds nothing can hold a routed call for up to a minute.
+    # Direct calls only: the live scrape often does not answer within the routed wait.
     route: false
     accepts: [[username]]
     in:  {}
@@ -1302,7 +1302,7 @@ adapters:
           following: "[0].following", posts_count: "[0].posts_count", is_verified: "[0].is_verified",
           is_private: "[0].is_private", biography: "[0].biography"}
   brightdata.tiktok-profiles:
-    # Direct calls only: a scrape that finds nothing can hold a routed call for up to a minute.
+    # Direct calls only: the live scrape often does not answer within the routed wait.
     route: false
     accepts: [[username]]
     in:  {}
@@ -2058,7 +2058,7 @@ adapters:
 
   # ---- linkedin.user.profile (batch 5) ---------------------------------------------------------
   brightdata.linkedin.user.profile:
-    # Direct calls only: a scrape that finds nothing can hold a routed call for up to a minute.
+    # Direct calls only: the live scrape often does not answer within the routed wait.
     route: false
     accepts: [[linkedin_url]]
     in:  {}
