@@ -598,7 +598,7 @@ endpoints:
         lang: {type: string, required: false, note: "language hint; sentiment covers 100+ languages, entities/salience cover ~13, facts are English-only"}
       queryParams:
         fields: {type: string, required: false, note: "comma-delimited: entities, sentiment, facts, records, categories, sentences, language, summary", example: "entities,sentiment"}
-      note: "different HOST than base_url — nl.diffbot.com. content-type header may be application/json (default) or application/x-www-form-urlencoded. Token rides in the QUERY STRING as documented — putting it in the JSON body instead 401s"
+      note: "different HOST than base_url — nl.diffbot.com. send a JSON body. Token rides in the QUERY STRING as documented — putting it in the JSON body instead 401s"
     test_request:
       queryParams: {fields: "entities,sentiment"}
       bodyType: json
@@ -607,12 +607,13 @@ endpoints:
       value: '1'
       currency: credit
       per: 10000
+      round: up
       unit: character
-      note: 1 credit per 10,000 characters of input (document cap 100,000 chars; request cap 1,000,000 chars) — scales with input length, no single fixed per-call figure to record
+      note: 1 credit per started block of 10,000 characters of text (a document takes up to 100,000)
     provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-28'
+      checked: '2026-12-23'
       confidence: documented
     reserve: {plugin: diffbot.text_characters, max: '100'}
     settle: {plugin: diffbot.text_billed}
