@@ -558,6 +558,9 @@ async def create_invite(
     project_access = await _normalize_project_access(body.project_access, org_id, db)
     if body.landing is not None and not _LANDING_RE.match(body.landing):
         raise HTTPException(status_code=422, detail="landing must be a detail path like /app/skills/<name>")
+    if not await teams.take_invite_slot(db, org_id, caller.user.id):
+        raise HTTPException(status_code=429, detail=(
+            f"a team or an account can send {teams.MAX_INVITES_PER_DAY} invites in 24 hours; try again later"))
     code = crypto.new_token()
     # A second secret for the email link only, never returned here. Neither it nor `code` signs anyone
     # in; /auth/invite-signin only prefills the invitee's address on the login page.

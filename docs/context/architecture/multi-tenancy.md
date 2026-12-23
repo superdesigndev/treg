@@ -257,8 +257,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
   table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
-  409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
-  neither view nor accept.
+  409; a new invite supersedes the prior pending one for that email. Every
+  invite, a repeat to the same address included, counts against a daily limit per team and per
+  inviting account (`teams.take_invite_slot`, 429). Suspended users and orgs can neither view nor
+  accept.
 - **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of
