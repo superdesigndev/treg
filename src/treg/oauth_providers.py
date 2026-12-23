@@ -4987,6 +4987,33 @@ HIREBASE = OAuthProvider(
 )
 
 
+FANTASTICJOBS = OAuthProvider(
+    service="fantasticjobs",
+    display_name="Fantastic.jobs",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Fantastic.jobs API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://fantastic.jobs/api#pricing",
+    setup_action_label="Get your Fantastic.jobs API key",
+    setup_steps=(
+        "Start the 14-day free trial (no credit card) or pick a plan at fantastic.jobs/api.",
+        "Copy your API key from the Fantastic.jobs dashboard.",
+        "Modified jobs need Pro-50k or higher; other plans answer 403 on that endpoint.",
+    ),
+    setup_note="Billed per job returned from a monthly job allowance; an empty page is free. Counts and modified jobs use no jobs, only one request of the plan's monthly request allowance.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search active jobs from 320,000+ employer career sites (106 ATS platforms) and job boards with AI-enriched fields, count matches for free, and follow modified jobs.",
+    base_url="https://data.fantastic.jobs/v1",
+    docs_url="https://developer.fantastic.jobs",
+    probe_path="/active-ats-count?time_frame=1h",  # bills no jobs; a bad key gets HTTP 401 "Authorization Failed"
+)
+
+
 # Lever's Postings API serves every published posting without a key. The API key Lever documents
 # applies only to the application POST, which is not listed.
 LEVER = OAuthProvider(
@@ -5100,7 +5127,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, FANTASTICJOBS, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
