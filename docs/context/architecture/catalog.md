@@ -1222,7 +1222,10 @@ Response: `X-Treg-Route-Outcome`, `-Incomplete`, `-Capped`, `-Confirmed`, `-Deci
   a host's tenants, and a first or last name by many people, so neither alone confirms a subject; an
   answer about another subject waits for a second provider before it can win. A tenant page on a
   hosting domain (a team on notion.so) is a miss for a company asked by its host. A
-  `companies.enrich` hit asked by name alone that names another company is weak; one asked by
+  `companies.enrich` hit asked by name alone that names another company is weak. A brand and its
+  registered name are one company only when the extra words are legal forms or in the closed
+  `_BRAND_SUFFIX_WORDS`; words such as `group`, `systems`, `holdings` and `platforms` also name
+  separate firms, so they stay out, and an unsure pair costs a further lookup. A hit asked by
   domain, website, email or LinkedIn page is not judged by name, since its returned name may be a
   trading or legal name.
 - **Off-target answers** (`question_miss`). `google.serp.organic` and `web.extract` set

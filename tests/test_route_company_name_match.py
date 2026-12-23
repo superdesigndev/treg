@@ -49,16 +49,18 @@ def two_name_children_on(monkeypatch, platform_on):
 PREFER = {"X-Treg-Route-Prefer": "getleadsio,crawl4ai"}
 
 
-async def test_a_hit_naming_the_company_asked_ends_the_call(clients: AsyncClient, two_name_children_on, monkeypatch):
+@pytest.mark.parametrize("registered", ["Northwind Traders, Inc.", "Northwind Traders Technologies, Inc."])
+async def test_a_hit_naming_the_company_asked_ends_the_call(clients: AsyncClient, two_name_children_on, monkeypatch,
+                                                            registered):
     seen = []
     monkeypatch.setattr(call_service, "relay", _relay_by_provider(
-        {"getleads": [_named("getleadsio.companies.enrich", "Northwind Traders, Inc.", "northwind.example")]}, seen))
+        {"getleads": [_named("getleadsio.companies.enrich", registered, "northwind.example")]}, seen))
     r = await clients.post("/call/treg.companies.enrich", json={"name": "Northwind Traders"}, headers=PREFER)
     assert r.status_code == 200, r.text
     d = r.json()
     assert [s[0] for s in seen] == ["getleads"]
     assert d["_treg"]["outcome"] == "hit" and d["_treg"]["name_match"] is True
-    assert d["output"]["name"] == "Northwind Traders, Inc."
+    assert d["output"]["name"] == registered
 
 
 async def test_a_hit_naming_another_company_lets_a_later_matching_hit_win(clients: AsyncClient, two_name_children_on,
@@ -169,7 +171,66 @@ async def test_a_domain_lookup_is_not_judged_by_name(clients: AsyncClient, two_n
     ("Nestlé", "Nestle S.A.", True),
     ("Acme L.L.C.", "Acme", True),
     ("Johnson & Johnson", "Johnson", False),
+    ("Acme Labs", "Acme Software", False),
+    ("Acme Labs", "Labs", False),
 ])
 def test_company_names_match_across_legal_forms_only(asked, got, match):
     contract = catalog_store.load().contracts["companies.enrich"]
     assert call_route._company_name_match(contract, {"name": asked}, {"name": asked}, {"name": got}) is match
+
+
+BRAND_AND_REGISTERED_NAME = [
+    ("Uber", "Uber Technologies, Inc."),
+    ("Palantir", "Palantir Technologies Inc."),
+    ("Akamai", "Akamai Technologies, Inc."),
+    ("Dell", "Dell Technologies Inc."),
+    ("Zebra", "Zebra Technologies Corporation"),
+    ("Keysight", "Keysight Technologies, Inc."),
+    ("Lumen", "Lumen Technologies, Inc."),
+    ("Agilent Technologies, Inc.", "Agilent"),
+    ("Micron", "Micron Technology, Inc."),
+    ("Marvell", "Marvell Technology, Inc."),
+    ("Seagate Technology", "Seagate"),
+    ("Notion", "Notion Labs, Inc."),
+    ("Grafana", "Grafana Labs"),
+    ("Dapper", "Dapper Labs, Inc."),
+    ("Ripple Labs Inc.", "Ripple"),
+    ("Unity", "Unity Software Inc."),
+    ("Guidewire", "Guidewire Software, Inc."),
+    ("Paycom", "Paycom Software, Inc."),
+    ("Veeam Software", "Veeam"),
+    ("Check Point", "Check Point Software Technologies Ltd."),
+]
+
+TWO_COMPANIES = [
+    ("Berkshire Hathaway", "Berkshire Hathaway HomeServices"),
+    ("Berkshire Hathaway", "Berkshire Hathaway Energy"),
+    ("Delta", "Delta Dental"),
+    ("Delta", "Delta Electronics, Inc."),
+    ("Apple", "Apple Leisure Group"),
+    ("Apple", "Apple Bank"),
+    ("Mercury", "Mercury Systems, Inc."),
+    ("Epic Games", "Epic Systems Corporation"),
+    ("Riot", "Riot Platforms, Inc."),
+    ("Volvo", "Volvo Group"),
+    ("Meta", "Meta Materials Inc."),
+    ("Square", "Square Enix Holdings Co., Ltd."),
+    ("Zoom", "ZoomInfo Technologies Inc."),
+    ("Constellation", "Constellation Brands, Inc."),
+    ("Cox", "Cox Communications"),
+    ("Tata", "Tata Motors Limited"),
+    ("Virgin", "Virgin Atlantic"),
+    ("United", "United Rentals, Inc."),
+    ("Mitsubishi", "Mitsubishi Electric Corporation"),
+    ("Amazon", "Amazon Web Services, Inc."),
+]
+
+
+@pytest.mark.parametrize(("asked", "got", "match"), [
+    *((asked, got, True) for asked, got in BRAND_AND_REGISTERED_NAME),
+    *((asked, got, False) for asked, got in TWO_COMPANIES),
+])
+def test_a_brand_matches_its_registered_name_and_no_other_company(asked, got, match):
+    contract = catalog_store.load().contracts["companies.enrich"]
+    for a, b in ((asked, got), (got, asked)):
+        assert call_route._company_name_match(contract, {"name": a}, {"name": a}, {"name": b}) is match
