@@ -1522,8 +1522,11 @@ async def auth_revoke_tokens(
     A browser session, live Default key or legacy org-less identity can request this change.
     The caller receives a fresh session and bootstrap token with the same SSO scope.
     Hash-backed team keys have their own lifecycle."""
-    revoked = await auth_use_cases.revoke_identity_tokens(
-        user.id, sso_org_id=getattr(request.state, "sso_org_id", None))
+    try:
+        revoked = await auth_use_cases.revoke_identity_tokens(
+            user.id, expected_tv=user.token_version, sso_org_id=getattr(request.state, "sso_org_id", None))
+    except auth_use_cases.IdentityLookupError as exc:
+        raise HTTPException(status_code=401, detail="not signed in") from exc
     resp = JSONResponse({"token": revoked.token, "email": revoked.email, "revoked": True})
     resp.headers["Cache-Control"] = "no-store"
     resp.set_cookie(sess.COOKIE, revoked.session_cookie, httponly=True,

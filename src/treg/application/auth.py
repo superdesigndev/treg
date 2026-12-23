@@ -32,6 +32,7 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
+    lock_user,
     read_credential,
     resolve_org,
     sso_team_allowed,
@@ -567,12 +568,16 @@ async def issue_cli_token(
         }
 
 
-async def revoke_identity_tokens(user_id: int, *, sso_org_id: int | None = None) -> RevokedIdentityTokens:
+async def revoke_identity_tokens(
+    user_id: int, *, sso_org_id: int | None = None, expected_tv: int | None = None,
+) -> RevokedIdentityTokens:
     async with database.session_maker() as db:
-        user = await db.get(User, user_id)
-        if user is None:
+        await lock_user(db, user_id)
+        user = await db.get(User, user_id, populate_existing=True)
+        if user is None or user.suspended or (expected_tv is not None and user.token_version != expected_tv):
             raise IdentityLookupError
         user.token_version += 1
+        await mcp_oauth.revoke_user_grants(user_id, db)
         await db.commit()
         return RevokedIdentityTokens(
             token=sess.make_identity(
@@ -1354,6 +1359,10 @@ async def approve_oauth_authorization(
         org_id = made.get("org_id") or 0
         created_team = bool(made.get("created"))
     async with database.session_maker() as db:
+        await lock_user(db, user.id)
+        user = await user_from_session(session_cookie, db)
+        if user is None:
+            raise OAuthServerError("access_denied", "not signed in", status=401)
         if client.client_id in (mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.VENDOR_CONSOLE_CLIENT_ID) and not org_id:
             # A Sheets grant names no team at consent: each request picks one with X-Treg-Org. The
             # token still carries a DEFAULT team, the person's first, for a request that names none.
@@ -1388,15 +1397,10 @@ async def approve_oauth_authorization(
 
 async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                          client_secret: str, scope: str = "") -> dict:
-    """Exchange a refresh token for a new access token, ROTATING the refresh token as we go.
-
-    The retired row is kept, not deleted. That is what makes a replay recognisable: a deleted token
-    looks merely unknown, while a retired one tells us somebody used a credential that had already
-    been spent — and at that point the safe reading is that it was copied.
-    """
+    """Rotate a refresh token and issue access for the family's current team."""
     async with database.session_maker() as db:
-        row = (await db.execute(select(OAuthRefresh).where(
-            OAuthRefresh.token_hash == crypto.hash_token(refresh_token)))).scalar_one_or_none() if refresh_token else None
+        lookup = select(OAuthRefresh).where(OAuthRefresh.token_hash == crypto.hash_token(refresh_token))
+        row = (await db.execute(lookup)).scalar_one_or_none() if refresh_token else None
         if row is not None:
             _authenticate_client(row.client_id, client_secret)
             # Hosted Claude repeats the retired resource and reconnects only on invalid_grant.
@@ -1409,11 +1413,15 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         if row is None:
             raise OAuthServerError("invalid_grant", "unknown refresh token")
 
+        await lock_user(db, row.user_id)
+        row = (await db.execute(lookup.execution_options(populate_existing=True))).scalar_one_or_none()
+        if row is None:
+            raise OAuthServerError("invalid_grant", "unknown refresh token")
         if row.retired_at is not None:
-            # Already spent. Either a client retried after a dropped response, or someone else has a
-            # copy — indistinguishable from here, so assume the worse one and end the whole family. The
-            # cost of being wrong is one sign-in; the cost of the other mistake is somebody's balance.
-            killed = await revoke_refresh_family(row.family_id, "reuse detected", db)
+            killed = (await revoke_refresh_family(row.family_id, "reuse detected", db)
+                      if row.retired_reason == mcp_oauth.ROTATED_REASON else 0)
+            if not killed:
+                raise OAuthServerError("invalid_grant", "Grant revoked. Sign in again.")
             await db.commit()
             # `CallRecord` has no column for the family or the kill count; audit drops unknown
             # telemetry keys with a warning on every occurrence, so they go to the log instead.
@@ -1479,7 +1487,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             raise OAuthServerError("invalid_grant", "sign in through this team's SSO again")
 
         now = datetime.now(timezone.utc).replace(tzinfo=None)
-        row.retired_at, row.retired_reason = now, "rotated"
+        row.retired_at, row.retired_reason = now, mcp_oauth.ROTATED_REASON
         db.add(row)
         replacement = await issue_refresh(family_id=row.family_id, client_id=row.client_id,
                                            user_id=row.user_id, org_id=live_org_id,
@@ -1492,6 +1500,40 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         return {"access_token": access, "token_type": "Bearer",
                 "expires_in": mcp_oauth.ACCESS_TTL_SECONDS, "scope": row.scope,
                 "refresh_token": replacement}
+
+
+async def _validate_oauth_code(
+    row: OAuthCode, db: AsyncSession, *, client_id: str, client_secret: str,
+    redirect_uri: str, code_verifier: str, resource: str,
+) -> User:
+    if row.expires_at < datetime.now(timezone.utc).replace(tzinfo=None):
+        raise OAuthServerError("invalid_grant", "code expired")
+    if client_id and client_id != row.client_id:
+        raise OAuthServerError("invalid_grant", "code was issued to a different client")
+    _authenticate_client(row.client_id, client_secret)
+    if redirect_uri != row.redirect_uri:
+        raise OAuthServerError(
+            "invalid_grant", "redirect_uri does not match the one the code was issued for",
+        )
+    if not mcp_oauth.verify_pkce(code_verifier, row.code_challenge):
+        raise OAuthServerError(
+            "invalid_grant", "code_verifier does not match the code_challenge",
+        )
+    if resource and not _same_mcp_resource(resource, row.resource):
+        raise OAuthServerError(
+            "invalid_target", "resource does not match the one that was consented to",
+        )
+
+    user = await db.get(User, row.user_id)
+    if user is None or user.suspended:
+        raise OAuthServerError(
+            "invalid_grant", "the account behind this grant is no longer active",
+        )
+    member = (await db.execute(select(Membership).where(
+        Membership.user_id == row.user_id, Membership.org_id == row.org_id))).scalar_one_or_none()
+    if member is None or not await sso_team_allowed(db, member, row.sso_org_id):
+        raise OAuthServerError("invalid_grant", "sign in through this team's SSO again")
+    return user
 
 
 async def exchange_oauth_token(
@@ -1511,62 +1553,42 @@ async def exchange_oauth_token(
         )
 
     async with database.session_maker() as db:
-        row = (await db.execute(select(OAuthCode).where(OAuthCode.code == code))
-               ).scalar_one_or_none() if code else None
+        pending = (await db.execute(select(OAuthCode.id, OAuthCode.user_id, OAuthCode.resource)
+                                    .where(OAuthCode.code == code))).one_or_none() if code else None
+        if pending is None:
+            raise OAuthServerError("invalid_grant", "unknown or already-redeemed code")
+        if mcp_oauth.is_legacy_v2_resource(pending.resource):
+            raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
+
+        await lock_user(db, pending.user_id)
+        row = (await db.execute(delete(OAuthCode).where(
+            OAuthCode.id == pending.id, OAuthCode.code == code,
+        ).returning(OAuthCode))).scalar_one_or_none()
         if row is None:
             raise OAuthServerError("invalid_grant", "unknown or already-redeemed code")
 
-        if mcp_oauth.is_legacy_v2_resource(row.resource):
-            raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
-
-        # DELETE FIRST. A code is single-use, and holding it while validating leaves a window where two
-        # redemptions both read it. Everything below is validated against values already in hand.
-        await db.delete(row)
-        await db.commit()
-
-        if row.expires_at < datetime.now(timezone.utc).replace(tzinfo=None):
-            raise OAuthServerError("invalid_grant", "code expired")
-        if client_id and client_id != row.client_id:
-            raise OAuthServerError("invalid_grant", "code was issued to a different client")
-        _authenticate_client(row.client_id, client_secret)
-        if redirect_uri != row.redirect_uri:
-            raise OAuthServerError(
-                "invalid_grant", "redirect_uri does not match the one the code was issued for",
+        try:
+            user = await _validate_oauth_code(
+                row, db, client_id=client_id, client_secret=client_secret,
+                redirect_uri=redirect_uri, code_verifier=code_verifier, resource=resource,
             )
-        if not mcp_oauth.verify_pkce(code_verifier, row.code_challenge):
-            raise OAuthServerError(
-                "invalid_grant", "code_verifier does not match the code_challenge",
-            )
-        if resource and not _same_mcp_resource(resource, row.resource):
-            raise OAuthServerError(
-                "invalid_target", "resource does not match the one that was consented to",
-            )
-
-        user = await db.get(User, row.user_id)
-        if user is None or user.suspended:
-            raise OAuthServerError(
-                "invalid_grant", "the account behind this grant is no longer active",
-            )
-        member = (await db.execute(select(Membership).where(
-            Membership.user_id == row.user_id, Membership.org_id == row.org_id))).scalar_one_or_none()
-        if member is None or not await sso_team_allowed(db, member, row.sso_org_id):
-            raise OAuthServerError("invalid_grant", "sign in through this team's SSO again")
+        except OAuthServerError:
+            await db.commit()  # A refused exchange consumes the single-use code too.
+            raise
 
         token = mcp_oauth.make_access_token(
             user_id=row.user_id, org_id=row.org_id, scope=row.scope,
             audience=mcp_oauth.normalize_resource(row.resource),  # heal pre-normalization spellings
             token_version=user.token_version, sso_org_id=row.sso_org_id)
-        if row.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
-            # It reads the identity once and keeps its own session: no grant is left behind.
-            return {"access_token": token, "token_type": "Bearer",
+        response = {"access_token": token, "token_type": "Bearer",
                     "expires_in": mcp_oauth.ACCESS_TTL_SECONDS, "scope": row.scope}
-        refresh = await issue_refresh(family_id=_secrets.token_urlsafe(16), client_id=row.client_id,
-                                       user_id=row.user_id, org_id=row.org_id, resource=row.resource,
-                                       scope=row.scope, db=db, sso_org_id=row.sso_org_id)
+        if row.client_id != mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+            response["refresh_token"] = await issue_refresh(
+                family_id=_secrets.token_urlsafe(16), client_id=row.client_id, user_id=row.user_id,
+                org_id=row.org_id, resource=row.resource, scope=row.scope, db=db, sso_org_id=row.sso_org_id,
+            )
         await db.commit()
-        return {"access_token": token, "token_type": "Bearer",
-                "expires_in": mcp_oauth.ACCESS_TTL_SECONDS, "scope": row.scope,
-                "refresh_token": refresh}
+        return response
 
 
 async def vendor_console_identity(bearer: str) -> dict | None:
