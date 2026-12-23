@@ -235,7 +235,7 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
     with pytest.raises(auth_use_cases.OAuthServerError, match="access_denied"):
         await auth_use_cases.approve_oauth_authorization(
             session_cookie=scoped, decision="allow", org_id=other_id, **args)
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=scoped, decision="allow", org_id=org_id, **args)
     tokens = await auth_use_cases.exchange_oauth_token(
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
@@ -261,7 +261,7 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
     verifier = "before-enforcement-verifier"
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     resource = mcp_oauth.mcp_resource_url()
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=regular, decision="allow", org_id=org_id,
         client_id=client_id, redirect_uri="https://client.test/cb", response_type="code",
         code_challenge=challenge, code_challenge_method="S256", resource=resource, scope="treg:call")

@@ -82,6 +82,11 @@
     },
     {
       "args": [],
+      "class": "treg.routers.signup_cookies.AffiliateClickMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
       "class": "treg.api._SecurityHeadersMiddleware",
       "kwargs": {}
     },

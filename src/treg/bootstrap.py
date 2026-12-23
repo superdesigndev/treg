@@ -48,6 +48,7 @@ from .infra.catalog_observations import (
 )
 from .routers import call as call_routes
 from .routers import sponsored_forward
+from .routers.signup_cookies import AffiliateClickMiddleware
 from .routers import view as view_routes
 
 
@@ -117,6 +118,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/tools/{service}', ('GET',), 'tools_provider'),
     ('/pricing', ('GET',), 'pricing_page'),
     ('/sitetrack.js', ('GET',), 'sitetrack_js'),
+    ('/visit', ('GET',), 'visit'),
     ('/docs', ('GET',), 'docs_page'),
     ('/tool-requests', ('POST',), 'create_tool_request'),
     ('/feedback', ('POST',), 'submit_feedback'),
@@ -1093,6 +1095,8 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
         app.add_middleware(sponsored_forward.SponsoredForwardMiddleware)
     app.add_middleware(_LegacyHostRedirectMiddleware)
     app.add_middleware(_SecurityHeadersMiddleware)
+    if role != "dataplane":
+        app.add_middleware(AffiliateClickMiddleware)
     app.add_middleware(_ClientNoticeMiddleware)
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)

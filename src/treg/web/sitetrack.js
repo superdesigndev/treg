@@ -69,6 +69,14 @@
   } catch (e) { /* never break the page for an attribution cookie */ }
 
   try {
+    var dub = new URLSearchParams(window.location.search).get('dub_id') || '';
+    if (/^[A-Za-z0-9_-]{1,64}$/.test(dub)) {
+      fetch('/visit?dub_id=' + encodeURIComponent(dub), {credentials: 'same-origin', keepalive: true})
+        .catch(function () {});
+    }
+  } catch (e) { /* never break the page for an attribution cookie */ }
+
+  try {
     var key = '{POSTHOG_KEY}', host = '{POSTHOG_HOST}' || 'https://eu.i.posthog.com';
     if (!key || key.charAt(0) === '{' || window.__phInit) return;
     window.__phInit = true;

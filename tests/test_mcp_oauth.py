@@ -330,6 +330,7 @@ async def test_the_whole_flow_end_to_end(clients):
 
     approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id}, follow_redirects=False)
     assert approved.status_code == 302
+    assert not any(h.startswith("treg_dub=") for h in approved.headers.get_list("set-cookie"))
     loc = approved.headers["location"]
     assert loc.startswith("https://client.test/cb?") and "state=xyz" in loc
     code = loc.split("code=")[1].split("&")[0]
@@ -965,6 +966,7 @@ async def test_a_new_account_gets_its_first_team_at_consent(clients):
     r = await clients.post("/oauth/authorize", data={**params, "org_id": 0, "decision": "allow"},
                            follow_redirects=False)
     assert r.status_code == 302 and "code=" in r.headers["location"], r.text
+    assert any(h.startswith('treg_dub="";') and "Max-Age=0" in h for h in r.headers.get_list("set-cookie"))
     code = r.headers["location"].split("code=")[1].split("&")[0]
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code, "redirect_uri": "https://client.test/cb",
