@@ -1009,3 +1009,9 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     monkeypatch.setattr(mcp, "_run_call", run)
     return seen
+
+
+def link_answers(response) -> bool:
+    """A page answers here, or it moved to the site in front of treg.to."""
+    return response.status_code == 200 or (
+        response.status_code == 301 and response.headers["location"].startswith("https://treg.to/"))
