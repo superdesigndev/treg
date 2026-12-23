@@ -2122,7 +2122,9 @@ row.
   the row's header (one older than the column, or recorded while the row read no header) leaves
   the figure unknown, and `missing` does not apply. A path figure reads the stored body;
   otherwise the outcome picks `bill.error` or `bill.miss`
-  (free by default, `charged`, or a number of units at the unit price capped at the hold) and a hit
+  (free by default, `charged`, a number of units at the unit price capped at the hold, or for a miss
+  `metered`: what the `settle.usage` meter reads, 0 when the answer has none; ranking and the shown
+  price still treat such a miss as free) and a hit
   is charged. A free outcome with no settle evidence observes a charge of 0, as a row in today's
   spelling records a free miss, so the call record and the stats fallback read it alike. A charged
   answer costs its `count` (non-null items; `response` itself counts a bare top-level array; beside

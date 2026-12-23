@@ -643,6 +643,9 @@ def charge(terms: dict, basis_: dict, hold: int, status: int, doc: object, *, ra
     rule = {"error": bill.get("error", "free"), "miss": bill.get("miss", "free")}.get(judged.state, "charged")
     if rule == "free":
         return (0 if evidence is None else evidence), 0
+    if rule == "metered":
+        used = _usage(basis_, doc if doc is not None else _last_line(raw)) or 0
+        return used, used
     if rule != "charged":
         return evidence, min(amount(terms, rule) + _base(terms), hold)
     return evidence, _settled(terms, basis_, hold, doc, raw, evidence)
