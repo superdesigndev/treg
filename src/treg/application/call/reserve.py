@@ -709,36 +709,42 @@ def _waiting_line(org, prefs: dict | None, sees_billing: bool) -> str:
     if since_s < _REFILL_RUNNING_S or left_s <= 0:
         return ""
     if org.autotopup_failures and sees_billing:
-        return ("  auto top-up:    on, but the last automatic charge could not be completed, and the next one "
-                f"waits about {math.ceil(left_s / 60)} more minutes. Retrying before that does not help. A team "
-                "admin can check the card or top up by hand on the Billing tab of the dashboard.")
-    return (f"{_auto_on_line(prefs)}\n  next refill:    none can start yet, so retrying now does not help. A team "
-            "admin can top up by hand on the Billing tab of the dashboard.")
+        return ("  auto top-up:    on, but the last automatic charge could not be completed (check the card), "
+                f"and the next one waits about {math.ceil(left_s / 60)} more minutes.")
+    return f"{_auto_on_line(prefs)}\n  next refill:    none can start yet."
 
 
-def _above_threshold_line(prefs: dict, required_micro: int) -> str:
+def _above_threshold_line(prefs: dict) -> str:
+    return ("  auto top-up:    on, but no automatic refill will come for this call: it needs more than the "
+            f"${ledger.usd(prefs['threshold_micro']):g} refill threshold, and the balance is not below that "
+            "threshold.")
+
+
+def _held_advice(held: str, required_micro: int, retry_can_pass: bool) -> str:
     dollars = math.ceil(required_micro / 1_000_000)
     or_raise = (f", or raise the refill threshold to ${dollars} or more,"
-                if dollars <= billing.TOPUP_MAX_USD else "")
-    return ("  auto top-up:    on, but no refill will come for this call: it needs more than the "
-            f"${ledger.usd(prefs['threshold_micro']):g} refill threshold, and the balance is not below that "
-            f"threshold. Retrying does not help. A team admin can top up by hand{or_raise} on the Billing tab "
-            "of the dashboard.")
+                if held == "above_threshold" and dollars <= billing.TOPUP_MAX_USD else "")
+    retry = ("The call can pass once calls now running finish, or after a manual top-up." if retry_can_pass
+             else "Retrying now does not help.")
+    return f"{retry} A team admin can top up by hand{or_raise} on the Billing tab of the dashboard."
 
 
 def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None, *,
                           required_micro: int, balance_micro: int, free_micro: int,
-                          waiting_line: str = "", declined_line: str = "",
+                          short: bool, whole_micro: int | None, waiting_line: str = "", declined_line: str = "",
                           sees_billing: bool = True, first_topup: bool = False,
                           card_idle: bool = False, recovery: dict | None = None) -> ReservationFailed:
+    """`short` is a shortfall the database confirmed: without it the money may be the team's and
+    only out of reach for a moment, so nothing is said about a refill. `whole_micro` is the
+    team's money with open holds added back; unread, a retry is not ruled out."""
     wallet, alt = wallet_and_alternative(mk)
     # A team that keeps hitting this by hand is the one that should hear about auto top-up; a team
     # that already has it on needs to know it is the cooldown/cap holding, not a missing card —
     # otherwise the natural reading of "add funds" is that auto top-up is broken.
-    held = None
-    if auto_on and free_micro >= prefs["threshold_micro"]:
-        held, auto_line = "above_threshold", _above_threshold_line(prefs, required_micro)
-    elif auto_on and waiting_line:
+    held, retry_can_pass = None, whole_micro is None or whole_micro >= required_micro
+    if auto_on and short and free_micro >= prefs["threshold_micro"]:
+        held, auto_line = "above_threshold", _above_threshold_line(prefs)
+    elif auto_on and short and waiting_line:
         held, auto_line = "waiting", waiting_line
     elif auto_on:
         auto_line = _auto_on_line(prefs)
@@ -752,6 +758,8 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
         auto_line = "  auto top-up:    off. A team admin can manage it on the Billing tab of the dashboard."
     else:
         auto_line = f"  auto top-up:    off — refill automatically instead: {AUTOTOPUP_ON_COMMAND}"
+    if held:
+        auto_line += " " + _held_advice(held, required_micro, retry_can_pass)
     recovery = recovery or {"action": "topup", "command": "treg topup"}
     return ReservationFailed("insufficient_balance", status_code=402, detail={
         "error": "insufficient_balance",
@@ -764,7 +772,7 @@ def _insufficient_balance(mk: MarketplaceCall, auto_on: bool, prefs: dict | None
         "estimated_cost_micro": required_micro,
         "topup_url": "/app#billing",
         "autotopup_enabled": auto_on,
-        **({"autotopup_held": held} if held else {}),
+        **({"autotopup_held": held, "retry_can_pass": retry_can_pass} if held else {}),
         "recovery": recovery,
         "provider": mk.provider,
         "endpoint_id": mk.endpoint_id,
@@ -889,7 +897,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         _note_fast_refusal(caller.org_id)
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=charged,
                                     balance_micro=marked.mark.balance_micro,
-                                    free_micro=marked.mark.free_micro, waiting_line=waiting_line,
+                                    free_micro=marked.mark.free_micro, short=True,
+                                    whole_micro=marked.mark.whole_micro, waiting_line=waiting_line,
                                     declined_line=declined_line, sees_billing=sees_billing,
                                     first_topup=first_topup, card_idle=card_idle, recovery=recovery)
     listed = (retry_short and not keyless_payer.get()
@@ -1012,7 +1021,8 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
     except ledger.InsufficientBalance as exc:
         # The team's counter may hold what the balance is short of, or another request may just
         # have given it back: `onto_balance` puts it on the balance, or says it is not there.
-        onto = (await allowance_runtime.onto_balance_or_short(caller.org_id, exc.required_micro)
+        onto = (await allowance_runtime.onto_balance_or_short(
+                    caller.org_id, exc.required_micro, whole=auto_on)
                 if retry_short else allowance_runtime.Onto(
                     False, shown_micro=await allowance_runtime.shown_when_short(caller.org_id)))
         if onto.moved:
@@ -1029,13 +1039,14 @@ async def _platform_reserve(mk: MarketplaceCall, caller: Caller, meta: CallMeta 
         # A store that did not answer this call's read is not asked to write: one wait, not two.
         if onto.short and marked.answered and empty_balance.ttl_s() > 0:
             await empty_balance.remember(caller.org_id, exc.required_micro, shown,
-                                         exc.balance_micro)
+                                         exc.balance_micro, onto.whole_micro)
             # A credit that committed between the confirmation and the write cleared nothing:
             # read the team's money once more, and take the mark back if it now reaches.
             if not await allowance_runtime.still_short(caller.org_id, exc.required_micro):
                 await empty_balance.clear([caller.org_id])
         raise _insufficient_balance(mk, auto_on, prefs, required_micro=exc.required_micro,
                                     balance_micro=shown, free_micro=exc.balance_micro,
+                                    short=onto.short, whole_micro=onto.whole_micro,
                                     waiting_line=waiting_line, declined_line=declined_line,
                                     sees_billing=sees_billing, first_topup=first_topup,
                                     card_idle=card_idle, recovery=recovery) from exc

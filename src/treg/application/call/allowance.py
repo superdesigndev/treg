@@ -812,11 +812,14 @@ class Onto(NamedTuple):
     """`onto_balance`'s answer, and whether the refusal is a confirmed shortfall (`short`): the
     database alone said the money is not there, wherever it sits. `shown_micro` on a refusal
     is the balance the team is shown (`shown_when_short`) when its allowance hold has some of
-    it, else None: the balance the reserve read is the shown one."""
+    it, else None: the balance the reserve read is the shown one. `whole_micro` on a confirmed
+    shortfall, when asked for, is the team's money with every open hold added back
+    (`allowance.unspent`): what the same call could meet once the calls now running end."""
 
     moved: bool
     short: bool = False
     shown_micro: int | None = None
+    whole_micro: int | None = None
 
 
 async def still_short(org_id: int, amount_micro: int) -> bool:
@@ -830,16 +833,21 @@ async def still_short(org_id: int, amount_micro: int) -> bool:
         return False
 
 
-async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
+async def onto_balance_or_short(org_id: int, amount_micro: int, *, whole: bool = False) -> Onto:
+    whole_micro = None
     async with session_maker() as db:
-        free = await allowance.unheld_free(db, org_id)
+        if whole:
+            free, whole_micro = await allowance.free_and_unspent(db, org_id)
+        else:
+            free = await allowance.unheld_free(db, org_id)
         if free >= amount_micro:
             return Onto(True)
         if not enabled_for(org_id):
-            return Onto(False, short=True)
+            return Onto(False, short=True, whole_micro=whole_micro)
         bound = await allowance.credit_bound(db, org_id)
     if bound < amount_micro:
-        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound))
+        return Onto(False, short=True, shown_micro=await shown_when_short(org_id, free, bound),
+                    whole_micro=whole_micro)
     async with _team_lease(org_id) as lease:
         if lease != "acquired":
             return Onto(False, shown_micro=await shown_when_short(org_id, free, bound))

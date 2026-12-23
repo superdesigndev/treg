@@ -884,7 +884,7 @@ async def test_402_above_the_refill_threshold_says_no_refill_will_come(clients: 
     d = await _refill_refusal(clients, balance_micro=700, autotopup_threshold_micro=500)
     assert d["autotopup_held"] == "above_threshold" and d["autotopup_enabled"] is True
     (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
-    assert "needs more than the $0.0005 refill threshold" in line and "Retrying does not help" in line
+    assert "needs more than the $0.0005 refill threshold" in line and "Retrying now does not help" in line
     assert "top up by hand, or raise the refill threshold to $1 or more" in line
     assert "treg topup" not in line and "http" not in line
     below = await _refill_refusal(clients, balance_micro=400)

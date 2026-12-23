@@ -1684,8 +1684,8 @@ def test_the_balance_hint_reads_a_hub_price_and_keeps_the_empty_text():
 
 @pytest.mark.parametrize("fields,says", [
     ({"balance_micro": 700, "autotopup_threshold_micro": 500}, "raise that threshold under Team → Billing"),
-    ({"balance_micro": 700, "waited_s": 120}, "its next refill cannot start yet"),
-    ({"balance_micro": 0, "waited_s": 120}, "its next refill cannot start yet"),
+    ({"balance_micro": 700, "waited_s": 120}, "the next automatic refill cannot start yet"),
+    ({"balance_micro": 0, "waited_s": 120}, "the next automatic refill cannot start yet"),
 ])
 async def test_a_402_no_refill_can_follow_never_says_to_wait_and_retry(clients, monkeypatch, fields, says):
     from datetime import UTC, datetime, timedelta
@@ -1718,6 +1718,37 @@ async def test_a_402_no_refill_can_follow_never_says_to_wait_and_retry(clients, 
     assert "Do not retry" in out["hint"] and says in out["hint"]
     assert "retry_after" not in out and "retry_after" not in out["hint"]
     assert ("still run, and so do free tools" in out["hint"]) is (fields["balance_micro"] > 0)
+
+
+async def test_a_402_running_calls_can_cover_keeps_retry_after(clients, monkeypatch):
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.domain import money as ledger
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, datetime.now(UTC).replace(tzinfo=None)
+        org.balance_micro, org.autotopup_threshold_micro = 1_100, 500
+        await db.commit()
+        await ledger.reserve(db, org_id, "running", 400)
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    assert out["status"] == 402 and out["body"]["detail"]["balance_micro"] == 700
+    assert int(out["retry_after"]) >= 5 and "Do not retry" not in out["hint"]
+    assert "no automatic refill will come" in out["hint"]
+    assert "can pass once calls now running finish, or after a manual top-up" in out["hint"]
 
 
 async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypatch):
