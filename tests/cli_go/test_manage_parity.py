@@ -466,6 +466,13 @@ def _err(text: str) -> str:
     return normalize(text)
 
 
+GO_AGENT_BODIES = {
+    "org_agent_new_defaults": {"name": "ci-bot", "tool_access": None, "project_access": None},
+    "org_agent_new_no_tty": {"name": "ci-bot"},
+    "org_agent_new_empty_tools": {"name": "bot", "tool_access": []},
+}
+
+
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_command(fake, tmp_path, go_bin, name):
     case = CASES[name]
@@ -483,7 +490,14 @@ def test_command(fake, tmp_path, go_bin, name):
         assert normalize(go.err) == normalize("treg: " + py.err.strip().splitlines()[-1] + "\n"), (py.err, go.err)
     else:
         assert _err(py.err) == _err(go.err), (py.err, go.err)
-    assert _requests(py_seen) == _requests(go_seen)
+    expected = _requests(py_seen)
+    if name in GO_AGENT_BODIES:
+        method, path, headers, body = expected[-1]
+        assert (method, path) == ("POST", "/orgs/7/agents")
+        defaults = {"role": "member", "daily_call_cap": -1, "local_run_enabled": True, "tool_access": None}
+        assert body == defaults | GO_AGENT_BODIES[name]
+        expected[-1] = method, path, headers, GO_AGENT_BODIES[name]
+    assert expected == _requests(go_seen)
     assert py_cfg == go_cfg
     assert py_files == go_files
 
