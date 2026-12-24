@@ -307,10 +307,10 @@ async def require_identity(
     x_treg_org: str = Header(default=""),
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
-) -> User:
+) -> Identity:
     identity = await _account(request, x_treg_token, x_treg_org, treg_session, db)
     managed_keys.touch(identity.api_key)
-    return identity.user
+    return identity
 
 
 _PERSON_REQUIRED = "sign in with `treg login` or the dashboard to act for your account"

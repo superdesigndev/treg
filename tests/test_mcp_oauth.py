@@ -1115,6 +1115,81 @@ async def _as(email: str) -> dict:
     return {"X-Treg-Token": _sess.make_identity(user.id, token_version=user.token_version)}
 
 
+@pytest.mark.parametrize("resource,missing_grant", [
+    ("{mcp}v2", False), ("{mcp}v2/", True),
+    ("https://alias.example/mcp/v2", True), ("https://alias.example/mcp/v2/", False),
+    ("", True),
+])
+async def test_retired_connector_cannot_be_listed_moved_or_refreshed(clients, monkeypatch, resource, missing_grant):
+    from conftest import drain_background_writes, statements_seen
+    from sqlmodel import select
+    from treg.infra.db import session_maker
+    from treg.models import OAuthGrant, OAuthRefresh
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    tokens, client_id, org_id = await _grant_full(clients, "retired@example.test")
+    clients.headers.pop("X-Treg-Token")
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    async with session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(OAuthRefresh.org_id == org_id))).scalar_one()
+        family = row.family_id
+        row.resource = resource.format(mcp=mcp_oauth.mcp_resource_url())
+        if not resource:
+            row.scope = "treg:catalog treg:directory"
+        if missing_grant:
+            await db.delete(await db.get(OAuthGrant, family))
+        await db.commit()
+
+    await drain_background_writes()
+    with statements_seen() as statements:
+        listed = await clients.get("/oauth/grants")
+        assert listed.status_code == 200 and listed.json() == []
+        for team in (other["org"], "unknown-team"):
+            moved = await clients.post(f"/oauth/grants/{family}/team", json={"team": team})
+            assert moved.status_code == 404
+            assert moved.json() == {"detail": f"no live grant '{family}' on this account"}
+        refreshed = await clients.post("/oauth/token", data={
+            "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id})
+        assert refreshed.status_code == 400
+        assert refreshed.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
+    assert all(sql.startswith("select") for sql in statements), statements
+    async with session_maker() as db:
+        grant = await db.get(OAuthGrant, family)
+        if missing_grant:
+            assert grant is None
+        else:
+            assert grant.current_org_id == org_id
+
+
+async def test_grant_management_keeps_current_resources_in_a_mixed_list(clients, monkeypatch):
+    from treg.infra.db import session_maker
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    uid = session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"]
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    mcp_url = mcp_oauth.mcp_resource_url()
+    async with session_maker() as db:
+        for family, client, resource, scope in [
+            ("current", "current-client", mcp_url, "treg:directory"),
+            ("alias", "alias-client", "https://alias.example/mcp", "treg:directory"),
+            ("sheets", mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.sheets_resource_url(), mcp_oauth.SHEETS_SCOPE),
+            ("m365", mcp_oauth.M365_CLIENT_ID, mcp_url, "treg:call"),
+            ("legacy", "old-client", mcp_url + "v2/", ""),
+            ("current", "old-client", mcp_url + "v2/", ""),
+        ]:
+            await mcp_oauth.issue_refresh(family_id=family, client_id=client, user_id=uid, org_id=org_id,
+                                          resource=resource, scope=scope, db=db)
+        await db.commit()
+
+    listed = (await clients.get("/oauth/grants")).json()
+    assert {g["grant"] for g in listed} == {"current", "alias", "sheets", "m365"}
+    assert [g["client"] for g in listed if g["grant"] == "current"] == ["current-client"]
+    for grant in listed:
+        moved = await clients.post(f"/oauth/grants/{grant['grant']}/team", json={"team": other["org"]})
+        assert moved.status_code == 200 and moved.json()["team"] == other["org"]
+
+
 async def test_the_team_on_a_grant_can_be_moved_without_reconnecting(clients):
     """The consent screen's choice was invisible and permanent: an agent reported a slug, `treg org
     ls` listed the teams of whoever was logged in THERE, and those need not be the same account.

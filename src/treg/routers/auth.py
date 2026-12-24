@@ -599,6 +599,7 @@ _CLI_HTTP_ERRORS = {
     "wrong_code": (400, "that code doesn't match the one in your terminal"),
     "not_member": (403, "not a member of that team"),
     "sign_in_through_sso": (403, "sign in through this team's SSO"),
+    "org_suspended": (403, "this team is suspended - pick another team"),
     "default_key_disabled": (
         409, "Your Default key for this team is disabled. A team admin can enable it in Team > API Keys; "
         "then pick the team again, or pick another one.",
@@ -761,6 +762,7 @@ _LOGIN_CSS = (
     ".team{justify-content:space-between;gap:12px;min-height:56px;padding:9px 18px;border-radius:14px;"
     "text-align:left}"
     ".team .tn{display:flex;flex-direction:column;gap:1px;min-width:0}"
+    ".team:disabled{cursor:not-allowed}"
     ".team .tnm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".team .tm{font-size:12px;font-weight:400;color:var(--muted)}"
     ".team.primary .tm{color:var(--inverse-ink);opacity:.7}"
@@ -832,15 +834,17 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   const inp=document.createElement('input');inp.id='newteam';inp.placeholder='Team name, e.g. Superdesign';inp.autocomplete='off';box.appendChild(inp);
   const b=document.createElement('button');b.className='btn primary';b.textContent='Create team \\u2192';b.onclick=createTeam;box.appendChild(b);
   inp.addEventListener('keyup',e=>{if(e.key==='Enter')createTeam()});inp.focus();return}
- if(orgs.length>1){const l=document.createElement('div');l.className='pick';l.textContent='Signed in as '+d.email+'. Pick a team';box.appendChild(l)}
- orgs.forEach((o,i)=>{const b=document.createElement('button');b.className='btn team'+((i===0&&orgs.length>1)?' primary':'');b.onclick=()=>approve(o.slug);
+ const first=orgs.find(o=>!o.suspended);
+ if(!first||orgs.length>1){const l=document.createElement('div');l.className='pick';
+  l.textContent='Signed in as '+d.email+'. '+(first?'Pick a team':'No active team available. All your teams are suspended.');box.appendChild(l)}
+ orgs.forEach(o=>{const b=document.createElement('button');b.className='btn team'+(o===first?' primary':'');
+  if(o.suspended)b.disabled=true;else b.onclick=()=>approve(o.slug);
   const tn=document.createElement('div');tn.className='tn';
   const nm=document.createElement('div');nm.className='tnm';nm.textContent=o.name+(o.personal?' (personal)':'');
-  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
+  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.suspended?'Suspended':o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
-  if(orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
-  box.appendChild(b)});
- if(orgs.length===1){box.firstChild.classList.add('primary')}}
+  if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
+  box.appendChild(b)})}
 async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
@@ -1507,7 +1511,7 @@ async def auth_cli_token(
             sso_org_id=getattr(request.state, "sso_org_id", None),
         )
     except auth_use_cases.IdentityLookupError as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     response.headers["Cache-Control"] = "no-store"
     return result
 

@@ -169,12 +169,14 @@ slug on start rides to the `signup_completed` event as `source`.
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
-After checking the code, membership and SSO, approval checks the selected team's live Default
-key state. A disabled key raises `default_key_disabled` internally. The response is 409 with
-`Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
+After checking the code, membership and SSO, approval refuses a suspended team with 403 and
+leaves the pairing pending. Both approval and `GET /auth/cli-token` check suspension before
+provisioning a Default key. A disabled key at approval raises `default_key_disabled` internally.
+The response is 409 with `Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
 still returns `pending`. The page links to Team > API Keys for that team and keeps
 the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
-teams without caching key availability in the picker.
+suspended teams last. The picker disables them without caching key availability and offers
+team creation only for an empty list.
 
 State lives in the database `Ephemeral` table so every worker and instance shares it. Approve
 locks the pairing row with a no-op update (works on PostgreSQL and SQLite), then commits the

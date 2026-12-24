@@ -723,7 +723,8 @@ Lifecycle rules:
   `OAuthRefresh.org_id` never changes, so a retired-token replay is audited against the team that
   token named. `OAuthGrant.granted_at` is the consent time, so rotation never makes an old
   authorization look new. A refresh racing a move cannot revert it.
-- **Live means non-retired and non-expired** (`refresh_is_live`) for refresh, listing and moves.
+- **Live means non-retired and non-expired** (`refresh_is_live`). Listing and team moves also
+  exclude retired connector resources (`grant_is_manageable`) before repairing missing family rows.
   Getting started's `has_live_grant` applies the same test in SQL to the user's refresh tokens
   for the current MCP audience or a configured alias, including older spellings without the
   trailing slash. Sheets and retired connector grants do not count.

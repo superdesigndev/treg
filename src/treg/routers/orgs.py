@@ -471,13 +471,13 @@ org_entry_router = app
 
 @app.get("/orgs")
 async def list_orgs(
-    user: User = Depends(require_identity),
+    identity: Identity = Depends(require_identity),
     x_treg_token: str = Header(default=""),
     x_treg_org: str = Header(default=""),
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
 ) -> list[dict]:
-    orgs = await teams.visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db)
+    orgs = await teams.visible_orgs(identity.user.id, x_treg_token, x_treg_org, treg_session, db)
     for o in orgs:
         o.pop("previous_slug", None)
         o["avatar_url"] = images.public_url(o.pop("avatar_key", None))
@@ -499,10 +499,16 @@ async def home(
     try:
         caller = await require_member(request, x_treg_token, x_treg_org, treg_session, db)
         user = caller.user
+        bootstrap = False
     except NoTeam:
-        caller, user = None, await require_identity(request, x_treg_token, x_treg_org, treg_session, db)
+        caller = None
+        identity = await require_identity(request, x_treg_token, x_treg_org, treg_session, db)
+        user, bootstrap = identity.user, identity.bootstrap
     count = len(await teams.visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db))
-    return await home_app.summary(db, user.email, caller, teams=count)
+    state = await home_app.summary(db, user.email, caller, teams=count)
+    if bootstrap and count > 0:
+        state["account_hint"] = "treg login   # sign in again and pick a team"
+    return state
 
 
 @view.renders(home)
