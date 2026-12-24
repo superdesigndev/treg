@@ -212,7 +212,8 @@ omitted settings. After a team rename, use the name shown by `GET /orgs/{id}/age
 ambiguous name or shared identity returns 409. Rotate by exact key ID in that case. If a new
 agent's address is already taken, choose another name. `connected` checks are one indexed
 existence query scoped to the live key, never a history scan; an old key's history cannot confirm
-a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
+a new key. For the days `callrecord` no longer holds whole (before `whole_from`), activity of its agent
+since the key was made, in `CallUsageDay`, answers instead: an agent has one live key at a time. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.
 
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once

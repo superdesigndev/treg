@@ -15,7 +15,7 @@ from sqlmodel import select
 from .. import analytics, crypto, email as email_sender, health, localrun
 from .. import oauth_providers
 from .. import providers as _providers
-from ..application import call_usage, key_spend
+from ..application import call_record_partitions, call_usage, key_spend
 from ..application import enterprise_sso
 from ..application import home as home_app
 from ..application import images
@@ -59,6 +59,7 @@ from ..models import (
     ApiKey,
     Bundle,
     CallRecord,
+    CallUsageDay,
     DenyRule,
     Invite,
     Membership,
@@ -1109,21 +1110,29 @@ async def agent_connection(
 ) -> dict:
     """Whether this agent's issued key has checked in or made a call. No roster or usage scan."""
     _require_admin_of(org_id, caller)
-    email = (await db.execute(
-        select(User.email).join(Membership, Membership.user_id == User.id)
+    key = (await db.execute(
+        select(User.email, ApiKey.created_at).join(Membership, Membership.user_id == User.id)
         .join(ApiKey, ApiKey.membership_id == Membership.id)
         .where(Membership.org_id == org_id, User.id == user_id,
                ApiKey.id == api_key_id, ApiKey.org_id == org_id,
                ApiKey.kind == managed_keys.AGENT_KIND, ApiKey.state == managed_keys.ACTIVE)
-    )).scalar_one_or_none()
-    if email is None or not is_agent_email(email):
+    )).one_or_none()
+    if key is None or not is_agent_email(key.email):
         raise HTTPException(status_code=404, detail="unknown active agent key")
     # (org_id, api_key_id, id) already has an index. EXISTS stops at the first matching row and
     # never loads evidence bodies, counts usage, or groups the observed-agent history.
     connected = (await db.execute(select(select(CallRecord.id).where(
         CallRecord.org_id == org_id, CallRecord.api_key_id == api_key_id,
-        CallRecord.user_email == email,
+        CallRecord.user_email == key.email,
     ).exists()))).scalar_one()
+    # Its rows may have left `callrecord`: for the days that no longer holds whole, the usage history says
+    # when the agent was active. An agent has one live key, so activity since this key was made is its own.
+    if not connected and (whole := await call_record_partitions.whole_from(db)) is not None:
+        connected = (await db.execute(select(select(CallUsageDay.day).where(
+            CallUsageDay.org_id == org_id, CallUsageDay.day >= key.created_at.strftime("%Y-%m-%d"),
+            CallUsageDay.day < whole.strftime("%Y-%m-%d"),
+            CallUsageDay.user_email == key.email, CallUsageDay.last_at >= key.created_at,
+        ).exists()))).scalar_one()
     response.headers["Cache-Control"] = "no-store"
     return {"connected": connected}
 
