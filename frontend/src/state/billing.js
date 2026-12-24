@@ -141,7 +141,7 @@ async saveMemberCap(){ this.memberCapErr='';
       }catch(e){ this.memberCapErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.memberCapBusy=false; } },
 // Top-ups use our credit ledger; subscription invoices come from Stripe and never change balance.
-    async loadBillingHistory(){ if(!this.canAdmin || !this.billing || !this.billing.configured){ this.bhist={items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
+    async loadBillingHistory(){ if(!this.canAdmin || !this.billing){ this.bhist={items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
       this.bhist={...this.bhist,loading:true,error:false}; const live=this.ticket('billingHistory');
       const cursor=this.bhistCursors[this.bhistPage]||'';
       const query=new URLSearchParams({kind:this.bhistFilter,limit:'20',cursor});

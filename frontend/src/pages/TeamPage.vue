@@ -674,16 +674,19 @@ export default {
                         </div>
                       </div>
                     </div>
+                  </template>
 
-                    <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
-                      <div class="lbl">Credits from treg</div>
-                      <DataTable :columns="CREDIT_COLUMNS" :rows="bhist.credits" :row-key="c => String(c.id)" style="max-width:760px;margin-top:4px">
-                        <template #cell-date="{ row: c }">{{bhistDate(c.created_at)}}</template>
-                        <template #cell-amount="{ row: c }"><span class="mono" style="color:var(--green)">+{{money(c.amount_micro)}}</span></template>
-                        <template #cell-note="{ row: c }"><span class="muted">{{c.note}}</span></template>
-                      </DataTable>
-                    </div>
+                  <!-- From our own ledger, so it shows without Stripe too. -->
+                  <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+                    <div class="lbl">Credits from treg</div>
+                    <DataTable :columns="CREDIT_COLUMNS" :rows="bhist.credits" :row-key="c => String(c.id)" style="max-width:760px;margin-top:4px">
+                      <template #cell-date="{ row: c }">{{bhistDate(c.created_at)}}</template>
+                      <template #cell-amount="{ row: c }"><span class="mono" style="color:var(--green)">+{{money(c.amount_micro)}}</span></template>
+                      <template #cell-note="{ row: c }"><span class="muted">{{c.note}}</span></template>
+                    </DataTable>
+                  </div>
 
+                  <template v-if="billing.configured">
                     <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
                       <div class="lbl">Payment history</div>
                       <p class="sub" style="margin:8px 0 0">Top-ups add to your tool balance. SSO subscriptions are billed separately.</p>

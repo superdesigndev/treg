@@ -93,29 +93,32 @@ for (const [width, height] of [[1440, 1000], [390, 844]] as const) {
       }
     })
 
-    test('credits from treg show their whole reason on the Billing tab', async ({ page }) => {
-      const note = 'Between Sep 3 and Dec 24, some post lookups that found nothing were charged by mistake. This is fixed.'
-      await page.route(url => url.pathname === '/billing', async route => {
-        const body = await (await route.fetch()).json()
-        await route.fulfill({ json: { ...body, configured: true } })
+    for (const configured of [true, false]) {
+      test(`credits from treg show their whole reason on the Billing tab, ${configured ? 'with' : 'without'} Stripe`, async ({ page }) => {
+        const note = 'Between Sep 3 and Dec 24, some post lookups that found nothing were charged by mistake. This is fixed.'
+        await page.route(url => url.pathname === '/billing', async route => {
+          const body = await (await route.fetch()).json()
+          await route.fulfill({ json: { ...body, configured } })
+        })
+        await page.route(url => url.pathname === '/billing/history', route => route.fulfill({ json: {
+          items: [], next_cursor: null, stripe_ok: true,
+          credits: [
+            { id: 2, amount_micro: 14760, note: 'One post lookup was charged by mistake.', created_at: '2026-12-24T10:00:00Z' },
+            { id: 1, amount_micro: 220000, note, created_at: '2026-12-24T09:00:00Z' },
+          ],
+        } }))
+        await signIn(page, `credits-${width}-${configured}`)
+        await page.goto('about:blank')
+        await page.goto('/app#orgs/billing')
+        const reason = page.getByText(note)
+        await expect(reason).toBeVisible()
+        await expect(page.getByText('+$0.22', { exact: true })).toBeVisible()
+        const box = (await reason.boundingBox())!
+        expect(box.x + box.width).toBeLessThanOrEqual(width)
+        await expect(page.getByText('Payment history', { exact: true })).toHaveCount(configured ? 1 : 0)
+        await expectClean(page, 'the Billing tab with credits')
       })
-      await page.route(url => url.pathname === '/billing/history', route => route.fulfill({ json: {
-        items: [], next_cursor: null, stripe_ok: true,
-        credits: [
-          { id: 2, amount_micro: 14760, note: 'One post lookup was charged by mistake.', created_at: '2026-12-24T10:00:00Z' },
-          { id: 1, amount_micro: 220000, note, created_at: '2026-12-24T09:00:00Z' },
-        ],
-      } }))
-      await signIn(page, `credits-${width}`)
-      await page.goto('about:blank')
-      await page.goto('/app#orgs/billing')
-      const reason = page.getByText(note)
-      await expect(reason).toBeVisible()
-      await expect(page.getByText('+$0.22', { exact: true })).toBeVisible()
-      const box = (await reason.boundingBox())!
-      expect(box.x + box.width).toBeLessThanOrEqual(width)
-      await expectClean(page, 'the Billing tab with credits')
-    })
+    }
   })
 }
 
