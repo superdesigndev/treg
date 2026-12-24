@@ -555,9 +555,10 @@ when it is not). See [agent payments](../architecture/agent-payments.md).
 **`X-Treg-Body-Encoding`** (`base64`, `gzip`, `base64+gzip`): CDN WAFs 403 bodies that match
 injection signatures, which skill recipes and proxied calls legitimately carry. The pure-ASGI
 `_BodyDecodeMiddleware` restores the bytes and fixes `content-length` before routing, so both
-Pydantic routes and the relay see plaintext; malformed is a clean 400. After delivering the
-decoded body it delegates later `receive()` calls to the original channel and forwards only a
-real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
+Pydantic routes and the relay see plaintext; malformed is a clean 400. It runs before
+authentication, so `gzip` may appear once and may expand to at most 32 MiB (413 past it). After
+delivering the decoded body it delegates later `receive()` calls to the original channel and
+forwards only a real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
 
 **Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD
 marketing pages to `public_url` only for anonymous visitors (`treg_session` is host-scoped). The
