@@ -1,26 +1,26 @@
 {
   "object": "account",
   "account_id": "acct_xxxxxxxxxxxxxxxx",
-  "email_masked": "t*******************@qa.invalid",
+  "email_masked": "o****@example.com",
   "tier": "standard",
   "status": "active",
   "livemode": true,
   "key": {
     "prefix": "rc_live_xxxxxx",
-    "label": "treg-catalog-verify",
+    "label": "my-key",
     "scopes": [
       "read",
       "execute"
     ],
-    "created_at": "2026-12-11T20:40:16.974061Z",
-    "last_used_at": "2026-12-21T16:39:51.384346Z"
+    "created_at": "2026-01-01T00:00:00Z",
+    "last_used_at": "2026-01-01T00:00:00Z"
   },
   "balance": {
     "currency": "USD",
-    "available_micros": 4508500,
-    "available_usd": 4.5085,
-    "held_micros": 72000,
-    "held_usd": 0.072
+    "available_micros": 10000000,
+    "available_usd": 10.0,
+    "held_micros": 0,
+    "held_usd": 0.0
   },
   "limits": {
     "auto_approve_max_usd": 0.25,

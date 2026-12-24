@@ -3277,7 +3277,7 @@ LEGENDSGAMBIT = OAuthProvider(
     setup_note="Connecting checks the key with the free account endpoint.",
     auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Check where a business ranks in Google Maps across a hex or square grid, priced per delivered point.",
+    summary="Plan, scan and audit where a business ranks in Google Maps across a hex or square grid.",
     base_url="https://gambit.cto-legends.com",
     docs_url="https://gambit.cto-legends.com/docs",
     probe_path="/v1/account",

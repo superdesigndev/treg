@@ -1,12 +1,12 @@
 {
   "object": "job",
-  "id": "7945801f-6571-4d3d-8d64-b8815a2059a2",
+  "id": "36db3260-534a-4931-92de-71c0cff35737",
   "tool": "geogrid_scan",
   "status": "queued",
   "execution_mode": "async",
   "replayed": false,
   "deduplicated": false,
-  "created_at": "2026-12-21T16:39:50.581306Z",
+  "created_at": "2026-12-24T19:13:05.762508Z",
   "finished_at": null,
   "progress": {
     "stage": "queued",
@@ -32,10 +32,10 @@
     "released_micros": 0,
     "cache_hit": false,
     "settled": false,
-    "balance_after_micros": 4540000,
-    "balance_after_usd": 4.54
+    "balance_after_micros": 10000000,
+    "balance_after_usd": 10.0
   },
   "links": {
-    "self": "/v1/jobs/7945801f-6571-4d3d-8d64-b8815a2059a2"
+    "self": "/v1/jobs/36db3260-534a-4931-92de-71c0cff35737"
   }
 }

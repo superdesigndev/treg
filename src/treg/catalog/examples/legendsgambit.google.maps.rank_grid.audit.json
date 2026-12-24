@@ -1,0 +1,41 @@
+{
+  "object": "job",
+  "id": "7de06941-22a4-40ee-b992-1d093979b82f",
+  "tool": "geogrid_audit",
+  "status": "queued",
+  "execution_mode": "async",
+  "replayed": false,
+  "deduplicated": false,
+  "created_at": "2026-12-24T19:13:05.441630Z",
+  "finished_at": null,
+  "progress": {
+    "stage": "queued",
+    "stage_label": "Queued for execution",
+    "progress_pct": 0,
+    "units_planned": 1,
+    "units_delivered": 0,
+    "elapsed_seconds": 0,
+    "eta_seconds": 45,
+    "recommended_poll_seconds": 15
+  },
+  "billing": {
+    "currency": "USD",
+    "charged_micros": 0,
+    "charged_usd": 0.0,
+    "charged_display": "$0.00",
+    "unit_price_micros": null,
+    "units_planned": 1,
+    "units_delivered": 0,
+    "units_failed_refunded": 0,
+    "max_cost_micros": 760000,
+    "held_micros": 760000,
+    "released_micros": 0,
+    "cache_hit": false,
+    "settled": false,
+    "balance_after_micros": 10000000,
+    "balance_after_usd": 10.0
+  },
+  "links": {
+    "self": "/v1/jobs/7de06941-22a4-40ee-b992-1d093979b82f"
+  }
+}
