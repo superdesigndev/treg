@@ -568,20 +568,119 @@ async def test_a_slow_clickhouse_holds_no_connection_and_few_requests(database, 
     assert {type(r) for r in done} == {OldCallsUnavailable}
 
 
-async def test_one_team_cannot_take_every_place(database, monkeypatch):
+EMPTY = _http('{"data": [], "rows": 0}')
+MOST = old_calls._PER_TEAM + old_calls._WAITING_PER_TEAM   # reads of one team at once, those that wait included
+
+
+def reads(count: int, org: int = 1) -> list[asyncio.Task]:
+    return [asyncio.create_task(old_calls.by_id(scope(org), LINE, i + 1)) for i in range(count)]
+
+
+async def until(condition) -> None:
+    async with asyncio.timeout(5):
+        while not condition():
+            await asyncio.sleep(0.005)
+
+
+@pytest.fixture
+async def held(database, monkeypatch):
+    """A ClickHouse that answers a query when the test lets it: the id each running one asks for, in
+    order, with what lets it go."""
+    running: dict[int, asyncio.Event] = {}
+
+    async def query(_sql, params, **_limits):
+        running[params["id"]] = asyncio.Event()
+        await running[params["id"]].wait()
+        return []
+
+    async with server(monkeypatch, b""):
+        monkeypatch.setattr(clickhouse, "query", query)
+        yield running
+
+
+async def test_a_burst_of_one_teams_reads_is_answered_whole(database, monkeypatch):
+    async with server(monkeypatch, EMPTY) as asked:
+        assert await asyncio.gather(*reads(MOST)) == [None] * MOST
+    assert len(asked) == MOST
+
+
+async def test_a_teams_reads_take_turns_in_the_order_they_came(held):
+    burst = reads(6)
+    for i in range(1, 7):
+        await until(lambda i=i: i in held)
+        assert len(held) <= i - 1 + old_calls._PER_TEAM
+        held[i].set()
+    assert await asyncio.gather(*burst) == [None] * 6 and list(held) == [1, 2, 3, 4, 5, 6]
+
+
+async def test_a_team_with_too_many_waiting_reads_is_told_at_once(held):
+    burst = reads(MOST + 3)
+    await until(lambda: sum(t.done() for t in burst) == 3)
+    assert [type(t.exception()) for t in burst[MOST:]] == [OldCallsUnavailable] * 3
+    assert len(held) == old_calls._PER_TEAM
+    for t in burst:
+        t.cancel()
+    await asyncio.gather(*burst, return_exceptions=True)
+
+
+async def test_a_team_that_waits_does_not_hold_up_another(held):
+    burst = reads(MOST)
+    await until(lambda: len(held) == old_calls._PER_TEAM)
+    other = asyncio.create_task(old_calls.by_id(scope(2), LINE, 1000))
+    await until(lambda: 1000 in held)
+    held[1000].set()
+    assert await other is None and not any(t.done() for t in burst)
+    for t in burst:
+        t.cancel()
+    await asyncio.gather(*burst, return_exceptions=True)
+
+
+async def test_a_cancelled_read_frees_its_place(held):
+    burst = reads(MOST)
+    await until(lambda: len(held) == old_calls._PER_TEAM)
+    burst[0].cancel()    # one that runs
+    burst[2].cancel()    # the next in line
+    await until(lambda: 4 in held)
+    assert 3 not in held
+    more = reads(2)      # and both may be asked again
+    await asyncio.sleep(0.05)
+    assert not any(t.done() for t in more)
+    for t in (*burst, *more):
+        t.cancel()
+    await asyncio.gather(*burst, *more, return_exceptions=True)
+    again = reads(1)
+    held.clear()
+    await until(lambda: 1 in held)
+    held[1].set()
+    assert await again[0] is None
+
+
+async def test_a_turn_that_does_not_come_ends_within_the_reads_time(database, monkeypatch):
     monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
     async with server(monkeypatch, None) as asked:
-        busy = [asyncio.create_task(old_calls.by_ref(scope(1), LINE, "ref")) for _ in range(12)]
-        await asyncio.sleep(0.2)
-        # Over its share a team is told at once, and another team's read still gets through.
-        assert (len(asked), sum(t.done() for t in busy)) == (old_calls._PER_TEAM, 12 - old_calls._PER_TEAM)
-        other = asyncio.create_task(old_calls.by_ref(scope(2), LINE, "ref"))
-        await asyncio.sleep(0.2)
-        assert len(asked) == old_calls._PER_TEAM + 1
-        done = await asyncio.gather(*busy, other, return_exceptions=True)
+        burst, began = reads(MOST), asyncio.get_running_loop().time()
+        done = await asyncio.gather(*burst, return_exceptions=True)
+        took = asyncio.get_running_loop().time() - began
     assert {type(r) for r in done} == {OldCallsUnavailable}
-    async with server(monkeypatch, _http('{"data": [], "rows": 0}')):   # its places are free again
-        assert await old_calls.by_ref(scope(1), LINE, "ref") is None
+    assert len(asked) == old_calls._PER_TEAM and took < 1.5
+
+
+async def test_the_wait_is_part_of_the_reads_time(held, monkeypatch):
+    given, real = [], clickhouse.query
+
+    async def query(*args, timeout_s, **limits):
+        given.append(timeout_s)
+        return await real(*args, **limits)
+
+    monkeypatch.setattr(clickhouse, "query", query)
+    burst = reads(old_calls._PER_TEAM + 1)
+    await until(lambda: len(held) == old_calls._PER_TEAM)
+    await asyncio.sleep(0.3)
+    held[1].set()
+    await until(lambda: 3 in held)
+    held[2].set(), held[3].set()
+    await asyncio.gather(*burst)
+    assert clickhouse.TIMEOUT_S * (1 - old_calls._WAIT_SHARE) < given[2] <= clickhouse.TIMEOUT_S - 0.29
 
 
 # --- configuration ----------------------------------------------------------------------------
@@ -810,11 +909,14 @@ async def test_a_call_list_that_lacks_its_old_calls_is_not_given(clients, team, 
 async def test_waiting_for_clickhouse_takes_no_report_slot(clients, team, monkeypatch):
     async with server(monkeypatch, None) as asked:
         monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
-        monkeypatch.setattr(old_calls, "_PER_TEAM", infra_db._REPORT_SLOTS)
-        waiting = [asyncio.create_task(clients.get("/calls")) for _ in range(infra_db._REPORT_SLOTS)]
-        while len(asked) < len(waiting):
-            await asyncio.sleep(0.01)
+        # Some wait for ClickHouse, the others for their team's turn.
+        waiting = [asyncio.create_task(clients.get("/calls"))
+                   for _ in range(old_calls._PER_TEAM + infra_db._REPORT_SLOTS)]
+        await until(lambda: old_calls._teams and old_calls._teams[team].reads == len(waiting))
+        assert len(asked) <= old_calls._PER_TEAM
         assert infra_db._report_slots()._value == infra_db._REPORT_SLOTS
+        if not infra_db._is_sqlite:
+            assert infra_db._engine.pool.checkedout() == infra_db._admin_engine.pool.checkedout() == 0
         for r in await asyncio.gather(*waiting):
             _unavailable(r)
 

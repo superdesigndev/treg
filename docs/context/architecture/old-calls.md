@@ -69,8 +69,11 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   half way, raise `OldCallsUnavailable`. The API answers it with 503 and `Retry-After`; nothing turns it
   into a shorter list or a 404.
 - **Bounded.** `infra/clickhouse.py` gives a query, its wait included, a few seconds, runs a few at a
-  time per process, and limits the rows. One team may hold only some of those places; a read over that
-  fails at once, as unavailable, and leaves the rest to other teams. The reads close their own
+  time per process, and limits the rows. One team may hold only some of those places. A read over that
+  waits for its turn, first come first served, for a fixed share of its time limit; the query gets what
+  is left. Past that share, or when too many of the team's reads wait already, it fails as unavailable. So a client's
+  parallel reads are answered, while one team neither takes every place nor fills the process with
+  waiting requests. A team's turn comes before a ClickHouse place, never while holding one. The reads close their own
   sessions first and their callers must hold no database connection and no report slot
   (`infra.db.get_report_session`), so a slow ClickHouse delays only the requests that need it.
 - **An erasure applies at once.** ClickHouse learns of a removal some minutes late, so each read looks
