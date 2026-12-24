@@ -57,11 +57,12 @@ export default {
                 <section class="rd-setup-panel">
                   <p class="rd-panel-label">{{welcomeAgent.setupFallback || "In your agent's chat, send:"}}</p>
                   <div class="lc-codewrap"><button class="lc-cp" @click="track('onboarding_setup_copied',{agent:welcome.agent,from:'start'}); copyStart(welcomeSetupCopy,'gsc'); startWatching || pollFirstCall()">{{startCopied==='gsc'?'Copied':'Copy'}}</button><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{welcomeSetupShown}}</pre></div>
+                  <p v-if="welcomeKey" class="rd-token-help">This includes your API key, so your agent signs in without asking you. Send it only to your own agent.</p>
                 </section>
-                <section v-if="myToken" class="rd-setup-panel">
+                <section v-if="welcomeKey" class="rd-setup-panel">
                   <p class="rd-panel-label">Your API key</p>
-                  <p class="rd-token-help">Setup signs your agent in automatically. This is your team's Default key (header <code>X-Treg-Token</code>). Additional and agent keys are random secrets shown only once; manage them in Team.</p>
-                  <div class="lc-codewrap rd-token-code"><div class="rd-token-actions"><button class="rd-token-toggle" @click="startTokenShow=!startTokenShow" :aria-label="startTokenShow?'Hide key':'Show key'"><img :src="'/media/redesign/'+(startTokenShow?'eye-open':'eye-closed')+'.svg'" alt=""></button><button class="lc-cp" @click="copyStart(myToken,'gsk')">{{startCopied==='gsk'?'Copied':'Copy'}}</button></div><pre>{{startTokenShow ? myToken : (myToken.slice(0,14)+'••••••••••••••••')}}</pre></div>
+                  <p class="rd-token-help">This is your Default key for this team, the one in the setup above (header <code>X-Treg-Token</code>). Additional and agent keys are random secrets shown only once; manage them in Team.</p>
+                  <div class="lc-codewrap rd-token-code"><div class="rd-token-actions"><button class="rd-token-toggle" @click="startTokenShow=!startTokenShow" :aria-label="startTokenShow?'Hide key':'Show key'"><img :src="'/media/redesign/'+(startTokenShow?'eye-open':'eye-closed')+'.svg'" alt=""></button><button class="lc-cp" @click="copyStart(welcomeKey,'gsk')">{{startCopied==='gsk'?'Copied':'Copy'}}</button></div><pre>{{startTokenShow ? welcomeKey : (welcomeKey.slice(0,14)+'••••••••••••••••')}}</pre></div>
                 </section>
                 <section v-else-if="defaultKeyState==='disabled'" class="rd-setup-panel">
                   <p class="rd-panel-label">Your API key</p>
@@ -145,8 +146,8 @@ product, including per-customer usage tracking and billing.</pre>
             <p class="sub">{{toolCountText ? toolCountText+' catalogued endpoints' : 'Catalogued endpoints'}}: SEO and backlinks, social and trends, people and company enrichment, ads. Find one by what it <i>does</i>, see its price, call it — no provider signup. <template v-if="signupCreditHeld"><b>No signup credit was added to this account</b>, so calls need credit first: <a href="#" @click.prevent="orgTab='billing'; go('orgs')">add credit</a>, or write to dev@treg.to if you think this is a mistake.</template><template v-else>New verified accounts get <b>$1.00 free credit once</b> on an eligible team, covering hundreds of calls.</template></p>
 
             <div class="lbl" style="margin-top:16px">▸ Set up with your agent <span class="muted" style="font-weight:400">— paste &amp; go</span></div>
-            <p class="sub">One line, token included — your agent reads llms.txt and does the rest: installs the CLI, signs in as you, and makes its first call.</p>
-            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyAgentGuide('agent')">{{agentRowCopied==='agent'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{buildAgentPrompt('agent', true)}}</pre></div>
+            <p class="sub">Your agent reads llms.txt, installs the CLI, {{welcomeKey ? 'signs in with the key in this block' : 'asks you to sign in'}}, and makes its first call.</p>
+            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyStart(welcomeSetupFull,'gsa')">{{startCopied==='gsa'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{welcomeSetupMasked}}</pre></div>
 
             <div class="lbl" style="margin-top:26px">▸ Or set it up manually</div>
             <div class="lbl" style="margin-top:14px">1 · Install the CLI</div>
@@ -169,8 +170,8 @@ product, including per-customer usage tracking and billing.</pre>
             <p class="sub">Share your skills &amp; API keys with the team — your <span class="mono">.env</span> keys and skill folders become tools every teammate's agent can call, without the key ever leaving the server.</p>
 
             <div class="lbl" style="margin-top:16px">▸ Set up with your agent <span class="muted" style="font-weight:400">— paste &amp; go</span></div>
-            <p class="sub">One line, token included — your agent reads llms.txt, installs the CLI, signs in as you, and can register your local skills + keys as shared tools (read-only scan first, you approve).</p>
-            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyAgentGuide('agent')">{{agentRowCopied==='agent'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{buildAgentPrompt('agent', true)}}</pre></div>
+            <p class="sub">Your agent reads llms.txt, installs the CLI, {{welcomeKey ? 'signs in with the key in this block' : 'asks you to sign in'}}, and can register your local skills + keys as shared tools (read-only scan first, you approve).</p>
+            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyStart(welcomeSetupFull,'gsa')">{{startCopied==='gsa'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{welcomeSetupMasked}}</pre></div>
 
             <div class="lbl" style="margin-top:26px">▸ Or set it up manually</div>
             <div class="lbl" style="margin-top:14px">1 · Install the CLI</div>
