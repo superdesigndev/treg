@@ -12,7 +12,7 @@ opted out of the archive first (or gone), which is what makes the job safe: with
 nothing of the team's is being recorded while its rows are removed, so there is no in-flight
 writer to coordinate with and nothing to retry later.
 
-Objects before rows, in separate sessions, because a request holds no database connection while
+Archive objects before rows, in separate sessions, because a request holds no database connection while
 object I/O is in flight (AGENTS.md, non-negotiable 3) and because a row that outlives a failed
 object delete is what makes a retry possible. The row rules live in `governance.teams`
 (`private_archive_key_ids`, `archive_bodies_only_under`, `erase_archive_rows`); team deletion's
@@ -40,6 +40,7 @@ from ..domain.governance.teams import (
 )
 from ..infra.db import session_maker
 from ..models import Org
+from . import media
 
 _log = logging.getLogger("treg.archive.erasure")
 
@@ -133,7 +134,9 @@ async def erase_org(org_id: int, *, include_sole_public: bool = False,
         await _bounded(db)
         await erase_archive_rows(db, org_id, [])      # the marks alone, when no key was left
         await comparisons.delete_for_org(db, org_id)
+        keys = await media.delete_answer_rows(db, org_id)
         await db.commit()
+    await media.delete_objects(keys)
     if include_sole_public:
         result["objects"] += public_objects
     _log.info("archive erasure for org %s: %s", org_id, result)

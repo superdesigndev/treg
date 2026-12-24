@@ -1148,6 +1148,9 @@ class Settings(BaseSettings):
     archive_r2_read_timeout_s: float = Field(default=2.0, gt=0, le=120)
     archive_r2_terminal_attempts: int = Field(default=3, ge=1, le=5)
 
+    # Private answer links are off at zero. Set 86400 for one day.
+    answer_copy_ttl_s: int = Field(default=0, ge=0)
+
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
     # it while that bucket is not configured. Reads follow each row's own `object_key`, so a switch

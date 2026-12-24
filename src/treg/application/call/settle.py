@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import tempfile
 import time
 import weakref
@@ -138,6 +139,12 @@ def _as_bytes(chunk) -> bytes:
     return chunk if isinstance(chunk, bytes) else str(chunk).encode("utf-8", "replace")
 
 
+def _truncated(response: UpstreamResponse, size: int) -> bool:
+    return response.truncated or any(
+        k.lower() == b"content-length" and (not v.isdigit() or len(v) > 20 or int(v) != size)
+        for k, v in response.raw_headers)
+
+
 async def _buffer_response(response: UpstreamResponse) -> tuple[UpstreamResponse, bytes]:
     """Read complete settlement evidence before sending headers; never return a prefix.
 
@@ -163,7 +170,8 @@ async def _buffer_response(response: UpstreamResponse) -> tuple[UpstreamResponse
         return None
 
     out = UpstreamResponse(response.status, _with_length(response.raw_headers, len(body)),
-                           buffered_body(), closed)
+                           buffered_body(), closed,
+                           truncated=_truncated(response, len(body)))
     return out, body
 
 
@@ -189,6 +197,85 @@ def _release_spool(file, claimed: int) -> None:
     _spool_in_use -= claimed
     if file is not None:
         file.close()
+
+
+class _SharedSpool:
+    """One relay reference plus one per upload. Each reader has its own offset."""
+
+    def __init__(self, file, claimed: int):
+        self.file = file
+        self.claimed = claimed
+        self.refs = 1
+
+    def acquire(self) -> Callable[[], None]:
+        if not self.refs:
+            raise ValueError("closed spool")
+        self.refs += 1
+        return self.release
+
+    def release(self) -> None:
+        self.refs -= 1
+        if not self.refs:
+            _release_spool(self.file, self.claimed)
+
+    async def _io(self, fn, *args):
+        # Cancellation cannot stop a dispatched syscall. Keep its fd live until it returns.
+        work = asyncio.get_running_loop().run_in_executor(None, fn, *args)
+        self.refs += 1
+        work.add_done_callback(lambda _: self.release())
+        return await asyncio.shield(work)
+
+    async def chunks(self):
+        offset = 0
+        while True:
+            chunk = await self._io(os.pread, self.file.fileno(), _SPOOL_CHUNK, offset)
+            if not chunk:
+                break
+            offset += len(chunk)
+            yield chunk
+
+
+def _copy_stream(response: UpstreamResponse, limit: int, complete: Callable[[_SharedSpool], None]) -> None:
+    """Tee a free download without delaying headers. Only a clean EOF can publish it."""
+    source, close = response.body_stream, response.close
+    settings = get_settings()
+
+    async def stream():
+        global _spool_in_use
+        try:
+            spool = _SharedSpool(tempfile.TemporaryFile(dir=settings.spool_dir or None, buffering=0), 0)
+        except OSError:
+            spool = None
+        try:
+            async for chunk in source:
+                if spool is not None:
+                    try:
+                        if (spool.claimed + len(chunk) > min(limit, settings.spool_max_bytes)
+                                or _spool_in_use + len(chunk) > settings.spool_budget_bytes):
+                            raise OSError("spool budget exceeded")
+                        spool.claimed += len(chunk)
+                        _spool_in_use += len(chunk)
+                        if await spool._io(spool.file.write, chunk) != len(chunk):
+                            raise OSError("short write")
+                    except OSError:
+                        spool.release()
+                        spool = None
+                yield chunk
+            if spool is not None and not _truncated(response, spool.claimed):
+                complete(spool)
+        finally:
+            if spool is not None:
+                spool.release()
+
+    wrapped = stream()
+
+    async def finish():
+        try:
+            await wrapped.aclose()
+        finally:
+            await close()
+
+    response.body_stream, response.close = wrapped, finish
 
 
 def _project(document, paths: tuple[str, ...]) -> dict:
@@ -243,7 +330,7 @@ async def _spool_response(
     provider that inlines media in its JSON (Gemini's base64 images) can be metered. Returns the
     replay response, the evidence (a small JSON object of `keys`, b"" when the body is not a JSON
     object) and the body's size. The file is unlinked from creation, so a crash leaks nothing on
-    disk; the replay's close (or its garbage collection) closes it and returns its budget, once."""
+    disk; the last reader to close returns its budget."""
     global _spool_in_use
     settings = get_settings()
     file = None
@@ -292,16 +379,14 @@ async def _spool_response(
         _release_spool(file, claimed)
         raise
 
-    async def replay():
-        file.seek(0)
-        while chunk := await asyncio.to_thread(file.read, _SPOOL_CHUNK):
-            yield chunk
+    spool = _SharedSpool(file, claimed)
 
     async def close() -> None:
         release()
 
-    out = UpstreamResponse(response.status, _with_length(response.raw_headers, size), replay(), close)
-    release = weakref.finalize(out, _release_spool, file, claimed)
+    out = UpstreamResponse(response.status, _with_length(response.raw_headers, size), spool.chunks(), close,
+                           spool=spool, truncated=_truncated(response, size))
+    release = weakref.finalize(out, spool.release)
     return out, evidence, size
 
 

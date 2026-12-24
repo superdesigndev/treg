@@ -519,7 +519,12 @@ export interface StoredCall {
   served_provider?: string | null;
   children?: Record<string, unknown>[];
   request: Record<string, unknown> | null;
-  /** The stored answer, its text in `body_text`. */
+  /** Temporary bearer URL for a direct answer delivered as a file. */
+  download_url?: string;
+  content_type?: string;
+  size_bytes?: number;
+  expires_at?: string;
+  /** Inline answer with `body_text`, or null for a download. */
   response: Record<string, unknown> | null;
   [key: string]: unknown;
 }

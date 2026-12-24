@@ -677,8 +677,10 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   (`idempotency_response_lost` with the charge when the ledger shows one, else
   `idempotency_outcome_unknown`). The key never runs again: a lapsed lease does not prove its
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
-- An answer over `archive_max_body_bytes` is not stored; a terminal 410
-  `idempotency_response_too_large` is kept instead.
+- A completed 2xx with NULL `response_body` and no archive pointer looks up its
+  [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
+  zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
+  as does an answer over `archive_max_body_bytes` with no copy.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then

@@ -639,6 +639,11 @@ answer unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from.
 
+A direct platform call without readable archive bytes can recover an unexpired
+[private answer copy](media.md#private-answer-copies) in the same scope. The list views include
+these copies in `has_result` using one token lookup per page. Call and team erasure revoke the
+links in the erasure transaction.
+
 A routed parent's result keeps its `children` and reads the one whose ref exactly matches
 `served_call_ref` in that same team, pin and end-user scope. The child list runs from the first
 attempt's start (`<ref>:r0` less its duration and a queue margin) to the parent's row, at most

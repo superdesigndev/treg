@@ -9,6 +9,7 @@ sources:
   - src/treg/alembic/versions/0037_media_hosting.py
   - src/treg/alembic/versions/0092_media_object_key.py
   - tests/test_media.py
+  - tests/test_media_answers.py
 related:
   - architecture/archive.md
   - architecture/proxy-model.md
@@ -43,7 +44,32 @@ probes unpredictably. `treg host <file>` gives it one.
   (which includes it) is read in one transaction, serialized per team by a Postgres advisory lock
   (SQLite serializes the insert's write lock), and an upload past the quota rolls back.
 - Not metered. Hosting is a courtesy like polling, so money's entries stay untouched and the
-  call runtime never touches this table.
+  host quota covers only reference files.
+
+## Private answer copies
+
+`TREG_ANSWER_COPY_TTL_S` defaults to zero (off). Set it to `86400` to keep eligible direct
+answers for 24 hours. This copy belongs to one call and never enters cache lookup. It covers
+paid synchronous generated media, large JSON or text for MCP or keyed calls, and binary
+answers for MCP or above the archive cap. Only complete platform answers up to 64 MiB qualify.
+Team opt-out, team accounts, end-user calls, sponsorship, retention prohibitions and people-data rows exclude a call.
+A generated-media cache ban alone prevents shared reuse, not private delivery.
+
+The existing `Media` row uses a distinct token prefix, a call name with an optional file index,
+and a 192-bit MAC derived from the shared session secret. The URL is a bearer credential.
+`GET /m/{token}` supports single byte ranges and `HEAD` reads metadata only. Answer links use
+private no-store caching, no referrer and sandboxing. Only safe raster images, audio and video
+open inline. Other files download as attachments, with unknown or active types forced to binary.
+
+Up to four background copies per process hold a buffer or a reference to a spool. With the
+archive bucket configured, each writes a fresh random `hosted-media/call-v1/` object before
+publishing the row. Uploads above 8 MiB use multipart PUT. Reads fetch at most 4 MiB per GET.
+A duplicate or failed publication queues its losing object for deletion. Without a bucket the
+bytes live in the row. Call and team erasure revoke the links in the transaction and try to delete the
+objects after commit. Before publishing, an upload checks the team's opt-out and the call's
+removal record, including a parent whose answer was unlinked. A shared transaction lock per
+team in PostgreSQL lets uploads publish concurrently while erasure takes the exclusive lock.
+SQLite serializes the writes. The same expiry sweep and bucket lifecycle cover both prefixes.
 
 ## Where the bytes live
 
@@ -73,7 +99,7 @@ No database connection is held while the bucket is read or written (AGENTS.md ru
 
 Swept rows' objects are deleted off the request path, by one background deleter per process,
 bounded by queue length and time per run. In `db` mode the
-upload path never touches the bucket: swept rows' objects are not deleted there. So objects no row
+host upload leaves swept reference objects to bucket lifecycle. Answer copies use the bucket whenever configured. So objects no row
 names are expected: overflow or a failed delete, a run past its budget, a sweep in `db` mode, a
 cancelled upload, and team deletion (which removes a team's rows without touching the bucket).
 Such an object is unreachable, since no row means no URL serves it. **The bucket's lifecycle rule on

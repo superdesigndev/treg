@@ -36,6 +36,10 @@ that UTC time even when `left` is positive. A paused `:free` lookup has no call 
 The plain ID can incur the listed price.
 
 Use `await treg.calls.result(callId)` to recover an answer without calling the provider again.
+A large or binary answer may return `stored: true` with a temporary `download_url`, `content_type`,
+`size_bytes` and `expires_at`. Anyone with the URL can read the file until it expires or is erased.
+Keep the URL private and download it without sending your API token.
+
 For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
 holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
 When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.

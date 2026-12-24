@@ -15,7 +15,7 @@ from sqlmodel import select
 
 from ..application import asynctasks as async_task_app
 from ..application import old_calls
-from ..application.call_history import call_row
+from ..application.call_history import call_row, stored_answer_refs
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
@@ -154,13 +154,14 @@ async def activity_feed(
                 found = [f for f in found if f[0] >= line]
     found.sort(key=lambda f: (f[0], _RANK[f[1]], f[2]), reverse=True)
     page = found[:limit]
-    stored_terminal: set[str] = set()
+    stored = await stored_answer_refs(db, caller, [r for _, s, _, r in page if s == "c"])
+    await db.close()  # release the request session before terminal archive object I/O
     tasks = await async_task_app.views_for(
         caller.org_id, [r.call_ref for _, s, _, r in page if s == "c" and r.call_ref
-                        and r.credential_tier == "platform"], pinned_tags=pins, stored_ids=stored_terminal)
+                        and r.credential_tier == "platform"], pinned_tags=pins, stored_ids=stored)
     rows = [({"source": "call"} | call_row(
                 r, tasks.get(r.call_ref),
-                has_terminal=bool(r.call_ref and r.call_ref in stored_terminal))) if s == "c"
+                has_stored_answer=bool(r.call_ref and r.call_ref in stored))) if s == "c"
             else ({"source": "run"} | (local_run_row(r) if s == "l" else server_run_row(r)))
             for _, s, _, r in page]
     if unavailable:   # every row from the line on is shown, so the next page starts below it

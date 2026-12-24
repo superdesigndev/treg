@@ -4,7 +4,7 @@ docs/context/architecture/archive.md, "Erasing specific call data". `find_calls`
 calls whose stored request carries given values; `dry_run` counts what erasing calls would remove
 and returns a fingerprint; `execute` re-plans, requires the same fingerprint, then deletes.
 
-Objects before rows, in separate sessions, as `archive_erasure` does: no session is open while
+Archive objects before rows, in separate sessions, as `archive_erasure` does: no session is open while
 object storage is called (AGENTS.md, non-negotiable 3), and a row that outlives a failed object
 delete is what makes a retry possible. Only a body no other key's snapshot points at is deleted
 (`archive_bodies_only_under`). The row rules live with their writers: archive rows in
@@ -38,7 +38,7 @@ from ..domain.governance.teams import (
 from ..infra.db import session_maker
 from ..models import ArchiveKey, ArchiveSnapshot, AsyncTaskRecord, CallComparison, CallRecord, IdempotentCall, Org
 from ..timeutil import utcnow_naive
-from . import asynctasks, call_record_partitions, evidence_retention, old_calls
+from . import asynctasks, call_record_partitions, evidence_retention, media, old_calls
 from .call import idempotency
 
 _log = logging.getLogger("treg.call_data_erasure")
@@ -524,6 +524,7 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
 
     full = sorted(set(plan.call_refs) | set(plan.child_call_refs))
     touched = sorted(set(full) | set(plan.parent_call_refs))
+    answered = sorted(set(full) | set(plan.parent_answer_refs))
     async with session_factory() as db:
         await _bounded(db)
         # Another team may have paid for a question since the plan: its key then stays. Its body
@@ -553,16 +554,17 @@ async def execute(org_id: int, call_ids: list[str], fingerprint: str, *,
         result.replays_erased = await idempotency.erase_replays(db, org_id, touched)
         (result.calls_scrubbed, result.calls_unlinked,
          result.calls_trimmed) = await evidence_retention.erase_for_calls(
-            db, org_id, evidence=touched, unlink=sorted(set(full) | set(plan.parent_answer_refs)),
-            trim=full)
+            db, org_id, evidence=touched, unlink=answered, trim=full)
         if plan.old_call_refs is not None:
             result.old_calls_listed = len(plan.old_call_refs)
         result.async_requests_erased = await asynctasks.erase_requests(db, org_id, full)
         result.comparisons_deleted = await comparisons.delete_for_calls(db, org_id, full)
         result.reviews_deleted = await reviews.delete_ids(db, org_id, plan.reviews)
         result.marks_deleted = await marks.delete_ids(db, org_id, plan.marks)
+        keys = await media.delete_answer_rows(db, org_id, answered)
         await finish_archive_erasure(db, erased)
         await db.commit()
+    await media.delete_objects(keys)
     _log.info("call data erasure for org %s: %s", org_id, json.dumps(result.to_json(), sort_keys=True))
     return result
 
