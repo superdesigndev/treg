@@ -10,6 +10,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import delete
 from sqlmodel import select
 
 from treg import audit
@@ -17,10 +18,10 @@ from treg.application import provider_resources as resources_app
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
-from treg.domain import provider_resources
+from treg.domain import money, provider_resources
 from treg.infra import computesdk as computesdk_api
 from treg.infra.db import session_maker
-from treg.models import ProviderResource
+from treg.models import CallCharge, CallRecord, LedgerEntry, ProviderResource
 from treg.timeutil import utcnow_naive
 
 from conftest import seed_teams
@@ -248,6 +249,45 @@ async def test_more_time_is_billed_as_added_and_moves_the_end(clients: AsyncClie
     too_long = await clients.post(f"/call/computesdk.sandboxes.extend?id={sandbox_id}",
                                   json={"timeoutMs": 14_400_001})
     assert too_long.status_code == 400, too_long.text
+
+
+async def test_what_was_paid_outlives_the_call_records(clients: AsyncClient, computesdk):
+    sandbox_id = await _start(clients)
+    r = await clients.post(f"/call/computesdk.sandboxes.extend?id={sandbox_id}", json={"timeoutMs": 1_800_000})
+    assert r.status_code == 200, r.text
+    r = await clients.post(f"/call/computesdk.sandboxes.extend?id={sandbox_id}", json={"timeoutMs": 1_800_000})
+    assert r.status_code == 200, "adds no time, so it costs nothing"
+    await audit.drain()
+    async with session_maker() as db:
+        await db.execute(delete(CallRecord))
+        await db.commit()
+    [row] = await _listed(clients)
+    assert row["paid_micro"] == _micro(RATE / 6) + _micro(RATE / 3)
+
+
+async def test_a_charge_on_record_nowhere_leaves_the_sum_unknown(clients: AsyncClient, computesdk):
+    sandbox_id = await _start(clients)
+    await _set(sandbox_id, source_call_id="0" * 32)
+    [row] = await _listed(clients)
+    assert row["paid_micro"] is None
+
+
+async def test_what_a_call_cost_is_known_queued_settled_or_released(clients: AsyncClient):
+    org_id = await _org_id(clients)
+    await seed_teams(991)
+    async with session_maker() as db:
+        db.add_all([CallCharge(call_id=ref, org_id=org, amount_micro=amount) for ref, org, amount in (
+            ("queued", org_id, 7), ("theirs", 991, 9))])
+        db.add_all([LedgerEntry(id=f"{ref}-{kind}", org_id=org, kind=kind, amount_micro=amount, call_id=ref)
+                    for ref, org, kind, amount in (
+                        ("settled", org_id, "reserve", -5), ("settled", org_id, "settle", -3),
+                        ("released", org_id, "reserve", -5), ("released", org_id, "release", 5),
+                        ("open", org_id, "reserve", -5), ("theirs", 991, "settle", -9))])
+        await db.flush()
+        assert await money.charged_micro(
+            db, org_id, ["queued", "settled", "released", "open", "theirs", "unknown"]) == {
+                "queued": 7, "settled": 3, "released": 0}
+        await db.rollback()
 
 
 # ---- when it is over -----------------------------------------------------------------------------

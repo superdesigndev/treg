@@ -15,6 +15,7 @@
     treg-worker lifecycle balance-refused [--dry-run]   # owners of refused teams with a saved card and auto top-up off (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
+    treg-worker usage keep-last-seen [--on-primary]  # keep the last activity of members and teams idle since before that
     treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
     treg-worker db long-queries [--min-seconds 120]  # statements and transactions still open on the database (every minute)
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
@@ -646,6 +647,20 @@ async def _usage_rollup(args) -> int:
         logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
     print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
     return 1 if upkeep_failed else 0
+
+
+async def _usage_keep_last_seen(args) -> int:
+    from .infra.db import verify_db
+    from .application.call_usage_rollup import keep_last_seen
+
+    await verify_db()
+    try:
+        out = await keep_last_seen(on_primary=args.on_primary)
+    except RuntimeError as exc:
+        print(f"usage keep-last-seen: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(out, sort_keys=True))
+    return 1 if out["skipped"] else 0
 
 
 async def _jev_xboost(args) -> int:
@@ -1286,6 +1301,12 @@ def main(argv: list[str] | None = None) -> int:
     urollup.add_argument("--max-rows", type=_positive_int, default=500_000,
                          help="audit rows to fold in one run; the next run resumes from the cursor")
     urollup.set_defaults(fn=_usage_rollup)
+    ulast = usagesub.add_parser(
+        "keep-last-seen", help="keep the last activity of members and teams idle since before the usage history "
+                               "began, before callrecord lets their rows go")
+    ulast.add_argument("--on-primary", action="store_true",
+                       help="read the primary: for a small database without a replica")
+    ulast.set_defaults(fn=_usage_keep_last_seen)
     jev = sub.add_parser("jev", help="the /jev landing-page demos")
     jevsub = jev.add_subparsers(dest="cmd", required=True)
     xb = jevsub.add_parser("xboost", help="launch posts on X from the last 24h -> forensics -> jev; stores the run for /jev")

@@ -380,11 +380,17 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
 `EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
 so (`ready: false`) instead of guessing. Team deletion clears a team's rollup rows.
+`treg-worker usage keep-last-seen` adds the last activity of each member and team idle since before
+`history_from`, as a day row from before it: no count reads that day, but "ever connected" and "last
+active" can once `callrecord` lets the old rows go. Run it before those rows are gone from both
+`callrecord` and `callrecord_legacy`. It reads the replica and refuses without one, unless told
+`--on-primary`, and writes a team's rows under its audit guard, so a deletion takes them too.
 
 **Columns that carry contracts:**
 
