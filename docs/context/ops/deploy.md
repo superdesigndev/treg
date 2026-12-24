@@ -760,8 +760,9 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
    settings to come. **Stop** if it exits other than 0 or prints `calls: 0`. It compares samples, and not
    `hit`, `verdict` or error evidence: the job that fills ClickHouse must have compared every day but the
    last two whole, with all columns it syncs, and found it equal. After the swap this database has no older
-   day to compare with. At each UTC midnight one more day is read from ClickHouse only: **stop** if the job
-   does not bring every row up to that midnight before then. A late `hit`, `verdict` or charge need not be
+   day to compare with. At each UTC midnight one more day is read from ClickHouse only: with a line of 1, on
+   Sunday 00:00 UTC every call before Saturday 00:00 UTC. **Stop** if the job has not brought all rows of the
+   day that is handed over by then. A late `hit`, `verdict` or charge need not be
    there yet: the job reads the day again after it, the swap waits for that (step 7), and the next time it
    reads the day it corrects the few that land later still. Error evidence is not synced at all: step 20.
    Without old calls the upgrade wants every call copied: step 5 with as many days as there are. Do not
