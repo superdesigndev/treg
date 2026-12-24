@@ -665,6 +665,26 @@ async def test_a_turn_that_does_not_come_ends_within_the_reads_time(database, mo
     assert len(asked) == old_calls._PER_TEAM and took < 1.5
 
 
+async def test_a_refusal_by_the_teams_limit_is_logged_apart_and_rarely(held, monkeypatch, caplog):
+    clock = SimpleNamespace(now=100.0)
+    monkeypatch.setattr(old_calls, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(old_calls, "_refused_logged", {})
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 1)
+    burst = reads(MOST + 3)
+    await until(lambda: sum(t.done() for t in burst) == MOST + 3 - old_calls._PER_TEAM)
+    clock.now += old_calls._REFUSED_LOG_EVERY_S
+    late = reads(MOST - old_calls._PER_TEAM + 1)
+    await until(lambda: late[-1].done())
+    for t in (*burst, *late):
+        t.cancel()
+    await asyncio.gather(*burst, *late, return_exceptions=True)
+    # An operator's alert counts "ClickHouse query failed": this limit must not raise it.
+    assert [(r.name, r.getMessage()) for r in caplog.records if r.name.startswith("treg")] == [
+        ("treg.old_calls", "event=old_calls_team_limit reason=too_many_waiting suppressed=0"),
+        ("treg.old_calls", "event=old_calls_team_limit reason=waited_too_long suppressed=0"),
+        ("treg.old_calls", "event=old_calls_team_limit reason=too_many_waiting suppressed=2")]
+
+
 async def test_the_wait_is_part_of_the_reads_time(held, monkeypatch):
     given, real = [], clickhouse.query
 
