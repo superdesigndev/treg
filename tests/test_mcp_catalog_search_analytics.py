@@ -117,7 +117,7 @@ async def test_catalog_search_records_the_final_page(account, monkeypatch, posth
             "total_matches": modern["total_matches"], "routed_shown": 1, "connected_shown": connected,
             "free_only": False, "daily_free_shown": 0, "daily_free_used_up_shown": 0,
             "daily_free_routed_shown": 0, "daily_free_template_shown": 0, "daily_free_unsupported": True,
-            "access_status": "ok", "top_endpoint_id": ROUTED,
+            "access_status": "ok", "skill_shown": None, "top_endpoint_id": ROUTED,
             "response_bytes": _response_bytes(modern),
         }
     assert len(search_ids) == 2 and all(isinstance(i, str) and len(i) == 16 for i in search_ids)

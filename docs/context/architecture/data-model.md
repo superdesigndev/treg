@@ -914,7 +914,8 @@ property set for MCP (`source` `mcp`) and the CLI's
 `X-Treg-Client-Version`). They are personless (`$process_person_profile: false`,
 `$geoip_disable: true`, a bearer digest as distinct ID), so they name the team as a plain `team`
 property, never `$groups`.
-`catalog_get_called` records endpoint IDs only from the resolved catalog row or a publicly listed hub tool.
+`catalog_get_called` records endpoint IDs only from the resolved catalog row, a publicly listed hub tool or
+a [public skill](public-skills.md).
 It distinguishes the requested `variant` from `call_template_variant` and reports `daily_free_offered`,
 `daily_free_left` and `daily_free_used_up`. Unknown balances leave both balance fields null.
 `requested_limit` records the caller's integer `limit` from 1 to 1000 on any outcome, otherwise null.

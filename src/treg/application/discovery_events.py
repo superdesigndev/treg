@@ -149,6 +149,7 @@ def search_properties(
         "daily_free_template_shown": daily_free_template_shown,
         "daily_free_unsupported": daily_free_unsupported,
         "access_status": access_status,
+        "skill_shown": ((body or {}).get("skill") or {}).get("id"),
         "top_endpoint_id": first.endpoint_id if first is not None and first.kind != "hub" else None,
         "judge_ms": judge_ms,
         "judge_error": judge_error,
@@ -172,6 +173,8 @@ def get_properties(
         capability = raw_ep.get("capability") or None
         provider = raw_ep.get("provider")
         kind = raw_ep.get("kind")
+    elif outcome == "ok" and isinstance(body, dict) and body.get("skill"):
+        kind, endpoint_id = "skill", body["skill"]["id"]
     elif outcome == "ok" and isinstance(body, dict):
         ep = body.get("endpoint") or {}
         if ep.get("kind") == "hub":

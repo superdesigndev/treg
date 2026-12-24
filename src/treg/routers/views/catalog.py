@@ -48,6 +48,9 @@ GET_GROUPS = [
     ("provider", "limits", "pricing", "docs", "verified", "added"),
 ]
 
+SKILL_HELP = "written steps for this whole job, tools included; read them before you choose a tool"
+SKILL_NOTE = "steps to follow, not a tool to call: do what they say for the user's request"
+
 View = tuple[dict, list[str]]
 Failure = tuple[str, str, list[str] | None, dict]
 
@@ -223,8 +226,27 @@ def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str,
     return price_arms.prices(arms, page, costs, search=True)
 
 
+def skill_text(skill: dict) -> str:
+    """A public skill: what it is, then its SKILL.md as written."""
+    head = {"id": skill["id"], "kind": "skill", "title": skill["title"], "price": skill.get("price"),
+            "page": skill["page"], "files": skill["files"] or None, "note": SKILL_NOTE}
+    return f"{toon.printed(head)}\n{skill['text'].rstrip()}\n"
+
+
 def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
            shown: price_arms.Prices = price_arms.CONTROL) -> View:
+    """A search page. A public skill the query names comes before the tools."""
+    view, help_lines = _search_tools(body, query=query, days=days, sort=sort, connected=connected, shown=shown)
+    if not (skill := body.get("skill")):
+        return view, help_lines
+    first = {"id": skill["id"], "does": skill["summary"], "price": skill.get("price"),
+             "read": f"treg catalog get {skill['id']}"}
+    return ({"query": view.pop("query", None), "skill": {k: v for k, v in first.items() if v}, **view},
+            [f"treg catalog get {skill['id']}   # {SKILL_HELP}", *help_lines])
+
+
+def _search_tools(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
+                  shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
     providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
