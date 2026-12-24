@@ -572,7 +572,7 @@ body), and failures logged at ERROR so a lost recording clears `FaultCaptureHand
 before `analytics.drain()` and removes the tasks it gathered itself (the busy-spin this avoids is
 pinned in `tests/test_audit.py`). A recorder crash cannot fail a call.
 
-Every write (`_store_locked`, `_touch_write`, `prune_once`) uses
+Every write (`_store_first`, `_store_locked`, `_touch_write`, `prune_once`) uses
 `background_session_maker` (`tests/test_db_pool_isolation.py`). At most two recordings touch the
 database at once (`_MAX_CONCURRENT_WRITES`, paid per process); the 30 s bound covers wait plus
 write so a stuck queue sheds rather than wedges. A recording or touch waits for its locks and slot
@@ -588,9 +588,16 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races. A question's first answer has no row to lock: the key and version 1 are inserted in one
+races. A question's first answer has no row to lock. On Postgres `_store_first` writes a caller's
+first answer to a public question as one statement, its own transaction: key, version 1 and the
+pointer between them. It writes nothing when the question is on file, or when the row would name an
+object that row retention has any mark on, and `_store_locked` then records the answer; so does every recording
+that is private, a task's terminal answer, or the process's first for its endpoint (whose
+statistics row must exist first). `_store_locked` inserts a new key and version 1 in one
 transaction, without a second read when the comparison just found no key, and a process that loses
-the race for the key hash retries as a later answer. A caller's recording, a touch and a running-total flush commit without waiting for the
+the race for the key hash retries as a later answer. Both paths take their columns from
+`_new_key_fields` and `_snapshot_fields`. The one statement must not lock a retention mark: it
+would take it before the key, `_store_locked` takes it after, and the two could deadlock. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
 recording whose body went to object storage (erasure finds the object only through its row), row
