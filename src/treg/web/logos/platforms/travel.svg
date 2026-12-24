@@ -1,0 +1,8 @@
+<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Travel">
+  <!-- Not a brand: a suitcase, for flights and stays from any source. -->
+  <g fill="none" stroke="#C0662F" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="3.2" y="7.6" width="17.6" height="12.2" rx="2.2"/>
+    <path d="M8.8 7.6V5.4a1.6 1.6 0 0 1 1.6-1.6h3.2a1.6 1.6 0 0 1 1.6 1.6v2.2"/>
+    <path d="M8 7.6v12.2M16 7.6v12.2"/>
+  </g>
+</svg>

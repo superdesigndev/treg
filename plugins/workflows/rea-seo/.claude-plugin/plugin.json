@@ -1,0 +1,13 @@
+{
+  "name": "rea-seo",
+  "version": "0.33.0",
+  "description": "\"Use when the user wants to reverse engineer a company's SEO and AI search (AEO/GEO): what brings it search traffic, why AI recommends it, and what to copy.\"",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}

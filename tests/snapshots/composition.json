@@ -17,18 +17,52 @@
       "handler": "treg.api._id_out_of_range"
     },
     {
+      "exception": "sqlalchemy.exc.DBAPIError",
+      "handler": "treg.api._db_id_out_of_range"
+    },
+    {
       "exception": "sqlalchemy.exc.TimeoutError",
       "handler": "treg.api._pool_saturated"
     },
     {
+      "exception": "asyncpg.exceptions.TooManyConnectionsError",
+      "handler": "treg.api._pool_saturated"
+    },
+    {
+      "exception": "asyncpg.exceptions.CannotConnectNowError",
+      "handler": "treg.api._pool_saturated"
+    },
+    {
+      "exception": "sqlalchemy.exc.OperationalError",
+      "handler": "treg.api._db_error"
+    },
+    {
+      "exception": "sqlalchemy.exc.InterfaceError",
+      "handler": "treg.api._db_error"
+    },
+    {
       "exception": "treg.infra.db.ReportBusy",
       "handler": "treg.bootstrap_handlers._report_busy"
+    },
+    {
+      "exception": "treg.application.old_calls.OldCallsUnavailable",
+      "handler": "treg.bootstrap_handlers._old_calls_unavailable"
     }
   ],
   "middleware": [
     {
       "args": [],
-      "class": "treg.mcp.NormalizeDirectoryMCPPath",
+      "class": "treg.mcp.NormalizeMCPPath",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.infra.request_cpu.RequestCpuMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.api._AdminPortMiddleware",
       "kwargs": {}
     },
     {
@@ -43,12 +77,27 @@
     },
     {
       "args": [],
+      "class": "treg.bootstrap_http._ClientNoticeMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.routers.signup_cookies.AffiliateClickMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
       "class": "treg.api._SecurityHeadersMiddleware",
       "kwargs": {}
     },
     {
       "args": [],
       "class": "treg.api._LegacyHostRedirectMiddleware",
+      "kwargs": {}
+    },
+    {
+      "args": [],
+      "class": "treg.routers.sponsored_forward.SponsoredForwardMiddleware",
       "kwargs": {}
     }
   ]

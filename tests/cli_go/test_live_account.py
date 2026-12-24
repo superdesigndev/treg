@@ -1,0 +1,122 @@
+"""Sign-in, identity and calls against a real registry, the Go CLI beside the Python CLI."""
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+
+from .cli_go_harness import PYTHON_CLI, cli_env, normalize, run, same_stdout, write_config
+
+
+def _pair(tmp_path, live, go_bin, argv, *, config=None, env=None, stdin=None):
+    out = []
+    for label, cli in (("py", PYTHON_CLI), ("go", [str(go_bin)])):
+        home = tmp_path / label
+        write_config(home, base_url=live.url, **(config or {}))
+        out.append((home, run(cli + argv, home=home, env=env, stdin=stdin)))
+    return out
+
+
+def test_login_with_token_then_whoami(tmp_path, live, team, go_bin):
+    (py_home, py), (go_home, go) = _pair(tmp_path, live, go_bin, ["login", "--token", team.token])
+    assert (py.code, normalize(py.text)) == (go.code, normalize(go.text)), (py, go)
+    py_cfg = json.loads((py_home / ".treg" / "config.json").read_text())
+    go_cfg = json.loads((go_home / ".treg" / "config.json").read_text())
+    assert py_cfg == go_cfg
+    assert py_cfg["active_org"] == team.slug and py_cfg["token"] == team.token
+    for argv in (["whoami"], ["--json", "whoami"], ["config"]):
+        py2 = run(PYTHON_CLI + argv, home=py_home)
+        go2 = run([str(go_bin)] + argv, home=go_home)
+        assert py2.code == go2.code and same_stdout(py2, go2), (argv, py2, go2)
+
+
+def test_login_rejected_token(tmp_path, live, go_bin):
+    (_, py), (go_home, go) = _pair(tmp_path, live, go_bin, ["login", "--token", "not-a-token"])
+    assert py.code == go.code == 1
+    assert normalize(py.err) == normalize(go.err)
+    assert json.loads((go_home / ".treg" / "config.json").read_text()).get("token") is None
+
+
+def _email_login(cli, home, email, env=None):
+    with subprocess.Popen(cli + ["login", "--email", email], stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=cli_env(home, env), cwd=home) as proc:
+        first = proc.stdout.readline().decode()
+        assert "your code is" in first, first
+        out, err = proc.communicate((first.rsplit(" ", 1)[1].strip() + "\n").encode(), timeout=60)
+        return proc.returncode, out, err
+
+
+def test_login_with_email_code(tmp_path, live, go_bin):
+    configs = []
+    for label, cli in (("py", PYTHON_CLI), ("go", [str(go_bin)])):
+        email = f"{label}-otp@example.com"
+        home = tmp_path / label
+        write_config(home, base_url=live.url)
+        code, out, err = _email_login(cli, home, email)
+        assert code == 0, (label, out, err)
+        # No team yet: the Python CLI printed "Active org: None", the Go CLI says how to get one.
+        assert normalize(out.decode()).endswith("or accept an invite.\n"), (label, out)
+        cfg = json.loads((home / ".treg" / "config.json").read_text())
+        configs.append({k: v for k, v in cfg.items() if k not in ("token", "email")})
+        assert cfg["identity"] is True and cfg["email"] == email
+    assert configs[0] == configs[1]
+
+
+def test_go_disabled_default_refuses_login_and_names_the_current_key(tmp_path, live, team, go_bin):
+    disabled = live.signup("paused@example.com", "Paused Team")
+    headers = {"X-Treg-Token": disabled.token}
+    keys = f"/orgs/{disabled.org_id}/api-keys"
+    default = next(k for k in live.http.get(keys, headers=headers).json() if k["kind"] == "default_human")
+    live.http.post(f"{keys}/{default['id']}/disable", headers=headers).raise_for_status()
+    cli = [str(go_bin)]
+    path = tmp_path / ".treg" / "config.json"
+    write_config(tmp_path, base_url=live.url, token=team.token, active_org=team.slug, identity=True)
+    original = path.read_bytes()
+    url = live.url + "/app#orgs/keys"
+    override = {"TREG_TOKEN": team.token}
+    rejected = run(cli + ["login", "--token", disabled.token], home=tmp_path, env=override)
+    assert rejected.code == 1 and "disabled key" in rejected.err and url in rejected.err
+    assert path.read_bytes() == original
+    code, out, err = _email_login(cli, tmp_path, disabled.email, override)
+    assert code == 1 and b"Logged in" not in out
+    assert disabled.slug in err.decode() and "disabled" in err.decode() and url in err.decode()
+    assert path.read_bytes() == original
+
+    write_config(tmp_path, base_url=live.url, token=disabled.token, active_org=disabled.slug, identity=True)
+    original = path.read_bytes()
+    for argv in (["whoami"], ["balance"], ["org", "use", "beta"]):
+        result = run(cli + argv, home=tmp_path)
+        assert result.code == 1 and "disabled key" in result.err and url in result.err, result
+        assert "could not switch to" not in result.err and "invalid/expired" not in result.err
+        assert path.read_bytes() == original
+
+    code, out, err = _email_login(cli, tmp_path, team.email, {"TREG_TOKEN": disabled.token})
+    assert code == 0 and b"Logged in" in out, err
+    saved = json.loads(path.read_bytes())
+    assert saved["active_org"] == team.slug and saved["token"] == team.token
+
+
+def test_call_own_tool(tmp_path, live, team, go_bin, echo):
+    config = {"token": team.token, "active_org": team.slug, "identity": True}
+    for argv in (
+        ["call", "echo", "v1/items", "-p", "q=a b", "-p", "q=2"],
+        ["call", "echo", "v1/items", "--data", '{"x": "ü"}'],
+        ["--json", "call", "echo", "v1/items"],
+        ["call", "echo", "status/404"],
+        ["call", "echo", "text"],
+        ["call", "echo", "bytes"],
+        ["call", "nope", "x"],
+    ):
+        (_, py), (_, go) = _pair(tmp_path, live, go_bin, argv, config=config)
+        assert py.code == go.code, (argv, py, go)
+        assert same_stdout(_scrub(py), _scrub(go)), (argv, py.out, go.out)
+        assert _lines(py.err) == _lines(go.err), (argv, py.err, go.err)
+
+
+def _scrub(r):
+    """Each call has its own id."""
+    return type(r)(r.code, re.sub(rb'"call_id": ?"[0-9a-f]+"', b'"call_id":"-"', r.out), r.err)
+
+
+def _lines(err):
+    return [line for line in normalize(err).splitlines() if "call id" not in line]

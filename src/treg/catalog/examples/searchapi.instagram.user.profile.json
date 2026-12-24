@@ -1,0 +1,97 @@
+{
+  "search_metadata": {
+    "id": "search_Lpb2Z8vDqdsL5MLG0kVgQzRy",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:54Z",
+    "request_time_taken": 2.66,
+    "parsing_time_taken": 0.01,
+    "total_time_taken": 2.68,
+    "request_url": "https://www.instagram.com/cristiano",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_Lpb2Z8vDqdsL5MLG0kVgQzRy.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_Lpb2Z8vDqdsL5MLG0kVgQzRy"
+  },
+  "search_parameters": {
+    "engine": "instagram_profile",
+    "username": "cristiano"
+  },
+  "profile": {
+    "username": "cristiano",
+    "name": "Cristiano Ronaldo",
+    "avatar": "https://scontent-sjc6-1.cdninstagram.com/v/t51.2885-19/472007201_1142000150877579_994350541752907763_n.jpg?stp=dst-jpg_s150x150_tt6&_nc_cat=1&ig_cache_key=GCFCIhyLlVOhpA4EAPM3ZqeMpMwNbkULAAAB1501500j-ccb7-5&ccb=7-5&_nc_sid=669407&efg=eyJ2ZW5jb2RlX3RhZyI6InByb2ZpbGVfcGljLnd3dy4xMDgwLkMzIn0%3D&_nc_ohc=aRr-g4hpZdIQ7kNvwFVi-CT&_nc_oc=Adotk-V4dSpnUpEK7qLZlNZ7CjZu4HzEdEaFErzzry2xLLi6H3byuufEJoc1i_DGK0E&_nc_zt=24&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_ss=7bb8c&_nc_ct=FQQ1Ciw8FQIVAgAAAA&oh=00_AQUm9… [553 chars total]",
+    "is_verified": true,
+    "posts": 4169,
+    "followers": 679368095,
+    "following": 642,
+    "external_link": "https://hrbl.me/CR7Pro2col",
+    "bio_links": [
+      {
+        "title": "Herbalife Pro2Col",
+        "url": "https://hrbl.me/CR7Pro2col"
+      },
+      {
+        "title": "AVA CR7",
+        "url": "https://avacr7.com/pages/black-friday"
+      },
+      "… 3 more item(s) truncated"
+    ]
+  },
+  "posts": [
+    {
+      "position": 1,
+      "id": "Dg28O9NABYH",
+      "permalink": "https://www.instagram.com/p/Dg28O9NABYH/",
+      "type": "carousel",
+      "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946702357_18805118788056421_7097410546973255116_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA1MDY4OTc2OTkzODY1OTYyNw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTkxMS5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=PGTrtWui93oQ7kNvwFUlkXW&_nc_oc=Ado3B1800w2YRiT648LIycK3AQbC33KLGbZOOaFABaW0WuaVenpIvFvfcNE-j_CcGSY&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+      "width": 1911,
+      "height": 2390,
+      "caption": "YALLAAAA! 🟡🔵",
+      "thumbnail": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946702357_18805118788056421_7097410546973255116_n.jpg?stp=dst-jpg_e35_p640x640_sh2.08_tt6&_nc_cat=1&ig_cache_key=NDA1MDY4OTc2OTkzODY1OTYyNw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTkxMS5zZHIucmVndWxhcl9waG90by5DMy5fSSJ9&_nc_ohc=PGTrtWui93oQ7kNvwFUlkXW&_nc_oc=Ado3B1800w2YRiT648LIycK3AQbC33KLGbZOOaFABaW0WuaVenpIvFvfcNE-j_CcGSY&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022Za… [623 chars total]",
+      "carousel_items": [
+        {
+          "position": 1,
+          "type": "image",
+          "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946702357_18805118788056421_7097410546973255116_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA1MDY4OTc2OTkzODY1OTYyNw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMTkxMS5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=PGTrtWui93oQ7kNvwFUlkXW&_nc_oc=Ado3B1800w2YRiT648LIycK3AQbC33KLGbZOOaFABaW0WuaVenpIvFvfcNE-j_CcGSY&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+          "width": 1911,
+          "height": 2390
+        },
+        {
+          "position": 2,
+          "type": "image",
+          "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/945785352_18805118845056421_5985598172363768273_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA1MDY4OTc3Njg1OTQzMDc0MQ%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMzE5Ny5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=DSbINSpq2LsQ7kNvwESeooh&_nc_oc=AdrISaQycSuvTjtEWhT7JeAuqi04LzMhEf_BiN3sTqPZxWVabVLXiab9tM8gztlKJVE&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+          "width": 3197,
+          "height": 4000
+        },
+        "… 2 more item(s) truncated"
+      ]
+    },
+    {
+      "position": 2,
+      "id": "Dg0M_rDgJ6j",
+      "permalink": "https://www.instagram.com/p/Dg0M_rDgJ6j/",
+      "type": "carousel",
+      "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946555155_18804361876056421_3718947511548847931_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA0OTkxOTAxOTMwMDUyODc2Ng%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMzI3My5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=RvcLkFbXvJ4Q7kNvwHpyjzG&_nc_oc=AdofYIlwmUyMS4elfVHUPNk9F6IJVQ_otlopoUkRuIRAhdFDO9MqdWEiJjuIzoQM3z8&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+      "width": 3273,
+      "height": 4096,
+      "caption": "What do you think? 🤔 😎",
+      "thumbnail": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946555155_18804361876056421_3718947511548847931_n.jpg?stp=dst-jpg_e35_p640x640_sh2.08_tt6&_nc_cat=1&ig_cache_key=NDA0OTkxOTAxOTMwMDUyODc2Ng%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMzI3My5zZHIucmVndWxhcl9waG90by5DMy5fSSJ9&_nc_ohc=RvcLkFbXvJ4Q7kNvwHpyjzG&_nc_oc=AdofYIlwmUyMS4elfVHUPNk9F6IJVQ_otlopoUkRuIRAhdFDO9MqdWEiJjuIzoQM3z8&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022Za… [623 chars total]",
+      "carousel_items": [
+        {
+          "position": 1,
+          "type": "image",
+          "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946555155_18804361876056421_3718947511548847931_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA0OTkxOTAxOTMwMDUyODc2Ng%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMzI3My5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=RvcLkFbXvJ4Q7kNvwHpyjzG&_nc_oc=AdofYIlwmUyMS4elfVHUPNk9F6IJVQ_otlopoUkRuIRAhdFDO9MqdWEiJjuIzoQM3z8&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+          "width": 3273,
+          "height": 4096
+        },
+        {
+          "position": 2,
+          "type": "image",
+          "link": "https://scontent-sjc6-1.cdninstagram.com/v/t51.82787-15/946226050_18804361885056421_5767507641767550180_n.jpg?stp=dst-jpg_e35_tt6&_nc_cat=1&ig_cache_key=NDA0OTkxOTAyNTA3MTg0MTIyMw%3D%3D.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNBUk9VU0VMX0lURU0ueHBpZHIuMzI3My5zZHIucmVndWxhcl9waG90by5DMy5BUyJ9&_nc_ohc=satomNjL1YoQ7kNvwFmgz6O&_nc_oc=Adrc1pd1yJVMwm-vNPAyXzKDtQQcj99FPuujXFfTTJxrzPTINgvKwz3Wxmly13_Iejs&_nc_zt=23&_nc_ht=scontent-sjc6-1.cdninstagram.com&_nc_gid=0pD022ZalsQeOwk6eL19gA&_… [607 chars total]",
+          "width": 3273,
+          "height": 4096
+        }
+      ]
+    },
+    "… 10 more item(s) truncated"
+  ],
+  "highlights": []
+}

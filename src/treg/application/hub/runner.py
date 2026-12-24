@@ -1,4 +1,4 @@
-"""The hub runner, JSON road: the graph, the waves, the steps (docs/HUB-DECISIONS.md).
+"""The hub runner, JSON road: the graph, the waves, the steps.
 
 A run is `POST /call/<team>.<name>` with the inputs as a JSON body. The runner resolves the
 manifest's references into a graph, starts every ready step (four at a time), and runs each
@@ -10,7 +10,7 @@ Two teams meet in one run: the CALLER (identity and money) and the MAKER (the to
 names). A catalog step runs as the caller: their balance, their rules, their key if they have
 one for the provider, else treg's. A step on one of the maker's own tools runs as the maker:
 their registered key, unmetered, their tool. That is how a shared recipe can use a key the
-caller never holds (HUB-DECISIONS round 2 q9).
+caller never holds.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ import math
 import re
 import time
 from dataclasses import dataclass, replace
-from typing import Any, Callable
+from typing import Any
 from urllib.parse import urlencode
 
 import httpx
@@ -37,22 +37,34 @@ from ...infra.db import session_maker
 from ...infra import money_admission
 from ...infra.money_session import money_session
 from ...models import HubRun, HubTool, Org
-from ..call.types import CallContext, CallFailure, CallInput, ResolutionFailed, UpstreamResponse
-from ..call.reserve import reserve_admission
+from ..call.types import (
+    SUPPRESSION_REFUSALS,
+    CallContext,
+    CallFailure,
+    CallInput,
+    ResolutionFailed,
+    UpstreamResponse,
+)
+from ..call import allowance as call_allowance
+from ..call import suppression as call_suppression
+from ..call import suppression_answer
+from ..call.reserve import balance_recovery, reserve_admission
 from ..call.settle import hold_admission_wait_s
 
 RUN_MAX_COST_HEADER = "X-Treg-Run-Max-Cost"
 DEFAULT_RUN_MAX_COST_MICRO = 1_000_000      # $1.00 for the whole run, seller price included later
 MAX_PARALLEL = 4                            # steps in flight at once inside one run
 _DROP_FROM_CHILD = frozenset({b"content-length", b"content-type", b"transfer-encoding",
-                              b"idempotency-key", b"x-treg-run-max-cost", b"host",
+                              b"idempotency-key", b"host",
                               # The RUNNER reads every step's bytes itself (a script gets `json`
                               # and `text`), so a step must never be answered compressed: the
                               # caller's accept-encoding is dropped and identity is asked below.
                               b"accept-encoding"})
 # Refusals that are the same for every step: no point starting anything else.
-_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached",
-                              "platform_daily_cap_reached", "daily_cap_reached"})
+_GLOBAL_REFUSALS = frozenset({"insufficient_balance", "tag_spend_cap_reached", "end_user_spend_cap_reached",
+                              "platform_daily_cap_reached", "member_spend_cap_reached",
+                              "daily_cap_reached"})
+_STEPS_STOP = _GLOBAL_REFUSALS | SUPPRESSION_REFUSALS
 
 
 class _Bytes:
@@ -141,8 +153,8 @@ def masked(specs: dict[str, dict[str, Any]], inputs: dict[str, Any]) -> dict[str
 
 
 async def run_hub_tool(
-    parent: CallContext, tool: HubTool, body_bytes: bytes, get_header: Callable[[str], str | None],
-    upstream_client: httpx.AsyncClient, execute_child, *, audit_client: str = "",
+    parent: CallContext, tool: HubTool, body_bytes: bytes, upstream_client: httpx.AsyncClient,
+    execute_child, *, audit_client: str = "",
 ) -> tuple[UpstreamResponse, int]:
     """Execute one run under `parent`. Returns (the JSON reply, total charged to the caller)."""
     manifest = tool.manifest
@@ -165,7 +177,7 @@ async def run_hub_tool(
     except InputError as exc:
         raise ResolutionFailed("hub_input_invalid", status_code=422, detail={
             "error": "hub_input_invalid", "field": exc.field, "rule": exc.rule}) from exc
-    ceiling = _ceiling(get_header(RUN_MAX_COST_HEADER), manifest["limits"].get("cost_usd"))
+    ceiling = _ceiling(parent.input.options.run_max_cost, manifest["limits"].get("cost_usd"))
     maker = await _maker_snapshot(parent, tool)
     catalog = catalog_store.load()
     own_tools = {u for u in manifest["uses"] if "." not in u}
@@ -237,7 +249,7 @@ async def run_hub_tool(
                     ms = int((time.monotonic() - t0) * 1000)
                     entry = _entry(step, "failed", exc.status_code, ms, 0, key=None,
                                    error=_short(exc.detail))
-                    if exc.kind in _GLOBAL_REFUSALS:
+                    if exc.kind in _STEPS_STOP:
                         entry["global"] = exc.kind
                     return step, entry, exc
                 raw, truncated = await _read(response)
@@ -352,10 +364,14 @@ async def run_hub_tool(
         if stop is not None:
             await _close_price(tool, run_id, price_held, payer_org_id=parent.input.caller.org_id,
                                reserved_at=price_reserved_at, success=False, reason=stop.kind)
+            if stop.kind in SUPPRESSION_REFUSALS:
+                trace = [{k: v for k, v in e.items() if k != "error"} for e in trace]
             detail = {**stop.detail, "run_id": run_id, "recipe": f"{tool.tool_id}@{tool.version}",
                       "charged_micro": spent, "price_micro": 0, "trace": trace}
             await _record(tool, parent, run_id, "failed" if stop.kind == "hub_step_failed" else "stopped",
-                          counted, spent, ms_total, masked(manifest["inputs"], inputs), trace, error=detail)
+                          counted, spent, ms_total,
+                          {} if stop.kind in SUPPRESSION_REFUSALS else masked(manifest["inputs"], inputs),
+                          trace, error=detail)
             _audit_parent(parent, tool, stop.status, spent, audit_client)
             raise ResolutionFailed("hub_run_failed", status_code=stop.status, detail=_public_detail(detail))
 
@@ -375,7 +391,7 @@ async def run_hub_tool(
         return _json(body_out, 200, {"X-Treg-Run-Id": run_id, "X-Treg-Steps": str(counted)}), spent + earned
 
 
-    # The seller's price (docs/HUB-DECISIONS.md): one extra hold `{run}:price` on the CALLER
+    # The seller's price: one extra hold `{run}:price` on the CALLER
     # at run start, settled to the MAKER as `earned` credit on success, released on failure. Not
     # charged when the caller IS the maker (their own tool, and the publish check run), so the check
     # never costs the seller their own price.
@@ -408,24 +424,40 @@ async def _reserve_price(parent: CallContext, tool: HubTool, run_id: str, reserv
     caller = parent.input.caller
     if reserve_micro <= 0 or caller.org_id == tool.org_id:
         return 0  # no session and no balance row
-    async with (
-        reserve_admission(caller.org_id),
-        money_session(session_maker()) as s,
-    ):
-        try:
-            await ledger.reserve_in_transaction(
-                s, caller.org_id, tool.tool_id, reserve_micro, call_id=f"{run_id}:price",
-                meta={"tier": "hub_price", "tool_id": tool.tool_id, "version": tool.version,
-                      "maker_org_id": tool.org_id}, tags=dict(getattr(parent.meta, "tags", {}) or {}))
-        except ledger.InsufficientBalance as exc:
-            await s.rollback()
-            raise ResolutionFailed("hub_price_unaffordable", status_code=402, detail={
-                "error": "insufficient_balance", "tool_id": tool.tool_id,
-                "balance_micro": exc.balance_micro, "price_micro": reserve_micro,
-                "message": f"this tool can cost up to ${reserve_micro / 1e6:.6g} per run from its "
-                           f"maker, before its steps; your balance is ${exc.balance_micro / 1e6:.4f}"}) from None
-        await s.commit()
-    return reserve_micro
+    for retry in (True, False):
+        short = None
+        async with (
+            reserve_admission(caller.org_id),
+            money_session(session_maker()) as s,
+        ):
+            try:
+                await ledger.reserve_in_transaction(
+                    s, caller.org_id, tool.tool_id, reserve_micro, call_id=f"{run_id}:price",
+                    meta={"tier": "hub_price", "tool_id": tool.tool_id, "version": tool.version,
+                          "maker_org_id": tool.org_id}, tags=dict(getattr(parent.meta, "tags", {}) or {}))
+            except ledger.InsufficientBalance as exc:
+                await s.rollback()
+                short = exc
+            else:
+                await s.commit()
+                return reserve_micro
+        # The team's allowance counter holds money the balance does not show; outside the
+        # session, since giving it back takes the team's money admission itself.
+        if retry:
+            onto = await call_allowance.onto_balance_or_short(caller.org_id, short.required_micro)
+            if onto.moved:
+                continue
+            shown = onto.shown_micro
+        else:
+            shown = await call_allowance.shown_when_short(caller.org_id)
+        balance = short.balance_micro if shown is None else shown
+        raise ResolutionFailed("hub_price_unaffordable", status_code=402, detail={
+            "error": "insufficient_balance", "tool_id": tool.tool_id,
+            "balance_micro": balance, "price_micro": reserve_micro,
+            "recovery": balance_recovery(caller.org),
+            "message": f"this tool can cost up to ${reserve_micro / 1e6:.6g} per run from its "
+                       f"maker, before its steps; your balance is ${balance / 1e6:.4f}"})
+    raise AssertionError("unreachable")
 
 
 async def _close_price(tool: HubTool, run_id: str, held: int, *, success: bool, reason: str = "",
@@ -552,7 +584,9 @@ def _child_input(parent: CallContext, call: str, method: str, inp: dict[str, Any
     items = tuple((k, v if isinstance(v, str) else json.dumps(v)) for k, v in q.items() if v is not None)
     return CallInput(method=method, raw_rest=call, raw_headers=tuple(headers), query_items=items,
                      raw_query=urlencode(items), body=_Bytes(payload), caller=as_who,
-                     client_ip=parent.input.client_ip, catalog_only=False, child_of=parent.call_ref)
+                     origin=parent.input.origin, client=parent.input.client,
+                     options=replace(parent.input.options, idempotency_key=None, run_max_cost=None),
+                     catalog_only=False, child_of=parent.call_ref)
 
 
 async def _maker_snapshot(parent: CallContext, tool: HubTool):
@@ -576,8 +610,7 @@ async def _maker_snapshot(parent: CallContext, tool: HubTool):
                                       project_access=None),
                    user=UserSnapshot(id=caller.user.id, email=f"hub-caller:{caller.org_id}"),
                    api_key_id=None, api_key_name=None, api_key_prefix=None, api_key_generation=None,
-                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo,
-                               public_demo=org.public_demo))
+                   org=replace(caller.org, id=org.id, slug=org.slug, demo=org.demo))
 
 
 MAX_BODY_BYTES = 1_000_000   # a step's answer the runner keeps; beyond it the stream is closed
@@ -672,6 +705,7 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
     log: list[str] = []
     spent = 0
     counted = 0
+    watched = False   # a ctx.call went to a people catalog tool
     fields = manifest["output"]["fields"]
 
     def estimate_for(call: str) -> int:
@@ -704,7 +738,7 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
         raise sandbox.SandboxError("refused", f"{url!r} is not under a tool in `uses`; register the host as a tool and name it")
 
     async def execute(req: sandbox.CallRequest) -> dict[str, Any]:
-        nonlocal spent, counted
+        nonlocal spent, counted, watched
         call = req.target
         url_query: dict[str, str] = {}
         if call.startswith("http://") or call.startswith("https://"):
@@ -725,6 +759,7 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
         n = counted - 1
         opts = req.opts
         ep = None if target in own_tools else catalog.by_id.get(call)
+        watched = watched or call_suppression.watches(ep)
         method = str(opts.get("method") or (ep["method"] if ep else "GET")).upper()
         query = {**url_query, **(opts.get("query") if isinstance(opts.get("query"), dict) else {})}
         body = opts.get("body")
@@ -811,6 +846,18 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
                       masked(manifest["inputs"], inputs), trace, error=detail, log=log)
         _audit_parent(parent, tool, 424, spent, audit_client)
         raise ResolutionFailed("hub_run_failed", status_code=424, detail=_public_detail(detail))
+    withheld = await _withheld_output(tool, output, watched)
+    if withheld is not None:
+        await _close_price(tool, run_id, price_held, payer_org_id=parent.input.caller.org_id,
+                           reserved_at=price_reserved_at, success=False, reason=withheld.kind)
+        trace = [{k: v for k, v in e.items() if k != "error"} for e in trace]
+        detail = {"error": withheld.kind, "message": _withheld_message(withheld),
+                  "run_id": run_id, "recipe": f"{tool.tool_id}@{tool.version}",
+                  "charged_micro": spent, "price_micro": 0, "trace": trace, "log": []}
+        await _record(tool, parent, run_id, "stopped", counted, spent, ms_total, {}, trace, error=detail)
+        _audit_parent(parent, tool, withheld.status_code, spent, audit_client)
+        raise ResolutionFailed("hub_run_failed", status_code=withheld.status_code, detail=_public_detail(detail),
+                               retry_after_s=withheld.retry_after_s)
     # ctx.charge lines ARE the script's price: each one a trace entry the caller reads (note,
     # amount), their sum settled to the maker from the hold and the rest refunded. The sandbox kept
     # the sum under the cap the caller saw; a run that failed above never reaches here, so its
@@ -836,6 +883,34 @@ async def _run_script_road(parent, tool, inputs, ceiling, maker, catalog, own_to
 
 
 MAX_TEXT = 1_000_000
+
+_WITHHELD_TEXT = ("The tool's output names a person who has asked not to have their contact details "
+                  "shared through treg. treg withheld it and did not take the tool's price; the steps "
+                  "that ran are charged.")
+
+
+async def _withheld_output(tool: HubTool, output: Any, watched: bool) -> CallFailure | None:
+    """Enforce mode: a script's final output checked against the opt-out list before its price is
+    taken, since a script can build a value from parts. Any listed person stops the run, cut or
+    not. With the list not trusted, a run that asked a people tool stops too; another passes."""
+    if not suppression_answer.enforce_mode():
+        return None
+    if call_suppression.trusted_list() is None and not watched:
+        return None
+    try:
+        checked = await suppression_answer.check_answer(
+            {"id": tool.tool_id, "people_data": True}, jsontext.dumps_bytes(output),
+            content_type="application/json", content_encoding="", own_key=False)
+    except CallFailure as exc:
+        return exc
+    return suppression_answer.opted_out(own_key=False) if checked.removed else None
+
+
+def _withheld_message(failure: CallFailure) -> str:
+    if failure.kind == "opted_out_answer":
+        return _WITHHELD_TEXT
+    detail = failure.detail if isinstance(failure.detail, dict) else {}
+    return str(detail.get("message") or failure.kind)
 
 
 def _empty_answer(output: Any, fields: list[str]) -> bool:

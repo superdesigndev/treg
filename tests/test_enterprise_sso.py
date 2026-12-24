@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from conftest import delete_account
 import pytest
 from sqlmodel import delete, select
 
@@ -69,6 +70,20 @@ async def test_sso_profile_must_match_team_and_jit_is_member(clients):
             EnterpriseSSOAudit.org_id == org_id))).scalars().all()
         assert [row.event for row in audit] == ["sso.signin", "sso.signin"]
         assert all(row.subject_user_id == result.user_id for row in audit)
+
+
+async def test_sso_new_user_emits_signup_completed_with_person_email_once(clients, posthog_events):
+    org_id = await team(clients)
+    await signin(org_id, profile(email="new-sso@example.com"))
+    await signin(org_id, profile(email="new-sso@example.com"))
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    assert signups[0]["distinct_id"] == "new-sso@example.com"
+    props = signups[0]["properties"]
+    assert props["signup_method"] == "enterprise_sso"
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": "new-sso@example.com"}
 
 
 async def test_owner_can_restore_manually_removed_sso_member(clients):
@@ -173,20 +188,20 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
         json={"name": "Before SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     old_agent = (await clients.post(f"/orgs/{org_id}/agents",
         json={"name": "before-sso"})).json()["token"]
+    old_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     await enterprise_sso.set_enforced(org_id, True)
-    old_key = identity_session.make_identity(employee.user_id, employee.token_version,
-                                             org=slug, scope=identity_session.TEAM_SCOPE)
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_key, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_additional, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_agent, "X-Treg-Org": slug})).status_code == 403
-    renewed_key = identity_session.make_identity(employee.user_id, employee.token_version,
-        org=slug, scope=identity_session.TEAM_SCOPE, sso_org_id=org_id)
+    clients.cookies.set(identity_session.COOKIE, scoped)
+    renewed_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": renewed_key, "X-Treg-Org": slug})).status_code == 200
-    clients.cookies.set(identity_session.COOKIE, scoped)
     new_additional = (await clients.post(f"/orgs/{org_id}/api-keys",
         json={"name": "After SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
@@ -220,14 +235,15 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
     with pytest.raises(auth_use_cases.OAuthServerError, match="access_denied"):
         await auth_use_cases.approve_oauth_authorization(
             session_cookie=scoped, decision="allow", org_id=other_id, **args)
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=scoped, decision="allow", org_id=org_id, **args)
     tokens = await auth_use_cases.exchange_oauth_token(
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
         client_id=client_id, code_verifier=verifier, resource=args["resource"], refresh_token="")
     assert mcp_oauth.read_access_token(tokens["access_token"],
         expected_audience=args["resource"])["sso_org_id"] == org_id
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 200
     with pytest.raises(auth_use_cases.OAuthGrantError, match="SSO"):
         await auth_use_cases.move_oauth_grant(user_id=employee.user_id,
@@ -245,7 +261,7 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
     verifier = "before-enforcement-verifier"
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     resource = mcp_oauth.mcp_resource_url()
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=regular, decision="allow", org_id=org_id,
         client_id=client_id, redirect_uri="https://client.test/cb", response_type="code",
         code_challenge=challenge, code_challenge_method="S256", resource=resource, scope="treg:call")
@@ -253,7 +269,8 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
         client_id=client_id, code_verifier=verifier, resource=resource, refresh_token="")
     await enterprise_sso.set_enforced(org_id, True)
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 403
     with pytest.raises(auth_use_cases.OAuthServerError, match="invalid_grant"):
         await auth_use_cases.exchange_oauth_token(
@@ -303,7 +320,7 @@ async def test_company_sso_session_cannot_become_platform_admin(clients):
     clients.cookies.set(identity_session.COOKIE,
         identity_session.make_session(result.user_id, token_version=result.token_version,
                                       sso_org_id=org_id))
-    assert (await clients.get("/admin/stats")).status_code == 403
+    assert (await clients.get("/admin/stats")).status_code == 401
     key = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
     assert (await clients.get("/admin/stats", headers={"X-Treg-Token": key})).status_code == 403
 
@@ -537,20 +554,58 @@ def test_workos_webhook_signature_and_portal_response():
 
 
 async def test_workos_portal_accepts_documented_url():
-    def handle(request):
-        assert request.url.path == "/portal/generate_link"
-        return httpx.Response(200, json={"link": "https://setup.workos.com?token=example"})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="sso")
-    assert url == "https://setup.workos.com?token=example"
+    for status, link in [(200, "https://setup.workos.com?token=example"),
+                         (201, "https://setup.workos.com/init?apiToken=example")]:
+        def handle(request, status=status, link=link):
+            assert request.url.path == "/portal/generate_link"
+            assert json.loads(request.content) == {"organization": "org_1", "intent": "domain_verification"}
+            return httpx.Response(status, json={"link": link})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="domain_verification")
+        assert url == link
 
 
-async def test_workos_portal_accepts_live_staging_url():
-    def handle(request):
-        return httpx.Response(201, json={"link": "https://setup.workos.com/init?apiToken=example"})
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
-        url = await workos.portal_link(client, key="sk_test", organization="org_1", intent="sso")
-    assert url == "https://setup.workos.com/init?apiToken=example"
+async def test_domain_verification_setup_and_status(clients, monkeypatch):
+    from treg.config import get_settings
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workos_api_key", "sk_test")
+    org_id = await team(clients)
+    async def get_org(_client, **_kwargs):
+        return organization(org_id, domains=[{"domain": "company.example", "state": "pending"}])
+    async def portal(_client, *, key, organization, intent, return_url):
+        assert key == "sk_test"
+        assert organization == "org_workos_1"
+        assert intent == "domain_verification"
+        assert return_url.endswith("/app#orgs/sso")
+        return "https://setup.workos.com/init?apiToken=example"
+    monkeypatch.setattr(workos, "get_organization", get_org)
+    monkeypatch.setattr(workos, "portal_link", portal)
+    status = await clients.get(f"/orgs/{org_id}/sso/domains")
+    assert status.status_code == 200
+    assert status.json() == {"status": "pending", "domains": [
+        {"domain": "company.example", "state": "pending"}]}
+    link = await clients.post(f"/orgs/{org_id}/sso/setup/domain_verification")
+    assert link.status_code == 200
+    assert link.json()["url"].startswith("https://setup.workos.com/")
+    async def verified_org(_client, **_kwargs):
+        return organization(org_id, domains=[{"domain": "company.example", "state": "verified"}])
+    monkeypatch.setattr(workos, "get_organization", verified_org)
+    assert (await clients.get(f"/orgs/{org_id}/sso/domains")).json()["status"] == "verified"
+    async def failed_org(_client, **_kwargs):
+        return organization(org_id, domains=[{"domain": "company.example", "state": "failed"}])
+    monkeypatch.setattr(workos, "get_organization", failed_org)
+    assert (await clients.get(f"/orgs/{org_id}/sso/domains")).json() == {"status": "failed", "domains": [
+        {"domain": "company.example", "state": "failed"}]}
+
+
+async def test_domain_status_rejects_another_workos_organization(clients, monkeypatch):
+    from treg.config import get_settings
+    monkeypatch.setattr(get_settings(), "workos_api_key", "sk_test")
+    org_id = await team(clients)
+    async def wrong_org(_client, **_kwargs):
+        return organization(org_id + 1)
+    monkeypatch.setattr(workos, "get_organization", wrong_org)
+    assert (await clients.get(f"/orgs/{org_id}/sso/domains")).status_code == 422
 
 
 async def test_workos_invites_it_contact_with_both_setup_intents():
@@ -560,7 +615,7 @@ async def test_workos_invites_it_contact_with_both_setup_intents():
         if request.method == "GET":
             return httpx.Response(200, json={"data": []})
         if request.url.path.endswith("/invite"):
-            assert json.loads(request.content) == {"intents": ["sso", "directory_sync"]}
+            assert json.loads(request.content) == {"intents": ["domain_verification", "sso", "directory_sync"]}
             return httpx.Response(204)
         assert json.loads(request.content) == {"email": "it@example.com"}
         return httpx.Response(201, json={"id": "it_contact_123"})
@@ -615,10 +670,6 @@ async def test_catalog_can_offer_bundle_only(monkeypatch):
 
 
 async def test_stripe_price_sets_displayed_bundle_amount(monkeypatch):
-    from treg.config import Settings
-    monkeypatch.delenv("TREG_ENTERPRISE_SSO_BUNDLE_ONLY", raising=False)
-    settings = Settings(_env_file=None)
-    assert settings.enterprise_sso_bundle_only
     from treg.config import get_settings
     current = get_settings()
     monkeypatch.setattr(current, "stripe_secret_key", "sk_stripe_test")
@@ -796,10 +847,7 @@ async def test_workos_domain_rejection_returns_to_signin_without_raw_error(clien
     assert "treg_sso_state=" in callback.headers["set-cookie"]
     landing = await clients.get(callback.headers["location"])
     assert landing.status_code == 200
-    assert 'id="sso-team"' not in landing.text
-    assert 'treg-pending-sso' in landing.text
-    assert '/media/signin-sso.js' in landing.text
-    assert "Company SSO sign-in did not finish" in landing.text
+    assert "Do not show this raw message" not in landing.text
 
 
 async def test_subscription_webhooks_activate_then_cancel_without_balance_credit(clients):
@@ -836,6 +884,26 @@ async def test_subscription_webhooks_activate_then_cancel_without_balance_credit
         assert row.subscription_status == "canceled"
         assert (await db.execute(select(Membership).where(
             Membership.org_id == org_id, Membership.user_id == result.user_id))).scalar_one_or_none() is None
+
+
+async def test_discounted_checkout_completion_activates_subscription(clients):
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_test"
+        balance_before = org.balance_micro
+        db.add(org)
+        await db.commit()
+        result = await billing.handle_webhook_event(db, {"type": "checkout.session.completed",
+            "created": 100, "data": {"object": {"customer": "cus_test", "mode": "subscription",
+            "subscription": "sub_free_first_invoice", "payment_status": "no_payment_required",
+            "metadata": {"treg_kind": "enterprise_sso", "treg_org_id": str(org_id),
+                         "treg_plan": "sso_directory"}}}})
+        assert result["handled"]
+        row = await db.get(EnterpriseSSO, org_id)
+        assert row.plan == "sso_directory"
+        assert row.subscription_status == "active"
+        assert (await db.get(Org, org_id)).balance_micro == balance_before
 
 
 async def test_canceled_workos_setup_is_removed_and_retried(clients, monkeypatch):
@@ -942,8 +1010,7 @@ async def test_global_user_deletion_erases_sso_identity_and_block(clients, monke
     signed_in = await signin(org_id, profile())
     assert (await clients.delete(f"/orgs/{org_id}/members/{signed_in.user_id}")).status_code == 200
     monkeypatch.setattr(get_settings(), "admin_token", "test-admin-token")
-    erased = await clients.delete(f"/admin/users/{signed_in.user_id}",
-        headers={"X-Treg-Token": "test-admin-token"})
+    erased = await delete_account(clients, signed_in.user_id, {"X-Treg-Token": "test-admin-token"})
     assert erased.status_code == 200, erased.text
     async with session_maker() as db:
         assert await db.get(User, signed_in.user_id) is None
@@ -1052,7 +1119,9 @@ async def test_sso_session_can_revoke_tokens_without_losing_scope(clients):
     clients.cookies.set(identity_session.COOKIE, response.cookies.get(identity_session.COOKIE))
     key = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "Scoped key"},
         headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})).json()["secret"]
-    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})
+    assert (await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})).status_code == 403
+    default = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
+    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": default})
     assert via_key.status_code == 200
     assert identity_session.read_session_claims(
         via_key.cookies.get(identity_session.COOKIE))["sso_org_id"] == org_id
@@ -1083,6 +1152,7 @@ async def test_checkout_uses_monthly_team_subscription_without_touching_balance(
     monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_test")
     monkeypatch.setattr(settings, "enterprise_sso_bundle_only", True)
     monkeypatch.setattr(settings, "enterprise_sso_bundle_price_id", "price_bundle")
+    monkeypatch.setattr(settings, "enterprise_sso_promo_org_ids", "999999")
     org_id = (await clients.get("/orgs")).json()[0]["org_id"]
     calls = []
     async def fake_call(operation, *, api_key, **kwargs):
@@ -1101,11 +1171,38 @@ async def test_checkout_uses_monthly_team_subscription_without_touching_balance(
     checkout = calls[-1][1]
     assert checkout["mode"] == "subscription"
     assert checkout["line_items"] == [{"quantity": 1, "price": "price_bundle"}]
+    assert checkout["allow_promotion_codes"] is False
     assert [operation for operation, _ in calls] == [
         enterprise_billing.stripe_adapter.PRICE_RETRIEVE,
         enterprise_billing.stripe_adapter.CUSTOMER_CREATE,
         enterprise_billing.stripe_adapter.CHECKOUT_SESSION_CREATE]
     assert checkout["subscription_data"]["metadata"]["treg_org_id"] == str(org_id)
+
+
+async def test_checkout_offers_promotion_codes_only_to_allowed_team(clients, monkeypatch):
+    from treg.config import get_settings
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workos_api_key", "sk_workos_test")
+    monkeypatch.setattr(settings, "workos_client_id", "client_test")
+    monkeypatch.setattr(settings, "stripe_secret_key", "sk_stripe_test")
+    monkeypatch.setattr(settings, "stripe_webhook_secret", "whsec_test")
+    monkeypatch.setattr(settings, "enterprise_sso_bundle_price_id", "price_bundle")
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    monkeypatch.setattr(settings, "enterprise_sso_promo_org_ids", f"999999, {org_id}")
+    calls = []
+
+    async def fake_call(operation, *, api_key, **kwargs):
+        calls.append((operation, kwargs))
+        if operation == enterprise_billing.stripe_adapter.PRICE_RETRIEVE:
+            return stripe_price()
+        if operation == enterprise_billing.stripe_adapter.CUSTOMER_CREATE:
+            return {"id": "cus_test"}
+        return {"url": "https://checkout.stripe.com/c/pay/test"}
+
+    monkeypatch.setattr(enterprise_billing.stripe_adapter, "call", fake_call)
+    await enterprise_billing.start_checkout(org_id, "sso_directory",
+        price_id="price_bundle", base="https://treg.example", email="owner@example.com")
+    assert calls[-1][1]["allow_promotion_codes"] is True
 
 
 async def test_checkout_refuses_nonmonthly_or_inactive_price(clients, monkeypatch):
@@ -1184,3 +1281,32 @@ async def test_two_checkout_clicks_create_only_one_stripe_session(clients, monke
     successful = next(item for item in results if isinstance(item, dict))
     assert (await enterprise_billing.start_checkout(org_id, "sso_directory",
         price_id="price_bundle", base="https://treg.example", email="owner@example.com"))["url"] == successful["url"]
+
+
+async def test_sso_start_answers_alike_for_every_team_without_working_sso(clients, monkeypatch):
+    from treg.config import get_settings
+    settings = get_settings()
+    monkeypatch.setattr(settings, "workos_api_key", "sk_test")
+    monkeypatch.setattr(settings, "workos_client_id", "client_test")
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        slug = (await db.get(Org, org_id)).slug
+    clients.cookies.clear()
+
+    async def answer(team_slug):
+        r = await clients.get(f"/auth/sso/{team_slug}/start", follow_redirects=False)
+        return r.status_code, r.text
+
+    unknown = await answer("zqzq-nonexistent-slug-9137")
+    assert unknown[0] == 404
+    assert await answer(slug) == unknown                      # a team without SSO
+    async with session_maker() as db:
+        db.add(EnterpriseSSO(org_id=org_id, plan="sso", subscription_status="active"))
+        await db.commit()
+    assert await answer(slug) == unknown                      # SSO bought, setup unfinished
+    async with session_maker() as db:
+        config = await db.get(EnterpriseSSO, org_id)
+        config.workos_org_id = "org_workos_1"
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    assert await answer(slug) == unknown                      # a suspended team

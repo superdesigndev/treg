@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 # `auth` is the provider's DEFAULT shape; a per-variable form (CLIENT_ID/SECRET → oauth2) can override
 # it. Served at GET /providers.json so the CLI can refresh centrally (bundled copy = offline fallback);
 # bump CATALOG_VERSION whenever entries change so a cache can tell it's stale.
-CATALOG_VERSION = 26  # v26: MobiusEngine Jobs Data key detection
+CATALOG_VERSION = 30  # v30: Virlo, ComputeSDK, Taste Labs
 # `skills` (optional) matches a SKILL FOLDER name for file-credential skills that have no env var to
 # key on (OAuth token files etc.) — see `match_skill`. Such providers carry `tokens: []` so the env
 # scanner never mis-detects them as a simple bearer key (their real auth is OAuth + extra headers).
@@ -133,8 +133,16 @@ CATALOG: list[dict] = [
     {"provider": "Ahrefs",      "tokens": ["AHREFS"],              "base_url": "https://api.ahrefs.com/v3",                       "auth": {"shape": "bearer"}},
     {"provider": "Apify",       "tokens": ["APIFY"],               "base_url": "https://api.apify.com/v2",                        "auth": {"shape": "bearer"}, "probe": "users/me"},
     {"provider": "ScrapeCreators", "tokens": ["SCRAPECREATORS"],   "base_url": "https://api.scrapecreators.com",                  "auth": {"shape": "api_key_header", "header": "x-api-key"}},
+    {"provider": "Virlo", "tokens": ["VIRLOAI", "VIRLO"], "base_url": "https://api.virlo.ai/v1",
+     "auth": {"shape": "bearer"}, "probe": "account/balance"},
+    {"provider": "Taste Labs", "tokens": ["TASTELABS", "TASTE"], "base_url": "https://api.tastelabs.com/v2",
+     "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "account"},
+    {"provider": "ComputeSDK", "tokens": ["COMPUTESDK"], "base_url": "https://platform.computesdk.com",
+     "auth": {"shape": "bearer"}, "probe": "api/v1/billing/balance"},
     {"provider": "Fetchin", "tokens": ["FETCHINIO"], "base_url": "https://api.fetchin.io",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "api/v1/subscription"},
+    {"provider": "Airscale", "tokens": ["AIRSCALE"], "base_url": "https://api.airscale.io/v1",
+     "auth": {"shape": "bearer"}, "required_headers": {"User-Agent": "treg/1.0 (+https://treg.to)"}},
     {"provider": "OrbiSearch", "tokens": ["ORBISEARCH"], "base_url": "https://api.orbisearch.com",
      "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "v1/credits"},
     {"provider": "Sumble", "tokens": ["SUMBLE"], "base_url": "https://api.sumble.com/v9",
@@ -157,6 +165,10 @@ CATALOG: list[dict] = [
      "required_headers": {"x-api-version": "2025-11-01"}},
     {"provider": "TheirStack", "tokens": ["THEIRSTACK"], "base_url": "https://api.theirstack.com",
      "auth": {"shape": "bearer"}, "probe": "v0/billing/credit-balance"},
+    {"provider": "JobsPipe", "tokens": ["JOBSPIPE"], "base_url": "https://api.jobspipe.dev",
+     "auth": {"shape": "bearer"}, "probe": "v1/account"},
+    {"provider": "Hirebase", "tokens": ["HIREBASE"], "base_url": "https://api.hirebase.org/v2",
+     "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "billing/usage/summary"},
     {"provider": "Aviato", "tokens": ["AVIATO"], "base_url": "https://data.api.aviato.co",
      "auth": {"shape": "bearer"}, "probe": "billing/balance"},
     {"provider": "Enrichlayer", "tokens": ["ENRICHLAYER"], "base_url": "https://enrichlayer.com",
@@ -187,8 +199,9 @@ CATALOG: list[dict] = [
     {"provider": "Valyu",       "tokens": ["VALYU_API_KEY", "VALYU"], "base_url": "https://api.valyu.ai", "auth": {"shape": "api_key_header", "header": "X-API-Key"}, "probe": "v1/datasources"},
     {"provider": "Keenable",    "tokens": ["KEENABLE"],            "base_url": "https://api.keenable.ai",                         "auth": {"shape": "api_key_header", "header": "X-API-Key"}},
     {"provider": "Sixtyfour AI", "tokens": ["SIXTYFOUR"],           "base_url": "https://api.sixtyfour.ai",                       "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "check-balance"},
+    {"provider": "LeadOcean", "tokens": ["LEADOCEAN"], "base_url": "https://api.leadocean.io", "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v1/account"},
     {"provider": "BlitzAPI",     "tokens": ["BLITZAPI", "BLITZ_API"], "base_url": "https://api.blitz-api.ai",                    "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v2/account/key-info"},
-    {"provider": "MobiusEngine Jobs Data", "tokens": ["MOBIUSENGINE_JOBS"], "base_url": "https://jobs-api.arihaan.ai", "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v1/balance"},
+    {"provider": "MobiusEngine.ai Jobs Data", "tokens": ["MOBIUSENGINE_JOBS"], "base_url": "https://jobs-api.arihaan.ai", "auth": {"shape": "api_key_header", "header": "x-api-key"}, "probe": "v1/balance"},
     {"provider": "Olostep",     "tokens": ["OLOSTEP"],             "base_url": "https://api.olostep.com",                         "auth": {"shape": "bearer"}, "probe": "user/credits/info"},
     {"provider": "ScrapeGraphAI", "tokens": ["SCRAPEGRAPHAI", "SGAI"],
      "base_url": "https://v2-api.scrapegraphai.com",
@@ -198,6 +211,7 @@ CATALOG: list[dict] = [
     {"provider": "Exa",         "tokens": ["EXA"],                 "base_url": "https://api.exa.ai",                              "auth": {"shape": "api_key_header", "header": "x-api-key"}},
     {"provider": "cloro",       "tokens": ["CLORO"],               "base_url": "https://api.cloro.dev",                           "auth": {"shape": "bearer"}, "probe": "v1/credits"},
     {"provider": "Serper",      "tokens": ["SERPER"],              "base_url": "https://google.serper.dev",                       "auth": {"shape": "api_key_header", "header": "X-API-KEY"}},
+    {"provider": "SearchApi",   "tokens": ["SEARCHAPI"],           "base_url": "https://www.searchapi.io/api/v1",                 "auth": {"shape": "bearer"}, "probe": "me"},
     {"provider": "SerpAPI",     "tokens": ["SERPAPI"],             "base_url": "https://serpapi.com",                             "auth": {"shape": "query", "param": "api_key"}},
     {"provider": "Brave Search","tokens": ["BRAVE"],               "base_url": "https://api.search.brave.com/res/v1",             "auth": {"shape": "api_key_header", "header": "X-Subscription-Token"}},
     {"provider": "ScrapingBee", "tokens": ["SCRAPINGBEE"],         "base_url": "https://app.scrapingbee.com/api/v1",              "auth": {"shape": "query", "param": "api_key"}},
@@ -427,8 +441,7 @@ def classify_cli(entry: dict, *, installed: bool, secret_present: bool, logged_i
     (is the `bin` installed? is its credential env var set? is a login config file present?). PURE — no
     filesystem/network here, so it's fully unit-testable. Returns a decision dict:
       {status, tier?, env?, action?, reason?} where status ∈
-      ready | needs_key | needs_login | unsupported | not_installed, and tier ∈ server | local.
-    See docs/CLI-AUTOIMPORT-PLAN.md §5."""
+      ready | needs_key | needs_login | unsupported | not_installed, and tier ∈ server | local."""
     cli = entry.get("cli") or {}
     mech = cli.get("auth_mechanism", "env")
     if cli.get("unsupported") or mech == "device":
@@ -549,8 +562,12 @@ def scan_env(env_path: str, catalog: list[dict] | None = None) -> list[Detection
     return detections
 
 
-def _slug(provider: str) -> str:
+def _legacy_slug(provider: str) -> str:
     return provider.lower().replace(" ", "-")
+
+
+def _slug(provider: str) -> str:
+    return _legacy_slug(provider).replace(".", "-")
 
 
 def build_binding(auth: dict) -> dict | None:
@@ -631,7 +648,7 @@ def plan_actions(detections: list[Detection]) -> list[Action]:
             if user_var and pass_var:
                 actions.append(Action(
                     detection=d, supported=True, base_url=d.base_url, tool_name=_slug(d.provider or ""),
-                    secret_name=f"{_slug(d.provider or '').replace('-', '_').upper()}_BASIC",
+                    secret_name=f"{_legacy_slug(d.provider or '').replace('-', '_').upper()}_BASIC",
                     binding=build_binding({"shape": "basic"}), combine=(user_var, pass_var)))
             else:
                 actions.append(Action(detection=d, supported=False, base_url=d.base_url,

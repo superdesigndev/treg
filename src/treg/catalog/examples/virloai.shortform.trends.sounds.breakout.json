@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "id": "378e9fbd-a8e1-4d7f-99cc-c08ed057ff83",
+      "external_id": "7225917421738117894",
+      "title": "original sound - maycondiadia_songs",
+      "platform": "tiktok",
+      "duration": 59,
+      "cover_url": "https://media.virlo.ai/sound-covers/04cabb5e579135ba1e48065d1d2caaca373907b5f0822c036fb4c72dd8e237b6.heic",
+      "owner_handle": "REDACTED",
+      "owner_nickname": "REDACTED",
+      "is_original": true,
+      "is_commerce_music": true,
+      "usage_count": 153562,
+      "videos_7d": 111,
+      "videos_30d": 116,
+      "videos_90d": 116,
+      "burst_ratio": 0.9569,
+      "breakout_score": 106.2155,
+      "prior_weekly": 1.25,
+      "acceleration": 49.778
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": null,
+    "total_pages": null,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

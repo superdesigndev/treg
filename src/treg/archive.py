@@ -27,14 +27,17 @@ observations or learning evidence.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
+import time
 import weakref
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from urllib.parse import parse_qsl
 
 from .config import get_settings
@@ -70,12 +73,6 @@ def serve_endpoints() -> set[str]:
     serves even in serve mode (the operator's rollback lever)."""
     return {value.strip() for value in get_settings().archive_serve_endpoints.split(",")
             if value.strip()}
-
-
-def serve_ids_only() -> bool:
-    """True when the allowlist can be applied as a SQL `IN` on endpoint ids (no `*`, no
-    capability entries) — the refresh worker's query shortcut."""
-    return not any(v == SERVE_ALL or v.startswith(CAPABILITY_PREFIX) for v in serve_endpoints())
 
 
 def endpoint_served(endpoint_id: str, capability: str = "") -> bool:
@@ -125,8 +122,8 @@ def policy(entry: dict[str, Any] | None) -> str:
     branches are non-negotiable whatever the default says: a missing entry or anything but a
     DATA read (an action, a utility poll, an account query — `_CACHEABLE_KINDS`) is never
     stored, and a JUDGED forbidden (a licence that was read and says no) is always respected.
-    An UNJUDGED entry takes `archive_default_policy` — "transient" since the founder's 2026-08-29
-    keep-all decision, flippable back to "forbidden" by env without a deploy."""
+    An UNJUDGED entry takes `archive_default_policy`, "transient" by default and flippable back to
+    "forbidden" by env without a deploy."""
     if not entry:
         return CACHE_FORBIDDEN
     if not cacheable_kind(entry):  # gate 1 — only a data read's answer is ever stored
@@ -144,6 +141,14 @@ def policy(entry: dict[str, Any] | None) -> str:
 
 def storable(entry: dict[str, Any] | None) -> bool:
     return policy(entry) in _STORABLE
+
+
+def markable(entry: dict[str, Any] | None, endpoint_id: str) -> bool:
+    """Whether a paid call on this endpoint marks the team's question (`ArchiveKeyOrg`): only
+    where a hit can happen, a storable endpoint on the serving allowlist. A mark only ever
+    changes the price of a hit."""
+    return storable(entry) and endpoint_served(
+        endpoint_id, str((entry or {}).get("capability") or ""))
 
 
 # Sharing: whose question is it? (orthogonal to the licence, which says whether bytes are kept)
@@ -253,6 +258,43 @@ def _body_digest(body: bytes | None) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+_REQUEST_BODY_OMITTED = b"\x00treg:request-body-omitted\x00"
+
+
+def _request_body_to_keep(caller_body: bytes) -> bytes | None:
+    """What `ArchiveKey.req_body` holds for a request body: the bytes, or, over
+    `archive_max_request_body_bytes`, a marker with only their sha256 and size. A body that
+    itself starts with the marker's prefix is never kept as bytes, so a stored value with that
+    prefix is always a marker."""
+    if not caller_body:
+        return None
+    if (len(caller_body) <= get_settings().archive_max_request_body_bytes
+            and not caller_body.startswith(_REQUEST_BODY_OMITTED)):
+        return caller_body
+    return _REQUEST_BODY_OMITTED + json.dumps(
+        {"sha256": hashlib.sha256(caller_body).hexdigest(), "size_bytes": len(caller_body)},
+        sort_keys=True, separators=(",", ":")).encode()
+
+
+def stored_request_body(req_body: bytes | None) -> tuple[bytes | None, dict | None]:
+    """Read `ArchiveKey.req_body`: `(bytes, None)` for a kept body, `(None, None)` for a request
+    without one, `(None, {"sha256", "size_bytes"})` for a body over the limit, whose bytes are not
+    on file. A marker that cannot be read still reports omitted, with both values None: the
+    readers must never take it for the request's body."""
+    if not req_body:
+        return None, None
+    if not req_body.startswith(_REQUEST_BODY_OMITTED):
+        return req_body, None
+    omitted = {"sha256": None, "size_bytes": None}
+    try:
+        parsed = json.loads(req_body[len(_REQUEST_BODY_OMITTED):])
+        if isinstance(parsed.get("sha256"), str) and isinstance(parsed.get("size_bytes"), int):
+            omitted = {"sha256": parsed["sha256"], "size_bytes": parsed["size_bytes"]}
+    except (ValueError, UnicodeDecodeError, AttributeError, RecursionError):
+        pass
+    return None, omitted
+
+
 # Body compression (zlib, stdlib). JSON bodies compress several-fold at a speed far above the
 # write path's rate, so the cost is invisible. The exact ORIGINAL bytes come back on every read:
 # hashes, dedup, and the verbatim-relay promise all operate on raw bytes only.
@@ -345,6 +387,21 @@ _CHANGE_TIMEOUT_S = 3
 change_outcomes: Counter[str] = Counter()
 
 
+@asynccontextmanager
+async def _admitted_write(budget_s: float, *gates: AbstractAsyncContextManager) -> AsyncIterator[None]:
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + budget_s
+    admit_by = deadline - budget_s / 3
+    async with AsyncExitStack() as held:
+        async with asyncio.timeout_at(admit_by):
+            for gate in gates:
+                await held.enter_async_context(gate)
+        if loop.time() > admit_by:
+            raise TimeoutError
+        async with asyncio.timeout_at(deadline):
+            yield
+
+
 def _utcnow() -> datetime:
     # Naive UTC, matching every models.py datetime column (see models._now).
     return datetime.now(timezone.utc).replace(tzinfo=None)
@@ -384,6 +441,7 @@ def record(
     observation: archive_bodies.StorageReport | None = None,
     origin_org_id: int | None = None,
     scope: str = "",
+    response_headers=None,
 ) -> tuple[str, str]:
     """Schedule one observation of a catalog answer. Returns immediately; the write runs
     off-request on its own session. Call sites gate on `recording()` and 2xx — this function
@@ -395,8 +453,16 @@ def record(
     answer. They are what the audit row keeps so a call can later be joined back to its stored
     bytes (`/calls/{id}/result`). Computed here rather than in `_store` so they are computed
     ONCE (the store reuses them) and are true whether or not the write lands: a shed recording
-    still names the answer the caller received."""
+    still names the provider's answer. `response_headers` are the provider's; the snapshot keeps
+    only the one a v2 row settles its reported charge from, so a hit settles as this answer did."""
     global _pending_bytes
+    from .domain.catalog import reported_charge
+    from .domain.catalog import store as catalog_store
+    try:
+        reported = reported_charge.settle_headers(catalog_store.load().by_id.get(endpoint_id),
+                                                  response_headers)
+    except Exception:  # noqa: BLE001 - recording never raises; an unrecorded figure is unknown
+        reported = None
     kh = cache_key(method, endpoint_id, url, caller_body, headers, scope=scope)
     ch = content_hash(body)
     observation = observation or archive_bodies.StorageReport()
@@ -406,7 +472,8 @@ def record(
             method=method, endpoint_id=endpoint_id, provider=provider, url=url,
             caller_body=caller_body, headers=headers, status_code=status_code,
             media_type=media_type, body=body, origin=origin, key_hash=kh, body_hash=ch,
-            observation=observation, plan=plan, origin_org_id=origin_org_id, scope=scope),
+            observation=observation, plan=plan, origin_org_id=origin_org_id, scope=scope,
+            reported_headers=reported),
             len(body), observation, content_hash=ch)
         if rejection is None:
             return kh, ch
@@ -429,7 +496,8 @@ def record(
         method=method, endpoint_id=endpoint_id, provider=provider, url=url,
         caller_body=caller_body, headers=headers, status_code=status_code,
         media_type=media_type, body=body, origin=origin, key_hash=kh, body_hash=ch,
-        observation=observation, plan=plan, origin_org_id=origin_org_id, scope=scope))
+        observation=observation, plan=plan, origin_org_id=origin_org_id, scope=scope,
+            reported_headers=reported))
     _pending.add(task)
     # Release bytes AND task when done. NOT redundant with drain()'s own removal: on a running
     # server drain() never fires, and this callback is the only exit from `_pending` — without it
@@ -483,6 +551,13 @@ async def load_terminal_responses(tasks: list[tuple[str, str]]) -> dict[str, byt
     """The archived terminal JSON for each `(call_id, endpoint_id)` that has one. Bytes only,
     verbatim: the caller decides how to read them. Misses are absent from the mapping, never None.
     Looked up by the same key hash `store_terminal_response` wrote under (indexed), not by URL."""
+    return {call_id: body for call_id, (_, body) in (await load_terminal_snapshots(tasks)).items()}
+
+
+async def load_terminal_snapshots(tasks: list[tuple[str, str]], *,
+                                  session_factory=None) -> dict[str, tuple[int, bytes]]:
+    """`load_terminal_responses` with the status each terminal answer was recorded with, read
+    through `session_factory` (the API pool by default) for the metadata and any DB fallback."""
     if not tasks:
         return {}
     from sqlalchemy import select
@@ -492,8 +567,8 @@ async def load_terminal_responses(tasks: list[tuple[str, str]]) -> dict[str, byt
 
     hashes = {cache_key("GET", endpoint_id, f"treg://asynctasks/{call_id}", b"", {}): call_id
               for call_id, endpoint_id in tasks}
-    out: dict[str, bytes] = {}
-    async with session_maker() as s:
+    out: dict[str, tuple[int, bytes]] = {}
+    async with (session_factory or session_maker)() as s:
         keys = (await s.execute(
             select(ArchiveKey).where(ArchiveKey.key_hash.in_(list(hashes))))).scalars().all()
         if not keys:
@@ -507,11 +582,13 @@ async def load_terminal_responses(tasks: list[tuple[str, str]]) -> dict[str, byt
             newest.setdefault(snap.key_id, snap)
         pointers = {by_key[key_id]: await archive_bodies.pointer(s, snap, "terminal")
                     for key_id, snap in newest.items()}
+        statuses = {by_key[key_id]: snap.status_code for key_id, snap in newest.items()}
     semaphore = asyncio.Semaphore(8)
     async def load(call_id, pointer):
         async with semaphore:
-            return call_id, await archive_bodies.read(pointer, "terminal")
-    return {call_id: body for call_id, body in await asyncio.gather(
+            return call_id, await archive_bodies.read(pointer, "terminal",
+                                                      session_factory=session_factory)
+    return {call_id: (statuses[call_id], body) for call_id, body in await asyncio.gather(
         *(load(call_id, pointer) for call_id, pointer in pointers.items())) if body is not None}
 
 
@@ -521,23 +598,38 @@ async def drain() -> None:
     await archive_bodies.drain()
     while _pending:
         tasks = list(_pending)
-        results = await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, return_exceptions=True)
         _pending.difference_update(tasks)
-        for r in results:
-            if isinstance(r, asyncio.TimeoutError | TimeoutError):
-                _log.error("archive recording dropped: database did not answer in %ss",
-                           _STORE_TIMEOUT_S)
     global _stat_flush_task
+    # The budget starts before taking over the timer's flush: waiting out its endpoint in flight
+    # is part of it, not extra.
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + _STATS_DRAIN_S
     task, _stat_flush_task = _stat_flush_task, None
-    if task is not None and not task.done() and task.get_loop() is asyncio.get_running_loop():
-        # A flush in flight holds its deltas locally until it commits or puts them back.
+    if task is not None and not task.done() and task.get_loop() is loop:
+        # A flush in flight holds its deltas locally until it commits or puts them back. Waiting
+        # for it is bounded by the budget; one still finishing puts its deltas back later and
+        # re-arms the timer then.
         task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
+        await asyncio.wait({task}, timeout=max(0.0, deadline - loop.time()))
+        if not task.done():
+            task.add_done_callback(lambda _: _stat_deltas and _arm_stat_flush())
     _stat_rows.clear()
-    try:
-        await flush_stats()
-    except Exception:  # noqa: BLE001 - already logged; shutdown must go on
-        pass
+    while True:
+        try:
+            await flush_stats(deadline=deadline)
+        except Exception:  # noqa: BLE001 - already logged; shutdown must go on
+            pass
+        remaining = deadline - loop.time()
+        if not _stat_deltas or remaining <= 0:
+            break
+        await asyncio.sleep(min(_STATS_DRAIN_RETRY_S, remaining))
+    if _stat_deltas:
+        # A drain in a process that keeps running: the timer tries again. At shutdown the loop
+        # cancels it and these counts are lost, which is what the warning records.
+        _log.warning("archive running totals: %d endpoint delta(s) not landed by drain",
+                     len(_stat_deltas))
+        _arm_stat_flush()
 
 
 # The running totals (ArchiveEndpointStat) are one row per endpoint shared by every team, so a
@@ -577,7 +669,6 @@ async def _ensure_stat_row(s, *, endpoint_id: str, provider: str, pol: str) -> N
 def _count_stats(*, endpoint_id: str, provider: str, pol: str, new_key: bool,
                  stable_d: int, changed_d: int, kept: bool, size: int, now) -> None:
     """Add one committed recording to its endpoint's pending delta and make sure a flush is due."""
-    global _stat_flush_task
     d = _stat_deltas.setdefault(endpoint_id, {
         "keys": 0, "stable": 0, "changed": 0, "snapshots": 0, "bodies_kept": 0, "kept_bytes": 0})
     d["provider"], d["policy"] = provider, pol
@@ -588,6 +679,11 @@ def _count_stats(*, endpoint_id: str, provider: str, pol: str, new_key: bool,
     d["snapshots"] += 1
     d["bodies_kept"] += 1 if kept else 0
     d["kept_bytes"] += size if kept else 0
+    _arm_stat_flush()
+
+
+def _arm_stat_flush() -> None:
+    global _stat_flush_task
     if _stat_flush_task is None or _stat_flush_task.done():
         _stat_flush_task = asyncio.create_task(_flush_stats_soon())
 
@@ -601,51 +697,194 @@ async def _flush_stats_soon() -> None:
             pass
 
 
-async def flush_stats() -> None:
-    """Land every pending delta: one atomic `col = col + n` per endpoint, in endpoint order so two
-    processes flushing the same endpoints cannot deadlock. A missing row is inserted and the racing
-    loser retries as an update. A failed flush puts its deltas back for the next one."""
+_STAT_COUNTS = ("keys", "stable", "changed", "snapshots", "bodies_kept", "kept_bytes")
+# How long one endpoint's UPDATE may wait for its row before the flush moves on and leaves that
+# delta for the next one. Another writer (a flush in another process, the pruner, erasure) is on
+# the row; waiting would hold this background connection for as long as it does.
+_STATS_LOCK_TIMEOUT_MS = 200
+# drain() retries endpoints left busy for at most this long, so a row held past one lock timeout
+# still lands before shutdown, and shutdown is never held longer than this.
+_STATS_DRAIN_S = 5.0
+_STATS_DRAIN_RETRY_S = 0.25
+# A cancelled flush waits this long for its endpoint transaction in flight to say whether it
+# committed. `lock_timeout` bounds only lock waits; a stalled connection or COMMIT is not bounded
+# by the database, so past this the transaction is abandoned and its connection invalidated.
+_STATS_CANCEL_WAIT_S = 2.0
+
+
+def _restore_deltas(deltas: dict[str, dict]) -> None:
+    """Put deltas that did not land back, merged with any newer delta for the same endpoint."""
+    for endpoint_id, d in deltas.items():
+        cur = _stat_deltas.get(endpoint_id)
+        if cur is None:
+            _stat_deltas[endpoint_id] = d
+            continue
+        for c in _STAT_COUNTS:
+            cur[c] += d[c]
+        cur["newest_fetch"] = max(cur["newest_fetch"], d["newest_fetch"])
+
+
+def _is_lock_timeout(exc: BaseException) -> bool:
+    """PostgreSQL cancelled the statement because `lock_timeout` elapsed (asyncpg's
+    `LockNotAvailableError`, SQLSTATE 55P03), however SQLAlchemy wrapped it."""
+    from sqlalchemy.exc import DBAPIError
+
+    if not isinstance(exc, DBAPIError):
+        return False
+    origin = exc.orig
+    return getattr(origin, "sqlstate", None) == "55P03" or (
+        origin is not None and "LockNotAvailableError" in type(origin).__name__)
+
+
+async def _land_stat(s, endpoint_id: str, d: dict, *, postgres: bool,
+                     lock_timeout_ms: int = _STATS_LOCK_TIMEOUT_MS) -> None:
+    """One endpoint's delta as one atomic `col = col + n`; a missing row is inserted and the racing
+    loser retries as an update. The caller commits."""
+    from sqlalchemy import case, literal, or_, text
     from sqlalchemy import update as sa_update
     from sqlalchemy.exc import IntegrityError
 
+    from .models import ArchiveEndpointStat as Stat
+
+    if postgres:
+        # At least 1 ms: PostgreSQL reads 0 as no timeout at all.
+        await s.execute(text(f"SET LOCAL lock_timeout = '{max(1, lock_timeout_ms)}ms'"))
+    # A delta kept back by a busy row can land after a newer one: it still adds its counts, but
+    # the newest fetch and the provider and policy seen with it only move forward.
+    fetched = literal(d["newest_fetch"], type_=Stat.newest_fetch.type)
+    newer = or_(Stat.newest_fetch.is_(None), Stat.newest_fetch <= fetched)
+    values = {"provider": case((newer, literal(d["provider"], type_=Stat.provider.type)),
+                               else_=Stat.provider),
+              "policy": case((newer, literal(d["policy"], type_=Stat.policy.type)),
+                             else_=Stat.policy),
+              "newest_fetch": case((newer, fetched), else_=Stat.newest_fetch),
+              **{c: getattr(Stat, c) + d[c] for c in _STAT_COUNTS}}
+    where = Stat.endpoint_id == endpoint_id
+    res = await s.execute(sa_update(Stat).where(where).values(**values))
+    if res.rowcount == 0:
+        try:
+            async with s.begin_nested():
+                s.add(Stat(endpoint_id=endpoint_id, provider=d["provider"], policy=d["policy"],
+                           newest_fetch=d["newest_fetch"], **{c: d[c] for c in _STAT_COUNTS}))
+        except IntegrityError:  # a concurrent flush inserted the row first
+            await s.execute(sa_update(Stat).where(where).values(**values))
+
+
+async def _land_and_commit(s, endpoint_id: str, d: dict, *, postgres: bool,
+                           lock_timeout_ms: int) -> bool:
+    """True once the endpoint's transaction committed, False when its row stayed locked past the
+    lock timeout (rolled back); any other failure rolls back and raises."""
+    try:
+        from .infra.db import commit_loss_tolerant
+
+        await _land_stat(s, endpoint_id, d, postgres=postgres, lock_timeout_ms=lock_timeout_ms)
+        await commit_loss_tolerant(s)
+    except Exception as exc:
+        await s.rollback()
+        if not _is_lock_timeout(exc):
+            raise
+        return False
+    return True
+
+
+async def _settle_cancelled_step(s, step: asyncio.Future) -> bool | None:
+    """After the flush is cancelled: whether the endpoint transaction in flight committed (True),
+    did not (False), or did not finish within `_STATS_CANCEL_WAIT_S` (None; it is then cancelled
+    and its connection invalidated, so nothing waits on the database). Further cancellations are
+    absorbed until then; the caller re-raises."""
+    loop = asyncio.get_running_loop()
+    end = loop.time() + _STATS_CANCEL_WAIT_S
+    while not step.done() and (left := end - loop.time()) > 0:
+        try:
+            await asyncio.wait({step}, timeout=left)
+        except asyncio.CancelledError:
+            continue
+    if step.done():
+        return not step.cancelled() and step.exception() is None and bool(step.result())
+    step.cancel()
+    for cleanup in (asyncio.wait({step}, timeout=_STATS_CANCEL_WAIT_S),
+                    asyncio.wait_for(s.invalidate(), _STATS_CANCEL_WAIT_S)):
+        try:
+            await cleanup
+        except (asyncio.CancelledError, Exception):  # noqa: BLE001 - best effort, already abandoned
+            pass
+    return None
+
+
+async def flush_stats(*, deadline: float | None = None) -> None:
+    """Land every pending delta, one short transaction per endpoint, in endpoint order so two
+    processes flushing the same endpoints cannot deadlock. No transaction holds one endpoint's row
+    while it waits for another's. An endpoint whose row stays locked past the lock timeout keeps
+    its delta for the next flush and the flush moves on; any other failure puts back every delta
+    that has not landed and raises.
+
+    With `deadline` (the event loop's clock, drain()'s budget) the wait for a write slot, each
+    endpoint's lock wait and the start of each endpoint all fit inside it; endpoints not started
+    by then keep their deltas. An endpoint already started is still waited for."""
     from .infra.db import background_session_maker
-    from .models import ArchiveEndpointStat
 
     global _stat_deltas
     if not _stat_deltas:
         return
+    loop = asyncio.get_running_loop()
     taken, _stat_deltas = _stat_deltas, {}
+    unlanded = dict(taken)
+    busy = 0
+    sem = _get_sem()
     try:
         # The archive's write semaphore: the flush is one of its budgeted background sessions.
-        async with _get_sem(), background_session_maker() as s:
-            for endpoint_id in sorted(taken):
-                d = taken[endpoint_id]
-                counts = ("keys", "stable", "changed", "snapshots", "bodies_kept", "kept_bytes")
-                values = {"provider": d["provider"], "policy": d["policy"],
-                          "newest_fetch": d["newest_fetch"],
-                          **{c: getattr(ArchiveEndpointStat, c) + d[c] for c in counts}}
-                where = ArchiveEndpointStat.endpoint_id == endpoint_id
-                res = await s.execute(sa_update(ArchiveEndpointStat).where(where).values(**values))
-                if res.rowcount == 0:
-                    try:
-                        async with s.begin_nested():
-                            s.add(ArchiveEndpointStat(
-                                endpoint_id=endpoint_id, provider=d["provider"], policy=d["policy"],
-                                newest_fetch=d["newest_fetch"], **{c: d[c] for c in counts}))
-                    except IntegrityError:  # a concurrent flush inserted the row first
-                        await s.execute(sa_update(ArchiveEndpointStat).where(where).values(**values))
-            await s.commit()
+        if deadline is None:
+            await sem.acquire()
+        else:
+            try:
+                await asyncio.wait_for(sem.acquire(), max(0.0, deadline - loop.time()))
+            except TimeoutError:
+                _restore_deltas(unlanded)
+                return
     except BaseException:
-        for endpoint_id, d in taken.items():
-            cur = _stat_deltas.get(endpoint_id)
-            if cur is None:
-                _stat_deltas[endpoint_id] = d
-                continue
-            for c in ("keys", "stable", "changed", "snapshots", "bodies_kept", "kept_bytes"):
-                cur[c] += d[c]
-            cur["newest_fetch"] = max(cur["newest_fetch"], d["newest_fetch"])
+        _restore_deltas(unlanded)
+        raise
+    try:
+        async with background_session_maker() as s:
+            postgres = s.get_bind().dialect.name == "postgresql"
+            for endpoint_id in sorted(taken):
+                lock_timeout_ms = _STATS_LOCK_TIMEOUT_MS
+                if deadline is not None:
+                    remaining_ms = int((deadline - loop.time()) * 1000)
+                    if remaining_ms <= 0:
+                        break
+                    lock_timeout_ms = min(lock_timeout_ms, remaining_ms)
+                # Shielded: a cancellation (drain, shutdown) waits for this endpoint's transaction
+                # to finish, so whether it committed is known and its delta is put back only if not.
+                step = asyncio.ensure_future(_land_and_commit(
+                    s, endpoint_id, taken[endpoint_id], postgres=postgres,
+                    lock_timeout_ms=lock_timeout_ms))
+                try:
+                    landed = await asyncio.shield(step)
+                except asyncio.CancelledError:
+                    committed = await _settle_cancelled_step(s, step)
+                    if committed is None:
+                        # Unknown outcome: count it at most once rather than maybe twice.
+                        _log.warning("archive running totals: an endpoint transaction did not "
+                                     "finish within %ss of cancellation; its delta is dropped",
+                                     _STATS_CANCEL_WAIT_S)
+                    if committed is not False:
+                        del unlanded[endpoint_id]
+                    raise
+                if landed:
+                    del unlanded[endpoint_id]
+                else:
+                    busy += 1
+    except BaseException:
+        _restore_deltas(unlanded)
         _log.warning("archive running totals flush failed; kept for the next one", exc_info=True)
         raise
+    finally:
+        sem.release()
+    _restore_deltas(unlanded)
+    if busy:
+        _log.warning("archive running totals: %d endpoint row(s) busy past the lock timeout; "
+                     "kept for the next flush", busy)
 
 
 async def _store(
@@ -666,6 +905,7 @@ async def _store(
     plan: archive_bodies.WritePlan | None = None,
     origin_org_id: int | None = None,
     scope: str = "",
+    reported_headers: dict | None = None,
 ) -> None:
     """One recording: upsert the key, append a version, keep the change statistics honest.
 
@@ -676,10 +916,11 @@ async def _store(
     deduplicate: the new version row points at the row carrying the bytes (`body_of`) — and when
     an identical answer arrives at a key whose bytes were never kept (policy or cap changed), the
     bytes are stored now, so a policy upgrade heals the store forward without a backfill."""
-    from sqlalchemy.exc import IntegrityError
+    from sqlalchemy.exc import IntegrityError, NoResultFound
 
     observation = observation or archive_bodies.StorageReport()
     stored, reason = None, "record_failed"
+    kh, landed = key_hash, False
     try:
         kh = key_hash or cache_key(method, endpoint_id, url, caller_body, headers, scope=scope)
         ch = body_hash or content_hash(body)
@@ -688,8 +929,9 @@ async def _store(
             if origin == "async_terminal":
                 try:
                     async with asyncio.timeout(_TERMINAL_UPLOAD_S):
-                        plan = await archive_bodies.prepare(body, ch, mode=plan.storage,
-                                                           observation=observation, terminal=True)
+                        plan = (await _object_being_deleted(ch) or
+                                await archive_bodies.prepare(body, ch, mode=plan.storage,
+                                                             observation=observation, terminal=True))
                 except TimeoutError:
                     observation.props["archive_body_upload_status"] = "failed"
                     plan = archive_bodies.WritePlan("db", reason="timeout")
@@ -697,29 +939,41 @@ async def _store(
                 if plan.storage is None:
                     plan = archive_bodies.WritePlan("db", reason=plan.reason)
             else:
-                plan = await archive_bodies.prepare(body, ch, mode=plan.storage, observation=observation)
+                plan = (await _object_being_deleted(ch) or
+                        await archive_bodies.prepare(body, ch, mode=plan.storage, observation=observation))
 
         from .domain.catalog import store as catalog_store
         cache = (catalog_store.load().by_id.get(endpoint_id) or {}).get("cache")
         ignore_paths = cache.get("ignore_paths", []) if isinstance(cache, dict) else []
         ignored_matches = set()
         initial_results = {}
-        if plan.storage is not None and origin in ("caller", "refresh"):
-            async with observation.wait(_get_sem(), "compare_sem_wait"):
-                with observation.measure("compare"):
-                    ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
 
         # Same-key waiters must queue before taking a scarce database-write slot. Otherwise four
         # duplicate recordings can occupy the whole semaphore while only one touches the database.
-        async with (
-            asyncio.timeout(_TERMINAL_DB_S if origin == "async_terminal" else _STORE_TIMEOUT_S),
+        async with _admitted_write(
+            _TERMINAL_DB_S if origin == "async_terminal" else _STORE_TIMEOUT_S,
             observation.wait(_get_key_lock(kh), "record_key_wait"),
+            observation.wait(_get_sem(), "record_sem_wait"),
         ):
-            async with observation.wait(_get_sem(), "record_sem_wait"):
+            change, answer = None, _Answer(endpoint_id, status_code, body)
+            if origin == "caller" and not scope and endpoint_id in _stat_rows:
+                with observation.measure("record_db"):
+                    landed = await _store_first(
+                        method=method, endpoint_id=endpoint_id, provider=provider, url=url,
+                        caller_body=caller_body, headers=headers, status_code=status_code,
+                        media_type=media_type, body=body, key_hash=kh, body_hash=ch, answer=answer, plan=plan,
+                        origin_org_id=origin_org_id, reported_headers=reported_headers)
+            if landed:
+                stored, reason = plan.storage, plan.reason
+            else:
+                if plan.storage is not None and origin == "caller":
+                    with observation.measure("compare"):
+                        ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
                 # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
                 with observation.measure("record_db"):
                     # Postgres row locking handles other processes. A retry also covers the narrow
-                    # first-key race and multi-process SQLite, where SELECT FOR UPDATE is ignored.
+                    # first-key race, multi-process SQLite, where SELECT FOR UPDATE is ignored, and
+                    # a key row retention deleted between the unlocked read and the lock.
                     for attempt in range(4):
                         try:
                             change = await _store_locked(
@@ -727,29 +981,46 @@ async def _store(
                                 caller_body=caller_body, headers=headers, status_code=status_code,
                                 media_type=media_type, body=body, origin=origin,
                                 key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
-                                initial_results=initial_results, origin_org_id=origin_org_id, scope=scope)
-                            stored, reason = plan.storage, plan.reason
+                                key_absent=ignored_matches is None and attempt == 0,
+                                initial_results=initial_results, answer=answer,
+                                origin_org_id=origin_org_id, scope=scope,
+                                reported_headers=reported_headers)
+                            stored, reason, landed = plan.storage, plan.reason, True
                             break
-                        except IntegrityError:
+                        except (IntegrityError, NoResultFound):
                             if attempt == 3:
                                 raise
                             await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
+            from . import analytics
+
             previous_id, masked_by_ignore = change
-            async with observation.wait(_get_sem(), "observe_sem_wait"):
-                with observation.measure("observe"):
-                    await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore)
+            weight = analytics.sample_weight(get_settings().archive_change_observation_percent)
+            sem = _get_sem()
+            if weight is None:
+                change_outcomes["sampled_out"] += 1
+            elif sem.locked():
+                change_outcomes["skipped_busy"] += 1
+            else:
+                async with sem:
+                    with observation.measure("observe"):
+                        await _observe_change(previous_id, body, endpoint_id, provider, masked_by_ignore,
+                                              weight)
     except asyncio.CancelledError:
         reason = "cancelled"
         raise
     except TimeoutError:
         reason = "record_timeout"
-        _log.error("archive record_timeout for %s", endpoint_id)
+        _log.warning("archive record_timeout for %s", endpoint_id)
     except Exception:  # noqa: BLE001 - a lookup fault must degrade to a live call, never a 500
         reason = "record_failed"
         _log.error("archive recording dropped for %s", endpoint_id, exc_info=True)
     finally:
         observation.finish(storage=stored, reason=reason)
+    if not landed and reason != "cancelled" and kh and origin == "caller":
+        # A caller's answer that never landed still asked the question now: row retention must
+        # not judge the key dormant from timestamps this recording failed to move.
+        _touch(kh, force=True)
 
 
 def _change_json(body: bytes):
@@ -832,8 +1103,9 @@ def _has_change_body(snapshot) -> bool:
 
 
 async def _ignored_matches(key_hash: str, body: bytes, paths: list[str],
-                           initial_results: dict | None = None) -> set[int]:
+                           initial_results: dict | None = None) -> set[int] | None:
     """Pre-read at most latest/decisive bodies; the writer accepts only its actual baseline ID.
+    None: the key does not exist yet, which a failed read never claims.
 
     A concurrent writer can invalidate this sample. That observation falls back to raw hashes,
     without keeping a DB connection/row lock across object I/O or adding a second write.
@@ -850,7 +1122,7 @@ async def _ignored_matches(key_hash: str, body: bytes, paths: list[str],
                 key = (await s.execute(select(ArchiveKey).where(
                     ArchiveKey.key_hash == key_hash))).scalar_one_or_none()
                 if key is None:
-                    return matches
+                    return None
                 latest = (await s.execute(select(ArchiveSnapshot.id).where(
                     ArchiveSnapshot.key_id == key.id).order_by(ArchiveSnapshot.version.desc())
                     .limit(1))).scalar_one_or_none()
@@ -954,7 +1226,7 @@ async def _read_change_body(snapshot_id: int) -> bytes | None:
 
 
 async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provider: str,
-                          masked_by_ignore: bool = False) -> None:
+                          masked_by_ignore: bool = False, weight: float = 1.0) -> None:
     from . import analytics
 
     try:
@@ -965,7 +1237,8 @@ async def _observe_change(previous_id: int, body: bytes, endpoint_id: str, provi
                 return
             props = await _change_compute(_change_summary, previous, body)
             props["masked_by_ignore"] = masked_by_ignore
-            analytics.capture("archive", "archive_change_observed",
+            props["sample_weight"] = weight
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_change_observed",
                               dict(endpoint_id=endpoint_id, provider=provider, **props))
             change_outcomes["observed"] += 1
     except Exception:  # noqa: BLE001 - one dead key must not stop the pass
@@ -996,6 +1269,152 @@ async def _snapshot_body(session, snapshot):
     return body
 
 
+class _Answer:
+    """What a recording derives from the body, once for every attempt to write it."""
+
+    def __init__(self, endpoint_id: str, status_code: int, body: bytes):
+        self._args = endpoint_id, status_code, body
+
+    @functools.cached_property
+    def result(self):
+        """The answer by the endpoint's own result rules; None when it has none."""
+        from .domain.catalog.results import classify, has_result_rules
+        return classify(*self._args) if has_result_rules(self._args[0]) else None
+
+    @functools.cached_property
+    def packed(self) -> tuple[bytes, str | None]:
+        return _pack(self._args[2])
+
+
+def _new_key_fields(*, key_hash: str, endpoint_id: str, provider: str, entry, now, method: str,
+                    url: str, caller_body: bytes, headers: dict[str, str], origin: str, scope: str,
+                    result_state: str | None) -> dict[str, Any]:
+    """The columns of a question's new row. The request shape is stored WITH the key. It is the
+    pre-injection request: credentials cannot be in it (they are added inside the relay, after
+    this shape is fixed)."""
+    kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
+            if k.lower() in ("accept", "accept-language") and v.strip()}
+    return dict(key_hash=key_hash, endpoint_id=endpoint_id, provider=provider,
+                policy=policy(entry), fetched_at=now,
+                last_requested_at=now if origin == "caller" else None, ttl_s=ttl_for(entry),
+                req_method=method.upper(), req_url=url,
+                req_body=_request_body_to_keep(caller_body), req_headers=kept,
+                # "org" | "conn" for a private key; NULL = public (and every key from before
+                # the column).
+                scope=scope.split(":", 1)[0] if scope else None, result_state=result_state)
+
+
+def _snapshot_fields(*, version: int, status_code: int, media_type: str, body: bytes,
+                     answer: _Answer, body_hash: str, plan: archive_bodies.WritePlan, now, origin: str,
+                     origin_org_id: int | None, reported_headers: dict | None) -> dict[str, Any]:
+    stored, enc = answer.packed if plan.keep_db else (None, None)
+    return dict(version=version, status_code=status_code, media_type=media_type,
+                content_hash=body_hash, body=stored, enc=enc, size_bytes=len(body), fetched_at=now,
+                origin=origin, body_storage=plan.storage, origin_org_id=origin_org_id,
+                reported_headers=reported_headers)
+
+
+@functools.cache
+def _first_answer_sql() -> tuple[str, Callable[[dict, dict, bool, bool], tuple]]:
+    """The statement that writes a question and its first answer, and the function that orders its
+    arguments. Both are built from the models, so a new column needs no edit here.
+
+    It writes nothing when the question is on file, or when row retention has any mark on the
+    body's object: `_store_locked` locks that mark, after the key. This statement must not lock
+    it, since it would do so before the key and the two could deadlock."""
+    from sqlalchemy.dialects.postgresql import asyncpg
+
+    from .models import ArchiveKey, ArchiveSnapshot
+
+    dialect = asyncpg.dialect()
+    columns, readers = {}, []
+
+    def value(column, model, source):
+        """`$n` for this column, and how to read its argument from the row's fields."""
+        name, field = column.name, model.model_fields[column.name]
+        encode = column.type.dialect_impl(dialect).bind_processor(dialect)
+        default = field.get_default()
+        make = field.default_factory or (lambda: default)
+
+        def read(rows):
+            row = rows[source]
+            given = row[name] if name in row else make()
+            return encode(given) if encode else given
+
+        readers.append(read)
+        return f"${len(readers)}::{column.type.compile(dialect)}"
+
+    for source, model, ids in (
+            (0, ArchiveKey, {"id": "ids.key_id"}),
+            (1, ArchiveSnapshot, {"id": "ids.snapshot_id", "key_id": "ids.key_id"})):
+        names, values = [], []
+        for column in model.__table__.columns:
+            names.append(column.name)
+            values.append(ids.get(column.name) or value(column, model, source))
+        columns[source] = names, values
+    hash_at, body_at = (columns[0][1][columns[0][0].index("key_hash")],
+                        columns[1][1][columns[1][0].index("content_hash")])
+    pointer = columns[0][0].index("result_snapshot_id")
+    decisive, uploaded = f"${len(readers) + 1}::BOOLEAN", f"${len(readers) + 2}::BOOLEAN"
+    columns[0][1][pointer] = f"COALESCE({columns[0][1][pointer]}, CASE WHEN {decisive} THEN ids.snapshot_id END)"
+    sql = f"""
+WITH ids AS MATERIALIZED (
+  SELECT nextval('archivekey_id_seq') AS key_id, nextval('archivesnapshot_id_seq') AS snapshot_id
+  WHERE NOT EXISTS (SELECT 1 FROM archivekey WHERE key_hash = {hash_at})
+    AND NOT ({uploaded} AND EXISTS (
+      SELECT 1 FROM archiveobjectpending WHERE content_hash = {body_at}))
+), question AS (
+  INSERT INTO archivekey ({", ".join(columns[0][0])})
+  SELECT {", ".join(columns[0][1])} FROM ids
+  ON CONFLICT (key_hash) DO NOTHING RETURNING id
+), answer AS (
+  INSERT INTO archivesnapshot ({", ".join(columns[1][0])})
+  SELECT {", ".join(columns[1][1])} FROM ids JOIN question ON question.id = ids.key_id
+  RETURNING 1
+)
+SELECT set_config('synchronous_commit', 'off', true) FROM answer"""
+    return sql, lambda key, snapshot, state, on_r2: (
+        *(read((key, snapshot)) for read in readers), state, on_r2)
+
+
+async def _store_first(*, method: str, endpoint_id: str, provider: str, url: str,
+                       caller_body: bytes, headers: dict[str, str], status_code: int,
+                       media_type: str, body: bytes, key_hash: str, body_hash: str,
+                       answer: _Answer, plan: archive_bodies.WritePlan, origin_org_id: int | None,
+                       reported_headers: dict | None) -> bool:
+    """Record a caller's first answer to a public question in one statement -> whether it did.
+    False wrote nothing: the question is on file, the body's object may be going, or the database
+    is SQLite, and `_store_locked` records the answer. The rows are the ones it would write
+    (`tests/test_archive_first_answer.py`). The statement is its own transaction and its commit
+    does not wait for the WAL flush, as `commit_loss_tolerant`."""
+    from .domain.catalog import store as catalog_store
+    from .infra.db import autocommit_connection, background_session_maker
+
+    if background_session_maker.kw["bind"].dialect.name != "postgresql":
+        return False
+    entry, now = catalog_store.load().by_id.get(endpoint_id), _utcnow()
+    state = answer.result.state if answer.result is not None else None
+    decisive = state in ("found", "empty")
+    key = _new_key_fields(
+        key_hash=key_hash, endpoint_id=endpoint_id, provider=provider, entry=entry, now=now,
+        method=method, url=url, caller_body=caller_body, headers=headers, origin="caller", scope="",
+        result_state=state if decisive or state is None else "unknown")
+    key["result_observed_version"] = None if state is None else 1
+    snapshot = _snapshot_fields(
+        version=1, status_code=status_code, media_type=media_type, body=body, answer=answer,
+        body_hash=body_hash, plan=plan, now=now, origin="caller", origin_org_id=origin_org_id,
+        reported_headers=reported_headers)
+    sql, arguments = _first_answer_sql()
+    async with autocommit_connection(background=True) as connection:
+        written = (await connection.exec_driver_sql(
+            sql, arguments(key, snapshot, decisive, plan.storage in ("r2", "both")))).first()
+    if written is None:
+        return False
+    _count_stats(endpoint_id=endpoint_id, provider=provider, pol=key["policy"], new_key=True,
+                 stable_d=0, changed_d=0, kept=plan.storage is not None, size=len(body), now=now)
+    return True
+
+
 async def _store_locked(
     *,
     method: str,
@@ -1012,20 +1431,26 @@ async def _store_locked(
     body_hash: str | None = None,
     plan: archive_bodies.WritePlan,
     ignored_matches: set[int] | None = None,
+    key_absent: bool = False,
     initial_results: dict | None = None,
+    answer: _Answer | None = None,
     origin_org_id: int | None = None,
     scope: str = "",
+    reported_headers: dict | None = None,
 ) -> tuple[int, bool] | None:
     from sqlalchemy import select
-    from sqlalchemy.exc import IntegrityError
 
     from .domain.catalog import store as catalog_store
-    from .domain.catalog.results import classify, has_result_rules
-    from .infra.db import background_session_maker
+    from .domain.catalog.results import classify
+    from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveKey, ArchiveSnapshot
 
-    result_aware = has_result_rules(endpoint_id)
-    result = classify(endpoint_id, status_code, body) if result_aware else None
+    # Only a caller's answer is a cache entry a later call can make again. A task's terminal answer
+    # is the copy `GET /calls/{id}/result` serves after the poll.
+    commit = commit_loss_tolerant if origin == "caller" else (lambda s: s.commit())
+    answer = answer or _Answer(endpoint_id, status_code, body)
+    result = answer.result
+    result_aware = result is not None
     entry = catalog_store.load().by_id.get(endpoint_id)
     pol = policy(entry)
     # `record()` hands both hashes in, computed once on the call path; the fallback keeps
@@ -1035,54 +1460,42 @@ async def _store_locked(
     now = _utcnow()
 
     async with background_session_maker() as s:
-        key = (await s.execute(
+        key = None if key_absent else (await s.execute(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
+        newest, newest_has_body = None, False
         if key is None:
-            # The request shape is stored WITH the key so the refresh worker can re-ask the
-            # exact question later. It is the pre-injection request: credentials cannot be in
-            # it (they are added inside the relay, after this shape is fixed).
-            kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
-                    if k.lower() in ("accept", "accept-language") and v.strip()}
-            key = ArchiveKey(key_hash=kh, endpoint_id=endpoint_id, provider=provider,
-                             policy=pol, fetched_at=now,
-                             last_requested_at=now if origin == "caller" else None,
-                             ttl_s=ttl_for(entry),
-                             req_method=method.upper(), req_url=url,
-                             req_body=caller_body or None, req_headers=kept,
-                             # "org" | "conn" for a private key; NULL = public (and every
-                             # key from before the column). The refresh worker skips private
-                             # keys: treg's platform key cannot re-ask a private question.
-                             scope=scope.split(":", 1)[0] if scope else None)
+            key = ArchiveKey(**_new_key_fields(
+                key_hash=kh, endpoint_id=endpoint_id, provider=provider, entry=entry, now=now,
+                method=method, url=url, caller_body=caller_body, headers=headers, origin=origin,
+                scope=scope, result_state="unknown" if result_aware else None))
             s.add(key)
-            try:
-                await s.commit()
-            except IntegrityError:  # two first-calls raced; the winner's row is the key
-                await s.rollback()
-                key = (await s.execute(
-                    select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one()
-
-        # Snapshot versions are allocated from the newest row. Serialize that read and insert per
-        # key across processes; the in-process semaphore only bounds pool pressure and cannot stop
-        # two processes from both choosing version N+1. Re-lock after the key-creation commit
-        # as well, because that commit necessarily released the insert transaction's locks.
-        key = await _lock_archive_key(s, key.id)
-
-        newest_row = (await s.execute(
-            select(ArchiveSnapshot, ArchiveSnapshot.body.is_not(None))
-            .options(*archive_bodies.read_options("initialization"))
-            .where(ArchiveSnapshot.key_id == key.id)
-            .order_by(ArchiveSnapshot.version.desc()).limit(1))).first()
-        newest, newest_has_body = newest_row if newest_row else (None, False)
+            # The key and its first version commit together. Until then the unique key hash makes
+            # another process's first call wait here; it then fails with an IntegrityError, and
+            # the caller's retry finds this row. Nobody else can see the row, so there is no
+            # version to read and nothing to lock.
+            await s.flush()
+        else:
+            # Snapshot versions are allocated from the newest row. Serialize that read and insert
+            # per key across processes; the in-process semaphore only bounds pool pressure and
+            # cannot stop two processes from both choosing version N+1.
+            key = await _lock_archive_key(s, key.id)
+            newest_row = (await s.execute(
+                select(ArchiveSnapshot, ArchiveSnapshot.body.is_not(None))
+                .options(*archive_bodies.read_options("initialization"))
+                .where(ArchiveSnapshot.key_id == key.id)
+                .order_by(ArchiveSnapshot.version.desc()).limit(1))).first()
+            if newest_row:
+                newest, newest_has_body = newest_row
         new_key = newest is None            # first version ⇒ this recording created the key
         seen_before = (key.stable_seen, key.change_seen)
 
-        stored, enc = _pack(body) if plan.keep_db else (None, None)
-        snap = ArchiveSnapshot(
-            key_id=key.id, version=1 if newest is None else newest.version + 1,
-            status_code=status_code, media_type=media_type, content_hash=ch,
-            body=stored, enc=enc, size_bytes=len(body),
-            fetched_at=now, origin=origin, body_storage=plan.storage,
-            origin_org_id=origin_org_id)
+        if plan.storage in ("r2", "both") and await _object_may_be_gone(s, ch):
+            plan = archive_bodies.WritePlan("db", reason="object_delete_pending")
+        snap = ArchiveSnapshot(key_id=key.id, **_snapshot_fields(
+            version=1 if newest is None else newest.version + 1, status_code=status_code,
+            media_type=media_type, body=body, answer=answer, body_hash=ch, plan=plan, now=now,
+            origin=origin,
+            origin_org_id=origin_org_id, reported_headers=reported_headers))
         # Byte deduplication is independent of usefulness, including empty history.
         if newest is not None and newest.content_hash == ch:
             carrier = newest.body_of or (newest.id if newest_has_body else None)
@@ -1141,7 +1554,7 @@ async def _store_locked(
             # newest row may only be intervening unknown/error evidence, not this baseline.
             comparison_baseline = baseline
         key.fetched_at, key.policy = now, pol
-        if origin == "caller":     # a refresh is treg asking itself — never demand
+        if origin == "caller":
             key.last_requested_at = now
         s.add(key)
         s.add(snap)
@@ -1155,7 +1568,11 @@ async def _store_locked(
             s.add(key)
         stable_d, changed_d = key.stable_seen - seen_before[0], key.change_seen - seen_before[1]
         await _ensure_stat_row(s, endpoint_id=endpoint_id, provider=provider, pol=pol)
-        await s.commit()
+        if scope and plan.storage in ("r2", "both"):
+            # A private body already uploaded: erasure finds the object only through this row.
+            await s.commit()
+        else:
+            await commit(s)
         _stat_rows.add(endpoint_id)
         _count_stats(endpoint_id=endpoint_id, provider=provider, pol=pol, new_key=new_key,
                      stable_d=stable_d, changed_d=changed_d, kept=plan.storage is not None,
@@ -1164,7 +1581,7 @@ async def _store_locked(
                 if comparison_baseline is not None and comparison_baseline.content_hash != ch
                 and plan.storage is not None and _has_change_body(comparison_baseline)
                 and get_settings().archive_change_observation_enabled
-                and origin in ("caller", "refresh") else None)
+                and origin == "caller" else None)
 
 
 # The pruner — profit-shaped shelf clearing. A served hit is revenue with no vendor cost, so a
@@ -1187,7 +1604,8 @@ def prune_enabled() -> bool:
 
 
 async def prune_worker() -> None:
-    """Run forever from lifespan; same discipline as refresh_worker."""
+    """Run forever from lifespan, adsconv.worker's discipline: a bad pass must never kill the
+    loop, and only cancellation ends it."""
     while True:
         try:
             done = await prune_once()
@@ -1201,74 +1619,105 @@ async def prune_worker() -> None:
 
 
 async def prune_once() -> int:
-    """One bounded pass. Returns how many bodies were stripped."""
+    """One bounded pass. Returns how many bodies were stripped.
+
+    Each key is decided twice: a look without locks, so a key with nothing to strip is never
+    locked, then again under the key's row lock, which commits before the next key. The trim that
+    drops a retry row's own copy (`idempotency.trim_archived_answers`) holds the same key `FOR
+    SHARE` until it commits, so the locked look sees every retry row that came to need a body, and
+    a later trim sees the body gone. A key someone else holds waits for the next pass."""
     if not prune_enabled():
         return 0
-    from sqlalchemy import select, update as sa_update
+    from sqlalchemy import case, select, update as sa_update
 
-    from .infra.db import background_session_maker
+    from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveEndpointStat, ArchiveKey, ArchiveSnapshot
 
-    s_cfg = get_settings()
-    batch = s_cfg.archive_prune_batch
-    keep_n = max(1, s_cfg.archive_prune_keep_versions)
-    min_age = _utcnow() - timedelta(days=s_cfg.archive_prune_min_age_days)
+    batch = get_settings().archive_prune_batch
     demand_floor = _utcnow() - timedelta(days=_PRUNE_DEMAND_GRACE_DAYS)
+    prunable = (ArchiveKey.policy != CACHE_ARCHIVE,
+                (ArchiveKey.ttl_s == TTL_NEVER)
+                | (ArchiveKey.last_requested_at.is_(None))
+                | (ArchiveKey.last_requested_at < demand_floor))
+    columns = (ArchiveKey.id, ArchiveKey.key_hash, ArchiveKey.endpoint_id, ArchiveKey.ttl_s,
+               ArchiveKey.result_snapshot_id)
     stripped = 0
 
     async with background_session_maker() as s:
         # Candidate keys, worst earners first: never-servable, then long-undemanded.
         keys = (await s.execute(
-            select(ArchiveKey)
-            .where(ArchiveKey.policy != CACHE_ARCHIVE)
-            .where((ArchiveKey.ttl_s == TTL_NEVER)
-                   | (ArchiveKey.last_requested_at.is_(None))
-                   | (ArchiveKey.last_requested_at < demand_floor))
+            select(*columns).where(*prunable)
             .order_by((ArchiveKey.ttl_s == TTL_NEVER).desc(), ArchiveKey.last_requested_at)
-            .limit(2000))).scalars().all()
-
-        for key in keys:
+            .limit(2000))).all()
+        for seen in keys:
             if stripped >= batch:
                 break
-            versions = (await s.execute(
-                select(ArchiveSnapshot).where(ArchiveSnapshot.key_id == key.id)
-                .order_by(ArchiveSnapshot.version.desc()))).scalars().all()
-            if not versions:
+            if not await _strippable(s, seen):
                 continue
-            budget = 1 if key.ttl_s == TTL_NEVER else keep_n
-            # Decide the strip set FIRST, then protect the carriers of everything that survives —
-            # a surviving version may reference a body on an older row (dedup), and stripping the
-            # carrier would silently orphan it.
-            candidates = [v for v in versions[budget:]
-                          if v.id != key.result_snapshot_id
-                          and v.body is not None
-                          and (key.ttl_s == TTL_NEVER or v.fetched_at <= min_age)]
-            surviving = [v for v in versions if v not in candidates]
-            protected = ({v.id for v in surviving}
-                         | {v.body_of for v in surviving if v.body_of is not None})
-            freed_bytes = 0
-            freed_n = 0
-            for v in candidates:
-                if v.id in protected:
-                    continue
-                v.body, v.enc = None, None
-                if v.body_storage == "both":
-                    v.body_storage = "r2"
-                else:
-                    v.body_storage = None
-                    freed_n += 1
-                    freed_bytes += v.size_bytes
-                s.add(v)
-                stripped += 1
-                if stripped >= batch:
-                    break
-            if freed_n:
-                await s.execute(sa_update(ArchiveEndpointStat)
-                                .where(ArchiveEndpointStat.endpoint_id == key.endpoint_id)
-                                .values(bodies_kept=ArchiveEndpointStat.bodies_kept - freed_n,
-                                        kept_bytes=ArchiveEndpointStat.kept_bytes - freed_bytes))
-        await s.commit()
+            key = (await s.execute(
+                select(*columns).where(ArchiveKey.id == seen.id, *prunable)
+                .with_for_update(skip_locked=True))).one_or_none()
+            strip = (await _strippable(s, key))[:batch - stripped] if key is not None else []
+            if strip:
+                # An erasure deletes a key's snapshots before the key, so it can hold them while it
+                # waits for the key held here: never wait for a snapshot, leave it to the erasure.
+                free = set((await s.execute(
+                    select(ArchiveSnapshot.id).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
+                    .with_for_update(skip_locked=True))).scalars().all())
+                strip = [v for v in strip if v.id in free]
+            if strip:
+                await s.execute(
+                    sa_update(ArchiveSnapshot).where(ArchiveSnapshot.id.in_([v.id for v in strip]))
+                    .values(body=None, enc=None,
+                            body_storage=case((ArchiveSnapshot.body_storage == "both", "r2"), else_=None))
+                    .execution_options(synchronize_session=False))
+                freed = [v for v in strip if v.body_storage != "both"]
+                if freed:
+                    await s.execute(sa_update(ArchiveEndpointStat)
+                                    .where(ArchiveEndpointStat.endpoint_id == key.endpoint_id)
+                                    .values(bodies_kept=ArchiveEndpointStat.bodies_kept - len(freed),
+                                            kept_bytes=ArchiveEndpointStat.kept_bytes
+                                            - sum(v.size_bytes for v in freed)))
+                stripped += len(strip)
+            # A strip a crash takes back is found again by the next pass.
+            await commit_loss_tolerant(s)
     return stripped
+
+
+async def _strippable(s, key) -> list:
+    """The versions of `key` whose database body may go now, newest first. Metadata only."""
+    from sqlalchemy import select
+
+    from .models import ArchiveSnapshot, IdempotentCall
+
+    s_cfg = get_settings()
+    min_age = _utcnow() - timedelta(days=s_cfg.archive_prune_min_age_days)
+    versions = (await s.execute(
+        select(ArchiveSnapshot.id, ArchiveSnapshot.content_hash, ArchiveSnapshot.body_of,
+               ArchiveSnapshot.body_storage, ArchiveSnapshot.size_bytes, ArchiveSnapshot.fetched_at,
+               ArchiveSnapshot.body.is_not(None).label("has_body"))
+        .where(ArchiveSnapshot.key_id == key.id)
+        .order_by(ArchiveSnapshot.version.desc()))).all()
+    budget = 1 if key.ttl_s == TTL_NEVER else max(1, s_cfg.archive_prune_keep_versions)
+    # Decide the strip set FIRST, then protect the carriers of everything that survives - a
+    # surviving version may reference a body on an older row (dedup), and stripping the carrier
+    # would silently orphan it.
+    candidates = [v for v in versions[budget:]
+                  if v.id != key.result_snapshot_id and v.has_body
+                  and (key.ttl_s == TTL_NEVER or v.fetched_at <= min_age)]
+    if not candidates:
+        return []
+    # Answers a live retry row points to instead of holding its own copy (idempotency trim):
+    # stripping one would turn that row's replay into a 410 for an answer the team paid for.
+    retry_needed = set((await s.execute(
+        select(IdempotentCall.archive_content_hash)
+        .where(IdempotentCall.archive_key_hash == key.key_hash,
+               IdempotentCall.archive_content_hash.is_not(None),
+               IdempotentCall.expires_at > _utcnow()))).scalars().all())
+    going = {v.id for v in candidates}
+    kept = [v for v in versions if v.id not in going or v.content_hash in retry_needed]
+    protected = {v.id for v in kept} | {v.body_of for v in kept if v.body_of is not None}
+    return [v for v in candidates if v.id not in protected]
 
 
 # Reading one call's stored answer back (the team-facing `/calls/{id}/result`)
@@ -1282,15 +1731,22 @@ def _decode(body: bytes | None) -> str | None:
         return None
 
 
-async def resolve_result(key_hash: str, content_hash: str) -> dict[str, Any] | None:
+async def resolve_result(key_hash: str, content_hash: str, *, prefer_bytes: bool = False,
+                         verify: bool = False, diagnostics: dict | None = None) -> dict[str, Any] | None:
     """The request shape and the stored answer a call row points at, or None when the key or
     that exact answer is no longer on file.
 
-    `content_hash` names the exact bytes the caller received (dedup means several versions can
+    `content_hash` names the exact bytes of the provider's answer (dedup means several versions can
     share them — the newest matching version is the one reported). Follows a `body_of` reference
     to the row carrying the bytes; a hash-only version returns `stored=False` with the bytes
-    honestly absent. Never raises on decode: a non-UTF-8 body reports `body_text=None`."""
-    from sqlalchemy import select
+    honestly absent. Never raises on decode: a non-UTF-8 body reports `body_text=None`.
+
+    `prefer_bytes` reads, among the versions with that hash (the same bytes, so never another
+    answer), one that kept a database copy, else one in object storage, before a newer hash-only
+    one. `verify` checks the bytes read against `content_hash` before they are decoded: a copy that
+    no longer matches (damaged in place) reports `stored=False`, as an unreadable one does.
+    `diagnostics` receives the body read's report (`archive_bodies.read`)."""
+    from sqlalchemy import case, select
 
     from .models import ArchiveKey, ArchiveSnapshot
 
@@ -1301,23 +1757,134 @@ async def resolve_result(key_hash: str, content_hash: str) -> dict[str, Any] | N
             select(ArchiveKey).where(ArchiveKey.key_hash == key_hash))).scalars().one_or_none()
         if key is None:
             return None
+        order = ArchiveSnapshot.version.desc(),
+        if prefer_bytes:
+            order = (case((ArchiveSnapshot.body.is_not(None), 0), (ArchiveSnapshot.body_of.is_not(None), 1),
+                          (ArchiveSnapshot.body_storage.in_(("r2", "both")), 2), else_=3),) + order
         snap = (await session.execute(
             select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
             .where(ArchiveSnapshot.key_id == key.id, ArchiveSnapshot.content_hash == content_hash)
-            .order_by(ArchiveSnapshot.version.desc()).limit(1))).scalars().first()
+            .order_by(*order).limit(1))).scalars().first()
         if snap is None:
             return None
         pointer = await archive_bodies.pointer(session, snap, "result")
-    body = await archive_bodies.read(pointer, "result")
+    body = await archive_bodies.read(pointer, "result", diagnostics=diagnostics)
+    request_body, request_body_omitted = stored_request_body(key.req_body)
+    if verify and body is not None and hashlib.sha256(body).hexdigest() != content_hash:
+        _log.warning("archived answer does not match its hash: snapshot %s", snap.id)
+        if diagnostics is not None:
+            diagnostics["cache_body_fallback_reason"] = "hash_mismatch"
+        body = None
     return {
         "stored": body is not None,
         "request": {"method": key.req_method or "", "url": key.req_url or "",
-                    "body_text": _decode(key.req_body)},
+                    "body_text": _decode(request_body),
+                    **({"body_omitted": request_body_omitted} if request_body_omitted else {})},
         "response": {"status_code": snap.status_code, "media_type": snap.media_type,
                      "size_bytes": snap.size_bytes, "fetched_at": snap.fetched_at.isoformat(),
                      "origin": snap.origin, "version": snap.version,
                      "body_text": _decode(body)},
     }
+
+
+_ON_FILE_CHUNK = 200
+
+
+async def bytes_on_file(session, pairs: set[tuple[str, str]]) -> dict[tuple[str, str], int]:
+    """The `(key_hash, content_hash)` answers that still carry their bytes (in object storage, in the
+    row, or through a `body_of` carrier) -> the id of the newest snapshot that does, for
+    `answer_on_file`. A hash-only version (licence or size refused the bytes) is
+    not on file. Metadata only: no body is read. For retry rows dropping their own copy.
+
+    Keys first, then their snapshots by `key_id`; the content hash is compared here, never in SQL.
+    A common answer (an empty result) is shared by a large part of `archivesnapshot`, and a
+    `content_hash IN` filter lets the planner walk every snapshot of it. Each statement names at
+    most `_ON_FILE_CHUNK` keys, so one page's lookup is several short statements under the trim's
+    per-statement timeout, not one long one, and keeps only the asked pairs it returned, so a
+    key's long history is not carried from one chunk to the next."""
+    from sqlalchemy import or_, select
+
+    from .models import ArchiveKey, ArchiveSnapshot
+
+    if not pairs:
+        return {}
+    key_hashes = sorted({k for k, _ in pairs})
+    keys: dict[int, str] = {}
+    for start in range(0, len(key_hashes), _ON_FILE_CHUNK):
+        keys.update((await session.execute(
+            select(ArchiveKey.id, ArchiveKey.key_hash)
+            .where(ArchiveKey.key_hash.in_(key_hashes[start:start + _ON_FILE_CHUNK])))).tuples().all())
+    key_ids = sorted(keys)
+    found: dict[tuple[str, str], int] = {}
+    for start in range(0, len(key_ids), _ON_FILE_CHUNK):
+        rows = await session.stream(
+            select(ArchiveSnapshot.id, ArchiveSnapshot.key_id, ArchiveSnapshot.content_hash)
+            .where(ArchiveSnapshot.key_id.in_(key_ids[start:start + _ON_FILE_CHUNK]),
+                   or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
+                       ArchiveSnapshot.body_of.is_not(None)))
+            .execution_options(yield_per=1000))
+        async for snapshot_id, key_id, content in rows:
+            if (pair := (keys[key_id], content)) in pairs:
+                found[pair] = max(snapshot_id, found.get(pair, 0))
+    return found
+
+
+def answer_on_file(snapshot_id: int, key_hash: str, body_hash: str):
+    """A SQL condition: this snapshot, found by `bytes_on_file`, is still the answer
+    `(key_hash, body_hash)` and still carries its bytes, for a statement that must re-check it as it
+    writes. By id, so it reads one row: a search by key walks every older version of a key with a
+    long history. When only another version still holds the answer, it is False."""
+    from sqlalchemy import exists, or_
+
+    from .models import ArchiveKey, ArchiveSnapshot
+
+    return exists().where(
+        ArchiveSnapshot.id == snapshot_id, ArchiveSnapshot.key_id == ArchiveKey.id, ArchiveKey.key_hash == key_hash,
+        ArchiveSnapshot.content_hash == body_hash,
+        or_(ArchiveSnapshot.body_storage.in_(("r2", "both")), ArchiveSnapshot.body.is_not(None),
+            ArchiveSnapshot.body_of.is_not(None)))
+
+
+async def lock_keys_for_share(session, key_hashes: set[str]) -> set[str]:
+    """Lock the given keys `FOR SHARE SKIP LOCKED` in the caller's transaction -> the hashes
+    locked. Row retention deletes a key only under `FOR UPDATE SKIP LOCKED`, so a key held here
+    stays until the caller commits; a key retention holds (or has deleted) is not returned."""
+    from sqlalchemy import select
+
+    from .models import ArchiveKey
+
+    if not key_hashes:
+        return set()
+    return set((await session.execute(
+        select(ArchiveKey.key_hash).where(ArchiveKey.key_hash.in_(key_hashes))
+        .order_by(ArchiveKey.id)
+        .with_for_update(read=True, skip_locked=True))).scalars().all())
+
+
+async def answer_bytes(key_hash: str, body_hash: str) -> bytes | None:
+    """The exact bytes of one archived answer, or None when they are gone or do not match the hash.
+    No DB connection is held while object storage is read."""
+    from sqlalchemy import or_, select
+
+    from .infra.db import session_maker
+    from .models import ArchiveKey, ArchiveSnapshot
+
+    newest = (select(ArchiveSnapshot).options(*archive_bodies.read_options("result"))
+              .join(ArchiveKey, ArchiveKey.id == ArchiveSnapshot.key_id)
+              .where(ArchiveKey.key_hash == key_hash, ArchiveSnapshot.content_hash == body_hash)
+              .order_by(ArchiveSnapshot.version.desc()).limit(1))
+    # The versions with this hash are the same bytes, but a newer one can be hash-only (the endpoint
+    # stopped keeping bodies). One without bytes is still tried last: its object may exist.
+    kept = or_(ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.body_of.is_not(None),
+               ArchiveSnapshot.body_storage.in_(("r2", "both")))
+    async with session_maker() as session:
+        snap = ((await session.execute(newest.where(kept))).scalars().first()
+                or (await session.execute(newest)).scalars().first())
+        if snap is None:
+            return None
+        pointer = await archive_bodies.pointer(session, snap, "result")
+    body = await archive_bodies.read(pointer, "result")
+    return body if body is not None and content_hash(body) == body_hash else None
 
 
 # Serving - the cache answers instead of the vendor. The lookup replaces only the network trip:
@@ -1394,10 +1961,12 @@ def caller_forces_live(headers) -> bool:
     return "no-cache" in cc or "no-store" in cc
 
 
-def caller_max_age_s(headers) -> int | None:
+MAX_AGE_HEADER = "x-treg-max-age"
+
+
+def caller_max_age_s(raw: str | None) -> int | None:
     """`X-Treg-Max-Age`: the caller's own freshness bar in seconds, tightening (never widening)
     the endpoint's window. Malformed values are ignored — a typo must not change behavior."""
-    raw = headers.get("x-treg-max-age")
     if raw is None:
         return None
     try:
@@ -1414,6 +1983,7 @@ async def lookup(
     url: str,
     caller_body: bytes,
     request_headers,
+    max_age: str | None = None,
     cohort: str = "",
     diagnostics: dict | None = None,
     org_id: int | None = None,
@@ -1450,7 +2020,7 @@ async def lookup(
         result_aware = has_result_rules(endpoint_id)
         if not storable(entry):
             return miss("policy_excluded")
-        wanted = caller_max_age_s(request_headers)
+        wanted = caller_max_age_s(max_age)
         keyed_headers = {k: request_headers.get(k, "") for k in ("accept", "accept-language")}
         outcome = None
         for scope in (scopes or [""]):
@@ -1521,11 +2091,12 @@ async def _lookup_key(kh: str, *, entry, endpoint_id: str, result_aware: bool,
         if age_s < 0 or age_s > window:
             return miss("stale")
         pointer = await archive_bodies.pointer(s, newest, "lookup")
+        reported_headers = newest.reported_headers
         repeat = False
         if price_repeat and org_id is not None:
             repeat = (await s.execute(
-                select(ArchiveKeyOrg.id).where(ArchiveKeyOrg.org_id == org_id,
-                                               ArchiveKeyOrg.key_hash == kh)
+                select(ArchiveKeyOrg.key_hash).where(ArchiveKeyOrg.org_id == org_id,
+                                                     ArchiveKeyOrg.key_hash == kh)
                 .limit(1))).first() is not None
     body = await archive_bodies.read(pointer, "lookup", diagnostics=diagnostics)
     if body is None:
@@ -1541,6 +2112,8 @@ async def _lookup_key(kh: str, *, entry, endpoint_id: str, result_aware: bool,
     return {"body": body, "media_type": newest.media_type,
             "status_code": newest.status_code, "fetched_at": newest.fetched_at,
             "age_s": age_s, "repeat_for_org": repeat,
+            # What settlement reads off the answer's headers (None: nothing was recorded).
+            "reported_headers": reported_headers,
             # Identities of the served answer, for the audit row's call→archive link.
             "key_hash": kh, "content_hash": newest.content_hash, "version": newest.version}
 
@@ -1555,8 +2128,6 @@ async def note_org_uses_in_transaction(db, uses: Iterable[tuple[int, str]]) -> N
     statement. All chunks lock in the same Org/key order and commit together with the money;
     errors other than the expected unique-key race must still fail the caller's transaction.
     """
-    from sqlalchemy import func, select
-
     from .models import ArchiveKeyOrg
 
     counts = Counter(uses)
@@ -1570,21 +2141,9 @@ async def note_org_uses_in_transaction(db, uses: Iterable[tuple[int, str]]) -> N
     else:
         raise RuntimeError(f"unsupported database dialect: {dialect}")
     now = _utcnow()
-    rows = []
-    for (org_id, key_hash), count in sorted(counts.items()):
-        row = dict(org_id=org_id, key_hash=key_hash, first_call_at=now, last_call_at=now,
-                   calls=count)
-        if dialect == "postgresql":
-            # A normal UPSERT consumes the serial sequence even for an existing key. Reuse its
-            # immutable id inside this statement; COALESCE allocates only when the snapshot has
-            # no row. Concurrent first inserts can still consume an id before ON CONFLICT wins.
-            row["id"] = func.coalesce(
-                select(ArchiveKeyOrg.id).where(
-                    ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash == key_hash,
-                ).scalar_subquery(),
-                func.nextval(func.pg_get_serial_sequence("archivekeyorg", "id")),
-            )
-        rows.append(row)
+    rows = [dict(org_id=org_id, key_hash=key_hash, first_call_at=now, last_call_at=now,
+                 calls=count)
+            for (org_id, key_hash), count in sorted(counts.items())]
     for start in range(0, len(rows), _ORG_USE_CHUNK_SIZE):
         statement = insert(ArchiveKeyOrg).values(rows[start:start + _ORG_USE_CHUNK_SIZE])
         result = await db.execute(statement.on_conflict_do_update(
@@ -1601,22 +2160,82 @@ async def note_org_use_in_transaction(db, org_id: int, key_hash: str) -> None:
     await note_org_uses_in_transaction(db, [(org_id, key_hash)])
 
 
-def _touch(key_hash: str) -> None:
+# The look for a delete mark before an upload: it holds a write slot, outside the write's own budget.
+_DELETING_CHECK_S = 1.0
+
+
+async def _object_being_deleted(content_hash: str) -> archive_bodies.WritePlan | None:
+    """Before an upload: the plan that keeps the bytes in the row, if row retention is deleting
+    this body's object. An upload now would only have to be deleted again, and a body recorded
+    often would keep its own delete mark alive. Best effort, `_object_may_be_gone` decides: it takes
+    a write slot only if one is free, and only briefly, since an upload never waits for the
+    database. Skipped checks can keep the mark of a body recorded often and in parallel alive;
+    its bytes then stay in the database until that traffic pauses."""
+    from .domain.governance import archive_objects
+    from .infra.db import background_session_maker
+
+    sem = _get_sem()
+    if sem.locked():
+        return None
+    try:
+        async with asyncio.timeout(_DELETING_CHECK_S), sem, background_session_maker() as s:
+            deleting = await archive_objects.is_deleting(s, content_hash)
+    except Exception as exc:  # noqa: BLE001 - the recording transaction checks again
+        _log.warning("archive: pending object not checked before the upload: %s", type(exc).__name__)
+        return None
+    return archive_bodies.WritePlan("db", reason="object_delete_pending") if deleting else None
+
+
+async def _object_may_be_gone(s, content_hash: str) -> bool:
+    """In the recording transaction: whether row retention has started deleting this body's
+    object (application/archive_retention.py). The pending row is locked, so a delete that has not
+    marked it yet waits for this transaction and then finds the new snapshot; one that marked it
+    already may have taken the object, so the snapshot keeps the bytes itself."""
+    from .domain.governance import archive_objects
+
+    return await archive_objects.reopen_if_deleting(s, content_hash)
+
+
+_TOUCH_EVERY_S = 60.0
+_MAX_TOUCHED = 4096
+_touched: dict[str, float] = {}
+_forced_touches: set[str] = set()   # keys with a forced touch in flight
+_clock = time.monotonic
+
+
+def _touch(key_hash: str, *, force: bool = False) -> None:
     """Note that a stored answer was actually wanted (last_requested_at) — fire-and-forget, the
-    demand signal the refresh worker (PR 5) will read. A served hit is NOT a recording: it adds
-    no snapshot and no change statistics, because nothing new was observed."""
-    if len(_pending) >= _MAX_PENDING:
+    demand signal the pruner reads. A served hit is NOT a recording: it adds
+    no snapshot and no change statistics, because nothing new was observed. `force` (a failed
+    recording) skips the per-key throttle and the pending cap, but keeps one in flight per key:
+    failures piling up on one key must not take every write slot waiting on its row."""
+    if force and key_hash in _forced_touches:
         return
-    task = asyncio.create_task(asyncio.wait_for(_touch_write(key_hash), timeout=_STORE_TIMEOUT_S))
+    now = _clock()
+    if not force and now - _touched.get(key_hash, float("-inf")) < _TOUCH_EVERY_S:
+        return
+    if not force and len(_pending) >= _MAX_PENDING:
+        return
+    _touched.pop(key_hash, None)
+    if len(_touched) >= _MAX_TOUCHED:
+        for stale in [key for key, at in _touched.items() if now - at >= _TOUCH_EVERY_S]:
+            del _touched[stale]
+        if len(_touched) >= _MAX_TOUCHED:
+            del _touched[next(iter(_touched))]
+    _touched[key_hash] = now
+    task = asyncio.create_task(_touch_write(key_hash))
     _pending.add(task)
     task.add_done_callback(_pending.discard)
+    if force:
+        _forced_touches.add(key_hash)
+        task.add_done_callback(lambda _: _forced_touches.discard(key_hash))
 
 
 async def _touch_write(key_hash: str) -> None:
     try:
         from sqlalchemy import update
 
-        from .infra.db import background_session_maker
+        from .infra.db import background_session_maker, commit_loss_tolerant
         from .models import ArchiveKey
 
         # The SAME semaphore `_store` takes. A touch is a smaller write, not a freer one: `_touch`
@@ -1624,11 +2243,15 @@ async def _touch_write(key_hash: str) -> None:
         # hundreds of sessions against the background pool at once. What gets dropped then is
         # `last_requested_at` — the demand signal `prune_once` reads — so a burst of hits would make
         # exactly those keys look undemanded and eligible for stripping.
-        async with _get_sem(), background_session_maker() as s:
+        async with _admitted_write(_STORE_TIMEOUT_S, _get_sem()), background_session_maker() as s:
             await s.execute(update(ArchiveKey).where(ArchiveKey.key_hash == key_hash)
                             .values(last_requested_at=_utcnow()))
-            await s.commit()
+            await commit_loss_tolerant(s)
+    except asyncio.CancelledError:
+        _touched.pop(key_hash, None)
+        raise
     except Exception:  # noqa: BLE001
+        _touched.pop(key_hash, None)
         _log.error("archive touch dropped", exc_info=True)
 
 
@@ -1655,138 +2278,3 @@ def learn(key, *, stable: bool, entry: dict[str, Any] | None) -> None:
         key.ttl_s = TTL_NEVER
     else:
         key.ttl_s = max(int(current * 0.5), TTL_FLOOR_S)
-
-
-# The refresh worker - serve mode only. A key EARNS refreshing; it is never entitled:
-# refreshed only when its window is ≥80% consumed AND a caller asked for it since its last fetch.
-# A refresh is treg's own vendor spend with no caller attached, so two brakes bound it — the
-# per-provider daily call cap (archive_refresh_daily_cap; 0 disables) and the per-pass limit.
-# Every refresh is an observation: it lands through the same _store, teaching the timer.
-
-_REFRESH_PER_PASS = 10
-_DUE_SHARE = 0.8
-
-
-def worker_enabled() -> bool:
-    return (serving() and get_settings().archive_refresh_daily_cap > 0
-            and bool(serve_endpoints()) and 0 < get_settings().archive_serve_percent <= 100)
-
-
-async def refresh_worker(client) -> None:
-    """Run forever from lifespan, adsconv.worker's discipline: a bad pass must never kill the
-    loop, and only cancellation ends it."""
-    while True:
-        try:
-            done = await refresh_once(client)
-            if done:
-                _log.info("archive refresh: %d key(s) refreshed", done)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            _log.warning("archive refresh pass failed", exc_info=True)
-        await asyncio.sleep(get_settings().archive_refresh_interval_s)
-
-
-async def refresh_once(client) -> int:
-    """One pass: find due-and-demanded keys, re-ask each question on treg's platform key, and
-    record the answers (origin="refresh"). Returns how many were refreshed."""
-    if not worker_enabled():
-        return 0
-    from sqlalchemy import func, select
-
-    from .domain.catalog import store as catalog_store
-    from .infra.db import background_session_maker
-    from .models import ArchiveKey, ArchiveSnapshot
-
-    now = _utcnow()
-    cat = catalog_store.load()
-    async with background_session_maker() as s:
-        candidates = (await s.execute(
-            select(ArchiveKey)
-            .where(*([ArchiveKey.endpoint_id.in_(serve_endpoints())] if serve_ids_only() else []),
-                   ArchiveKey.ttl_s > 0,
-                   ArchiveKey.req_url != "",
-                   ArchiveKey.last_requested_at.is_not(None))
-            .order_by(ArchiveKey.fetched_at))).scalars().all()
-        # Today's refresh spend per provider — counted from the snapshots themselves, no extra
-        # bookkeeping table to drift.
-        day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-        spent_rows = (await s.execute(
-            select(ArchiveKey.provider, func.count(ArchiveSnapshot.id))
-            .join(ArchiveSnapshot, ArchiveSnapshot.key_id == ArchiveKey.id)
-            .where(ArchiveSnapshot.origin == "refresh", ArchiveSnapshot.fetched_at >= day_start)
-            .group_by(ArchiveKey.provider))).all()
-    spent = {provider: int(n) for provider, n in spent_rows}
-    cap = get_settings().archive_refresh_daily_cap
-
-    from .domain.catalog.results import has_result_rules
-
-    refreshed = 0
-    for key in candidates:
-        if refreshed >= _REFRESH_PER_PASS:
-            break
-        if has_result_rules(key.endpoint_id) and key.result_state != "found":
-            continue
-        entry = cat.by_id.get(key.endpoint_id)
-        if not storable(entry):
-            continue  # judgment changed since recording — never refresh what may not be kept
-        if not endpoint_served(key.endpoint_id, str((entry or {}).get("capability") or "")):
-            continue  # a family/`*` allowlist is applied here, not in the query
-        if key.scope:
-            continue  # an org's or a connection's question: treg's key cannot re-ask it
-        window = key.ttl_s if key.ttl_s > 0 else ttl_for(entry)
-        for ceiling in (get_settings().archive_serve_max_age_s.get(key.endpoint_id),
-                        volatile_max_age_s(entry)):
-            if ceiling is not None:
-                window = min(window, ceiling)
-        age = (now - key.fetched_at).total_seconds()
-        demanded = key.last_requested_at is not None and key.last_requested_at > key.fetched_at
-        if age < window * _DUE_SHARE or not demanded:
-            continue
-        if spent.get(key.provider, 0) >= cap:
-            continue
-        if await _refresh_call(client, key):
-            spent[key.provider] = spent.get(key.provider, 0) + 1
-            refreshed += 1
-    if refreshed:
-        await drain()  # the recordings ARE this pass's output — land them before returning
-    return refreshed
-
-
-async def _refresh_call(client, key) -> bool:
-    """Re-make one stored question on treg's own key. Injection reuses the ONE authoritative
-    binding builder (oauth_providers.platform_bindings — moved there so this worker never
-    imports api; the routers→api boundary forbids that chain); the key value resolves from
-    settings exactly as the relay does it."""
-    try:
-        from . import oauth_providers
-
-        provider = oauth_providers.get(key.provider)
-        secret_value = get_settings().platform_key_for(key.provider)
-        if provider is None or not secret_value:
-            return False  # key withdrawn or provider de-listed — quietly not refreshable
-        headers: dict[str, str] = dict(key.req_headers or {})  # replay what keyed the question
-        params: list = []
-        for binding in oauth_providers.platform_bindings(provider):
-            value = get_settings().platform_credential(
-                binding.get("platform_setting", ""), binding.get("account"))
-            fmt = binding.get("format") or "{secret}"
-            rendered = fmt.replace("{secret}", value) if value else fmt
-            if binding.get("location") == "query":
-                params.append((binding.get("name"), rendered))
-            else:
-                headers[binding.get("name", "")] = rendered
-        resp = await client.request(key.req_method or "GET", key.req_url, params=params or None,
-                                    headers=headers, content=key.req_body or None)
-        body = resp.content
-        if not (200 <= resp.status_code < 300):
-            _log.warning("archive refresh got %s for %s", resp.status_code, key.endpoint_id)
-            return False
-        record(method=key.req_method or "GET", endpoint_id=key.endpoint_id,
-               provider=key.provider, url=key.req_url, caller_body=key.req_body or b"",
-               headers=dict(key.req_headers or {}), status_code=resp.status_code,
-               media_type=resp.headers.get("content-type", ""), body=body, origin="refresh")
-        return True
-    except Exception:  # noqa: BLE001 — one dead key must not stop the pass
-        _log.warning("archive refresh call failed for %s", key.endpoint_id, exc_info=True)
-        return False

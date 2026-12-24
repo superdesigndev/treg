@@ -46,28 +46,47 @@ for (const [width, height] of [[1440, 1000], [390, 844]] as const) {
       await expectClean(page, 'the tool drawer')
     })
 
-    test('a search answer keeps a long price in its column', async ({ page }) => {
-      // The browser-test server has no judge key; answer /catalog/find with real catalog rows, one of
-      // them priced "per started 10 emails", the rate that once painted over the fit bar.
-      const detail = await (await page.request.get('/catalog/endpoints/hunter.companies.emails')).json()
-      const ep = detail.endpoint
-      const rows = [ep, ...detail.siblings.slice(0, 3)].map((e: any, i: number) => ({
-        id: e.id, name: e.name || e.summary, provider: e.provider, provider_display: e.provider_display,
-        platform: e.platform || 'people', platform_label: 'People & contact data', capability: e.capability,
-        capability_description: e.name, cost: e.cost, p: 0.9 - i * 0.1 }))
-      await page.route('**/catalog/find?**', route => route.fulfill({ status: 200, contentType: 'application/x-ndjson',
-        body: JSON.stringify({ event: 'candidates', candidates: [] }) + '\n'
-            + JSON.stringify({ event: 'judged', verdict: 'strong', named: '', read: 4, high: 0.8, rows }) + '\n' }))
-      await page.goto('/catalog')
-      await page.locator('.cat-find input').fill('list every email address at a company')
-      await page.keyboard.press('Enter')
-      await expect(page.locator('.fa .ui-tbody .ui-tr').first()).toBeVisible()
-      await expectClean(page, 'a search answer')
-    })
+    // The answer is the server's own; only the routed row's `daily_free` is set, the way a deployment
+    // with a pool on this job answers.
+    for (const [state, offer] of [
+      ['calls left', { left: 29, limit: 30, sponsored_by: null, call_max_usd: 0.01 }],
+      ['paused', { left: 29, limit: 30, sponsored_by: null, unavailable_until: '2030-01-01T15:00:00Z' }],
+      ['used up', { left: 0, limit: 30, sponsored_by: null, call_max_usd: 0.01 }],
+    ] as const) {
+      test(`a comparison with daily free calls ${state} lays out cleanly`, async ({ page }) => {
+        await page.route(url => url.pathname === '/catalog/platforms/people', async route => {
+          const body = await (await route.fetch()).json()
+          for (const d of body.domains) for (const row of d.rows) for (const e of row.endpoints)
+            if (e.id === 'treg.people.email.find')
+              e.daily_free = state === 'calls left' ? { ...offer, call_template: e.call_template.replace('treg.people.email.find', 'treg.people.email.find:free') } : offer
+          await route.fulfill({ json: body })
+        })
+        await page.goto('/catalog/people/email.find')
+        const card = page.locator('.pl-autocard')
+        await expect(card.locator('.pl-free-pill')).toBeVisible()
+        if (state === 'calls left') {
+          await expect(card.locator('.pl-was')).toBeVisible()
+          await expect(card.locator('.pl-code')).toContainText('treg.people.email.find:free')
+          await expect(page.locator('.pl-free-banner')).toContainText('Call Smart Router for free every day')
+        } else {
+          await expect(card.locator('.pl-code')).not.toContainText(':free')
+          await expect(page.locator('.pl-free-banner')).toHaveCount(0)
+          if (state === 'paused') {
+            await expect(card).toContainText('Free paused until 15:00 UTC')
+            await expect(card).toContainText('29 / 30 daily free left')
+            await expect(card).toContainText('without :free at the listed price')
+            await expect(card.locator('.pl-was')).toHaveCount(0)
+          }
+        }
+        await expectClean(page, `a comparison, daily free ${state}`)
+      })
+    }
 
     test('the signed-in pages with tables lay out cleanly', async ({ page }) => {
       await signIn(page, `layout-${width}`)
       for (const hash of ['activity', 'orgs', 'tools', 'catalog', 'connections']) {
+        // A hash change alone is no new load, so networkidle would answer at once, before the page drew.
+        await page.goto('about:blank')
         await page.goto('/app#' + hash)
         await page.waitForLoadState('networkidle')
         await expectClean(page, '/app#' + hash)

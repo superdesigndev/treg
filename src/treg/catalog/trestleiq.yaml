@@ -12,6 +12,9 @@ limits: Default self-serve limit is 10 requests per second. Monthly quota depend
 proposed_capabilities:
   people.contact.verify: Verify that supplied contact details are consistent and reachable
   people.address.verify: Validate and normalize a US postal address
+proposed_people_data:
+  people.contact.verify: true
+  people.address.verify: false
 endpoints:
   - id: trestleiq.people.phone.verify
     domain: contacts
@@ -29,17 +32,20 @@ endpoints:
         phone.country_hint: {type: string, required: false, example: US, note: ISO-3166 alpha-2 context for a national-format number.}
       note: Numbering-plan validity and activity signals do not prove current ownership. The paid litigator_checks add-on is not exposed. Trestle returns a billable HTTP 200 Missing Input response when phone is absent, so treg requires it locally.
     test_request: {queryParams: {phone: '+13005550100', is_sandbox: 'true'}}
-    cost:
-      type: per_call
-      value: 0.015
+    price:
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
+      note: Two consecutive billed sandbox responses increased Phone Validation usage by two and, after the delayed wallet refresh, reduced the provider balance by exactly $0.03 — $0.015 each. Trestle documents that every HTTP 200 is billable, including invalid numbers and no-match results; HTTP 4xx and 5xx responses are free.
+    provenance:
       source: observed
       source_url: https://trestleiq.com/pricing/
       checked: '2026-09-21'
       confidence: verified
-      note: Two consecutive billed sandbox responses increased Phone Validation usage by two and, after the delayed wallet refresh, reduced the provider balance by exactly $0.03 — $0.015 each. Trestle documents that every HTTP 200 is billable, including invalid numbers and no-match results; HTTP 4xx and 5xx responses are free.
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.is_valid, op: absent}}
     verified: '2026-09-21'
     added: '2026-09-21'
     example_response: examples/trestleiq.people.phone.verify.json
@@ -78,17 +84,20 @@ endpoints:
         address.state_code: WA
         address.postal_code: '98101'
         is_sandbox: 'true'
-    cost:
-      type: per_call
-      value: 0.03
+    price:
+      value: '0.03'
       currency: USD
       per: 1
       unit: call
+      note: A controlled live run made one billable missing-input call to each product. Together with Phone Validation's separately verified $0.015 price, the portal's rounded $0.06 wallet decrease matched the exact expected $0.055 total and confirmed the documented $0.03 Real Contact and $0.01 Address prices. Every HTTP 200 is billable; HTTP 4xx and 5xx responses are free.
+    provenance:
       source: observed
       source_url: https://trestleiq.com/pricing/
       checked: '2026-09-21'
       confidence: verified
-      note: A controlled live run made one billable missing-input call to each product. Together with Phone Validation's separately verified $0.015 price, the portal's rounded $0.06 wallet decrease matched the exact expected $0.055 total and confirmed the documented $0.03 Real Contact and $0.01 Address prices. Every HTTP 200 is billable; HTTP 4xx and 5xx responses are free.
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.phone.name_match, op: absent}}
     verified: '2026-09-21'
     added: '2026-09-21'
     example_response: examples/trestleiq.people.contact.verify.json
@@ -113,17 +122,18 @@ endpoints:
         postal_code: {type: string, required: false, example: '98004'}
       note: US addresses only. This validation product returns normalized address fields and coordinates, not Reverse Address residents. Trestle returns a billable HTTP 200 Missing Input response when street_line_1 is absent, so treg requires it locally.
     test_request: {queryParams: {street_line_1: 1 This Address Does Not Exist, city: Seattle, state_code: WA, postal_code: '98101'}}
-    cost:
-      type: per_call
-      value: 0.01
+    price:
+      value: '0.01'
       currency: USD
       per: 1
       unit: call
+      note: A controlled live run made one billable missing-input call to each product. Together with Phone Validation's separately verified $0.015 price, the portal's rounded $0.06 wallet decrease matched the exact expected $0.055 total and confirmed the documented $0.03 Real Contact and $0.01 Address prices. Every HTTP 200 is billable; HTTP 4xx and 5xx responses are free.
+    provenance:
       source: observed
       source_url: https://trestleiq.com/pricing/
       checked: '2026-09-21'
       confidence: verified
-      note: A controlled live run made one billable missing-input call to each product. Together with Phone Validation's separately verified $0.015 price, the portal's rounded $0.06 wallet decrease matched the exact expected $0.055 total and confirmed the documented $0.03 Real Contact and $0.01 Address prices. Every HTTP 200 is billable; HTTP 4xx and 5xx responses are free.
+    bill: {miss: charged, error: charged}
     verified: '2026-09-21'
     added: '2026-09-21'
     example_response: examples/trestleiq.people.address.verify.json

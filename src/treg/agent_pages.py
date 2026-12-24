@@ -163,6 +163,7 @@ USE_CASES: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
         ("List backlinks and find link gaps", ("web.backlinks.list", "web.backlinks.intersect")),
         ("How AI answers mention your brand", ("ai-search.mentions.summary",
                                                 "ai-search.chatgpt.answer",
+                                                "ai-search.chatgpt.scrape",
                                                 "ai-search.perplexity.answer")),
         ("Search Console: clicks, impressions and top queries", ("search-console.performance",)),
         ("Is this page indexed, and why not", ("search-console.url_inspection",)),
@@ -227,7 +228,6 @@ USE_CASES: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...] = (
         ("Your Google Business Profile reviews, and reply to them", ("google-business.reviews",
                                                                      "google-business.review.reply")),
         ("Search terms that surfaced your listing on Maps", ("google-business.insights.keywords",)),
-        ("Hotel listing details", ("tripadvisor.hotel.detail",)),
     )),
     ("Finance & markets", (
         ("Current quote for a ticker", ("stocks.quote.live",)),
@@ -299,13 +299,13 @@ PROVIDER_DOMAINS: dict[str, str] = {
 }
 
 # Decision steps. A workflow step whose capability is `decision` is a judgement on data the
-# earlier steps already fetched, not a fetch: jev reads the row and returns a probability. jev is
-# not a catalog capability (the run goes through the team's own TypeSafe key), so the step table
-# cannot price it from the catalog the way it prices every other step. This table is the one
-# place its rate lives; the receipt records what one dated run actually spent on it. A rate here
-# is the provider's published list price restated per row, never a number from a run.
+# earlier steps already fetched, not a fetch: jev reads the row and returns a probability. treg
+# serves jev as `openrouter.ai-judge.decide`, the step's id; the recorded run used the team's own TypeSafe
+# key and that catalog row's price is a reserve ceiling, so the step table does not price it from there.
+# This table is the one place its rate lives; the receipt records what one dated run actually spent
+# on it. A rate here is the provider's published list price restated per row, never a number from a run.
 DECISION_STEPS: dict[str, dict] = {
-    "typesafe.jev": {
+    "openrouter.ai-judge.decide": {
         "provider": "typesafe", "provider_name": "Jev by TypeSafe", "domain": "typesafe.ai",
         # $0.042 per million input tokens, output free; a company row with its criteria is about
         # 500 input tokens, so one verdict is about two thousandths of a cent.
@@ -803,25 +803,32 @@ AGENTS["hermes"] = {
         "ads. Add one block to ~/.hermes/config.yaml; calls run on treg.to's keys at the provider's "
         "rate with $0.000 markup, and your own keys are never metered."),
     "install_steps": [
-        "Get your team token from the treg.to dashboard, or run <code>treg login</code>.",
-        "Add treg.to under <code>mcp_servers</code> in <code>~/.hermes/config.yaml</code> (the block "
-        "is below). <code>treg mcp install</code> detects Hermes and prints manual configuration "
-        "instructions rather than writing the file.",
+        "In your terminal before starting Hermes, run both OAuth commands below and finish the "
+        "browser sign-in. The second command keeps approval prompts on the new profile entry.",
+        "If you already use a scoped team token, use the YAML block below instead.",
         "In Hermes, run <code>/reload-mcp</code>. The tools appear as "
         "<code>mcp__treg__catalog_search</code>, <code>mcp__treg__catalog_get</code> and "
         "<code>mcp__treg__call</code>.",
-        "Your first team starts with $1.00 of free calls. No card, no subscription, no seats.",
+        "For a free check, ask Hermes to use <code>catalog_get</code> on <code>treg.web.search</code> "
+        "and show its inputs and pricing. Stop after the lookup.",
     ],
     "install_image": None,
     "focus": ("Buying signals", "Data enrichment"),
     "roles": ("GTM engineers", "founders", "SDRs", "market researchers", "recruiters"),
     "guide": [
         {"id": "config", "seclab": "The config",
-         "h2": "The block for ~/.hermes/config.yaml",
+         "h2": "Connect with OAuth or a team token",
          "html": (
+             "<p>For OAuth, run both commands in your terminal before starting a Hermes session.</p>"
+             "<pre><code>hermes mcp add treg --url https://treg.to/mcp/ --auth oauth\n"
+             "hermes config set mcp_servers.treg.trust untrusted</code></pre>"
+             "<p>A profile entry overrides the plugin's settings. Keeping the server untrusted makes "
+             "Hermes ask before a write-capable tool can publish or spend team credit.</p>"
+             "<p>For a scoped team token, add this block to <code>~/.hermes/config.yaml</code>:</p>"
              "<pre><code>mcp_servers:\n"
              "  treg:\n"
              "    url: \"https://treg.to/mcp/\"\n"
+             "    trust: untrusted\n"
              "    headers:\n"
              "      Authorization: \"Bearer &lt;your team token&gt;\"\n"
              "    tools:\n"
@@ -1366,6 +1373,54 @@ USE_CASE_PAGES["youtube-transcript-api"] = {
          "what changes is that maintaining it is their job, and you can compare what they charge "
          "for the video where it fails."),
     ],
+    "tested": {
+        "heading": "Which YouTube transcript API works on which kind of video? 9 endpoints, the same 12 videos",
+        "intro": (
+            "On 21 December 2026 nine transcript endpoints were sent the same 12 public videos through "
+            "one treg.to key, one call each: a Short, a 4 hour 26 minute course, auto-captioned and "
+            "person-captioned videos, German, Japanese and Korean ones, and two with no caption track. "
+            "For the ten videos that have captions, 86 of 90 calls returned text. For the two that "
+            "have none, no endpoint returned a transcript."),
+        "columns": ("Endpoint", "Median time", "Timestamps", "Says person-written or auto",
+                    "Lists the video's other tracks"),
+        "rows": [
+            ("Crawl4AI video captions", "2.1 s", "yes", "yes", "yes"),
+            ("AnyAPI video transcript", "3.2 s", "yes", "on most videos", "on most videos"),
+            ("AnyAPI video transcript (provenance)", "3.6 s", "yes", "yes", "no"),
+            ("TikHub video captions", "4.2 s", "yes", "no", "no"),
+            ("JustOneAPI video captions", "5.3 s", "yes", "no", "no"),
+            ("ScrapeCreators video transcript", "5.5 s", "yes", "no", "yes"),
+            ("Leewou post transcript", "7.1 s", "yes", "no", "no"),
+            ("DataForSEO video subtitles (live)", "8.2 s", "yes", "no", "no"),
+            ("Bright Data videos dataset", "9.3 s", "yes", "no", "yes"),
+        ],
+        "findings": [
+            ("A transcript API reads captions; it does not transcribe audio.",
+             "A recorded speech with no caption track came back with no transcript on every endpoint, "
+             "the same as an orchestra concert. Check that the result is not empty before you count "
+             "the call as done, and check the billing unit in the comparison on this page."),
+            ("Length, age and language were not the limit.",
+             "Seven endpoints returned the same 208,540 characters for the 4 hour 26 minute course in "
+             "2.9 to 9.0 seconds, and all nine agreed on a Japanese clip uploaded minutes before the "
+             "run and on a Korean music video."),
+            ("Which caption track you get can differ.",
+             "Asked for English on a clip whose person-written track is British English, some "
+             "endpoints returned that track and some returned the auto-generated one. If the "
+             "difference matters to you, use an endpoint that says which kind it returned."),
+            ("Pass the language where the endpoint takes one.",
+             "A video can carry person-written captions in many languages; one course in the test "
+             "had 14. An endpoint with no language parameter returns whichever track it selects."),
+            ("Timestamps come in different sizes.",
+             "Some endpoints merge caption lines into longer blocks, from a median 70 lines a video "
+             "to 295 across the endpoints tested, so an agent that cites a timestamp gets a coarser "
+             "or finer one."),
+        ],
+        "method": (
+            "One call per video per endpoint, the video's spoken language passed wherever the endpoint "
+            "takes one. Median time is wall-clock from the caller and includes the network. Twelve "
+            "videos on one day show how each endpoint behaved that day, not how it behaves at volume, "
+            "and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which YouTube transcript API is cheapest?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare?",
@@ -2283,7 +2338,7 @@ USE_CASE_PAGES["find-local-businesses-by-keyword-and-location"] = {
          "business's own site and verifying what you find there, which is a separate job with its "
          "own failure rate rather than a field you can ask for here."),
     ],
-    "related": ("A business's reviews", "Hotel listing details", "Product reviews",
+    "related": ("A business's reviews", "Product reviews",
                 "Your Google Business Profile reviews, and reply to them"),
 }
 
@@ -2421,16 +2476,17 @@ USE_CASE_PAGES["how-ai-answers-mention-your-brand"] = {
     "lede": (
         "Every AI visibility tool sells the same loop: run a set of prompts through ChatGPT and "
         "Perplexity, note who gets named, repeat next week. Your agent can run that loop itself. "
-        "One provider serves it through treg.to, as live answers to a prompt and as aggregated "
-        "mention metrics for a keyword or domain, priced per call from {cheapest}, with no "
+        "Choose the live ChatGPT page, a ChatGPT or Perplexity model API answer, or aggregated "
+        "mention metrics for a keyword or domain. Prices start at {cheapest}, with no "
         "subscription and no dashboard to pay for."),
-    "prompt": "Using treg, run these 12 buyer prompts through ChatGPT and Perplexity, US, web search "
-              "on, and tell me for each one whether treg.to or any of Composio, Pipedream or Zapier "
-              "is named, and in what position. Show me the total price before you start.",
+    "prompt": "Using treg, run these 12 buyer prompts on the live ChatGPT page and through "
+              "Perplexity's Sonar API from the US. Tell me for each one whether treg.to or any of "
+              "Composio, Pipedream or Zapier is named, and in what position. Show me the estimated "
+              "cost before you start.",
     "prompt_why": [
         ("Fix the prompt set first", "The check is only comparable week to week if the prompts do not move."),
         ("Name the competitors", "Presence on its own says little; share of the answer against named rivals is the number."),
-        ("Ask for the price up front", "The two answer endpoints differ five times in price; the metrics call is dearer again."),
+        ("Ask for the price up front", "The ChatGPT website scrape and model API have different rates. Price the one you intend to use."),
         ("Run it more than once", "Answers vary run to run. Two passes on the same day show you the noise floor."),
     ],
     "result_noun": "answer",
@@ -2445,17 +2501,15 @@ USE_CASE_PAGES["how-ai-answers-mention-your-brand"] = {
         "charge a monthly subscription for running the prompts and charting the result; the "
         "underlying data is a call to the model and a count."),
     "notes": [
-        "There are two kinds of endpoint here and they answer different questions. The two live "
-        "answer endpoints send your prompt to ChatGPT or Perplexity, with web search on if you ask "
-        "for it and a country to search from, and return the answer as data for your agent to read: "
-        "that is the check. The two mention-metrics endpoints return aggregated counts of how often "
+        "There are two kinds of check here. For an individual answer, send your prompt to the live "
+        "ChatGPT page, the ChatGPT model API or Perplexity's Sonar API. Keep the source fixed "
+        "across runs so you can compare them. The mention-metrics tools return counts of how often "
         "a keyword or a domain appears across a platform's answers, which is the trend line. Run "
         "the first on your prompt set and the second on your domain.",
-        "The prices are not alike. On the catalog's verified rates a Perplexity answer is about "
-        "half a cent, a ChatGPT answer about three cents, and a mention-metrics call about a dime. "
-        "A weekly run of fifty prompts on both engines is therefore under two dollars, which is the "
-        "argument against a subscription; a daily run across many domains is where the metrics "
-        "call starts to matter.",
+        "At the catalog rates, a ChatGPT website answer through cloro or DataForSEO costs about "
+        "$0.003 to $0.004. The DataForSEO example using the ChatGPT model "
+        "API cost about $0.029. For the prompt above, estimate 12 website scrapes and 12 Perplexity "
+        "API calls at the rates for the tools you choose. Budget for any additional attempts.",
         "The answer is a sample, not a fact. The same prompt to the same model on the same day can "
         "name a different set of brands, and every engine changes what it cites without notice. "
         "Nothing on this page smooths that, and no tool that charts it can either. What the "
@@ -2464,9 +2518,10 @@ USE_CASE_PAGES["how-ai-answers-mention-your-brand"] = {
     ],
     "faq": [
         ("Is this a scrape of the ChatGPT website?",
-         "No. The provider calls the model's own API with web search enabled and returns the "
-         "answer as structured data. You choose the model name and the country to search from. "
-         "It is the same generated answer, without a browser."),
+         "The scrape returns what a user sees on the live ChatGPT page from the country you "
+         "choose, including any sources the answer cites. The ChatGPT model API lets you choose "
+         "a model. Web search is off by default. Enable it on a supported model to set a search "
+         "country."),
         ("Can it tell me how to get mentioned?",
          "No. It tells you whether you are named, in which answers, and how that count moves. "
          "Earning the mention is a content and citation problem, and the neighbouring pages on "
@@ -2510,8 +2565,7 @@ USE_CASE_PAGES["how-ai-answers-mention-your-brand"] = {
          "r/aeo", "https://www.reddit.com/r/aeo/comments/1vwuthp/i_ran_1564_real_chatgpt_answers_through_the/",
          "A self-built run with web search on, cut short at seven of ten categories when the "
          "per-call cost overran. That is the case for seeing the price before the run: the agent "
-         "shows the total for the prompt set first, and a thousand ChatGPT answers here is a known "
-         "figure, not an estimate."),
+         "can estimate the cost of a thousand prompts for the ChatGPT source you choose."),
     ],
     "related": ("Google results for a keyword", "Keywords a domain ranks for",
                 "Backlink profile of a domain", "Search Console: clicks, impressions and top queries"),
@@ -2695,7 +2749,7 @@ USE_CASE_PAGES["business-reviews"] = {
     ],
     "related": ("Find local businesses by keyword and location",
                 "Your Google Business Profile reviews, and reply to them",
-                "Product reviews", "Hotel listing details"),
+                "Product reviews"),
 }
 
 USE_CASE_PAGES["google-analytics-traffic-and-behaviour-reports"] = {
@@ -3436,14 +3490,15 @@ USE_CASE_PAGES["news-for-a-ticker"] = {
 
 USE_CASE_PAGES["live-crypto-prices-and-history"] = {
     "label": "Live crypto prices and history",
-    "sentence": "CoinGecko API and Tiingo through one key: a crypto price API for live prices and history, per call",
+    "sentence": "CoinGecko API on your own key and Tiingo on treg.to's: a crypto price API for live prices and history, per call",
     "title": "CoinGecko API for {agent}: crypto prices and history | treg.to",
     "lede": (
         "Give your agent a coin and get its price back as data: the current price in any quote "
         "currency for a whole watchlist in one call, or the price, market cap and volume series "
-        "over a day, a month or the coin's whole life. CoinGecko and Tiingo answer through one "
-        "treg.to key, from {cheapest} at the provider's own rate with no markup, and there is no "
-        "CoinGecko key to paste into a spreadsheet, a dashboard or a device. What comes back is "
+        "over a day, a month or the coin's whole life. CoinGecko answers on your own CoinGecko "
+        "key, connected once to treg.to and never metered; Tiingo answers {cheapest}. "
+        "Either way there is no key to paste into a spreadsheet, a dashboard or a "
+        "device. What comes back is "
         "an aggregate price, not an order book, and it is polled, not streamed."),
     "prompt": "Using treg, get the current price and 24h change for bitcoin, ethereum and solana in "
               "USD in one call, then pull the last 30 days of daily prices for each and tell me "
@@ -3473,14 +3528,14 @@ USE_CASE_PAGES["live-crypto-prices-and-history"] = {
         "The rate is per request, not per coin. CoinGecko bills one credit for a successful "
         "call whatever the endpoint, and the current-price call takes a list of coin ids and a "
         "list of quote currencies, so the forum's \"it only returns 28 of my 131 coins\" is a "
-        "pagination problem on a different endpoint, not a ceiling here. On treg.to's own key "
-        "that credit is metered from your team's balance at the provider's rate; on your own "
-        "CoinGecko key nothing is metered and the plan's limits are between you and CoinGecko.",
+        "pagination problem on a different endpoint, not a ceiling here. treg.to serves "
+        "CoinGecko on your own key only: nothing is metered and the plan's limits are between "
+        "you and CoinGecko.",
         "History depth is CoinGecko's, and the page will not stretch it. The series call "
         "returns per-coin prices over 1, 7, 30, 365 or max days with granularity set by the "
         "window, and the snapshot call returns one coin's price, market cap and volume on a "
         "date. Neither is a total-market-cap history and neither is a top-N-by-day table; an "
-        "agent builds that by looping coins, one metered call each. Tiingo's bars are the "
+        "agent builds that by looping coins, one call each. Tiingo's bars are the "
         "exchange-style alternative, served free on treg.to's key at 20 calls a day per team, "
         "then on your own Tiingo key.",
         "The price is an aggregate and it passes through unchanged. CoinGecko's market cap and "
@@ -3492,10 +3547,9 @@ USE_CASE_PAGES["live-crypto-prices-and-history"] = {
     ],
     "faq": [
         ("Is the CoinGecko API free through treg.to?",
-         "Not free, cheap: one CoinGecko credit per successful call, metered from your team's "
-         "prepaid balance at CoinGecko's own rate with $0.000 added. Each new team gets $1.00 to "
-         "start, which is a lot of price calls. Register your own CoinGecko key and the calls "
-         "are never metered."),
+         "treg.to adds nothing to pay: CoinGecko is served on your own CoinGecko key only, and "
+         "those calls are never metered. Each successful call spends one credit of your own "
+         "CoinGecko plan. Tiingo's bars are free on treg.to's key up to a daily allowance."),
         ("How far back does the history go?",
          "As far as CoinGecko's series for that coin goes, with days set to max, at daily "
          "granularity. Sub-daily points come only inside the recent windows: five-minute under "
@@ -3520,19 +3574,19 @@ USE_CASE_PAGES["live-crypto-prices-and-history"] = {
          "There I ran into a problem with Rate limit from the Coingecko api itself.",
          "r/coingecko", "https://www.reddit.com/r/coingecko/comments/1cibixi/google_sheet_not_working_rate_limits/",
          "That poster was calling from Google Sheets, where every request leaves a shared "
-         "Google IP. Through treg.to the call is one metered request on a paid key, a whole "
+         "Google IP. Through treg.to the call is one request on your own paid key, a whole "
          "watchlist per call, and the sheet, the dashboard or the device holds no key at all."),
         ("Twelve months is where the free history stops",
          "CoinGecko only goes back 12 months, but I was hoping to go back further",
          "r/CryptoCurrency", "https://www.reddit.com/r/CryptoCurrency/comments/1kq99z1/historic_market_cap_data/",
          "Per coin, the series call with days set to max returns the daily history CoinGecko "
-         "holds, on the paid key treg.to serves it from. That poster wanted total market cap "
+         "holds, on the paid key you connect. That poster wanted total market cap "
          "history, which is not this endpoint, and the page will not pretend it is."),
         ("Free is for testing; what happens at scale is the question",
          "Free APIs are fine for testing but I want something that scales.",
          "r/ethdev, 6 points", "https://www.reddit.com/r/ethdev/comments/1rf4ehy/best_crypto_market_data_api_for_real_time/",
-         "Scale here means one credit a call, metered, with no plan tier to jump when the "
-         "dashboard grows. What it does not mean is streaming: the feed is polled, and a "
+         "Scale here means one credit of your own CoinGecko plan a call, a whole watchlist "
+         "per call. What it does not mean is streaming: the feed is polled, and a "
          "bot that needs every tick is on a different product."),
         ("Nobody's number agrees with anybody else's",
          "CoinGecko API shows wrongs market capital data for 700M !",
@@ -3543,8 +3597,8 @@ USE_CASE_PAGES["live-crypto-prices-and-history"] = {
         ("The agent wrote the rate limiter",
          "until I had ChatGPT incorporate rate-limiting given the 500 rate limit/min",
          "r/api_connector", "https://www.reddit.com/r/api_connector/comments/1dg1of5/coingecko_api_x_mixed_analytics_crypto_tracker/",
-         "The agent already does the plumbing. What it lacks is the key and the price, and one "
-         "setup line gives it both: the call, the rate shown before it spends, and no "
+         "The agent already does the plumbing. What it lacks is a safe place for the key, and "
+         "one setup line gives it that: your CoinGecko key connected once to treg.to, and no "
          "CoinGecko token in its context."),
     ],
     "related": ("Current quote for a ticker", "Daily price history",
@@ -3921,6 +3975,55 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
     ],
     "result_noun": "post",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit, X and TikTok keyword search APIs tested on 5 keywords each",
+        "intro": (
+            "On 21 December 2026 keyword search endpoints on Reddit, X and TikTok were sent five "
+            "keywords per platform, the same five for every endpoint on that platform, through one "
+            "treg.to key, first page. The table lists "
+            "the endpoints that returned results for all five keywords and what one call brings "
+            "back. LinkedIn search was not part of this test."),
+        "columns": ("Platform", "Endpoint", "Results per call", "Median time", "What one call brings back"),
+        "rows": [
+            ("Reddit", "ScrapeCreators post search", "25", "2.4 s", "title, post text, score, date, link"),
+            ("Reddit", "Crawl4AI post search", "25", "3.5 s", "title, score, date, link; post text needs a second call"),
+            ("Reddit", "TikHub dynamic search", "7", "2.8 s", "the Reddit app's layout, with post text and upvote ratio"),
+            ("Reddit", "JustOneAPI post search", "7", "5.4 s", "the Reddit app's layout, with post text and upvote ratio"),
+            ("Reddit", "AnyAPI post search", "7", "5.5 s", "post text and upvote ratio"),
+            ("X", "TikHub post search", "20", "1.7 s", "newest first; text, counts, views, language"),
+            ("X", "JustOneAPI post search", "20", "3.7 s", "newest first; text, counts, views, language"),
+            ("TikTok", "Crawl4AI video search", "20", "3.5 s", "caption, counts, cover, link; a compact answer of about 34 KB"),
+            ("TikTok", "AnyAPI video search", "20", "4.6 s", "caption, counts, cover, link, video file URL"),
+            ("TikTok", "TikHub video search", "20", "6.8 s", "the app's full answer, with the video file URL"),
+            ("TikTok", "ScrapeCreators video search", "30", "7.1 s", "the app's full answer, with the video file URL"),
+            ("TikTok", "JustOneAPI video search", "20", "9.0 s", "the app's full answer, with the video file URL"),
+        ],
+        "findings": [
+            ("On Reddit, check whether the row has the post body.",
+             "Some search endpoints return the title, score, date and link and leave the text for a "
+             "second call per post; others return the text in the same row. For a job that reads "
+             "what people wrote, that is one more call for every post."),
+            ("Page size differs: 7 or 25 on Reddit, 20 or 30 on TikTok.",
+             "Tell your agent how many results you want and let it page until it has them."),
+            ("Check that an X search is not empty.",
+             "Not every X search endpoint returned results for every keyword on the day. Have your "
+             "agent check that the list is not empty, and try a second endpoint from the comparison "
+             "on this page when it is."),
+            ("A TikTok keyword search is a sample, not a list.",
+             "Averaged over the five keywords, two endpoints shared between 6% and 58.5% of the "
+             "videos they returned. If coverage matters, run the keyword on two endpoints and merge."),
+            ("Answer size matters to an agent.",
+             "A page of TikTok results ran from about 34 KB to 2.5 MB depending on the endpoint. For "
+             "an agent that reads the answer into its context, the compact one is cheaper to think "
+             "with; the full one carries the video file URL."),
+        ],
+        "method": (
+            "One call per keyword per endpoint, first page; on X a call that did not answer was tried "
+            "again. Reddit was sorted by relevance, X by latest and TikTok by each endpoint's default. "
+            "Median time is wall-clock from the caller and includes the network. Five "
+            "keywords on one day show how each endpoint behaved that day, not how it behaves at "
+            "volume, and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "Which search API is cheapest, per platform?",
     "q_reliable": "Which one is the most reliable?",
     "q_compare": "How do the providers compare, per platform?",
@@ -3955,6 +4058,11 @@ USE_CASE_PAGES["search-posts-by-keyword"] = {
         "the agent's loop: no alerts, no schedule and no sentiment score come with the rows.",
     ],
     "faq": [
+        ("What API lets an AI agent search Reddit, X and TikTok posts by keyword?",
+         "The providers differ by platform, which is why this page lists them per network. "
+         "Through one treg.to key your agent calls a Reddit row, an X row and a TikTok row "
+         "with the same keyword and gets rows back from each, billed per call at each "
+         "provider's own rate."),
         ("Do I need a Reddit API key?",
          "No. The three Reddit rows are third-party providers on treg.to's own key, billed per "
          "call from your team's balance at the provider's rate with $0.000 added. If you hold "
@@ -4437,6 +4545,11 @@ USE_CASE_PAGES["find-phone-numbers"] = {
         "picks, and treg.to never routes or fails over between them.",
     ],
     "faq": [
+        ("Which APIs can find a mobile number from a LinkedIn profile URL?",
+         "Several, and the comparison on this page lists each one with its live price. Give "
+         "your agent the profile URL and tell it to use a row that accepts a URL. Every row "
+         "runs through one treg.to key at the provider's own rate with no markup, and none "
+         "needs a seat or a contract."),
         ("Can I find out who owns a phone number I already have?",
          "No. Every row here runs person to number: you give a profile URL, an email or a "
          "name and company, and get a mobile back. Reverse lookup is a consumer product and a "
@@ -4661,7 +4774,7 @@ WORKFLOWS["find-and-verify-a-lead-list"] = {
         "the prompt adapts to Codex, Cursor, Hermes or OpenClaw."),
     "prompt": (
         "Using treg, build me a lead list: 50 US software companies with 51 to 200 staff that raised "
-        "a Series A. Before you find anyone, have jev judge each company against my ICP (B2B "
+        "a Series A. Before you find anyone, have jev (openrouter.ai-judge.decide) judge each company against my ICP (B2B "
         "software that sells to sales or marketing teams) from the list fields alone, and drop "
         "anything under 50%. For the rest find the VP or Head of Marketing, find their work email "
         "with the cheapest provider that only bills on a hit, verify it, and pull the latest news. "
@@ -4685,9 +4798,10 @@ WORKFLOWS["find-and-verify-a-lead-list"] = {
          "Apollo bills per page, not per company, so one page of 50 is one charge."),
         ("Judge the fit with jev", "decision",
          "does this company fit the ICP closely enough to pay for a person and an email; keep it at 50% or more",
-         "typesafe.jev",
+         "openrouter.ai-judge.decide",
          "Apollo's list page carries the domain, NAICS and SIC codes, printed revenue and headcount growth for nothing extra. "
-         "jev reads those and returns a probability, so a company that fails never reaches the paid lookups."),
+         "jev reads those and returns a probability, so a company that fails never reaches the paid lookups. "
+         "On treg.to it is openrouter.ai-judge.decide; the recorded run called jev on the team's own TypeSafe key."),
         ("Find the person", "people.search",
          "the VP or Head of Marketing, or Head of Growth, at each company",
          "findymail.search.employees",
@@ -4706,7 +4820,7 @@ WORKFLOWS["find-and-verify-a-lead-list"] = {
          "PredictLeads bills per call for classified events. Akta is cheaper per call but was out of credit on the first run, so both runs used PredictLeads."),
         ("Score the opener with jev", "decision",
          "which of the events to lead with, and how usable it is as the first line of a cold email, on a four-level scale",
-         "typesafe.jev",
+         "openrouter.ai-judge.decide",
          "The agent drafts nothing here. jev ranks the events PredictLeads returned and scores the best one, so the CSV sorts by opener strength and a weak one is flagged before anyone writes."),
     ],
     "run": {
@@ -4808,9 +4922,9 @@ WORKFLOWS["find-and-verify-a-lead-list"] = {
         ("How much does lead generation with Claude cost?",
          "The data is the bill, not the model: your Claude plan is separate. The 23 Sep run came to $2.33 metered for 50 companies, $0.12 per verified contact; news cost $0.84 and finding the people $0.88 including the fallback. The receipt on this page prints the real total for a 50-company run, next to the first run of the same filter without the gate. Per-call rates are the provider's own with $0.000 added by treg.to. A miss on a per-success step is free at the provider's rate card; the receipt shows where that held and where it did not."),
         ("Do I need a jev key?",
-         "No. jev ran on the team's own TypeSafe key in this run and was not metered by treg.to. Without one, leave out the two judging steps: the first run of this workflow had no gate and cost $3.62 for 27 leads, $0.13 each, against $0.12 with it."),
+         "No. treg.to serves jev as openrouter.ai-judge.decide with no TypeSafe account: your team's balance pays for it, or, if the team has connected its own OpenRouter key, OpenRouter bills that account and treg.to meters nothing. The run on this page used the team's own TypeSafe key instead, which is why its receipt shows jev as not metered."),
         ("What does jev decide, and what does it cost?",
-         "Two things. Before the paid lookups it reads each company's list fields and returns the probability that it fits your ICP; the agent keeps the rows at or above the threshold you name. After the news step it picks which event to lead with and scores how usable it is as a first line. jev is priced on input tokens only, and the two steps together cost a fraction of a cent for the whole run. You need a jev key of your own, or the agent can make the same judgements itself behind the same interface, slower and dearer, until you have one."),
+         "Two things. Before the paid lookups it reads each company's list fields and returns the probability that it fits your ICP; the agent keeps the rows at or above the threshold you name. After the news step it picks which event to lead with and scores how usable it is as a first line. jev is priced on input tokens only, and the two steps together cost a fraction of a cent for the whole run."),
         ("Does treg.to pick the providers?",
          "No. treg.to shows the agent every provider for each step with its price and measured success rate; the agent picks, or you tell it which one. There is no automatic failover. jev is the same kind of choice: it is the agent's judge, not treg.to's router."),
         ("What comes back at the end?",
@@ -5047,10 +5161,10 @@ WORKFLOWS["keyword-demand-to-ad-budget"] = {
          "One flat request covers up to 1,000 keywords. Never loop this route."),
         ("Read the trend", "google.keywords.trends",
          "interest over time for up to five keywords",
-         "dataforseo.x.keywords-data-dataforseo-trends-explore-live",
+         "dataforseo.keywords-data-dataforseo-trends-explore-live",
          "The run asked treg's routed trends endpoint, which picks the cheapest provider with your own keys first; this is the child that served."),
     ],
-    "once": ("dataforseo.google.keywords.ideas", "dataforseo.google.keywords.volume", "dataforseo.x.keywords-data-dataforseo-trends-explore-live"),
+    "once": ("dataforseo.google.keywords.ideas", "dataforseo.google.keywords.volume", "dataforseo.keywords-data-dataforseo-trends-explore-live"),
     "run": {
         "date": "2026-09-14",
         "rows_in": 50,
@@ -5241,14 +5355,14 @@ WORKFLOWS["category-content-intel-tiktok-xiaohongshu"] = {
          "One page per call. Region defaults to US."),
         ("Search Xiaohongshu", "xiaohongshu.search.notes",
          "keyword search with popularity sort and a publish-time window",
-         "justoneapi.x.xiaohongshu-search-note-v2",
+         "justoneapi.xiaohongshu-search-note-v2",
          "Billed only on success; errors are free. Returns 20 notes per page."),
         ("Profile the top creators", "tiktok.user.profile",
          "follower count and video count for one TikTok handle",
          "tikhub.tiktok.user.profile",
          "Runs once per creator you keep. Charged on 2xx only."),
     ],
-    "once": ("tikhub.tiktok.search.videos", "justoneapi.x.xiaohongshu-search-note-v2"),
+    "once": ("tikhub.tiktok.search.videos", "justoneapi.xiaohongshu-search-note-v2"),
     "run": {
         "date": "2026-09-14",
         "rows_in": 10,
@@ -5447,6 +5561,41 @@ USE_CASE_PAGES["mine-the-comments"] = {
     ],
     "result_noun": "comment",
     "result_image": None,
+    "tested": {
+        "heading": "Reddit comments API tested: 5 endpoints, the same 10 threads",
+        "intro": (
+            "On 21 December 2026 five Reddit comment endpoints were sent the same ten threads through "
+            "one treg.to key, one call each, first page. What differs most is how much of a thread "
+            "one call brings back and in what shape. Instagram, YouTube and LinkedIn comments were "
+            "not part of this test."),
+        "columns": ("Endpoint", "Comments per call", "Share of the thread in one call",
+                    "Median time", "Shape"),
+        "rows": [
+            ("Crawl4AI post comments", "50.5", "79%", "1.9 s", "flat list in reading order with a depth, up to 100"),
+            ("AnyAPI post comments", "25", "45%", "3.4 s", "25 a page, more pages on request"),
+            ("ScrapeCreators post comments", "23", "17%", "5.1 s", "replies nested under each comment"),
+            ("TikHub post comments", "8", "15%", "2.3 s", "the app's comment tree; collapsed branches come back as markers"),
+            ("JustOneAPI post comments", "8", "15%", "3.5 s", "the app's comment tree; collapsed branches come back as markers"),
+        ],
+        "findings": [
+            ("One call is rarely the whole thread.",
+             "The median call returned from 15% to 79% of a thread's comments depending on the "
+             "endpoint. Ask your agent to page until the endpoint says there is no more before it "
+             "summarises what people said."),
+            ("Check the list is not empty on a thread you know has replies.",
+             "An answer can come back with the post and no comments. Have your agent compare the "
+             "comments it received with the comment count on the post."),
+            ("The shape differs: flat or nested.",
+             "Some endpoints return a flat list with a depth number per comment and some nest replies "
+             "under their parent. An agent building a reply tree needs to know which it has."),
+        ],
+        "method": (
+            "One call per thread per endpoint, first page, default sort. Share of the thread is "
+            "comments returned divided by the comment count Reddit shows for the post, median over "
+            "the threads. Median time is wall-clock from the caller and includes the network. Ten "
+            "threads on one day show how each endpoint behaved that day, not how it behaves at "
+            "volume, and this is not a ranking. Live prices are in the comparison on this page."),
+    },
     "q_cheapest": "What do comments cost, per platform?",
     "q_reliable": "Which comment API is the most reliable?",
     "q_compare": "How do the platforms compare?",
@@ -5739,6 +5888,11 @@ USE_CASE_PAGES["job-postings-across-companies"] = {
         "marked unverified in the table; run one search before an agent runs a hundred.",
     ],
     "faq": [
+        ("What is the cheapest way to get the job postings of a list of companies?",
+         "Use the companies shelf, not job search. Those rows take a company and return its "
+         "openings, so two hundred target accounts are two hundred lookups and not a board "
+         "search per company. The live price of each row is in the comparison on this page; "
+         "ask the agent to print the total for your list before it runs."),
         ("Is there an Indeed API here?",
          "No. Indeed closed its publisher API and the catalog carries no Indeed row, scraped "
          "or official. The LinkedIn rows are the closest thing on this page, and the company "

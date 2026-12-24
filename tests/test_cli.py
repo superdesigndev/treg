@@ -9,7 +9,8 @@ import stat
 import httpx
 import pytest
 
-from treg import cli
+from treg import cli, oauth_providers
+from treg.routers.views import catalog as catalog_views
 
 
 @pytest.fixture(autouse=True)
@@ -302,15 +303,6 @@ def test_pop_org_flag():
     assert cli._pop_org_flag(["x"]) is None
 
 
-def test_admin_client_prefers_admin_token():
-    cfg = {"base_url": "http://x", "admin_token": "ENV", "token": "USER"}
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "ENV"
-    del cfg["admin_token"]
-    with cli._admin_client(cfg) as c:
-        assert c.headers["X-Treg-Token"] == "USER"
-
-
 def test_org_delete_requires_matching_slug():
     cfg = {"base_url": "http://x", "token": "T", "active_org": "team-a"}
     args = type("A", (), {"slug": "wrong"})()
@@ -366,6 +358,40 @@ def test_team_create_and_join_replace_the_saved_bootstrap(monkeypatch):
     monkeypatch.setattr(cli, "_client", lambda cfg, auth=False: Client(joined))
     cli.cmd_org_join(type("A", (), {"code": "inv", "email": "me@example.com"})(), cfg)
     assert cfg["token"] == "joined-default" and cfg["active_org"] == "joined"
+
+
+def test_join_with_an_env_token_keeps_the_saved_login(monkeypatch):
+    class Client:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def post(self, path, json):
+            return type("R", (), {"status_code": 200, "text": "{}",
+                                  "json": lambda self: {"token": "bob-team", "org": "bobs"}})()
+
+    saved = []
+    monkeypatch.setenv("TREG_TOKEN", "bob-identity")
+    monkeypatch.setattr(cli, "_client", lambda cfg: Client())
+    monkeypatch.setattr(cli, "_show", lambda response: None)
+    monkeypatch.setattr(cli, "_save_config", lambda cfg: saved.append(dict(cfg)))
+    cfg = {"token": "alice-identity", "email": "alice@example.com", "identity": True}
+    cli.cmd_org_join(type("A", (), {"code": "inv", "email": ""})(), cfg)
+    assert saved == [] and cfg["token"] == "alice-identity"
+
+
+def test_join_for_another_email_still_shows_the_server_answer(monkeypatch, capsys):
+    refused = type("R", (), {"status_code": 403, "text": '{"detail": "this invite is for a different email"}'})()
+
+    class Client:
+        def __enter__(self): return self
+        def __exit__(self, *args): return False
+        def post(self, path, json): return refused
+
+    shown = []
+    monkeypatch.setattr(cli, "_client", lambda cfg: Client())
+    monkeypatch.setattr(cli, "_show", shown.append)
+    cli.cmd_org_join(type("A", (), {"code": "inv", "email": ""})(), {"token": "t"})
+    assert shown == [refused]
+    assert "treg login" in capsys.readouterr().err
 
 
 class _FakeResp:
@@ -680,7 +706,7 @@ def test_secret_add_env_var_parses_and_strips_quotes(tmp_path, monkeypatch):
 
 def test_scan_upload_import_verbs():
     """`treg scan` is the read-only preview (forced dry_run, no prompts); `treg upload` is the real
-    thing; `treg import` stays a working alias of upload (old docs/scripts must not break)."""
+    thing; `treg import` stays a working alias of upload (old docs and scripts must not break)."""
     p = cli.build_parser()
     s = p.parse_args(["scan"])
     assert s.dry_run and s.as_scan and s.all and s.no_oauth and s.fn is cli.cmd_import
@@ -887,6 +913,17 @@ def _stub_catalog_client(monkeypatch, routes: dict):
     monkeypatch.setattr(cli, "_client", lambda cfg, auth=True: _C())
 
 
+def test_catalog_get_shows_one_items_native_price_beside_a_batch_price():
+    from treg.domain.catalog import store
+    from treg.routers.views import catalog as views
+    cost = store.Catalog(credit_rates={"demo": 0.001}).cost_view(
+        {"type": "per_success", "value": 9.5, "currency": "credit", "display": {"unit": "URL", "value": 0.38}}, "demo")
+    view, _ = views.endpoint({"endpoint": {"id": "demo.web.batch", "provider": "demo", "cost": cost},
+                              "call_template": "treg call demo.web.batch"},
+                             access=None, pinned=lambda _: None, limit=None, base_url="http://x")
+    assert (view["price"], view["native_price"]) == ("$0.00038/URL", "0.38 credits")
+
+
 def test_catalog_get_renders_params_siblings_and_the_command(monkeypatch, capsys):
     body = {
         "endpoint": {
@@ -947,11 +984,11 @@ def test_a_view_tables_only_several_narrow_rows_and_decodes_to_what_it_was_given
     """One row, or rows too wide to read across, print field by field; the data is the same either
     way, and commands print as typed so they copy without unescaping."""
     from toon_format import decode
-    from treg import cli_view
-    wide = {f"f{i}": i for i in range(cli_view.TABLE_MAX_COLUMNS + 1)}
+    from treg.routers.views import toon
+    wide = {f"f{i}": i for i in range(toon.TABLE_MAX_COLUMNS + 1)}
     view = {"one": [{"a": 1, "b": "x, y"}], "narrow": [{"a": 1, "b": 2}, {"a": 3, "b": 4}],
             "wide": [wide, wide], "keyed": {"US": wide, "UK": wide}, "call": "treg call x --data '{\"k\":[1]}'"}
-    text = cli_view.render(view)
+    text = toon.render(view)
     assert "narrow[2]{a,b}:" in text and "one[1]:" in text and "wide[2]:" in text and "keyed:" in text
     assert "call: treg call x --data '{\"k\":[1]}'" in text
     assert decode(text) == view
@@ -961,7 +998,7 @@ def test_params_say_shared_prose_once_and_lead_with_the_endpoint_rule():
     inp = {"note": "At least one filter is required.", "body": {
         n: {"type": "object", "note": "Include/exclude string arrays.", "example": {"include": [n], "exclude": []}}
         for n in ("title", "city", "company")} | {"has_email": {"type": "boolean", "example": True}}}
-    view = cli._params_view(inp)
+    view = catalog_views.params_view(inp)
     assert list(view)[0] == "params_note"
     assert view["params_shared"] == [{"params": "title, city, company", "note": "Include/exclude string arrays."}]
     assert all("note" not in r for r in view["params"])
@@ -970,21 +1007,29 @@ def test_params_say_shared_prose_once_and_lead_with_the_endpoint_rule():
         "per-param examples are not a request: `call` is the runnable one"
 
 
+def test_a_parameter_applied_only_as_a_hint_says_so_first():
+    view = catalog_views.params_view({"queryParams": {
+        "location": {"type": "string", "applied": "soft", "note": "rows from other countries come back"},
+        "language": {"type": "string", "note": "two letters"}}})
+    notes = {r["name"]: r["note"] for r in view["params"]}
+    assert notes == {"location": "a hint, not a filter · rows from other countries come back", "language": "two letters"}
+
+
 def test_a_credit_price_reads_as_dollars_with_the_credits_behind_it():
     """A bare credit count is not a price — a reader cannot compare "1 credit" to "$0.001". When
     the server priced the credit, dollars lead; only an unpriced credit shows alone."""
     priced = {"type": "per_call", "value": 1, "currency": "credit", "usd": 0.00188}
-    assert cli._cost_label(priced) == "$0.00188/call (1 credit)"
-    assert cli._cost_usd(priced) == "$0.00188/call"                 # narrow comparison column
+    assert catalog_views.cost_label(priced) == "$0.00188/call (1 credit)"
+    assert catalog_views.cost_usd(priced) == "$0.00188/call"                 # narrow comparison column
 
     unpriced = {"type": "per_success", "value": 3, "currency": "credit", "usd": None}
-    assert cli._cost_label(unpriced) == "3 credits/success"         # native, labelled as credits
+    assert catalog_views.cost_label(unpriced) == "3 credits/success"         # native, labelled as credits
     # a duration-priced video table is quoted per second, not as a whole-call total range
     per_second = {"type": "per_success", "usd": 13.87, "usd_min": 0.4744,
                   "rate_usd_min": 0.1186, "rate_usd": 0.462, "rate_unit": "s"}
-    assert cli._cost_usd(per_second) == "$0.119-$0.462/s"
-    assert cli._cost_usd(unpriced) == "3 credits/success"
-    assert "$" not in cli._cost_usd(unpriced), "no rate, no invented dollar figure"
+    assert catalog_views.cost_usd(per_second) == "$0.119-$0.462/s"
+    assert catalog_views.cost_usd(unpriced) == "3 credits/success"
+    assert "$" not in catalog_views.cost_usd(unpriced), "no rate, no invented dollar figure"
 
 
 def test_catalog_search_new_and_newest(monkeypatch, capsys):
@@ -1065,9 +1110,9 @@ def test_a_routed_detail_says_what_it_needs_and_prices_each_route_per_unit():
     routing = {"contract": {"identity": [["q"], ["company_domain", "title"]]},
                "plan": [{"endpoint_id": "a.x", "usd": 0.004, "accepts": [["q"]],
                          "cost": {"type": "per_success", "usd": 0.004}}], "also": []}
-    assert cli._requires(routing) == "one of q | company_domain + title"
-    assert cli._requires({"contract": {"identity": [["email"]]}}) == "email"
-    view = cli._compare_view({}, {"routing": routing}, {}, 10)
+    assert catalog_views.requires(routing) == "at least one of q | company_domain + title"
+    assert catalog_views.requires({"contract": {"identity": [["email"]]}}) == "email"
+    view = catalog_views.compare_view({}, {"routing": routing}, 10, lambda capability: None)
     assert view["routes"][0]["price"] == "$0.004/success", "a per-success child bills no miss; the unit says so"
 
 
@@ -1341,7 +1386,7 @@ def test_show_prints_the_charge_and_call_id_for_a_metered_success(capsys):
 
     async_submission = httpx.Response(200, content=b'{"run_id":"r1"}', headers={
         "content-type": "application/json", "X-Treg-Cost-Micro": "2400000",
-        "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
+        "X-Treg-Reserved-Micro": "2400000", "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
     cli._show(async_submission)
     _, err = capsys.readouterr()
     assert err.strip() == "treg: reserved up to $2.4 for async settlement · call id async1"
@@ -1368,7 +1413,6 @@ def test_hub_init_writes_the_four_files(tmp_path, monkeypatch):
 
 
 def test_catalog_get_prints_a_hub_tool_contract():
-    from treg import cli
     e = {"id": "acme.leads-db", "kind": "hub", "version": 2, "provider": "acme", "made_of": 2, "recipe": "script",
          "price_line": "seller $0.01 + steps", "cost": {"usd": 0.01}, "status": "live",
          "check": {"status": "passed", "checked_at": "2026-09-09T20:11:00"},
@@ -1377,7 +1421,7 @@ def test_catalog_get_prints_a_hub_tool_contract():
          "output": {"fields": ["rows", "count"]},
          "call_template": {"cli": "treg call acme.leads-db --data '{\"domain\": \"figma.com\"}'", "http": "POST https://treg.to/call/acme.leads-db"},
          "page": "https://treg.to/hub/acme.leads-db"}
-    view = cli._hub_view(e)
+    view = catalog_views.hub(e)
     assert view["price"] == "seller $0.01 + steps" and view["output"] == ["rows", "count"]
     assert {i["name"]: i["required"] for i in view["inputs"]} == {"domain": True, "limit": False}
     assert view["call"].startswith("treg call acme.leads-db") and view["page"] == "https://treg.to/hub/acme.leads-db"
@@ -1457,10 +1501,11 @@ def test_org_rename_follows_slug_change_locally(monkeypatch, tmp_path):
     assert cfg["active_org"] == "team-b" and cfg["token"] == "TK" and saved["active_org"] == "team-b"
 
 
-def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("ad_link", "sent"), [("k7x2qp", "&ad=k7x2qp"), ("../evil?x=1", None)])
+def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path, ad_link, sent):
     """`curl -fsSL https://treg.to/i/<code> | sh` leaves the code in ~/.treg/ad-link. The next
     `treg login` sends it on the sign-in URL, so /login can restore the ad click in whichever
-    browser opens, and forgets it once the login succeeds."""
+    browser opens, and forgets it once the login succeeds. Anything but a code is not sent."""
     import httpx
 
     class Resp:
@@ -1470,7 +1515,7 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
         def json(self):
             return self._payload
 
-    (tmp_path / "ad-link").write_text("k7x2qp\n", encoding="utf-8")
+    (tmp_path / "ad-link").write_text(f"{ad_link}\n", encoding="utf-8")
     monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
     opened: list[str] = []
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
@@ -1484,31 +1529,43 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
     cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
 
     assert opened and opened[0].startswith("https://treg.to/login?cli=" + "L" * 24)
-    assert "&ad=k7x2qp" in opened[0] and opened[0].endswith("#code=ABCD")
-    assert not (tmp_path / "ad-link").exists()
+    assert "ABCD" not in opened[0]
+    if sent is None:
+        assert "ad=" not in opened[0]
+    else:
+        assert opened[0].endswith(sent)
+        assert not (tmp_path / "ad-link").exists()
 
 
-def test_login_ignores_a_malformed_ad_link_file(monkeypatch, tmp_path):
-    import httpx
+def test_onboard_catalog_never_tells_a_keyless_public_api_to_connect(monkeypatch, capsys):
+    """A keyless public API the server has not enabled has nothing to connect: the server sends an
+    empty connect_command and the CLI prints its reason, not a connect command that would fail."""
+    c = _onboard_catalog(monkeypatch, {"tier": "none", "connect_command": "",
+                                       "detail": "board.jobs is a keyless public API that this server has not enabled"})
+    out = capsys.readouterr().out
+    assert "not enabled" in out and "connections connect" not in out
+    assert not any(s.startswith("GET /call/") for s in c.seen)
 
-    class Resp:
-        def __init__(self, payload):
-            self._payload, self.status_code, self.cookies = payload, 200, {}
 
-        def json(self):
-            return self._payload
+def test_onboard_catalog_calls_a_served_keyless_route(monkeypatch, capsys):
+    """An enabled keyless public route is served now: say so and make the call."""
+    c = _onboard_catalog(monkeypatch, {"tier": "anonymous", "detail": "no provider key needed"})
+    out = capsys.readouterr().out
+    assert "free, no key needed" in out and "not yet" not in out
+    assert any(s.startswith("GET /call/") for s in c.seen)
 
-    (tmp_path / "ad-link").write_text("../evil?x=1\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
-    opened: list[str] = []
-    monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
-    monkeypatch.setattr(httpx, "post", lambda url, **kw: Resp({"login_id": "L" * 24, "code": "ABCD"}))
-    monkeypatch.setattr(httpx, "get", lambda url, **kw: Resp({"token": "tok", "email": "a@b.c", "active_org": "team-a"}))
-    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
-    monkeypatch.setattr(cli, "_pin_token_to_active_org", lambda cfg, **kw: None)
-    monkeypatch.setattr(cli, "_maybe_offer_onboarding", lambda cfg: None)
-    args = type("A", (), {"token": None, "email": None})()
 
-    cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
-
-    assert opened and "ad=" not in opened[0]
+def test_connect_help_does_not_call_the_bare_search_console_example_read_only(capsys):
+    """A bare Search Console connect asks for the provider's default capability, which is write
+    (webmasters.readonly and webmasters). The help example must not label it read scope, and the
+    read-only example must name --capability read."""
+    with pytest.raises(SystemExit):
+        cli.main(["connections", "connect", "--help"])
+    out = capsys.readouterr().out
+    bare = [line for line in out.splitlines()
+            if "connections connect --provider google-search-console" in line and "--capability" not in line]
+    assert bare, out
+    provider = oauth_providers.REGISTRY["google-search-console"]
+    if provider.connect_default_capability != "read":
+        assert all("read" not in line.split("#", 1)[-1] for line in bare), bare
+    assert any("--provider google-search-console --capability read" in line for line in out.splitlines()), out

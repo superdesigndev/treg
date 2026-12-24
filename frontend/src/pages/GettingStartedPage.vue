@@ -7,8 +7,15 @@ export default {
   components: { AgentCover },
   setup: useDashboard,
   computed: { exampleBanners: () => exampleBanners, exampleIcons: () => exampleIcons, connectorLink: () => claudeConnectorLink(location.origin), agentInHost() { return installsInHost(this.welcomeAgent) } },
+  watch: { activeOrgId(){ this.pollFirstCall() } },
   mounted(){
     this.loadPlatforms()  // the catalog size in the copy
+    document.addEventListener('visibilitychange', this.resumeFirstCallPoll)
+    this.pollFirstCall()
+  },
+  unmounted(){
+    document.removeEventListener('visibilitychange', this.resumeFirstCallPoll)
+    this.stopFirstCallPoll()
   },
 }
 </script>
@@ -43,18 +50,19 @@ export default {
                 <section v-if="agentInHost" class="rd-setup-panel">
                   <p class="rd-panel-label">{{welcomeAgent.connector ? 'Add treg as a connector' : 'Install the treg plugin'}}</p>
                   <p class="rd-token-help">Open {{welcomeAgent.name}} and add treg, then sign in when it asks.{{welcomeAgent.setupFallback ? '' : ' You need no setup line and no key.'}}</p>
-                  <a v-if="welcomeAgent.connector" class="btn" :href="connectorLink" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;margin:0 0 12px 16px;text-decoration:none" @click="track('onboarding_connector_add_clicked',{agent:welcome.agent,from:'start'})"><img :src="agentIcon(welcomeAgent.icon)" alt="" style="width:16px;height:16px">Add connector in {{welcomeAgent.name}} ↗</a>
-                  <a v-else class="btn" :href="welcomeAgent.plugin" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;margin:0 0 12px 16px;text-decoration:none" @click="track('onboarding_plugin_install_clicked',{agent:welcome.agent,from:'start'})"><img :src="agentIcon(welcomeAgent.icon)" alt="" style="width:16px;height:16px">Install plugin in {{welcomeAgent.name}} ↗</a>
+                  <a v-if="welcomeAgent.connector" class="btn" :href="connectorLink" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;margin:0 0 12px 16px;text-decoration:none" @click="track('onboarding_connector_add_clicked',{agent:welcome.agent,from:'start'}); startWatching || pollFirstCall()"><img :src="agentIcon(welcomeAgent.icon)" alt="" style="width:16px;height:16px">Add connector in {{welcomeAgent.name}} ↗</a>
+                  <a v-else class="btn" :href="welcomeAgent.plugin" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:8px;margin:0 0 12px 16px;text-decoration:none" @click="track('onboarding_plugin_install_clicked',{agent:welcome.agent,from:'start'}); startWatching || pollFirstCall()"><img :src="agentIcon(welcomeAgent.icon)" alt="" style="width:16px;height:16px">Install plugin in {{welcomeAgent.name}} ↗</a>
                 </section>
                 <template v-if="!agentInHost || welcomeAgent.setupFallback">
                 <section class="rd-setup-panel">
                   <p class="rd-panel-label">{{welcomeAgent.setupFallback || "In your agent's chat, send:"}}</p>
-                  <div class="lc-codewrap"><button class="lc-cp" @click="copyStart(welcomeSetupCopy,'gsc')">{{startCopied==='gsc'?'Copied':'Copy'}}</button><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{welcomeSetupShown}}</pre></div>
+                  <div class="lc-codewrap"><button class="lc-cp" @click="track('onboarding_setup_copied',{agent:welcome.agent,from:'start'}); copyStart(welcomeSetupCopy,'gsc'); startWatching || pollFirstCall()">{{startCopied==='gsc'?'Copied':'Copy'}}</button><pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{welcomeSetupShown}}</pre></div>
+                  <p v-if="welcomeKey" class="rd-token-help">This includes your API key, so your agent signs in without asking you. Send it only to your own agent.</p>
                 </section>
-                <section v-if="myToken" class="rd-setup-panel">
+                <section v-if="welcomeKey" class="rd-setup-panel">
                   <p class="rd-panel-label">Your API key</p>
-                  <p class="rd-token-help">Setup signs your agent in automatically. This is your team's Default key (header <code>X-Treg-Token</code>). Additional and agent keys are random secrets shown only once; manage them in Team.</p>
-                  <div class="lc-codewrap rd-token-code"><div class="rd-token-actions"><button class="rd-token-toggle" @click="startTokenShow=!startTokenShow" :aria-label="startTokenShow?'Hide key':'Show key'"><img :src="'/media/redesign/'+(startTokenShow?'eye-open':'eye-closed')+'.svg'" alt=""></button><button class="lc-cp" @click="copyStart(myToken,'gsk')">{{startCopied==='gsk'?'Copied':'Copy'}}</button></div><pre>{{startTokenShow ? myToken : (myToken.slice(0,14)+'••••••••••••••••')}}</pre></div>
+                  <p class="rd-token-help">This is your Default key for this team, the one in the setup above (header <code>X-Treg-Token</code>). Additional and agent keys are random secrets shown only once; manage them in Team.</p>
+                  <div class="lc-codewrap rd-token-code"><div class="rd-token-actions"><button class="rd-token-toggle" @click="startTokenShow=!startTokenShow" :aria-label="startTokenShow?'Hide key':'Show key'"><img :src="'/media/redesign/'+(startTokenShow?'eye-open':'eye-closed')+'.svg'" alt=""></button><button class="lc-cp" @click="copyStart(welcomeKey,'gsk')">{{startCopied==='gsk'?'Copied':'Copy'}}</button></div><pre>{{startTokenShow ? welcomeKey : (welcomeKey.slice(0,14)+'••••••••••••••••')}}</pre></div>
                 </section>
                 <section v-else-if="defaultKeyState==='disabled'" class="rd-setup-panel">
                   <p class="rd-panel-label">Your API key</p>
@@ -62,6 +70,19 @@ export default {
                   <button class="btn sm" @click="enableDefaultKey" :disabled="keyBusy">{{keyBusy?'…':'Enable key'}}</button>
                 </section>
                 </template>
+                <section v-if="startStage" class="rd-setup-panel rd-agent-status" :class="'is-'+startStage" role="status" aria-live="polite">
+                  <p class="rd-panel-label"><span class="rd-status-dot" aria-hidden="true"></span>{{startStage==='waiting' ? 'Waiting for your agent…' : startStage==='connected' ? 'Connected' : 'First call made' + (startProgress.first_call.tool ? ': ' + startProgress.first_call.tool : '')}}</p>
+                  <p v-if="startStage==='waiting'" class="rd-token-help">{{startWatching ? 'Send the setup to your agent. This page updates by itself when your agent reaches treg.' : 'Nothing has reached treg yet.'}} <a v-if="!startWatching" href="#start" @click.prevent="pollFirstCall()">Check again</a></p>
+                  <p v-else-if="startStage==='connected'" class="rd-token-help">This team has reached treg. Next, send your agent an example from Try it out below.</p>
+                  <p v-else class="rd-token-help">See every call in <a href="#activity" @click.prevent="go('activity')">Activity</a>.</p>
+                </section>
+                <section v-if="startStage && startStage!=='first'" class="rd-setup-panel">
+                  <div class="rd-first-call">
+                    <p>No agent open right now? Try one tool in your browser. You see the price before you run it.</p>
+                    <button type="button" class="btn sm" :disabled="firstCallBusy" @click="openFirstCall">{{firstCallBusy?'Opening…':'Run a first call here'}}</button>
+                    <p v-if="firstCallErr" role="alert">{{firstCallErr}}</p>
+                  </div>
+                </section>
 
               </div>
             </div>
@@ -77,6 +98,7 @@ export default {
                   <span class="rd-try-panel">
                     <span class="try-cat"><span style="display:inline-flex;align-items:center;gap:7px"><img class="try-ico" :src="exampleIcons[ex.k] || '/media/redesign/try-'+({trend:'tiktok',enr:'people',serp:'google',soc:'linkedin',posts:'linkedin'}[ex.k] || 'people')+'.svg'" alt=""/>{{ex.cat}}</span><span class="try-copy" :class="{done:startCopied==='try-'+ex.k}">{{startCopied==='try-'+ex.k ? '✓ copied' : '⧉ copy'}}</span></span>
                     <span class="try-txt">{{ex.show || ex.prompt}}</span>
+                    <span v-if="ex.note" class="try-note">{{ex.note}}</span>
                   </span>
                 </button>
               </div>
@@ -97,23 +119,19 @@ export default {
                things to do. Tabs, because nobody needs both. -->
           <div class="rd-build">
             <h2 style="margin:0 0 4px;font-size:17px">Build on treg</h2>
-            <p class="sub" style="margin:0 0 12px">Optional, for two other kinds of user. Each is a skill file — paste the line into your coding agent, in your own repo, and it implements the rest.</p>
+            <p class="sub" style="margin:0 0 12px">Optional, for two other kinds of user.</p>
             <div class="seg">
               <button :class="{on:buildTab==='vendor'}" @click="buildTab='vendor'">List as vendor</button>
               <button :class="{on:buildTab==='platform'}" @click="buildTab='platform'">Integrate into your platform</button>
             </div>
 
             <div v-show="buildTab==='vendor'" class="rd-build-panel">
-              <p class="sub">Put your API in front of every treg agent. Your agent reads the guide, writes the catalog entry for your endpoints and prices, and opens the PR.</p>
-              <div class="lc-codewrap" style="margin-top:8px">
-                <button class="lc-cp" @click="copyStart('Read '+proxy+'/vendor-listing.md and add our API to the treg catalog, then open a PR.','vend')">{{startCopied==='vend'?'✓ copied':'copy'}}</button>
-                <pre>Read <span class="hl-str">{{proxy}}/vendor-listing.md</span> and add our API to the
-treg catalog, then open a PR.</pre>
-              </div>
+              <p class="sub">Put your API in front of every treg agent. The vendor console walks you through it: your coding agent opens the listing pull request, then you add a test key, a contact and your price.</p>
+              <a class="btn primary" style="margin:4px 16px 12px" href="https://vendors.treg.to" target="_blank" rel="noopener">Open the vendor console ↗</a>
             </div>
 
             <div v-show="buildTab==='platform'" class="rd-build-panel">
-              <p class="sub">Give <i>your</i> users {{toolCountText||'thousands of'}} tools without owning the keys — and bill each of your customers for what they used. Covers the call methods (HTTP, MCP, CLI), per-customer tagging, spend limits and invoicing.</p>
+              <p class="sub">Give <i>your</i> users {{toolCountText||'thousands of'}} tools without owning the keys — and bill each of your end users for what they used. Covers the call methods (HTTP, MCP, CLI), tags per end user, spend limits and invoicing. Paste the line into your coding agent, in your own repo.</p>
               <div class="lc-codewrap" style="margin-top:8px">
                 <button class="lc-cp" @click="copyStart('Read '+proxy+'/integrate.md and integrate treg into our product, including per-customer usage tracking and billing.','intg')">{{startCopied==='intg'?'✓ copied':'copy'}}</button>
                 <pre>Read <span class="hl-str">{{proxy}}/integrate.md</span> and integrate treg into our
@@ -132,11 +150,11 @@ product, including per-customer usage tracking and billing.</pre>
 
           <!-- TAB · Access the catalog — agent instruction first, then the manual CLI walkthrough -->
           <div v-show="startTab==='access'" style="max-width:720px">
-            <p class="sub">{{toolCountText ? toolCountText+' catalogued endpoints' : 'Catalogued endpoints'}}: SEO and backlinks, social and trends, people and company enrichment, ads. Find one by what it <i>does</i>, see its price, call it — no provider signup. New verified accounts get <b>$1.00 free credit once</b> on an eligible team, covering hundreds of calls.</p>
+            <p class="sub">{{toolCountText ? toolCountText+' catalogued endpoints' : 'Catalogued endpoints'}}: SEO and backlinks, social and trends, people and company enrichment, ads. Find one by what it <i>does</i>, see its price, call it — no provider signup. <template v-if="signupCreditHeld"><b>No signup credit was added to this account</b>, so calls need credit first: <a href="#" @click.prevent="orgTab='billing'; go('orgs')">add credit</a>, or write to dev@treg.to if you think this is a mistake.</template><template v-else>New verified accounts get <b>$1.00 free credit once</b> on an eligible team, covering hundreds of calls.</template></p>
 
             <div class="lbl" style="margin-top:16px">▸ Set up with your agent <span class="muted" style="font-weight:400">— paste &amp; go</span></div>
-            <p class="sub">One line, token included — your agent reads llms.txt and does the rest: installs the CLI, signs in as you, and makes its first call.</p>
-            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyAgentGuide('agent')">{{agentRowCopied==='agent'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{buildAgentPrompt('agent', true)}}</pre></div>
+            <p class="sub">Your agent reads llms.txt, installs the CLI, {{welcomeKey ? 'signs in with the key in this block' : 'asks you to sign in'}}, and makes its first call.</p>
+            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyStart(welcomeSetupFull,'gsa')">{{startCopied==='gsa'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{welcomeSetupMasked}}</pre></div>
 
             <div class="lbl" style="margin-top:26px">▸ Or set it up manually</div>
             <div class="lbl" style="margin-top:14px">1 · Install the CLI</div>
@@ -159,8 +177,8 @@ product, including per-customer usage tracking and billing.</pre>
             <p class="sub">Share your skills &amp; API keys with the team — your <span class="mono">.env</span> keys and skill folders become tools every teammate's agent can call, without the key ever leaving the server.</p>
 
             <div class="lbl" style="margin-top:16px">▸ Set up with your agent <span class="muted" style="font-weight:400">— paste &amp; go</span></div>
-            <p class="sub">One line, token included — your agent reads llms.txt, installs the CLI, signs in as you, and can register your local skills + keys as shared tools (read-only scan first, you approve).</p>
-            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyAgentGuide('agent')">{{agentRowCopied==='agent'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{buildAgentPrompt('agent', true)}}</pre></div>
+            <p class="sub">Your agent reads llms.txt, installs the CLI, {{welcomeKey ? 'signs in with the key in this block' : 'asks you to sign in'}}, and can register your local skills + keys as shared tools (read-only scan first, you approve).</p>
+            <div class="lc-codewrap" style="margin-top:8px"><button class="lc-cp" @click="copyStart(welcomeSetupFull,'gsa')">{{startCopied==='gsa'?'✓ copied':'copy'}}</button><pre style="max-height:240px;overflow:auto">{{welcomeSetupMasked}}</pre></div>
 
             <div class="lbl" style="margin-top:26px">▸ Or set it up manually</div>
             <div class="lbl" style="margin-top:14px">1 · Install the CLI</div>

@@ -8,8 +8,7 @@ it was always being written and never read.
 
 This is the half of "compare providers" that only treg can do. Anyone can read a rate card; only the
 party that sees every call, across every tenant, can say which of nine email-lookup providers
-answered 400 times without failing. It is what makes an agent's choice factual instead of a guess —
-see `docs/CAPABILITY-CHOICE-PLAN.md`.
+answered 400 times without failing. It is what makes an agent's choice factual instead of a guess.
 
 **Aggregate only, and never below a floor.** Rows are pooled across every org, so the output must
 carry nothing that could identify a caller: counts, rates and percentiles only — never who, never
@@ -33,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Protocol, TypeAlias
 
-from sqlalchemy import case, func, literal
+from sqlalchemy import case, false, func, not_, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
@@ -49,6 +48,39 @@ LATENCY_SAMPLE = 400
 
 EndpointObservation: TypeAlias = dict[str, int | float | None]
 ObservationSnapshot: TypeAlias = dict[str, EndpointObservation]
+RoutedCost: TypeAlias = dict[str, int | str | None]
+RoutedCostSnapshot: TypeAlias = dict[str, RoutedCost]
+
+COST_WINDOWS = (7, 30)   # days: the recent window, then the longer one when it is too thin
+MIN_COST_TEAMS = 5       # distinct teams behind a published routed cost, so none is ever one team's
+MIN_SPREAD_TEAMS = 10    # teams with a successful call behind a published median and p90 across teams
+
+
+def decided(status_code: int, hit: bool | None, outcome: str | None,
+            empty_fails: bool) -> tuple[bool, bool]:
+    """(success, failure) of one row the endpoint answered; neither = not decided.
+
+    A row carrying `outcome` (the row's own declaration, `results.judged_outcome`) is judged by
+    it whatever its status: `hit` succeeds, `miss` fails only where the capability counts an empty
+    answer as a failure (`empty_fails`, the contract's `empty_is_failure`), and `not_found` (the
+    target itself does not exist) decides nothing. An error a row declares inside a 2xx mixes the
+    caller's mistakes (a field the provider refused) with the provider's own failures, so it is
+    treated as a 4xx is, never a success and never held against the provider, except where the
+    status rule already fails it: an error that found nothing (`hit` False) under `empty_fails`.
+    `failed` (the provider's declared own-failure answer, or treg's own key refused) fails whatever
+    its status. Any other row keeps the status rule: 2xx succeeds unless an `empty_fails` adapter judged it empty, 5xx and 405 fail, and the
+    rest of 4xx is the caller's. `observed` spells the same rule in SQL."""
+    if outcome is not None:
+        if outcome == "failed":
+            return (False, True)
+        if outcome == "miss":
+            return (not empty_fails, empty_fails)
+        if outcome == "error":
+            return (False, empty_fails and hit is False)
+        return (outcome == "hit", False)
+    empty = empty_fails and status_code < 300 and hit is False
+    return (status_code < 300 and not empty,
+            empty or status_code >= 500 or status_code == 405)
 
 
 @dataclass
@@ -93,7 +125,7 @@ class Tally:
     def fold(self, *, status_code: int, created_at: datetime, duration_ms: int | None,
              hit: bool | None, cost_observed_micro: int | None, refused_by: str | None,
              verdict: str | None = None, rng: random.Random | None = None,
-             empty_fails: bool = False) -> bool:
+             empty_fails: bool = False, outcome: str | None = None) -> bool:
         """Fold one audit row in. Returns False when the row is not evidence about the endpoint.
 
         Mirrors the predicates in `observed()` exactly; see its docstring for why each one is
@@ -102,18 +134,13 @@ class Tally:
         if refused_by is not None:
             return False     # treg said no before a byte went upstream: the caller's account, not the endpoint
         self.n += 1
-        # `empty_fails` (the capability's `empty_is_failure`): a 2xx the adapter judged empty is the
-        # provider failing the job, counted as bad, never as a success.
-        empty = empty_fails and status_code < 300 and hit is False
-        success = status_code < 300 and not empty
-        if empty:
+        success, failure = decided(status_code, hit, outcome, empty_fails)
+        if failure:
             self.bad += 1
         if success:
             self.ok += 1
             if self.last_ok is None or created_at > self.last_ok:
                 self.last_ok = created_at
-        elif status_code >= 500 or status_code == 405:
-            self.bad += 1
         if hit is not None:
             self.hit_decided += 1
             if hit:
@@ -235,6 +262,89 @@ def merged(rows: Iterable[tuple[str, Tally]]) -> dict[str, Tally]:
     return out
 
 
+@dataclass(frozen=True)
+class CostDay:
+    """One team's routed calls of one routed endpoint on one UTC day (`RoutedCostDay`)."""
+
+    endpoint_id: str
+    day: str
+    org_id: int
+    calls: int
+    hits: int
+    charged_micro: int
+
+
+def routed_costs(days: Iterable[CostDay], *, now: datetime | None = None) -> RoutedCostSnapshot:
+    """Per routed endpoint, in integer micro-USD: what its logical calls were charged per hit, and
+    how that cost per successful call spreads across teams.
+
+    The average: everything a call was charged counts once, its misses included, over the calls
+    that hit. The first window of `COST_WINDOWS` with at least `MIN_HIT_SAMPLES` hits from at least
+    `MIN_COST_TEAMS` teams decides; an endpoint no window satisfies is left out. `hits` and `calls`
+    are its sample, `window_days` its window and `computed_at` when.
+
+    The spread: each team's own cost per successful call (what it was charged over its successful
+    calls in the window; a team with none has no such cost and is left out), then the median and
+    p90 across teams, each team weighted by its successful calls (`_weighted_rank`). It has its own
+    window, the first with at least `MIN_HIT_SAMPLES` successful calls from at least
+    `MIN_SPREAD_TEAMS` such teams (`distribution_window_days`, its first day
+    `distribution_window_start`, `distribution_successes`); otherwise its fields are None.
+    `first_day` is the earliest day of the endpoint's rows: at or before a window's first day, they
+    cover that whole window. Only these sums and ranks leave here, never a team.
+
+    The rows are sampled evidence, not accounts: audit sheds rows under load, and only calls whose
+    every attempt was metered on treg's key count (`CallRecord.route_cost_hit`)."""
+    at = now or _now()
+    by_id: dict[str, list[CostDay]] = {}
+    for d in days:
+        by_id.setdefault(d.endpoint_id, []).append(d)
+    out: RoutedCostSnapshot = {}
+    for ep_id, rows in by_id.items():
+        average: RoutedCost | None = None
+        spread: RoutedCost | None = None
+        for window in COST_WINDOWS:
+            first = window_days(at, days=window)
+            teams: dict[int, list[int]] = {}
+            for d in rows:
+                if d.day >= first:
+                    t = teams.setdefault(d.org_id, [0, 0, 0])
+                    t[0], t[1], t[2] = t[0] + d.charged_micro, t[1] + d.hits, t[2] + d.calls
+            successes = sum(t[1] for t in teams.values())
+            if successes < MIN_HIT_SAMPLES:
+                continue
+            if average is None and len(teams) >= MIN_COST_TEAMS:
+                charged = sum(t[0] for t in teams.values())
+                average = {"cost_per_hit_micro": (charged + successes // 2) // successes, "hits": successes,
+                           "calls": sum(t[2] for t in teams.values()), "window_days": window}
+            per_team = [((2 * c + n) // (2 * n), n) for c, n, _ in teams.values() if n]
+            if spread is None and len(per_team) >= MIN_SPREAD_TEAMS:
+                spread = {"cost_per_success_median_micro": _weighted_rank(per_team, 50),
+                          "cost_per_success_p90_micro": _weighted_rank(per_team, 90),
+                          "distribution_window_days": window, "distribution_window_start": first,
+                          "distribution_successes": successes}
+        if average is not None:
+            out[ep_id] = {**average, **(spread or dict.fromkeys(_SPREAD_FIELDS)),
+                          "first_day": min(d.day for d in rows),
+                          "computed_at": at.isoformat(timespec="seconds") + "Z"}
+    return out
+
+
+_SPREAD_FIELDS = ("cost_per_success_median_micro", "cost_per_success_p90_micro",
+                  "distribution_window_days", "distribution_window_start", "distribution_successes")
+
+
+def _weighted_rank(pairs: list[tuple[int, int]], pct: int) -> int:
+    """Nearest-rank percentile over `(value, weight)` pairs: the smallest value at or below which
+    lies `pct` percent of the weight. `_pct`'s rule, by weight, in integers."""
+    ordered = sorted(pairs)
+    total, seen = sum(w for _, w in ordered), 0
+    for value, weight in ordered:
+        seen += weight
+        if seen * 100 >= pct * total:
+            return value
+    return ordered[-1][0]
+
+
 class EndpointObservationReader(Protocol):
     """Narrow read port used by Catalog views.
 
@@ -244,9 +354,17 @@ class EndpointObservationReader(Protocol):
 
     async def get_many(self, endpoint_ids: Collection[str]) -> ObservationSnapshot: ...
 
+    def peek_many(self, endpoint_ids: Collection[str]) -> ObservationSnapshot:
+        """Return usable cached observations without starting a refresh or doing I/O."""
+        ...
+
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         """Whether an id `get_many` just left out is still being read (a cold cache), rather than
         unmeasured: a client may ask again shortly instead of showing "no data" for good."""
+        ...
+
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> RoutedCostSnapshot:
+        """`routed_costs` for these routed endpoints; an id left out has no publishable value."""
         ...
 
 
@@ -294,6 +412,12 @@ async def observed(
     call whose method differs from the recorded one is refused with a 400 before it is relayed. So a
     405 coming back from the provider says the recorded method is wrong — a stale catalog contract,
     not a bad query — and it is counted as decided against the endpoint.
+
+    **A row's own `outcome` comes before all of that** (`decided`): a row says what its answers
+    mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
+    and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
+    one outcome not judged by its rules: the provider's declared own-failure answer, or
+    a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
     if not ids:
@@ -301,10 +425,17 @@ async def observed(
     since = _now() - timedelta(days=days)
     from .store import empty_is_failure
     strict = [e for e in ids if empty_is_failure(e)]
-    # The same `empty_fails` rule as `Tally.fold`: a 2xx judged empty on a strict capability.
-    empty = (CallRecord.endpoint_id.in_(strict) & (CallRecord.status_code < 300)
-             & CallRecord.hit.is_(False)) if strict else literal(False)
-    good = (CallRecord.status_code < 300) & ~empty
+    # `decided`, in SQL: a row's own `outcome` first, else the status rule with `empty_fails`.
+    in_strict = CallRecord.endpoint_id.in_(strict) if strict else false()
+    legacy = CallRecord.outcome.is_(None)
+    empty = in_strict & (CallRecord.status_code < 300) & CallRecord.hit.is_(False)
+    good = or_(legacy & (CallRecord.status_code < 300) & not_(empty),
+               CallRecord.outcome == "hit",
+               (CallRecord.outcome == "miss") & not_(in_strict))
+    bad = or_(legacy & ((CallRecord.status_code >= 500) | (CallRecord.status_code == 405) | empty),
+              CallRecord.outcome == "failed",
+              (CallRecord.outcome == "miss") & in_strict,
+              (CallRecord.outcome == "error") & in_strict & CallRecord.hit.is_(False))
 
     rows = (await db.execute(
         select(
@@ -312,8 +443,7 @@ async def observed(
             func.count().label("n"),
             func.sum(case((good, 1), else_=0)).label("ok"),
             # 5xx, plus 405: on a catalog call the method is the catalog's, not the caller's.
-            func.sum(case(((CallRecord.status_code >= 500) | (CallRecord.status_code == 405) | empty, 1),
-                          else_=0)).label("bad"),
+            func.sum(case((bad, 1), else_=0)).label("bad"),
             # LAST OK means last SUCCESS, not the last call.
             func.max(case((good, CallRecord.created_at))).label("last_ok"),
             # HIT RATE: the adapter's verdict (`hit`), plus — for per-success endpoints, which bill
@@ -321,9 +451,9 @@ async def observed(
             # before the column existed. `per_success` says which endpoints the fallback applies to.
             func.sum(case((CallRecord.hit.is_(True), 1), else_=0)).label("hits"),
             func.sum(case((CallRecord.hit.is_not(None), 1), else_=0)).label("hit_decided"),
-            func.sum(case(((CallRecord.hit.is_(None)) & (CallRecord.status_code < 300)
+            func.sum(case(((CallRecord.hit.is_(None)) & good
                            & (CallRecord.cost_observed_micro > 0), 1), else_=0)).label("paid_hits"),
-            func.sum(case(((CallRecord.hit.is_(None)) & (CallRecord.status_code < 300)
+            func.sum(case(((CallRecord.hit.is_(None)) & good
                            & (CallRecord.cost_observed_micro == 0), 1), else_=0)).label("free_misses"),
         )
         .where(CallRecord.endpoint_id.in_(ids), CallRecord.created_at >= since,

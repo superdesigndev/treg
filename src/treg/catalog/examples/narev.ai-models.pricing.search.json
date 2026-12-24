@@ -1,0 +1,29 @@
+{
+  "data": [
+    {
+      "model_id": "deepseek-v4-pro",
+      "provider_id": "deepseek",
+      "pricing": {
+        "prompt": 1.32e-06,
+        "completion": 3.96e-06,
+        "discount": 0,
+        "request": null,
+        "web_search": 0,
+        "input_cache_read": 4.4e-08,
+        "input_cache_write": 0,
+        "image": 0,
+        "image_output": 0,
+        "audio": null,
+        "audio_output": null,
+        "input_audio_cache": null,
+        "internal_reasoning": 0
+      }
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "page_size": 1,
+    "total": 2,
+    "total_pages": 2
+  }
+}

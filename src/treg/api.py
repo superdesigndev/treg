@@ -1,4 +1,4 @@
-"""The API — the only brain. CLI + skill are thin clients over this (charter).
+"""The API — the only brain. CLI + skill are thin clients over this.
 
 Surface: open user registration (creates a personal org) + per-membership token auth; full CRUD
 on secrets and tools; the /skills composer (register a whole skill = bundle + its secrets + its
@@ -14,41 +14,47 @@ from __future__ import annotations
 import hashlib
 import hmac
 import re
-from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import cast
 
-from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import QueryableAttribute, defer
 from sqlmodel import select
 
-from . import archive, crypto, localrun, oauth_providers, ratestore
+from . import crypto, localrun, oauth_providers
 from .application import asynctasks as async_task_app
+from .application import call_history as call_history_app
+from .application import old_calls
+from .application import tool_requests as tool_requests_app
+from .application import end_users as end_user_app
+from .application.call import service as call_service
+from .application.call import suppression as call_suppression
+from .application.call.resolve import END_USER_HEADER
 from .caller_metadata import _client_of
 from .config import get_settings
+from .domain import money
 from .domain.catalog import store as catalog_store
+from .domain.connections.team_secrets import get_team_secret
+from .infra import team_guard
 from .infra.db import get_session, session_maker
 from .domain.governance.access import pinned_tag_predicates
-from .domain.governance.teams import _unique_slug
+from .domain.governance.teams import unique_slug
 from .domain.identity.access import (
     Caller,
-    _membership_by_token,
-    _resolve_org,
-    _require_can_register,
-    _role_at_least,
-    _user_from_identity_token,
-    _user_from_session,
+    require_can_register,
+    role_at_least,
     require_member,
 )
 from .domain.identity import api_keys as managed_keys
-from .domain.identity import session as identity_session
-from .models import (CallRecord, CapabilityPin, LedgerEntry, Membership, Org, RunRecord, Secret,
-                     Tool, ToolRequest, User)
+from .models import (
+    CallCharge, CallRecord, CapabilityPin, LedgerEntry, Membership, Org,
+    RunRecord, Tool, User,
+)
 from .routers import activity as activity_routes
 from .routers import admin as admin_routes
 from .routers import api_keys as api_key_routes
@@ -56,14 +62,18 @@ from .routers import api_keys as api_key_routes
 from .routers import arena as arena_routes
 from .routers import web_arena as web_arena_routes
 from .routers import rankings as rankings_routes
+from .routers import compare as compare_routes
 from .routers import showcase as showcase_routes
+from .routers import suppression as suppression_routes
 from .routers import images as images_routes
 from .routers import auth as auth_routes
 from .routers import billing as billing_routes
+from .routers import team_accounts as team_account_routes
 from .routers import call as call_routes
 from .routers import catalog as catalog_routes
 from .routers import connections as connection_routes
 from .routers import enterprise_sso as enterprise_sso_routes
+from .routers import cli_client as cli_client_routes
 from .routers import feedback as feedback_routes
 from .routers import hub as hub_routes
 from .routers import media as media_routes
@@ -73,11 +83,14 @@ from .routers import provider_resources as provider_resource_routes
 from .routers import referrals as referral_routes
 from .routers import resources as resources_routes
 from .routers import table as table_routes
+from .routers import tasks as task_routes
+from .routers import view as view_routes
+from .routers import lifecycle_email as lifecycle_email_routes
 from .routers import web as web_routes
 from .routers.auth import _client_ip
 from .routers.auth_helpers import _same_origin
 from .routers.call import _enforce_daily_cap, _require_tool_use_http
-from .routers.orgs import _day_start_utc, _enforce_deny, _require_admin_of
+from .routers.orgs import _enforce_deny, _require_admin_of
 from .routers.web import LOCAL_USER_EMAIL, _WEB_DIR
 from .timeutil import utcnow_naive as _utcnow_naive
 
@@ -117,7 +130,7 @@ async def _bootstrap_single_user() -> None:
         )).scalars().first()
         token = ""
         if membership is None:
-            org = Org(name=LOCAL_ORG_NAME.title(), slug=await _unique_slug(LOCAL_ORG_NAME, db))
+            org = Org(name=LOCAL_ORG_NAME.title(), slug=await unique_slug(LOCAL_ORG_NAME, db))
             db.add(org)
             await db.flush()
             token = crypto.new_token()
@@ -157,6 +170,17 @@ async def _id_out_of_range(request: Request, exc: OverflowError) -> JSONResponse
     return JSONResponse({"detail": "identifier out of range"}, status_code=404)
 
 
+async def _db_id_out_of_range(request: Request, exc: DBAPIError) -> JSONResponse:
+    # asyncpg refuses a parameter past Postgres's 32-bit `integer` while binding it, and SQLAlchemy
+    # wraps that OverflowError in a DBAPIError. Any other database error stays a 500.
+    cause: BaseException | None = exc.orig
+    while cause is not None and not isinstance(cause, OverflowError):
+        cause = cause.__cause__
+    if cause is None:
+        raise exc
+    return await _id_out_of_range(request, cause)
+
+
 _app_version_cache: tuple[float, str] | None = None  # (index.html mtime, content hash)
 
 
@@ -193,7 +217,7 @@ def _app_version() -> str:
 
 
 @app.get("/meta")
-async def meta() -> dict:
+async def meta(response: Response) -> dict:
     """Open: what the dashboard needs to render correct, shareable snippets — the public proxy URL
     (so copy/paste snippets use the real domain, not whatever origin the browser happens to be on)
     — plus the bundle version, so an open tab can detect a new deploy and offer a refresh.
@@ -205,11 +229,15 @@ async def meta() -> dict:
     live path which version was actually serving, only the commit id.
     """
     s = get_settings()
+    # The hosting health check reads this path: 503 keeps a worker that cannot check people
+    # requests out of service (docs/context/architecture/suppression.md).
+    if not call_suppression.ready():
+        response.status_code = 503
     return {"public_url": s.public_url.rstrip("/"), "github": bool(s.github_client_id),
             "google": bool(s.google_client_id), "app_version": _app_version(),
             "treg_version": _treg_version(),
             # public ingestion key — only present when this deployment opts in (self-hosters send nothing)
-            "posthog_key": s.posthog_key, "posthog_host": s.posthog_host.rstrip("/") if s.posthog_key else "",
+            "posthog_key": s.posthog_key, "posthog_host": s.posthog_page_host if s.posthog_key else "",
             # public workspace id — only present when this deployment opts in (self-hosters load no widget)
             "intercom_app_id": s.intercom_app_id,
             # Whether the hub routes exist here at all (TREG_HUB_ENABLED), so the dashboard asks
@@ -235,23 +263,9 @@ async def providers_catalog() -> dict:
 router.routes.extend(catalog_routes.public_router.routes)
 router.routes.extend(web_routes.catalog_pages_router.routes)
 
-TOOLREQ_HIT_NS = "toolreq"
-TOOLREQ_RATE_MAX = 10          # filings per IP per window
-TOOLREQ_RATE_WINDOW_S = 3600   # 1 hour
-TOOLREQ_SOURCES = {"web", "cli", "mcp", "claude-connector", "api"}
-
-
-class ToolRequestIn(BaseModel):
-    capability: str          # what they wanted — "Ahrefs backlinks", "flight prices", a provider name
-    query: str = ""          # the catalog search that came up empty (agents auto-fill this)
-    note: str = ""
-    contact: str = ""        # optional reach-back; free text, unverified
-    source: str = "web"      # web | cli | mcp | claude-connector | api
-
-
 @app.post("/tool-requests", include_in_schema=False)
 async def create_tool_request(
-    body: ToolRequestIn,
+    body: tool_requests_app.ToolRequestIn,
     request: Request,
     x_treg_token: str = Header(default=""),
     treg_session: str = Cookie(default=""),
@@ -260,59 +274,25 @@ async def create_tool_request(
     """Open: file a "the catalog doesn't have X" report. No auth on purpose — the filer is most
     often an agent that just got zero search results and holds no token, and a signup wall here
     costs exactly the demand signal the catalog team wants. Per-IP rate limiting (ratestore) is
-    the abuse valve, same shape as POST /demo/sandbox; field caps bound the row.
+    the abuse valve; field caps bound the row.
 
     Identity is attribution, never authorization: when the caller happens to be signed in (token
     or same-origin session), the row records who asked so they can be told when it lands — a
     forged cross-origin cookie POST gets stored as anonymous, not rejected, hence the
     `_same_origin` gate on the cookie path only."""
-    await ratestore.sweep(db, TOOLREQ_HIT_NS)
-    if not await ratestore.rate_check(db, TOOLREQ_HIT_NS,
-                                      [(_client_ip(request), TOOLREQ_RATE_MAX)], TOOLREQ_RATE_WINDOW_S):
-        await db.commit()  # persist the sweep even on reject
-        raise HTTPException(status_code=429, detail="too many tool requests from here — try again later")
-    capability = body.capability.strip()
-    if not capability:
-        raise HTTPException(status_code=422, detail="say what tool/capability you need")
-    if len(capability) > 200:
-        raise HTTPException(status_code=422, detail="capability is a headline — keep it under 200 chars")
-    org_id, user_email = None, ""
-    if x_treg_token:
-        m = await _membership_by_token(x_treg_token, db)
-        user = await db.get(User, m.user_id) if m else await _user_from_identity_token(x_treg_token, db)
-        if user is not None and not user.suspended:
-            org_id, user_email = (m.org_id if m else None), user.email
-            if m is None:
-                claims = identity_session.read_identity_claims(x_treg_token)
-                org = await _resolve_org((claims or {}).get("org", ""), db)
-                membership = (await db.execute(select(Membership).where(
-                    Membership.user_id == user.id,
-                    Membership.org_id == org.id,
-                ))).scalar_one_or_none() if org is not None else None
-                if membership is not None:
-                    key = await managed_keys.ensure_default_key(db, membership, user)
-                    if key is not None and key.state == managed_keys.ACTIVE:
-                        org_id = membership.org_id
-    elif treg_session and _same_origin(request):
-        user = await _user_from_session(treg_session, db)
-        if user is not None:
-            user_email = user.email
-    row = ToolRequest(
-        org_id=org_id,
-        user_email=user_email,
-        capability=capability,
-        query=body.query.strip()[:300],
-        note=body.note.strip()[:2000],
-        contact=body.contact.strip()[:200],
-        source=body.source if body.source in TOOLREQ_SOURCES else "api",
-    )
-    db.add(row)
-    await db.commit()
-    return {"id": row.id, "status": "received",
-            "note": "logged — requests steer which provider gets keyed next"}
+    try:
+        return await tool_requests_app.file(
+            db, body, client_ip=_client_ip(request), credential=x_treg_token,
+            session_cookie=treg_session if treg_session and _same_origin(request) else "",
+            provider_display=catalog_routes._provider_display)
+    except tool_requests_app.Refused as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from None
 
+
+view_routes.renders(create_tool_request)(catalog_routes.tool_request_view)
 
 router.routes.extend(feedback_routes.app.routes)
+router.routes.extend(cli_client_routes.app.routes)
 router.routes.extend(hub_routes.app.routes)
 router.routes.extend(media_routes.app.routes)
 router.routes.extend(auth_routes.social_router.routes)
@@ -321,6 +301,7 @@ router.routes.extend(auth_routes.session_router.routes)
 router.routes.extend(auth_routes.email_router.routes)       # email OTP
 router.routes.extend(auth_routes.invite_router.routes)
 router.routes.extend(web_routes.site_router.routes)
+router.routes.extend(lifecycle_email_routes.app.routes)
 router.routes.extend(auth_routes.oauth_server_router.routes)
 router.routes.extend(web_routes.public_docs_router.routes)
 router.routes.extend(auth_routes.token_router.routes)       # caller auth: token = a Membership
@@ -339,7 +320,6 @@ router.routes.extend(auth_routes.grants_router.routes)
 router.routes.extend(org_routes.org_entry_router.routes)
 router.routes.extend(org_routes.invite_entry_router.routes)
 router.routes.extend(onboard_routes.onboard_entry_router.routes)
-router.routes.extend(onboard_routes.sandbox_router.routes)
 router.routes.extend(onboard_routes.onboard_teammate_router.routes)
 router.routes.extend(org_routes.invite_management_router.routes)
 router.routes.extend(org_routes.member_list_router.routes)
@@ -349,6 +329,7 @@ router.routes.extend(org_routes.tag_controls_router.routes)
 router.routes.extend(billing_routes.billing_router.routes)
 router.routes.extend(referral_routes.router.routes)
 router.routes.extend(billing_routes.webhook_router.routes)
+router.routes.extend(team_account_routes.router.routes)
 router.routes.extend(enterprise_sso_routes.router.routes)
 router.routes.extend(org_routes.member_management_router.routes)
 router.routes.extend(org_routes.machine_identity_router.routes)
@@ -507,6 +488,10 @@ async def _grant_audit(db: AsyncSession, caller: Caller, tool_name: str, method:
                        status: int, client: str = "") -> int:
     """A SYNCHRONOUS audit row (unlike record_call): the grant returns its audit id so the
     run-report can prove it follows a real grant. One insert; this is not the hot proxy path."""
+    # `callrecord` has no foreign key to `org` (data-model.md): the guard keeps a team's deletion
+    # from leaving this row behind.
+    if not await team_guard.share_if_there(db, caller.org_id, guard=team_guard.AUDIT_GUARD):
+        raise HTTPException(404, "team not found")
     rec = CallRecord(org_id=caller.org_id, user_email=caller.email, tool_name=tool_name,
                      method=method, path=path[:500], status_code=status, kind="local_run",
                      client=client, tags=dict(caller.membership.pinned_tags or {}) or None,
@@ -531,7 +516,7 @@ async def grant_local_run(
     deny check happens here, where the secret lives. Unlike /call (which injects server-side and
     leaks nothing), a grant HANDS the credential value to the caller's machine — so it needs member+
     (a viewer may call but not extract). Loosening this to a per-tool run ACL is a future policy knob."""
-    _require_can_register(caller)
+    require_can_register(caller)
     from . import providers as prov
     tool = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id, Tool.name == name))).scalar_one_or_none()
     if tool is None:
@@ -567,9 +552,9 @@ async def grant_local_run(
     # you already hold.
     inject_sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
     needs_proof = False
-    if not _role_at_least(caller.role, "admin"):
+    if not role_at_least(caller.role, "admin"):
         for sid in (s for s in inject_sids if s is not None):
-            sec = await db.get(Secret, sid)
+            sec = await get_team_secret(db, sid)
             if sec is not None and sec.owner != caller.email:
                 needs_proof = True
                 break
@@ -625,7 +610,7 @@ async def report_local_run(
     """The client's post-run verdict (it matches stderr against the grant's error patterns LOCALLY
     and sends only this enum — raw output never leaves the machine). credential_invalid flips the
     granted secrets to invalid via the same health fields the runner uses."""
-    _require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
+    require_can_register(caller)  # marking a credential invalid is a register-tier action, not a read
     if body.verdict not in localrun.VERDICTS:
         raise HTTPException(status_code=422, detail=f"verdict must be one of {localrun.VERDICTS}")
     grant_rec = await db.get(CallRecord, body.audit_id)
@@ -646,7 +631,7 @@ async def report_local_run(
         sids = {localrun._resolve_secret_id(e, tool) for e in profile.get("inject") or []}
         now = _utcnow_naive()
         for sid in [s for s in sids if s is not None]:
-            secret = await db.get(Secret, sid)
+            secret = await get_team_secret(db, sid)
             if secret is not None and secret.org_id == caller.org_id and secret.kind != "param":
                 secret.health_status = "invalid"
                 secret.health_detail = f"local run of {tool.name} reported an auth failure (exit {body.exit_code})"
@@ -661,98 +646,70 @@ router.routes.extend(resources_routes.skill_router.routes)
 
 @app.get("/calls")
 async def list_calls(
-    limit: int = 50, days: int | None = None, before_id: int | None = None,
+    request: Request, limit: int = 50, days: int | None = None, before_id: int | None = None,
     api_key_id: int | None = None,
-    caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    caller: Caller = Depends(require_member)
 ) -> list[dict]:
     """This team's recent calls. `days` windows it and `before_id` pages backwards — a builder
     reconciling a month cannot do it through a newest-first limit alone.
 
     Analytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under
-    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.
+    load. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500
+    whole rows scattered over the audit table, so it reads like a dashboard report: on the replica
+    when one is configured, behind the report gate (`429 report_busy` with `Retry-After`).
+
+    With `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.
     """
-    limit = max(1, min(limit, 500))
-    # The failure-evidence columns are not in the response below and are not fetched either: they are
-    # the two wide columns on this table, this endpoint returns up to 500 rows, and a column nobody
-    # reads should not cross the wire. Deferring also means adding them to the payload later has to be
-    # a deliberate edit in two places, not an accident in one.
-    # Keep owned free polling in diagnostic audit, but out of Activity before applying the limit.
-    q = (select(CallRecord)
-         .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
-         .where(CallRecord.org_id == caller.org_id, CallRecord.kind != "async_poll",
-                *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))
-    if days is not None:
-        q = q.where(CallRecord.created_at >= _day_start_utc() - timedelta(days=max(1, min(days, 365)) - 1))
-    if before_id is not None:
-        q = q.where(CallRecord.id < before_id)
-    if api_key_id is not None:
-        q = q.where(CallRecord.api_key_id == api_key_id)
-    rows = (await db.execute(q.order_by(CallRecord.id.desc()).limit(limit))).scalars().all()
-    # A metered async submission audited its RESERVE as the charge. The task record is the account
-    # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
-    await db.close()  # release the request session before terminal archive object I/O
-    tasks = await async_task_app.views_for(
-        caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],
-        pinned_tags=caller.membership.pinned_tags)
-    return [activity_routes.call_row(c, tasks.get(c.call_ref)) for c in rows]
+    return await call_history_app.recent(
+        caller, limit=limit, days=days, before_id=before_id, api_key_id=api_key_id,
+        end_user=request.headers.get(END_USER_HEADER))
 
 
 @app.get("/calls/{call_id}/result")
 async def get_call_result(
-    call_id: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    call_id: str, request: Request, caller: Caller = Depends(require_member),
+    offset: int | None = Query(None, ge=0),
+    limit: int | None = Query(None, ge=1, le=call_history_app.RESULT_PAGE_MAX_CHARS),
+    db: AsyncSession = Depends(get_session),
 ) -> dict:
     """What one of this team's calls asked and what came back — the archive's copy.
 
     `call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a
     32-hex call ref; a short all-digit value is the row id).
 
-    Only a METERED PLATFORM 2xx call has one: those answers are recorded by the archive (see
-    docs/context/architecture/archive.md), and the audit row keeps the identities of the exact
-    bytes the caller received. Own-key and own-tool calls are relayed without being stored, a
-    failed call never is, and the redacted failure evidence stays admin-only — `stored` is false
-    with a `note` saying which. The request shape is the vendor-facing one BEFORE credential
-    injection, so no secret can appear in it.
+    A 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered
+    platform call, or an own-key call whose answer fit the size cap while recording was on. The
+    audit row keeps the identities of the stored bytes; an answer is returned with treg's own
+    credentials for its provider masked, and a metered one as its caller received it: where treg
+    removes the provider's reported charge, without it unless this request sends
+    `X-Treg-Keep-Reported-Charge: true`. Own-tool calls are
+    relayed without being stored. Failure evidence stays admin-only. When `stored` is false,
+    `note` explains why. A routed call lists its `children` and returns the verified raw provider
+    answer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify
+    the child that supplied it. A pending 202 stays a receipt even after the task finishes.
+    The request shape is the vendor-facing one
+    BEFORE credential injection, so no secret can appear in it.
+
+    A settled async submission can return its terminal JSON from the archive without an audit
+    pointer. While settlement is pending, the receipt says so.
+
+    The answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the
+    answer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in
+    `response`. Pages are cut after masking, so they join back into the whole answer; past the
+    first page the request is left out.
     """
-    row = (await db.execute(
-        select(CallRecord)
-        .options(defer(CallRecord.error_request), defer(CallRecord.error_response))
-        .where(CallRecord.org_id == caller.org_id,
-               CallRecord.id == int(call_id) if call_id.isdigit() and len(call_id) < 19
-               else CallRecord.call_ref == call_id,
-               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))).scalars().first()
-    if row is None:
-        raise HTTPException(status_code=404, detail="no call with that id")
-    out = {"id": row.id, "call_ref": row.call_ref, "endpoint_id": row.endpoint_id,
-           "provider": row.provider, "credential_tier": row.credential_tier,
-           "method": row.method, "path": row.path, "status_code": row.status_code,
-           "cached": row.cached, "created_at": row.created_at.isoformat() if row.created_at else None,
-           "stored": False, "note": None, "request": None, "response": None}
-    if not row.archive_key_hash or not row.archive_content_hash:
-        if row.credential_tier != "platform":
-            out["note"] = ("not stored: calls on your own tools are relayed without being kept, "
-                           "and an own-key answer is kept only when it fit the archive's size "
-                           "cap while recording was on")
-        elif not (200 <= row.status_code < 300):
-            out["note"] = "not stored: the call failed, so there is no answer on file"
-        else:
-            out["note"] = "not stored: recording was off when this call was made"
-        return out
-    key_hash, body_hash = row.archive_key_hash, row.archive_content_hash
-    await db.close()
-    found = await archive.resolve_result(key_hash, body_hash)
-    if found is None:
-        out["note"] = "expired: this answer is no longer on file"
-        return out
-    out |= found
-    if not found["stored"]:
-        out["note"] = ("hash-only: the provider's licence or the size cap did not allow keeping "
-                       "the bytes")
-    return out
+    try:
+        return await call_history_app.result(
+            db, caller, call_id, offset=offset, limit=limit,
+            end_user=request.headers.get(END_USER_HEADER),
+            keep_reported_charge=request.headers.get(call_service.KEEP_REPORTED_CHARGE_HEADER))
+    except call_history_app.CallNotFound:
+        raise HTTPException(status_code=404, detail="no call with that id") from None
 
 
 @app.get("/calls/{call_ref}")
 async def get_call(
-    call_ref: str, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
+    call_ref: str, request: Request, caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session)
 ) -> dict:
     """One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.
 
@@ -760,18 +717,39 @@ async def get_call(
     row is fire-and-forget and may have been shed, while the money entries were written synchronously.
     A 404 here therefore means "no audit row", not "this call never happened" — check `ledger` in the
     body before concluding anything about money.
+
+    With `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,
+    so without it the answer is a 404, ledger included.
     """
+    of_end_user = end_user_app.call_predicates(caller.org_id, request.headers.get(END_USER_HEADER))
+    line = old_calls.line()
     # This view does not use failure evidence; forbid an accidental lazy load of those wide fields.
     row = (await db.execute(
         select(CallRecord)
         .options(defer(cast(QueryableAttribute, CallRecord.error_request), raiseload=True),
                  defer(cast(QueryableAttribute, CallRecord.error_response), raiseload=True))
         .where(CallRecord.org_id == caller.org_id, CallRecord.call_ref == call_ref,
-               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags)))).scalars().first()
-    if row is None and caller.membership.pinned_tags:
+               *pinned_tag_predicates(CallRecord.tags, caller.membership.pinned_tags),
+               *([CallRecord.created_at >= line] if line is not None else []),
+               *of_end_user))).scalars().first()
+    if row is None and line is not None:
+        await db.close()  # no connection while ClickHouse answers
+        row = await old_calls.by_ref(
+            old_calls.Scope.of(caller, request.headers.get(END_USER_HEADER)), line, call_ref)
+    if row is None and of_end_user:
+        raise HTTPException(status_code=404, detail="no call with that id")
+    # Before the ledger: a fold commits the charge's removal with its settle entry, so a fold in
+    # between moves the call into the next read, never out of both.
+    queued = (await db.execute(select(CallCharge.call_id).where(
+        CallCharge.org_id == caller.org_id, CallCharge.call_id == call_ref,
+        *pinned_tag_predicates(CallCharge.meta["tags"], caller.membership.pinned_tags),
+    ))).scalar_one_or_none()
+    holdless = row is None and queued is None and bool(await money.holdless_calls(
+        db, caller.org_id, [call_ref], caller.membership.pinned_tags))
+    if row is None and queued is None and not holdless and caller.membership.pinned_tags:
         owned = (await db.execute(select(LedgerEntry.id).where(
             LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref,
-            LedgerEntry.kind == "reserve",
+            LedgerEntry.kind.in_(("reserve", "settle")),
             *pinned_tag_predicates(LedgerEntry.meta["tags"], caller.membership.pinned_tags),
         ).limit(1))).scalar_one_or_none()
         if owned is None:
@@ -779,7 +757,7 @@ async def get_call(
     entries = (await db.execute(select(LedgerEntry).where(
         LedgerEntry.org_id == caller.org_id, LedgerEntry.call_id == call_ref)
         .order_by(LedgerEntry.created_at))).scalars().all()
-    if row is None and not entries:
+    if row is None and queued is None and not holdless and not entries:
         raise HTTPException(status_code=404, detail="no call with that id")
     await db.close()
     task = (await async_task_app.views_for(
@@ -794,8 +772,8 @@ async def get_call(
                 "endpoint_id": row.endpoint_id, "provider": row.provider,
                 "credential_tier": row.credential_tier,
                 "cost_estimated_micro": row.cost_estimated_micro,
-                "cost_observed_micro": row.cost_observed_micro,
-                "cost_charged_micro": activity_routes.async_charged(row, task),
+                "cost_observed_micro": call_history_app.observed_micro(row),
+                "cost_charged_micro": call_history_app.async_charged(row, task),
                 "duration_ms": row.duration_ms, "response_bytes": row.response_bytes,
                 "refused_by": row.refused_by, "budget_dim": row.budget_dim,
                 "budget_val": row.budget_val, "tags": row.tags,
@@ -839,6 +817,16 @@ async def list_runs(
         local_q
         .order_by(CallRecord.created_at.desc(), CallRecord.id.desc()).limit(limit)
     )).scalars().all()
+    line = old_calls.line()
+    if line is not None:
+        local = [c for c in local if c.created_at >= line]
+        # Every row from the line on comes before every old one.
+        missing = limit - len(local) - sum(r.created_at >= line for r in server)
+        if missing > 0:
+            await db.close()  # no connection while ClickHouse answers
+            local += await old_calls.newest_by_time(
+                old_calls.Scope.of(caller, None), line,
+                limit=missing, api_key_id=api_key_id, only_local_runs=True)
     rows = ([activity_routes.server_run_row(r) for r in server]
             + [activity_routes.local_run_row(c) for c in local])
     rows.sort(key=lambda x: x["created_at"], reverse=True)
@@ -862,11 +850,14 @@ router.routes.extend(admin_routes.reports_router.routes)
 
 router.routes.extend(call_routes.router.routes)
 router.routes.extend(table_routes.router.routes)
+router.routes.extend(task_routes.router.routes)
 router.routes.extend(activity_routes.app.routes)
 router.routes.extend(arena_routes.router.routes)
 router.routes.extend(web_arena_routes.router.routes)
 router.routes.extend(showcase_routes.router.routes)
+router.routes.extend(suppression_routes.router.routes)
 router.routes.extend(rankings_routes.router.routes)
+router.routes.extend(compare_routes.router.routes)
 router.routes.extend(images_routes.router.routes)
 
 

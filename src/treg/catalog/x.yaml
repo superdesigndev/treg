@@ -25,7 +25,7 @@
 # connect (treg's app; see oauth_providers.X.platform_billed). A BYO-app connection pays X
 # directly and is never metered.
 #
-# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write on the `write` capability).
+# Scopes granted: tweet.read, users.read, offline.access (+ tweet.write and media.write on the `write` capability).
 provider: x
 source:
   docs: https://docs.x.com/x-api
@@ -47,7 +47,18 @@ endpoints:
       queryParams:
         user.fields: {type: string, required: false, note: "comma-separated extras; public_metrics carries followers_count / following_count / tweet_count", example: "id,name,username,description,public_metrics,verified,created_at"}
       note: "the only X read route guaranteed on every access tier. Its data.id is the {id} the timeline endpoints need"
-    cost: {type: per_result, value: 0.010, currency: USD, per: 1, unit: user, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'one user resource at the User read rate. NOT the $0.001 owned read: that needs the caller to own the developer app, and on a registry connect the app is treg''s'}
+    price:
+      value: '0.01'
+      currency: USD
+      per: 1
+      unit: user
+      note: 'one user resource at the User read rate. NOT the $0.001 owned read: that needs the caller to own the developer app, and on a registry connect the app is treg''s'
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
     verified: 2026-07-28
@@ -72,7 +83,18 @@ endpoints:
       queryParams:
         user.fields: {type: string, required: false, example: "id,name,username,description,public_metrics,verified,created_at"}
       note: "for several handles at once use GET /2/users/by?usernames=a,b,c (up to 100) — one request against the cap instead of 100"
-    cost: {type: per_result, value: 0.010, currency: USD, per: 1, unit: user, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.010 per user resource returned; the batch route (/2/users/by?usernames=a,b,c) is priced per user too, so batching saves rate-limit windows, not money'}
+    price:
+      value: '0.01'
+      currency: USD
+      per: 1
+      unit: user
+      note: X bills the app owner $0.010 per user resource returned; the batch route (/2/users/by?usernames=a,b,c) is priced per user too, so batching saves rate-limit windows, not money
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {username: "elonmusk"}
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
@@ -99,7 +121,20 @@ endpoints:
         tweet.fields: {type: string, required: false, note: "public_metrics carries likes/reposts/replies/impressions", example: "id,text,created_at,public_metrics,referenced_tweets"}
         start_time: {type: string, required: false, note: "RFC 3339; the timeline reaches back at most 3,200 posts regardless", example: "2026-07-01T00:00:00Z"}
       note: "each post returned is billed to the app owner at $0.005 — size max_results to what you actually need"
-    cost: {type: per_result, value: 0.005, currency: USD, per: 1, unit: post, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.005 per post returned — pass max_results (5-100, default 10) deliberately; a default-sized page costs ~$0.05'}
+    price:
+      value: '0.005'
+      currency: USD
+      per: 1
+      unit: post
+      note: X bills the app owner $0.005 per post returned — pass max_results (5-100, default 10) deliberately; a default-sized page costs ~$0.05
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
+    settle: {count: {path: response.data}}
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {id: "44196397"}
       queryParams: {max_results: 5, "tweet.fields": "id,text,created_at,public_metrics"}
@@ -109,15 +144,6 @@ endpoints:
     docs_url: https://docs.x.com/x-api/posts/user-posts-timeline-by-user-id
 
   # --- write actions (the `write` capability, scope tweet.write) ------------------------------
-  #
-  # ATTACHING MEDIA IS NOT POSSIBLE UNDER TREG'S CURRENT GRANT. A post carries images or video by
-  # passing media.media_ids, and those ids come from POST /2/media/upload (the chunked
-  # INIT / APPEND / FINALIZE flow), which requires the `media.write` scope. treg's X app requests
-  # tweet.read, tweet.write, users.read and offline.access only — cataloguing the upload route here
-  # would promise access the app does not have. Adding it means putting `media.write` into
-  # oauth_providers.X.scopes["write"] and re-consenting every existing connection.
-  # (Postiz sidesteps this by holding OAuth 1.0a user tokens and signing the legacy v1.1 upload
-  # endpoint — a different credential shape treg does not store.)
   - id: x.x.post.create
     added: '2026-07-28'
     kind: action
@@ -131,13 +157,34 @@ endpoints:
     input:
       body:
         text: {type: string, required: true, note: "the post text — 280 characters on a standard account, 25,000 on X Premium. Every link counts as 23 characters whatever its length", example: "Shipping something new today."}
+        media: {type: object, required: false, note: "{\"media_ids\": [\"…\"]}: up to 4 pictures, or 1 video; upload them first with x.media-upload (pictures) or x.initialize-media-upload (video)"}
         reply_settings: {type: string, required: false, note: "who may reply: following | mentionedUsers | subscribers | verified. OMIT the field for the default (everyone) — sending the literal 'everyone' is rejected", example: "following"}
         poll: {type: object, required: false, note: "{\"options\": [\"a\",\"b\"], \"duration_minutes\": 1440} — 2 to 4 options, 5 to 10080 minutes. A poll cannot be combined with media"}
         for_super_followers_only: {type: boolean, required: false}
         geo: {type: object, required: false, note: "{\"place_id\": \"…\"}"}
       bodyType: json
-      note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return. Images/video are out of reach, see the block comment above"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.015 per post created — $0.20 when the text carries a URL (the proxy prices the call at the higher rate when it sees one)'}
+      note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return"
+    price:
+      table:
+        - when:
+            - any:
+                - {path: body.text, op: contains, value: 'http://'}
+                - {path: body.text, op: contains, value: 'https://'}
+                - {path: body.text, op: contains, value: 'www.'}
+          value: '0.2'
+        - {when: [{any: [{path: body.text, op: absent}, {path: body.text, op: present}]}], value: '0.015'}
+      fallback: {value: '0.2', note: the most one post costs}
+      display: {unit: call, value: '0.015', variable: true}
+      currency: USD
+      per: 1
+      unit: call
+      note: X bills the app owner $0.015 per post created — $0.20 when the text carries a URL
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 
@@ -160,7 +207,27 @@ endpoints:
         quote_tweet_id: {type: string, required: false, note: "quote-posts the given id instead of replying to it — use INSTEAD of `reply`, not alongside"}
       bodyType: json
       note: "to build a thread, feed each response's data.id into the next call's reply.in_reply_to_tweet_id. Replying to a post whose author restricted replies, or that was deleted, answers 403/404 — each call is all-or-nothing, so a half-posted thread stays half-posted"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'}
+    price:
+      table:
+        - when:
+            - any:
+                - {path: body.text, op: contains, value: 'http://'}
+                - {path: body.text, op: contains, value: 'https://'}
+                - {path: body.text, op: contains, value: 'www.'}
+          value: '0.2'
+        - {when: [{any: [{path: body.text, op: absent}, {path: body.text, op: present}]}], value: '0.015'}
+      fallback: {value: '0.2', note: the most one post costs}
+      display: {unit: call, value: '0.015', variable: true}
+      currency: USD
+      per: 1
+      unit: call
+      note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 

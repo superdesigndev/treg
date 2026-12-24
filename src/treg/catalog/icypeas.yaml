@@ -1,7 +1,7 @@
 provider: icypeas
 source:
   docs: https://api-doc.icypeas.com/
-  openapi: null # Icypeas documents its API on a Docusaurus site; no fetchable OpenAPI document is published
+  openapi: https://api-doc.icypeas.com/openapi.json
   curated: '2026-08-20'
 # VERIFIED 2026-08-20 — every endpoint below was live-called with a real key and returned 2xx with
 # real data. Params and prices were transcribed from the official docs the same day.
@@ -15,7 +15,9 @@ source:
 #   - Terminal statuses seen on the read route: FOUND (result ready) and DEBITED (ready and billed).
 #     Both carry the payload in `results`.
 # The other routes are SYNCHRONOUS and answer with the data inline: /url-search/*, /scrape/*,
-# /find-people, /find-companies, /reverse-email-lookup* all return the result in the first response.
+# /find-people, /find-companies, /reverse-email-lookup*, /sync/phone-search and
+# /sync/bulk-search all return the result in the first response. Phone search is not the email
+# bulk route: /sync/bulk-search takes type "phone-search" and up to 50 emails or profile URLs.
 # Because of that split, the two poll routes are modelled as their own endpoints below; both are
 # free, and an agent that calls a *-search route without them gets nothing but an id.
 #
@@ -23,10 +25,10 @@ source:
 # (agreeing exactly). Nearly everything is billed ON A HIT: a domain scan that finds no address, a
 # profile URL that is not found and a scrape that misses cost nothing. The two exceptions worth
 # budgeting for: /email-verification is charged per address TESTED (0.1 credit, hit or miss), and
-# /reverse-email-lookup is 10 credits per found profile — 500x the cheapest route here and by far
-# the most expensive thing in this file. Both /find-people/count and /find-companies/count are
+# /reverse-email-lookup is 10 credits per found profile. Phone search is 20 credits per person
+# found and nothing when no number comes back, which makes it the most expensive route in this file. Both /find-people/count and /find-companies/count are
 # explicitly free, so an agent should ALWAYS size a lead-database query with a count first: the
-# search itself is 0.02 credit per row returned, and `pagination.size` (max 200) is the price dial.
+# search itself is 1 credit per started 50 rows returned, and `pagination.size` (max 200) is the price dial.
 #
 # Auth is a single API key in a RAW `Authorization` header — no "Bearer", no second credential. The
 # ICYPEAS_SECRET a user also finds in their dashboard signs INBOUND WEBHOOKS and is not used by any
@@ -37,14 +39,26 @@ source:
 # bookkeeping, and it takes the account holder's own email address as a body parameter).
 limits: "per-route: 10 calls/sec on the three single searches, 20-30 calls/sec on scrape / url-search / lead database, 1 call/sec on /bulk-search (up to 5,000 rows), 30 calls/min on /bulk-single-searchs/read, 15 calls/min on /search-files/read"
 pricing_url: https://www.icypeas.com/pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://api-doc.icypeas.com/how-works/credit-cost', checked: '2026-08-20', confidence: documented}
+  # Icypeas answers a request it did not run as a 2xx with `success: false` and neither a search
+  # item nor a bulk file: nothing was done, so nothing is billed.
+  bill:
+    free_when: &unanswered
+      - {path: response.success, op: equals, value: false}
+      - {any: [{path: response.item, op: absent}, {path: response.item, op: empty}, {path: response.item, op: in, value: [false, 0]}]}
+      - {any: [{path: response.file, op: absent}, {path: response.file, op: empty}, {path: response.file, op: in, value: [false, 0]}]}
 
 proposed_capabilities:
   companies.emails.role: "Find a company's role-based email addresses (contact@, support@, info@)"
   people.profile.url: "Find a person's professional profile URL from their name and company"
   companies.profile.url: "Find a company's professional profile URL from its name or domain"
-  people.job.start: "Start a bulk contact-data job over many rows"
   people.job.results: "Collect the finished rows of a contact-data job"
   people.job.status: "Check how far a bulk contact-data job has got"
+proposed_people_data:
+  people.profile.url: true
+  people.job.results: true
+  people.job.status: true
 
 endpoints:
   - id: icypeas.people.email.find
@@ -56,6 +70,19 @@ endpoints:
     path: /email-search
     resource_ownership:
       produces: [{kind: search, path: item._id}]
+    async: &icypeas_single_async
+      id_from: item._id
+      poll:
+        endpoint: icypeas.search.results.read
+        param: {in: body, name: id}
+      status:
+        path: items.0.status
+        progress: [NONE, SCHEDULED, IN_PROGRESS]
+        success: [FOUND, DEBITED, NOT_FOUND, DEBITED_NOT_FOUND]
+        failure: [BAD_INPUT, INSUFFICIENT_FUNDS, ABORTED]
+      result: {path: items.0.results}
+      interval: 3
+    body_allowlist: true
     name: "Find a work email from a name and domain (async)"
     summary: "Find a single email address from a firstname, a lastname and a company domain name"
     input:
@@ -67,17 +94,14 @@ endpoints:
       note: "ASYNC — returns {item: {_id, status}} only. Feed that _id to icypeas.search.results.read to get the address. For more than a handful of people use icypeas.bulk.search instead (up to 5,000 rows per call)"
     test_request:
       body: {firstname: "Patrick", lastname: "Collison", domainOrCompany: "stripe.com"}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
-      unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "1 credit per FOUND email; a search that finds nothing is free"
+      unit: call
+      note: "1 credit per FOUND email; a search that finds nothing is free, so its hold is released"
+    bill: null
+    miss: {when: {any: [{path: response.items.0.results.emails.0, op: absent}, {path: response.items.0.results.emails.0, op: empty}]}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.email.find.json
@@ -92,6 +116,7 @@ endpoints:
     path: /email-verification
     resource_ownership:
       produces: [{kind: search, path: item._id}]
+    async: *icypeas_single_async
     name: "Verify email — catch-all and mail provider (async)"
     summary: "Check whether a specific email address exists and is deliverable, including catch-all detection"
     input:
@@ -101,17 +126,13 @@ endpoints:
       note: "ASYNC — read the verdict with icypeas.search.results.read. The result carries a `certainty` level (e.g. ultra_sure) plus the MX records and mail provider behind the domain"
     test_request:
       body: {email: "patrick@stripe.com"}
-    cost:
-      type: per_call
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "0.1 credit per address TESTED — charged whether or not the address turns out to be valid; ten verifications to a credit"
+      note: 0.1 credit per address TESTED — charged whether or not the address turns out to be valid; ten verifications to a credit
+    bill: {miss: charged, error: charged, free_when: *unanswered}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.email.verify.json
@@ -126,6 +147,8 @@ endpoints:
     path: /domain-search
     resource_ownership:
       produces: [{kind: search, path: item._id}]
+    async: *icypeas_single_async
+    body_allowlist: true
     name: "Find role-based emails at a domain — contact@, support@"
     summary: "Discover a company's role-based addresses — contact@, support@, info@, admin@ and the rest"
     input:
@@ -135,17 +158,14 @@ endpoints:
       note: "ASYNC — read the addresses with icypeas.search.results.read. This finds GENERIC mailbox addresses, not named individuals; for a specific person use icypeas.people.email.find"
     test_request:
       body: {domainOrCompany: "anthropic.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
       note: "1 credit if any email was found for the domain, however many addresses come back; nothing when the scan is empty"
+    bill: null
+    miss: {when: {any: [{path: response.items.0.results.emails.0, op: absent}, {path: response.items.0.results.emails.0, op: empty}]}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.emails.role.json
@@ -162,6 +182,7 @@ endpoints:
     summary: "Collect the result of one email find, verification or domain scan by the id it returned"
     # The listing modes (mode=single|bulk without a file) enumerate every search on the account,
     # and on treg's shared key that is every team's searches. Only an id this team produced is read.
+    kind: utility
     body_allowlist: true
     resource_ownership:
       requires: {kind: search, param: id, in: body}
@@ -171,7 +192,11 @@ endpoints:
       note: "THE POLL ROUTE, and free. Each row's `status` says where the search got to; FOUND / DEBITED mean the payload in `results` is final. Rate limited to 30 calls/min, so poll a couple of seconds apart or register a webhook instead. Bulk rows are read with icypeas.bulk.results.read"
     test_request:
       body: {id: "mP6hHKABeMoKaEB1K1HF"}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: "https://api-doc.icypeas.com/how-works/credit-cost", checked: '2026-08-20', confidence: documented, note: "the rate card prices the search routes; every other route including this one is free"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the rate card prices the search routes; every other route including this one is free
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.search.results.read.json
@@ -195,11 +220,15 @@ endpoints:
         file: {type: string, required: true, note: "the file id returned by icypeas.bulk.search — returns that job's rows in input order", example: "L3mhHKAB9iupLhv96W-F"}
         limit: {type: integer, required: false, min: 1, max: 100, note: "rows per page, default 10, MAX 100", example: 10}
         next: {type: boolean, required: false, note: "true = next page, false = previous page, used with `sorts`"}
-        sorts: {type: "array", required: false, note: "the pagination cursor echoed by the previous response — pass it back to page further"}
+        sorts: {type: array, items: {type: [boolean, number, string, array], items: {type: [number, string]}}, required: false, note: "For the next page, pass the previous response's `sorts` unchanged with `next=true`."}
       note: "Free. Watch icypeas.search.files.read for `finished`, then page through the rows here. Rate limited to 30 calls/min"
     test_request:
       body: {mode: "bulk", file: "L3mhHKAB9iupLhv96W-F", limit: 1}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: "https://api-doc.icypeas.com/how-works/credit-cost", checked: '2026-08-20', confidence: documented, note: "the rows were billed when the job ran; reading them is free"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the rows were billed when the job ran; reading them is free
     verified: '2026-08-20'
     added: '2026-09-28'
     example_response: examples/icypeas.search.results.read.json
@@ -214,28 +243,38 @@ endpoints:
     path: /bulk-search
     resource_ownership:
       produces: [{kind: bulk_file, path: file}]
-    name: "Start a bulk email job (up to 5,000 rows)"
-    summary: "Queue up to 5,000 rows of email discovery, email verification or domain scanning in one call"
+    async:
+      id_from: file
+      poll:
+        endpoint: icypeas.search.files.read
+        param: {in: body, name: file}
+      status:
+        path: files.0.finished
+        progress: ["False"]
+        success: ["True"]
+      result: {path: files.0}
+      interval: 15
+      max_age: 86400
+    name: "Bulk verify or find emails: a list of up to 5,000 in one job"
+    summary: "Bulk email verification of a list of addresses (or email finding from names, or domain scanning): up to 5,000 per call instead of one call per address"
     input:
       body:
         name: {type: string, required: true, note: "your label for the job — how you find it later", example: "Q3 prospect list"}
         task: {type: string, required: true, note: "one of email-search | email-verification | domain-search", example: "email-search"}
-        data: {type: "array[array[string]]", required: true, note: "one array per row. email-search rows are [firstname, lastname, domainOrCompany] (one of the two names may be empty); email-verification and domain-search rows hold a single value. MAX 5,000 rows", example: [["Patrick", "Collison", "stripe.com"]]}
+        data: {type: array, items: {type: array, items: {type: string}}, required: true, minItems: 1, maxItems: 5000, note: "one array per row. email-search rows are [firstname, lastname, domainOrCompany] (one of the two names may be empty); email-verification and domain-search rows hold a single value. MAX 5,000 rows", example: [["Patrick", "Collison", "stripe.com"]]}
         custom: {type: object, required: false, note: "{webhookUrlItem, webhookUrlBulkDone, externalIds, includeResultsInWebhook} — per-row and end-of-job callbacks, your own row ids, and whether results ride in the final webhook"}
       note: "Returns {file, status: 'in_progress'} immediately. Track it with icypeas.search.files.read and collect rows with icypeas.bulk.results.read using that file id. Rate limited to 1 call/sec"
     test_request:
       body: {name: "treg catalog verification", task: "email-search", data: [["Patrick", "Collison", "stripe.com"]]}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      rates: {found: '1', tested: '0.1'}
       currency: credit
-      per: 1
-      unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "the job itself is free to start; each ROW bills at its task's own rate — 1 credit per found email (email-search), 1 credit per domain with a hit (domain-search), 0.1 credit per address tested (email-verification). The figure here is the email-search rate, the dearest of the three, so a verification job costs a TENTH of what this implies"
+      unit: call
+      display: {unit: row, value: '1', maximum: true}
+      note: "each ROW bills at its task's own rate: 1 credit per found email (email-search), 1 credit per domain with a hit (domain-search), 0.1 credit per address tested (email-verification). The hold is every row at its task's rate; the finished file's counts are the bill."
+    reserve: {plugin: icypeas.bulk_rows, max: '5000'}
+    settle: {plugin: icypeas.bulk_billed}
+    bill: null
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.bulk.search.json
@@ -248,6 +287,7 @@ endpoints:
     scope: any_account
     method: POST
     path: /search-files/read
+    kind: utility
     name: "Check bulk job progress"
     summary: "Progress and stats for your bulk searches — how many rows are done, found, aborted or short of credits"
     # Without `file` this lists every bulk job on the account (every team's, on treg's shared key).
@@ -260,7 +300,7 @@ endpoints:
       note: "Watch `finished` (or status='done'), then collect the rows with icypeas.bulk.results.read. Rate limited to 15 calls/min"
     test_request:
       body: {file: "L3mhHKAB9iupLhv96W-F"}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: "https://api-doc.icypeas.com/how-works/credit-cost", checked: '2026-08-20', confidence: documented}
+    price: {value: '0', currency: USD, unit: call}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.search.files.read.json
@@ -281,17 +321,13 @@ endpoints:
       note: "SYNCHRONOUS — the URL comes back in `result` with status FOUND or NOT_FOUND. THE MOST EXPENSIVE ROUTE HERE at 10 credits a hit; resolve in bulk only when the profile is genuinely worth it"
     test_request:
       body: {email: "collison@stripe.com"}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
       note: "10 credits per FOUND profile; a miss is free"
+    miss: {plugin: icypeas.not_found}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.identity.resolve.json
@@ -308,21 +344,19 @@ endpoints:
     summary: "Reverse up to 50 professional email addresses to their profile URLs in one call"
     input:
       body:
-        data: {type: "array[string]", required: true, note: "professional email addresses — MINIMUM 2, MAXIMUM 50 per request", example: ["collison@stripe.com", "patrick@stripe.com"]}
+        data: {type: array, items: {type: string}, required: true, note: "professional email addresses — MINIMUM 2, MAXIMUM 50 per request", example: ["collison@stripe.com", "patrick@stripe.com"]}
       note: "SYNCHRONOUS — results come back in `data`, one entry per input address, in order. Same 10-credit-per-hit rate as the single route, so a full 50-address call can cost 500 credits: check the addresses are worth it first"
     test_request:
       body: {data: ["collison@stripe.com", "patrick@stripe.com"]}
-    cost:
-      type: per_result
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
       note: "10 credits per FOUND profile; addresses that resolve to nothing are free"
+    reserve: {entities: {from: body.data, max: 50}}
+    settle: {count: {path: 'response.data[status=FOUND]'}}
+    bill: {miss: charged, error: charged, free_when: *unanswered}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.identity.resolve.bulk.json
@@ -342,21 +376,23 @@ endpoints:
     input:
       body:
         query: {type: object, required: true, note: "filter object. Person filters: firstname, lastname, currentJobTitle, pastJobTitle, school, languages, skills, location, profileLocation, workLocation, keyword — each {include: [...], exclude: [...]}; totalYearsOfExperience and timeInCurrentCompany take a range like {\">=\": 5, \"<=\": 10}. Company filters come in currentCompany*/pastCompany* pairs: currentCompanyName, currentCompanyId, currentCompanyWebsite, currentCompanyUrn, currentCompany.type, currentCompany.industry, currentCompany.headcount (range), currentCompany.headcountGrowth ({min, max, timespan: 6months|12months|24months})", example: {"currentCompanyWebsite": {"include": ["stripe.com"]}, "currentJobTitle": {"include": ["Engineer"]}}}
-        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, DEFAULT 100 — and it is the price dial, since every row returned costs 0.02 credit. Pass back the `token` from the previous response to page", example: {"size": 1}}
+        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, DEFAULT 100 — and it is the price dial, since every started 50 rows cost 1 credit. Pass back the `token` from the previous response to page", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
       note: "SYNCHRONOUS — rows arrive in `leads` with the profile, current and past employer, location and headline. Locations are best given as alpha-2 country codes (FR, US); a comma narrows them (\"Paris, France\"). ALWAYS size the query with icypeas.people.search.count first — that route is free"
     test_request:
       body: {query: {currentCompanyWebsite: {include: ["stripe.com"]}, currentJobTitle: {include: ["Engineer"]}}, pagination: {size: 1}}
-    cost:
-      type: per_result
-      value: 0.02
+    price:
+      value: '1'
       currency: credit
-      per: 1
+      per: 50
+      round: up
       unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "0.02 credit per row returned — 100 results = 2 credits. `pagination.size` (max 200) sets the bill"
+      note: "1 credit per started 50 rows returned: 1 to 50 rows cost 1 credit, 100 cost 2. The rate card says 0.02 credit per result, and the balance moves by whole credits per search. `pagination.size` (max 200) sets the hold; an empty search is free"
+    provenance: {source: observed, source_url: 'https://api-doc.icypeas.com/credits', checked: '2026-12-23', confidence: verified}
+    reserve: {rows: {param: body.pagination.size, default: {value: 100, source: docs}, max: 200}}
+    settle: {count: {path: response.leads}}
+    bill: {miss: charged, error: charged, free_when: {path: response.success, op: equals, value: false}}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.leads, op: absent}]}
+    miss: {when: [{path: response.leads, op: present}, {path: response.leads, op: empty}]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.search.json
@@ -377,7 +413,12 @@ endpoints:
       note: "FREE and explicitly documented as such. Returns {total, success} — use it to tune a query until the count is sane, then spend credits on the rows"
     test_request:
       body: {query: {currentCompanyWebsite: {include: ["stripe.com"]}, currentJobTitle: {include: ["Engineer"]}}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: "https://api-doc.icypeas.com/how-works/credit-cost", checked: '2026-08-20', confidence: documented, note: "the rate card says retrieving the number of leads matching a query is free"}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: the rate card says retrieving the number of leads matching a query is free
+    miss: {when: {path: response.total, op: in, value: [0, false]}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.search.count.json
@@ -395,21 +436,23 @@ endpoints:
     input:
       body:
         query: {type: object, required: true, note: "filter object: name, lid (profile vanity id), urn (numeric id), companyId (domain / URN / profile URL / vanity name), type (Privately Held, Public Company, Nonprofit, …), industry, location, keyword — each {include: [...], exclude: [...]}; headcount and revenue take ranges like {\">\": 10}; headcountGrowth takes {min, max, timespan: 6months|12months|24months}", example: {"companyId": {"include": ["stripe.com"]}}}
-        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, default 100, and every row costs 0.02 credit", example: {"size": 1}}
+        pagination: {type: object, required: false, note: "{size, token}. size is 1-200, default 100, and every started 50 rows cost 1 credit", properties: {size: {type: integer, required: false, min: 1, max: 200, note: "rows to return, 1-200, default 100", example: 1}, token: {type: string, required: false, note: "the token of the prior page"}}, example: {"size": 1}}
       note: "SYNCHRONOUS — rows arrive in `leads` with name, profile id, description, headcount, industry, website and specialties. Size it with icypeas.companies.search.count first (free)"
     test_request:
       body: {query: {companyId: {include: ["stripe.com"]}}, pagination: {size: 1}}
-    cost:
-      type: per_result
-      value: 0.02
+    price:
+      value: '1'
       currency: credit
-      per: 1
+      per: 50
+      round: up
       unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "0.02 credit per row returned — 100 results = 2 credits"
+      note: "1 credit per started 50 rows returned: 1 to 50 rows cost 1 credit, 100 cost 2. The rate card says 0.02 credit per result, and the balance moves by whole credits per search. An empty search is free"
+    provenance: {source: observed, source_url: 'https://api-doc.icypeas.com/credits', checked: '2026-12-23', confidence: verified}
+    reserve: {rows: {param: body.pagination.size, default: {value: 100, source: docs}, max: 200}}
+    settle: {count: {path: response.leads}}
+    bill: {miss: charged, error: charged, free_when: {path: response.success, op: equals, value: false}}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.leads, op: absent}]}
+    miss: {when: [{path: response.leads, op: present}, {path: response.leads, op: empty}]}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.search.json
@@ -430,7 +473,7 @@ endpoints:
       note: "FREE and explicitly documented as such"
     test_request:
       body: {query: {industry: {include: ["Software Development"]}, headcount: {">": 1000}}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: docs, source_url: "https://api-doc.icypeas.com/how-works/credit-cost", checked: '2026-08-20', confidence: documented}
+    price: {value: '0', currency: USD, unit: call}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.search.count.json
@@ -454,19 +497,11 @@ endpoints:
       note: "SYNCHRONOUS — {result: <profile URL>, status: FOUND|NOT_FOUND}. This is the cheap way into the scrape route: find the URL here, then read the profile with icypeas.people.enrich"
     test_request:
       body: {firstname: "Patrick", lastname: "Collison", companyOrDomain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "1 credit per found URL; a miss is free"
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 1 credit per found URL; a miss is free}
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {path: response.status, op: in, value: [FOUND, NOT_FOUND]}
+    miss: {when: {path: response.status, op: equals, value: NOT_FOUND}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.profile.url.json
@@ -487,19 +522,11 @@ endpoints:
       note: "SYNCHRONOUS — {result: <company profile URL>, status: FOUND|NOT_FOUND}. Pair it with icypeas.companies.enrich to read the profile"
     test_request:
       body: {companyOrDomain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
-      currency: credit
-      per: 1
-      unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "1 credit per found URL; a miss is free"
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 1 credit per found URL; a miss is free}
     # A miss is HTTP 200 with a status other than FOUND; this is what settles it at zero.
-    expect: {json_path: status, equals: FOUND}
+    # NOT_FOUND is a completed lookup (the answer), not a failed request.
+    expect: {path: response.status, op: in, value: [FOUND, NOT_FOUND]}
+    miss: {when: {path: response.status, op: equals, value: NOT_FOUND}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.profile.url.json
@@ -517,21 +544,19 @@ endpoints:
     input:
       body:
         type: {type: string, required: true, note: "'profile' for people or 'company' for companies — this one field decides which shape `data` takes", example: "company"}
-        data: {type: "array[object]", required: true, note: "MAX 50 rows. With type=profile each row is {firstname, lastname, companyOrDomain|jobTitle}; with type=company each row is {companyOrDomain}", example: [{"companyOrDomain": "anthropic.com"}]}
+        data: {type: array, items: {type: object}, required: true, note: "MAX 50 rows. With type=profile each row is {firstname, lastname, companyOrDomain|jobTitle}; with type=company each row is {companyOrDomain}", example: [{"companyOrDomain": "anthropic.com"}]}
       note: "SYNCHRONOUS — `data` comes back one entry per input row, in order. Serves BOTH people and companies (hence the single entry); the per-URL price is the same either way"
     test_request:
       body: {type: "company", data: [{companyOrDomain: "anthropic.com"}]}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
       note: "1 credit per found URL, rows that miss are free — so a 50-row call costs at most 50 credits"
+    reserve: {entities: {from: body.data, max: 50}}
+    settle: {count: {path: 'response.data[status=FOUND]'}}
+    bill: {miss: charged, error: charged, free_when: *unanswered}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.profile.url.bulk.json
@@ -552,17 +577,13 @@ endpoints:
       note: "SYNCHRONOUS — the profile arrives in `result`, with `worksFor` (current roles) and `alumniOf` (past roles) as arrays. The dearest of the scrape routes at 1.5 credits"
     test_request:
       queryParams: {url: "https://www.linkedin.com/in/patrickcollison"}
-    cost:
-      type: per_success
-      value: 1.5
+    price:
+      value: '1.5'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "1.5 credits per found profile; a URL that resolves to nothing is free"
+      note: 1.5 credits per found profile; a URL that resolves to nothing is free
+    miss: {when: {path: response.result, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.people.enrich.json
@@ -583,17 +604,13 @@ endpoints:
       note: "SYNCHRONOUS — the company arrives in `result`, including a structured postal address and an employee-count history. At 0.5 credit this is the cheapest company record in this file"
     test_request:
       queryParams: {url: "https://www.linkedin.com/company/stripe/"}
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
-      note: "0.5 credit per found company; a miss is free"
+      note: 0.5 credit per found company; a miss is free
+    miss: {when: {path: response.result.name, op: absent}}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.companies.enrich.json
@@ -611,22 +628,125 @@ endpoints:
     input:
       body:
         type: {type: string, required: true, note: "'profile' for people or 'company' for companies", example: "company"}
-        data: {type: "array[string]", required: true, note: "profile URLs matching `type`. MAX 50 per request", example: ["https://www.linkedin.com/company/anthropicresearch"]}
+        data: {type: array, items: {type: string}, required: true, note: "profile URLs matching `type`. MAX 50 per request", example: ["https://www.linkedin.com/company/anthropicresearch"]}
       note: "SYNCHRONOUS — `data` comes back one entry per URL, in order, each with the same record shape as the single routes. Serves BOTH people and companies; the price follows the type (1.5 credits per profile, 0.5 per company)"
     test_request:
       body: {type: "company", data: ["https://www.linkedin.com/company/anthropicresearch"]}
-    cost:
-      type: per_result
-      value: 1.5
+    price:
+      table:
+        - {when: [{path: body.type, op: equals, value: company}], value: '0.5'}
+      fallback: {value: '1.5', note: "A profile batch, or any type but company: 1.5 credits per found profile."}
       currency: credit
-      per: 1
       unit: result
-      source: docs
-      source_url: https://api-doc.icypeas.com/how-works/credit-cost
-      checked: '2026-08-20'
-      confidence: documented
+      display: {unit: result, value: '1.5'}
       note: "type=profile bills 1.5 credits per found profile, type=company only 0.5 — the figure here is the dearer of the two, so a company batch costs a third of what it implies. Misses are free"
+    reserve: {entities: {from: body.data, max: 50}}
+    settle: {count: {path: 'response.data[status=FOUND]'}}
+    bill: {miss: charged, error: charged, free_when: *unanswered}
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/icypeas.scrape.bulk.json
     docs_url: https://api-doc.icypeas.com/scrape/scrape-profile-scraper
+
+  - id: icypeas.people.phone.find
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /sync/phone-search
+    name: "Find a person's phone number"
+    summary: "Find a person's phone numbers from an email address or a profile URL."
+    body_allowlist: true
+    input:
+      body:
+        email:
+          type: string
+          required: false
+          note: "Send this or profileUrl, not both. Spaces are removed and the address is lowercased."
+          example: "patrick@stripe.com"
+        profileUrl:
+          type: string
+          required: false
+          note: "A person's profile URL. https:// is optional. A company page or a Sales Navigator URL is refused."
+          example: "https://www.linkedin.com/in/reidhoffman"
+      note: "Send exactly one of email or profileUrl. The answer is immediate. status is FOUND or NOT_FOUND, and phones lists the numbers, best candidate first. A number is E.164 when it can be converted, and otherwise stays in its local form."
+    test_request:
+      body: {profileUrl: "https://www.linkedin.com/in/reidhoffman"}
+    price:
+      value: '20'
+      currency: credit
+      per: 1
+      unit: call
+      note: "20 credits when a phone number is found, however many numbers come back. A miss is free."
+    provenance:
+      source: observed
+      source_url: https://api-doc.icypeas.com/credits
+      checked: '2026-12-10'
+      confidence: verified
+    error:
+      when: {path: response.success, op: equals, value: false}
+      means: "The search did not run, or the input was refused. Nothing is charged."
+    miss:
+      when:
+        any:
+          - {path: response.status, op: equals, value: NOT_FOUND}
+          - {path: response.phones, op: empty}
+      means: "No phone number for this person. Nothing is charged."
+    example_response: examples/icypeas.people.phone.find.json
+    docs_url: https://api-doc.icypeas.com/reference/phone-search
+
+  - id: icypeas.people.phone.find.bulk
+    added: '2026-12-10'
+    verified: '2026-12-10'
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /sync/bulk-search
+    name: "Find phone numbers for up to 50 people"
+    summary: "Find phone numbers for up to 50 people in one call, from emails and profile URLs."
+    body_allowlist: true
+    input:
+      body:
+        type:
+          type: string
+          required: true
+          enum: ["phone-search"]
+          example: "phone-search"
+          note: "The only accepted value. This is not the email bulk search on /bulk-search."
+        data:
+          type: array
+          items: {type: string}
+          required: true
+          minItems: 1
+          maxItems: 50
+          example: ["https://www.linkedin.com/in/reidhoffman"]
+          note: "Each item is an email address or a profile URL. Emails and profile URLs can be mixed. One invalid item rejects the whole call."
+      note: "Synchronous. data comes back in the same order as the input. Each row is FOUND or NOT_FOUND. A row with no number is free."
+    test_request:
+      body: {type: "phone-search", data: ["https://www.linkedin.com/in/reidhoffman"]}
+    price:
+      value: '20'
+      currency: credit
+      per: 1
+      unit: result
+      note: "20 credits per person with status FOUND, however many numbers that person has. A row that misses is free. One invalid item rejects the call before any search."
+    provenance:
+      source: observed
+      source_url: https://api-doc.icypeas.com/credits
+      checked: '2026-12-10'
+      confidence: verified
+    reserve: {entities: {from: body.data, max: 50}}
+    settle: {count: {path: "response.data[status=FOUND]"}}
+    error:
+      when: {path: response.success, op: equals, value: false}
+      means: "The search did not run. Nothing is charged, including for the valid items."
+    miss:
+      when: {path: "response.data[status=FOUND]", op: absent}
+      means: "No phone number for anyone in the call. Nothing is charged."
+    example_response: examples/icypeas.people.phone.find.bulk.json
+    docs_url: https://api-doc.icypeas.com/reference/phone-search

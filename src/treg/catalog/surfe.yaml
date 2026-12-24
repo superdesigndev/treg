@@ -1,0 +1,81 @@
+provider: surfe
+source:
+  docs: https://developers.surfe.com/
+  openapi: null
+  curated: '2026-12-01'
+# A lookup is asynchronous: POST /v2/people/enrich answers 202 with an enrichmentID, and
+# GET /v2/people/enrich/{id} answers IN_PROGRESS until COMPLETED (about 10-15 s for one person).
+# Reading a result again is free. A person with no mobile completes with mobilePhones: [] and is
+# not charged. Landlines come back free in `landlines` and are never charged.
+pricing_url: https://www.surfe.com/pricing/
+limits: "10 requests per second per user, bursts up to 20; over it answers 429. People enrichment is capped at 50,000 people a day, 20,000 an hour and 10,000 a minute (403 past it). No credits left answers 402."
+
+defaults:
+  provenance: {source: vendor_email, source_url: 'https://developers.surfe.com/credits-and-quotas', checked: '2026-12-01', confidence: documented}
+  docs_url: https://developers.surfe.com/public-015-create-people-bulk-enrichment
+
+endpoints:
+  - id: surfe.people.phone.find
+    added: '2026-12-01'
+    example_response: examples/surfe.people.phone.find.submit.json
+    terminal_example_response: examples/surfe.people.phone.find.result.json
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/enrich
+    name: Find a person's mobile number
+    summary: Find a person's mobile number from a LinkedIn profile, or their name and company.
+    async:
+      id_from: enrichmentID
+      poll: {endpoint: surfe.people.phone.find.get, param: {in: pathParams, name: id}}
+      status: {path: status, progress: [IN_PROGRESS], success: [COMPLETED], failure: [FAILED]}
+      result: {path: people}
+      interval: 2
+      max_age: 1800
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        include: {type: object, required: true, enum: [{mobile: true}], example: {mobile: true}, note: "Always {\"mobile\": true}: this tool looks up the mobile number only."}
+        people:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 1
+          items:
+            type: object
+            properties:
+              linkedinUrl: {type: string, note: "When sent, it alone identifies the person."}
+              firstName: {type: string}
+              lastName: {type: string}
+              companyDomain: {type: string, note: "with firstName and lastName"}
+              companyName: {type: string, note: "with firstName and lastName, in place of companyDomain"}
+              externalID: {type: string, note: "Your own id for the person, returned as sent."}
+          example: [{linkedinUrl: "https://www.linkedin.com/in/jane-doe-example"}]
+      note: "One person per call. Send linkedinUrl, or firstName + lastName + companyDomain (or companyName). The answer is an enrichmentID; poll surfe.people.phone.find.get until status is COMPLETED. Numbers are in E.164; a landline found comes back in landlines at no charge."
+    test_request: {body: {include: {mobile: true}, people: [{linkedinUrl: "https://www.linkedin.com/in/jane-doe-example"}]}}
+    price: {value: '0.30', currency: USD, unit: call, note: "Charged only when a mobile number is found; a lookup with no number is free."}
+    miss: {when: {any: [{path: response.people.0.mobilePhones, op: absent}, {path: response.people.0.mobilePhones, op: empty}]}}
+
+  - id: surfe.people.phone.find.get
+    added: '2026-12-01'
+    kind: utility
+    domain: contacts
+    capability: people.phone.find
+    platform: people
+    scope: any_account
+    method: GET
+    path: /v2/people/enrich/{id}
+    name: Get a mobile number lookup result
+    summary: Read a submitted lookup's status and, once COMPLETED, the person's mobile numbers.
+    resource_ownership: {requires: {kind: 'poll:surfe.people.phone.find.get', param: id}}
+    input:
+      pathParams:
+        id: {type: string, required: true, note: "the enrichmentID from surfe.people.phone.find"}
+      note: "status is IN_PROGRESS until COMPLETED. Reading a result, again or after it completed, is free."
+    untestable: "Requires an enrichmentID created by the connected account."
+    price: {value: '0', currency: USD, unit: call, note: "Free."}
+    provenance: null
+    docs_url: https://developers.surfe.com/public-016-get-bulk-enrichment

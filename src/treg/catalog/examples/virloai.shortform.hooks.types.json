@@ -1,0 +1,35 @@
+{
+  "data": {
+    "dimension": "hook_type",
+    "platform": "all",
+    "category": "all",
+    "snapshot_date": "2026-12-23",
+    "types": [
+      {
+        "value": "question",
+        "video_count": 226373,
+        "share_of_corpus": 0.2745,
+        "total_views": 68930107927,
+        "avg_views": 304498,
+        "median_views": 7121,
+        "avg_weighted_score": 3.38,
+        "median_weighted_score": 8.33,
+        "p90_weighted_score": 28.54,
+        "strong_hit_rate": 0.2227
+      },
+      {
+        "value": "bold_claim",
+        "video_count": 163928,
+        "share_of_corpus": 0.1988,
+        "total_views": 56060140632,
+        "avg_views": 341980,
+        "median_views": 10976,
+        "avg_weighted_score": 3.77,
+        "median_weighted_score": 8.79,
+        "p90_weighted_score": 29.79,
+        "strong_hit_rate": 0.2459
+      },
+      "… 5 more item(s) truncated"
+    ]
+  }
+}

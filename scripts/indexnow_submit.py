@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Push every URL in the live sitemap to IndexNow.
+"""Push every URL in the sitemaps robots.txt names to IndexNow.
 
 IndexNow is one POST for up to 10,000 URLs; Bing, Yandex, Seznam and Naver share the feed, so one
 submission reaches all of them. Google does not take IndexNow and retired its sitemap ping; its
-resubmission goes through Search Console via the catalog (`google-search-console.x.webmasters-
-sitemaps-submit`), which needs the property owner's OAuth.
+resubmission goes through Search Console via the catalog
+(`google-search-console.webmasters-sitemaps-submit`), which needs the property owner's OAuth.
 
 Run after a deploy that adds or retitles pages:
 
@@ -32,9 +32,13 @@ def main() -> int:
     base = args.base.rstrip("/")
     host = re.sub(r"^https?://", "", base)
 
-    with urllib.request.urlopen(f"{base}/sitemap.xml", timeout=30) as r:
-        urls = re.findall(r"<loc>([^<]+)</loc>", r.read().decode())
-    print(f"{len(urls)} URLs in {base}/sitemap.xml")
+    with urllib.request.urlopen(f"{base}/robots.txt", timeout=30) as r:
+        sitemaps = re.findall(r"^Sitemap: (\S+)", r.read().decode(), re.M)
+    urls = []
+    for sitemap in sitemaps:
+        with urllib.request.urlopen(sitemap, timeout=30) as r:
+            urls += re.findall(r"<loc>([^<]+)</loc>", r.read().decode())
+    print(f"{len(urls)} URLs in {', '.join(sitemaps)}")
 
     with urllib.request.urlopen(f"{base}/{KEY}.txt", timeout=30) as r:
         served = r.read().decode().strip()
@@ -58,9 +62,9 @@ def main() -> int:
 
     # Google retired its sitemap ping endpoint (June 2023); the only supported path is Search
     # Console, which needs the property owner's OAuth. Through the catalog:
-    #   treg call google-search-console.x.webmasters-sitemaps-submit --method PUT \
+    #   treg call google-search-console.webmasters-sitemaps-submit --method PUT \
     #     --query siteUrl=sc-domain:treg.to --query feedpath=https://treg.to/sitemap.xml
-    print("Google: resubmit through Search Console (google-search-console.x.webmasters-sitemaps-submit)")
+    print("Google: resubmit through Search Console (google-search-console.webmasters-sitemaps-submit)")
     return 0
 
 

@@ -1,0 +1,13 @@
+{
+  "key_id": "REDACTED",
+  "label": "REDACTED",
+  "tier": "TIER",
+  "quota": {
+    "limit": 100,
+    "remaining": 100,
+    "resets_at": "2026-01-01T00:00:00Z",
+    "window": "day"
+  },
+  "doc_notes": "Quota resets at resets_at. Searches, place lookups and this call carry quota headers.",
+  "call_id": "REDACTED"
+}

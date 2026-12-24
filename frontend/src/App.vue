@@ -11,9 +11,9 @@ import SignInDialog from './components/SignInDialog.vue'
 const {
   catalog: CatalogPage, connections: ConnectionsPage, find: SearchPage, provider: ProviderPage, platform: PlatformPage, tools: ToolsPage,
   detail: DetailPage, secrets: SecretsPage, resources: TeamResourcesPage, orgs: TeamPage, activity: ActivityPage,
-  admin: AdminPage, start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
+  start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
 } = pages
-export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, AdminPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
+export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
 </script>
 
 <template>
@@ -55,6 +55,11 @@ export default { ...controller, components: { ...controller.components, ...dialo
           </span>
         </div>
 
+        <div v-if="balanceRefused && !publicCatalog" class="banner auth-warning" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span>This team's balance is {{moneyGlance(Math.max(0,billing.balance_micro))}}, so {{billing.balance_micro>0?'calls that cost more than this':'paid calls'}} are refused. A card is saved, but auto top-up is off.</span>
+          <button v-if="!(view==='orgs' && orgTab==='billing')" class="btn sm primary" @click="orgTab='billing'; go('orgs')">Open Billing</button>
+        </div>
+
         <!-- CATALOG: every platform, by category -->
         <CatalogPage v-if="view==='catalog'" />
 
@@ -83,7 +88,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
         <ActivityPage v-if="view==='activity'" />
 
-        <AdminPage v-if="view==='admin'" />
 
         <GettingStartedPage v-if="view==='start'" />
 
@@ -200,9 +204,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
         </div></div>
     </div>
 
-    <!-- LIST AS VENDOR (an instruction the vendor pastes into THEIR coding agent; it raises the PR) -->
-    <ImportSkillDialog v-if="vendorAsk" />
-
     <!-- REQUEST A TOOL (a "the catalog doesn't have X" report — saved server-side, steers what gets keyed next) -->
     <RequestToolDialog v-if="reqAsk" />
 
@@ -239,6 +240,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
   <!-- SIGN-IN MODAL - a SIBLING of both branches, so the public catalog (which renders the app
        shell, not the logged-out landing) can sign anyone in without navigating away. -->
   <FishVoiceDialog v-if="fishVoiceDialog" />
+  <SandboxDialog v-if="sandboxDialog" />
   <SignInDialog  />
 </div>
 </div>

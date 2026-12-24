@@ -1,0 +1,152 @@
+{
+  "search_metadata": {
+    "id": "search_M92XEY4l2JFoRXoRgkQG3b0J",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:48Z",
+    "request_time_taken": 2.01,
+    "parsing_time_taken": 0.07,
+    "total_time_taken": 2.08,
+    "request_url": "https://www.amazon.com/s?k=Macbook+Pro",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_M92XEY4l2JFoRXoRgkQG3b0J.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_M92XEY4l2JFoRXoRgkQG3b0J"
+  },
+  "search_parameters": {
+    "engine": "amazon_search",
+    "q": "Macbook Pro",
+    "amazon_domain": "amazon.com",
+    "delivery_country": "us"
+  },
+  "search_information": {
+    "query_displayed": "Macbook Pro",
+    "price_min": "$39",
+    "extracted_price_min": 39,
+    "price_max": "$4,400+",
+    "extracted_price_max": 4400,
+    "delivering_to": "Delivering to Edenton 27932"
+  },
+  "filters": [
+    {
+      "type": "Eligible for Free Shipping",
+      "options": [
+        {
+          "text": "Free Shipping by Amazon",
+          "rh": "p_76:1249137011"
+        }
+      ]
+    },
+    {
+      "type": "Condition",
+      "options": [
+        {
+          "text": "New",
+          "rh": "p_n_condition-type:2224371011"
+        },
+        {
+          "text": "Renewed",
+          "rh": "p_n_condition-type:16907720011"
+        },
+        "… 1 more item(s) truncated"
+      ]
+    },
+    "… 48 more item(s) truncated"
+  ],
+  "organic_results": [
+    {
+      "position": 1,
+      "asin": "B0HPGSTXXX",
+      "title": "2026 MacBook Pro Laptop with M6 chip; Space Black",
+      "link": "https://www.amazon.com/Apple-MacBook-powerful-platform-14-2-inch/dp/B0HPGSTXXX/ref=sr_1_1_sspa?dib=eyJ2IjoiMSJ9.eCXLrokJcQU382GBnHWmF3FftjFtfX78CYdaS5cpdDLfd2CnwLDwCYd88MIUBQPLds5I163Ay_4gumer64SkuqaOAhiVIQme3kn6V0cMRUnieQ5094--xFE7npFDdsdxKK3bf1XI1zaZEAAJjDi84UFFKbozODYHza0YDUY8iMCVP7WnwAdGqcUv4i-rX1U-SnLumNkUzGP1FBXwpzI1S484tdMbtQA5zwIXxE0EMOU.N0RYdW-aDJyU04MEFAgNbHngF7zNpF9czHLYhIfO7XE&dib_tag=se&keywords=Macbook+Pro&qid=1797206389&sr=8-1-spons&sp_csd=d2lkZ2V0TmFtZT1zcF9hdGY&psc=1",
+      "brand": "Apple",
+      "rating": 5.0,
+      "reviews": 20,
+      "recent_sales": "3K+ bought in past month",
+      "extracted_recent_sales": 3000,
+      "price": "$1,849.00",
+      "extracted_price": 1849.0,
+      "original_price": "$1,999.00",
+      "extracted_original_price": 1999.0,
+      "original_price_label": "List",
+      "coupon": {
+        "badge_text": "You pay $1,799.00",
+        "text": "with coupon"
+      },
+      "fulfillment": {
+        "standard_delivery": {
+          "text": "FREE delivery Fri, Dec 18",
+          "type": "FREE delivery",
+          "date": "Fri, Dec 18"
+        },
+        "fastest_delivery": {
+          "text": "Or fastest delivery Thu, Dec 17",
+          "type": "Or fastest delivery",
+          "date": "Thu, Dec 17"
+        }
+      },
+      "attributes": [
+        {
+          "name": "Display Size",
+          "value": "14.2 inches"
+        },
+        {
+          "name": "Disk Size",
+          "value": "1 TB"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "is_sponsored": true,
+      "is_overall_pick": true,
+      "thumbnail": "https://m.media-amazon.com/images/I/61ufeEMWgfL._AC_UY218_.jpg"
+    },
+    {
+      "position": 2,
+      "asin": "B0HPMGJJVT",
+      "title": "2026 MacBook Pro with 16.3-inch PROLED XDR Display - Space Black",
+      "link": "https://www.amazon.com/Apple-MacBook-16-3-inch-PROLED-Display/dp/B0HPMGJJVT/ref=sr_1_2_sspa?dib=eyJ2IjoiMSJ9.eCXLrokJcQU382GBnHWmF3FftjFtfX78CYdaS5cpdDLfd2CnwLDwCYd88MIUBQPLds5I163Ay_4gumer64SkuqaOAhiVIQme3kn6V0cMRUnieQ5094--xFE7npFDdsdxKK3bf1XI1zaZEAAJjDi84UFFKbozODYHza0YDUY8iMCVP7WnwAdGqcUv4i-rX1U-SnLumNkUzGP1FBXwpzI1S484tdMbtQA5zwIXxE0EMOU.N0RYdW-aDJyU04MEFAgNbHngF7zNpF9czHLYhIfO7XE&dib_tag=se&keywords=Macbook+Pro&qid=1797206389&sr=8-2-spons&sp_csd=d2lkZ2V0TmFtZT1zcF9hdGY&psc=1",
+      "brand": "Apple",
+      "rating": 5.0,
+      "reviews": 7,
+      "recent_sales": "300+ bought in past month",
+      "extracted_recent_sales": 300,
+      "price": "$3,763.00",
+      "extracted_price": 3763.0,
+      "original_price": "$3,999.00",
+      "extracted_original_price": 3999.0,
+      "original_price_label": "List",
+      "fulfillment": {
+        "standard_delivery": {
+          "text": "Join Prime to get FREE delivery Wed, Dec 16",
+          "type": "Join Prime",
+          "date": "Wed, Dec 16"
+        },
+        "fastest_delivery": {
+          "text": "Or Non-members get FREE delivery Fri, Dec 18",
+          "type": "Or Non-members get FREE delivery",
+          "date": "Fri, Dec 18"
+        }
+      },
+      "attributes": [
+        {
+          "name": "Display Size",
+          "value": "16.3 inches"
+        },
+        {
+          "name": "Disk Size",
+          "value": "1 TB"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "is_sponsored": true,
+      "is_prime": true,
+      "thumbnail": "https://m.media-amazon.com/images/I/71rrAiFYmyL._AC_UY218_.jpg"
+    },
+    "… 16 more item(s) truncated"
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.amazon.com/s?k=Macbook+Pro&page=2&xpid=CjkSzDuOhsnOP&qid=1797206389&ref=sr_pg_1",
+    "other_pages": {
+      "2": "https://www.amazon.com/s?k=Macbook+Pro&page=2&xpid=CjkSzDuOhsnOP&qid=1797206389&ref=sr_pg_2",
+      "3": "https://www.amazon.com/s?k=Macbook+Pro&page=3&xpid=CjkSzDuOhsnOP&qid=1797206389&ref=sr_pg_3"
+    }
+  }
+}

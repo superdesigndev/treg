@@ -11,6 +11,8 @@ export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions
         <div style="padding:26px 26px 22px">
           <template v-if="welcome.step===1">
             <div class="brand" style="color:var(--accent);font-size:15px;letter-spacing:.5px;margin-bottom:12px"><BrandMark/>treg</div>
+            <div v-if="welcome.campaignMicro" class="welcome-campaign">{{money(welcome.campaignMicro)}} free credit from your link was added to your team.</div>
+            <div v-else-if="signupCredit==='withheld'" class="welcome-campaign held">No signup credit was added to this account. Add credit on the team's Billing tab to make calls, or write to dev@treg.to if you think this is a mistake.</div>
             <h2 style="margin:0 0 8px;font-size:20px">Which agent are you using?</h2>
             <p class="sub" style="margin:0 0 18px">Choose your agent for the best setup instructions.</p>
             <treg-agent-picker v-model="welcome.agent" :icon="agentIcon"></treg-agent-picker>
@@ -20,7 +22,7 @@ export default { components: { BrandMark, TregAgentPicker, TregSetupInstructions
             </div>
           </template>
           <template v-else-if="welcome.step===2">
-            <treg-setup-instructions :agent="welcomeAgent" :icon="agentIcon" :command="welcomeSetupCmd" :base="proxy" :team="activeSlugNow || '<team-slug>'" :token="myToken" :show-token="startTokenShow" :copied="startCopied==='wc'" @copy="copyStart($event,'wc')" @toggle-token="startTokenShow=!startTokenShow" @plugin="track('onboarding_plugin_install_clicked',{agent:welcome.agent})" @connector="track('onboarding_connector_add_clicked',{agent:welcome.agent})"></treg-setup-instructions>
+            <treg-setup-instructions :agent="welcomeAgent" :icon="agentIcon" :command="welcomeSetupCmd" :base="proxy" :team="activeSlugNow || '<team-slug>'" :token="myToken" :show-token="startTokenShow" :copied="startCopied==='wc'" @copy="track('onboarding_setup_copied',{agent:welcome.agent}); copyStart($event,'wc')" @toggle-token="startTokenShow=!startTokenShow" @plugin="track('onboarding_plugin_install_clicked',{agent:welcome.agent})" @connector="track('onboarding_connector_add_clicked',{agent:welcome.agent})"></treg-setup-instructions>
             <div class="wc-foot">
               <a href="#" class="sub" @click.prevent="welcome.step=1">← Back</a>
               <button class="btn primary" @click="welcome.step=3">Next →</button>

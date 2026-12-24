@@ -1,0 +1,66 @@
+{
+  "status": "success",
+  "msg": "success",
+  "article": {
+    "id": "QXJ0aWNsZUVudGl0eToyMDMwNzQ3NTkzMDY0NzgzODcy",
+    "author": {
+      "type": "user",
+      "userName": "ShehjadTaus",
+      "url": "https://x.com/ShehjadTaus",
+      "twitterUrl": "https://twitter.com/ShehjadTaus",
+      "id": "1306963249275891714",
+      "name": "Taus",
+      "isVerified": false,
+      "isBlueVerified": true,
+      "verifiedType": null,
+      "profilePicture": "https://pbs.twimg.com/profile_images/2111981595079163904/qsCjvRfi_normal.jpg",
+      "coverPicture": "https://pbs.twimg.com/profile_banners/1306963249275891714/1757531554",
+      "description": "Building at http://superdesign.dev | http://treg.to \n\nRandom stuff\n- https://www.dolofi.app,\n- https://www.goodzai.com",
+      "location": "Dhaka, Bangladesh",
+      "followers": 198,
+      "following": 328,
+      "tweets": 2730,
+      "listed": 3,
+      "canDm": true,
+      "createdAt": "Fri Sep 18 14:30:01 +0000 2020",
+      "favouritesCount": 2885,
+      "statusesCount": 2730,
+      "mediaCount": 142,
+      "pinnedTweetIds": [
+        "2109257043668611430"
+      ]
+    },
+    "replyCount": 0,
+    "likeCount": 3,
+    "quoteCount": 0,
+    "viewCount": 71,
+    "createdAt": "Sun Mar 08 20:54:20 +0000 2026",
+    "title": "AI This Week: From Pentagon Risks to 🦞 Lobster Meetups ",
+    "preview_text": "Summary\nThis week the AI world is split between government‑level power plays and ground‑level creative revolutions. From the Pentagon labeling Anthropic a “supply‑chain risk” to a lobster‑themed",
+    "cover_media_img_url": "https://pbs.twimg.com/media/HC6rYYEbkAAwUNE.jpg",
+    "contents": [
+      {
+        "type": "header-two",
+        "text": "Summary"
+      },
+      {
+        "type": "unstyled",
+        "text": "This week the AI world is split between government‑level power plays and ground‑level creative revolutions. From the Pentagon labeling Anthropic a “supply‑chain risk” to a lobster‑themed OpenClaw meetup, the industry is proving that AI is both a strategic asset and a cultural phenomenon. Let’s dive into the stories that matter most for your organization.",
+        "inlineStyleRanges": [
+          {
+            "length": 28,
+            "offset": 40,
+            "style": "Bold"
+          },
+          {
+            "length": 33,
+            "offset": 73,
+            "style": "Bold"
+          },
+          "… 2 more item(s) truncated"
+        ]
+      },
+      "… 26 more item(s) truncated"
+    ]
+  }
+}

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -108,11 +109,15 @@ class Eligibility:
 
 def eligible(route: OverflowRoute, *, our_cost: dict | None, platform_eligible: bool,
              policy: CapacityPolicy | None, now: datetime | None = None,
-             our_usd: float | None = None) -> Eligibility:
+             our_usd: float | None = None, async_job: bool = False) -> Eligibility:
     """The whole enable rule, in one place, in the order a maintainer would ask the questions."""
     now = now or utcnow_naive()
     if not platform_eligible:
         return Eligibility(False, "endpoint not platform-eligible")
+    if async_job:
+        # The task would live on the aggregator's account: neither the caller nor the settlement
+        # worker can poll it with our key, so its hold could never close on the real outcome.
+        return Eligibility(False, "async job: its task lives on the account that accepted it")
     if policy is not None and not policy.overflow_allowed:
         return Eligibility(False, f"policy for {route.provider} disallows overflow")
     kind = our_unit_kind(our_cost)
@@ -215,13 +220,14 @@ async def apply_sync(db: AsyncSession, candidates: list[dict], *, catalog, now: 
     stops serving at once. `catalog` is the loaded catalog (cost_view / platform_eligible / by id)."""
     now = now or utcnow_naive()
     policies = {p.provider: p for p in (await db.execute(select(CapacityPolicy))).scalars()}
-    existing = {(r.endpoint_id, r.aggregator): r for r in (await db.execute(select(OverflowRoute))).scalars()}
-    by_id = {e["id"]: e for e in catalog.endpoints}
+    existing = {(catalog.id_of(r.endpoint_id), r.aggregator): r
+                for r in (await db.execute(select(OverflowRoute))).scalars()}
+    by_id = catalog.by_id
     seen: set[tuple[str, str]] = set()
     enabled = 0
     disabled: dict[str, int] = {}
     for c in candidates:
-        key = (c["endpoint_id"], c["aggregator"])
+        key = (catalog.id_of(c["endpoint_id"]), c["aggregator"])
         seen.add(key)
         row = existing.get(key)
         if row is None:
@@ -245,7 +251,7 @@ async def apply_sync(db: AsyncSession, candidates: list[dict], *, catalog, now: 
         verdict = eligible(row, our_cost=ep.get("cost") if ep else None,
                            platform_eligible=bool(ep and catalog.platform_eligible(ep)),
                            policy=policies.get(row.provider), now=now,
-                           our_usd=(cost or {}).get("usd"))
+                           our_usd=(cost or {}).get("usd"), async_job=bool(ep and ep.get("async")))
         row.enabled, row.disabled_reason, row.updated_at = verdict.enabled, verdict.reason, now
         if verdict.enabled:
             enabled += 1
@@ -257,10 +263,11 @@ async def apply_sync(db: AsyncSession, candidates: list[dict], *, catalog, now: 
     return SyncResult(len(seen), enabled, disabled)
 
 
-def route_for(routes: list[OverflowRoute], endpoint_id: str) -> list[OverflowRoute]:
+def route_for(routes: list[OverflowRoute], endpoint_id: str, *,
+              id_of: Callable[[str], str]) -> list[OverflowRoute]:
     """Enabled routes for an endpoint in aggregator order — Orthogonal first (plan decision).
 
     No per-request price check here. A fixed-fee discovery route already passed its absolute
     ceiling in `eligible`. Three cents, disclosed, beats a refusal."""
-    mine = [r for r in routes if r.endpoint_id == endpoint_id and r.enabled]
+    mine = [r for r in routes if r.enabled and id_of(r.endpoint_id) == endpoint_id]
     return sorted(mine, key=lambda r: AGGREGATOR_ORDER.index(r.aggregator) if r.aggregator in AGGREGATOR_ORDER else 99)

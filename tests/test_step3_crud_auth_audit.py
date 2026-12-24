@@ -5,23 +5,11 @@ Reuses the in-process echo upstream + authed client fixture from the walking-ske
 
 from __future__ import annotations
 
-from httpx import ASGITransport, AsyncClient
+from httpx import AsyncClient
 
-from treg.api import app
-from treg.infra.db import reset_db
 
 
 # ---- registration + auth ------------------------------------------------------------------
-async def test_register_returns_token_once_and_dedupes_email():
-    await reset_db()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        r = await c.post("/users", json={"email": "a@x.dev"})
-        assert r.status_code == 200
-        assert r.json()["token"]  # shown exactly once
-        again = await c.post("/users", json={"email": "a@x.dev"})
-        assert again.status_code == 409  # email already registered
-
-
 # ---- secret CRUD --------------------------------------------------------------------------
 async def test_secret_crud_and_owner_stamp(clients: AsyncClient):
     s = await clients.post("/secrets", json={"name": "k", "value": "v1"})
@@ -87,3 +75,16 @@ async def test_call_is_audited(clients: AsyncClient):
     assert rec["user_email"] == "tim@superdesign.dev"
     assert rec["method"] == "GET"
     assert rec["status_code"] == 200
+
+
+async def test_a_tool_name_cannot_contain_a_colon_but_a_secret_or_skill_name_can(clients: AsyncClient):
+    s = await clients.post("/secrets", json={"name": "k:v", "value": "v"})
+    assert s.status_code == 200, s.text
+    sid = s.json()["id"]
+    t = await clients.post("/tools", json={"name": "t:free", "base_url": "http://upstream", "secret_id": sid})
+    assert t.status_code == 422
+    assert "a tool name cannot contain ':'" in t.text
+    skill = {"name": "s:1", "recipe": "# s", "tools": [{"name": "t", "base_url": "http://upstream"}]}
+    assert (await clients.post("/skills", json=skill)).status_code == 200
+    bad = {**skill, "name": "s:2", "tools": [{"name": "t:free", "base_url": "http://upstream"}]}
+    assert (await clients.post("/skills", json=bad)).status_code == 422

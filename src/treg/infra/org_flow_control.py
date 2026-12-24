@@ -1,8 +1,8 @@
 """Published Org admission snapshots, read lazily from the shared Redis store.
 
-Pause, rate and concurrency are active. Redis failures allow new
-work; malformed publications retain the last valid rule
-until its original expiry. Accepted work never enters this guard again. The bounded worker cache
+Pause, rate and concurrency are active. An Org whose key is confirmed missing gets the
+configured default limits, if any. Redis failures allow new work; malformed publications retain
+the last valid rule until its original expiry. Accepted work never enters this guard again. The bounded worker cache
 is not durable version history.
 """
 from __future__ import annotations
@@ -26,6 +26,7 @@ _MAX_ORGS = 4096
 _MAX_BYTES = 32768
 _MAX_INT = 2147483647
 _LOG_INTERVAL_S = 5
+_READ_TIMEOUT_S = 0.2
 _clock = time.monotonic
 
 
@@ -43,7 +44,8 @@ class PauseRejected(Exception):
         self.detail = {"error": "org_traffic_paused",
                        "message": "organization new requests are temporarily paused",
                        "retry_after_s": retry_after_s, "config_version": version}
-        super().__init__(self.detail["error"])
+        self.kind = self.detail["error"]
+        super().__init__(self.kind)
 
 
 @dataclass(frozen=True)
@@ -131,6 +133,7 @@ def _emit(event: str, org_id: int, call_ref: str | None, *,
 class Entry:
     snapshot: Snapshot | None = None
     available: bool = False
+    missing: bool = False
     users: int = 0
     next_refresh: float = 0.0
     next_pause_log: float = 0.0
@@ -187,7 +190,7 @@ class Reader:
         # refresh deadline untouched, so the next caller/waiter can retry immediately.
         was_available = entry.available
         try:
-            async with asyncio.timeout(0.2):
+            async with asyncio.timeout(_READ_TIMEOUT_S):
                 async with self.reads:
                     raw = await kv.store().read_org_flow_control(org_id)
         except asyncio.CancelledError:
@@ -200,6 +203,7 @@ class Reader:
             self._failed(entry, org_id, call_ref, "redis_unavailable")
             return
         entry.available = True
+        entry.missing = raw is None
         if raw is None:
             if entry.snapshot is not None or not was_available:
                 _emit("org_flow_control_version_observed", org_id, call_ref, config_version=0,
@@ -226,7 +230,8 @@ class Reader:
                   rate_limit={"rps": snapshot.rate_limit.rps, "burst": snapshot.rate_limit.burst}
                   if snapshot.rate_limit else None)
 
-    async def check(self, org_id: int, call_ref: str | None, refresh_s: float) -> Snapshot | None:
+    async def check(self, org_id: int, call_ref: str | None, refresh_s: float,
+                    default: Snapshot | None = None, *, pause: bool = True) -> Snapshot | None:
         entry = self._entry(org_id, call_ref)
         if entry is None:
             return None
@@ -240,7 +245,9 @@ class Reader:
             if not entry.available:
                 return None
             snapshot = entry.snapshot
-            if snapshot is not None and snapshot.pause_until is not None:
+            if snapshot is None:
+                return default if entry.missing else None
+            if pause and snapshot.pause_until is not None:
                 remaining = (snapshot.pause_until - _utcnow()).total_seconds()
                 if remaining > 0:
                     retry = max(1, math.ceil(remaining))
@@ -267,9 +274,21 @@ def reset() -> None:
     _reader = Reader()
 
 
-async def check(org_id: int, call_ref: str | None = None) -> Snapshot | None:
-    """Called once with trusted Caller identity, before root financial/provider work."""
+def default_snapshot(settings) -> Snapshot | None:
+    """The limits an Org with no published key gets; version zero, never a pause."""
+    limit = settings.org_flow_control_default_max_in_flight
+    rps = settings.org_flow_control_default_rps
+    if limit is None and rps is None:
+        return None
+    rate = RateLimit(rps, settings.org_flow_control_default_burst) if rps is not None else None
+    return Snapshot(0, None, "", limit, rate)
+
+
+async def check(org_id: int, call_ref: str | None = None, *, pause: bool = True) -> Snapshot | None:
+    """Called once with trusted Caller identity, before root financial/provider work. Refuses a
+    paused team unless `pause` is False; returns its limits either way."""
     settings = get_settings()
     if not settings.org_flow_control_enabled:
         return
-    return await _reader.check(org_id, call_ref, settings.org_flow_control_refresh_s)
+    return await _reader.check(org_id, call_ref, settings.org_flow_control_refresh_s,
+                               default_snapshot(settings), pause=pause)

@@ -1,0 +1,45 @@
+# The shrink-only list of existing violations of the catalog schema. An entry may only be removed:
+# CI fails on a use the list does not name, on an entry nothing uses any more, and on any entry the
+# base branch does not have (scripts/catalog_shrink_only.py).
+
+# Keys only one provider uses. A second provider may not start using one; each leaves with a
+# plugin, a second provider or its module's regrouping.
+endpoint_keys:
+  authorization_method: {provider: instagram}
+  authorization_methods: {provider: instagram}
+  authorization_paths: {provider: instagram}
+  caller_email: {provider: crawl4ai}
+  observed_from: {provider: crawl4ai}
+  required_resource: {provider: instagram}
+  required_scopes: {provider: instagram}
+  strict_body: {provider: getleadsio}
+  team_label: {provider: crawl4ai}
+  token_type: {provider: instagram}
+
+# Rows (or a file header's queryParams) whose parameter specs use JSON Schema words nothing
+# reads, until the provider's batch rewrites them.
+unread_input_words:
+  sumble.contact_lists.get: [anyOf]
+  sumble.documentation.search: [description]
+  sumble.job_functions.lookup: [anyOf, description]
+  sumble.jobs: [additionalProperties, anyOf, description]
+  sumble.organization_lists.get: [anyOf]
+  sumble.organizations: [additionalProperties, anyOf, description]
+  sumble.organizations.signals: [anyOf, description]
+  sumble.people: [additionalProperties, anyOf, description]
+  sumble.projects.lookup: [description]
+  sumble.signals.priority: [additionalProperties, anyOf, description, examples]
+  sumble.signals.priority.relevance: [anyOf, description]
+  sumble.signals.search: [additionalProperties, anyOf, description, examples]
+  sumble.support: [anyOf]
+  sumble.support.data_quality: [anyOf]
+  sumble.teams: [additionalProperties, anyOf, description]
+  sumble.technologies.categories.lookup: [description]
+  sumble.technologies.lookup: [description]
+
+# Data the strict models or the validator's rules reject, each to be fixed in its own small PR.
+rejected:
+  - {at: datagma.yaml, path: proposed_capabilities, reason: an empty mapping; drop the key}
+  - {at: zerobounce.yaml, path: proposed_capabilities, reason: an empty mapping; drop the key}
+  - {at: aviato.people.email.find.personal, path: states, reason: verified and untestable at once; one state per row}
+  - {at: fiber-ai.people.contacts.reveal.personal, path: states, reason: verified and untestable at once; one state per row}

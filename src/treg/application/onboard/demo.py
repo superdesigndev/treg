@@ -18,7 +18,14 @@ from sqlmodel import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import crypto
-from ...domain.governance.teams import cascade_delete_org, drop_member_deny_rules, require_owned_team_slot
+from ...domain.governance.teams import (
+    unique_slug,
+    ErasedArchive,
+    cascade_delete_org,
+    finish_archive_erasure,
+    drop_member_deny_rules,
+    require_owned_team_slot,
+)
 from ...domain.identity.access import lock_user
 from ...domain.identity import api_keys as managed_keys
 from .models import CallRecord, Membership, Org, Secret, Tool, User
@@ -46,13 +53,6 @@ def _slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", (s or "").lower()).strip("-") or "team"
 
 
-async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while (await db.execute(select(Org).where(Org.slug == slug))).scalar_one_or_none() is not None:
-        slug, i = f"{base}-{i}", i + 1
-    return slug
-
-
 async def existing_demo_org(db: AsyncSession, owner: User) -> Org | None:
     """The demo team this user already owns, if any (onboarding is idempotent)."""
     mems = (await db.execute(select(Membership).where(
@@ -75,7 +75,7 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
     await require_owned_team_slot(db, owner.id)
     name = (team_name or "").strip() or "Acme Design"
-    org = Org(name=name, slug=await _unique_slug(_slug(name), db), demo=True)
+    org = Org(name=name, slug=await unique_slug(_slug(name), db), demo=True)
     db.add(org)
     await db.flush()
 
@@ -125,12 +125,12 @@ async def provision(db: AsyncSession, owner: User, team_name: str) -> dict:
 
 async def reset(db: AsyncSession, owner: User) -> dict:
     """Remove every demo team this owner has, plus any demo users left with no memberships."""
-    removed = []
+    removed, erased = [], ErasedArchive()
     while True:
         org = await existing_demo_org(db, owner)
         if org is None:
             break
-        await cascade_delete_org(org, db)  # the shared cascade, never a private table list
+        await cascade_delete_org(org, db, erased=erased)  # the shared cascade, never a private table list
         removed.append(org.slug)
         await db.flush()
     # dashboard flow: demo teammates the user invited into their OWN (real) teams — drop those memberships
@@ -151,6 +151,8 @@ async def reset(db: AsyncSession, owner: User) -> dict:
             # `DenyRule.user_id` is a foreign key: sweep first or Postgres refuses the delete.
             await drop_member_deny_rules(db, u.id)
             await db.delete(u)
+    await db.flush()
+    await finish_archive_erasure(db, erased)
     await db.commit()
     return {"removed": removed}
 
@@ -159,12 +161,12 @@ async def reset(db: AsyncSession, owner: User) -> dict:
 GUIDED_TEAMMATE = {"name": "Alex Rivera", "email": f"alex@{DEMO_DOMAIN}", "role": "member"}
 
 
-async def seed_tool(db: AsyncSession, org: Org, owner_email: str) -> dict:
+async def seed_tool(db: AsyncSession, org: Org, owner_email: str, sealed_value: str) -> dict:
     """Pre-seed the working echo tool (+ its secret) into the user's own team, so the no-key call
-    works without tool-setup friction. Idempotent."""
+    works without tool-setup friction. Idempotent. `sealed_value` is the echo key, already sealed."""
     if (await db.execute(select(Tool).where(Tool.org_id == org.id, Tool.name == DEMO_TOOL))).scalar_one_or_none() is not None:
         return {"tool": DEMO_TOOL, "reused": True}
-    secret = Secret(org_id=org.id, name="echo-key", owner=owner_email, kind="env", value=crypto.encrypt(DEMO_SECRET_VALUE))
+    secret = Secret(org_id=org.id, name="echo-key", owner=owner_email, kind="env", value=sealed_value)
     db.add(secret)
     await db.flush()
     db.add(Tool(org_id=org.id, name=DEMO_TOOL, owner=owner_email, base_url=DEMO_BASE, host="postman-echo.com",

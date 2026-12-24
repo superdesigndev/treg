@@ -1,6 +1,6 @@
 """The hub manifest validator — pure rules over one `recipe.json`, no I/O.
 
-A hub tool is a tool a maker publishes on treg, made of other tools (docs/HUB-DECISIONS.md). Its
+A hub tool is a tool a maker publishes on treg, made of other tools. Its
 manifest is the reviewer's whole view of it: what it takes, which tools it may reach, what it
 returns, what it costs. Every refusal here names the FIELD and the RULE, because the maker is
 usually an agent that must fix the file without a person reading a stack trace.
@@ -14,10 +14,11 @@ an `example` or a `default`, so the first run and the gallery both work; an `int
 from __future__ import annotations
 
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 from typing import Any
 
-# The ceilings of version one (docs/HUB-DECISIONS.md). A manifest may declare smaller limits,
+# The ceilings of version one. A manifest may declare smaller limits,
 # never larger.
 MAX_STEPS = 20
 MAX_WALL_S = 120
@@ -28,7 +29,7 @@ MAX_SUMMARY = 200
 MAX_README = 4000
 MAX_PRICE_USD = 100.0
 MAX_COST_USD = 100.0
-# One pricing rule per kind (docs/hub-pricing-decisions.md):
+# One pricing rule per kind:
 #   steps  -> {"price_usd": N}: a fixed price per successful run; a JSON recipe has no code to count.
 #   script -> {"max_price_usd": N}: the script prices itself with ctx.charge(usd, note) (a fee, per
 #             result, a margin on ctx.call's cost_usd, a vendor's cost); N is the most one run may
@@ -95,7 +96,7 @@ def _is_number(v: Any) -> bool:
 def validate(
     raw: Any,
     *,
-    catalog_ids: set[str],
+    catalog_ids: Container[str],
     own_tools: set[str],
     hub_ids: frozenset[str] | set[str] = frozenset(),
     capabilities: frozenset[str] | set[str] | None = None,
@@ -148,7 +149,7 @@ def validate(
         output = _validate_output_steps(raw.get("output"))
 
     pricing_public, pricing_micro = _validate_pricing(raw, is_script=has_script)
-    # The job this tool does, in the catalog's words (docs/hub-listing-decisions.md): only a
+    # The job this tool does, in the catalog's words: only a
     # proposal. It takes effect when treg approves the listing, which puts the tool beside the
     # catalog providers of that job.
     capability = raw.get("capability")
@@ -219,7 +220,7 @@ def _validate_inputs(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _validate_uses(raw: Any, catalog_ids: set[str], own_tools: set[str],
+def _validate_uses(raw: Any, catalog_ids: Container[str], own_tools: set[str],
                    hub_ids: frozenset[str] | set[str], allow_empty: bool = False) -> list[str]:
     if not isinstance(raw, list) or (not raw and not allow_empty):
         raise _fail("uses", "a non-empty list of the tools this recipe may call")
@@ -266,7 +267,7 @@ def _validate_limits(raw: Any) -> dict[str, Any]:
     return {"steps": steps, "wall_s": wall, "cost_usd": cost}
 
 
-def _validate_price(raw: Any) -> int:
+def validate_price(raw: Any) -> int:
     import math
     if _is_number(raw) and not math.isfinite(float(raw)):
         raise _fail("price_usd", "a finite number")
@@ -278,7 +279,7 @@ def _validate_price(raw: Any) -> int:
     return int(micro)
 
 
-def _money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
+def money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
     """A dollar amount in the range 0..MAX_PRICE_USD, at most 6 decimals, as a micro-dollar int."""
     import math
     if not _is_number(raw) or not math.isfinite(float(raw)):
@@ -317,14 +318,14 @@ def _validate_pricing(raw: dict[str, Any], is_script: bool) -> tuple[dict[str, A
                         "in run.js sets the amount (a fee, per result, a margin, a vendor's cost)")
         if "max_price_usd" not in block:
             return {"mode": "charge", "max_price_usd": 0}, _micro_block("charge")
-        cap = _money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
+        cap = money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
         return {"mode": "charge", "max_price_usd": cap / 1_000_000}, _micro_block("charge", max_charge_micro=cap)
     bad = sorted(set(block) - {"price_usd"})
     if bad:
         raise _fail(f"pricing.{bad[0]}", "a JSON recipe's pricing is only `price_usd`, a fixed price per "
                     "successful run; a variable price needs a script and ctx.charge")
-    micro = (_money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
-             else _validate_price(raw.get("price_usd", 0)))
+    micro = (money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
+             else validate_price(raw.get("price_usd", 0)))
     return {"mode": "per_call", "price_usd": micro / 1_000_000}, _micro_block("per_call", price_micro=micro)
 
 
@@ -465,7 +466,7 @@ def seller_part_micro(manifest: dict[str, Any], observed_price_micro: int | None
 
 def range_label(manifest: dict[str, Any], low_micro: int | None, high_micro: int | None) -> str:
     """The headline price a caller reads: what one successful run has actually cost, steps and
-    seller price together, over recent runs (docs/hub-pricing-decisions.md). One number when
+    seller price together, over recent runs. One number when
     every run cost the same, a range otherwise, and before any run the declared price with the
     steps unknown."""
     p = stored_pricing(manifest)
@@ -599,8 +600,8 @@ def validate_readme(raw: Any) -> str:
     return raw
 
 
-# A hub tool beside catalog providers needs a success rate to compare, and a new one has no runs
-# (docs/hub-listing-decisions.md). It starts at SEED_OK_RATE counted as SEED_RUNS runs; each
+# A hub tool beside catalog providers needs a success rate to compare, and a new one has no runs.
+# It starts at SEED_OK_RATE counted as SEED_RUNS runs; each
 # run by another team moves it, so after ~20 real runs the seed barely counts. Until then the number
 # is marked `estimated`.
 SEED_OK_RATE = 0.9

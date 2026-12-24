@@ -1,0 +1,85 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1562,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: hackernews-user: pg: 100 of 10695 posts on this page"
+      ]
+    },
+    "recipe": "hackernews-user",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://hacker-news.firebaseio.com/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "units": 3
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AZDQt-g0jlbkWOUM_Am06_pNGYcZhfZ2z3PSJ3ACE1XOfW5Fq2I8bCUVX4tv0-Qa2xSArO1m_ryf9sAphc-JhovaBeO8g1EclFvc-u0DqKpXFHjZNKjjKZdhtLWfun-kAIWxcjc4k-w1YZZ6YLgmsPga1O1AQ-4Nv771QriyqXSgtUWDrl8TZTxIjsuw2R4",
+  "request_id": "req_f529e39a78cc2053",
+  "rows": [
+    {
+      "type": "user",
+      "id": "pg",
+      "author": "pg",
+      "karma": 157316,
+      "title": null,
+      "url": null,
+      "text": "Bug fixer.",
+      "points": null,
+      "comments": null,
+      "parent": null,
+      "created": "2006-10-09T18:21:32Z",
+      "hn_url": "https://news.ycombinator.com/user?id=pg"
+    },
+    {
+      "type": "comment",
+      "id": "39667625",
+      "author": "pg",
+      "karma": null,
+      "title": "The Best Essay",
+      "url": null,
+      "text": "In earlier drafts I wrote \"the existence of some set of best\nessays follows necessarily\" but it sounded so pedantic that it didn't seem worth keeping just to protect myself from being accused of not understanding the distinction between a partial and total order. I assumed anyone reading it in good faith would understand what I was saying.",
+      "points": null,
+      "comments": null,
+      "parent": "39662907",
+      "created": "2024-03-11T12:57:11Z",
+      "hn_url": "https://news.ycombinator.com/item?id=39667625"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "took_ms": 1564,
+  "tool": "hackernews-user",
+  "usage": {
+    "credits": 0.99
+  }
+}

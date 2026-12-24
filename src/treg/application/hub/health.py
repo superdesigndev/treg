@@ -1,7 +1,8 @@
-"""Health of a hub tool (docs/HUB-DECISIONS.md round 2 q8, round 5 q7), and the scheduled check.
+"""Health of a hub tool, and the scheduled check.
 
 Health is DERIVED, never stored: a version is `failing` when its last three runs (callers' runs
-and scheduled checks alike) all failed, else `ok`; `unknown` before any run. Nothing to keep in
+and scheduled checks alike) all failed, else `ok`; `unknown` before any run. A run stopped because
+a step named someone on the opt-out list is not the tool's failure and is passed over. Nothing to keep in
 sync, nothing to migrate. A failing tool stays callable; the public page and `catalog_get` say
 the state, and the maker's next passing run or check clears it.
 
@@ -18,12 +19,25 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import and_, case, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...models import HubRun, HubTool, Membership, Org, User
+from ..call.suppression_answer import REFUSALS as ANSWER_REFUSALS
+from ..call.types import SUPPRESSION_REFUSALS
 
 FAILS_IN_A_ROW = 3
+
+
+def counts_as_run():
+    """A SQL filter, true for every run that counts. A run stopped because a step named someone on
+    the opt-out list, or whose output the opt-out check withheld or could not finish, is not the
+    tool's failure, so health, the run log, reliability and sales leave it out."""
+    stopped = and_(HubRun.status == "stopped",
+                   HubRun.error["error"].as_string().in_(sorted(SUPPRESSION_REFUSALS | ANSWER_REFUSALS)))
+    return case((stopped, 0), else_=1) == 1
+
+
 CHECK_EMAIL = "hub-check"
 
 
@@ -38,7 +52,7 @@ class Health:
 async def health_of(db: AsyncSession, tool_id: str, version: int, check_result: dict | None) -> Health:
     rows = (await db.execute(
         select(HubRun.status, HubRun.started_at)
-        .where(HubRun.tool_id == tool_id, HubRun.version == version)
+        .where(HubRun.tool_id == tool_id, HubRun.version == version, counts_as_run())
         .order_by(HubRun.started_at.desc()).limit(FAILS_IN_A_ROW))).all()
     if not rows:
         return Health("unknown", 0, None, check_result)
@@ -115,7 +129,7 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
     """Run `check.json` for one version as its maker, through the runner, and store the verdict on
     the row. Returns the verdict. Does not commit."""
     from ..call.service import create_call_context, execute_call
-    from ..call.types import CallFailure, CallInput, CallerSnapshot
+    from ..call.types import CallFailure, CallInput, CallerSnapshot, CallOptions, ClientInfo, Origin
     from . import runner as hub_runner
 
     caller = await _maker_caller(db, row)
@@ -134,14 +148,14 @@ async def check_as_maker(db: AsyncSession, row: HubTool, upstream_client) -> dic
     snapshot = replace(snapshot, user=UserSnapshot(id=snapshot.user.id, email=CHECK_EMAIL))
     call_input = CallInput(
         method="POST", raw_rest=f"{row.tool_id}@{row.version}",
-        raw_headers=((b"x-treg-client", b"hub-check"), (b"content-type", b"application/json")),
+        raw_headers=((b"content-type", b"application/json"),),
         query_items=(), raw_query="", body=_Bytes(payload),
-        caller=snapshot, client_ip="127.0.0.1", catalog_only=False)
+        caller=snapshot, origin=Origin(), client=ClientInfo(name="hub-check"),
+        options=CallOptions(run_max_cost="5.00"), catalog_only=False)
     context = create_call_context(call_input)
     try:
         response, charged = await hub_runner.run_hub_tool(
-            context, row, payload, lambda name: "5.00" if name == hub_runner.RUN_MAX_COST_HEADER else None,
-            upstream_client, execute_call, audit_client="hub-check")
+            context, row, payload, upstream_client, execute_call, audit_client="hub-check")
         raw = b"".join([chunk async for chunk in response.body_stream])
         await response.close()
         body = json.loads(raw) if raw else {}

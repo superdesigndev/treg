@@ -3,11 +3,13 @@
 from dataclasses import dataclass
 from datetime import datetime
 
+import httpx
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 
 from ..domain.governance import teams
-from ..domain.identity.access import _is_machine_email, _norm_email
+from ..domain.identity.emails import is_machine_email, norm_email
+from ..infra import workos
 from ..infra.db import session_maker
 from ..models import (EnterpriseDirectoryUser, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOEvent,
                       EnterpriseSSOIdentity, Membership, Org, User)
@@ -67,6 +69,25 @@ async def configured_team(org_id: int) -> tuple[Org, EnterpriseSSO]:
         return org, config
 
 
+async def domain_status(org_id: int, *, workos_api_key: str) -> tuple[str, list[dict[str, str]]]:
+    """Read the team's WorkOS domains and summarize their verification state."""
+    _, config = await configured_team(org_id)
+    if not config.workos_org_id:
+        return "not_started", []
+    async with httpx.AsyncClient() as client:
+        organization = await workos.get_organization(client, key=workos_api_key,
+            organization=config.workos_org_id)
+    if organization.get("external_id") != str(org_id):
+        raise workos.WorkOSError("WorkOS organization does not belong to this team")
+    domains = [{"domain": item["domain"], "state": item["state"]}
+               for item in (organization.get("domains") or [])
+               if isinstance(item, dict) and isinstance(item.get("domain"), str)
+               and item.get("state") in {"verified", "pending", "failed"}]
+    states = {item["state"] for item in domains}
+    status = next((state for state in ("verified", "pending", "failed") if state in states), "not_started")
+    return status, domains
+
+
 async def bind_workos_org(org_id: int, workos_org_id: str) -> None:
     async with session_maker() as db:
         config = await db.get(EnterpriseSSO, org_id)
@@ -105,8 +126,8 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             raise EnterpriseSSOError("SSO response is missing identity fields")
         if config.connection_id and config.connection_id != connection:
             raise EnterpriseSSOError("SSO response came from another connection")
-        email = _norm_email(email)
-        if _is_machine_email(email):
+        email = norm_email(email)
+        if is_machine_email(email):
             raise EnterpriseSSOError("machine identity cannot sign in")
         # A manual removal belongs to the team and treg account, not to one WorkOS
         # connection. Check before a replacement connection can create a new identity.
@@ -142,6 +163,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
         ))).scalar_one_or_none()
         if identity is not None and (not identity.active or identity.manually_blocked):
             raise EnterpriseSSOError("this team has deactivated the identity")
+        created: set[int] = set()
         if identity is not None:
             user = await db.get(User, identity.user_id)
             if (user is None or user.email != email or identity.connection_id != connection
@@ -161,7 +183,6 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
                         raise signup.BlockedEmailError
                     user = existing_user
                 else:
-                    created: set[int] = set()
                     user = await signup.find_or_create_user(db, email, door="enterprise_sso",
                         created=created, verified=True, reject_unverified_existing=True)
                     if user.id not in created:
@@ -203,6 +224,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             db.add(config)
         _audit(db, org_id, "sso.signin", subject=user.id)
         await db.commit()
+        signup.track_signup(user, created, "enterprise_sso", "")
         return SigninResult(user.id, user.token_version, org.id, org.slug)
 
 
@@ -346,7 +368,7 @@ async def apply_directory_event(event: dict) -> bool:
             idp_id = data.get("idp_id")
             if not all(isinstance(v, str) and v for v in (directory_user_id, email, idp_id)):
                 raise EnterpriseSSOError("directory event is missing identity fields")
-            email = _norm_email(email)
+            email = norm_email(email)
             record = (await db.execute(select(EnterpriseDirectoryUser).where(
                 EnterpriseDirectoryUser.org_id == config.org_id,
                 EnterpriseDirectoryUser.directory_user_id == directory_user_id,
@@ -434,7 +456,7 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
         user_id, idp_id, email = item.get("id"), item.get("idp_id"), item.get("email")
         if not all(isinstance(v, str) and v for v in (user_id, idp_id, email)) or user_id in roster:
             raise EnterpriseSSOError("invalid or duplicate directory user")
-        roster[user_id] = (idp_id, _norm_email(email), item.get("state") == "active")
+        roster[user_id] = (idp_id, norm_email(email), item.get("state") == "active")
     if len({idp_id for idp_id, _, _ in roster.values()}) != len(roster):
         raise EnterpriseSSOError("duplicate IdP identity in directory roster")
     async with session_maker() as db:

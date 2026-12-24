@@ -34,6 +34,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .config import get_settings
+from .domain.catalog import store as catalog_store
+from .domain.catalog.reported_charge import private_path_of
+from .domain.money import margin_ratio
 from .models import AsyncTaskRecord, CallRecord, LedgerEntry
 
 # How far the observed cost may sit from the estimate before the endpoint is worth a human's
@@ -180,6 +183,9 @@ async def price_drift(
         obs_mean = (obs_sum or 0) / calls
         ratio = (obs_mean - est_mean) / est_mean if est_mean > 0 else None
         drifting = abs(ratio) > tolerance if ratio is not None else obs_mean > 0
+        if ratio is not None and private_path_of(catalog_store.load().by_id.get(endpoint_id or "")):
+            # The row bills its catalog price: a provider charge under it is no drift.
+            drifting = ratio > tolerance
         out.append({
             "endpoint_id": endpoint_id, "provider": provider, "calls": calls,
             "estimate_mean_micro": round(est_mean, 3), "estimate_max_micro": int(est_max or 0),
@@ -206,7 +212,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
       * `charged_micro` — what orgs were billed, margin included. Revenue, not cost.
       * `provider_reported_micro` — the provider's own reported charge, summed over the calls where
         it reported one. A true subtotal of the invoice, covering `reported_calls` of `calls`.
-      * `provider_cost_est_micro` — `charged / (1 + margin)`: the whole window's spend backed out of
+      * `provider_cost_est_micro` — `charged / (1 + margin)`, rounded down: the whole window's spend backed out of
         the charge. This is the apples-to-apples invoice comparison, and it is an ESTIMATE for every
         call the provider stayed quiet about.
 
@@ -219,6 +225,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
     )).scalars().all()
 
     margin = float(get_settings().platform_margin or 0.0)
+    numerator, denominator = margin_ratio(margin) if margin > 0 else (1, 1)
     per: dict[str, dict] = {}
     for e in entries:
         meta = e.meta or {}
@@ -240,7 +247,7 @@ async def provider_spend(db: AsyncSession, since: datetime) -> dict:
     rows = []
     for p in per.values():
         charged = p["charged_micro"]
-        cost_est = int(charged / (1.0 + margin)) if margin > 0 else charged
+        cost_est = charged * denominator // numerator if margin > 0 else charged
         rows.append({**p, "orgs": len(p["orgs"]),
                      "charged_usd": usd(charged),
                      "provider_reported_usd": usd(p["provider_reported_micro"]),
@@ -318,7 +325,7 @@ async def repeat_rate(db: AsyncSession, since: datetime, *, top: int = 10) -> di
 async def shared_plan_recovery(db: AsyncSession, since: datetime) -> dict:
     """Fee versus collected, per provider whose rate TREG SET (fx.yaml `kind: treg_shared_plan`).
 
-    This is the monthly review's input (docs/SHARED-PLAN-PRICING-PLAN.md): a flat-fee subscription
+    This is the monthly review's input: a flat-fee subscription
     has no vendor per-call price, so treg publishes its own rate with a stated break-even, and this
     report is what keeps that rate honest over time. It REPORTS; a human edits fx.yaml. An
     auto-adjusting price would move under an agent's feet mid-session, and a rate card that moves on

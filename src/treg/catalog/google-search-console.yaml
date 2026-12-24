@@ -37,15 +37,19 @@ endpoints:
       body:
         startDate: {type: string, required: true, note: "YYYY-MM-DD; data lags ~2 days, so 'today' is always empty", example: "2026-06-01"}
         endDate: {type: string, required: true, example: "2026-06-28"}
-        dimensions: {type: array, required: false, note: "any of query, page, country, device, date, searchAppearance. OMIT for a site TOTAL — summing a dimension does NOT equal the total, because rows below the privacy threshold are withheld", example: ["query"]}
+        dimensions: {type: array, items: {type: string}, required: false, note: "any of query, page, country, device, date, searchAppearance. OMIT for a site TOTAL — summing a dimension does NOT equal the total, because rows below the privacy threshold are withheld", example: ["query"]}
         rowLimit: {type: integer, required: false, note: "1–25000, default 1000", example: 100}
         startRow: {type: integer, required: false, note: "pagination offset", example: 0}
-        dimensionFilterGroups: {type: array, required: false, note: "filters, e.g. [{\"filters\":[{\"dimension\":\"page\",\"operator\":\"contains\",\"expression\":\"/blog/\"}]}]"}
+        dimensionFilterGroups: {type: array, items: {type: object}, required: false, note: "filters, e.g. [{\"filters\":[{\"dimension\":\"page\",\"operator\":\"contains\",\"expression\":\"/blog/\"}]}]"}
         type: {type: string, required: false, note: "web (default) | image | video | news | discover | googleNews", example: "web"}
         dataState: {type: string, required: false, note: "final (default) | all — 'all' includes fresh, still-incomplete data", example: "final"}
       bodyType: json
       note: "request shape previously live-verified via the registry entry's examples. Query data is retained 16 months"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with the connected account; Search Console quotas apply (per-site and per-project QPS/QPD limits), no per-call charge'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; Search Console quotas apply (per-site and per-project QPS/QPD limits), no per-call charge
     test_request:
       pathParams: {siteUrl: "sc-domain:example.com"}
       body: {startDate: "2026-07-01", endDate: "2026-07-21", rowLimit: 2}
@@ -64,7 +68,11 @@ endpoints:
     summary: "List the sites and domains you have access to in Search Console"
     input:
       note: "no parameters. Returns {siteEntry: [{siteUrl, permissionLevel}]}; permissionLevel siteUnverifiedUser means the property is listed but not readable. This is also the connection's health probe and resource picker"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform quotas apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform quotas apply
     test_request: {queryParams: {}}
     verified: 2026-07-28
     added: '2026-07-28'
@@ -86,7 +94,11 @@ endpoints:
         languageCode: {type: string, required: false, note: "BCP-47; controls the language of the human-readable verdict strings", example: "en-US"}
       bodyType: json
       note: "note the /v1/ prefix — NOT webmasters/v3/ (request shape previously live-verified via the registry entry's examples). Returns indexStatusResult (verdict, coverageState, robotsTxtState, canonical URLs) plus mobileUsabilityResult and richResultsResult. Hard-quotaed at 2,000 inspections per site per day"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with the connected account; hard quota of 2,000 URL inspections per property per day'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; hard quota of 2,000 URL inspections per property per day
     test_request:
       body: {inspectionUrl: "https://example.com/", siteUrl: "sc-domain:example.com"}
     verified: 2026-07-28
@@ -108,7 +120,11 @@ endpoints:
       queryParams:
         sitemapIndex: {type: string, required: false, note: "full URL of a sitemap index — returns only the sitemaps it contains"}
       note: "per sitemap: lastSubmitted, lastDownloaded, isPending, warnings, errors, and contents[] with submitted vs indexed counts. Submitting a new one is PUT /webmasters/v3/sites/{siteUrl}/sitemaps/{feedpath} and needs the `write` capability"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform quotas apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform quotas apply
     test_request:
       pathParams: {siteUrl: "sc-domain:example.com"}
     verified: 2026-07-28

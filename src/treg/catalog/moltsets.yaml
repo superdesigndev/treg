@@ -8,17 +8,16 @@ source:
   curated: '2026-09-16'
 pricing_url: https://moltsets.com/pricing
 limits: "Enrichment 15,000 records/5h and 75,000/week; search 7,500 records/5h and 37,500/week. Request limits are 5x the corresponding 5h record limits. Rolling windows are reported by get_account."
-expect: &found
-  json_path: status
-  equals: ok
-  # A 200 `not_found` is a free miss, not a failure: the adapter's `miss` judges it.
-  misses: [not_found]
+defaults:
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: equals, value: not_found}}
 proposed_capabilities:
   linkedin.profile.search: Find professional profiles by name and company
   people.audiences.maid: Convert an email to mobile advertising IDs
-  people.audiences.sha256: Convert a business email to personal-email SHA-256 hashes
-  people.audiences.hashes: Resolve business and personal email hashes from a professional profile
   companies.identify.ip: Identify companies associated with an IP address
+proposed_people_data:
+  linkedin.profile.search: true
+  people.audiences.maid: true
 endpoints:
 - id: moltsets.people.search
   domain: contacts
@@ -39,12 +38,12 @@ endpoints:
       country: {type: string}
       state: {type: string}
       city: {type: string}
-      seniority: {type: string, enum: [Intern, Entry, Senior, Manager, Director, VP, Head, C Suite, Owner, Partner]}
-      industry: {type: string}
-      department: {type: string}
-      functional_area: {type: string}
-      employee_range: {type: string, enum: [1-10, 11-20, 21-50, 51-200, 201-500, 501-1000, 1001-5000, 5001+]}
-      revenue_range: {type: string}
+      seniority: {type: string, enum: [Intern, Entry, Senior, Manager, Director, VP, Head, C Suite, Owner, Partner], note: "One exact value."}
+      industry: {type: string, note: "One exact value. Professional and Business Services, Information Technology, Manufacturing, Retail, Health and Pharmaceuticals, Creative Arts and Entertainment, Construction, Marketing & Advertising, Finance and Banking, Tourism and Hospitality, Non-Profit and Social Services, Food and Beverage, Real Estate, Education, Transportation and Logistics, Media and Publishing, Energy, Government and Public Administration, Automotive, Telecommunications, Agriculture, Utilities."}
+      department: {type: string, note: "One exact value. Operations, Sales, Information Technology, Education, Engineering, Finance, Medical & Health, Marketing, Human Resources, Design, Consulting, Legal."}
+      functional_area: {type: string, note: "Same exact values as department. Use only one of these two filters."}
+      employee_range: {type: string, enum: [1-10, 11-20, 21-50, 51-200, 201-500, 501-1000, 1001-5000, 5001+], note: "One exact value."}
+      revenue_range: {type: string, note: "One exact value. Below $500k, $500k - $1M, $1M - $5M, $5M - $10M, $10M - $20M, $20M - $50M, Above $50M."}
       naics_code: {type: string}
       linkedin_industry: {type: string}
       exclude_company_domain: {type: array, items: {type: string}}
@@ -56,17 +55,20 @@ endpoints:
       limit: {type: integer, min: 1, max: 25, default: 10}
       offset: {type: integer, min: 0, default: 0}
   test_request: {body: {query: treg-nonexistent-person-20260916, limit: 1}}
-  cost: &record_cost
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
     source: docs
     source_url: https://docs.moltsets.com/
     checked: '2026-09-16'
     confidence: verified
-    note: One ordinary record per result; misses and errors are free.
+  reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 25}}
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -101,7 +103,20 @@ endpoints:
       limit: {type: integer, min: 1, max: 25, default: 10}
       offset: {type: integer, min: 0, default: 0}
   test_request: {body: {query: treg-nonexistent-company-20260916, limit: 1}}
-  cost: *record_cost
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
+    source: docs
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 25}}
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Variable result counts cannot yet be settled safely from the generic response contract; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -127,7 +142,19 @@ endpoints:
       company_domain: {type: string}
       count_only: {type: boolean, default: false, note: Free when true.}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid, count_only: true}}
-  cost: *record_cost
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record per result; misses and errors are free.
+  provenance:
+    source: docs
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  settle: {count: {path: response.results.results}}
+  bill: {miss: charged, error: charged}
   platform_blocked: Full searches can return multiple records and count_only has different pricing; connect your own MoltSets key.
   verified: '2026-09-16'
   added: '2026-09-16'
@@ -152,18 +179,17 @@ endpoints:
       company: {type: string}
       company_domain: {type: string}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid}}
-  cost: &success_cost
-    type: per_success
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 1
     unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
     source: observed
     source_url: https://docs.moltsets.com/
     checked: '2026-09-16'
     confidence: verified
-    note: One ordinary record on status ok; status not_found and errors are free.
-  expect: *found
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.email.find.name.json
@@ -187,8 +213,17 @@ endpoints:
       company: {type: string}
       company_domain: {type: string}
   test_request: {body: {name: Treg Nonexistent Person 20260916, company_domain: example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.name.json
@@ -207,8 +242,17 @@ endpoints:
     body:
       email: {type: string, required: true}
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.email.json
@@ -228,8 +272,17 @@ endpoints:
     body:
       linkedin_url: {type: string, required: true}
   test_request: {body: {linkedin_url: https://linkedin.com/in/treg-nonexistent-20260916}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.enrich.linkedin.json
@@ -246,8 +299,19 @@ endpoints:
   summary: Resolve mobile advertising identifiers from an email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.maid.json
@@ -255,7 +319,7 @@ endpoints:
 
 - id: moltsets.people.audiences.sha256
   domain: contacts
-  capability: people.audiences.sha256
+  capability: people.audience.email_hash
   platform: people
   scope: any_account
   method: POST
@@ -264,16 +328,27 @@ endpoints:
   summary: Resolve SHA-256 hashes of personal emails from a business email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
-  verified: '2026-09-16'
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
+  verified: '2026-11-25'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.sha256.json
   docs_url: https://docs.moltsets.com/api-reference/business-email-to-sha256
 
 - id: moltsets.people.audiences.hashes
   domain: contacts
-  capability: people.audiences.hashes
+  capability: people.audience.email_hash
   platform: people
   scope: any_account
   method: POST
@@ -281,10 +356,22 @@ endpoints:
   name: Resolve email hashes from profile
   summary: Resolve business and personal email hashes from a professional profile
   input: *linkedin_input
+  note: Returns SHA-256 and MD5 hashes of the person's business and personal emails. Each *_array field is one hash as a string when the person has one email of that kind.
   test_request: {body: {linkedin_url: https://linkedin.com/in/treg-nonexistent-20260916}}
-  cost: *success_cost
-  expect: *found
-  verified: '2026-09-16'
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
+  verified: '2026-11-25'
   added: '2026-09-16'
   example_response: examples/moltsets.people.audiences.hashes.json
   docs_url: https://docs.moltsets.com/api-reference/linkedin-to-sha256
@@ -300,8 +387,19 @@ endpoints:
   summary: Resolve a professional profile URL from an email
   input: *email_input
   test_request: {body: {email: nobody-20260916@example.invalid}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.linkedin.profile.from-email.json
@@ -321,8 +419,19 @@ endpoints:
     body:
       ip_address: {type: string, required: true}
   test_request: {body: {ip_address: 192.0.2.1}}
-  cost: *success_cost
-  expect: *found
+  price:
+    value: '1'
+    currency: credit
+    per: 1
+    unit: record
+    note: One ordinary record on status ok; status not_found and errors are free.
+  provenance:
+    source: observed
+    source_url: https://docs.moltsets.com/
+    checked: '2026-09-16'
+    confidence: verified
+  expect: {path: response.status, op: in, value: [ok, not_found]}
+  miss: {when: {path: response.status, op: in, value: [not_found]}}
   verified: '2026-09-16'
   added: '2026-09-16'
   example_response: examples/moltsets.companies.identify.ip.json

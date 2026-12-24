@@ -15,11 +15,11 @@ source:
 # 2026-08-20), matching the pricing page verbatim. Dollars come from the credit rate in fx.yaml
 # ($49/mo ÷ 2,000 credits = $0.0245/credit).
 #
-# What is FREE and worth knowing: lead SEARCH itself costs nothing — POST /search and
-# POST /search/count returned full lead records with the credit balance unchanged. You pay only to
-# reveal a contact channel (email / phone / LinkedIn URL). POST /lookalikes/preview is likewise a
-# free look at similar companies; /lookalikes/search is the same query with credits attached.
-# Every /*/filters/* discovery route and every job status/results/list route is free too.
+# Lead search (each cursor page included), the count and POST /lookalikes/preview have a free
+# allowance per account and calendar month; past it every successful call costs credits, one that
+# finds nothing included. The vendor publishes neither figure; the balance moves by 1 credit per
+# call, and every call is priced at that. Every /*/filters/* discovery route and every job
+# status/results/list route is free.
 #
 # Misses are free on every enrichment channel ("costs 1 credit on a hit; a miss is free"), and a
 # repeat enrichment of a person already revealed on this account did not charge again (observed:
@@ -34,7 +34,7 @@ source:
 limits: "429 is a documented response on every route; no numeric rate limit is published"
 pricing_url: https://www.leadsforge.ai/pricing
 endpoints:
-  # --- people search (free) ----------------------------------------------------------------------
+  # --- people search -----------------------------------------------------------------------------
   - id: leadsforge.people.search
     cache:
       ignore_paths: ["cursor"]
@@ -55,7 +55,7 @@ endpoints:
         companyIndustries: {type: object, required: false, note: "{include/exclude}; EXACT values from leadsforge.people.search.filters.industries", example: {include: ["software development"]}}
         companyTypes: {type: object, required: false, note: "{include/exclude}; ids from leadsforge.people.search.filters.company_types", example: {include: ["PRIVATELY_HELD"]}}
         companyFundingRounds: {type: object, required: false, note: "{include/exclude}; ids from leadsforge.people.search.filters.funding_types", example: {include: ["SERIES_B"]}}
-        companyRevenueRanges: {type: array, required: false, note: "values from leadsforge.people.search.filters.revenue_ranges", example: ["small_upper"]}
+        companyRevenueRanges: {type: array, items: {type: string}, required: false, note: "values from leadsforge.people.search.filters.revenue_ranges", example: ["small_upper"]}
         companyEmployeeNumberRange: {type: object, required: false, note: "{min, max}", example: {min: 50, max: 500}}
         companyFoundedYearRange: {type: object, required: false, note: "{min, max}", example: {min: 2010, max: 2024}}
         companyYearsInBusinessRange: {type: object, required: false, note: "{min, max}"}
@@ -73,22 +73,26 @@ endpoints:
         leadIDs: {type: object, required: false, note: "{include/exclude} LeadsForge person ids"}
         limit: {type: integer, required: false, note: "page size", example: 2}
         maxContactsPerCompany: {type: integer, required: false, note: "cap results per company so one big employer cannot fill the page", example: 3}
-        excludeEmails: {type: array, required: false, note: "suppression list — emails you already own (documented in the route description, not in the schema)"}
-        excludeDomains: {type: array, required: false, note: "suppression list — company domains to skip"}
-        excludeLinkedInURLs: {type: array, required: false, note: "suppression list — LinkedIn profile URLs to skip"}
+        excludeEmails: {type: array, items: {type: string}, required: false, note: "suppression list — emails you already own (documented in the route description, not in the schema)"}
+        excludeDomains: {type: array, items: {type: string}, required: false, note: "suppression list — company domains to skip"}
+        excludeLinkedInURLs: {type: array, items: {type: string}, required: false, note: "suppression list — LinkedIn profile URLs to skip"}
       note: "returns person ids plus name, job title, location and firmographics — NOT email or phone. Feed the returned `id` into the enrichment routes as `personID` to reveal a contact channel."
     test_request:
       body: {companyDomains: {include: ["stripe.com"]}, leadSeniorities: {include: ["c_suite"]}, limit: 2}
-    cost:
-      type: free
-      value: 0
-      currency: USD
+    price:
+      value: '1'
+      currency: credit
+      per: 1
       unit: call
+      note: 1 credit per successful call, an empty answer included
+    provenance:
       source: observed
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "credit balance was identical before and after this call (100 -> 100) on 2026-08-20; the pricing page prices only revealed contact channels, never the search"
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.leads, op: present}, {path: response.leads, op: empty}]}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -110,16 +114,20 @@ endpoints:
       note: "size the audience before paying to enrich it; accepts the identical body to POST /search"
     test_request:
       body: {companyDomains: {include: ["stripe.com"]}, leadSeniorities: {include: ["c_suite"]}}
-    cost:
-      type: free
-      value: 0
-      currency: USD
+    price:
+      value: '1'
+      currency: credit
+      per: 1
       unit: call
+      note: 1 credit per successful call, an empty answer included
+    provenance:
       source: observed
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "balance unchanged across the call on 2026-08-20"
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.totalCount, op: equals, value: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -147,17 +155,20 @@ endpoints:
       note: "one of personID | linkedinURL | firstName+lastName+company signal is required. A miss is free."
     test_request:
       body: {firstName: "Patrick", lastName: "Collison", companyDomain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit on a hit, nothing on a miss. Confirmed live: balance 100 -> 99 on one successful call, and GET /balance reports emailEnrichmentPrice=1'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit on a hit, nothing on a miss. Confirmed live: balance 100 -> 99 on one successful call, and GET /balance reports emailEnrichmentPrice=1"
+    bill: {error: charged, free_when: {path: response.email, op: absent}}
+    error: {plugin: leadsforge.finder_unanswered}
+    miss: {when: {path: response.email, op: absent}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -184,17 +195,22 @@ endpoints:
       note: "TEN TIMES the price of an email — gate it behind a search/count so you only ask for the numbers you need. A miss is free."
     test_request:
       body: {firstName: "Patrick", lastName: "Collison", companyDomain: "stripe.com"}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: call
+      note: '10 credits on a hit, nothing on a miss. Confirmed live: balance 99 -> 89 on one successful call; GET /balance reports phoneNumberEnrichmentPrice=10'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "10 credits on a hit, nothing on a miss. Confirmed live: balance 99 -> 89 on one successful call; GET /balance reports phoneNumberEnrichmentPrice=10"
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.phoneNumber, op: absent}
+    miss: {when: {path: response.phoneNumber, op: absent}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -213,29 +229,44 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: enrichment_job, path: jobID}
+    async: &enrichment_job_async
+      id_from: jobID
+      poll:
+        endpoint: leadsforge.people.enrich.job.status
+        param: {in: pathParams, name: jobID}
+      status:
+        path: status
+        progress: [in_progress]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: resultsURL}
+      interval: 10
     input:
       headers:
         Idempotency-Key: {type: string, required: false, note: "a retried request with the same key returns the original job instead of charging again", example: "treg-emails-2026-08-20-1"}
       body:
-        people: {type: array, required: false, note: "max 500; each item is {linkedinURL} OR {firstName, lastName, company}, plus optional externalID (max 128 chars). Mutually exclusive with personIDs", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe", externalID: "crm-42"}]}
-        personIDs: {type: array, required: false, note: "ids from leadsforge.people.search; externalID is NOT supported in this mode", example: ["p_abc123", "p_def456"]}
+        people: {type: array, items: {type: object}, required: false, minItems: 1, maxItems: 500, note: "max 500; each item is {linkedinURL} OR {firstName, lastName, company}, plus optional externalID (max 128 chars). Mutually exclusive with personIDs", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe", externalID: "crm-42"}]}
+        personIDs: {type: array, items: {type: string}, required: false, note: "ids from leadsforge.people.search; externalID is NOT supported in this mode", example: ["p_abc123", "p_def456"]}
         clientRequestID: {type: string, required: false, note: "your own correlation id — also the filter key on the jobs list", example: "my-request-123"}
         webhookURL: {type: string, required: false, note: "POSTed on completion/failure, retried up to 10 times with exponential backoff", example: "https://example.com/webhook"}
         saveToList: {type: boolean, required: false, note: "also persist the results as a list in the LeadsForge app"}
       note: "202 with a jobID; poll leadsforge.people.enrich.job.status then fetch leadsforge.people.enrich.job.results. `people` entries are deduplicated by normalized linkedinURL or case-insensitive firstName+lastName+company, so duplicates lose their externalID."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe", externalID: "crm-42"}], clientRequestID: "treg-verify-1"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
-      per: 1
       unit: row
+      display: {unit: email, value: '1'}
+      note: 1 credit per email found; misses free. Credits are reserved at submit (job.reservedCredits) and settled on completion (job.consumedCredits). A person already revealed on this account re-resolves for 0 — observed 2026-08-20
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per email found; misses free. Credits are reserved at submit (job.reservedCredits) and settled on completion (job.consumedCredits). A person already revealed on this account re-resolves for 0 — observed 2026-08-20"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -253,29 +284,32 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: enrichment_job, path: jobID}
+    async: *enrichment_job_async
     input:
       headers:
         Idempotency-Key: {type: string, required: false, note: "retry-safe; the original job is returned without re-charging", example: "treg-phones-2026-08-20-1"}
       body:
-        people: {type: array, required: false, note: "max 500; {linkedinURL} OR {firstName, lastName, company} (+ optional externalID). Mutually exclusive with personIDs", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}]}
-        personIDs: {type: array, required: false, note: "ids from leadsforge.people.search", example: ["p_abc123"]}
+        people: {type: array, items: {type: object}, required: false, minItems: 1, maxItems: 500, note: "max 500; {linkedinURL} OR {firstName, lastName, company} (+ optional externalID). Mutually exclusive with personIDs", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}]}
+        personIDs: {type: array, items: {type: string}, required: false, note: "ids from leadsforge.people.search", example: ["p_abc123"]}
         clientRequestID: {type: string, required: false, example: "my-request-123"}
         webhookURL: {type: string, required: false, note: "completion callback"}
         saveToList: {type: boolean, required: false}
       note: "the expensive channel — 10 credits per number found. Cost scales with the number of HITS, not the number of rows submitted."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}], clientRequestID: "treg-verify-3"}
-    cost:
-      type: per_success
-      value: 10
+    price:
+      value: '10'
       currency: credit
-      per: 1
       unit: row
+      display: {unit: phone, value: '10'}
+      note: 10 credits per number found; misses free; already-revealed people re-resolve for 0
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "10 credits per number found; misses free; already-revealed people re-resolve for 0"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -293,29 +327,32 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: enrichment_job, path: jobID}
+    async: *enrichment_job_async
     input:
       headers:
         Idempotency-Key: {type: string, required: false, note: "retry-safe", example: "treg-li-2026-08-20-1"}
       body:
-        people: {type: array, required: false, note: "max 500; {firstName, lastName, company} (+ optional externalID) — resolve a name at a company to their LinkedIn profile URL", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}]}
-        personIDs: {type: array, required: false, note: "ids from leadsforge.people.search", example: ["p_abc123"]}
+        people: {type: array, items: {type: object}, required: false, minItems: 1, maxItems: 500, note: "max 500; {firstName, lastName, company} (+ optional externalID) — resolve a name at a company to their LinkedIn profile URL", example: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}]}
+        personIDs: {type: array, items: {type: string}, required: false, note: "ids from leadsforge.people.search", example: ["p_abc123"]}
         clientRequestID: {type: string, required: false, example: "my-request-123"}
         webhookURL: {type: string, required: false}
         saveToList: {type: boolean, required: false}
       note: "the reverse of the other two channels: you bring a name + company and get back the profile URL, which then unlocks the email/phone routes."
     test_request:
       body: {people: [{firstName: "Patrick", lastName: "Collison", company: "Stripe"}], clientRequestID: "treg-verify-2"}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
-      per: 1
       unit: row
+      display: {unit: profile, value: '1'}
+      note: '1 credit per profile found; misses free. Observed live: reservedCredits 1 at submit, consumedCredits 1 on completion'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per profile found; misses free. Observed live: reservedCredits 1 at submit, consumedCredits 1 on completion"
+    reserve: {entities: {from: [body.people, body.personIDs], max: 500, required: true}}
+    settle: {usage: {unit: credit, path: response.consumedCredits, missing: 0}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -329,6 +366,7 @@ endpoints:
     scope: any_account
     method: GET
     path: /enrichment/jobs/{jobID}
+    kind: utility
     name: "Check a bulk enrichment job"
     summary: "Fetch enrichment job status"
     resource_ownership:
@@ -339,16 +377,12 @@ endpoints:
       note: "status is one of in_progress | completed | failed; the record also carries total/processed/succeeded/failed and reservedCredits/consumedCredits, which is how you see what a job actually cost"
     test_request:
       pathParams: {jobID: "4cf14582-3878-4438-9797-e0b7919256bb"}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: polling never moved the balance}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "polling never moved the balance"
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -375,16 +409,12 @@ endpoints:
     test_request:
       pathParams: {jobID: "4cf14582-3878-4438-9797-e0b7919256bb"}
       queryParams: {limit: 10}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call, note: results are already paid for by the job}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: verified
-      note: "results are already paid for by the job"
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -412,11 +442,8 @@ endpoints:
       # Use a far-future `from` to guarantee an empty list on any account, so
       # shape verification passes (direct vs relay may own different jobs).
       queryParams: {limit: 5, from: "2099-01-01T00:00:00Z"}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
@@ -434,28 +461,30 @@ endpoints:
     scope: any_account
     method: POST
     path: /lookalikes/preview
-    name: "Preview lookalike companies for seed domains (free)"
-    summary: "Free, uncharged preview of companies similar to the provided domains."
+    name: "Preview lookalike companies for seed domains"
+    summary: "Preview of companies similar to the provided domains, at one price per call."
     input:
       body:
-        domains: {type: array, required: true, note: "seed company domains", example: ["stripe.com"]}
-        employeeRanges: {type: array, required: false, note: "values from leadsforge.companies.lookalike.filters.employee_ranges", example: ["201-500"]}
-        categories: {type: array, required: false, note: "industry categories"}
-        fundingStages: {type: array, required: false, note: "funding stage filter"}
-        locations: {type: array, required: false, note: "country ISO 3166-1 alpha-2 codes or region ids from leadsforge.companies.lookalike.filters.locations", example: [{id: "US", type: "country"}]}
-      note: "returns company metadata only — no people, no credits. Use it to shape the filter set before paying for the same query on the search route."
+        domains: {type: array, items: {type: string}, required: true, note: "seed company domains", example: ["stripe.com"]}
+        employeeRanges: {type: array, items: {type: string}, required: false, note: "values from leadsforge.companies.lookalike.filters.employee_ranges", example: ["201-500"]}
+        categories: {type: array, items: {type: string}, required: false, note: "industry categories"}
+        fundingStages: {type: array, items: {type: string}, required: false, note: "funding stage filter"}
+        locations: {type: array, items: {type: object}, required: false, note: "country ISO 3166-1 alpha-2 codes or region ids from leadsforge.companies.lookalike.filters.locations", example: [{id: "US", type: "country"}]}
+      note: "returns company metadata only, no people. Use it to shape the filter set before paying for the same query on the search route."
     test_request:
       body: {domains: ["stripe.com"], employeeRanges: ["201-500"]}
-    cost:
-      type: free
-      value: 0
-      currency: USD
+    price:
+      value: '1'
+      currency: credit
+      per: 1
       unit: call
-      source: docs
-      source_url: https://www.leadsforge.ai/pricing
-      checked: '2026-08-20'
-      confidence: verified
-      note: "documented as free and confirmed live — balance unchanged at 89 across the call"
+      note: 1 credit per successful call, an empty answer included
+    provenance:
+      source: observed
+      source_url: https://api.leadsforge.ai/public/swagger/doc.json
+      checked: '2026-12-23'
+      confidence: documented
+    bill: {miss: charged}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -474,27 +503,31 @@ endpoints:
       headers:
         Idempotency-Key: {type: string, required: false, note: "a retried request with the same key returns the original result without charging credits again", example: "treg-lookalike-2026-08-20-1"}
       body:
-        domains: {type: array, required: true, note: "seed company domains", example: ["stripe.com"]}
-        employeeRanges: {type: array, required: false, example: ["201-500"]}
-        categories: {type: array, required: false}
-        fundingStages: {type: array, required: false}
-        locations: {type: array, required: false, note: "ids from leadsforge.companies.lookalike.filters.locations"}
+        domains: {type: array, items: {type: string}, required: true, note: "seed company domains", example: ["stripe.com"]}
+        employeeRanges: {type: array, items: {type: string}, required: false, example: ["201-500"]}
+        categories: {type: array, items: {type: string}, required: false}
+        fundingStages: {type: array, items: {type: string}, required: false}
+        locations: {type: array, items: {type: object}, required: false, note: "ids from leadsforge.companies.lookalike.filters.locations"}
         page: {type: integer, required: false, note: "1-based, max 100", example: 1}
         pageSize: {type: integer, required: false, note: "max 100 — THIS IS THE PRICE DIAL: 1 credit per company returned", example: 1}
       note: "credits are reserved before the search and charged against actual results. Feed a returned domain into leadsforge.people.search companyDomains.include to turn a company into enrichable people."
     test_request:
       body: {domains: ["stripe.com"], page: 1, pageSize: 1}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: row
+      note: '1 credit per company returned (charged per company, not per lead). Confirmed live: pageSize=1 moved the balance 89 -> 88; GET /balance reports companyLookalikePrice=1'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per company returned (charged per company, not per lead). Confirmed live: pageSize=1 moved the balance 89 -> 88; GET /balance reports companyLookalikePrice=1"
+    # The docs require pageSize and state no default, so a request without it holds the maximum.
+    reserve: {rows: {param: body.pageSize, default: {value: 100, source: docs}, max: 100}}
+    settle: {count: {path: response.companies}}
+    bill: {miss: charged, error: charged}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -513,33 +546,48 @@ endpoints:
     resource_ownership:
       produces:
         - {kind: followers_job, path: jobID}
+    async:
+      id_from: jobID
+      poll:
+        endpoint: leadsforge.linkedin.company.followers.job.status
+        param: {in: pathParams, name: jobID}
+      status:
+        path: status
+        progress: [in_progress]
+        success: [completed]
+        failure: []
+        billed_failure: [failed]
+      result: {path: resultsURL}
+      interval: 15
     input:
       headers:
         Idempotency-Key: {type: string, required: false, note: "if a job with this key already exists for the account, the existing job is returned as-is", example: "treg-followers-2026-08-20-1"}
       body:
         linkedinUrl: {type: string, required: true, note: "the company PAGE url", example: "https://www.linkedin.com/company/stripe"}
-        limit: {type: integer, required: true, note: "how many followers to pull, capped at 50000 — THIS IS THE PRICE DIAL: 1 credit per follower returned", example: 1}
-        countries: {type: array, required: false, note: "values from leadsforge.linkedin.company.followers.filters.countries", example: ["United States", "Germany"]}
-        states: {type: array, required: false, note: "values from leadsforge.linkedin.company.followers.filters.states", example: ["California"]}
-        departments: {type: array, required: false, note: "values from leadsforge.linkedin.company.followers.filters.departments", example: ["Engineering"]}
-        jobTitles: {type: array, required: false, note: "values from leadsforge.linkedin.company.followers.filters.job_titles", example: ["Software Engineer"]}
-        levels: {type: array, required: false, note: "values from leadsforge.linkedin.company.followers.filters.levels", example: ["Director"]}
+        limit: {type: integer, required: true, min: 1, max: 50000, note: "how many followers to pull, capped at 50000 — THIS IS THE PRICE DIAL: 1 credit per follower returned", example: 1}
+        countries: {type: array, items: {type: string}, required: false, note: "values from leadsforge.linkedin.company.followers.filters.countries", example: ["United States", "Germany"]}
+        states: {type: array, items: {type: string}, required: false, note: "values from leadsforge.linkedin.company.followers.filters.states", example: ["California"]}
+        departments: {type: array, items: {type: string}, required: false, note: "values from leadsforge.linkedin.company.followers.filters.departments", example: ["Engineering"]}
+        jobTitles: {type: array, items: {type: string}, required: false, note: "values from leadsforge.linkedin.company.followers.filters.job_titles", example: ["Software Engineer"]}
+        levels: {type: array, items: {type: string}, required: false, note: "values from leadsforge.linkedin.company.followers.filters.levels", example: ["Director"]}
         clientRequestID: {type: string, required: false, example: "req_12345"}
         webhookURL: {type: string, required: false, note: "POSTed with {jobID, status, linkedinUrl, companyName, followerCount, total, processed, error} on completion/failure; retried up to 10 times"}
       note: "202 with a jobID; the 202 body already tells you the page's total followerCount, which is a free audience-size read before you commit to a limit. Poll the job — a limit of 1 took roughly a minute to complete."
     test_request:
       body: {linkedinUrl: "https://www.linkedin.com/company/stripe", limit: 1, clientRequestID: "treg-verify-4"}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
-      per: 1
       unit: row
+      display: {unit: follower, value: '1'}
+      note: '1 credit per follower returned, with their LinkedIn URL; `limit` is the hold, the job''s consumedCredits is the bill. A failed job consumes 0. Confirmed live: limit=1 reserved 1 credit and settled at 87 -> 86; GET /balance reports companyFollowersPrice=1'
+    provenance:
       source: docs
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: "1 credit per follower returned, with their LinkedIn URL. Confirmed live: limit=1 reserved 1 credit and settled at 87 -> 86; GET /balance reports companyFollowersPrice=1"
+    reserve: {rows: {param: body.limit, max: 50000}}
+    settle: {usage: {unit: credit, path: response.consumedCredits}}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -552,6 +600,7 @@ endpoints:
     scope: any_account
     method: GET
     path: /company-followers/jobs/{jobID}
+    kind: utility
     name: "Check a company-followers job"
     summary: "Fetch company followers job status."
     resource_ownership:
@@ -562,11 +611,8 @@ endpoints:
       note: "carries companyName, followerCount, companyLogoUrl (omitted from the webhook payload, so this is the only place to get it) and reserved/consumed credits"
     test_request:
       pathParams: {jobID: "33204458-df12-4d45-8e32-3a92dc6359be"}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
@@ -597,11 +643,8 @@ endpoints:
     test_request:
       pathParams: {jobID: "33204458-df12-4d45-8e32-3a92dc6359be"}
       queryParams: {limit: 5}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
@@ -632,11 +675,8 @@ endpoints:
       # Use a far-future `from` to guarantee an empty list on any account, so
       # shape verification passes (direct vs relay may own different jobs).
       queryParams: {limit: 5, from: "2099-01-01T00:00:00Z"}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
       source: observed
       source_url: https://www.leadsforge.ai/pricing
       checked: '2026-08-20'
@@ -660,7 +700,7 @@ endpoints:
       note: "no parameters; returns the closed list (senior, entry, manager, director, mid-level, c_suite, owner, intern, founder, head, vp, partner)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -679,7 +719,7 @@ endpoints:
       note: "no parameters; values are underscored ids such as master_sales, master_engineering_technical"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -702,7 +742,7 @@ endpoints:
       note: "the only paginated filter list on /search — the values are exact and case-sensitive, send them verbatim"
     test_request:
       queryParams: {limit: 5, search: "software"}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -721,7 +761,7 @@ endpoints:
       note: "returns {id, name} pairs — send the id (e.g. PRIVATELY_HELD, NON_PROFIT)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -740,7 +780,7 @@ endpoints:
       note: "returns {id, name} pairs — send the id (e.g. SERIES_B, PRIVATE_EQUITY)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -759,7 +799,7 @@ endpoints:
       note: "returns {display, value} pairs — send the value (very_small, small_lower, …)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -778,7 +818,7 @@ endpoints:
       note: "no parameters"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -797,7 +837,7 @@ endpoints:
       note: "no parameters; returns 1-10 … over-10K"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -816,7 +856,7 @@ endpoints:
       note: "no parameters; returns {id, type} where type is region or country"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -835,7 +875,7 @@ endpoints:
       note: "no parameters"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -854,7 +894,7 @@ endpoints:
       note: "no parameters; full country names, not ISO codes"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -873,7 +913,7 @@ endpoints:
       note: "no parameters; a long global list (Alabama, Bavaria, Aichi, …)"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -892,7 +932,7 @@ endpoints:
       note: "no parameters; human-readable labels (Engineering, Marketing, …), NOT the underscored ids used by /search"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -911,7 +951,7 @@ endpoints:
       note: "no parameters; CXO, Director, Senior, Entry Level, … — a different vocabulary from /search seniorities"
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -934,7 +974,7 @@ endpoints:
       note: "returns {jobTitles, totalPages} — the follower job-title filter is a CLOSED list, unlike the free-text job titles on /search"
     test_request:
       queryParams: {search: "engineer", page: 1, page_size: 5}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -955,7 +995,7 @@ endpoints:
       note: "no parameters. Returns availableCredits and reservedCredits PLUS a live rate card in credit counts: emailEnrichmentPrice, phoneNumberEnrichmentPrice, linkedinEnrichmentPrice, companyLookalikePrice, companyFollowersPrice. Multiply those counts by the leadsforge credit rate in fx.yaml for dollars."
     test_request:
       queryParams: {}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://api.leadsforge.ai/public/swagger/doc.json
     verified: '2026-08-20'
     added: '2026-08-20'
@@ -971,3 +1011,12 @@ proposed_capabilities:
   linkedin.company.followers.job.results: "Fetch an async company-followers job's results"
   linkedin.company.followers.job.list: "List your async company-followers jobs"
   linkedin.company.followers.filters: "List the accepted values for a company-followers filter"
+proposed_people_data:
+  people.enrich.job.status: true
+  people.enrich.job.results: true
+  people.enrich.job.list: true
+  linkedin.company.followers: true
+  linkedin.company.followers.job.status: true
+  linkedin.company.followers.job.results: true
+  linkedin.company.followers.job.list: true
+  linkedin.company.followers.filters: false

@@ -10,6 +10,7 @@ import html as html_mod
 import json
 from pathlib import Path
 import re
+import uuid
 from urllib.parse import quote, urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request
@@ -18,23 +19,27 @@ from fastapi.responses import (FileResponse, HTMLResponse, JSONResponse, PlainTe
                                RedirectResponse, Response)
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
+import yaml
 
 from ..timeutil import utcnow_naive as _utcnow_naive
-from .. import adsconv, agent_pages, client_ip, oauth_providers
+from .. import adsconv, agent_pages, analytics, client_ip, oauth_providers
 from ..domain import referrals
 from ..domain.catalog import store as catalog_store
 from ..domain.identity import session as sess
 from ..config import PUBLIC_HOST_ALIASES, get_settings
+from ..application import agent_payments
+from ..application import promo_campaigns
 from ..application import signup as signup_use_cases
 from ..infra.db import get_session
 from ..models import User
 from ..domain.catalog import stats as endpoint_stats
 from .catalog import (_endpoint_observation_reader, _observed_or_empty, _platform_rows,
-                      _provider_display, catalog_platform,
+                      _provider_display, platform_answer,
                       _platforms_payload)
-from ..domain.identity.access import _user_from_session
+from ..domain.identity.access import user_from_session
+from ..domain.identity.promotions import campaign_code
 from .auth_helpers import OAUTH_RETURN_COOKIE, _is_https, _same_origin, _take_oauth_return
-from .signup_cookies import _remember_referral
+from .signup_cookies import _remember_affiliate_click, _remember_promo, _remember_referral, _take_promo
 
 
 def _dashboard_index() -> Path:
@@ -89,9 +94,13 @@ app = catalog_pages_router
 # /catalog/endpoints/… and /catalog/examples/… keep matching first. Registration order alone is a
 # thin guarantee, so the reserved names are also refused explicitly below, and the comparison page's
 # convertor (`_ShelfSlug`) never matches them. Every `/catalog/<segment>` API prefix belongs here.
-_CATALOG_RESERVED = frozenset({"platforms", "search", "find", "endpoints", "examples", "call", "providers"})
+_CATALOG_RESERVED = frozenset({"pricing", "platforms", "search", "find", "endpoints", "examples", "call", "providers"})
 
 _GH = "https://github.com/superdesigndev/treg"
+# The brand mark: same geometry as web/favicon.svg and the dashboard's BrandMark.vue, so it follows
+# the theme instead of depending on a font's quadrant glyph.
+_GLYPH = ('<span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/>'
+          '<rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span>')
 
 
 def _usd_short(usd: float) -> str:
@@ -154,30 +163,50 @@ def _serp_desc(text: str, limit: int = 155) -> str:
 _TITLE_MAX = 65
 
 
+_OG_DEFAULT_ALT = "treg.to: one key for the whole tool catalog, priced per call"
+
+
+def og_image(base: str, path: str, alt: str = "") -> tuple[str, str]:
+    """The page's share image and its alt text: its own card when `scripts/og_images.py` wrote
+    `media/og/<path>.jpg`, else the site-wide `/media/og.png`."""
+    rel = _og_cards().get(path.rstrip("/") or "/")
+    if rel:
+        return f"{base}/media/{rel}", alt or _OG_DEFAULT_ALT
+    return f"{base}/media/og.png", _OG_DEFAULT_ALT
+
+
+@lru_cache(maxsize=1)
+def _og_cards() -> dict[str, str]:
+    """Page path -> `og/<path>.jpg` for every card on disk. The lookup never builds a file path
+    from the request."""
+    root = _MEDIA_DIR / "og"
+    cards = {}
+    for f in sorted(root.rglob("*.jpg")) if root.is_dir() else ():
+        page = f.relative_to(root).with_suffix("").as_posix()
+        cards["/" if page == "index" else "/" + page] = "og/" + f.relative_to(root).as_posix()
+    return cards
+
+
 def _page(title: str, description: str, path: str, body: str, ld: list[dict],
-          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css") -> HTMLResponse:
+          *, nav_current: str = "", head_extra: str = "", css: str = "catalog.css",
+          cta_label: str = "Start free") -> HTMLResponse:
     """The shared shell for every server-rendered page. One place that owns <title>, the meta
     description, the canonical, the og/twitter card and the JSON-LD, so a new page cannot ship
     without them — that omission is exactly what left the landing page bare for a year.
 
-    It owns `/adtrack.js` for the same reason. That script was on the hand-written marketing HTML
-    (landing, usecase-*, resources, index) and on nothing rendered here, so every page off this
-    shell was invisible to paid attribution: no `treg_ad` cookie means
-    `signup._ad_attribution_from` returns empty, `org.ad_gclid` stays NULL, and `adsconv.queue()`
-    no-ops by design — a paid click could sign up and make its first call and Google would never
-    hear about it. It fails silently, with nothing in the logs. Keep it here, not per page.
-
-    `/sitetrack.js` is deliberately NOT here. It already shipped more widely (it is on
-    `tutorial.html` too), but it can load PostHog with pageview/session-recording config, which
-    contradicts what `web/privacy.html` promises and lists no such processor. Broadening it to the
-    whole server-rendered surface is a product/legal call, not a side effect of fixing ad
-    attribution. `treg_ad` and `/adtrack.js` are already documented in that policy, so this is not.
+    It owns both attribution scripts for the same reason; keep them here, not per page.
+    `/sitetrack.js` boots PostHog and sets the first-touch `treg_utm` cookie, and `/click-id.js` sets
+    `treg_ad`. Without them a visitor who lands here from search is invisible, and because every
+    response sends `Referrer-Policy: no-referrer`, the next page they open records them as
+    direct traffic: the first touch is lost, not delayed. `web/privacy.html` covers both (PostHog
+    as the site's product analytics, `treg_utm` set on the first page, `treg_ad`).
 
     The "Start free" CTA carries `?ref=<page>`: a logged-out visit to bare `/app` is bounced to the
     marketing landing with nothing open, which loses the page the visitor was reading. With `ref`
     the app keeps them and opens sign-in in place (see the boot in index.html), and the page that
     produced the signup is recorded."""
     base = get_settings().public_url.rstrip("/")
+    og_url, og_alt = og_image(base, path, title)
     ref = quote(path.strip("/").replace("/", "-") or "home", safe="")
     t, d = _esc_html(title), _esc_html(description)
     url = _esc_html(base + path)  # `path` reaches attribute context — escape it like title/description
@@ -189,13 +218,21 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         + json.dumps(b, separators=(",", ":")).replace("<", "\\u003c")
         + "</script>"
         for b in ld)
+    compare_col = ""
+    trust_link = ""
+    if _hosted():
+        trust_link = '<a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a>'
+        from .. import compare_pages as cp
+        compare_col = ('\n      <div class="foot-col"><div class="lab">Compare</div>\n        '
+                       + "".join(f'<a href="/compare/{cp.page_slug(k)}">treg vs {_esc_html(cp.short(k))}</a>'
+                                 for k in cp.FOOTER) + '<a href="/compare">All comparisons →</a></div>')
     def navlink(href: str, label: str, extra: str = "") -> str:
         cur = ' aria-current="page"' if href == nav_current else ""
         return f'<a href="{href}"{cur}{extra}>{label}</a>'
     # The job, workflow and agent pages exist on the hosted deployment only (`_hosted`): a
     # self-hosted registry must not put three 404s in its own footer.
     hub_links = ('<a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a>'
-                 '<a href="/gtm-engineering">GTM engineering</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a>'
+                 '<a href="/gtm-engineering">GTM engineering</a><a href="/ai-ads">AI ads</a><a href="/ai-seo">AI SEO</a><a href="/showcase">Showcase</a>'
                  '<a href="/agents">Agents</a><a href="/blog">Blog</a>' if _hosted() else "")
     return HTMLResponse(f"""<!doctype html>
 <html lang="en">
@@ -211,14 +248,14 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
 <meta property="og:url" content="{url}"/>
 <meta property="og:title" content="{t}"/>
 <meta property="og:description" content="{d}"/>
-<meta property="og:image" content="{base}/media/og.png"/>
+<meta property="og:image" content="{_esc_html(og_url)}"/>
 <meta property="og:image:width" content="1200"/>
 <meta property="og:image:height" content="630"/>
-<meta property="og:image:alt" content="treg.to: one key for the whole tool catalog, priced per call"/>
+<meta property="og:image:alt" content="{_esc_html(og_alt)}"/>
 <meta name="twitter:card" content="summary_large_image"/>
 <meta name="twitter:title" content="{t}"/>
 <meta name="twitter:description" content="{d}"/>
-<meta name="twitter:image" content="{base}/media/og.png"/>
+<meta name="twitter:image" content="{_esc_html(og_url)}"/>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Geist+Pixel&family=Inter:wght@400;450;500;600;650;700&family=DM+Mono:ital,wght@0,400;0,500&display=swap" rel="stylesheet">
@@ -228,20 +265,20 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
 </head>
 <body>
 <div class="navwrap"><nav class="nav">
-  <a class="brand" href="/"><span class="glyph">▚</span> treg</a>
+  <a class="brand" href="/">{_GLYPH} treg</a>
   <div class="links">
     {navlink("/catalog", "Catalog")}
     {navlink("/tutorial", "Tutorial")}
     {navlink("/docs", "API")}
     <a class="hidem" href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a>
-    <a class="candy" href="/app?ref={ref}">Start free</a>
+    <a class="candy" href="/app?ref={ref}">{_esc_html(cta_label)}</a>
   </div>
 </nav></div>
 {body}
 <footer>
   <div class="foot-in">
     <div class="foot-brand">
-      <div class="brand"><span class="glyph">▚</span> treg</div>
+      <div class="brand">{_GLYPH} treg</div>
       <div class="note">100% open source</div>
     </div>
     <nav class="foot-cols" aria-label="Site">
@@ -252,11 +289,12 @@ def _page(title: str, description: str, path: str, body: str, ld: list[dict],
         ><a href="{_GH}" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
         <a href="/resources">Resources</a><a href="/support">Support</a
-        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        ><a href="/terms">Terms</a><a href="/privacy">Privacy</a>{trust_link}</div>{compare_col}
     </nav>
   </div>
 </footer>
-<script src="/adtrack.js"></script>
+<script src="/sitetrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 </body>
 </html>""", headers={"Cache-Control": "public, max-age=600"})
@@ -287,14 +325,15 @@ def _spa_catalog_page(title: str, description: str, path: str, ld: list[dict],
     """
     index = _dashboard_index()
     if not index.exists():
-        return HTMLResponse("<h3>tools-registry API. Dashboard not bundled.</h3>")
+        return HTMLResponse("<h3>treg API. Dashboard not bundled.</h3>")
     base = get_settings().public_url.rstrip("/")
     t, d = _esc_html(title), _esc_html(description)
-    # `path` carries the {slug} from the URL. Today an unknown slug 404s in catalog_platform before
+    # `path` carries the {slug} from the URL. Today an unknown slug 404s in platform_answer before
     # it reaches here, so a quote can't get this far — but that is an upstream lookup's side effect,
     # not a guarantee this function makes. Escape it where it is used, so a future "slug not found →
     # suggestions" page cannot turn a canonical tag into a reflected XSS.
     url = _esc_html(base + path)
+    og_url, _ = og_image(base, path, title)
     blocks = "\n".join(
         '<script type="application/ld+json">'
         + json.dumps(b, separators=(",", ":")).replace("<", "\\u003c") + "</script>"
@@ -309,13 +348,13 @@ def _spa_catalog_page(title: str, description: str, path: str, ld: list[dict],
         f'<meta property="og:url" content="{url}"/>\n'
         f'<meta property="og:title" content="{t}"/>\n'
         f'<meta property="og:description" content="{d}"/>\n'
-        f'<meta property="og:image" content="{base}/media/og.png"/>\n'
+        f'<meta property="og:image" content="{_esc_html(og_url)}"/>\n'
         f'<meta property="og:image:width" content="1200"/>\n'
         f'<meta property="og:image:height" content="630"/>\n'
         f'<meta name="twitter:card" content="summary_large_image"/>\n'
         f'<meta name="twitter:title" content="{t}"/>\n'
         f'<meta name="twitter:description" content="{d}"/>\n'
-        f'<meta name="twitter:image" content="{base}/media/og.png"/>\n'
+        f'<meta name="twitter:image" content="{_esc_html(og_url)}"/>\n'
         + blocks
     )
     html = _dashboard_document(index)
@@ -391,8 +430,9 @@ async def catalog_index():
                     'compare the providers that do one job, <a href="/workflows">the workflows</a> '
                     'chain several jobs into one prompt with the price of each step, and '
                     '<a href="/agents">the agent pages</a> show the whole menu for one '
-                    'agent, and <a href="/blog">the blog</a> carries the measured receipts and '
-                    'launch notes.</p>' if _hosted() else "")
+                    'agent, <a href="/blog">the blog</a> carries the measured receipts and '
+                    'launch notes, and <a href="/compare">the comparisons</a> set treg beside other '
+                    'tool gateways for agents.</p>' if _hosted() else "")
                  + "".join(sections)
                  + f"<h2>The providers</h2><p>{len(prov_rows)} vendors serve this catalog, each "
                    f"with its own page: {prov_links}</p>")
@@ -447,7 +487,7 @@ async def catalog_page(slug: str):
     # endpoints are real inventory and the page files them in their own section rather than hiding
     # them. Asking for a different population than the view that is about to replace this would put
     # two different endpoint counts on one URL.
-    detail = await catalog_platform(slug, include_hidden=1, observations=None)
+    detail = await platform_answer(slug, include_hidden=1)
     compared = catalog_store.load().compared()
     base = get_settings().public_url.rstrip("/")
     plat = detail["platform"]
@@ -511,7 +551,7 @@ async def catalog_page(slug: str):
 
 class _ShelfSlug(Convertor):
     """A platform slug that is never one of the catalog's own API segments (`_CATALOG_RESERVED`).
-    `/catalog/call/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
+    `/catalog/endpoints/<id>` and friends share the `/catalog/<a>/<b>` shape with the comparison page, and route
     order across the app roles is not something this page should depend on: the path simply does
     not match them."""
     regex = rf"(?!(?:{'|'.join(sorted(_CATALOG_RESERVED))})(?:/|$))[^/]+"
@@ -572,7 +612,8 @@ _pub = catalog_store.browsable
 
 
 def _catalog_census() -> tuple[int, int]:
-    """(browse-surface endpoint count, platform count): the two numbers the agent pages state."""
+    """(browse-surface endpoint count, platform count). The agent pages state the platform count;
+    their endpoint count is `catalog_store.headline_counts`, the same one the front door quotes."""
     cat = catalog_store.load()
     browse = [e for e in cat.endpoints if _pub(e)]
     return len(browse), len({e["platform"] for e in browse})
@@ -750,8 +791,9 @@ async def agents_hub():
     if not _hosted():
         raise HTTPException(status_code=404, detail="not found")
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     def _blurb(defn: str) -> str:
         # The card answers "which client, and does it install as a plugin or an MCP server" — the
         # definition's opening clause. The counts already live on the meta line.
@@ -816,8 +858,9 @@ async def agent_page(request: Request, agent: str):
     spec = agent_pages.AGENTS[agent]
     cat = catalog_store.load()
     base = get_settings().public_url.rstrip("/")
-    n_eps, n_plats = _catalog_census()
-    n, p = f"{n_eps:,}", str(n_plats)
+    # The endpoint count is the headline every other page quotes, so an assistant reading two of
+    # our pages never finds two sizes for one catalog. Platforms stay the browse-surface count.
+    n, p = catalog_store.headline_counts(catalog_store.load())[0], str(_catalog_census()[1])
     name = spec["name"]
     title = spec["title"].format(n=n, p=p)
     desc = _serp_desc(spec["description"].format(n=n, p=p))
@@ -1021,7 +1064,7 @@ async def agent_page(request: Request, agent: str):
         'treg.to; <b>free</b> means the job runs on an account you already own and is never metered. Where '
         f'several providers do one job, {_esc_html(name)} sees them side by side and choosing is yours.</p>'
         f'<div class="cards">{"".join(cards)}</div>'
-        f'<p style="margin-top:20px"><a href="/catalog">Browse all {n} endpoints &rarr;</a> &middot; '
+        f'<p style="margin-top:20px"><a href="/catalog">Browse the catalog &rarr;</a> &middot; '
         f'<a href="/use-cases">read the job guides &rarr;</a></p></div></section>'
 
         # The workflows: several jobs from the menu chained into one prompt, each with a receipt from
@@ -1105,6 +1148,15 @@ def _uc_agent() -> tuple[str, str]:
 _UNIT_WORDS = {"per_success": "found", "per_call": "call", "per_result": "result"}
 
 
+def _unit_usd(cost: dict | None) -> float | None:
+    """A cost view's price of one result: `display_usd` where the row prices one result apart
+    from its reserve unit (`display.value`), else `usd`; None when unpriced or free."""
+    if not cost:
+        return None
+    priced = isinstance((cost.get("display") or {}).get("value"), (int, float)) and cost.get("display_usd") is not None
+    return (cost["display_usd"] if priced else cost.get("usd")) or None
+
+
 def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     """One row per provider for this job: cheapest priced endpoint, best-sampled observed stats,
     the union of its accepted inputs, and the platform it serves."""
@@ -1114,8 +1166,7 @@ def _uc_providers(cat, eps: list[dict], obs: dict) -> list[dict]:
     eps = [e for e in eps if e.get("kind") != "routed"]
 
     def usd(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     # Keyed by (provider, platform), not provider alone: one provider often serves several
     # platforms for the same job (ScrapeCreators does Instagram AND YouTube), and collapsing those
@@ -1235,8 +1286,7 @@ async def use_case_job_page(request: Request, job: str,
     provs = _uc_providers(cat, eps, obs)
 
     def usd_of(e):
-        cv = cat.cost_view(e.get("cost"), e.get("provider"))
-        return cv["usd"] if cv and cv["usd"] else None
+        return _unit_usd(cat.cost_view(e.get("cost"), e.get("provider")))
 
     platforms = sorted({p["platform_label"] for p in provs})
     form = "short" if len(provs) == 1 else ("platforms" if len(platforms) > 1 else "compare")
@@ -1373,6 +1423,12 @@ async def use_case_job_page(request: Request, job: str,
                     md.append(f"| {p['name']} | {price} | {', '.join(p['inputs'])} | {p['verified'] or 'unverified'} |")
                 md.append("")
         md += ["Endpoints:", ""] + [f"- `{e['id']}`: {_uc_call(e)}" for e in eps]
+        if spec.get("tested"):
+            t = spec["tested"]
+            md += ["", f"## {t['heading']}", "", t["intro"], "",
+                   "| " + " | ".join(t["columns"]) + " |", "|" + "---|" * len(t["columns"])]
+            md += ["| " + " | ".join(row) + " |" for row in t["rows"]]
+            md += [""] + [f"- **{lead}** {text}" for lead, text in t["findings"]] + ["", t["method"]]
         if spec.get("voices"):
             md += ["", "## What people actually struggle with", "", spec["voices_intro"], ""]
             for head, quote, who, url, answer in spec["voices"]:
@@ -1559,8 +1615,29 @@ async def use_case_job_page(request: Request, job: str,
                       '<h2>What people actually struggle with</h2>'
                       f'<p>{_esc_html(spec.get("voices_intro", ""))}</p>{voices_html}</div></section>'
                       if spec.get("voices") else "")
-    notes = "".join(f'<h4>{_esc_html(x.split(".")[0])}.</h4><p>{_esc_html(x.split(".", 1)[1].strip())}</p>'
-                    if "." in x else f"<p>{_esc_html(x)}</p>" for x in spec["notes"])
+    tested = spec.get("tested")
+    tested_section = ""
+    if tested:
+        head_cells = "".join(f"<th>{_esc_html(h)}</th>" for h in tested["columns"])
+        body_rows = "".join("<tr>" + "".join(f"<td>{_esc_html(c)}</td>" for c in row) + "</tr>"
+                            for row in tested["rows"])
+        findings = "".join(f"<li><b>{_esc_html(lead)}</b> {_esc_html(text)}</li>"
+                           for lead, text in tested["findings"])
+        tested_section = (
+            '<section id="tested"><div class="wrap"><div class="seclab">Tested</div>'
+            f'<h2>{_esc_html(tested["heading"])}</h2><p>{_esc_html(tested["intro"])}</p>'
+            f'<div style="overflow-x:auto"><table><thead><tr>{head_cells}</tr></thead>'
+            f'<tbody>{body_rows}</tbody></table></div><ul>{findings}</ul>'
+            f'<p><small>{_esc_html(tested["method"])}</small></p></div></section>')
+    note_blocks = []
+    for note in spec["notes"]:
+        first, *rest = re.split(r"(?<=\.)\s+", note, maxsplit=1)
+        tag = "h4" if first.endswith(".") else "p"
+        note_blocks.append(f"<{tag}>{_esc_html(first)}</{tag}>")
+        if rest and rest[0]:
+            note_blocks.append(f"<p>{_esc_html(rest[0])}</p>")
+    notes = "".join(note_blocks)
+
     def _related_card(lbl: str) -> str:
         href, owner = _related_link(lbl, agent_slug)
         return (f'<a class="card" href="{href}"><h4>{_esc_html(lbl)}</h4>'
@@ -1644,7 +1721,7 @@ async def use_case_job_page(request: Request, job: str,
         '<h2>Why go through treg.to</h2>'
         f'<div class="cards">{treg_cards}</div></div></section>'
 
-        + "".join(sections) + voices_section
+        + "".join(sections) + tested_section + voices_section
 
         + '<section id="notes"><div class="wrap"><div class="seclab">The detail</div>'
           f'<h2>What actually differs</h2>{notes}</div></section>'
@@ -1871,7 +1948,8 @@ async def workflow_page(request: Request, slug: str,
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
             rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
-            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} (`{s['ep_id']}`, {s['providers']} providers, "
+            tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
+            md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
                       f"{base}{s['link']}) | {price} | {rel} |")
         md += [""] + [f"- {s['name']}: {s['why']}" for s in steps]
         md += ["", f"At the rates above, {rows_in} rows where every call hits comes to ${worst:,.2f}. The receipt below is what it actually cost, and why it differs.", ""]
@@ -2176,7 +2254,7 @@ details.tl li.more a{color:var(--link);text-decoration:none}
 </style>"""
 
 
-# The hub's public share page (docs/HUB-DECISIONS.md).
+# The hub's public share page.
 
 # Scoped to the hub page: the public stylesheet styles cards and pre blocks by their own class
 # names, so a hub page defines its few shapes here on the SAME variables (light-only, like every
@@ -2265,17 +2343,18 @@ def _md_lite(text: str) -> str:
 
 
 async def _hub_recent_runs(db: AsyncSession, tool_id: str, maker_org_id: int, *, last: int = 20) -> dict:
-    """The public run log (docs/hub-listing-decisions.md, decision 3): the last `last` runs by
+    """The public run log: the last `last` runs by
     OTHERS and runs per day for 30 days. Per run: when, outcome, duration, steps, units (a
     per_unit tool's count), the price paid. Never who called, never the inputs, never the output;
     `units` is the one integer read out of the stored output, nothing else leaves it."""
     from datetime import timedelta
     from sqlalchemy import func, select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     now = _utcnow_naive()
     since = now - timedelta(days=30)
     where = (HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-             HubRun.version > 0, HubRun.started_at >= since)
+             HubRun.version > 0, HubRun.started_at >= since, counts_as_run())
     rows = (await db.execute(
         _select(HubRun.started_at, HubRun.status, HubRun.duration_ms, HubRun.steps, HubRun.price_micro, HubRun.output)
         .where(*where).order_by(HubRun.started_at.desc()).limit(last))).all()
@@ -2302,12 +2381,13 @@ async def _hub_reliability(db: AsyncSession, tool_id: str, maker_org_id: int) ->
     """Runs by OTHERS, 30 days: count, success share, median duration. Counts only; never who."""
     from datetime import timedelta
     from sqlalchemy import select as _select
+    from ..application.hub.health import counts_as_run
     from ..models import HubRun
     since = _utcnow_naive() - timedelta(days=30)
     rows = (await db.execute(
         _select(HubRun.status, HubRun.duration_ms)
         .where(HubRun.tool_id == tool_id, HubRun.caller_org_id != maker_org_id,
-               HubRun.version > 0, HubRun.started_at >= since))).all()
+               HubRun.version > 0, HubRun.started_at >= since, counts_as_run()))).all()
     n = len(rows)
     ok = sum(1 for s, _ in rows if s == "ok")
     durs = sorted(d for _, d in rows if d)
@@ -2541,14 +2621,28 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
     blurb = (getattr(reg, "summary", "") or "") if reg else ""
     base_api = (getattr(reg, "base_url", "") or "") if reg else ""
     docs_url = (getattr(reg, "docs_url", "") or "") if reg else ""
-    platform_eps = [e for e in eps if cat.platform_eligible(e)]
-    byok_only = len(eps) - len(platform_eps)
+    # Both halves of tier 4, as `no_key_needed` in mcp.py: a priceable row is servable only where this
+    # deploy holds an enabled key for the provider; an eligible-but-keyless row refuses at call time.
+    served = bool(get_settings().platform_key_for(svc))
+    # An anonymous row needs no key, only the provider allow-list (`anonymous_served`).
+    from ..application.call.resolve import anonymous_served
+    public = bool(reg and reg.auth_kind == "public")
+    # Keyless rows run with no key at all (resolve tries them before treg's key), so they are never
+    # counted as treg's key; for a public provider they are its whole served surface.
+    keyless_eps = [e for e in eps if anonymous_served(e) is not None]
+    platform_eps = (keyless_eps if public else
+                    [e for e in eps if e not in keyless_eps and cat.platform_eligible(e) and served])
+    byok_only = len(eps) - len(platform_eps) - (0 if public else len(keyless_eps))
     key_auth = bool(reg and reg.auth_kind == "key")
     oauth_metered = bool(reg and reg.platform_billed and svc in get_settings().oauth_billed_set)
     mixed = bool(platform_eps and byok_only and key_auth)
     prices = [c for e in platform_eps if (c := cat.cost_view(e.get("cost"), e.get("provider"))) and c["usd"]]
     # Published prices do not remove the OAuth account-connection requirement.
-    is_oauth = bool(reg and reg.auth_kind == "oauth") or not platform_eps
+    # A public provider has no account to connect even where this server has not enabled it. A key
+    # provider without its key reads as own-key, as on main; its keyless rows carry their own label.
+    is_oauth = bool(reg and reg.auth_kind == "oauth") or (not platform_eps and not public)
+    # A public provider this server has not allow-listed: nothing to connect, but nothing callable either.
+    public_off = public and not platform_eps
     cheapest = _price_label(min(prices, key=lambda c: c["usd"])) if prices else ""
     verified = len([e for e in eps if e["verified"]])
     plat_label = {sl: pl["label"] for sl, pl in cat.platforms.items()}
@@ -2604,8 +2698,10 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         if len(demo_eps) == 3:
             break
 
-    kicker = (f"{len(eps)} tools · your own account · never metered" if is_oauth
-              else f"{len(eps)} tools · from {_esc_html(cheapest)} · $0.000 markup")
+    kicker = (f"{len(eps)} tools · not enabled on this server" if public_off
+              else f"{len(eps)} tools · your own account · never metered"
+              + (f" · {len(keyless_eps)} free, no key" if keyless_eps else "") if is_oauth
+              else f"{len(eps)} tools · " + (f"from {_esc_html(cheapest)}" if cheapest else "free") + " · $0.000 markup")
     if measured:
         kicker += f" · {_esc_html(measured)}"
     mcp_intent = svc in _MCP_INTENT_PROVIDERS
@@ -2615,6 +2711,12 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
             f"{_esc_html(blurb)} Connect your own {esc_d} account once and your agent uses it "
             "from then on, through one treg.to token. Calls on your own connection are never metered."
             if is_oauth else
+            f"{_esc_html(blurb)} {esc_d} is a public API with no key and nothing to connect; this server "
+            "has not enabled it, so its tools are not callable here unless your team registers its own tool for its host."
+            if public_off else
+            f"{_esc_html(blurb)} {len(eps)} tools for your agent through one treg.to key. {esc_d} is a "
+            "public API: free, no key, nothing to connect."
+            if public else
             f"{_esc_html(blurb)} {len(eps)} tools for your agent through one treg.to key, priced "
             f"at the provider's own rate{' from ' + _esc_html(cheapest) if cheapest else ''}, with no {esc_d} signup.")
     h1_text = (f"{esc_d} MCP: connect your own account" if is_oauth and mcp_intent
@@ -2622,7 +2724,8 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
                else (f"{esc_d}: {len(eps)} tools from {_esc_html(cheapest)}" if cheapest
                      else f"{esc_d}: {len(eps)} tools"))
     if mixed:
-        kicker = f"{len(eps)} tools · {len(platform_eps)} platform + BYOK · {byok_only} BYOK only"
+        kicker = (f"{len(eps)} tools · {len(platform_eps)} platform + BYOK · {byok_only} BYOK only"
+                  + (f" · {len(keyless_eps)} free, no key" if keyless_eps else ""))
         h1_text = f"{esc_d}: {len(eps)} tools, platform or your own key"
         lede = (f"{_esc_html(blurb)} {len(platform_eps)} tools support treg's platform key. "
                 f"All {len(eps)} support your own {esc_d} key; {byok_only} require it. "
@@ -2651,21 +2754,25 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         "</div></div>")
 
     flow = (
-        '<section id="flow"><div class="wrap"><div class="seclab">What your agent can now do</div>'
+        '<section id="flow"><div class="wrap"><div class="seclab">'
+        + ("What your agent could do once this server enables it" if public_off else "What your agent can now do")
+        + "</div>"
         f"<h2>{esc_d}, one prompt away</h2>"
         '<div class="fx">'
         '<div class="fp"><div class="tag">AGENT</div>'
         f'<div class="agrow">{_agent_ptiles()}</div>'
-        + "".join(f'<div class="t"><span>{_esc_html(t)}</span><i>✓</i></div>' for t in task_lines)
+        + "".join(f'<div class="t"><span>{_esc_html(t)}</span>' + ("" if public_off else "<i>✓</i>") + "</div>"
+                  for t in task_lines)
         + "</div>"
         '<div class="ar">→</div>'
         '<div class="fp dk"><div class="b"><span>▚</span> treg</div>'
         + "".join(
             f'<div class="c">$ treg call <em>{_esc_html(e["id"])}</em></div>'
-            f'<div class="cr"><i>✓ 200</i>'
-            + (f" · {_esc_html(pl)}"
-               if (pl := _price_label(cat.cost_view(e.get("cost"), e.get("provider")))) else "")
-            + "</div>"
+            + ('<div class="cr"><i>✗ refused</i> · not enabled on this server</div>' if public_off else
+               '<div class="cr"><i>✓ 200</i>'
+               + (f" · {_esc_html(pl)}"
+                  if (pl := _price_label(cat.cost_view(e.get("cost"), e.get("provider")))) else "")
+               + "</div>")
             for e in demo_eps)
         + '<div class="c" style="opacity:.55">$ _</div></div>'
         '<div class="ar">→</div>'
@@ -2675,7 +2782,8 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         f'<b>{esc_d}</b><span class="bdg">{badge}</span></div>'
         f'<div class="sm">{_esc_html(blurb) or esc_d + " through one treg.to token."}</div>'
         f'<div class="ct">⚒ {len(eps)} TOOLS'
-        + (" · platform + BYOK" if mixed else ("" if is_oauth else " · metered per call")) + "</div></div>"
+        + (" · platform + BYOK" if mixed else "" if is_oauth else " · not enabled on this server" if public_off else " · free, no key" if public
+           else " · metered per call") + "</div></div>"
         "</div>"
         + (f'<p style="font-size:12.5px;color:var(--muted);margin-top:12px">{_esc_html(category)}'
            f"{' · ' if category and base_api else ''}<code>{_esc_html(base_api)}</code></p>"
@@ -2717,7 +2825,8 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         f"<pre>{_esc_html(prompt)}</pre></div>"
         '<h3>Run one directly</h3>'
         '<div class="sample"><div class="sbar">'
-        + ("a live-verified call" if sample_eps[0]["verified"] else "a call") + "</div>"
+        + ("a call this server refuses until it enables this provider" if public_off else
+           "a live-verified call" if sample_eps[0]["verified"] else "a call") + "</div>"
         f"<pre>{_esc_html(catalog_store.call_template(sample_eps[0]).replace('https://treg.to', base))}</pre></div>"
         "</div></section>")
 
@@ -2730,18 +2839,34 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         + ("<div class=\"card\"><h4>Your account, held safely</h4><p>Connect once; treg.to keeps the "
            "credential server-side and injects it per call. No key on any machine.</p></div>"
            if is_oauth else
+           f"<div class=\"card\"><h4>No {esc_d} signup</h4><p>Its tools need no key: "
+           "there is nothing to connect.</p></div>"
+           if public_off else
+           f"<div class=\"card\"><h4>No {esc_d} signup</h4><p>Its tools are free and need no key: "
+           "there is nothing to connect.</p></div>"
+           if public else
            f"<div class=\"card\"><h4>No {esc_d} signup</h4><p>Eligible tools run on treg.to's key, "
            "metered per call from a prepaid balance.</p></div>")
-        + '<div class="card"><h4>Price before the call</h4><p>The provider&#x27;s own rate, $0.000 '
-        'markup. <a href="/pricing">How billing works</a>.</p></div>'
+        + ('<div class="card"><h4>Not enabled here</h4><p>This server has not enabled these tools, '
+           'so calls are refused unless your team registers its own tool for its host.</p></div>' if public_off else
+           '<div class="card"><h4>Free</h4><p>No charge per call and no markup.</p></div>' if public else
+           '<div class="card"><h4>Price before the call</h4><p>The provider&#x27;s own rate, $0.000 '
+           'markup. <a href="/pricing">How billing works</a>.</p></div>')
         + ('<div class="card"><h4>Account billing</h4><p>'
            + ("Calls through treg's OAuth app are metered under this server's billing policy."
               if oauth_metered else "Calls through your own connection are not metered by treg.")
            + '</p></div>' if is_oauth else
+           '<div class="card"><h4>No subscription, no seats</h4><p>Once this server enables it, a free '
+           'treg.to account is all it takes: no card, and no account with the provider.</p></div>'
+           if public_off else
+           '<div class="card"><h4>No subscription, no seats</h4><p>A free treg.to account is all it '
+           'takes: no card, and no account with the provider.</p></div>' if public else
            '<div class="card"><h4>No subscription, no seats</h4><p>Platform calls are charged per call. '
            '$1.00 free per new team, no card to start.</p></div>')
         + (f'<div class="card"><h4>Your own {esc_d} key is free</h4><p>Register it and those calls are '
            "never metered. Your key always wins.</p></div>" if key_auth else
+           f'<div class="card"><h4>Nothing to connect</h4><p>{esc_d} is a public API: '
+           "no account, no key.</p></div>" if public else
            '<div class="card"><h4>Your account connection</h4><p>'
            + ("Calls through treg's OAuth app are metered under this server's billing policy."
               if oauth_metered else "Connect your account with the provider's supported authentication method.")
@@ -2761,15 +2886,18 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
         shown = sorted(items, key=lambda e: (not e.get("verified"), e["id"]))[:max_shown]
         for e in shown:
             price = _price_label(cat.cost_view(e.get("cost"), e.get("provider")))
-            eligible = cat.platform_eligible(e)
+            eligible = e in platform_eps
             if reg and reg.auth_kind == "oauth":
                 access = "OAuth connection · metered" if oauth_metered else "OAuth connection"
+            elif key_auth and e in keyless_eps:
+                access = "Free, no key"
             elif key_auth:
                 access = "Platform + BYOK" if eligible else "BYOK only"
                 if not eligible:
                     price = "No treg charge; upstream " + price
             else:
-                access = "Platform access" if eligible else "Own connection required"
+                access = ("Free, no key" if eligible and public else "Platform access" if eligible else
+                          "Not enabled on this server" if public else "Own connection required")
             kind = "account management" if e.get("kind") == "account" else ("helper" if e.get("kind") == "utility" else "")
             bits = [b for b in (access, kind, "live-verified" if e.get("verified") else "", _esc_html(price)) if b]
             lis.append(f"<li><b>{_esc_html(e['name'])}</b>"
@@ -2813,6 +2941,14 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
              f"Yes. This is an own-account connection: you sign in to {display} once and your "
              "agent uses that connection through your treg.to token. Calls on it are never metered."),
         ]
+    elif public:
+        faq_items = [
+            (f"Do I need a {display} account?",
+             f"No. {display} is a public API with no key: there is nothing to connect."),
+            ("What does a call cost?", "Nothing. treg.to does not charge for these calls."
+             if not public_off else "This server has not enabled these tools, so calls are refused unless "
+             "your team registers its own tool for the provider's host."),
+        ]
     else:
         faq_items = [
             (f"Do I need a {display} account?",
@@ -2841,6 +2977,10 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
          "Anything that speaks MCP (Claude Code, Claude Desktop, ChatGPT, Codex, Cursor, Grok) "
          "and anything that can make an HTTP request (LangChain, CrewAI, LlamaIndex, plain code)."),
         (f"Is this the official {display} MCP server?",
+         "No. " + ("Once this server enables it, " if public_off else "")
+         + f"treg.to relays {display}'s real public API: the request is the provider's own, no "
+         f"credential is added, and the answer is relayed verbatim. The official {display} channels "
+         "are linked above." if public else
          f"No. treg.to serves {display}'s real API through its own metered proxy: the request "
          f"is the provider's own, the credential is injected server-side, and the answer is "
          f"relayed verbatim. The official {display} channels are linked above."),
@@ -2866,7 +3006,22 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
                               f"measured success rate and speed.</p></a>" for js, jsent in used_in)
                     + "</div></div></section>")
 
-    body = _TOOLS_CSS + hero + flow + setup + tryit + why + tools_sec + used_sec + alt_sec + faq + copy_js
+    cmp_sec = ""
+    if _hosted():
+        from .. import compare_pages as cp
+        if cmp_key := cp.for_provider(svc):
+            cmp_short = _esc_html(cp.short(cmp_key))
+            cmp_sec = (
+                '<section id="compare"><div class="wrap"><div class="seclab">Compare</div>'
+                f"<h2>treg vs {cmp_short}</h2>"
+                f"<p>Calling {esc_d} through treg, or using {cmp_short} on its own? The comparison "
+                "reads both products' public pages side by side: billing, keys, access and limits. "
+                f'<a href="/compare/{cp.page_slug(cmp_key)}">Read treg vs {cmp_short}</a>.</p>'
+                "</div></section>")
+    if public_off:  # nothing here is callable until this server enables it: no prompt to try
+        tryit = ""
+    body = (_TOOLS_CSS + hero + flow + setup + tryit + why + tools_sec + used_sec + alt_sec + cmp_sec
+            + faq + copy_js)
 
     if is_oauth:
         if mcp_intent:
@@ -2887,7 +3042,12 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
             # Both branches must be shorter than the primary; the H1 still starts with `display`.
             title = (f"{display}: from {cheapest} | treg.to" if cheapest
                      else f"{display} | treg.to")
-        desc = (f"{display} API pricing at the provider's own rate, with no {display} signup: {len(eps)} tools "
+        desc = (f"{display} public API with no key and nothing to connect; not enabled on this server."
+                if public_off else
+                f"{display} public API, free, with no key and nothing to connect: {len(eps)} tools through one "
+                f"treg.to key or MCP server{', ' + measured if measured else ''}. Use it from Claude Code, "
+                "ChatGPT or any agent." if public else
+                f"{display} API pricing at the provider's own rate, with no {display} signup: {len(eps)} tools "
                 f"{'from ' + cheapest + ' ' if cheapest else ''}through one treg.to key or MCP server"
                 f"{', ' + measured if measured else ''}. Use it from Claude Code, ChatGPT or any agent.")
 
@@ -2933,7 +3093,8 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
              {"@type": "HowToStep", "position": 2, "name": "Or add the MCP server yourself",
               "text": f"claude mcp add --transport http treg {base}/mcp"},
              {"@type": "HowToStep", "position": 3, "name": f"Call {display}",
-              "text": f"Ask your agent, or call {base}/call/{sample_id} over HTTP."}]},
+              "text": f"Ask your agent, or call {base}/call/{sample_id} over HTTP"
+                      + (" once this server enables it." if public_off else ".")}]},
     ]
     return _page(title, _serp_desc(desc), f"/tools/{svc}", body, ld,
                  nav_current="/catalog", css="usecase.css")
@@ -2944,7 +3105,7 @@ _PV_CSS = """<style>
 .pv-ctas{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
 .pv-btn{border-radius:10px;padding:10px 18px;font-weight:600;font-size:14px;text-decoration:none;display:inline-block}
 .pv-btn.p{background:#191917;color:#fff}
-.pv-btn.g{border:1px solid var(--line,#e6e6df);background:#fff;color:inherit;font-family:var(--mono,ui-monospace);font-weight:500;font-size:12.5px}
+.pv-btn.g{border:1px solid var(--line2,#25252233);padding:9px 17px;background:#fff;color:var(--ink,#1a1a1a);font-weight:500}
 .pv-why{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:14px 0}
 .pv-why div{background:#fff;border:1px solid var(--line,#e6e6df);border-radius:12px;padding:14px 16px;font-size:13.5px;color:#4a4a46}
 .pv-why b{display:block;margin-bottom:5px;color:#191917;font-size:14px}
@@ -3215,6 +3376,70 @@ def _resume_parked_authorization(request: Request) -> RedirectResponse | None:
     return resume
 
 
+def _usd_label(micro: int) -> str:
+    cents = round(micro / 10_000)
+    return f"${cents // 100}" if cents % 100 == 0 else f"${cents // 100}.{cents % 100:02d}"
+
+
+def _promo_banner(html: str, amount_micro: int) -> str:
+    """A bar pinned to the bottom of the viewport saying what a promo link gives, and the same offer in
+    the sign-in dialog's subtitle. Both landing arms pin their navigation to the top, so the bottom
+    keeps it clear; its z-index sits above the page and below the sign-in dialogs (100 and 120). It
+    overlays the footer's last strip, which holds no links. Both arms define `openSignin`."""
+    label = _usd_label(amount_micro)
+    badge = ('<span style="display:inline-block;margin-top:8px;padding:3px 10px;border:1px solid #a7dcb8;'
+             'border-radius:6px;background:#effaf2;color:#15803d;'
+             f'font:600 12.5px/1.4 system-ui,-apple-system,sans-serif">{label} free from your link</span>')
+    html = html.replace("<p>first sign-in creates your account</p>",
+                        f"<p>first sign-in creates your account<br>{badge}</p>", 1)
+    bar = ('<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:95;display:flex;'
+           'flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:center;padding:12px 16px;'
+           'background:#1a1a1a;color:#f8f8f7;font:500 14px/1.4 system-ui,-apple-system,sans-serif;'
+           'text-align:center;box-shadow:0 -4px 16px rgba(0,0,0,.18)">'
+           f'<span>New treg accounts made through this link get <b>{label} in free credit</b>.</span>'
+           '<button type="button" onclick="openSignin()" style="border:0;border-radius:999px;padding:6px 14px;'
+           f'background:#f8f8f7;color:#1a1a1a;font:600 13px/1 system-ui,sans-serif;cursor:pointer">Create account</button>'
+           '</div>')
+    return re.sub(r"(</body>)", lambda m: bar + m.group(1), html, count=1)
+
+
+_SHARE_LINK_PARAMS = frozenset({"ref", "promo", "via", "dub_id", "gclid", "gbraid", "wbraid", "fbclid", "msclkid"})
+_HOME_PAGES = {"control": "landing.html", "v2": "home-v2.html"}
+_HOME_FLAG = "home-v2"  # the PostHog experiment's flag; its variants are the keys above
+_HOME_COOKIE = "treg_home"
+_CRAWLER_UA = re.compile(r"bot|crawl|spider|slurp|preview", re.I)
+
+
+def _posthog_distinct_id(request: Request) -> str:
+    """The visitor's posthog-js distinct id, from the cookie the browser SDK keeps, or ""."""
+    raw = request.cookies.get(f"ph_{get_settings().posthog_key}_posthog", "")
+    try:
+        value = json.loads(raw).get("distinct_id")
+    except (ValueError, AttributeError):
+        return ""
+    return value if isinstance(value, str) and 0 < len(value) <= 200 else ""
+
+
+async def _home_arm(request: Request) -> tuple[str, dict | None]:
+    """(arm of the homepage experiment, what posthog-js must be bootstrapped with). PostHog's
+    `home-v2` flag picks the arm once per visitor and `treg_home` keeps it, so a return visit never
+    waits on PostHog. No answer in time means control, no exposure and no cookie, so the next visit
+    asks again. `?home=v2|control` previews an arm outside the experiment; crawlers and
+    self-hosted registries always get control."""
+    forced = request.query_params.get("home", "")
+    if forced in _HOME_PAGES:
+        return forced, None
+    if not _hosted() or not analytics.enabled() or _CRAWLER_UA.search(request.headers.get("user-agent", "")):
+        return "control", None
+    if (kept := request.cookies.get(_HOME_COOKIE, "")) in _HOME_PAGES:
+        return kept, {"flag": _HOME_FLAG, "variant": kept}
+    distinct_id = _posthog_distinct_id(request) or str(uuid.uuid4())
+    variant = await analytics.flag_variant(_HOME_FLAG, distinct_id)
+    if variant not in _HOME_PAGES:
+        return "control", None
+    return variant, {"flag": _HOME_FLAG, "variant": variant, "distinct_id": distinct_id, "assigned": True}
+
+
 @app.get("/", include_in_schema=False)
 async def landing(request: Request, treg_session: str = Cookie(default=""),
                   db: AsyncSession = Depends(get_session)):
@@ -3223,16 +3448,25 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
     Query links go to the SPA, except referral links and SSO sign-in results, which use
     controls on the landing page.
     """
-    page = _WEB_DIR / "landing.html"
     ref = referrals.normalize_code(request.query_params.get("ref", ""))
-    # An influencer's short link appends utm_* to the ref; those must not push it to the SPA, which
-    # never parks the code.
-    ref_only = all(k == "ref" or k.startswith("utm_") for k in request.query_params.keys())
+    promo = campaign_code(request.query_params.get("promo", ""))
+    dub_click = bool(request.query_params.get("dub_id"))
+    # Share links carry tracking-only parameters the SPA never reads: an influencer's short link
+    # appends utm_* to the ref, and Dub's partner redirect appends `via` (the partner's link key)
+    # and `dub_id` (the click), plus any ad-click ids the original link carried.
+    ref_only = all(k in _SHARE_LINK_PARAMS or k == "home" or k.startswith("utm_")
+                   for k in request.query_params.keys())
     sso_error = request.query_params.get("sso_error", "")
     sso_result = (sso_error in {"domain", "failed", "expired", "link"} and
                   set(request.query_params.keys()) <= {"sso_error", "team"})
-    if page.exists() and (not request.query_params or (ref and ref_only) or sso_result):
-        signed_in = bool(treg_session and await _user_from_session(treg_session, db))
+    query = [k for k in request.query_params.keys() if k != "home"]
+    if not query or ((ref or promo or dub_click) and ref_only) or sso_result:
+        # Before any database read: the session holds no connection while PostHog is asked.
+        arm, bootstrap = await _home_arm(request)
+        page = _WEB_DIR / _HOME_PAGES[arm]
+        if not page.exists():
+            return await dashboard(request, treg_session, db)
+        signed_in = bool(treg_session and await user_from_session(treg_session, db))
         # The email-code door signs in on the page that opened it and reloads there, and the
         # OAuth sign-in modal opens on `/`, so a parked authorization must resume here as well.
         if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3244,12 +3478,25 @@ async def landing(request: Request, treg_session: str = Cookie(default=""),
         html = html.replace("{START_LABEL}", "Open dashboard" if signed_in else "Start free")
         if signed_in:
             html = re.sub(r"<!--signed-out-->.*?<!--/signed-out-->", "", html, flags=re.S)
+        elif ((shown := promo or _take_promo(request))
+              and (offer := await promo_campaigns.landing_offer(db, shown)) is not None):
+            html = _promo_banner(html, offer)
         # The footer's hub links point at hosted-only pages; a self-hosted landing drops them.
         if not _hosted():
             html = re.sub(r"<!--hosted-->.*?<!--/hosted-->", "", html, flags=re.S)
+        if bootstrap:
+            # posthog-js starts with the arm the server served (no flash), then reads the flag once
+            # so PostHog records the exposure (sitetrack.js).
+            ab = json.dumps({k: v for k, v in bootstrap.items() if k != "assigned"}).replace("<", "\\u003c")
+            html = html.replace("</head>", f"<script>window.__tregExperiment={ab}</script>\n</head>", 1)
         resp = HTMLResponse(html, headers={"Cache-Control": "private, no-store", "Vary": "Cookie"})
+        if bootstrap and bootstrap.get("assigned"):
+            resp.set_cookie(_HOME_COOKIE, arm, max_age=90 * 86400, path="/", samesite="lax",
+                            secure=_is_https(request))
         if ref:
             _remember_referral(resp, request, ref)
+        if promo:
+            _remember_promo(resp, request, promo)
         return resp
     return await dashboard(request, treg_session, db)
 
@@ -3287,7 +3534,7 @@ async def dashboard(
     an account. Only reachable when `single_user_ok` holds (local sqlite + loopback URL), so this
     can never hand a session to a stranger on a real deploy.
     """
-    signed_in = await _user_from_session(treg_session, db)
+    signed_in = await user_from_session(treg_session, db)
     # A parked authorization resumes here, but ONLY once the user is actually signed in — otherwise
     # this would bounce them back to /oauth/authorize, which would bounce them here again.
     if signed_in and (resume := _resume_parked_authorization(request)) is not None:
@@ -3311,7 +3558,7 @@ def _spa_with_og(kind: str, name: str):
     name segment and never exposes resource contents."""
     index = _dashboard_index()
     if not index.exists():
-        return HTMLResponse("<h3>tools-registry API. Dashboard not bundled.</h3>")
+        return HTMLResponse("<h3>treg API. Dashboard not bundled.</h3>")
     label = {"skills": "skill", "runs": "run"}.get(kind, "tool")
     safe = _esc_html(name)
     meta = (
@@ -3389,7 +3636,7 @@ async def robots_txt():
     if not f.exists():
         raise HTTPException(status_code=404, detail="robots.txt not bundled")
     base = get_settings().public_url.rstrip("/")
-    return PlainTextResponse(f.read_text(encoding="utf-8").replace("{BASE}", base),
+    return PlainTextResponse(_strip_hosted(f.read_text(encoding="utf-8")).replace("{BASE}", base),
                              media_type="text/plain; charset=utf-8",
                              headers={"Cache-Control": "max-age=3600"})
 
@@ -3420,27 +3667,14 @@ _SITEMAP_PAGES: tuple[tuple[str, str, str], ...] = (
     ("/pricing", "", "0.8"),
     ("/tutorial", "tutorial.html", "0.8"),
     ("/docs", "", "0.7"),
-    ("/resources", "resources.html", "0.8"),
-    ("/blog", "", "0.7"),
-    ("/blog/work-email-finding-bench", "", "0.6"),
-    ("/blog/people-search-bench", "", "0.6"),
-    ("/blog/security-incident-2026-10-23", "", "0.6"),
     ("/vendor-listing", "vendor-listing.md", "0.5"),
     ("/support", "support.html", "0.4"),
     ("/connectors/claude", "claude-connector.html", "0.6"),
+    ("/plugins/claude", "claude-plugin.html", "0.6"),
     ("/sheets", "sheets.html", "0.6"),
-    ("/people-search", "people-search.html", "0.8"),
-    ("/leads-signals", "leads-signals.html", "0.8"),
-    ("/recruit", "recruit.html", "0.8"),
-    ("/web-access", "web-access.html", "0.8"),
-    ("/grokbot", "grokbot.html", "0.8"),
-    ("/fable", "fable-gtm.html", "0.8"),
-    ("/gpt6", "astra.html", "0.8"),
-    ("/ugc", "ugc.html", "0.8"),
-    ("/aeo", "aeo.html", "0.8"),
-    ("/rankings", "rankings.html", "0.8"),
-    ("/rea-growth", "rea-growth.html", "0.8"),
+    ("/smart-router", "treg-router.html", "0.8"),
     ("/jev", "jev.html", "0.8"),
+    ("/follower-analysis", "follower-analysis.html", "0.8"),
     ("/terms", "terms.html", "0.2"),
     ("/privacy", "privacy.html", "0.2"),
     # The outcome pages. Listed WITHOUT a trailing slash on purpose: `/use-cases/<slug>/` 307s to
@@ -3521,9 +3755,10 @@ async def sitemap_xml():
         add("/workflows", copy_day, "0.8")
         for w in agent_pages.WORKFLOWS:
             add(f"/workflows/{w}", copy_day, "0.7")
-        hub = _WEB_DIR / "gtm-engineering.html"
-        add("/gtm-engineering", _iso_day(hub.stat().st_mtime) if hub.exists() else "", "0.8")
         add("/showcase", _iso_day((_WEB_DIR / "showcase.html").stat().st_mtime), "0.8")
+        from . import compare  # imports this module; a top-level import would be circular
+        for path, day in compare.sitemap_paths():
+            add(path, day, "0.7")
     out.append("</urlset>")
     return Response("\n".join(out), media_type="application/xml; charset=utf-8",
                     headers={"Cache-Control": "max-age=3600"})
@@ -3542,22 +3777,41 @@ async def indexnow_key():
                     headers={"Cache-Control": "public, max-age=86400"})
 
 
-def _install_script(ad_link: str = "") -> PlainTextResponse:
+def _install_script(ad_link: str = "", channel: str = "") -> PlainTextResponse:
     """The install script with the serving domain templated in, so it targets whichever host is
     live (dev box or the real domain after deploy), and the short-link code when fetched as
-    `/i/<code>` (empty on the plain URL)."""
-    f = _WEB_DIR / "install.sh"
+    `/i/<code>` (empty on the plain URL). `channel=beta` serves the binary CLI's installer."""
+    f = _WEB_DIR / ("install-bin.sh" if channel == "beta" else "install.sh")
     if not f.exists():
         raise HTTPException(status_code=404, detail="install.sh not bundled")
-    base = get_settings().public_url.rstrip("/")
-    text = f.read_text(encoding="utf-8").replace("{BASE}", base).replace("{AD_LINK}", ad_link)
+    settings = get_settings()
+    base = settings.public_url.rstrip("/")
+    text = (f.read_text(encoding="utf-8").replace("{BASE}", base).replace("{AD_LINK}", ad_link)
+            .replace("{CHANNEL}", channel or "stable")
+            .replace("{POSTHOG_KEY}", settings.posthog_key)
+            .replace("{POSTHOG_HOST}", settings.posthog_host.rstrip("/"))
+            .replace("{BINARY_PERCENT}", str(settings.cli_binary_install_percent))
+            .replace("{MIGRATE_PERCENT}", str(settings.cli_binary_migrate_percent)))
     return PlainTextResponse(text, media_type="text/x-shellscript; charset=utf-8")
 
 
 @app.get("/install.sh", include_in_schema=False)
-async def install_sh():
-    """`curl -fsSL {BASE}/install.sh | sh` — installs the treg CLI and points it at this server."""
-    return _install_script()
+async def install_sh(channel: str = ""):
+    """`curl -fsSL {BASE}/install.sh | sh`: installs the treg CLI and points it at this server.
+    `?channel=beta` installs the binary CLI's beta channel instead."""
+    return _install_script(channel="beta" if channel == "beta" else "")
+
+
+@app.get("/install.ps1", include_in_schema=False)
+async def install_ps1(channel: str = ""):
+    """`irm {BASE}/install.ps1 | iex`: installs the binary treg CLI on Windows."""
+    f = _WEB_DIR / "install.ps1"
+    if not f.exists():
+        raise HTTPException(status_code=404, detail="install.ps1 not bundled")
+    base = get_settings().public_url.rstrip("/")
+    text = (f.read_text(encoding="utf-8").replace("{BASE}", base)
+            .replace("{CHANNEL}", "beta" if channel == "beta" else "stable"))
+    return PlainTextResponse(text, media_type="text/plain; charset=utf-8")
 
 
 @app.get("/i/{code}", include_in_schema=False)
@@ -3615,19 +3869,28 @@ def _hub_app_visible(slug: str | None) -> bool:
 
 
 def _strip_routed(text: str, hub_on: bool | None = None) -> str:
-    """Remove the `<!--routed-->…<!--/routed-->` blocks (and, when kept, just the markers), and the
-    `<!--hub-->…<!--/hub-->` blocks the same way behind `hub_enabled`: an agent-facing file must
-    never describe what this deployment has not switched on (AGENTS.md: do not document what is
-    not built)."""
-    if routed_discovery_on():
-        text = text.replace("<!--routed-->\n", "").replace("\n<!--/routed-->", "")
-    else:
-        text = re.sub(r"<!--routed-->.*?<!--/routed-->\n?", "", text, flags=re.S)
+    """Remove the `<!--routed-->…<!--/routed-->` blocks (and, when kept, just the markers), the
+    `<!--agentpay-->…<!--/agentpay-->` blocks the same way behind agent payments, and the
+    `<!--hub-->…<!--/hub-->` blocks behind `hub_enabled`: an agent-facing file must never describe
+    what this deployment has not switched on (AGENTS.md: do not document what is not built)."""
+    text = _strip_store_markers(text)
+    text = _keep_block(text, "routed", routed_discovery_on())
+    text = _keep_block(text, "agentpay", agent_payments.enabled())
     # The hub sections follow the reader: while TREG_HUB_TEAMS limits the hub, only a reader acting
     # for a listed team gets them (`hub_on`, from the route); with no reader, the public answer.
-    if hub_on if hub_on is not None else _hub_app_visible(None):
-        return text.replace("<!--hub-->\n", "").replace("\n<!--/hub-->", "")
-    return re.sub(r"<!--hub-->.*?<!--/hub-->\n?", "", text, flags=re.S)
+    return _keep_block(text, "hub", hub_on if hub_on is not None else _hub_app_visible(None))
+
+
+def _strip_store_markers(text: str) -> str:
+    """`<!--store:NAME-->…<!--/store:NAME-->` marks a part that a marketplace build of the skill
+    replaces (scripts/build_plugin.py). The served page always keeps the content, never the markers."""
+    return re.sub(r"\n<!--/store:[a-z]+-->", "", re.sub(r"<!--store:[a-z]+-->\n", "", text))
+
+
+def _keep_block(text: str, name: str, keep: bool) -> str:
+    if keep:
+        return text.replace(f"<!--{name}-->\n", "").replace(f"\n<!--/{name}-->", "")
+    return re.sub(rf"<!--{name}-->.*?<!--/{name}-->\n?", "", text, flags=re.S)
 
 
 def _fill_headline(text: str) -> str:
@@ -3635,7 +3898,7 @@ def _fill_headline(text: str) -> str:
     `{BASE}` comes from settings: the front-door files quote the catalog's size and a typed number
     was always stale (see `catalog_store.headline_counts`)."""
     endpoints, providers = catalog_store.headline_counts(catalog_store.load())
-    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", str(providers))
+    return text.replace("{ENDPOINTS}", endpoints).replace("{PROVIDERS}", providers)
 
 
 def _strip_hosted(text: str) -> str:
@@ -3746,6 +4009,29 @@ async def recruit_skill_md():
     return _serve_md("skills/recruit/SKILL.md")
 
 
+@app.get("/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def follower_analysis_skill_md():
+    """The follower-analysis skill: a handle on X, Instagram or TikTok in; the followers who could buy,
+    judged by Jev, and who they are and what they care about, out. The skill behind /follower-analysis.
+    Bundled like recruit."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def review_analysis_skill_md():
+    """The review-analysis skill: a product (or competing apps) in; public reviews across App Store,
+    Google Play, Trustpilot and 13 more live catalog platforms stripped of PII, de-duplicated, sorted
+    by Jev and counted in code out. The skill behind /reviews. Bundled like follower-analysis."""
+    return _serve_md("skills/review-analysis/SKILL.md")
+
+
+@app.get("/skills/doomscroll/SKILL.md", include_in_schema=False)
+async def doomscroll_skill_md():
+    """The doomscroll skill: a topic and a window in, the posts worth seeing across platforms out,
+    grouped into stories, with its merge script inline. Bundled like lead-signals."""
+    return _serve_md("skills/doomscroll/SKILL.md")
+
+
 @app.get("/skills/jev-memory/SKILL.md", include_in_schema=False)
 async def jev_memory_skill_md():
     """The jev-memory skill: install (or build) the Claude Code mod in
@@ -3763,9 +4049,62 @@ async def rea_growth_skill_md():
     return _serve_md("skills/rea-growth/SKILL.md")
 
 
+@app.get("/skills/rea-marketing/SKILL.md", include_in_schema=False)
+async def rea_marketing_skill_md():
+    """The rea-marketing skill: the /rea-marketing flow (a brand's holiday marketing per channel and
+    week, estimated spend and sales, a verdict, the plays to copy) as a file an agent can follow.
+    Opt-in like rea-growth: kept out of the well-known index, so `treg skill bootstrap` (install.sh)
+    never installs it unasked."""
+    return _serve_md("skills/rea-marketing/SKILL.md")
+
+
+@app.get("/skills/rea-seo/SKILL.md", include_in_schema=False)
+async def rea_seo_skill_md():
+    """The rea-seo skill: the /rea-seo flow (a company's Google traffic peeled into keywords, pages
+    and links, then the AI answers that name it, and the moves to copy). Opt-in like rea-growth:
+    kept out of the well-known index, so `treg skill bootstrap` (install.sh) never installs it."""
+    return _serve_md("skills/rea-seo/SKILL.md")
+
+
+@app.get("/skills/ai-ugc-video/SKILL.md", include_in_schema=False)
+async def ai_ugc_video_skill_md():
+    """The ai-ugc-video skill: the /aigc flow (viral reference, locked assets, voices, shoot plan,
+    Seedance takes, finish) as a file an agent can follow. Opt-in like rea-growth: kept out of the
+    well-known index, so `treg skill bootstrap` (install.sh) never installs it unasked."""
+    return _serve_md("skills/ai-ugc-video/SKILL.md")
+
+
 @app.get("/feedback.md", include_in_schema=False)
 async def feedback_md():
     return _serve_md("feedback.md")
+
+
+@app.get("/calling.md", include_in_schema=False)
+async def calling_md():
+    return _serve_md("calling.md")
+
+
+@app.get("/hub.md", include_in_schema=False)
+async def hub_md():
+    """Open to every reader while the hub is on, even when a team list limits it: an agent follows
+    the skill's link without a token, and the page names no team's tools."""
+    if not get_settings().hub_enabled:
+        raise HTTPException(status_code=404, detail="hub.md not served")
+    return _serve_md("hub.md")
+
+
+@app.get("/routing.md", include_in_schema=False)
+async def routing_md():
+    if not routed_discovery_on():
+        raise HTTPException(status_code=404, detail="routing.md not served")
+    return _serve_md("routing.md")
+
+
+@app.get("/agent-payments.md", include_in_schema=False)
+async def agent_payments_md():
+    if not agent_payments.enabled():
+        raise HTTPException(status_code=404, detail="agent-payments.md not served")
+    return _serve_md("agent-payments.md")
 
 
 @app.get("/favicon.svg", include_in_schema=False)
@@ -3801,7 +4140,7 @@ async def legal_css():
     return FileResponse(f, media_type="text/css", headers={"Cache-Control": "no-cache"})
 
 
-def _static_page(name: str, request: Request) -> Response:
+def _static_page(name: str, request: Request, fill: dict[str, str] | None = None) -> Response:
     """A bundled HTML page with its placeholders filled: `{BASE}` so each page's canonical and
     og:url name the host actually serving it (a hardcoded treg.to would tell a self-hosted
     registry's crawler that the real page lives on someone else's domain), and `{ENDPOINTS}` /
@@ -3814,6 +4153,8 @@ def _static_page(name: str, request: Request) -> Response:
         raise HTTPException(status_code=404, detail=f"{name} not bundled")
     base = get_settings().public_url.rstrip("/")
     html = _strip_hosted(_fill_headline(page.read_text(encoding="utf-8"))).replace("{BASE}", base)
+    for old, new in (fill or {}).items():
+        html = html.replace(old, new)
     etag = '"' + hashlib.sha256(html.encode("utf-8")).hexdigest()[:32] + '"'
     headers = {"Cache-Control": "no-cache", "ETag": etag}
     # An edge that compresses the body weakens the tag (W/"..."), so compare the opaque part.
@@ -3840,7 +4181,18 @@ async def privacy_page(request: Request):
 @app.get("/connectors/claude", include_in_schema=False)
 async def claude_connector_page(request: Request):
     """Setup, scope, billing, privacy, and removal instructions for the Claude connector."""
-    return _static_page("claude-connector.html", request)
+    base = get_settings().public_url.rstrip("/")
+    return _static_page(
+        "claude-connector.html",
+        request,
+        fill={"{CONNECTOR_URL}": quote(f"{base}/mcp/", safe="")},
+    )
+
+
+@app.get("/plugins/claude", include_in_schema=False)
+async def claude_plugin_page(request: Request):
+    """Install, scope, billing, privacy, and removal instructions for the Claude Code plugin."""
+    return _static_page("claude-plugin.html", request)
 
 
 @app.get("/sheets", include_in_schema=False)
@@ -3861,19 +4213,24 @@ async def agent_setup_js():
     return FileResponse(f, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/adtrack.js", include_in_schema=False)
-async def adtrack_js():
+@app.get("/click-id.js", include_in_schema=False)
+async def click_id_js():
     """First-party ad-click capture (see the file itself): sets the `treg_ad` cookie that
-    `_ad_attribution_from` reads at signup. No Google script, no third-party request."""
+    `_ad_attribution_from` reads at signup. No Google script, no third-party request.
+
+    The path names what the script reads, not "ad" or "track": EasyList's `/adtrack.` rule, on by
+    default in uBlock Origin, AdBlock Plus, AdGuard and Brave, blocked this script under its old
+    `/adtrack.js` name, so a visitor with a blocker never got `treg_ad` and their ad click was
+    never uploaded."""
     headers = {"Cache-Control": "no-cache"}
     if not adsconv.enabled():
         # The page keeps one static script include, but an unconfigured/self-hosted deployment must
         # not collect an advertising cookie at all. A stale cookie is also ignored at signup below.
         return Response(content="", media_type="application/javascript", headers=headers)
-    f = _WEB_DIR / "adtrack.js"
+    f = _WEB_DIR / "click-id.js"
     if not f.exists():
-        raise HTTPException(status_code=404, detail="adtrack.js not bundled")
-    # no-cache, same reasoning as tutorial.js: served as a bare `<script src="/adtrack.js">` with no
+        raise HTTPException(status_code=404, detail="click-id.js not bundled")
+    # no-cache, same reasoning as tutorial.js: served as a bare `<script src="/click-id.js">` with no
     # version query, so without this header a browser would keep an ad-window-stale copy after a fix.
     return FileResponse(f, media_type="application/javascript", headers=headers)
 
@@ -3902,7 +4259,7 @@ async def captcha_js(request: Request):
 async def gtag_js():
     """Google Ads conversion tracking via gtag.js. Loads the base tag (AW-18392771132) on every
     page; the signup conversion (AW-18392771132/0usqCIeQrO0cELzUrcJE) fires from the dashboard
-    on first team creation for a new user. Like adtrack.js, returns empty for unconfigured or
+    on first team creation for a new user. Like click-id.js, returns empty for unconfigured or
     self-hosted deployments that don't want external Google requests."""
     headers = {"Cache-Control": "no-cache"}
     if not adsconv.enabled():
@@ -3911,6 +4268,14 @@ async def gtag_js():
     if not f.exists():
         raise HTTPException(status_code=404, detail="gtag.js not bundled")
     return FileResponse(f, media_type="application/javascript", headers=headers)
+
+
+@app.get("/visit", include_in_schema=False)
+async def visit(request: Request):
+    """Park a partner's Dub click for a page another project serves, called by `/sitetrack.js`."""
+    response = Response(status_code=204, headers={"Cache-Control": "private, no-store"})
+    _remember_affiliate_click(response, request)
+    return response
 
 
 @app.get("/sitetrack.js", include_in_schema=False)
@@ -3926,26 +4291,35 @@ async def sitetrack_js():
     s = get_settings()
     js = (f.read_text(encoding="utf-8")
           .replace("{POSTHOG_KEY}", s.posthog_key if s.posthog_key else "")
-          .replace("{POSTHOG_HOST}", s.posthog_host.rstrip("/") if s.posthog_key else ""))
-    # no-cache, same reasoning as adtrack.js: a bare `<script src>` with no version query.
+          .replace("{POSTHOG_HOST}", s.posthog_page_host if s.posthog_key else ""))
+    # no-cache, same reasoning as click-id.js: a bare `<script src>` with no version query.
     return Response(content=js, media_type="application/javascript",
                     headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/grokbot", include_in_schema=False)
-async def grokbot_page(request: Request):
-    """Landing page for the treg plugin inside Grok Bot ("Grok Bot for Outreach") — a scroll
-    animatic of the Bot working a lead list through treg. Indexed like /people-search: canonical,
-    OG meta, listed in the sitemap."""
-    return _static_page("grokbot.html", request)
+# Marketing pages that treg.to serves from a separate project, ahead of this server.
+_MOVED_PAGES = (
+    "people-search", "company-api", "leads-signals", "jobs-api", "local-business", "reviews", "recruit",
+    "web-access", "doomscroll", "grokbot", "fable", "gpt6", "ugc", "aigc", "aeo", "social", "last30days",
+    "rea-growth", "rea-growth.md", "rea-marketing", "rea-seo", "gtm-engineering", "gtm-engineering.md",
+    "ai-ads", "ai-ads.md", "ai-seo", "ai-seo.md", "ai-recruiting", "ai-recruiting.md",
+    "ai-job-search", "ai-job-search.md", "ai-influencer-marketing", "ai-influencer-marketing.md",
+    "resources", "start", "blog", "blog/work-email-finding-bench", "blog/claude-code-vs-clay",
+    "blog/jobspipe-and-treg", "blog/job-hunt-agent", "blog/people-search-bench",
+    "blog/security-incident-2026-10-23",
+)
 
 
-@app.get("/fable", include_in_schema=False)
-async def fable_page(request: Request):
-    """Landing page for the Claude Fable 5.1 + treg launch ("Run your GTM from the terminal"):
-    one prompt, the market read, four agents, four results, then the catalog and the bill.
-    Indexed like /grokbot: canonical, in the sitemap, no-cache so edits land on refresh."""
-    return _static_page("fable-gtm.html", request)
+async def moved_page(request: Request):
+    """On any host but treg.to, links to these pages lead to the published one. On treg.to itself a
+    request only gets here when the page is gone, and a redirect would loop."""
+    if request.url.hostname == "treg.to":
+        raise HTTPException(status_code=404)
+    return RedirectResponse(str(request.url.replace(scheme="https", netloc="treg.to")), status_code=301)
+
+
+for _name in _MOVED_PAGES:
+    app.get(f"/{_name}", include_in_schema=False)(moved_page)
 
 
 @app.get("/astra", include_in_schema=False)
@@ -3955,47 +4329,11 @@ async def astra_page(request: Request):
     return RedirectResponse("/gpt6" + (f"?{query}" if query else ""), status_code=301)
 
 
-@app.get("/gpt6", include_in_schema=False)
-async def gpt6_page(request: Request):
-    """GPT-6 launch destination, with the Codex demo and direct plugin listing."""
-    return _static_page("astra.html", request)
-
-
-@app.get("/ugc", include_in_schema=False)
-async def ugc_page(request: Request):
-    """Landing page for the AI-generated UGC workflow article: the five steps (trend pull,
-    JSON-prompt character, Seedance 2.5 talking head, phone demo + cloned voice, hooks at scale)
-    with the generated clips and the bill. Indexed like /people-search: canonical, OG meta,
-    in the sitemap, no-cache so edits land on refresh. Asset paths are relative (media/ugc/…)."""
-    return _static_page("ugc.html", request)
-
-
-@app.get("/aeo", include_in_schema=False)
-async def aeo_page(request: Request):
-    """Landing page for the AEO workflow article: getting AI answers to recommend a product in four
-    steps (what customers ask, who AI recommends, the sites AI cites, getting onto them) and the
-    one meta prompt that runs them. Indexed like /ugc: canonical, OG meta, in the sitemap,
-    no-cache. Asset paths are relative (media/aeo/…)."""
-    return _static_page("aeo.html", request)
-
-
-@app.get("/rea-growth", include_in_schema=False)
-async def rea_growth_page(request: Request):
-    """REA for growth: reverse engineer how a company grows. The agent walks the target's path
-    from first touch to sharing through treg (traffic, search, ads, posts, pages, links, job
-    openings) and returns plays marked seen or inferred, each with the ask that runs it. Served
-    like /aeo: canonical, in the sitemap, no-cache, relative asset paths."""
-    return _static_page("rea-growth.html", request)
-
-
-@app.get("/rea-growth.md", include_in_schema=False)
-async def rea_growth_md():
-    """The full Lovable report behind /rea-growth as Markdown: what the page's "Copy the playbook"
-    button copies, and what agents read instead of the rendered page. `noindex`: the HTML page is
-    the indexed copy."""
-    resp = _serve_md("rea-growth.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
+@app.get("/social-search", include_in_schema=False)
+async def social_search_redirect(request: Request):
+    """Keep old links and their campaign attribution when moving to /social."""
+    query = request.url.query
+    return RedirectResponse("/social" + (f"?{query}" if query else ""), status_code=301)
 
 
 @app.get("/showcase", include_in_schema=False)
@@ -4008,73 +4346,111 @@ async def showcase_page(request: Request):
     return _static_page("showcase.html", request)
 
 
-@app.get("/people-search", include_in_schema=False)
-async def people_search_page(request: Request):
-    """Landing page for the people-search launch ("Claude for people search") — the destination the
-    launch film points viewers at. A first-class page: canonical, in the sitemap, indexed. Its asset
-    paths are RELATIVE (media/…, logos/…) so the same file previews from file:// — which only works
-    while this route stays slashless; a /people-search/ variant would re-root them."""
-    return _static_page("people-search.html", request)
+@app.get("/treg-router", include_in_schema=False)
+async def legacy_treg_router_page(request: Request):
+    query = request.url.query
+    return RedirectResponse("/smart-router" + (f"?{query}" if query else ""), status_code=308)
 
 
-@app.get("/start", include_in_schema=False)
-async def start_page(request: Request):
-    """The paid-traffic landing page. It only sells: use data in your agent, drop the monthly
-    subscriptions, one action (Start free → sign in → /app). `?job=` comes from the ad group so the
-    headline, the real run and the bill arrive matched to the search. Hosted-only (it quotes treg.to's
-    free credit and vendor plans), `noindex` and out of the sitemap: an ad destination, not a search page."""
-    if not _hosted():
-        raise HTTPException(status_code=404)
-    resp = _static_page("start.html", request)
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
+@app.get("/smart-router", include_in_schema=False)
+async def treg_router_page(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """Public Smart Router benchmarks with the homepage's session-aware navigation."""
+    signed_in = bool(treg_session and await user_from_session(treg_session, db))
+    response = _static_page("treg-router.html", request, {
+        "{SIGN_IN_LINK}": "" if signed_in else '<a href="/app?ref=treg-router">Sign in</a>',
+        "{START_HREF}": "/app" if signed_in else "/app?ref=treg-router",
+        "{START_LABEL}": "Open dashboard" if signed_in else "Setup",
+    })
+    response.headers["Cache-Control"] = "private, no-cache"
+    response.headers["Vary"] = "Cookie"
+    return response
 
 
-@app.get("/leads-signals", include_in_schema=False)
-async def leads_signals_page(request: Request):
-    """Landing page for the buyer-signals launch ("Claude for Monitor Leads Signal"). Built from the
-    /people-search page and served the same way: canonical, in the sitemap, relative asset paths."""
-    return _static_page("leads-signals.html", request)
+@app.get("/follower-analysis", include_in_schema=False)
+async def follower_analysis_page(request: Request, db: AsyncSession = Depends(get_session)):
+    """Follower analysis: a signed-in visitor types an X handle; the page reads a sample of its
+    followers and has Jev sort each one, every step an ordinary `/call/` billed to the visitor's
+    team. Finished scans join a board every visitor sees. Served like /jev: canonical, in the
+    sitemap, no-cache. `?u=<handle>` is the link to one analysed account: the page opens it, and the
+    link preview names the account and its biggest groups."""
+    from ..application import follower_board
+
+    handle = (request.query_params.get("u") or "").lstrip("@")
+    fill = None
+    if re.fullmatch(r"[A-Za-z0-9_]{1,15}", handle):
+        row = next((r for r in await follower_board.board(db) if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is None:
+            row = next((r for r in _follower_examples() if follower_board.key(r["handle"]) == handle.lower()), None)
+        if row is not None:
+            title, desc = (_html.escape(t, quote=True) for t in follower_board.share_text(row))
+            url = "{BASE}/follower-analysis?u=" + quote(row["handle"])
+            base = get_settings().public_url.rstrip("/")
+            fill = {
+                '<meta property="og:title" content="See who follows you on X | treg"/>': f'<meta property="og:title" content="{title}"/>',
+                '<meta property="og:description" content="100 of your followers, picked at random and sorted one by one into the groups you choose."/>':
+                    f'<meta property="og:description" content="{desc}"/>',
+                f'<meta property="og:url" content="{base}/follower-analysis"/>': f'<meta property="og:url" content="{url.replace("{BASE}", base)}"/>',
+                "<title>Treg × Jev Follower API: Analyse Anyone's Followers</title>": f"<title>{title} | Treg × Jev</title>",
+            }
+    return _static_page("follower-analysis.html", request, fill)
 
 
-@app.get("/recruit", include_in_schema=False)
-async def recruit_page(request: Request):
-    """Landing page for the recruiter launch ("OpenSource LinkedIn Recruiter") — the destination the
-    launch film points viewers at, and the page that sells the recruit skill. Served like
-    /leads-signals: canonical, in the sitemap, relative asset paths."""
-    return _static_page("recruit.html", request)
+_FOLLOWER_SAVE_NS = "follower_board_save"
 
 
-@app.get("/web-access", include_in_schema=False)
-async def web_access_page(request: Request):
-    """Landing page for the web-access launch ("Free WebAccess for agents"). Served like /leads-signals;
-    its benchmark and price comparison read /web-arena/api/leaderboard and fall back to a bundled snapshot."""
-    return _static_page("web-access.html", request)
+@lru_cache(maxsize=1)
+def _follower_examples() -> list[dict]:
+    """The bundled default list (row summaries), shown before and beside the shared board."""
+    path = _MEDIA_DIR / "follower-analysis" / "examples.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
 
 
-@app.get("/gtm-engineering", include_in_schema=False)
-async def gtm_engineering_page(request: Request):
-    """The GTM-engineering hub: the seven jobs a GTM engineer runs, each linked to its existing
-    page, the workflows as playbooks with their receipts, and the GitHub skills people install
-    next to the catalog job that covers their data step. Hand-written like the launch pages, so it
-    loads sitetrack.js and its reading is measurable; the facts on it are dated in the copy.
-    Hosted only, like the workflows it links to: its runs and credit describe treg.to itself."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    return _static_page("gtm-engineering.html", request)
+@app.get("/follower-analysis/board.json", include_in_schema=False)
+async def follower_board_json(db: AsyncSession = Depends(get_session)):
+    """Every account analysed so far, newest first, as the rows of the page's table."""
+    from ..application import follower_board
+
+    return JSONResponse({"rows": await follower_board.board(db)}, headers={"Cache-Control": "no-cache"})
 
 
-@app.get("/gtm-engineering.md", include_in_schema=False)
-async def gtm_engineering_md():
-    """The playbook as Markdown, for agents and answer engines that read text rather than render
-    pages. Hand-kept beside the HTML; `tests/test_gtm_engineering_page.py` fails if a chapter
-    heading on one is missing from the other. `noindex`: the HTML page is the indexed copy and
-    names this one with `rel=alternate`."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    resp = _serve_md("gtm-engineering.md")
-    resp.headers["X-Robots-Tag"] = "noindex"
-    return resp
+@app.get("/follower-analysis/board/{handle}.json", include_in_schema=False)
+async def follower_board_entry(handle: str, db: AsyncSession = Depends(get_session)):
+    """One analysed account in full, for the report under its row."""
+    from ..application import follower_board
+
+    found = await follower_board.entry(db, handle)
+    if found is None:
+        raise HTTPException(status_code=404, detail="not analysed yet")
+    return JSONResponse(follower_board.public(found), headers={"Cache-Control": "no-cache"})
+
+
+@app.post("/follower-analysis/board", include_in_schema=False)
+async def follower_board_save(
+    request: Request, treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session),
+):
+    """A signed-in visitor's finished scan joins the board. The scan itself ran on their own team's
+    balance; this only stores the result, so a per-user and a global window bound the writes."""
+    from .. import ratestore
+    from ..application import follower_board
+
+    if not _same_origin(request):
+        raise HTTPException(status_code=403, detail="cross-site request")
+    user = await user_from_session(treg_session, db) if treg_session else None
+    if user is None:
+        raise HTTPException(status_code=401, detail="sign in to save an analysis")
+    try:
+        result = follower_board.clean(await request.json())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from None
+    ok = await ratestore.rate_check(db, _FOLLOWER_SAVE_NS, [(f"u:{user.id}", 30), ("all", 600)], window_s=3600)
+    await db.commit()
+    if not ok:
+        raise HTTPException(status_code=429, detail="too many saves this hour")
+    stored = await follower_board.save(db, result, user.id)
+    await db.commit()
+    return JSONResponse({"kept": bool(stored.get("kept")), "at": stored.get("at")})
 
 
 @app.get("/jev", include_in_schema=False)
@@ -4140,10 +4516,12 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
     for known in [*(run.get("manual") or []), *(run.get("posts") or [])]:
         if str(known.get("id")) == post_id:
             return {**known, "cached": True}
-    ok = await ratestore.rate_check(db, _JEV_JUDGE_NS, [(f"ip:{_client_ip(request)}", 5), ("all", 60)], window_s=3600)
+    ip = _client_ip(request)
+    ok = await ratestore.rate_check(
+        db, _JEV_JUDGE_NS, [*ratestore.ip_limit(ip, 5, key=f"ip:{ip}"), ("all", 60)], window_s=3600)
     await db.commit()
     if not ok:
-        raise HTTPException(status_code=429, detail="that is enough for this hour; the daily run continues")
+        raise HTTPException(status_code=429, detail="that is enough for this hour; try again later")
     try:
         judged = await jev_xboost.judge_url(request.app.state.http, url)
     except jev_xboost.XboostError as exc:
@@ -4154,341 +4532,6 @@ async def jev_xboost_judge(request: Request, db: AsyncSession = Depends(get_sess
                            ttl_s=jev_xboost.KV_TTL_S)
     await db.commit()
     return judged
-
-
-# The launch pages grouped into a thin index. Routes stay where they are; this is a directory, not
-# a move. The list is hand-maintained because each launch has its own framing and the order is
-# chronological (newest first), not alphabetical.
-_BLOG_LAUNCHES: list[tuple[str, str, str, str]] = [
-    # (slug, title, date, one-line blurb)
-    ("/rea-growth", "REA for Growth", "2026-10-29",
-     "Name a company; your agent takes its distribution apart and hands you plays to copy."),
-    ("/aeo", "How to Get AI to Recommend Your Product", "2026-10-17",
-     "Four steps and one prompt: what customers ask, who AI recommends, the sites it cites, getting on them."),
-    ("/recruit", "OpenSource LinkedIn Recruiter", "2026-10-17",
-     "Paste a job post; your agent ranks candidates and finds personal email and mobile for $0.19 each."),
-    ("/web-access", "Free WebAccess for agents", "2026-10-15",
-     "Free web search and page reads for your agent; when free fails, the next vendor answers."),
-    ("/showcase", "Built with treg", "2026-10-12",
-     "Apps whose agents reach the outside world through treg, the people who made them, and their launch posts."),
-    ("/gtm-engineering", "The GTM Engineering Playbook", "2026-09-30",
-     "16 chapters from ICP to rollout: a prompt and a rule in each, and the data steps tested on recorded runs."),
-    ("/leads-signals", "Claude for Monitor Leads Signal", "2026-09-28",
-     "Your agent checks hiring, funding, job changes and social chatter on a schedule, and reports what's new."),
-    ("/jev", "How to use Jev", "2026-09-20",
-     "What Jev is and how to use it: live examples, use cases, code, and GTM automation recipes."),
-    ("/ugc", "AI UGC Videos for $0.67 a Clip", "2026-09-15",
-     "The five-step workflow: trending hooks, a JSON-prompt character, Seedance 2.5, a cloned voice."),
-    ("/gpt6", "GPT-6 and treg.to", "2026-09-08",
-     "Codex demo: one prompt, the market read, and the catalog of tools it called."),
-    ("/fable", "Claude Fable 5.1 + treg.to", "2026-09-02",
-     "Run your GTM from the terminal: one prompt, four agents, four results."),
-    ("/grokbot", "Grok Bot for Outreach", "2026-09-01",
-     "A scroll animatic of Grok Bot working a lead list through treg.to."),
-    ("/people-search", "People Search Launch", "2026-09-01",
-     "Give your agent 1B+ contacts. The destination the launch film points at."),
-]
-
-# Identity/receipt posts: thin announcements that live under /blog/. These are not launches (which
-# have their own top-level routes), but they sit prominently on the /blog index above launches.
-_BLOG_POSTS: list[tuple[str, str, str, str]] = [
-    # (slug under /blog/, title, date, one-line blurb)
-    ("security-incident-2026-10-23", "23 Oct 2026 Treg security incident report", "2026-10-25",
-     "What happened, what may be affected, and what to rotate. Investigation ongoing."),
-    ("work-email-finding-bench", "Work Email Finding: a 292 Person Receipt", "2026-09-16",
-     "Quality tie across vendors. Cost is the gap: $0.0056 vs $0.0395 per correct."),
-    ("people-search-bench", "#1 on People Search Bench", "2026-09-14",
-     "treg.to scores 80.0% on recruiting, 78.2% on B2B prospecting. 119 real tasks, same agent."),
-]
-
-
-def _blog_posting_ld(slug: str, base: str) -> dict:
-    """BlogPosting schema for one entry of `_BLOG_POSTS`: a dated, bylined article. The posts are
-    first-party measurements, and a named author with a visible date is what earns the validation
-    click and the AI citation; breadcrumbs alone describe a page, not a piece of writing."""
-    _, title, date, blurb = next(p for p in _BLOG_POSTS if p[0] == slug)
-    return {"@context": "https://schema.org", "@type": "BlogPosting", "headline": title,
-            "description": blurb, "datePublished": date, "dateModified": date,
-            "mainEntityOfPage": f"{base}/blog/{slug}", "url": f"{base}/blog/{slug}",
-            "author": {"@type": "Person", "name": "Jason Zhou", "url": "https://github.com/JayZeeDesign"},
-            "publisher": {"@type": "Organization", "name": "treg.to", "url": base + "/"}}
-
-
-@app.get("/blog", include_in_schema=False)
-async def blog_index():
-    """Thin index of launch pages and notes. The launches stay at their existing routes; this page
-    links to them without moving files or creating /blog/grokbot clones. Indexed, canonical, in
-    the sitemap. Blog posts (identity/receipt announcements) sit above launches."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    # Blog posts (identity/receipt announcements) come first, prominently
-    post_cards = "".join(
-        f'<a class="pcard" href="/blog/{_esc_html(slug)}">'
-        f'<h3>{_esc_html(title)}</h3>'
-        f'<p>{_esc_html(blurb)}</p>'
-        f'<div class="meta">{_esc_html(date)}</div></a>'
-        for slug, title, date, blurb in _BLOG_POSTS
-    )
-
-    launch_cards = "".join(
-        f'<a class="pcard" href="{_esc_html(slug)}">'
-        f'<h3>{_esc_html(title)}</h3>'
-        f'<p>{_esc_html(blurb)}</p>'
-        f'<div class="meta">{_esc_html(date)}</div></a>'
-        for slug, title, date, blurb in _BLOG_LAUNCHES
-    )
-
-    body = (
-        '<main class="wrap"><div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a></div>'
-        '<h1>Launches and Notes</h1>'
-        '<p class="lede">Product launches, partner posts and notes from the treg.to team. '
-        'Each launch page shows a real run with the catalog and the bill.</p>'
-        '</div>'
-        + (f'<section class="cat"><h2>Posts</h2><div class="grid">{post_cards}</div></section>'
-           if _BLOG_POSTS else '')
-        + '<section class="cat"><h2>Launches</h2>'
-        f'<div class="grid">{launch_cards}</div></section>'
-        '</main>'
-    )
-
-    ld = [{"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"}]}]
-
-    return _page("Launches and Notes | treg.to",
-                 "Product launches, partner posts and notes from the treg.to team. "
-                 "Each launch page shows a real run with the catalog and the bill.",
-                 "/blog", body, ld)
-
-
-@app.get("/blog/people-search-bench", include_in_schema=False)
-async def blog_people_search_bench():
-    """Identity/receipt post: treg.to is #1 on People Search Bench by LessieAI. Links to /grokbot#bench
-    for the interactive chart. Numbers from the benchmark: 119 real tasks, % answered correctly."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    # The benchmark numbers (from /grokbot#bench and the LessieAI chart)
-    scores = [
-        ("Recruiting", "80.0%"),
-        ("B2B prospecting", "78.2%"),
-        ("Deterministic", "76.3%"),
-        ("Influencer", "62.9%"),
-    ]
-    score_rows = "".join(
-        f'<tr><td>{_esc_html(cat)}</td><td style="text-align:right;font-weight:600">{_esc_html(pct)}</td></tr>'
-        for cat, pct in scores
-    )
-
-    body = (
-        '<main class="wrap" style="max-width:680px">'
-        '<div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
-        '<a href="/blog/people-search-bench">#1 on People Search Bench</a></div>'
-        '<h1>#1 on People Search Bench</h1>'
-        '<p class="lede">treg.to scores highest on People Search Bench by LessieAI: '
-        '119 real tasks, same agent, with and without the plugin.</p>'
-        '</div>'
-        '<section class="cat">'
-        '<p>People Search Bench tests whether an agent can answer real recruiting, B2B prospecting, '
-        'deterministic lookup and influencer discovery questions. The benchmark runs the same agent '
-        'with and without the treg.to plugin, measuring % answered correctly across 119 tasks.</p>'
-        '<table style="width:100%;margin:24px 0;border-collapse:collapse">'
-        '<thead><tr style="border-bottom:1px solid var(--border)">'
-        '<th style="text-align:left;padding:8px 0">Category</th>'
-        '<th style="text-align:right;padding:8px 0">treg.to score</th>'
-        '</tr></thead>'
-        f'<tbody style="font-size:1.1em">{score_rows}</tbody>'
-        '</table>'
-        '<p style="color:var(--muted);font-size:0.9em">Source: People Search Bench by LessieAI, 119 real tasks, '
-        '% answered correctly. Same agent, with and without the plugin.</p>'
-        '<p style="margin-top:24px"><a href="/grokbot#bench" style="font-weight:600">'
-        'See the interactive chart on the Grok Bot launch page &rarr;</a></p>'
-        '</section>'
-        '</main>'
-    )
-
-    ld = [_blog_posting_ld("people-search-bench", base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": "#1 on People Search Bench",
-         "item": base + "/blog/people-search-bench"}]}]
-
-    return _page("#1 on People Search Bench | treg.to",
-                 "treg.to scores 80.0% on recruiting, 78.2% on B2B prospecting on People Search Bench "
-                 "by LessieAI. 119 real tasks, same agent with and without the plugin.",
-                 "/blog/people-search-bench", body, ld)
-
-
-@app.get("/blog/security-incident-2026-10-23", include_in_schema=False)
-async def blog_security_incident_2026_10_23():
-    """Customer-facing incident report. The body lives in its own HTML file so the report can be
-    updated without touching route code."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-    slug = "security-incident-2026-10-23"
-    title = next(p[1] for p in _BLOG_POSTS if p[0] == slug)
-    body = (_WEB_DIR / f"blog-{slug}.html").read_text(encoding="utf-8")
-    ld = [_blog_posting_ld(slug, base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": title, "item": f"{base}/blog/{slug}"}]}]
-    return _page(f"{title} | treg.to",
-                 "On October 23, 2026 we confirmed unauthorized access to part of treg's production "
-                 "systems. What may be affected, what we have done, and what you need to do.",
-                 f"/blog/{slug}", body, ld)
-
-
-@app.get("/blog/work-email-finding-bench", include_in_schema=False)
-async def blog_work_email_finding_bench():
-    """Receipt post: work-email finding across vendors on a 292-person list with published answers.
-    Measured 2026-09-16. Quality is a tie; cost is the gap."""
-    if not _hosted():
-        raise HTTPException(status_code=404, detail="not found")
-    base = get_settings().public_url.rstrip("/")
-
-    body = (
-        '<main class="wrap" style="max-width:780px">'
-        '<div class="phead">'
-        '<div class="crumbs"><a href="/">treg.to</a> / <a href="/blog">Blog</a> / '
-        '<a href="/blog/work-email-finding-bench">Work Email Finding</a></div>'
-        '<h1>Work Email Finding: a 292 Person Receipt</h1>'
-        '<p class="lede">Measured 2026-09-16. Quality is a tie across vendors. Cost is the gap.</p>'
-        '</div>'
-        '<section class="cat">'
-        '<p>We ran a 292-person list (88 orgs, 16 industries, name + domain only) through five '
-        'aggregators and compared the returned emails against each org&#x27;s published team-page address. '
-        'Every person had a public team-page email, so find rates are inflated vs. a cold list; '
-        'cost per row and exact-match rate are the clean comparisons.</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">The run</h2>'
-        '<p><code>treg.people.email.find</code> routed across catalog providers that answered '
-        '(QuickEnrich ~61%, Kitt ~36%, plus Tomba, DropLeads, Hunter, Findymail). The other columns '
-        'represent alternative aggregators, not the underlying providers.</p>'
-        '<div style="overflow-x:auto">'
-        '<table style="width:100%;margin:24px 0;border-collapse:collapse;font-size:0.95em">'
-        '<thead><tr style="border-bottom:1px solid var(--border)">'
-        '<th style="text-align:left;padding:8px 0"></th>'
-        '<th style="text-align:right;padding:8px 12px">treg.to</th>'
-        '<th style="text-align:right;padding:8px 12px">Clay</th>'
-        '<th style="text-align:right;padding:8px 12px">Freckle</th>'
-        '<th style="text-align:right;padding:8px 12px">Deepline</th>'
-        '</tr></thead>'
-        '<tbody>'
-        '<tr><td style="padding:6px 0">Found</td>'
-        '<td style="text-align:right;padding:6px 12px">289</td>'
-        '<td style="text-align:right;padding:6px 12px">280</td>'
-        '<td style="text-align:right;padding:6px 12px">281</td>'
-        '<td style="text-align:right;padding:6px 12px">266</td></tr>'
-        '<tr><td style="padding:6px 0">Exact match</td>'
-        '<td style="text-align:right;padding:6px 12px">264</td>'
-        '<td style="text-align:right;padding:6px 12px">262</td>'
-        '<td style="text-align:right;padding:6px 12px">263</td>'
-        '<td style="text-align:right;padding:6px 12px">253</td></tr>'
-        '<tr><td style="padding:6px 0">Success (exact/292)</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">90.4%</td>'
-        '<td style="text-align:right;padding:6px 12px">89.7%</td>'
-        '<td style="text-align:right;padding:6px 12px">90.1%</td>'
-        '<td style="text-align:right;padding:6px 12px">86.6%</td></tr>'
-        '<tr><td style="padding:6px 0">Precision (exact/found)</td>'
-        '<td style="text-align:right;padding:6px 12px">91.3%</td>'
-        '<td style="text-align:right;padding:6px 12px">93.6%</td>'
-        '<td style="text-align:right;padding:6px 12px">93.6%</td>'
-        '<td style="text-align:right;padding:6px 12px">95.1%</td></tr>'
-        '<tr><td style="padding:6px 0">Off-domain</td>'
-        '<td style="text-align:right;padding:6px 12px">5</td>'
-        '<td style="text-align:right;padding:6px 12px">4</td>'
-        '<td style="text-align:right;padding:6px 12px">4</td>'
-        '<td style="text-align:right;padding:6px 12px">0</td></tr>'
-        '<tr style="border-top:1px solid var(--border)"><td style="padding:6px 0">Cost (finding only)</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$1.49</td>'
-        '<td style="text-align:right;padding:6px 12px">$10.34</td>'
-        '<td style="text-align:right;padding:6px 12px">$11.22</td>'
-        '<td style="text-align:right;padding:6px 12px">$23.38</td></tr>'
-        '<tr><td style="padding:6px 0">Per row</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$0.0051</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0354</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0384</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0801</td></tr>'
-        '<tr><td style="padding:6px 0">Per correct</td>'
-        '<td style="text-align:right;padding:6px 12px;font-weight:600">$0.0056</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0395</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0427</td>'
-        '<td style="text-align:right;padding:6px 12px">$0.0924</td></tr>'
-        '<tr><td style="padding:6px 0">Hit latency (median)</td>'
-        '<td style="text-align:right;padding:6px 12px">0.44s</td>'
-        '<td style="text-align:right;padding:6px 12px">11.2s</td>'
-        '<td style="text-align:right;padding:6px 12px">65s</td>'
-        '<td style="text-align:right;padding:6px 12px;color:var(--muted)">batch</td></tr>'
-        '</tbody>'
-        '</table>'
-        '</div>'
-        '<p style="color:var(--muted);font-size:0.85em;margin-top:8px">'
-        'Freckle = LeadMagic&rarr;Findymail. Deepline = ZeroBounce-first play. '
-        'Clay dollars are at Clay&#x27;s Launch data-credit list price ($0.05/credit on 2026-09-16).</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">What the numbers say</h2>'
-        '<ul style="margin:16px 0;padding-left:24px">'
-        '<li style="margin:8px 0"><strong>Quality is a tie.</strong> treg.to, Clay and Freckle land at '
-        '264, 262 and 263 exact matches; the difference is noise.</li>'
-        '<li style="margin:8px 0"><strong>Different-from-published is mostly not invalid.</strong> '
-        'Many returned addresses are valid aliases. Exact-match is a floor, not a ceiling.</li>'
-        '<li style="margin:8px 0"><strong>Cost is structural.</strong> Credit-based waterfalls run '
-        '7x to 16x treg.to per correct row. Deepline is an outlier because ZeroBounce fires on every '
-        'pattern guess.</li>'
-        '<li style="margin:8px 0"><strong>Latency only matters for per-call paths.</strong> '
-        'treg.to (0.44s) is per-call; do not rank batch tools on speed.</li>'
-        '<li style="margin:8px 0"><strong>Aggregator columns are routes, not products.</strong> '
-        'Each column represents how that aggregator dispatched the query to its underlying providers.</li>'
-        '</ul>'
-        '<h2 style="margin-top:32px;font-size:1.1em">When to choose Clay</h2>'
-        '<p>Choose Clay when you want a visual table, the broader Clay ecosystem for GTM orchestration, '
-        'or a seat that already includes enrichment inside a bigger workflow. Spreadsheet-native teams '
-        'may prefer the Clay UI over API calls.</p>'
-        '<p>Choose treg.to when you want a metered catalog call with a known provider price and a dated '
-        'receipt. See <a href="/pricing">how billing works</a>.</p>'
-        '<h2 style="margin-top:32px;font-size:1.1em">Disclosures</h2>'
-        '<ul style="margin:16px 0;padding-left:24px;color:var(--muted);font-size:0.9em">'
-        '<li style="margin:6px 0"><strong>List bias:</strong> every person had a published team-page '
-        'email, so find rates are inflated vs. a cold list.</li>'
-        '<li style="margin:6px 0"><strong>MillionVerifier re-verify:</strong> we re-verified addresses '
-        'with MillionVerifier after Kitt ran out of credits. MV served 0 cache hits. Kitt is also in '
-        'the treg.to catalog, so its hits are not independent for the treg.to column.</li>'
-        '<li style="margin:6px 0"><strong>treg.to bug:</strong> 3 rows returned HTTP 502 (route_failed) '
-        'and were scored as misses. $0 charged for those rows.</li>'
-        '</ul>'
-        '<p style="margin-top:24px">Related: '
-        '<a href="/people-search">People Search</a>, '
-        '<a href="/workflows/find-and-verify-a-lead-list">Build a Verified Lead List</a>, '
-        '<a href="/use-cases/lead-enrichment-for-ai-agents">Waterfall Enrichment</a>.</p>'
-        '</section>'
-        '</main>'
-    )
-
-    ld = [_blog_posting_ld("work-email-finding-bench", base),
-          {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
-        {"@type": "ListItem", "position": 1, "name": "treg.to", "item": base + "/"},
-        {"@type": "ListItem", "position": 2, "name": "Blog", "item": base + "/blog"},
-        {"@type": "ListItem", "position": 3, "name": "Work Email Finding",
-         "item": base + "/blog/work-email-finding-bench"}]}]
-
-    return _page("Work Email Finding: 292 Person Bench | treg.to",
-                 "Quality tie across vendors, cost is the gap. Measured 2026-09-16: "
-                 "treg.to $0.0056/correct vs Clay $0.0395/correct on 292 people.",
-                 "/blog/work-email-finding-bench", body, ld)
-
-
-@app.get("/resources", include_in_schema=False)
-async def resources_page(request: Request):
-    """The hub for the outcome pages. It exists for two reasons beyond navigation: without it the
-    `/use-cases/*` pages are orphans that no crawler reaches, and it gives the footer one durable
-    link instead of five that grow every time a page is added."""
-    return _static_page("resources.html", request)
 
 
 @app.get("/usecase.css", include_in_schema=False)
@@ -4506,8 +4549,8 @@ public_docs_router = APIRouter()
 app = public_docs_router
 
 
-def _skill_frontmatter(name: str = "skill.md") -> dict[str, str]:
-    """The bundled skill's frontmatter, read at request time rather than duplicated in code — the
+def _skill_frontmatter(name: str = "skill.md") -> dict:
+    """The bundled skill's frontmatter, read at request time rather than duplicated in code. The
     description is what drives discovery in every registry, and a second copy of it would drift."""
     f = _WEB_DIR / name
     if not f.exists():
@@ -4515,11 +4558,8 @@ def _skill_frontmatter(name: str = "skill.md") -> dict[str, str]:
     text = _fill_headline(f.read_text(encoding="utf-8"))
     if not text.startswith("---"):
         raise HTTPException(status_code=404, detail=f"{name} has no frontmatter")
-    out: dict[str, str] = {}
-    for line in text.split("---", 2)[1].strip().splitlines():
-        key, _, value = line.partition(":")
-        out[key.strip()] = value.strip()
-    return out
+    fm = yaml.safe_load(text.split("---", 2)[1])
+    return fm if isinstance(fm, dict) else {}
 
 
 @app.get("/.well-known/skills/index.json", include_in_schema=False)
@@ -4530,18 +4570,19 @@ async def well_known_skills_index():
     treg from treg.to directly, with no directory, no review queue and no third party in the middle
     — the same skill the plugins ship and `install.sh` drops, reached by whoever asks the domain.
     """
-    fm = _skill_frontmatter()
-    ugc = _skill_frontmatter("skills/make-ugc/SKILL.md")
-    sig = _skill_frontmatter("skills/lead-signals/SKILL.md")
-    web = _skill_frontmatter("skills/web-access/SKILL.md")
-    rec = _skill_frontmatter("skills/recruit/SKILL.md")
-    return JSONResponse({"skills": [
-        {"name": fm.get("name", "treg"), "description": fm.get("description", ""), "files": ["SKILL.md"]},
-        {"name": ugc.get("name", "make-ugc"), "description": ugc.get("description", ""), "files": ["SKILL.md"]},
-        {"name": sig.get("name", "lead-signals"), "description": sig.get("description", ""), "files": ["SKILL.md"]},
-        {"name": web.get("name", "web-access"), "description": web.get("description", ""), "files": ["SKILL.md"]},
-        {"name": rec.get("name", "recruit"), "description": rec.get("description", ""), "files": ["SKILL.md"]},
-    ]})
+    entries = []
+    for name, path in (("treg", "skill.md"), ("make-ugc", "skills/make-ugc/SKILL.md"),
+                       ("lead-signals", "skills/lead-signals/SKILL.md"),
+                       ("web-access", "skills/web-access/SKILL.md"), ("recruit", "skills/recruit/SKILL.md"),
+                       ("doomscroll", "skills/doomscroll/SKILL.md"),
+                       ("follower-analysis", "skills/follower-analysis/SKILL.md"),
+                       ("review-analysis", "skills/review-analysis/SKILL.md")):
+        fm = _skill_frontmatter(path)
+        entry = {"name": fm.get("name", name), "description": fm.get("description", ""), "files": ["SKILL.md"]}
+        if summary := (fm.get("metadata") or {}).get("summary"):
+            entry["summary"] = summary
+        entries.append(entry)
+    return JSONResponse({"skills": entries})
 
 
 @app.get("/.well-known/skills/treg/SKILL.md", include_in_schema=False)
@@ -4575,6 +4616,24 @@ async def well_known_web_access_md():
 async def well_known_recruit_md():
     """The fifth entry `index.json` promises; the same file as /skills/recruit/SKILL.md."""
     return _serve_md("skills/recruit/SKILL.md")
+
+
+@app.get("/.well-known/skills/doomscroll/SKILL.md", include_in_schema=False)
+async def well_known_doomscroll_md():
+    """The sixth entry `index.json` promises; the same file as /skills/doomscroll/SKILL.md."""
+    return _serve_md("skills/doomscroll/SKILL.md")
+
+
+@app.get("/.well-known/skills/follower-analysis/SKILL.md", include_in_schema=False)
+async def well_known_follower_analysis_md():
+    """The seventh entry `index.json` promises; the same file as /skills/follower-analysis/SKILL.md."""
+    return _serve_md("skills/follower-analysis/SKILL.md")
+
+
+@app.get("/.well-known/skills/review-analysis/SKILL.md", include_in_schema=False)
+async def well_known_review_analysis_md():
+    """The eighth entry `index.json` promises; the same file as /skills/review-analysis/SKILL.md."""
+    return _serve_md("skills/review-analysis/SKILL.md")
 
 
 @app.get("/connect-demo", include_in_schema=False)

@@ -23,33 +23,42 @@ endpoints:
       body:
         query: {type: string, required: true, example: "Octen API documentation"}
         count: {type: integer, required: false, default: 5, min: 1, max: 100}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
-        include_text: {type: "array[string]", required: false}
-        exclude_text: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
+        include_text: {type: array, items: {type: string}, required: false}
+        exclude_text: {type: array, items: {type: string}, required: false}
         time_basis: {type: string, required: false, default: auto, enum: [auto, published, crawled]}
         time_range: {type: string, required: false, enum: [day, week, month, year, d, w, m, y]}
         start_time: {type: string, required: false}
         end_time: {type: string, required: false}
-        language: {type: "array[string]", required: false}
+        language: {type: array, items: {type: string}, required: false}
         highlight: {type: object, required: false, note: "Optional enable and max_tokens controls; highlights do not incur the full-content surcharge."}
         full_content: {type: object, required: false, note: "Set enable=true for full page content. Only returned full-content results beyond 10 cost extra."}
         format: {type: string, required: false, default: text, enum: [markdown, text]}
-        safesearch: {type: string, required: false, default: strict, enum: [off, strict]}
+        safesearch: {type: string, required: false, default: strict, enum: ["off", strict]}
         include_images: {type: boolean, required: false, default: false}
     test_request: {body: {query: "Octen API documentation", count: 1}}
-    cost:
-      type: per_call
-      value: 5
+    price:
+      rates: {call: '0.005', full_content_extra: '0.0005'}
       currency: USD
-      per: 1000
       unit: call
-      octen_rates: {call: 0.005, full_content_extra: 0.0005}
+      display: {value: '0.005', unit: call}
+      note: 'Conservative original price: $0.005 per call, plus $0.0005 per returned full-content result beyond 10. More ordinary results alone cost nothing extra. Shared-key calls reserve the request maximum and settle from this response''s meta.usage.'
+    provenance:
       source: docs
       source_url: https://octen.ai/pricing
       checked: '2026-09-30'
       confidence: documented
-      note: "Conservative original price: $0.005 per call, plus $0.0005 per returned full-content result beyond 10. More ordinary results alone cost nothing extra. Shared-key calls reserve the request maximum and settle from this response's meta.usage."
+    reserve: {plugin: octen.search_held, max: '0.05'}
+    settle: {plugin: octen.search_used}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    platform_check: {plugin: octen.search_bounded}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data.results, op: absent}, {path: response.data.results, op: empty}]}
+    miss: {when: {any: [{path: response.data.results, op: absent}, {path: response.data.results, op: empty}]}}
     verified: '2026-10-02'
     added: '2026-09-29'
     example_response: examples/octen.web.search.json
@@ -72,18 +81,22 @@ endpoints:
         max_queries: {type: integer, required: false, default: 5, min: 1, max: 30, note: "Upper bound on generated subqueries, which are the billing unit."}
         search_options: {type: object, required: false, note: "Web Search options applied to each subquery, including count and optional full_content."}
     test_request: {body: {query: "Octen search and extract features", max_queries: 1, search_options: {count: 1}}}
-    cost:
-      type: per_result
-      value: 5
+    price:
+      rates: {subquery: '0.005', full_content_extra: '0.0005'}
       currency: USD
-      per: 1000
       unit: result
-      octen_rates: {subquery: 0.005, full_content_extra: 0.0005}
+      display: {value: '0.005', unit: result}
+      note: 'Conservative original price: $0.005 per generated subquery, not per top-level call, plus $0.0005 per returned full-content result beyond 10 per subquery. Shared-key calls reserve max_queries and settle from this response''s meta.usage.'
+    provenance:
       source: docs
       source_url: https://octen.ai/pricing
       checked: '2026-09-30'
       confidence: documented
-      note: "Conservative original price: $0.005 per generated subquery, not per top-level call, plus $0.0005 per returned full-content result beyond 10 per subquery. Shared-key calls reserve max_queries and settle from this response's meta.usage."
+    reserve: {plugin: octen.broad_held, max: '1.5'}
+    settle: {plugin: octen.broad_used}
+    bill: {miss: charged, error: charged}
+    platform_check: {plugin: octen.broad_bounded}
+    example_response: examples/octen.web.search.broad.json
     docs_url: https://docs.octen.ai/api-reference/broad-search
 
   - id: octen.web.search.news
@@ -101,29 +114,34 @@ endpoints:
       body:
         query: {type: string, required: true, example: "Octen AI"}
         count: {type: integer, required: false, default: 5, min: 1, max: 100}
-        include_domains: {type: "array[string]", required: false}
-        exclude_domains: {type: "array[string]", required: false}
+        include_domains: {type: array, items: {type: string}, required: false}
+        exclude_domains: {type: array, items: {type: string}, required: false}
         time_basis: {type: string, required: false, default: auto, enum: [auto, published, crawled]}
         time_range: {type: string, required: false, enum: [day, week, month, year, d, w, m, y]}
         start_time: {type: string, required: false}
         end_time: {type: string, required: false}
-        language: {type: "array[string]", required: false}
+        language: {type: array, items: {type: string}, required: false}
         highlight: {type: object, required: false}
         full_content: {type: object, required: false, note: "Set enable=true for full page content. Only returned full-content results beyond 10 cost extra."}
         subjects: {type: object, required: false, note: "Subject grouping is enabled by default; accepts enable, count, and max_sub_news."}
     test_request: {body: {query: "Octen AI", count: 1}}
-    cost:
-      type: per_call
-      value: 3
+    price:
+      rates: {call: '0.003', full_content_extra: '0.0005'}
       currency: USD
-      per: 1000
       unit: call
-      octen_rates: {call: 0.003, full_content_extra: 0.0005}
+      display: {value: '0.003', unit: call}
+      note: 'Conservative original price: $0.003 per call, plus $0.0005 per returned full-content result beyond 10. More ordinary results alone cost nothing extra. Shared-key calls settle from this response''s meta.usage.'
+    provenance:
       source: docs
       source_url: https://octen.ai/pricing
       checked: '2026-09-30'
       confidence: documented
-      note: "Conservative original price: $0.003 per call, plus $0.0005 per returned full-content result beyond 10. More ordinary results alone cost nothing extra. Shared-key calls settle from this response's meta.usage."
+    reserve: {plugin: octen.news_held, max: '0.098'}
+    settle: {plugin: octen.news_used}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    platform_check: {plugin: octen.news_bounded}
+    example_response: examples/octen.web.search.news.json
     docs_url: https://docs.octen.ai/api-reference/news-search
 
   - id: octen.web.extract
@@ -139,7 +157,7 @@ endpoints:
     input:
       bodyType: json
       body:
-        urls: {type: "array[string]", required: true, minItems: 1, maxItems: 20, example: ["https://example.com"]}
+        urls: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 20, example: ["https://example.com"]}
         mode: {type: string, required: false, default: standard, enum: [standard, advanced, auto]}
         query: {type: string, required: false, note: "Return intent-focused highlights instead of complete page content."}
         max_age_seconds: {type: integer, required: false, default: 86400, min: 300, max: 31536000}
@@ -150,16 +168,25 @@ endpoints:
         include_audio: {type: boolean, required: false, default: false}
         include_links: {type: object, required: false}
     test_request: {body: {urls: ["https://example.com"], mode: standard}}
-    cost:
-      type: per_success
-      value: 2.5
+    price:
+      rates: {standard: '0.001', advanced: '0.0025'}
       currency: USD
-      per: 1000
       unit: page
-      octen_rates: {standard: 0.001, advanced: 0.0025}
+      display: {value: '0.0025', unit: page}
+      note: 'Conservative original prices: $0.001 per successful standard URL or $0.0025 per successful advanced URL. Failed URLs are free. Shared-key calls hold the advanced maximum and settle from this response''s meta.usage.successful_by_mode, including auto-resolved modes.'
+    provenance:
       source: docs
       source_url: https://octen.ai/pricing
       checked: '2026-09-30'
       confidence: documented
-      note: "Conservative original prices: $0.001 per successful standard URL or $0.0025 per successful advanced URL. Failed URLs are free. Shared-key calls hold the advanced maximum and settle from this response's meta.usage.successful_by_mode, including auto-resolved modes."
+    reserve: {plugin: octen.extract_held, max: '0.05'}
+    settle: {plugin: octen.extract_used}
+    bill: {miss: charged, error: charged}
+    platform_check: {plugin: octen.extract_bounded}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.data.results, op: absent}, {path: response.data.results, op: empty}]}
+    miss: {plugin: octen.no_page}
+    example_response: examples/octen.web.extract.json
     docs_url: https://docs.octen.ai/api-reference/extract

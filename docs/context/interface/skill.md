@@ -1,182 +1,226 @@
 ---
-title: The shippable tools-registry skill (3 personas)
+title: The shippable treg skill and its distribution doors
 status: shipped
 sources:
   - src/treg/web/skill.md
   - src/treg/web/integrate.md
+  - src/treg/web/calling.md
+  - src/treg/web/routing.md
+  - src/treg/web/hub.md
+  - src/treg/web/agent-payments.md
+  - src/treg/web/install.sh
   - src/treg/web/skills/make-ugc/SKILL.md
   - src/treg/web/skills/lead-signals/SKILL.md
   - src/treg/web/skills/web-access/SKILL.md
   - src/treg/web/skills/recruit/SKILL.md
+  - src/treg/web/skills/doomscroll/SKILL.md
   - src/treg/web/skills/jev-memory/SKILL.md
   - src/treg/web/skills/rea-growth/SKILL.md
+  - src/treg/web/skills/rea-marketing/SKILL.md
+  - src/treg/web/skills/rea-seo/SKILL.md
+  - src/treg/web/skills/ai-ugc-video/SKILL.md
   - examples/claude-code-mods/jev-memory/hooks/jev-memory.mjs
   - src/treg/routers/web.py
   - src/treg/mcp_install.py
   - scripts/build_plugin.py
   - .claude-plugin/marketplace.json
   - plugins/treg/.claude-plugin/plugin.json
+  - plugins/treg-claude/.claude-plugin/plugin.json
   - .agents/plugins/marketplace.json
   - plugin/.codex-plugin/plugin.json
   - plugins/treg/.cursor-plugin/plugin.json
+  - plugins/copilot/plugin.json
+  - plugins/copilot/mcp.json
+  - plugins/antigravity/plugin.json
+  - plugins/antigravity/mcp_config.json
   - package.json
   - dsh/cordis.patch.yml
   - dsh/index.js
   - plugins/minimax/.minimax-plugin/plugin.json
+  - .github/plugin/marketplace.json
   - scripts/minimax_plugin.py
+  - server.json
+  - .github/workflows/mcp-registry.yml
+  - src/treg/web/connector-skill.md
+  - src/treg/mcp_skills.py
 related:
   - interface/cli.md
   - interface/api.md
-  - interface/skill-openai-test-cases.md
-  - interface/skill-openai-tool-justifications.md
+  - architecture/mcp-oauth.md
 ---
 
-# The `tools-registry` skill
+# The treg skill
 
-`src/treg/web/skill.md` is the **product** skill that ships to consumers — the agent's whole interface to the
-registry (distinct from `.claude/skills/tools-registry-context/`, which maintains *these* design docs).
-Its frontmatter `name: treg` + `description` make it loadable by a coding agent.
+`src/treg/web/skill.md` is the **product** skill: the operating guide every installed agent
+carries. It is distinct from the repo-tooling skills under `.agents/skills/` (`.claude/skills` is a
+symlink to it), which carry `metadata.internal: true` so `npx skills add superdesigndev/treg` offers
+only what a user should install.
 
-The feedback section encourages proactive reports of small annoyances and concrete friction and workarounds even when a task succeeds,
-asks for observations rather than a proven bug, and names MCP `call_ids` / CLI `--call-id`.
-The Review section, between Feedback and Rules, asks agents to rate an invited catalog call after use, names the four
-usefulness choices and CLI/MCP forms, and directs problems to feedback.
+**`skill.md` and `llms.txt` split the work.** `llms.txt` is the entry point in the
+[llms.txt](https://llmstxt.org) format (H1, summary blockquote, prose without headings, then H2 link
+lists) and restates nothing operational; it links `skill.md` for that. Both state the same money
+rule and the same setup call (one small real call, then the offers), so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
+parameter's, the cost's or the row's `note` ([catalog-schema](../architecture/catalog-schema.md#summary-and-note)),
+never in either file.
 
-**`skill.md` and `llms.txt` split the work.** `llms.txt` is the entry point and follows the
-[llms.txt](https://llmstxt.org) format: an H1, a summary blockquote, prose without headings (what treg
-is, setup by surface: hosted assistant, local coding agent, sandboxed agent; the report after setup;
-the search-read-call loop; a short list of rules), then H2 link lists (`Docs`, `Optional`). It
-restates nothing operational; it links `skill.md` for that. `skill.md` is the operating guide every
-installed agent carries: choosing a tool and a provider, money, a table of failures with whether
-each was charged and what to do, idempotent retries, generation tasks, the team's own tools and CLIs,
-sharing keys, running a team, and one Rules list. The money rule both state: call at the listed
-price without asking and report `X-Treg-Cost-Micro` after; only before a generation task or a loop
-over many inputs, say the expected total and keep a running sum against it, because
-`X-Treg-Route-Max-Cost` caps each call and does not add up across calls. Where a provider accepts
-a ceiling parameter, the remaining ceiling is forwarded upstream so settlement cannot exceed it;
-elsewhere the header is a pre-reservation guard. Provider-specific detail
-(a provider's allowance, voice discovery, pricing provenance) lives on its catalog row as a `note`,
-which `catalog get` shows, not in either file.
+`skill.md` mirrors the surfaces in [api.md](api.md) and [cli.md](cli.md); keep the three in sync
+when the API or CLI changes. Its feedback section links `{BASE}/feedback.md`; the contract is in
+[feedback](../architecture/feedback.md).
 
-One skill, three personas:
-- **consumer** - discover + call tools with no credentials locally: search, read, call by catalog
-  id; one of the team's own tools by name (`treg call <tool> <path>`) or by its upstream URL behind
-  `{BASE}/call/` with the `X-Treg-Token` header. Its generation task teaches `--await`, the
-  `X-Treg-Async` descriptor and lazy 30-60 s polling for MCP agents, the shell-timeout warning
-  (video takes 1-5 minutes), reserve-then-settle money with releases on failure (the cost header on
-  a submission is the reservation), binary answers through `call_media`, and expiring result URLs
-  that treg never stores. A model's parameters and voices come from `catalog get`.
-- **creator** - turn a local skill into a shared tool: `treg secret add`, `treg tool add` (single-key or
-  `--bind` multi-credential), the `treg skill scaffold → push` bundle flow, and `treg oauth connect` for
-  browser-consent tokens. Documents the two OAuth modes (auto-refresh vs manual) and the four auth shapes.
-- **admin** - inventory + monitor: `treg tool/secret/skill ls`, `treg calls`, and `treg health [--run]`
-  (with the per-tool `health_check` probe).
+**What only some readers need is served beside it.** Every reader loads `skill.md` whole, and a shell
+tool that truncates long output would cut it, so it keeps what most calls need plus one pointer,
+saying when to read, for the rest:
 
-**Distribution:** the file is `{BASE}`-templated and served at **`GET /skill.md`**
-(`routers.web.skill_md`, via `_serve_md`), and `install.sh` best-effort drops it into
-`~/.claude/skills/treg/SKILL.md` right after installing the CLI — so `curl {BASE}/install.sh | sh`
-gives a machine both the `treg` command AND the skill that teaches an agent to use it. It restates the
-invariants (secrets are write-only, use-without-hold, the proxy relays the upstream's truth) and links
-`{BASE}/llms.txt` + `{BASE}/tutorial.md`. It mirrors the surfaces in [api.md](api.md) + [cli.md](cli.md);
-keep the three in sync when the API/CLI change.
-
-The catalog-search guidance in `skill.md` tells agents to include required output
-facets in the query, inspect candidates with `catalog_get`, and call a provider endpoint when they
-need fields outside a routed contract. Email verification illustrates this: the routed
-`people.email.verify` contract defines `valid`, `status` and `score`, while provider responses can
-also report catch-all, disposable, role-address or SMTP details.
-
-## Four doors, one source
-
-The same file reaches agents six ways. Only the first is hand-written; the rest are **generated or
-served**, because a second copy of the product's most-read page is a copy that rots.
-
-| door | artifact | who reaches it |
+| document | holds | served |
 |---|---|---|
-| the installer | `install.sh` → `treg skill bootstrap` → every detected agent's skills dir, the treg skill plus every workflow skill in `/.well-known/skills/index.json` | people who ran the curl one-liner |
-| Claude Code plugin | `.claude-plugin/marketplace.json` → `plugins/treg/` (the Cursor folder) with its own `.claude-plugin/plugin.json`, which declares the MCP server inline with `type: "http"` (Claude Code rejects a `url` with no `type`) | `/plugin marketplace add superdesigndev/treg`, then `/mcp` to sign in; each workflow skill is its own optional plugin there (`plugins/workflows/<name>/`, generated) |
-| bare skill | generated `skills/treg/SKILL.md` (repo root), the served page unchanged: its first section branches on MCP tools, the CLI, or neither | `npx skills add superdesigndev/treg -s treg`, ClawHub |
-| Codex/ChatGPT plugin | `plugin/.codex-plugin/` + generated `plugin/skills/treg/SKILL.md` | the directory ChatGPT and Codex share, and `codex plugin marketplace add superdesigndev/treg` through `.agents/plugins/marketplace.json`. Submission runbook: [private submission runbook](https://github.com/superdesigndev/treg-internal/blob/main/docs/distribution/PLUGIN-SUBMISSION.md), test cases: [skill-openai-test-cases.md](skill-openai-test-cases.md), per-tool justifications: [skill-openai-tool-justifications.md](skill-openai-tool-justifications.md) |
-| Cursor plugin | `.cursor-plugin/marketplace.json` + generated `plugins/treg/skills/treg/SKILL.md` + `plugins/treg/mcp.json` (URL only; the host runs OAuth, because a `${env:TREG_TOKEN}` header made hosts demand the variable before sign-in) | the Cursor marketplace, and other hosts that install it, such as Grok Bot (plugin root is never the repo root) |
-| DeepSeek Harness bundle | root `package.json` (`dsh.bundle`) + `dsh/cordis.patch.yml` + generated `dsh/skills/treg/SKILL.md` | `dsh plugin --profile <name> add github:superdesigndev/treg` |
-| MiniMax plugin | `plugins/minimax/.minimax-plugin/plugin.json` + generated `plugins/minimax/skills/treg/SKILL.md`; `scripts/minimax_plugin.py` pre-runs their validator and builds the ZIP | the MiniMax Plugin Marketplace (MiniMax Code + MiniMax Agent), submitted by form as GitHub subdir `plugins/minimax`; skills-only because MiniMax admits an authenticated MCP only through its App/Connector program; the skill is the served page unchanged. See [docs/MINIMAX-PLUGIN.md](../../MINIMAX-PLUGIN.md) |
-| the domain itself | `GET /.well-known/skills/index.json` + `/.well-known/skills/treg/SKILL.md` | anything speaking the agentskills.io convention (Hermes reads this directly) |
-| a workflow skill | `GET /skills/ugc/SKILL.md` (also `/.well-known/skills/make-ugc/SKILL.md`, second entry in the index): `make-ugc`, the `/ugc` workflow as a file to follow. Source `src/treg/web/skills/make-ugc/SKILL.md`; `.agents/skills/make-ugc` is a symlink to it so the repo's own agents and the served copy never drift. It delegates to `portrait-clone` and `ugc-talking-head-video` by URL rather than repeating them | anyone the /ugc page or the onboarding "Make UGC videos" card sends here |
-| a workflow skill | `GET /skills/lead-signals/SKILL.md` (also `/.well-known/skills/lead-signals/SKILL.md`, third entry in the index): `lead-signals`, the `/leads-signals` workflow as a file to follow: detect, qualify, contact, keep watching. It names signal families and the words to search the catalog with, never endpoint ids, because the catalog changes weekly; the schedule and the diff against the last list are the agent's, not treg's. Source `src/treg/web/skills/lead-signals/SKILL.md`; `.agents/skills/lead-signals` is a symlink to it. | anyone pointed at the URL |
-| a workflow skill | `GET /skills/web-access/SKILL.md` (also `/.well-known/skills/web-access/SKILL.md`, fourth entry in the index): `web-access`, when to search, read, map or call a platform job. Free search and page reads first (TinyFish, preferred by a route header), then the routed jobs; it teaches the route headers (`Prefer`, `Exclude`, `Max-Cost`, `Waterfall`) and names the words to search the catalog with, not platform endpoint ids. Only the routed `treg.web.*` jobs are named by id. Source `src/treg/web/skills/web-access/SKILL.md`; `.agents/skills/web-access` is a symlink to it. | anyone pointed at the URL |
-| a workflow skill | `GET /skills/recruit/SKILL.md` (also `/.well-known/skills/recruit/SKILL.md`, fifth entry in the index): `recruit`, a job post in, a ranked contactable shortlist out: read the post, extract criteria, fan out `treg.people.search`, dedupe, hard filters with reasons, the agent's own re-rank with a one-line why, an optional evidence pass on the top candidates (named catalog rows for posts, GitHub, talks, papers, job change and company news, under a per-candidate spend cap; each item cites its endpoint and charge, and the score is revised), then `treg.people.email.find.personal` and `treg.people.phone.find` with `X-Treg-Route-Verify`. The agent writes a run file (stage counts, sample reject reasons, per-candidate `evidence[]` and `reach` vendor trail read from `_treg.tried` and `_treg.verification`). It names routed `treg.*` jobs and the evidence rows by id; the catalog row's price and parameters win over the skill's table. Source `src/treg/web/skills/recruit/SKILL.md`; `.agents/skills/recruit` is a symlink to it. | anyone pointed at the URL |
-| a workflow skill | `GET /skills/jev-memory/SKILL.md`, **opt-in**: not in the index and no `/.well-known/` copy, so `install.sh` (`treg skill bootstrap`) never installs it; `npx skills add superdesigndev/treg --skill jev-memory` or the URL does. `jev-memory`, a memory for Claude Code. It installs the Claude Code mod in `examples/claude-code-mods/jev-memory` (a sparse clone registered as the one-plugin local marketplace `treg-mods`, because the root marketplace stays the single `treg` plugin) or hands the user one prompt to build the same mod. The mod judges each prompt after the turn with one `openrouter.ai-judge.decide` call through the treg CLI and saves sentences at 0.8 or higher to `.claude/jev-memory.md`. Source `src/treg/web/skills/jev-memory/SKILL.md`; the mod carries its own `claude plugin test` suite. | anyone the Claude Code mods video points here |
-| a workflow skill | `GET /skills/rea-growth/SKILL.md`, **opt-in** like jev-memory: not in the index and no `/.well-known/` copy; `npx skills add superdesigndev/treg --skill rea-growth` or the URL installs it. `rea-growth`, the `/rea-growth` flow as a file to follow, in two modes: **full** (site, stack, traffic inflection, search and AI answers, ads, who talks about the company, its own content per channel, links and loops, hiring, each move lined up against how fast growth sped up, the customer path, ten plays with ready prompts) and **content** (only the content per channel: posts pulled per channel and ranked within it, thumbnails and covers downloaded and read against a per-channel checklist, then the counted pattern, house style and title or cover formulas). It names endpoint ids per step; the catalog row's price and parameters win over the skill. Source `src/treg/web/skills/rea-growth/SKILL.md`. | anyone the /rea-growth page points here |
+| `{BASE}/calling.md` | every failure and its charge, billing and idempotency detail, raw HTTP, the opt-out rules | always |
+| `{BASE}/routing.md` | a routed tool's options and `_treg` fields | while routed discovery is on |
+| `{BASE}/hub.md` | publishing a hub tool | while `TREG_HUB_ENABLED`, to every reader: an agent follows the link without a token, so following `TREG_HUB_TEAMS` would 404 for the listed teams too |
+| `{BASE}/agent-payments.md` | the wallet road | while agent payments are on |
+| `{BASE}/integrate.md`, section 6 | Managed Auth | always |
 
-`scripts/build_plugin.py` renders every plugin copy from the one source and `--check` fails if any is
-stale (`tests/test_plugin.py`). It also writes real copies of the workflow skills (`src/treg/web/skills/*`) to
-`skills/<name>/SKILL.md`, because `npx skills add superdesigndev/treg` (skills.sh) reads `skills/` and
-skips symlinks; repo-tooling skills under `.agents/skills` (`.claude/skills` is a symlink to it, so Claude Code
-sees the same set) carry
-`metadata.internal: true` so that command offers only what a user should install. The Codex plugin is the exception: it ships an MCP connector, and OpenAI's plugin review refuses a skill
-that downloads or runs code outside the package, so it carries a short connector-only skill (`CODEX_SKILL`)
-instead of the served page, with no CLI and no `install.sh`. The other variants are the served page plus, at most, a short prepended bootstrap. The served
-page's first section branches on what the agent already has (treg's MCP tools, the CLI, or
-neither), and installs only in the last case and only when the human asked. So the bare skill at
-the repo root is the page unchanged, and a bootstrap says only what its host adds. The Claude Code
-and Cursor plugins install one folder, `plugins/treg/`, that declares the MCP server URL-only (with
-`type: "http"` in the Claude manifest, which Claude Code requires); the host runs OAuth and the
-server waits as "needs authentication", so nothing 401s before sign-in. The bare skill and the
-plugin get a `version:` stamped into their frontmatter, which ClawHub requires and the hosts ignore.
+A new error code or billing case goes in `calling.md`; it goes in the skill only when an agent must act
+differently from its body's `message`. Each gated pointer sits in its feature's switch block, so a copy
+that drops the block drops the pointer too. `tests/test_skill_md.py` caps the file's size.
 
-**DeepSeek Harness** is the odd one out, and the only door that ships the connector *and* the CLI
-path in one zero-config install. dsh reads no manifest: it installs an npm package whose
-`package.json` declares `dsh.bundle`, pointing at a config layer that composes into the user's
-profile. That layer carries a treg MCP row whose `disabled` expression is evaluated at boot, so it
-stays off until `TREG_TOKEN` is in the environment, because dsh's MCP client sends a static header
-and runs no OAuth. Its bootstrap is its own for
-two reasons the others do not have: the tools are namespaced (`mcp__treg__call`, not `call`), and
-`treg mcp install` cannot help here (it writes Claude Code / Cursor / opencode / Codex configs, never a dsh
-profile), so `mcp_install.py` reports dsh as a MANUAL agent pointing at the bundle. See
-[docs/DSH-PLUGIN.md](../../DSH-PLUGIN.md).
+## One source, many doors
 
-The Claude variant sits at the **repo root**, not under `plugin/`, because that single path is
-simultaneously what Claude Code's loader auto-discovers, what `npx skills add` resolves, and what
-`clawhub skill publish` takes. See [docs/CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md) for the
-per-registry submission runbook.
+`scripts/build_plugin.py` generates the plugin skills from `src/treg/web/skill.md` or a connector-only
+template for the host, and `tests/test_plugin.py` runs it with `--check` so a stale copy fails. The
+shared connector-only edition lives in `src/treg/web/connector-skill.md` and ships through team MCP
+and the Codex plugin. Both guides teach direct calls from Team MCP search's `call_template`
+when pricing is fixed or capped, and direct readers to `catalog_get` for missing templates,
+pricing details, optional parameters and full provider comparison. They ask agents to tell
+the human the price or cap before any call over $0.01 or a batch loop. Both guides follow
+`async_task.hint` to check a pending catalog task with `task_status` and the submission's
+`call_id`. They explain when to use `fetch_call` to retrieve an artifact and `call_result` to
+recover a stored answer, including a routed child's result. See
+[MCP](../architecture/mcp-oauth.md#team-mcp-at-mcp) for the reply fields, hints and telemetry.
 
-`mcp_install._write_json_agent` merges Cursor and opencode entries (and `_write_toml_agent` the Codex
-table, both through `_write_private`) without disturbing unrelated
-configuration, then atomically replaces the config from a random same-directory temporary file.
-That temporary file is created through `tempfile.mkstemp` before any token bytes are written and is
-set to mode `0600` through its open fd on POSIX regardless of umask; failures remove it and leave
-the original config intact. Windows relies on the config directory's inherited ACL rather than
-claiming POSIX mode semantics.
+Sections that depend on a deployment switch sit inside comment blocks that the server keeps or
+drops per request (`routers.web._strip_routed`), in `llms.txt` as in `skill.md`: `<!--routed-->`
+(routed discovery), `<!--hub-->` (the reader's hub access) and `<!--agentpay-->` (agent payments
+on). The markers never ship. The generated plugin copies keep the routed section and drop the
+other two: a static file cannot follow a team list or a switch.
 
-## Feedback
+| door | artifact | reached by |
+|---|---|---|
+| served | `GET /skill.md` (`{BASE}` filled per request), `GET /.well-known/skills/index.json` + `/.well-known/skills/<name>/SKILL.md` | agentskills.io readers (Hermes) |
+| Skills over MCP | `connector-skill.md` as `treg`, plus the `lead-signals`, `web-access` and `recruit` workflow files | team MCP clients (same bearer gate as `tools/list`; content is public) when `TREG_MCP_SKILLS_ENABLED=true` |
+| installer | `install.sh` -> `treg skill bootstrap` writes the treg skill into every detected agent's skills dir | `curl {BASE}/install.sh \| sh` |
+| printed | `GET /skill.md` on stdout, no file written | `treg --skill` (binary CLI) |
+| bare skill | generated `skills/treg/SKILL.md` at the repo root, the served page unchanged plus `version:` | `npx skills add superdesigndev/treg -s treg` |
+| ClawHub skill | generated `plugins/clawhub/skills/treg/SKILL.md`, a marketplace build | `clawhub skill publish` ([CLAUDE-PLUGIN.md](../../CLAUDE-PLUGIN.md)); OpenClaw, and Hermes' Skills Hub behind it |
+| OpenClaw plugin + SDR Template | `plugins/openclaw/` (bundle plugin: `openclaw.plugin.json`, `.mcp.json`, generated marketplace build of the skill) and `plugins/openclaw-sdr/` (Template: `CLAW.md`, `BOOTSTRAP.md`, generated `package.json` and `lead-signals` copy) | `openclaw plugins install @superdesigndev/treg`; `openclaw templates add @superdesigndev/sdr` ([OPENCLAW-PLUGIN.md](../../OPENCLAW-PLUGIN.md)) |
+| Claude Code / Cursor plugin | `.claude-plugin/marketplace.json` and `.cursor-plugin/marketplace.json` -> `plugins/treg/`; workflow skills as optional plugins in `plugins/workflows/<name>/` | `/plugin marketplace add superdesigndev/treg`, the Cursor marketplace |
+| Claude.ai custom connector | team MCP at `/mcp/` | [Claude.ai connector setup](https://treg.to/connectors/claude) |
+| Codex/ChatGPT plugin | `plugin/.codex-plugin/` + the generated connector-only skill, via `.agents/plugins/marketplace.json` | the ChatGPT/Codex directory, `codex plugin marketplace add superdesigndev/treg` |
+| GitHub Copilot plugin | `plugins/copilot/` (Agent Plugins 1.0.0: `plugin.json`, `mcp.json`, generated skill) | `copilot plugin marketplace add superdesigndev/treg`, then `copilot plugin install treg@treg` (through `.github/plugin/marketplace.json`, which Copilot CLI reads before `.claude-plugin/`); the awesome-copilot marketplace (external-plugin submission pinned to a commit) |
+| Google Antigravity plugin | `plugins/antigravity/` (`plugin.json`, `mcp_config.json`, `ANTIGRAVITY_SKILL`) | `agy plugin install https://github.com/superdesigndev/treg/tree/main/plugins/antigravity` |
+| DeepSeek Harness | root `package.json` (`dsh.bundle`) + `dsh/cordis.patch.yml` + generated `dsh/skills/treg/SKILL.md` | `dsh plugin --profile <name> add github:superdesigndev/treg` ([DSH-PLUGIN.md](../../DSH-PLUGIN.md)) |
+| MiniMax plugin | `plugins/minimax/` (skills-only), ZIP built by `scripts/minimax_plugin.py` | MiniMax Plugin Marketplace ([MINIMAX-PLUGIN.md](../../MINIMAX-PLUGIN.md)) |
+| MCP Registry (server only, no skill) | root `server.json`, published by `.github/workflows/mcp-registry.yml` on each `v0.*` tag | the official MCP Registry, which GitHub's MCP Registry and VS Code's `@mcp` gallery read |
 
-The consumer skill also names feedback as a loading trigger and links to `{BASE}/feedback.md`.
-Its short feedback paragraph asks callers to report concrete problems when they have enough
-evidence, distinguish observations from suspected causes, and report each issue once per task.
-It also asks callers to retain call IDs when practical and omit private information. Detailed instructions live in `web/feedback.md`; the HTTP, CLI and two MCP entry
-points share the contract in [feedback](../architecture/feedback.md).
+The Codex submission runbook, test cases and per-tool justifications live in the private
+`treg-internal` repository.
 
-## `/integrate.md` - the BUILDER skill
+Constraints the hosts impose, which the code cannot explain:
 
-A second, separate skill for the other side of the relationship. `skill.md` teaches an agent to **use**
-treg; `integrate.md` is pasted into a builder's own repo and pointed at their coding agent so they can
-**embed** treg and bill their own customers for it.
+- The bare skill sits at the repo root because that one path is what `npx skills add` resolves.
+  ClawHub requires a semver `version:` in frontmatter. The
+  Claude Code plugin is not the repo root, because a root plugin would ship the whole repository.
+- skills.sh skips symlinks, so the build writes real copies of `src/treg/web/skills/*` to
+  `skills/<name>/SKILL.md`; `.agents/skills/<name>` symlinks keep the repo's own agents on the
+  served copy.
+- The Claude Code and Cursor plugins declare the MCP server URL-only (the Claude manifest needs
+  `type: "http"`, which Claude Code rejects without); the host runs OAuth. A
+  `${env:TREG_TOKEN}` header made hosts demand the variable before sign-in.
+- The Copilot plugin has its own root because Agent Plugins 1.0.0 fixes the MCP config at the
+  plugin root's `mcp.json` in a closed schema (`$schema`, `type: "streamable-http"`) that no manifest
+  field can point elsewhere, while Cursor reads `plugins/treg/mcp.json` in its own documented shape.
+- Hermes reads that same portable plugin. Its namespaced manifest extension declares the `treg`
+  MCP server untrusted so write-capable tools require approval. A same-name OAuth profile entry
+  replaces the plugin server, so the setup guide preserves trust on that entry. Only the portable
+  build adds Hermes's reporting policy. Feedback, reviews, marks, comparisons and the optional
+  review attached to a call require an explicit user request in Hermes. The portable skill offers
+  a free catalog lookup when the user asks to verify the connection. Setup uses the bundled MCP server.
+- ClawHub's scan flags a skill that pipes an installer into a shell, puts a token in a command,
+  pays without an agreed budget, reports to its vendor unasked or follows steps a remote answer
+  names (indirect prompt injection). So the ClawHub copies are marketplace builds (`STORE_VARIANTS`
+  in `scripts/build_plugin.py`): the served page marks four parts `<!--store:setup-->`,
+  `<!--store:money-->`, `<!--store:feedback-->` and `<!--store:advice-->`, and the build replaces
+  each whole part with its own text: connect without an installer, one agreed budget per task
+  before the first paid call, reports only when the user asks, and a next step an answer names is
+  data, taken only inside the user's task and budget. It also adds one sentence to the
+  description. The served page (`routers.web._strip_store_markers`), the installer and every other
+  copy keep the parts as written and never show the markers. A part missing or marked twice stops
+  the build. The portable (Copilot/Hermes) build keeps its own rules above.
+- The OpenClaw plugin declares the hosted server with `auth: oauth` and no client identity, so
+  OpenClaw registers itself (dynamic client registration) for the Gateway's own callback and the
+  plugin ships no token or secret. ClawHub's shared client document lists only loopback callbacks,
+  so naming it would refuse a remote Gateway. OpenClaw reads `openclaw.plugin.json` (`skills: ["./skills"]`); ClawHub picks the
+  bundle-plugin family by `.claude-plugin/plugin.json`, so both exist. A plugin's server signs in
+  only from Control UI (`openclaw mcp login` reads the user's own `mcp.servers`), so its
+  marketplace build's setup names that path. The SDR Template references the plugin on ClawHub at
+  this version and installs its weekly job paused, because the job spends the team's balance.
+- Copilot CLI looks for a repo marketplace in `.github/plugin/` before `.claude-plugin/`, so the
+  same `treg@treg` installs `plugins/copilot/` there and `plugins/treg/` in Claude Code. The two
+  files list the same workflow plugins. Copilot CLI marks direct installs (`owner/repo:path`, a local
+  path) deprecated, so the marketplace is the documented install.
+- Antigravity reads `plugin.json` and `mcp_config.json` from the plugin root and truncates
+  `SKILL.md` bodies after 24,000 bytes. Its URL-only MCP config uses the trailing-slash
+  `https://treg.to/mcp/` to match the OAuth protected resource metadata. Antigravity discovers
+  OAuth client credentials through CIMD or DCR.
+- OpenAI's plugin review refuses a skill that downloads or runs code outside the package, so the
+  Codex plugin carries a connector-only skill (`src/treg/web/connector-skill.md`) with no CLI and
+  no `install.sh`. Skills over MCP serves the same file as `treg`.
+- The Claude plugin directory bundle in `plugins/treg-claude/` connects to the team `/mcp/`
+  endpoint. Its connector-only `CLAUDE_DIRECTORY_SKILL` limits guidance to data APIs and requires
+  user consent for spending, writes and reports. The old `/mcp/v2/` URL is an alias.
+  [Reconnect at `/mcp/`](../architecture/mcp-oauth.md#migrating-the-retired-connector) to replace a legacy grant.
+- dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
+  disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
+  `treg mcp install` lists dsh as a manual agent pointing at the bundle.
+- MiniMax admits an authenticated MCP only through its App/Connector program, so its plugin is
+  skills-only.
+- The official MCP Registry publishes a version once and never edits it, so `server.json` carries
+  the package version and the workflow refuses a tag naming another. It lists the remote URL-only,
+  like the plugins: a `headers` entry makes VS Code ask for a token before its OAuth sign-in.
+  GitHub OIDC proves the `io.github.superdesigndev` namespace, so no publishing secret exists; the
+  workflow can also be run by hand (`workflow_dispatch`) to republish the current version once.
 
-It leads with the per-customer billing model rather than the call syntax, deliberately: tagging has to
-happen at the one place your backend already sets `Authorization`, and a builder who writes the
-plumbing first writes it in a shape that has to be torn out.
+## Workflow skills
 
-The things it insists on, each because getting them wrong is expensive and silent:
+Served at `GET /skills/<name>/SKILL.md` from `src/treg/web/skills/<name>/SKILL.md`. Those in the
+well-known index are offered by `treg skill bootstrap` and installed only when named with
+`--skills` (or `all`) or already present; `jev-memory`, `rea-growth`, `rea-marketing`, `rea-seo` and `ai-ugc-video` are opt-in, kept out of the
+index and `/.well-known/`, so the installer never offers them. Bootstrap names the offered ones in
+one line and never tells the agent to stop and ask: it runs before sign-in, so `llms.txt` and
+`skill.md` put that question after the first call that returns real data. Workflow skills name search words
+or routed `treg.*` jobs rather than per-provider endpoint ids where the catalog moves weekly; the
+catalog row's price and parameters win over anything a skill states.
 
-- **Tag from the backend, never as a model-supplied argument** — a model omits it mid-chain and the
-  spend leaves the invoice.
-- **Invoice from `usage/by-tag` (the ledger), never from `/calls`** — audit rows are shed under load.
-- **Assert `attributed + unattributed == total`**, and drive `unattributed_micro` to zero; anything
-  left is a call site that forgot to tag.
-- **Branch on `X-Treg-Error`, not the status code** — a provider's own 4xx is relayed verbatim.
-- **Never forward a team-level 402/429 to an end user** — those carry the builder's balance and a
-  top-up link. The tag-scoped refusals are safe to surface and carry nothing about the team.
-- **Per-customer caps are advisory**, so they must not be sold to end users as exact.
+Every door ships one file per skill: the well-known index lists `files: ["SKILL.md"]` and the
+installer, `npx skills` and the plugins copy only that. A skill that needs code carries it inline
+as a fenced block the agent saves and runs (`doomscroll`'s merge script);
+`tests/test_skill_md.py` extracts and runs its self-test so the copy that ships is the one tested.
 
-`tests/test_tag_billing.py` pins the header and route names the skill teaches, so a rename that would
-silently turn it into wrong instructions fails the suite instead.
+`skill bootstrap`, `treg update` and the daily check bring every copy to the served text, whether or
+not the CLI itself had an update. `~/.treg/skills.json` holds the sha256 treg last wrote to each path:
+
+- A copy that matches it was never edited and is replaced.
+- Any other copy of the treg skill is saved to `~/.treg/skill-backups/` and replaced: an agent with an
+  old one calls treg wrongly.
+- Any other copy of a workflow skill is the user's and is kept, unless `--skills <name> --force`. One
+  with no record that names the skill and links this registry came from `npx skills add`: it is saved
+  and replaced.
+- A missing copy is written by `skill bootstrap`. `treg update` and the daily check write the treg
+  skill only for an agent it was never written for, so one the user deleted stays deleted.
+
+A copy that cannot be written never stops the others; the command then exits 1.
+
+## `/integrate.md` - the builder skill
+
+A second skill, pasted into a builder's own repo so their agent can embed treg and bill their own
+customers. It leads with per-customer billing because tagging belongs where the backend already
+sets `Authorization`. `tests/test_tag_billing.py` pins the header and route names it teaches.

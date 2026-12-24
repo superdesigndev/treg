@@ -18,6 +18,7 @@ _sem = None
 _sem_loop = None
 _RECENT_UPLOADS = 20_000
 _RETRYABLE_FAILURES = frozenset({"timeout", "rate_limited", "upstream_error", "store_error"})
+_ROUTINE_UPLOADS = frozenset({"not_requested", "uploaded", "skipped_duplicate", "coalesced"})
 _WRITE_ATTEMPT_MAX_S = 4.0
 _READ_ATTEMPTS = 2
 _READ_ATTEMPT_MAX_S = 1.0
@@ -82,9 +83,10 @@ class StorageReport:
                       "archive_body_queue_wait_ms": 0.0, "archive_body_upload_attempts": 0,
                       "archive_body_upload_retry_reason": "none",
                       "archive_body_upload_retry_recovered": False}
-        self.timings = dict.fromkeys(("compare_sem_wait", "compare", "record_key_wait",
-                                     "record_sem_wait", "record_db", "observe_sem_wait", "observe"))
+        self.timings = dict.fromkeys(("record_key_wait", "record_sem_wait", "compare", "record_db",
+                                     "observe"))
         self.failure_phase = None
+        self.dropped = False
 
     @contextmanager
     def measure(self, phase):
@@ -96,7 +98,9 @@ class StorageReport:
             self.failure_phase = phase
             raise
         finally:
-            self.timings[phase] = (time.monotonic() - started) * 1000
+            # A phase entered twice (a recording that falls back) took both times.
+            self.timings[phase] = ((self.timings.get(phase) or 0.0)
+                                   + (time.monotonic() - started) * 1000)
 
     @asynccontextmanager
     async def wait(self, gate, phase):
@@ -112,6 +116,7 @@ class StorageReport:
         if self.finished:
             return
         self.finished = True
+        self.dropped = storage is None
         outcomes[reason or storage or "none"] += 1
         data = {"call_ref": self.call_ref, "storage": storage or "none",
                 "upload_status": self.props["archive_body_upload_status"],
@@ -124,11 +129,17 @@ class StorageReport:
         data.update({phase + "_ms": round(ms, 3) if ms is not None else None
                      for phase, ms in self.timings.items()})
         data["failure_phase"] = self.failure_phase
+        from . import analytics
+        routine = (reason in (None, "policy_or_size") and self.failure_phase is None
+                   and data["upload_status"] in _ROUTINE_UPLOADS and data["upload_attempts"] <= 1)
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is None:
+            return
+        data["sample_weight"] = weight
         if self.emit is not None:
             self.emit(data)
         elif self.call_ref:
-            from . import analytics
-            analytics.capture("archive", "archive_body_stored", data)
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_stored", data)
 
 
 def _upload_sem():
@@ -320,7 +331,7 @@ class BodyPointer:
 def _r2_first(path: str) -> bool:
     # Auxiliary readers share existing rollout switches; none enables R2 independently.
     path = {"observation": "lookup", "initialization": "lookup",
-            "admin": "result", "arena": "result"}.get(path, path)
+            "admin": "result", "arena": "result", "replay": "result"}.get(path, path)
     return getattr(get_settings(), "archive_body_read_" + path) == "r2-first"
 
 
@@ -365,6 +376,7 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
     Storage labels describe the original write, not later hash-addressed backfills. R2-first
     probes every selected hash, including legacy rows whose DB copy was subsequently pruned.
     Missing objects still use the original snapshot/carrier; never substitute another answer.
+    A DB-mode result read tries the object last, when the snapshot's label says there is one.
     """
     from . import analytics
 
@@ -389,6 +401,12 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
             raise
         finally:
             report["db_read_ms"] = round((time.monotonic() - db_started) * 1000, 3)
+        if body is None and path == "result" and pointer.storage in ("r2", "both") and not _r2_first(path):
+            # The prune strips the database copy of a "both" row and leaves the object.
+            body = await _read_object(pointer, path, report)
+            if body is not None:
+                report.update(source="r2", outcome="r2", bytes=len(body))
+            return body
         if body is not None:
             report.update(source="db", outcome="db_fallback" if report["r2_attempts"] else "db",
                           bytes=len(body))
@@ -410,7 +428,11 @@ async def read(pointer: BodyPointer, path: str, *, diagnostics: dict | None = No
                                cache_r2_retry_recovered=report["r2_retry_recovered"])
         # Best-effort completion event; snapshot identity is limited to unresolved reads.
         # A completed fallback records whether DB rescued the read, unlike a fallback log.
-        analytics.capture("archive", "archive_body_read", report)
+        fell_back = report["read_mode"] == "db" and report["source"] == "r2"
+        routine = report["outcome"] in ("r2", "db") and report["r2_attempts"] <= 1 and not fell_back
+        weight = analytics.sample_weight(get_settings().archive_body_event_sample_percent) if routine else 1.0
+        if weight is not None:
+            analytics.capture(analytics.SERVER_DISTINCT_ID, "archive_body_read", report | {"sample_weight": weight})
 
 
 async def _read_object(pointer, path, report):
@@ -443,17 +465,17 @@ async def _read_object(pointer, path, report):
             outcomes["read_retry_" + path + "_" + reason] += 1
             delay = min(random.uniform(0.05, 0.1), total_timeout * 0.05)
             await asyncio.sleep(min(delay, max(0, deadline - asyncio.get_running_loop().time())))
-        report["fallback_reason"] = reason
-        if reason in {"not_found", "hash_mismatch"}:
-            _uploaded.pop(pointer.content_hash, None)
-        outcomes["read_fallback_" + path] += 1
-        outcomes["read_fallback_" + path + "_" + reason] += 1
-        level = logging.ERROR if reason in {"permission_denied", "hash_mismatch", "too_large"} else logging.WARNING
-        # NULL markers include intentionally hash-only history; a miss is not proof of loss.
-        if reason == "not_found" and pointer.storage is None:
-            level = logging.INFO
-        _log.log(level, "archive R2 read fallback path=%s reason=%s elapsed_ms=%s exception_type=%s",
-                 path, reason, round((time.monotonic() - started) * 1000, 3), error_type)
-        return None
     finally:
         report["r2_read_ms"] = round((time.monotonic() - started) * 1000, 3)
+    report["fallback_reason"] = reason
+    if reason in {"not_found", "hash_mismatch"}:
+        _uploaded.pop(pointer.content_hash, None)
+    outcomes["read_fallback_" + path] += 1
+    outcomes["read_fallback_" + path + "_" + reason] += 1
+    level = logging.ERROR if reason in {"permission_denied", "hash_mismatch", "too_large"} else logging.WARNING
+    # NULL markers include intentionally hash-only history; a miss is not proof of loss.
+    if reason == "not_found" and pointer.storage is None:
+        level = logging.INFO
+    _log.log(level, "archive R2 read fallback path=%s reason=%s elapsed_ms=%s exception_type=%s",
+             path, reason, report["r2_read_ms"], error_type)
+    return None

@@ -1,0 +1,59 @@
+{
+  "voices": [
+    {
+      "voice_id": "630ed21c-2c5c-41cf-9d82-10a7fd668370",
+      "preset_name": "male-1",
+      "name": "Corey",
+      "tagline": "Supportive Buddy",
+      "description": "Inviting, cheerful young adult male for casual conversation.",
+      "gender": "masculine",
+      "accent": "general-american",
+      "locale": "en-US",
+      "language": "en",
+      "has_preview": true,
+      "sample_url": "https://api.agentline.cloud/v1/voices/630ed21c-2c5c-41cf-9d82-10a7fd668370/preview",
+      "collection": "standard",
+      "is_default": true
+    },
+    {
+      "voice_id": "f9836c6e-a0bd-460e-9d3c-f7299fa60f94",
+      "preset_name": "female-3",
+      "name": "Guide",
+      "tagline": "Guide Female",
+      "description": "Clear, confident and professional",
+      "gender": "feminine",
+      "accent": "general-american",
+      "locale": "en-US",
+      "language": "en",
+      "has_preview": false,
+      "sample_url": null,
+      "collection": "standard",
+      "is_default": false
+    },
+    "… 4 more item(s) truncated"
+  ],
+  "count": 6,
+  "collections": {
+    "standard": "AgentLine's studio voices (the dashboard library). Spoken exactly on most numbers; on numbers that use carrier voices the closest same-gender carrier voice in the agent's language speaks instead.",
+    "carrier": "Carrier voices. Spoken exactly on numbers that use carrier voices; on other numbers the same-gender built-in voice speaks instead."
+  },
+  "languages": [
+    {
+      "code": "auto",
+      "label": "Auto-detect (multilingual)"
+    },
+    {
+      "code": "en-US",
+      "label": "English (US)"
+    },
+    "… 19 more item(s) truncated"
+  ],
+  "speaking_speed": {
+    "min": 0.6,
+    "max": 1.5,
+    "default": 1.0
+  },
+  "default_voice_id": "630ed21c-2c5c-41cf-9d82-10a7fd668370",
+  "source": "library",
+  "usage_hint": "Ask your human what they want (gender, accent, language), filter this list, download two or three sample_url clips and share them so they can listen, then pass the chosen voice_id as voice_id when creating/updating the agent or making a call. For a voice in another language also set the agent's speech_language (e.g. 'fr-CA') so it listens and speaks in it."
+}

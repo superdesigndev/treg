@@ -40,7 +40,11 @@ endpoints:
         page_size: {type: integer, required: false, note: "max 250, default 25", example: 25}
         bookmark: {type: string, required: false, note: "the previous response's bookmark"}
       note: "returns items[] of {id, name, owner, country, currency, permissions}. The `id` is what every other path's ad_account_id takes. This is treg's connection resource picker"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; Pinterest enforces per-app and per-endpoint rate limits (analytics endpoints are the tightest) rather than charging per call}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; Pinterest enforces per-app and per-endpoint rate limits (analytics endpoints are the tightest) rather than charging per call
     docs_url: https://developers.pinterest.com/docs/api/v5/ad_accounts-list/
 
   - id: pinterest-ads.query
@@ -58,14 +62,18 @@ endpoints:
       queryParams:
         start_date: {type: string, required: true, note: "YYYY-MM-DD; the window may not exceed 90 days and may not start more than 90 days ago", example: "2026-06-28"}
         end_date: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-07-28"}
-        columns: {type: array, required: true, note: "REQUIRED, comma-separated metric names — there is no default. e.g. SPEND_IN_DOLLAR,IMPRESSION_1,CLICKTHROUGH_1,TOTAL_CONVERSIONS,CPC_IN_DOLLAR", example: ["SPEND_IN_DOLLAR", "IMPRESSION_1", "CLICKTHROUGH_1", "TOTAL_CONVERSIONS"]}
+        columns: {type: array, items: {type: string}, required: true, note: "REQUIRED, comma-separated metric names — there is no default. e.g. SPEND_IN_DOLLAR,IMPRESSION_1,CLICKTHROUGH_1,TOTAL_CONVERSIONS,CPC_IN_DOLLAR", example: ["SPEND_IN_DOLLAR", "IMPRESSION_1", "CLICKTHROUGH_1", "TOTAL_CONVERSIONS"]}
         granularity: {type: string, required: true, note: "TOTAL | DAY | HOUR | WEEK | MONTH", example: "DAY"}
         click_window_days: {type: integer, required: false, note: "conversion attribution window: 0 | 1 | 7 | 14 | 30 (default 30)", example: 30}
         engagement_window_days: {type: integer, required: false, note: "0 | 1 | 7 | 14 | 30 (default 30)"}
         view_window_days: {type: integer, required: false, note: "0 | 1 | 7 | 14 | 30 (default 1)"}
         conversion_report_time: {type: string, required: false, note: "TIME_OF_AD_ACTION | TIME_OF_CONVERSION (default TIME_OF_AD_ACTION) — which date a conversion is booked against, and the usual reason two reports of the same period disagree", example: "TIME_OF_AD_ACTION"}
       note: "metric names carry their unit: *_IN_DOLLAR fields are already in dollars (in the account currency), IMPRESSION_1 / CLICKTHROUGH_1 are the paid variants while IMPRESSION_2 / CLICKTHROUGH_2 are the earned/organic ones from the same promoted Pin — mixing them up double-counts"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; analytics endpoints have the tightest rate limits in v5}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; analytics endpoints have the tightest rate limits in v5
     docs_url: https://developers.pinterest.com/docs/api/v5/ad_account-analytics/
 
   - id: pinterest-ads.campaigns
@@ -81,13 +89,13 @@ endpoints:
       pathParams:
         ad_account_id: {type: string, required: true, example: "549755885175"}
       queryParams:
-        campaign_ids: {type: array, required: false, note: "comma-separated ids; mutually exclusive with entity_statuses"}
-        entity_statuses: {type: array, required: false, note: "ACTIVE | PAUSED | ARCHIVED — defaults to ACTIVE and PAUSED, so archived campaigns are hidden unless asked for", example: ["ACTIVE"]}
+        campaign_ids: {type: array, items: {type: string}, required: false, note: "comma-separated ids; mutually exclusive with entity_statuses"}
+        entity_statuses: {type: array, items: {type: string}, required: false, note: "ACTIVE | PAUSED | ARCHIVED — defaults to ACTIVE and PAUSED, so archived campaigns are hidden unless asked for", example: ["ACTIVE"]}
         page_size: {type: integer, required: false, note: "max 250", example: 25}
         order: {type: string, required: false, note: "ASCENDING | DESCENDING by id"}
         bookmark: {type: string, required: false}
       note: "budgets are in MICRO-CURRENCY: daily_spend_cap 5000000 is $5.00. objective_type is AWARENESS | CONSIDERATION | VIDEO_VIEW | WEB_CONVERSION | CATALOG_SALES | WEB_SESSIONS"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account}
     docs_url: https://developers.pinterest.com/docs/api/v5/campaigns-list/
 
   - id: pinterest-ads.campaign.analytics
@@ -103,15 +111,15 @@ endpoints:
       pathParams:
         ad_account_id: {type: string, required: true, example: "549755885175"}
       queryParams:
-        campaign_ids: {type: array, required: true, note: "REQUIRED — comma-separated campaign ids, max 500. There is no all-campaigns form; list the campaigns first", example: ["626746651239"]}
+        campaign_ids: {type: array, items: {type: string}, required: true, note: "REQUIRED — comma-separated campaign ids, max 500. There is no all-campaigns form; list the campaigns first", example: ["626746651239"]}
         start_date: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-06-28"}
         end_date: {type: string, required: true, note: "YYYY-MM-DD", example: "2026-07-28"}
-        columns: {type: array, required: true, example: ["SPEND_IN_DOLLAR", "IMPRESSION_1", "CLICKTHROUGH_1", "TOTAL_CONVERSIONS"]}
+        columns: {type: array, items: {type: string}, required: true, example: ["SPEND_IN_DOLLAR", "IMPRESSION_1", "CLICKTHROUGH_1", "TOTAL_CONVERSIONS"]}
         granularity: {type: string, required: true, note: "TOTAL | DAY | HOUR | WEEK | MONTH", example: "TOTAL"}
         click_window_days: {type: integer, required: false, example: 30}
         conversion_report_time: {type: string, required: false, example: "TIME_OF_AD_ACTION"}
       note: "same column vocabulary as the account-level report, one row per campaign (per period when granularity is not TOTAL). /ad_groups/analytics and /ads/analytics are the identical shape one and two levels down"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account}
     docs_url: https://developers.pinterest.com/docs/api/v5/campaigns-analytics/
 
   - id: pinterest-ads.adgroups
@@ -127,13 +135,13 @@ endpoints:
       pathParams:
         ad_account_id: {type: string, required: true, example: "549755885175"}
       queryParams:
-        campaign_ids: {type: array, required: false, note: "comma-separated, to scope to one campaign"}
-        ad_group_ids: {type: array, required: false}
-        entity_statuses: {type: array, required: false, example: ["ACTIVE"]}
+        campaign_ids: {type: array, items: {type: string}, required: false, note: "comma-separated, to scope to one campaign"}
+        ad_group_ids: {type: array, items: {type: string}, required: false}
+        entity_statuses: {type: array, items: {type: string}, required: false, example: ["ACTIVE"]}
         page_size: {type: integer, required: false, example: 25}
         bookmark: {type: string, required: false}
       note: "targeting_spec (interests, keywords, geo, devices, audiences) lives on the ad group, as do bid_in_micro_currency and the daily/lifetime budget when the campaign does not own it"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account}
     docs_url: https://developers.pinterest.com/docs/api/v5/ad_groups-list/
 
   - id: pinterest-ads.ads
@@ -149,12 +157,12 @@ endpoints:
       pathParams:
         ad_account_id: {type: string, required: true, example: "549755885175"}
       queryParams:
-        campaign_ids: {type: array, required: false}
-        ad_group_ids: {type: array, required: false}
-        ad_ids: {type: array, required: false}
-        entity_statuses: {type: array, required: false, example: ["ACTIVE"]}
+        campaign_ids: {type: array, items: {type: string}, required: false}
+        ad_group_ids: {type: array, items: {type: string}, required: false}
+        ad_ids: {type: array, items: {type: string}, required: false}
+        entity_statuses: {type: array, items: {type: string}, required: false, example: ["ACTIVE"]}
         page_size: {type: integer, required: false, example: 25}
         bookmark: {type: string, required: false}
       note: "a Pinterest ad is a promoted Pin: the creative itself is `pin_id`, which you resolve through GET /pins/{pin_id} for the image and description. destination_url and creative_type (REGULAR | VIDEO | CAROUSEL | IDEA | COLLECTION) are on the ad"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account}
     docs_url: https://developers.pinterest.com/docs/api/v5/ads-list/

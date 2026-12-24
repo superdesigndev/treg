@@ -2,29 +2,31 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import re
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse, HTMLResponse
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException, Path, Query
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 from sqlalchemy import and_, case, func, or_, text
 from sqlalchemy.orm import defer
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import reconcile
-from ..application import enterprise_sso, evidence_retention
+from .. import oauth_providers, reconcile
+from ..application import account_deletion, evidence_retention, referrals as referral_app
+from ..application import promo_campaigns as promo_campaign_app
+from ..domain.identity import promotions
 from ..config import get_settings
 from ..infra import kv
-from ..infra.db import get_admin_read_session, get_admin_session
-from ..domain import money
+from ..infra.db import get_admin_read_session, get_admin_report_session, get_admin_session
+from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
-from ..domain.identity.access import require_superadmin
-from ..domain.governance.teams import cascade_delete_org, delete_membership, drop_member_deny_rules
+from ..domain.identity.access import require_superadmin, staff_actor
+from ..domain.governance.teams import cascade_delete_org
 
 
 app = APIRouter()
@@ -101,16 +103,35 @@ async def admin_stats(_: str = Depends(require_superadmin), db: AsyncSession = D
     }
 
 
-@app.get("/admin/orgs")
-async def admin_orgs(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    orgs = (await db.execute(select(Org))).scalars().all()
+def _page(model, columns, q: str, before: int | None, limit: int):
+    """Newest first, `limit` rows older than `before`. `q` is an id or a case-insensitive part of
+    any of `columns`; the caller pages on with `before` = the last id it received."""
+    stmt = select(model).order_by(model.id.desc()).limit(limit)
+    if before is not None:
+        stmt = stmt.where(model.id < before)
+    if q := q.strip():
+        part = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        match = or_(*(col.ilike(f"%{part}%", escape="\\") for col in columns))
+        stmt = stmt.where(or_(model.id == int(q), match) if q.isdigit() and len(q) <= 18 else match)
+    return stmt
 
-    async def _counts(model) -> dict[int, int]:  # one grouped COUNT instead of one per org
-        rows = await db.execute(select(model.org_id, func.count()).group_by(model.org_id))
+
+@app.get("/admin/orgs")
+async def admin_orgs(
+    q: str = Query("", max_length=200), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    orgs = (await db.execute(_page(Org, (Org.name, Org.slug), q, before, limit))).scalars().all()
+    ids = [o.id for o in orgs]
+
+    async def _counts(model) -> dict[int, int]:  # one grouped COUNT for the page, not one per org
+        rows = await db.execute(select(model.org_id, func.count())
+                                .where(model.org_id.in_(ids)).group_by(model.org_id))
         return {oid: n for oid, n in rows.all()}
 
     mems: dict[int, list] = {}
-    for m in (await db.execute(select(Membership))).scalars().all():
+    for m in (await db.execute(select(Membership).where(Membership.org_id.in_(ids)))).scalars().all():
         mems.setdefault(m.org_id, []).append(m)
     tool_n, secret_n, bundle_n = await _counts(Tool), await _counts(Secret), await _counts(Bundle)
     return [
@@ -144,6 +165,7 @@ async def admin_org_detail(
     ).scalars().all()
     return {
         "id": org.id, "slug": org.slug, "name": org.name, "suspended": org.suspended,
+        "end_users_enabled": org.end_users_enabled, "end_user_providers": org.end_user_providers or [],
         "members": members,
         "tools": [{"id": t.id, "name": t.name, "host": t.host, "owner": t.owner,
                    "injectors": [b.get("injector") for b in t.bindings]} for t in tools],
@@ -154,10 +176,16 @@ async def admin_org_detail(
 
 
 @app.get("/admin/users")
-async def admin_users(_: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)) -> list[dict]:
-    users = (await db.execute(select(User))).scalars().all()
-    mems_by_user: dict[int, list] = {}  # all memberships in one query, grouped
-    for m in (await db.execute(select(Membership))).scalars().all():
+async def admin_users(
+    q: str = Query("", max_length=320), before: int | None = Query(None, ge=1),
+    limit: int = Query(50, ge=1, le=200),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+) -> list[dict]:
+    users = (await db.execute(_page(User, (User.email,), q, before, limit))).scalars().all()
+    mems_by_user: dict[int, list] = {}  # the page's memberships in one query, grouped
+    for m in (await db.execute(
+        select(Membership).where(Membership.user_id.in_([u.id for u in users]))
+    )).scalars().all():
         mems_by_user.setdefault(m.user_id, []).append(m)
     omap = {o.id: o for o in (await db.execute(  # all referenced orgs in one query
         select(Org).where(Org.id.in_({m.org_id for ms in mems_by_user.values() for m in ms}))
@@ -328,13 +356,16 @@ async def admin_calls(
     if provider:
         q = q.where(CallRecord.provider == provider)
     rows = (await db.execute(q.limit(limit))).scalars().all()
+    # As `/admin/errors`: evidence past its window is not shown, whether or not the purge has run.
+    cutoff = evidence_retention.cutoff()
     return [{"id": c.id, "org_id": c.org_id, "user": c.user_email, "tool": c.tool_name,
              "method": c.method, "status": c.status_code, "at": c.created_at.isoformat(),
              "endpoint_id": c.endpoint_id, "provider": c.provider, "tier": c.credential_tier,
              "call_ref": c.call_ref, "charged_micro": c.cost_charged_micro,
              "observed_micro": c.cost_observed_micro, "duration_ms": c.duration_ms,
              "upstream_ms": c.upstream_ms, "cached": c.cached,
-             "error_reason": _error_reason(c.error_response)} for c in rows]
+             "error_reason": None if c.created_at < cutoff else _error_reason(c.error_response)}
+            for c in rows]
 
 
 _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS
@@ -394,10 +425,16 @@ async def admin_errors(
     Evidence and org names may lag when a read database is configured; authorization stays on
     the primary.
     """
+    from ..application import catalog_stats
     cutoff = evidence_retention.cutoff()
     since = _utcnow_naive() - timedelta(days=max(1, min(days, 90)))
+    # The window as an id bound, found by bisection on the primary key, beside the time bound:
+    # the report reads newest first down the primary key and stops at the bound, whatever the
+    # planner makes of a status or provider filter. On the time bound alone, a narrow window with
+    # a status filter was planned as a scan of every row in the window, past the report's timeout.
+    first = await catalog_stats._first_id_at(db, since)
     q = (select(CallRecord)
-         .where(CallRecord.created_at >= since,
+         .where(CallRecord.id >= first, CallRecord.created_at >= since,
                 or_(CallRecord.error_request.is_not(None), CallRecord.error_response.is_not(None)))
          .order_by(CallRecord.id.desc()).limit(max(1, min(limit, 500))))
     if provider:
@@ -463,7 +500,7 @@ reports_router = app
 @app.get("/admin/reconcile/drift")
 async def admin_reconcile_drift(
     since_days: int = 30, min_calls: int = 3,
-    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """Endpoints whose observed cost has wandered from the catalog's estimate. Only the providers that
     report their own charge in-band appear (see `reconcile.price_drift`)."""
@@ -476,7 +513,7 @@ async def admin_reconcile_drift(
 
 @app.get("/admin/reconcile/spend")
 async def admin_reconcile_spend(
-    since_days: int = 30, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+    since_days: int = 30, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """Settled platform spend per provider — the number to hold next to the provider's own invoice."""
     since = reconcile.window_start(since_days)
@@ -487,7 +524,7 @@ async def admin_reconcile_spend(
 @app.get("/admin/reconcile/repeats")
 async def admin_reconcile_repeats(
     since_days: int = 30, top: int = 10,
-    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """How much of the bill was the same query twice — the cache-worthiness measurement."""
     since = reconcile.window_start(since_days)
@@ -498,7 +535,7 @@ async def admin_reconcile_repeats(
 @app.get("/admin/reconcile/asynctasks")
 async def admin_reconcile_asynctasks(
     since_days: int = 30,
-    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """Deferred holds, absorbed timeouts, usage overruns (team paid more than reserved), block
     shortfalls (platform absorbed), and provider task outcomes."""
@@ -514,7 +551,7 @@ _archive_report_cache: dict = {}
 @app.get("/admin/archive")
 async def admin_archive(
     top: int = 50,
-    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session),
+    _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_report_session),
 ) -> dict:
     """Phase 0's read-out, served from the recorder-maintained running totals
     (ArchiveEndpointStat): ~50 tiny rows instead of walking every key and snapshot — the old
@@ -575,8 +612,6 @@ async def admin_archive(
               "serve_max_age_s": get_settings().archive_serve_max_age_s,
               # Cumulative counters include observations from older comparison policies.
               "change_statistics_scope": "lifetime_mixed_comparison_modes",
-            "worker_on": archive_mod.worker_enabled(),
-            "refresh_daily_cap": get_settings().archive_refresh_daily_cap,
             "keys": int(totals[0]), "snapshots": int(totals[1]),
             "bodies_kept": int(totals[2]), "kept_bytes": int(totals[3]),
             "hits_today": int(hits_today), "refreshes_today": int(refreshes_today),
@@ -651,6 +686,7 @@ async def admin_archive_body(
     from ..models import ArchiveKey as AK
     from ..models import ArchiveSnapshot as AS
     from .. import archive_bodies
+    from ..application.call.evidence import platform_answer_mask
 
     key = (await db.execute(select(AK).where(AK.key_hash == key_hash))).scalars().one_or_none()
     if key is None:
@@ -669,6 +705,7 @@ async def admin_archive_body(
     body = await archive_bodies.read(pointer, "admin")
     text = None
     if body is not None:
+        body = platform_answer_mask(key.provider).answer(body)
         try:
             text = body.decode("utf-8")
         except UnicodeDecodeError:
@@ -681,18 +718,6 @@ async def admin_archive_body(
             "body_text": text,
             "note": None if body is not None else
             "body bytes are unavailable (policy, size, pruning or storage failure)"}
-
-
-@app.get("/admin/archive/panel", response_class=HTMLResponse, include_in_schema=False)
-async def admin_archive_panel() -> FileResponse:
-    """The archive panel's page SHELL — deliberately unauthenticated, because it contains no data:
-    every number on it arrives via fetch() to /admin/archive*, each of which requires the admin
-    token the page asks the operator to paste (kept in the browser's localStorage)."""
-    from pathlib import Path
-    page = Path(__file__).parent.parent / "web" / "archive-panel.html"
-    if not page.exists():
-        raise HTTPException(status_code=404, detail="archive-panel.html not bundled")
-    return FileResponse(page, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/admin/referrals")
@@ -745,35 +770,80 @@ async def admin_referrals(
     }
 
 
-async def _is_last_active_superadmin(db: AsyncSession, target: User) -> bool:
-    """True if `target` is currently the ONLY active (unsuspended) super-admin, so demoting /
-    suspending / deleting them would leave the platform with no reachable admin."""
-    if not (target.is_superadmin and not target.suspended):
-        return False  # not an active super-admin → removing them changes nothing about the floor
-    actives = (
-        await db.execute(select(User).where(User.is_superadmin.is_(True), User.suspended.is_(False)))
-    ).scalars().all()
-    return len(actives) <= 1
+@reads_router.get("/admin/referrals/users")
+async def admin_referral_user_by_email(
+    email: str = Query(min_length=3, max_length=320), _: str = Depends(require_superadmin),
+) -> dict:
+    try:
+        return await referral_app.get_affiliate(email=email.strip().lower())
+    except referral_domain.AffiliateUserNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@reads_router.get("/admin/referrals/users/{user_id}")
+async def admin_referral_user(
+    user_id: int = Path(ge=1, le=2_147_483_647), _: str = Depends(require_superadmin),
+) -> dict:
+    try:
+        return await referral_app.get_affiliate(user_id=user_id)
+    except referral_domain.AffiliateUserNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 class BoolIn(BaseModel):
     value: bool = True
 
 
+class EndUsersIn(BaseModel):
+    value: bool = True
+    # The providers the team's end users may connect; omit to keep the current list.
+    providers: list[str] | None = None
+
+
 app = APIRouter()
 mutations_router = app
 
 
+class AffiliateIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    affiliate: StrictBool
+    expected_version: int = Field(ge=0, le=2_147_483_646, strict=True)
+    reason: str = Field(min_length=1, max_length=1000)
+    operation_id: UUID
+
+    @field_validator("reason")
+    @classmethod
+    def nonblank_reason(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("reason must not be blank")
+        return value
+
+
+@mutations_router.put("/admin/referrals/users/{user_id}/affiliate")
+async def admin_set_referral_affiliate(
+    body: AffiliateIn, user_id: int = Path(ge=1, le=2_147_483_647),
+    principal: str = Depends(require_superadmin),
+) -> dict:
+    try:
+        return await referral_app.set_affiliate(
+            user_id=user_id, affiliate=body.affiliate, expected_version=body.expected_version,
+            reason=body.reason, operation_id=str(body.operation_id), principal=principal,
+        )
+    except referral_domain.AffiliateUserNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except referral_domain.AffiliateConflict as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 @app.post("/admin/users/{user_id}/superadmin")
 async def admin_set_superadmin(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    # Demoting the last active super-admin locks everyone out of /admin/* (the env token bypasses).
-    if not body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot demote the last active super-admin")
     user.is_superadmin = body.value
     await db.commit()
     return {"user_id": user_id, "is_superadmin": user.is_superadmin}
@@ -781,53 +851,45 @@ async def admin_set_superadmin(
 
 @app.post("/admin/users/{user_id}/suspend")
 async def admin_suspend_user(
-    user_id: int, body: BoolIn, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, body: BoolIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
 ) -> dict:
     user = await db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if body.value and principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot suspend the last active super-admin")
     user.suspended = body.value
     await db.commit()
     return {"user_id": user_id, "suspended": user.suspended}
 
 
+@app.get("/admin/users/{user_id}/deletion-plan")
+async def admin_user_deletion_plan(user_id: int, _: str = Depends(require_superadmin)) -> dict:
+    """What deleting this account would take with it. Changes nothing."""
+    plan = await account_deletion.read_plan(user_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="user not found")
+    return plan.to_json()
+
+
 @app.delete("/admin/users/{user_id}")
 async def admin_delete_user(
-    user_id: int, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, fingerprint: str = Query(..., min_length=1), principal: str = Depends(require_superadmin),
 ) -> dict:
-    user = await db.get(User, user_id)
-    if user is None:
+    """Delete an account as its deletion plan said, and every team it leaves with no person.
+
+    `fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the
+    account or a team it takes along is not suspended; 503 when it was rolled back and may be sent
+    again."""
+    try:
+        done = await account_deletion.execute(user_id, fingerprint, actor=principal)
+    except account_deletion.DeletionRefused as exc:
+        raise HTTPException(status_code=409, detail={
+            "error": exc.code, "message": exc.message, "plan": exc.plan.to_json()}) from exc
+    except account_deletion.DeletionUnfinished as exc:
+        raise HTTPException(status_code=503, detail={
+            "error": "deletion_unfinished", "message": str(exc)}) from exc
+    if done is None:
         raise HTTPException(status_code=404, detail="user not found")
-    if principal != "env-admin" and await _is_last_active_superadmin(db, user):
-        raise HTTPException(status_code=409, detail="cannot delete the last active super-admin")
-    mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
-    affected = {m.org_id for m in mem}
-    for m in mem:
-        await delete_membership(db, m, actor_email=principal)
-    await db.flush()
-    emptied = []
-    for oid in affected:
-        survivors = (
-            await db.execute(select(Membership).where(Membership.org_id == oid).order_by(Membership.id))
-        ).scalars().all()
-        if not survivors:  # an org left with zero members is dead — cascade it away
-            org = await db.get(Org, oid)
-            if org is not None:
-                await cascade_delete_org(org, db)
-                emptied.append(oid)
-        elif not any(m.role == "owner" for m in survivors):
-            # Deleting the sole owner would leave an ungovernable org (no one can pass _require_owner_of).
-            # Promote the earliest-joined survivor so ownership never evaporates.
-            survivors[0].role = "owner"
-    # The USER row is about to go, so member-scoped rules must go from EVERY org — `DenyRule.user_id`
-    # is a foreign key, and a surviving row would dangle (a hard error on Postgres).
-    await drop_member_deny_rules(db, user_id)
-    await enterprise_sso.erase_user_links(db, user_id)
-    await db.delete(user)
-    await db.commit()
-    return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
+    return {"deleted_user": user_id, "deleted_empty_orgs": [t["org_id"] for t in done.teams]}
 
 
 @app.post("/admin/orgs/{org_id}/suspend")
@@ -840,6 +902,29 @@ async def admin_suspend_org(
     org.suspended = body.value
     await db.commit()
     return {"org_id": org_id, "suspended": org.suspended}
+
+
+@app.post("/admin/orgs/{org_id}/end-users")
+async def admin_set_end_users(
+    org_id: int, body: EndUsersIn, _: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+) -> dict:
+    """Turn Managed Auth on or off for a team, and choose the providers its end users may
+    connect. Off refuses new connect links and calls as them and keeps every connection, so turning it on
+    again needs no new consent."""
+    providers = sorted(set(body.providers or []))
+    for service in providers:
+        provider = oauth_providers.get(service)
+        if provider is None or provider.auth_kind != "oauth":
+            raise HTTPException(status_code=422, detail=f"{service!r} is not a provider end users can connect")
+    org = await db.get(Org, org_id)
+    if org is None:
+        raise HTTPException(status_code=404, detail="org not found")
+    org.end_users_enabled = body.value
+    if body.providers is not None:
+        org.end_user_providers = providers
+    await db.commit()
+    return {"org_id": org_id, "end_users_enabled": org.end_users_enabled,
+            "end_user_providers": org.end_user_providers or []}
 
 
 @app.delete("/admin/orgs/{org_id}")
@@ -879,6 +964,7 @@ class CreditIn(BaseModel):
     amount_usd: str | int | float
     ref: str
     reason: str
+    actor: str | None = None
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -928,7 +1014,8 @@ async def admin_credit_org(
 
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
-        meta={"ref": ref, "reason": reason, "source": "admin_credit_org", "principal": principal},
+        meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
+              "principal": staff_actor(body.actor) if body.actor else principal},
     )
     await db.commit()
 
@@ -945,3 +1032,96 @@ async def admin_credit_org(
         "block_id": block.id,
         "ref": ref,
     }
+
+
+class PromoCampaignTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spots: int = Field(gt=0, le=10_000_000)
+    amount_usd: str | int | float
+
+
+class PromoCampaignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=40)
+    amount_usd: str | int | float
+    tiers: list[PromoCampaignTier] | None = None
+    cap: int = Field(ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    video_allowed: StrictBool = False
+    note: str = Field(default="", max_length=500)
+
+
+class PromoCampaignChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_usd: str | int | float | None = None
+    tiers: list[PromoCampaignTier] | None = None
+    clear_tiers: StrictBool = False
+    cap: int | None = Field(default=None, ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    clear_ends_at: StrictBool = False
+    video_allowed: StrictBool | None = None
+    active: StrictBool | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _tiers_micro(tiers: list[PromoCampaignTier] | None) -> list[dict] | None:
+    return None if tiers is None else [
+        {"spots": tier.spots, "amount_micro": _usd_to_micro(tier.amount_usd)} for tier in tiers]
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+@app.post("/admin/promo-campaigns")
+async def admin_create_promo_campaign(body: PromoCampaignIn, _: str = Depends(require_superadmin)) -> dict:
+    """Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets
+    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`
+    price the first spots in order (`[{"spots": 500, "amount_usd": 40}]`); `amount_usd` pays the rest."""
+    try:
+        return await promo_campaign_app.create(
+            code=body.code, amount_micro=_usd_to_micro(body.amount_usd),
+            tiers=_tiers_micro(body.tiers), cap=body.cap,
+            ends_at=_naive_utc(body.ends_at), video_allowed=body.video_allowed, note=body.note)
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.patch("/admin/promo-campaigns/{code}")
+async def admin_change_promo_campaign(
+    code: str, body: PromoCampaignChange, _: str = Depends(require_superadmin),
+) -> dict:
+    """Change a campaign's settings. `video_allowed` and `active` act at once, also on credit
+    already granted (video) or on the next signup (active)."""
+    changes: dict = {key: value for key, value in (
+        ("cap", body.cap), ("video_allowed", body.video_allowed), ("active", body.active),
+        ("note", body.note)) if value is not None}
+    if body.amount_usd is not None:
+        changes["amount_micro"] = _usd_to_micro(body.amount_usd)
+    if body.clear_tiers:
+        changes["tiers"] = None
+    elif body.tiers is not None:
+        changes["tiers"] = _tiers_micro(body.tiers)
+    if body.clear_ends_at:
+        changes["ends_at"] = None
+    elif body.ends_at is not None:
+        changes["ends_at"] = _naive_utc(body.ends_at)
+    if not changes:
+        raise HTTPException(400, "nothing to change")
+    try:
+        return await promo_campaign_app.change(code, changes)
+    except promotions.CampaignNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/admin/promo-campaigns")
+async def admin_promo_campaigns(_: str = Depends(require_superadmin)) -> dict:
+    """Every campaign with its settings, spots taken and left, and the teams still holding its credit."""
+    return {"campaigns": await promo_campaign_app.listing()}

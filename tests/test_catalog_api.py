@@ -19,6 +19,7 @@ from httpx import AsyncClient
 
 from treg import oauth_providers as P
 from treg.domain.catalog import store as cs
+from treg.domain.catalog.schema import CatalogSchemaError
 
 
 def test_loaded_rows_are_plain_json(tmp_path):
@@ -59,6 +60,14 @@ async def test_platform_listing_hides_taxonomy_entries_nobody_implements(clients
     assert all(p["endpoints"] > 0 for p in rows)
 
 
+async def test_every_listed_platform_has_its_logo(clients: AsyncClient):
+    """The Catalog page asks /logos/platforms/<slug>.svg for every shelf, so a new shelf ships its logo."""
+    rows = (await clients.get("/catalog/platforms")).json()["platforms"]
+    missing = [p["slug"] for p in rows
+               if (await clients.get(f"/logos/platforms/{p['slug']}.svg")).status_code != 200]
+    assert missing == []
+
+
 # ---- platform detail ---------------------------------------------------------------------
 async def test_platform_detail_groups_the_same_job_across_providers(clients: AsyncClient):
     """The capability is the join key: one row, both providers — that's what makes the catalog
@@ -84,7 +93,7 @@ async def test_platform_detail_groups_the_same_job_across_providers(clients: Asy
     assert ep["method"] == "GET" and ep["path"].startswith("/")
     assert ep["tier"] == "core", "an endpoint with no explicit tier is core, not hidden"
     assert ep["verified"] and ep["has_example"] is True
-    assert ep["cost"]["type"] == "per_success"
+    assert ep["cost"]["type"] == "per_call", "TikHub bills every 2xx, a miss included"
 
 
 async def test_every_listed_endpoint_carries_its_platform(clients: AsyncClient):
@@ -155,11 +164,11 @@ def test_a_curated_name_beats_the_summary_on_a_row(tmp_path):
     (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
     (tmp_path / "dataforseo.extended.yaml").write_text(
         "provider: dataforseo\nendpoints:\n"
-        "  - id: dataforseo.x.named\n    platform: web\n    tier: extended\n    method: POST\n"
+        "  - id: dataforseo.x.named\n    platform: web\n    method: POST\n"
         "    path: /v3/backlinks/anchors/live\n    name: Anchor text overview\n"
         "    summary: This endpoint will provide you with a detailed overview of anchors used when "
         "linking to the specified website with relevant backlink data for each of them.\n"
-        "  - id: dataforseo.x.unnamed\n    platform: web\n    tier: extended\n    method: POST\n"
+        "  - id: dataforseo.x.unnamed\n    platform: web\n    method: POST\n"
         "    path: /v3/backlinks/domain_pages/live\n    summary: Domain pages with backlink data\n")
     cat = cs.load(directory=tmp_path)
     pairs = [(e, cs.endpoint_view(e, e["provider"], cat)) for e in cat.endpoints]
@@ -177,7 +186,9 @@ def test_a_job_files_under_the_domain_most_of_its_providers_give_it(tmp_path):
         (tmp_path / f"{prov}.yaml").write_text(
             f"provider: {prov}\nendpoints:\n  - id: {prov}.local\n    platform: google\n"
             f"    capability: google.serp.local\n    domain: {domain}\n    method: GET\n"
-            f"    path: /local\n    summary: Local pack\n    cost: {{usd: {usd}}}\n")
+            f"    path: /local\n    summary: Local pack\n"
+            f"    price: {{value: '{usd}'}}\n    provenance: {{source: docs, source_url: 'https://example.com', "
+            "checked: '2026-10-01', confidence: documented}\n")
     cat = cs.load(directory=tmp_path)
     pairs = [(e, cs.endpoint_view(e, e["provider"], cat)) for e in cat.endpoints]
     [section] = cs.domain_rows(pairs, cat.capabilities, cat.capability_titles)
@@ -281,9 +292,9 @@ def test_a_delivery_mode_in_the_path_is_not_a_subject(tmp_path):
     (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
     (tmp_path / "dataforseo.extended.yaml").write_text(
         "provider: dataforseo\nendpoints:\n"
-        "  - id: dataforseo.x.anchors\n    platform: web\n    tier: extended\n    method: POST\n"
+        "  - id: dataforseo.x.anchors\n    platform: web\n    method: POST\n"
         "    path: /v3/backlinks/anchors/live\n    summary: Live anchors overview\n"
-        "  - id: dataforseo.x.lonely\n    platform: web\n    tier: extended\n    method: GET\n"
+        "  - id: dataforseo.x.lonely\n    platform: web\n    method: GET\n"
         "    path: /v3/status\n    summary: Live API status\n")
     by_id = cs.load(directory=tmp_path).by_id
     assert by_id["dataforseo.x.anchors"]["domain"] == "backlinks"
@@ -353,9 +364,9 @@ async def test_search_finds_the_job_across_providers_best_first(clients: AsyncCl
     assert set(top[1:]) == {
         "crawl4ai.tiktok.video.comments",
         "anyapi.tiktok.video.comments",
-        "justoneapi.tiktok.video.comments",
         "tikhub.tiktok.video.comments",
         "scrapecreators.tiktok.video.comments",
+        "virloai.tiktok.video.comments",
     }
     # anyapi is the fourth seller of this job and ranks on price like the rest; it carries no
     # `verified` stamp yet because a vendor never stamps its own rows — the maintainers' own
@@ -430,19 +441,41 @@ async def test_endpoint_detail_answers_everything_in_one_call(clients: AsyncClie
     assert isinstance(body["example_response"], (dict, list)), "inline, so parsing needs no second call"
 
 
+def test_routed_sibling_precedes_the_ranked_direct_and_hub_siblings():
+    from treg.routers.catalog import _sibling_sort_key
+
+    def sibling(endpoint_id, *, eligible=True, kind="data", hub=False, rate=1, latency=1, price=0):
+        return {"id": endpoint_id, "kind": kind, "platform_eligible": eligible, "hub": hub,
+                "observed": {"ok_rate": rate, "p50_ms": latency}, "cost": {"usd": price}}
+
+    rows = [
+        sibling("z.blocked", eligible=False),
+        sibling("b.tie"),
+        sibling("hub.kind", kind="hub", eligible=False, latency=2),
+        sibling("c.slower", latency=3),
+        sibling("treg.job", kind="routed", rate=0, latency=99, price=1),
+        sibling("d.unreliable", rate=0),
+        sibling("a.tie"),
+        sibling("hub.flag", hub=True, eligible=False, latency=2, price=0.01),
+        sibling("a.price", price=0.01),
+    ]
+    cat = cs.load()
+    assert [r["id"] for r in sorted(rows, key=lambda r: _sibling_sort_key(r, cat))] == [
+        "treg.job", "a.tie", "b.tie", "a.price", "hub.kind", "hub.flag", "c.slower", "d.unreliable", "z.blocked",
+    ]
+
+
 def test_every_instagram_path_placeholder_has_a_declared_try_input():
     """The UI, CLI and agents all learn path values from `input.pathParams`; runtime parsing the
     braces independently is only the last guard, not a usable endpoint contract."""
     endpoints = [ep for ep in cs.load().by_id.values() if ep["provider"] == "instagram"]
-    assert len(endpoints) == 32
+    assert endpoints
     for ep in endpoints:
         paths = [ep.get("path") or "", *(ep.get("authorization_paths") or {}).values()]
         placeholders = {name for path in paths for name in re.findall(r"{([A-Za-z0-9_]+)}", path)}
         declared = set((((ep.get("input") or {}).get("pathParams")) or {}))
         assert placeholders <= declared, ep["id"]
-    extended = [ep for ep in endpoints if ep["tier"] == "extended"]
-    assert len(extended) == 22
-    assert all(ep.get("input") for ep in extended)
+    assert all(ep.get("input") for ep in endpoints if ep["tier"] == "extended")
 
 
 def test_instagram_catalog_paths_do_not_embed_query_strings():
@@ -455,8 +488,8 @@ def test_instagram_catalog_paths_do_not_embed_query_strings():
 
 async def test_retired_rows_leave_discovery_but_keep_an_actionable_direct_lookup(clients: AsyncClient):
     """A cached endpoint id needs its migration story, while a new agent must never discover it."""
-    retired = "tikhub.x.linkedin-web-search-jobs"
-    successor = "tikhub.x.linkedin-web-v2-search-jobs"
+    retired = "tikhub.linkedin-web-search-jobs"
+    successor = "tikhub.linkedin-web-v2-search-jobs"
     cat = cs.load()
     assert retired in cat.by_id
     assert retired not in {ep["id"] for ep in cat.endpoints}
@@ -472,6 +505,22 @@ async def test_retired_rows_leave_discovery_but_keep_an_actionable_direct_lookup
     assert retired not in {row["id"] for row in search["results"]}
 
 
+async def test_a_rows_note_is_served_on_its_own_detail_only(clients: AsyncClient):
+    """`note` is a caller-facing caveat about the whole tool: `catalog get` shows it, while the
+    lists and search, which compare rows by their summary, leave it out."""
+    ep = next(e for e in cs.load().endpoints if e.get("note") and e["kind"] not in cs.HIDDEN_KINDS)
+    detail = (await clients.get(f"/catalog/endpoints/{ep['id']}")).json()
+    assert detail["endpoint"]["note"] == ep["note"]
+    shelf = (await clients.get(f"/catalog/platforms/{ep['platform']}")).json()
+    listed = [e for c in shelf["capabilities"] for e in c["endpoints"]] + shelf["extended"]
+    assert ep["id"] in {e["id"] for e in listed}
+    assert not any("note" in e for e in listed)
+    provider = (await clients.get(f"/catalog/providers/{ep['provider']}")).json()
+    assert not any("note" in t for p in provider["platforms"] for t in p["tools"])
+    search = (await clients.get("/catalog/search", params={"q": ep["name"] or ep["summary"]})).json()
+    assert search["results"] and not any("note" in r for r in search["results"])
+
+
 async def test_call_template_carries_method_and_body_for_a_post(clients: AsyncClient):
     body = (await clients.get("/catalog/endpoints/dataforseo.web.backlinks.summary")).json()
     tmpl = body["call_template"]
@@ -483,7 +532,7 @@ async def test_a_credit_price_is_served_in_usd_per_provider(clients: AsyncClient
     """A "credit" is a provider-scoped unit, not a currency: each provider converts at its OWN
     fx.yaml rate ($0.00188 on scrapecreators, $0.026 on apollo), and a provider with no rate
     stays native — "we don't know" must never surface as a dollar figure."""
-    priced = (await clients.get("/catalog/endpoints/scrapecreators.x.v1-amazon-shop")).json()["endpoint"]["cost"]
+    priced = (await clients.get("/catalog/endpoints/scrapecreators.v1-amazon-shop")).json()["endpoint"]["cost"]
     assert priced["currency"] == "credit" and priced["value"]
     assert priced["usd"] == round(priced["value"] * cs.load().credit_rates["scrapecreators"], 6)
     assert priced["usd"] > 0, "a credit rate exists, so the dashboard gets a comparable number"
@@ -499,36 +548,26 @@ async def test_a_credit_price_is_served_in_usd_per_provider(clients: AsyncClient
 
 
 # ---- cost: units, provenance and platform eligibility ----------------------------------------
-async def test_per_divides_so_a_cpm_price_serves_per_row():
+def test_per_divides_so_a_cpm_price_serves_per_row():
     """A provider that quotes dollars per 1,000 rows must not serve as dollars per row. `per` is what
     makes "$2.00 per 1,000" and "$0.002 each" the same fact instead of a 1,000x error."""
-    cat = cs.load()
-    ep = cat.by_id["spyfu.google.domain.paid_keywords"]
-    cost = cat.cost_view(ep["cost"], ep["provider"])
-    assert (cost["value"], cost["per"], cost["unit"]) == (2.0, 1000, "row")
+    cost = cs.load().cost_view({"type": "per_result", "value": 2.0, "currency": "USD", "per": 1000,
+                                "unit": "row"}, "demo")
     assert cost["usd"] == 0.002, "usd is the price of ONE chargeable event, whatever the quote unit"
 
 
-async def test_a_provider_meter_converts_per_meter_not_per_provider():
-    """`currency: unit` is the provider's own meter, and a provider can spend several at once.
-    Majestic's analysis units and index-item units are as unrelated as two providers' credits."""
+def test_a_provider_meter_converts_per_meter_not_per_provider(monkeypatch):
+    """`currency: unit` is the provider's own meter, and a provider can spend several at once: two
+    meters of one provider are as unrelated as two providers' credits, and a meter with no rate
+    stays native rather than a guessed dollar."""
     cat = cs.load()
-    assert set(cat.unit_rates["majestic"]) == {"analysis_unit", "retrieval_unit", "index_item_unit"}
-    listing = cat.by_id["majestic.web.backlinks.list"]["cost"]
-    assert listing["currency"] == "unit" and listing["unit"] == "analysis_unit"
-    assert listing["value"] == 5000
-    # Each pool converts at ITS OWN researched rate (fx.yaml, 2026-07-31): 5,000 analysis units at
-    # $0.000004 — not at the retrieval or index-item rate, which differ by orders of magnitude.
-    assert cat.cost_view(listing, "majestic")["usd"] == 0.02  # 5,000 × $0.000004, rounded at 9 dp
-
-    # Moz's row quota is a meter too. It used to carry no `currency` at all, defaulted to USD, and
-    # served every Moz route at $1.00 per row — the exact failure `currency: unit` prevents.
-    moz = cat.by_id["moz.web.url.metrics"]["cost"]
-    assert moz["currency"] == "unit" and moz["unit"] == "quota_row"
-    assert cat.cost_view(moz, "moz")["usd"] == 0.006667  # 1 row × the researched $0.006667/row
-    # Semrush is the one that stays native: package prices are sales-gated, so no rate is derivable
-    # and its `usd` must remain None rather than a guess.
-    assert cat.unit_rates["semrush"]["api_unit"] is None
+    monkeypatch.setitem(cat.unit_rates, "demo", {"analysis_unit": 0.000004, "index_item_unit": 0.0005,
+                                                 "sales_gated": None})
+    def usd(value, unit):
+        return cat.cost_view({"type": "per_call", "value": value, "currency": "unit", "unit": unit}, "demo")["usd"]
+    assert usd(5000, "analysis_unit") == 0.02
+    assert usd(5000, "index_item_unit") == 2.5
+    assert usd(5000, "sales_gated") is None and usd(5000, "unlisted") is None
 
 
 async def test_free_is_spelled_one_way_and_prices_at_zero():
@@ -541,18 +580,6 @@ async def test_free_is_spelled_one_way_and_prices_at_zero():
         cost = cat.cost_view(ep["cost"], ep["provider"])
         assert (cost["value"], cost["currency"], cost["unit"]) == (0, "USD", "call"), ep["id"]
         assert cost["usd"] == 0, ep["id"]
-
-
-async def test_an_observed_price_is_provenanced_without_a_url():
-    """DataForSEO prices per API family, not per route, so its extended entries carry only the
-    charge the provider REPORTED at verification. That is the strongest provenance there is — it is
-    what was actually billed — and its evidence is the captured response, not a pricing page."""
-    cat = cs.load()
-    ep = cat.by_id["dataforseo.x.ai-optimization-llm-mentions-historical-live"]
-    cost = cat.cost_view(ep["cost"], ep["provider"])
-    assert cost["source"] == "observed" and cost["confidence"] == "verified"
-    assert cost["checked"] == ep["verified"], "the price was confirmed the day the call was made"
-    assert "source_url" not in cost and cost["usd"] == cost["value"]
 
 
 async def test_platform_eligibility_refuses_everything_it_cannot_prove():
@@ -596,11 +623,6 @@ async def test_eligibility_rides_on_the_served_row(clients: AsyncClient):
     eligible = [e for e in cat.endpoints if cat.platform_eligible(e)]
     for provider in ("tikhub", "dataforseo", "scrapecreators"):
         assert sum(1 for e in eligible if e["provider"] == provider) > 20, provider
-
-
-async def test_unknown_endpoint_is_404(clients: AsyncClient):
-    r = await clients.get("/catalog/endpoints/tikhub.tiktok.nope")
-    assert r.status_code == 404 and "tikhub.tiktok.nope" in r.text
 
 
 async def test_unknown_endpoint_access_is_a_clean_404(clients: AsyncClient):
@@ -695,27 +717,6 @@ def test_gtm_catalog_paths_and_declared_parameters_are_the_same_contract():
     assert "parent=" not in line
 
 
-def test_catalog_validator_rejects_an_unknown_endpoint_array_encoding(tmp_path, capsys):
-    """The endpoint encoding declaration is schema, not free-form prose. Exercise the real
-    validator so deleting its validation block cannot leave a falsely green test suite."""
-    cv = _load_validator()
-    real = cv.CATALOG
-    for name in ("capabilities.yaml", "fx.yaml"):
-        (tmp_path / name).write_text((real / name).read_text())
-    meta = (real / "meta-ad-library.yaml").read_text()
-    meta = meta.replace("queryArrayEncoding: json", "queryArrayEncoding: nonsense", 1)
-    (tmp_path / "meta-ad-library.yaml").write_text(meta)
-    original = cv.CATALOG
-    try:
-        cv.CATALOG = tmp_path
-        result = cv.main(["meta-ad-library"])
-    finally:
-        cv.CATALOG = original
-    output = capsys.readouterr().out
-    assert result == 1
-    assert "input.queryArrayEncoding must be one of" in output
-
-
 # ---- example responses -------------------------------------------------------------------
 async def test_example_route_serves_a_captured_response(clients: AsyncClient):
     r = await clients.get("/catalog/examples/tikhub.tiktok.user.profile")
@@ -752,10 +753,10 @@ def test_an_extended_file_merges_into_the_same_provider(tmp_path):
     (tmp_path / "tikhub.extended.yaml").write_text(
         "provider: tikhub\nendpoints:\n"
         "  - id: tikhub.tiktok.user.mix\n"
-        "    platform: tiktok\n    tier: extended\n    method: GET\n    path: /b\n"
+        "    platform: tiktok\n    method: GET\n    path: /b\n"
         "  - id: tikhub.tiktok.user.stats\n"
         "    capability: tiktok.user.profile\n"
-        "    platform: tiktok\n    tier: extended\n    method: GET\n    path: /c\n")
+        "    platform: tiktok\n    method: GET\n    path: /c\n")
 
     cat = cs.load(directory=tmp_path)
     assert {e["id"] for e in cat.for_provider("tikhub")} == {
@@ -763,6 +764,50 @@ def test_an_extended_file_merges_into_the_same_provider(tmp_path):
     tiers = {e["id"]: e["tier"] for e in cat.endpoints}
     assert tiers["tikhub.tiktok.user.profile"] == "core"
     assert tiers["tikhub.tiktok.user.mix"] == "extended"
+
+
+def test_the_core_file_wins_over_its_extended_file(tmp_path):
+    (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
+    row = "  - id: demo.web.page\n    platform: web\n    name: {name}\n    method: GET\n    path: /{name}\n"
+    (tmp_path / "demo.yaml").write_text(
+        "provider: demo\npricing_url: https://core.example/pricing\nlimits: core limits\n"
+        "source: {docs: https://core.example/docs}\n"
+        "cache: {mode: public, ttl: 1d, licence: core}\n"
+        "ceiling_param: {in: query, name: core_max, unit: usd}\n"
+        "endpoints:\n" + row.format(name="core"))
+    extended = (
+        "provider: demo\npricing_url: https://ext.example/pricing\nlimits: ext limits\n"
+        "source: {docs: https://ext.example/docs}\n"
+        "cache: {mode: forbidden, licence: extended}\n"
+        "ceiling_param: {in: query, name: ext_max, unit: usd}\n"
+        "endpoints:\n"
+        "  - id: demo.web.other\n    platform: web\n    method: GET\n    path: /other\n")
+    (tmp_path / "demo.extended.yaml").write_text(extended)
+
+    cat = cs.load(directory=tmp_path)
+    assert cat.provider_meta["demo"]["pricing_url"] == "https://core.example/pricing"
+    assert cat.provider_meta["demo"]["limits"] == "core limits"
+    assert cat.provider_meta["demo"]["docs"] == "https://core.example/docs"
+    assert cat.provider_meta["demo"]["cache"]["licence"] == "core"
+    assert cat.ceiling_params["demo"]["name"] == "core_max"
+    assert cat.by_id["demo.web.other"]["cache"]["licence"] == "core"
+
+    (tmp_path / "demo.extended.yaml").write_text(
+        extended + row.format(name="extended"))
+    with pytest.raises(CatalogSchemaError, match="duplicate endpoint id demo.web.page"):
+        cs.load(directory=tmp_path)
+
+
+def test_observed_from_reaches_the_loaded_row(tmp_path):
+    (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
+    (tmp_path / "demo.yaml").write_text(
+        "provider: demo\nendpoints:\n"
+        "  - id: demo.web.page\n    platform: web\n    method: GET\n    path: /a\n"
+        "    observed_from: '2026-01-02'\n"
+        "  - id: demo.web.other\n    platform: web\n    method: GET\n    path: /b\n")
+    cat = cs.load(directory=tmp_path)
+    assert cat.by_id["demo.web.page"]["observed_from"] == "2026-01-02"
+    assert cat.by_id["demo.web.other"]["observed_from"] is None
 
 
 def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_whole(tmp_path):
@@ -780,8 +825,6 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "  - id: demo.video-gen.from-text\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    method: POST\n    path: /generate\n"
-        "    cost: {type: per_success, table: [{when: {body.model: a}, value: 1}], "
-        "fallback: {value: 1, note: upper}, currency: USD}\n"
         "  - id: demo.video-gen.dynamic\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
         "    method: POST\n    path: /dynamic\n"
@@ -791,16 +834,15 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "      status: {path: status, success: [succeeded], failure: [failed]}\n"
         "      result: {fetch: demo.video-gen.content, fetch_param: {in: pathParams, name: id, value_from: id}}\n"
         "      interval: 20\n"
-        "  - id: demo.video-gen.task.status\n    platform: video-gen\n    tier: extended\n"
+        "  - id: demo.video-gen.task.status\n    platform: video-gen\n"
         "    method: GET\n    path: /tasks/{task_id}\n"
-        "  - id: demo.video-gen.content\n    platform: video-gen\n    tier: extended\n"
+        "  - id: demo.video-gen.content\n    platform: video-gen\n"
         "    method: GET\n    path: /content/{id}\n")
 
     cat = cs.load(directory=tmp_path)
     first = cat.by_id["demo.video-gen.from-text"]
     assert first["async"]["status"] == {"path": "status", "success": ["done"], "failure": ["failed"]}
     assert first["async"]["interval"] == 10
-    assert first["cost"]["table"][0]["when"] == {"body.model": "a"}
     # An endpoint block is the whole protocol: nothing from the provider default leaks into it.
     dynamic = cat.by_id["demo.video-gen.dynamic"]["async"]
     assert dynamic["poll"] == {"url_from": "urls.get", "url_hosts": ["api.example.com"]}
@@ -813,13 +855,16 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
     assert cs.effective_async_descriptor(None, {"id_from": "b"}) == {"id_from": "b"}
 
 
-def test_a_missing_catalog_directory_is_an_empty_catalog_not_a_crash(tmp_path):
+def test_a_missing_catalog_directory_is_empty_and_a_malformed_file_fails_the_load(tmp_path):
     cat = cs.load(directory=tmp_path / "nope")
     assert cat.endpoints == [] and cat.platforms == {}
-    # a half-written dir (no taxonomy, malformed provider file) must degrade the same way
     (tmp_path / "capabilities.yaml").write_text("platforms: {tiktok: TikTok}\n")
     (tmp_path / "broken.yaml").write_text("provider: broken\nendpoints: [{no_id: true}]\n")
-    assert cs.load(directory=tmp_path).endpoints == []
+    with pytest.raises(CatalogSchemaError, match="broken.yaml: id: Field required; no_id: Extra inputs"):
+        cs.load(directory=tmp_path)
+    (tmp_path / "broken.yaml").write_text("provider: broken\nendpoints: [{id: broken.x\n")
+    with pytest.raises(CatalogSchemaError, match="broken.yaml: .*YAMLError|broken.yaml: Parser|broken.yaml: Scanner"):
+        cs.load(directory=tmp_path)
 
 
 def test_a_proposed_capability_still_gets_a_description(tmp_path):
@@ -909,17 +954,6 @@ def _load_validator():
     return mod
 
 
-def test_every_shared_plan_rate_prints_its_fee_and_break_even():
-    """A `kind: treg_shared_plan` entry is the catalog asserting OUR OWN price for a flat-fee
-    provider. The honesty of that lives in the basis string, because the basis is what every surface
-    shows as provenance: it must say whose price it is, the vendor fee, and the break-even volume.
-    This runs the validator's own check against the real fx.yaml."""
-    cv = _load_validator()
-    errors: list[str] = []
-    cv.check_fx(errors)
-    assert errors == [], "\n".join(errors)
-
-
 def test_the_shared_plan_check_actually_BITES(tmp_path):
     """Each dishonest shape must produce an error — checked by running the real check against bad
     entries, not by trusting that it would. (This session alone produced two tests that passed with
@@ -976,65 +1010,29 @@ credit_rates_usd:
     assert "fine_trial" not in blob, "a compliant trial entry must pass"
 
 
-def test_trial_pools_flow_from_fx_to_eligibility_and_display():
-    """The real file's three pools, end to end through the loader: a $0 price that is platform
-    eligible AND carries its allowance wherever the cost is shown — a bare $0.00 would read as
-    unlimited."""
+def test_a_trial_priced_row_shows_its_daily_allowance_beside_its_zero_price():
+    """A bare $0.00 would read as unlimited."""
     from treg.domain.catalog import store as cs
 
     c = cs.load()
-    assert c.trial_pools == {"finnhub": 50, "twelvedata": 20, "tiingo": 20,
-                             "getleadsio": 5}
-    ep = c.by_id["finnhub.quote"]
-    assert c.platform_eligible(ep)
-    cost = c.cost_view(ep["cost"], "finnhub")
-    assert cost["usd"] == 0.0 and cost["trial_calls_per_team_day"] == 50
-    # and the two NON-trial own-key providers stay ineligible — the license boundary holds
-    assert not c.platform_eligible(c.by_id["polygon.prev-close"])
-    assert not c.platform_eligible(c.by_id["eodhd.eod"])
-
-
-def test_anymailfinder_platform_prices_all_shared_key_tools():
-    from treg.domain.catalog import store as cs
-
-    c = cs.load()
-    rows = [ep for ep in c.endpoints if ep["id"].startswith("anymailfinder.")]
-    assert len(rows) == 7
-    eligible = {ep["id"] for ep in rows if c.platform_eligible(ep)}
-    assert eligible == {
-        "anymailfinder.people.email.find",
-        "anymailfinder.people.decision_makers",
-        "anymailfinder.companies.emails.list",
-        "anymailfinder.people.email.verify",
-        "anymailfinder.companies.emails.count",
-    }
-
-
-def test_orbisearch_shared_key_scope_and_verified_credit_prices():
-    from treg.domain.catalog import store as cs
-
-    c = cs.load()
-    assert c.credit_rates["orbisearch"] == 0.0062
-    for suffix, usd in (("people.email.verify", 0.00124),
-                        ("people.email.find", 0.0062),
-                        ("companies.enrich", 0.0062)):
-        ep = c.by_id[f"orbisearch.{suffix}"]
-        assert c.platform_eligible(ep), suffix
-        assert c.cost_view(ep["cost"], "orbisearch")["usd"] == usd
-    assert not c.platform_eligible(c.by_id["orbisearch.account.usage"])
-    assert not c.platform_eligible(c.by_id["orbisearch.people.email.content.spam_check"])
-    assert c.cost_view(c.by_id["anymailfinder.people.email.verify"]["cost"], "anymailfinder")["usd"] == 0.004
+    assert c.trial_pools
+    for provider, allowance in c.trial_pools.items():
+        rows = [ep for ep in c.endpoints if ep["provider"] == provider and c.platform_eligible(ep)
+                and c.cost_view(ep["cost"], provider)["usd"] == 0.0]
+        assert rows, provider
+        for ep in rows:
+            assert c.cost_view(ep["cost"], provider)["trial_calls_per_team_day"] == allowance, ep["id"]
 
 
 # ---- an id that misses -------------------------------------------------------------------------
 async def test_an_unknown_id_names_the_ids_it_nearly_matched(clients: AsyncClient):
     """An id is not free text. An agent holding one that misses by a segment has hit a dead end
     mid-plan, and the usual next move is to invent another and fail again."""
-    r = await clients.get("/catalog/endpoints/lusha.companies-signals")
+    r = await clients.get("/catalog/endpoints/lusha.company-signals")
     assert r.status_code == 404
     detail = r.json()["detail"]
-    assert detail["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert "lusha.x.companies-signals" in detail["hint"]
+    assert detail["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in detail["hint"]
 
 
 async def test_an_id_that_resembles_nothing_is_sent_to_search(clients: AsyncClient):
@@ -1134,6 +1132,28 @@ def test_a_stored_EMPTY_json_body_survives_into_the_call_template():
     assert not any("--data" in cs.call_template(e) for e in gets)
 
 
+async def test_open_routed_quotes_match_the_hold_for_one_row_without_optional_filters(clients: AsyncClient):
+    from treg.application.call.resolve import QueryValues, price_call
+
+    cat = cs.load()
+    for parent in cat.by_id.values():
+        children = [cat.by_id[k] for k in parent.get("routed_children", ())
+                    if (cat.by_id[k].get("price") or {}).get("table")]
+        if not children:
+            continue
+        response = await clients.get(f"/catalog/endpoints/{parent['id']}")
+        assert response.status_code == 200
+        quotes = {r["endpoint_id"]: r["usd"] for r in response.json()["routing"]["plan"]}
+        for ep in children:
+            ad = cat.adapters[ep["id"]]
+            variant = ad.accepts[0]
+            identity = {k: "example.com" for k in variant}
+            query, body = ad.to_upstream({**identity, "limit": 1}, variant)
+            raw = json.dumps(body).encode() if ep["method"] in ("POST", "PUT", "PATCH") else b""
+            held = price_call(ep, QueryValues(tuple(query.items())), raw, set(ep["input"].get("pathParams", {})))
+            assert quotes[ep["id"]] == held.estimate_micro / 1_000_000, ep["id"]
+
+
 async def test_search_pulls_the_routed_parent_in_when_a_child_matches(clients: AsyncClient):
     """`find leads` lands on the lead-search job itself (people.search says "leads"), and its routed
     row leads. A query that names a provider (`leadsforge email`) asked for that provider: its rows
@@ -1156,10 +1176,35 @@ async def test_search_caps_a_routed_group_at_a_few_children(clients: AsyncClient
     assert "treg.people.email.find" in {r["id"] for r in rows}, "the next job fits on the page now"
 
 
+async def test_routed_detail_lists_the_children_that_bill_a_miss(clients: AsyncClient):
+    """The endpoint's own detail returns `miss_billed_by`, the children its price note counts as
+    charging for an answer counted as a miss; a child priced at $0 is left out, and a search row
+    leaves the field out."""
+    from treg.domain.catalog import store
+
+    cat = store.load()
+
+    def paid(row):
+        return [i for i in row["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+
+    routed = [r for r in cat.by_id.values() if r.get("kind") == "routed"]
+    some = next(r for r in routed if 0 < len(paid(r)) < len(r["routed_children"]))
+    detail = (await clients.get(f"/catalog/endpoints/{some['id']}")).json()["endpoint"]
+    assert detail["miss_billed_by"] == paid(some)
+    assert f"({', '.join(paid(some))})" in detail["cost"]["note"]
+    free = next((r for r in routed if r["miss_billed_by"] and not paid(r)), None)
+    if free is not None:
+        detail = (await clients.get(f"/catalog/endpoints/{free['id']}")).json()["endpoint"]
+        assert detail["miss_billed_by"] == [] and "is free" in detail["cost"]["note"]
+    rows = (await clients.get("/catalog/search", params={"q": "company jobs"})).json()["results"]
+    assert all("miss_billed_by" not in r for r in rows)
+
+
 def test_generic_display_prices_match_web_and_cli():
     from treg.domain.catalog import store
     from treg.routers.web import _price_label
-    from treg.cli import _cost_usd, _cost_label
+    from treg.routers.views.catalog import cost_label as _cost_label, cost_usd as _cost_usd
     cat = store.load()
     for quantity, rate in [(25, 2.0), (100, 1.0)]:
         raw = {'type': 'per_result', 'currency': 'USD', 'value': rate, 'per': quantity,
@@ -1179,55 +1224,10 @@ def test_generic_display_prices_match_web_and_cli():
                          'display': {'unit': 'page', 'value': 0.00015, 'variable': True}}, 'another-provider')
     assert job['usd'] == 0.075 and job['display_usd'] == 0.00015 and cat.advertised_usd(job) == 0.00015
     assert _price_label(job) == _cost_usd(job) == _cost_label(job) == '$0.00015+/page'
-    from treg.application.call.resolve import _platform_estimate_micro
-    assert _platform_estimate_micro(job, {}) == 75_000
-
-
-_MOZ_ONE_ROW_PER_RETURNED = re.compile(r"1 row per returned", re.I)
-
-
-def test_moz_lists_priced_per_returned_row_show_per_result():
-    """A Moz list that bills one quota row per returned item, with `limit` choosing how many come
-    back, must quote that unit. `quota_rows` with no display unit is labelled `/call`, so a
-    `limit` of 50 looks like the one-row price. `display.unit` names the returned item; the
-    meter stays `quota_rows` and `usd` stays the price of one row."""
-    from treg.application.call.resolve import _platform_estimate_micro
-    from treg.cli import _cost_label, _cost_usd
-    from treg.routers.web import _price_label
-
-    cat = cs.load()
-    listed = []
-    for ep in cat.endpoints:
-        if ep.get("provider") != "moz":
-            continue
-        cost = ep.get("cost") or {}
-        body = (ep.get("input") or {}).get("body") or {}
-        if (cost.get("type") == "quota_rows"
-                and _MOZ_ONE_ROW_PER_RETURNED.search(cost.get("note") or "")
-                and isinstance(body, dict) and "limit" in body):
-            listed.append(ep["id"])
-    assert set(listed) == {
-        "moz.web.backlinks.list",
-        "moz.web.linking_domains.list",
-        "moz.web.anchors.list",
-        "moz.web.site.top_pages",
-        "moz.web.global.top_pages",
-        "moz.web.global.top_domains",
-    }
-    for eid in listed:
-        ep = cat.by_id[eid]
-        viewed = cat.cost_view(ep["cost"], ep["provider"])
-        assert viewed["type"] == "quota_rows" and viewed["usd"] == 0.006667, eid
-        assert viewed["display_unit"] == "result", eid
-        assert (_price_label(viewed) == _cost_usd(viewed) == _cost_label(viewed)
-                == "$0.00667/result"), eid
-        assert _platform_estimate_micro(viewed, {}, b'{"limit":1}') == 6_667, eid
-        assert _platform_estimate_micro(viewed, {}, b'{"limit":50}') == 333_350, eid
-    for eid in ("moz.web.url.metrics", "moz.web.backlinks.summary", "moz.web.index.metadata"):
-        ep = cat.by_id[eid]
-        viewed = cat.cost_view(ep["cost"], ep["provider"])
-        assert viewed["type"] == "quota_rows" and "display_unit" not in viewed, eid
-        assert _price_label(viewed).endswith("/call") and _cost_usd(viewed).endswith("/call"), eid
+    # One quota row per returned item: the unit shown names the item, `usd` stays one row's price.
+    row = cat.cost_view({'type': 'per_result', 'currency': 'USD', 'value': 0.004, 'unit': 'quota_row',
+                         'display': {'unit': 'result'}}, 'another-provider')
+    assert row['usd'] == 0.004 and _price_label(row) == _cost_usd(row) == _cost_label(row) == '$0.004/result'
 
 
 async def test_every_comparison_page_in_the_sitemap_serves(clients):

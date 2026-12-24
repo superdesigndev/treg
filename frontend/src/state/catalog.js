@@ -16,6 +16,9 @@ export function reviewSummary(r){
 const REVIEW_LABELS = ['Overwhelmingly negative', 'Very negative', 'Negative', 'Mostly negative', 'Mixed',
   'Mostly positive', 'Positive', 'Very positive', 'Overwhelmingly positive']
 
+// A table with non-equality conditions still serves its fallback and USD range without the rows.
+function hasTablePrice(c){ return (c.table || c.fallback) && Number.isFinite(c.usd); }
+
 export default {
     // The catalog is additive: every failure here leaves the catalog exactly as it was, so a
     // server that predates these routes shows no platform shelf rather than an error.
@@ -58,7 +61,8 @@ platUrl(slug, cap){ const tail=cap ? '/'+encodeURIComponent(cap) : '';
       const tabbed=parseTabHash(location.hash);
       if(tabbed){ this._tabRoute=tabbed; return tabbed.view; }
       if(v==='billing'){ this.orgTab='billing'; v='orgs'; }
-      return ['tools','orgs','activity','usage','admin','help','secrets','start','resources','catalog','connections','referrals','hub'].includes(v)?v:null; },
+      if(v==='customers'){ this.orgTab='auth'; v='orgs'; }
+      return ['tools','orgs','activity','usage','help','secrets','start','resources','catalog','connections','referrals','hub'].includes(v)?v:null; },
 // Land on a public catalog URL (see catalogFromPath): the finder page, a platform shelf, or the index.
     openCatalogRoute(r){
       if(r.view==='find'){ this.view='find'; this.loadPlatforms(); return; }
@@ -140,20 +144,32 @@ drawerKeys(ev){
     prefetchPlatform(slug){
       const request=this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
       request.catch(()=>{});   // loadPlatform reports the failure; an unclaimed prefetch just drops it
-      this.platPrefetch=markRaw({slug, request}); },
+      this.platPrefetch=markRaw({slug, request, team:this.activeSlugNow}); },
 async loadPlatform(){ if(!this.platSlug) return;
       this.platErr=''; this.platLoading=true; this.platData=null; const live=this.ticket('platform', false);
       const pre=this.platPrefetch; this.platPrefetch=null;
       // include_hidden=1: pull the account/utility endpoints too. They render behind a per-section
       // "Account and setup" section rather than among the tools; the page decides that, client-side,
       // off each endpoint's `kind` (see platRowsAll).
-      try{ const data=await (pre && pre.slug===this.platSlug ? pre.request
+      const own=pre && pre.slug===this.platSlug, team=own ? pre.team : this.activeSlugNow;
+      try{ const data=await (own ? pre.request
         : this.api('/catalog/platforms/'+encodeURIComponent(this.platSlug)+'?include_hidden=1'));
-        if(live()){ this.platData=data; if(this.platCap) this.loadComparisonInfo(); } }
+        if(live()){ this.platData=data; this.platDataTeam=team; if(this.platCap) this.loadComparisonInfo();
+          this.refreshPlatformOffers(); } }
       catch(e){ if(live()) this.platErr = e.status===404
         ? 'No catalog for this platform on this server yet.'
         : 'Could not load the endpoint catalog'+(e.detail?': '+e.detail:'.'); }
       finally{ if(live()) this.platLoading=false; } },
+// The shelf's `daily_free` is the team's the request was sent for: a shelf asked for before the
+    // session resolved (the prefetch) or before a team switch is asked for again for the team now
+    // active, and an answer for a team no longer active is dropped.
+    async refreshPlatformOffers(){
+      const slug=this.platSlug, team=this.activeSlugNow;
+      if(!slug || !this.platData || this.platDataTeam===team) return;
+      const live=this.ticket('platformOffers');
+      try{ const data=await this.api('/catalog/platforms/'+encodeURIComponent(slug)+'?include_hidden=1');
+        if(live() && this.platSlug===slug){ this.platData=data; this.platDataTeam=team; } }
+      catch(e){} },
     platNameHit(p, q){
       const providers=(p.providers||[]).flatMap(s=>[s, this.plats.providers[s]||'']);
       const names=[p.label||'', p.slug||'', ...providers].map(s=>s.toLowerCase());
@@ -231,7 +247,7 @@ costNative(c){ return c && c.display_unit ? '' : this.nativeAmount(c); },
     // alone, as early reviews.
     verdictPct(r, v){ return Math.round(r.share[v]*100)+'% '+this.verdictLabel(v).toLowerCase(); },
 verdictLabel(v){ return ({useful:'Useful', partly:'Partly useful', not_useful:'Not useful'})[v]||v; },
-verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi'})[c]||''; },
+verdictClient(c){ return ({'claude-code':'Claude Code', codex:'Codex', cursor:'Cursor', 'claude-connector':'Claude', cli:'treg CLI', pi:'Pi', 'copilot-cli':'Copilot CLI', 'copilot-vscode':'Copilot in VS Code'})[c]||''; },
 verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only its month
       return new Date(d+(m?'-01':'')+'T00:00:00Z').toLocaleDateString('en-US', m ? {month:'short', year:'numeric', timeZone:'UTC'} : {month:'short', day:'numeric', timeZone:'UTC'}); }catch(err){ return d; } },
 // How a provider authorizes: the member's connection registry when signed in, else the open
@@ -239,7 +255,12 @@ verdictDate(d){ try{ const m=String(d).length===7;   // a review carries only it
     provAuthKind(service){ const p=this.providers.find(p=>p.service===service)
       || (this.platData&&this.platData.providers||{})[service]; return (p&&p.auth_kind)||''; },
 endpointAccessLabel(e){
-      if(e.kind==='routed') return 'Routed platform call';
+      if(e.kind==='routed') return 'Smart Router call';
+      if(e.platform_auth==='anonymous'){   // a keyless row: free with no key only where this server serves it
+        const r=this.provRecord(e.provider);
+        if(r && r.enabled===false){ if(r.auth_kind==='public') return 'Not enabled on this server'; }
+        else return 'Free, no key';
+      }
       if(e.id==='fishaudio.voices.list') return 'Team voices + BYOK';
       const p=this.providers.find(p=>p.service===e.provider)
         || (this.platData&&this.platData.providers||{})[e.provider] || {};
@@ -294,6 +315,13 @@ endpointConnectLabel(e){
       add('headers','Headers', i.headers);
       add('body','Body', i.body, i.bodyType);
       return out; },
+// A declared type in a few words, the way `treg catalog get` says it: `array of string`,
+    // `boolean or string`, `string (url)`.
+    paramType(spec){
+      const t=spec&&spec.type; if(!t) return '';
+      const inner=t==='array' && spec.items ? this.paramType(spec.items) : '';
+      const label=Array.isArray(t) ? t.join(' or ') : inner ? 'array of '+inner : String(t);
+      return spec.format ? label+' ('+spec.format+')' : label; },
 // Examples arrive as real JSON values, so an array or object has to be stringified rather than
     // rendered as "[object Object]".
     fmtExample(v){ return (typeof v==='object') ? JSON.stringify(v) : String(v); },
@@ -306,6 +334,7 @@ endpointConnectLabel(e){
       if(!c || !c.type) return null;
       if(c.type==='free') return 0;
       if(c.type==='quota_rows') return null;
+      if(typeof c.display?.value==='number' && typeof c.display_usd==='number') return c.display_usd;
       return typeof c.usd==='number' ? c.usd : null; },
 // An OAuth endpoint you have already connected costs nothing MORE to call — the account is the
     // licence — so a connected own_account row is the free path, and usually the right answer.
@@ -369,9 +398,7 @@ usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : nu
     costShort(c){
       if(!c || !c.type) return '—';
       if(c.type==='free') return 'free';
-      // A price table has no scalar value but does have a range (and, for video, a per-second
-      // rate); only a truly unpublished number is "credit-priced".
-      if(c.value==null && !(c.table && typeof c.usd==='number')) return 'credit-priced';
+      if(c.value==null && !c.display_unit && !hasTablePrice(c)) return 'credit-priced';
       return this.costLabel(c); },
 // `providers` needs a session. Publicly, "is this a provider treg knows" is answered by the
     // open catalog response instead — otherwise the whole action chain collapses and a signed-out
@@ -379,7 +406,28 @@ usefulOf(e){ return e.reviews && e.reviews.share ? reviewSummary(e.reviews) : nu
     // public branch offers BYOK (which is true for every provider) rather than guessing Connect.
     mkKnown(service){ return this.providers.some(p=>p.service===service)
       || (this.publicCatalog && !!((this.platData&&this.platData.providers||{})[service])); },
+// A provider's record wherever the dashboard has one: the Connect listing, the open platform payload,
+// or the provider page's own record (a keyless public provider is only in the last two).
+provRecord(service){ const d=this.mkToolData, own=d && d.provider && d.provider.service===service ? d.provider : null;
+      return this.providers.find(p=>p.service===service) || (this.platData&&this.platData.providers||{})[service] || own || null; },
 mkOauth(service){ const p=this.providers.find(x=>x.service===service); return !!p && p.auth_kind==='oauth'; },
+// Is this call served with no provider key? The server's answer decides: a team key or tool, or
+// treg's key, is injected even on a keyless row; a keyless row nobody serves yet needs no key either.
+tryKeyless(ep, access){
+      const tier=access && access.tier;
+      if(tier==='anonymous') return true;
+      if(['tool','credential','platform','routed'].includes(tier)) return false;
+      // refused: only a public provider's row has no key to give; a key provider's row takes the team's key
+      const r=this.provRecord(ep.provider);
+      return ep.platform_auth==='anonymous' && !!r && r.auth_kind==='public'; },
+// Why "Try it" cannot run a tool for this team: the server's own words first, a keyless public row's
+// refusal never reads as needing a key.
+tryUnavailableMessage(ep, access){
+      if(access && access.tier==='restricted' && access.detail) return access.detail;
+      if(access && access.missing_message) return access.missing_message;
+      if(ep.platform_auth==='anonymous') return (access && access.detail) || 'This free public API is not served here.';
+      return this.mkOauth(ep.provider) ? 'Can\'t run this here yet — connect '+(ep.provider_display||ep.provider)+' first, then Run.'
+        : 'This endpoint needs a key. Use the AI Agent / CLI / API tab, or bring your own.'; },
 // `providers` comes from /connections, which needs a session. On a public catalog URL there is
     // none, so fall back to the display name the OPEN catalog response already carries — otherwise
     // every provider on a public shelf would render as its bare slug.
@@ -393,9 +441,7 @@ mkOauth(service){ const p=this.providers.find(x=>x.service===service); return !!
     // rate-limits, where the rate card is. Only ones we actually have — an empty list hides the box.
     epFacts(e){
       const out=[], c=e.cost;
-      // Where a credit-metered price actually lives. The chip can only say "credit-priced"; this is
-      // the sentence that tells you the unit and where to read the rate.
-      if(c && c.type!=='free' && c.value==null)
+      if(c && c.type!=='free' && c.value==null && !c.table && !c.fallback)
         out.push('Billed per '+this.priceUnit(c.type)+' — the provider does not publish the rate, so '
                  +'the number is in your plan on their dashboard.');
       if(c && c.note) out.push(c.note);
@@ -431,9 +477,8 @@ setEpTab(e, tab){
       if(!c || !c.type) return '—';
       if(c.display_unit && typeof c.display_usd==='number') return (c.display_prefix||'')+'$'+this.usdNum(c.display_usd)+(c.display_suffix||'')+'/'+c.display_unit;
       if(c.type==='free') return 'free';
-      // Known billing unit, unpublished number: say which, and where the number lives. A bare
-      // "per success" reads as free, and "—" hides that we do know how it's metered.
-      if(c.value==null && !c.table){  // a price table has no scalar `value`; its range renders below
+      // A bare "per success" reads as free. Point to the provider when we can't show a price.
+      if(c.value==null && !hasTablePrice(c)){
         const per={per_call:'call', per_success:'success', per_result:'result'}[c.type];
         return per ? 'per '+per+' · price in provider dashboard' : '—'; }
       // Rows convert like any meter once fx carries a rate — dollars first, native as the fallback.

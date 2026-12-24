@@ -1,7 +1,7 @@
 {
   "name": "web-access",
-  "version": "0.28.0",
-  "description": "Use whenever a task needs something from the live web — search the web or the news, read a URL, map or crawl a site, pull structured fields from a page, or get data from a platform (X, LinkedIn, Reddit, TikTok, Instagram, YouTube, Xiaohongshu, Amazon, app stores, Google Maps, papers). Picks the right tool for the job, starts free, and lets treg fall back to the next vendor when one fails. No local scrapers, browsers or cookies.",
+  "version": "0.33.0",
+  "description": "Use for reading blocked or JavaScript-heavy web pages, crawling sites, or routed web search when built-in search and fetch fail. If the treg skill or treg tools are available, use them first for structured platform records, video transcripts, and connected accounts; keep this skill for pages your own fetch cannot read and low-cost routed search or page reads. Not for localhost, staging, internal pages or public docs your own fetch can read.",
   "author": {
     "name": "Superdesign dev, Inc.",
     "email": "jason@superdesign.dev",

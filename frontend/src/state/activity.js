@@ -69,7 +69,7 @@ fmtBytes(n){ if(n==null) return '—'; if(n<1024) return n+' B'; if(n<1048576) r
 async copyCallBody(){ const t=this.callView&&this.callView.response&&this.callView.response.body_text; if(!t) return; if(await this.toClipboard(t)){ this.callCopied='Copied'; setTimeout(()=>{ this.callCopied=''; },1400); } },
 async loadCalls(){ const live=this.ticket('calls');
       // A reload supersedes an older page in flight, and its cursor belongs to the rows being replaced.
-      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null;
+      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null; this.activityOldNote='';
       try{ const [,page]=await Promise.all([this.apiKeys.length?null:this.loadApiKeys(), this.api('/activity'+this.activityQuery())]);
         if(!live()) return; this.calls=[]; this.runs=[]; this.takeActivity(page); }
       catch(e){ if(live()){ this.calls=[]; this.runs=[]; this.err='Failed to load activity.'; } }
@@ -78,6 +78,8 @@ activityQuery(before){ return '?limit=100'+(this.activityKey?'&api_key_id='+enco
 takeActivity(page){  // one newest-first page of the server's merged feed; `next` is the cursor past it
       this.calls=this.calls.concat(page.rows.filter(r=>r.source==='call'));
       this.runs=this.runs.concat(page.rows.filter(r=>r.source==='run'));
+      // Old records could not be read: `next` asks for them again.
+      this.activityOldNote=page.old_records||'';
       this.activityNext=page.next; },
 async loadOlderActivity(){
       if(this.activityOlderBusy||!this.activityNext) return; const live=this.ticket('activityOlder'); this.activityOlderBusy=true;

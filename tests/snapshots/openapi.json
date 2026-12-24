@@ -8,13 +8,13 @@
             "type": "string"
           },
           "email": {
+            "default": "",
             "title": "Email",
             "type": "string"
           }
         },
         "required": [
-          "code",
-          "email"
+          "code"
         ],
         "title": "AcceptIn",
         "type": "object"
@@ -65,12 +65,57 @@
         "title": "AccessIn",
         "type": "object"
       },
+      "AffiliateIn": {
+        "additionalProperties": false,
+        "properties": {
+          "affiliate": {
+            "title": "Affiliate",
+            "type": "boolean"
+          },
+          "expected_version": {
+            "maximum": 2147483646.0,
+            "minimum": 0.0,
+            "title": "Expected Version",
+            "type": "integer"
+          },
+          "operation_id": {
+            "format": "uuid",
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "affiliate",
+          "expected_version",
+          "reason",
+          "operation_id"
+        ],
+        "title": "AffiliateIn",
+        "type": "object"
+      },
       "AgentIn": {
         "properties": {
           "daily_call_cap": {
             "default": -1,
             "title": "Daily Call Cap",
             "type": "integer"
+          },
+          "daily_spend_cap_micro": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Spend Cap Micro"
           },
           "local_run_enabled": {
             "default": true,
@@ -220,6 +265,33 @@
         "title": "AutoTopupIn",
         "type": "object"
       },
+      "Body_auth_social_check_auth_social_check_post": {
+        "properties": {
+          "captcha_token": {
+            "default": "",
+            "title": "Captcha Token",
+            "type": "string"
+          }
+        },
+        "title": "Body_auth_social_check_auth_social_check_post",
+        "type": "object"
+      },
+      "Body_oauth_pick_oauth_pick_post": {
+        "properties": {
+          "resource": {
+            "default": "",
+            "title": "Resource",
+            "type": "string"
+          },
+          "t": {
+            "default": "",
+            "title": "T",
+            "type": "string"
+          }
+        },
+        "title": "Body_oauth_pick_oauth_pick_post",
+        "type": "object"
+      },
       "BoolIn": {
         "properties": {
           "value": {
@@ -332,6 +404,45 @@
         "title": "CliApproveIn",
         "type": "object"
       },
+      "ComparisonIn": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "enum": [
+              "1",
+              "2",
+              "tie",
+              "both_bad"
+            ],
+            "title": "Choice",
+            "type": "string"
+          },
+          "comparison_id": {
+            "minimum": 1.0,
+            "title": "Comparison Id",
+            "type": "integer"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "comparison_id",
+          "choice"
+        ],
+        "title": "ComparisonIn",
+        "type": "object"
+      },
       "ConnectionRenameIn": {
         "properties": {
           "name": {
@@ -347,6 +458,17 @@
       },
       "CreditIn": {
         "properties": {
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
           "amount_usd": {
             "anyOf": [
               {
@@ -459,6 +581,11 @@
       },
       "EmailVerifyIn": {
         "properties": {
+          "cli_pairing": {
+            "default": false,
+            "title": "Cli Pairing",
+            "type": "boolean"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -473,6 +600,102 @@
           "code"
         ],
         "title": "EmailVerifyIn",
+        "type": "object"
+      },
+      "EndUserConnectIn": {
+        "properties": {
+          "capability": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Capability"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "return_url": {
+            "default": "",
+            "title": "Return Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "title": "EndUserConnectIn",
+        "type": "object"
+      },
+      "EndUserLimitsIn": {
+        "properties": {
+          "calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Per Day"
+          },
+          "daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": -1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Cap Micro"
+          }
+        },
+        "title": "EndUserLimitsIn",
+        "type": "object"
+      },
+      "EndUsersIn": {
+        "properties": {
+          "providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providers"
+          },
+          "value": {
+            "default": true,
+            "title": "Value",
+            "type": "boolean"
+          }
+        },
+        "title": "EndUsersIn",
         "type": "object"
       },
       "EnforceIn": {
@@ -551,6 +774,36 @@
           "message"
         ],
         "title": "FeedbackIn",
+        "type": "object"
+      },
+      "GitHubDevicePollIn": {
+        "properties": {
+          "login_id": {
+            "title": "Login Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "login_id"
+        ],
+        "title": "GitHubDevicePollIn",
+        "type": "object"
+      },
+      "GitHubDeviceStartIn": {
+        "properties": {
+          "source": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "title": "GitHubDeviceStartIn",
         "type": "object"
       },
       "GrantIn": {
@@ -713,6 +966,145 @@
         "title": "ListingDecisionIn",
         "type": "object"
       },
+      "MarkIn": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "enum": [
+              "bounced",
+              "cross_checked",
+              "user_said",
+              "impression"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
+          "call_id": {
+            "maxLength": 128,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Call Id",
+            "type": "string"
+          },
+          "checked": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Checked"
+          },
+          "evidence_call_id": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Evidence Call Id"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/MarkItem"
+            },
+            "maxItems": 200,
+            "title": "Items",
+            "type": "array"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          }
+        },
+        "required": [
+          "call_id",
+          "basis"
+        ],
+        "title": "MarkIn",
+        "type": "object"
+      },
+      "MarkItem": {
+        "additionalProperties": false,
+        "properties": {
+          "field": {
+            "anyOf": [
+              {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_.\\[\\]-]+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Field"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Index"
+          },
+          "verdict": {
+            "enum": [
+              "correct",
+              "wrong",
+              "stale",
+              "wrong_entity",
+              "missing",
+              "irrelevant",
+              "duplicate",
+              "other"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "verdict"
+        ],
+        "title": "MarkItem",
+        "type": "object"
+      },
       "OAuthStartIn": {
         "description": "Two modes. BYO: supply client_id/client_secret/auth_uri/token_uri/scopes yourself.\nREGISTRY: supply `provider` (+ optional `capability`) and treg fills all of it from its own\napproved app — see oauth_providers.py.",
         "properties": {
@@ -808,10 +1200,26 @@
         "title": "OnboardIn",
         "type": "object"
       },
+      "OnboardTeamIn": {
+        "properties": {
+          "ref": {
+            "default": "",
+            "title": "Ref",
+            "type": "string"
+          }
+        },
+        "title": "OnboardTeamIn",
+        "type": "object"
+      },
       "OrgIn": {
         "properties": {
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "ref": {
+            "default": "",
+            "title": "Ref",
             "type": "string"
           }
         },
@@ -876,6 +1284,20 @@
             ],
             "title": "Budget Dims"
           },
+          "connect_return_hosts": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Connect Return Hosts"
+          },
           "daily_cap_micro": {
             "anyOf": [
               {
@@ -886,6 +1308,67 @@
               }
             ],
             "title": "Daily Cap Micro"
+          },
+          "end_user_calls_per_day": {
+            "anyOf": [
+              {
+                "maximum": 2147483647.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Calls Per Day"
+          },
+          "end_user_daily_cap_micro": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Daily Cap Micro"
+          },
+          "end_user_providers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End User Providers"
+          },
+          "member_daily_spend_cap_micro": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Daily Spend Cap Micro"
+          },
+          "own_key_fallback": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Own Key Fallback"
           },
           "platform_overflow": {
             "anyOf": [
@@ -915,7 +1398,7 @@
       },
       "PriceIn": {
         "additionalProperties": false,
-        "description": "One PATCH, three knobs of the newest live version, none bumps the version: the seller's\nprice, and the two distribution switches (docs/hub-listing-decisions.md). At least one.",
+        "description": "One PATCH, three knobs of the newest live version, none bumps the version: the seller's\nprice, and the two distribution switches. At least one.",
         "properties": {
           "listed": {
             "anyOf": [
@@ -965,6 +1448,219 @@
           "name"
         ],
         "title": "ProjectIn",
+        "type": "object"
+      },
+      "PromoCampaignChange": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "anyOf": [
+              {
+                "maximum": 10000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cap"
+          },
+          "clear_ends_at": {
+            "default": false,
+            "title": "Clear Ends At",
+            "type": "boolean"
+          },
+          "clear_tiers": {
+            "default": false,
+            "title": "Clear Tiers",
+            "type": "boolean"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Allowed"
+          }
+        },
+        "title": "PromoCampaignChange",
+        "type": "object"
+      },
+      "PromoCampaignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "cap": {
+            "maximum": 10000000.0,
+            "minimum": 0.0,
+            "title": "Cap",
+            "type": "integer"
+          },
+          "code": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "ends_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends At"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "tiers": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PromoCampaignTier"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tiers"
+          },
+          "video_allowed": {
+            "default": false,
+            "title": "Video Allowed",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code",
+          "amount_usd",
+          "cap"
+        ],
+        "title": "PromoCampaignIn",
+        "type": "object"
+      },
+      "PromoCampaignTier": {
+        "additionalProperties": false,
+        "properties": {
+          "amount_usd": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Amount Usd"
+          },
+          "spots": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 10000000.0,
+            "title": "Spots",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "spots",
+          "amount_usd"
+        ],
+        "title": "PromoCampaignTier",
         "type": "object"
       },
       "PublishIn": {
@@ -1041,6 +1737,17 @@
       "ReviewIn": {
         "additionalProperties": false,
         "properties": {
+          "basis": {
+            "default": "impression",
+            "enum": [
+              "bounced",
+              "cross_checked",
+              "user_said",
+              "impression"
+            ],
+            "title": "Basis",
+            "type": "string"
+          },
           "call_id": {
             "maxLength": 128,
             "minLength": 1,
@@ -1060,6 +1767,14 @@
               }
             ],
             "title": "Reason"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/MarkItem"
+            },
+            "maxItems": 200,
+            "title": "Rows",
+            "type": "array"
           },
           "usefulness": {
             "enum": [
@@ -1094,7 +1809,7 @@
       },
       "RunIn": {
         "additionalProperties": false,
-        "description": "A dry run of a folder: the four files plus the inputs. Nothing is stored; every step is\nreal and charged to the maker (HUB-DECISIONS round 4 q10 / round 5 q2: `treg hub run .`).",
+        "description": "A dry run of a folder: the four files plus the inputs. Nothing is stored; every step is\nreal and charged to the maker (`treg hub run .`).",
         "properties": {
           "check": {
             "additionalProperties": true,
@@ -1431,6 +2146,23 @@
           "base_url"
         ],
         "title": "SkillToolIn",
+        "type": "object"
+      },
+      "SpendCapIn": {
+        "properties": {
+          "daily_spend_cap_micro": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Spend Cap Micro"
+          }
+        },
+        "title": "SpendCapIn",
         "type": "object"
       },
       "TagBudgetIn": {
@@ -1797,30 +2529,6 @@
         "title": "UpdateDecisionIn",
         "type": "object"
       },
-      "UserIn": {
-        "properties": {
-          "email": {
-            "title": "Email",
-            "type": "string"
-          },
-          "webhook_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Webhook Url"
-          }
-        },
-        "required": [
-          "email"
-        ],
-        "title": "UserIn",
-        "type": "object"
-      },
       "ValidationError": {
         "properties": {
           "ctx": {
@@ -1871,7 +2579,7 @@
   "paths": {
     "/activity": {
       "get": {
-        "description": "This team's calls and runs, newest first, `limit` at a time. `next` is the cursor for the\npage after this one (pass it as `before`), null on the last page. Analytics, not an invoice:\nsee `/calls`.",
+        "description": "This team's calls and runs, newest first, `limit` at a time. `next` is the cursor for the\npage after this one (pass it as `before`), null on the last page. Analytics, not an invoice:\nsee `/calls`.\n\nWhile old records cannot be read, the page ends where they begin, `old_records` says so, and\n`next` asks for them again.",
         "operationId": "activity_feed_activity_get",
         "parameters": [
           {
@@ -1998,16 +2706,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2067,16 +2765,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2139,16 +2827,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2236,16 +2914,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2320,16 +2988,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2443,16 +3101,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2493,16 +3141,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2561,16 +3199,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2626,16 +3254,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2687,16 +3305,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2753,16 +3361,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -2807,22 +3405,52 @@
         "operationId": "admin_orgs_admin_orgs_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 200,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -2879,16 +3507,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -2936,16 +3554,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3000,16 +3608,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "requestBody": {
@@ -3049,6 +3647,68 @@
         "summary": "Admin Credit Org"
       }
     },
+    "/admin/orgs/{org_id}/end-users": {
+      "post": {
+        "description": "Turn Managed Auth on or off for a team, and choose the providers its end users may\nconnect. Off refuses new connect links and calls as them and keeps every connection, so turning it on\nagain needs no new consent.",
+        "operationId": "admin_set_end_users_admin_orgs__org_id__end_users_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUsersIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Set End Users Admin Orgs  Org Id  End Users Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Set End Users"
+      }
+    },
     "/admin/orgs/{org_id}/suspend": {
       "post": {
         "operationId": "admin_suspend_org_admin_orgs__org_id__suspend_post",
@@ -3069,16 +3729,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3120,6 +3770,162 @@
         "summary": "Admin Suspend Org"
       }
     },
+    "/admin/promo-campaigns": {
+      "get": {
+        "description": "Every campaign with its settings, spots taken and left, and the teams still holding its credit.",
+        "operationId": "admin_promo_campaigns_admin_promo_campaigns_get",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Promo Campaigns Admin Promo Campaigns Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Promo Campaigns"
+      },
+      "post": {
+        "description": "Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets\n`amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`\nprice the first spots in order (`[{\"spots\": 500, \"amount_usd\": 40}]`); `amount_usd` pays the rest.",
+        "operationId": "admin_create_promo_campaign_admin_promo_campaigns_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Create Promo Campaign Admin Promo Campaigns Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Create Promo Campaign"
+      }
+    },
+    "/admin/promo-campaigns/{code}": {
+      "patch": {
+        "description": "Change a campaign's settings. `video_allowed` and `active` act at once, also on credit\nalready granted (video) or on the next signup (active).",
+        "operationId": "admin_change_promo_campaign_admin_promo_campaigns__code__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "code",
+            "required": true,
+            "schema": {
+              "title": "Code",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromoCampaignChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Change Promo Campaign Admin Promo Campaigns  Code  Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Change Promo Campaign"
+      }
+    },
     "/admin/reconcile/asynctasks": {
       "get": {
         "description": "Deferred holds, absorbed timeouts, usage overruns (team paid more than reserved), block\nshortfalls (platform absorbed), and provider task outcomes.",
@@ -3142,16 +3948,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3217,16 +4013,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3290,16 +4076,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3351,16 +4127,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3428,16 +4194,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3467,6 +4223,175 @@
         "summary": "Admin Referrals"
       }
     },
+    "/admin/referrals/users": {
+      "get": {
+        "operationId": "admin_referral_user_by_email_admin_referrals_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "email",
+            "required": true,
+            "schema": {
+              "maxLength": 320,
+              "minLength": 3,
+              "title": "Email",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Referral User By Email Admin Referrals Users Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Referral User By Email"
+      }
+    },
+    "/admin/referrals/users/{user_id}": {
+      "get": {
+        "operationId": "admin_referral_user_admin_referrals_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Referral User Admin Referrals Users  User Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Referral User"
+      }
+    },
+    "/admin/referrals/users/{user_id}/affiliate": {
+      "put": {
+        "operationId": "admin_set_referral_affiliate_admin_referrals_users__user_id__affiliate_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "maximum": 2147483647,
+              "minimum": 1,
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AffiliateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin Set Referral Affiliate Admin Referrals Users  User Id  Affiliate Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin Set Referral Affiliate"
+      }
+    },
     "/admin/shadow": {
       "get": {
         "description": "The shadow provider report (application.shadow): per capability and served endpoint, how often\neach side answered, how often they agree, the candidate's speed and cost. Counts only.",
@@ -3491,16 +4416,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3556,16 +4471,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3607,16 +4512,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3661,16 +4556,6 @@
               "title": "X-Treg-Token",
               "type": "string"
             }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
           }
         ],
         "responses": {
@@ -3708,22 +4593,52 @@
         "operationId": "admin_users_admin_users_get",
         "parameters": [
           {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 320,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3760,6 +4675,7 @@
     },
     "/admin/users/{user_id}": {
       "delete": {
+        "description": "Delete an account as its deletion plan said, and every team it leaves with no person.\n\n`fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the\naccount or a team it takes along is not suspended; 503 when it was rolled back and may be sent\nagain.",
         "operationId": "admin_delete_user_admin_users__user_id__delete",
         "parameters": [
           {
@@ -3772,22 +4688,22 @@
             }
           },
           {
+            "in": "query",
+            "name": "fingerprint",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "title": "Fingerprint",
+              "type": "string"
+            }
+          },
+          {
             "in": "header",
             "name": "x-treg-token",
             "required": false,
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3819,6 +4735,58 @@
         "summary": "Admin Delete User"
       }
     },
+    "/admin/users/{user_id}/deletion-plan": {
+      "get": {
+        "description": "What deleting this account would take with it. Changes nothing.",
+        "operationId": "admin_user_deletion_plan_admin_users__user_id__deletion_plan_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Admin User Deletion Plan Admin Users  User Id  Deletion Plan Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Admin User Deletion Plan"
+      }
+    },
     "/admin/users/{user_id}/superadmin": {
       "post": {
         "operationId": "admin_set_superadmin_admin_users__user_id__superadmin_post",
@@ -3839,16 +4807,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -3910,16 +4868,6 @@
             "schema": {
               "default": "",
               "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4026,7 +4974,7 @@
     },
     "/auth/cli-token": {
       "get": {
-        "description": "Mint a fresh CLI/bearer token for the authenticated caller (session cookie OR token). Identity\ntokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets\nthe dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human\ndoesn't have to hunt for it in `~/.treg/config.json`.\n\nWhen the caller names a team (the dashboard sends `X-Treg-Org` for the active org, and only after\nconfirming membership), the org slug is BAKED into the token. That is what makes the dashboard's\n\"your API key\" work as a bare bearer where no `X-Treg-Org` header can travel — pasted into an MCP\nserver's Authorization it resolves to that team, no header, no per-org agent token to manage. A\ncaller who sends no team receives a seven-day bootstrap credential for onboarding only. It\ncannot access team resources or use itself to mint a Default key. The response also identifies\nthe selected Default control and its active/disabled state so Getting Started never reveals a\ndisabled token.",
+        "description": "Mint a CLI token from a session, live Default key or legacy org-less identity. Identity\ntokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets\nthe dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human\ndoesn't have to hunt for it in `~/.treg/config.json`.\n\nWhen the caller names a team (the dashboard sends `X-Treg-Org` for the active org, and only after\nconfirming membership), the org slug is BAKED into the token. That is what makes the dashboard's\n\"your API key\" work as a bare bearer where no `X-Treg-Org` header can travel — pasted into an MCP\nserver's Authorization it resolves to that team, no header, no per-org agent token to manage. A\ncaller who sends no team receives a seven-day bootstrap credential for onboarding only. It\ncannot access team resources or use itself to mint a Default key. The response also identifies\nthe selected Default control and its active/disabled state so Getting Started never reveals a\ndisabled token.",
         "operationId": "auth_cli_token_auth_cli_token_get",
         "parameters": [
           {
@@ -4431,6 +5379,95 @@
         "summary": "Auth Github Callback"
       }
     },
+    "/auth/github/device/poll": {
+      "post": {
+        "description": "Pending until the person approves on GitHub, then the identity token and a session cookie,\nexactly once. The cookie is what lets the CLI fetch an existing team's key, as after\n/auth/email/verify; a bootstrap token alone cannot.",
+        "operationId": "auth_github_device_poll_auth_github_device_poll_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GitHubDevicePollIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Poll Auth Github Device Poll Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Poll"
+      }
+    },
+    "/auth/github/device/start": {
+      "post": {
+        "description": "`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with\nno treg web page. Returns the code the person types at github.com/login/device and an opaque\nlogin_id to poll with; the GitHub device code never leaves the server.",
+        "operationId": "auth_github_device_start_auth_github_device_start_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/GitHubDeviceStartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Auth Github Device Start Auth Github Device Start Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Github Device Start"
+      }
+    },
     "/auth/google": {
       "get": {
         "description": "Human login via Google OAuth — a parallel door to GitHub, same session/CLI-handshake plumbing.",
@@ -4540,7 +5577,7 @@
     },
     "/auth/invite-signin": {
       "get": {
-        "description": "Landing for an invite email link. Two secrets, two very different trust levels:\n\n`t` (email_token) exists ONLY in the emailed link — possession proves inbox access, the same bar\nas the emailed OTP — so it may sign the invitee in. But not on this GET: corporate mail scanners\n(Outlook SafeLinks etc.) prefetch GET links and would consume a one-time credential before the\nhuman ever clicks. So the GET only renders a confirm page whose button POSTs the token back;\nthe POST below mints the session.\n\n`code` (legacy + out-of-band) is also returned to the admin who created the invite, so it can\nNEVER be an authentication factor — holding it lets you JOIN (POST /invites/accept), not log in.\nLinks carrying ?code= (emails sent before the split, or relayed by an admin) keep their old\nbehavior: validate and bounce to the SPA login with the email prefilled; the invitee proves the\nemail through a real door (OTP / GitHub / Google) and the invite auto-appears via /invites/mine.\nAn invalid/expired secret of either kind just lands on the site.",
+        "description": "Landing for an invite email link. Neither secret signs anyone in: the emailed `t` and the\nadmin-visible `code` only prefill the invitee's address on the SPA login, where they prove it\nthrough a real door (OTP / GitHub / Google) and the invite appears via /invites/mine. An\ninvalid/expired secret lands on the site with the expired banner.",
         "operationId": "auth_invite_signin_auth_invite_signin_get",
         "parameters": [
           {
@@ -4560,16 +5597,6 @@
             "schema": {
               "default": "",
               "title": "T",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
               "type": "string"
             }
           }
@@ -4597,7 +5624,7 @@
         "summary": "Auth Invite Signin"
       },
       "post": {
-        "description": "The confirm page's POST: the emailed one-time token signs the invitee in. Mirrors the OTP\ndoor (auth_email_verify) — find-or-create the user, refuse the suspended, set the session\ncookie — because the trust source is identical: only the inbox saw this secret. The token is\nconsumed here (one-time) so a link floating in a forwarded thread can't be replayed; the invite\nitself stays PENDING — acceptance happens in the dashboard, where a multi-team invitee can\naccept several at once. Body is parsed by hand (urlencoded form) to avoid the python-multipart\ndependency FastAPI's Form() would pull in.",
+        "description": "The confirm button of invite pages rendered before links stopped signing in. Treated like\nthe GET: prefill, never a session. Body is parsed by hand (urlencoded form) to avoid the\npython-multipart dependency FastAPI's Form() would pull in.",
         "operationId": "auth_invite_signin_confirm_auth_invite_signin_post",
         "responses": {
           "200": {
@@ -4683,7 +5710,7 @@
     },
     "/auth/revoke-tokens": {
       "post": {
-        "description": "Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND\nevery browser session this user holds, in one step. Bumping user.token_version makes all previously\nminted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this\nkeeps the user active; unlike rotating TREG_SESSION_SECRET it affects ONLY this user. We then re-issue\na fresh session cookie + token for the caller, so the device that pressed the button stays signed in\nwhile every other device is signed out. (Org membership tokens from accept-invite are a separate token\ntype and are unaffected — those are revoked by removing the membership.)",
+        "description": "Invalidate this user's signed identity tokens and browser sessions.\n\nA browser session, live Default key or legacy org-less identity can request this change.\nThe caller receives a fresh session and bootstrap token with the same SSO scope.\nHash-backed team keys have their own lifecycle.",
         "operationId": "auth_revoke_tokens_auth_revoke_tokens_post",
         "parameters": [
           {
@@ -4738,6 +5765,56 @@
           }
         },
         "summary": "Auth Revoke Tokens"
+      }
+    },
+    "/auth/social/check": {
+      "get": {
+        "description": "A provider proved an address no verified user holds yet: run the browser check, then post\nits token to finish signing in. Without a waiting login (Back after signing in) go on to /app.\nA check with no token is offered once more, then the sign-in finishes without credit; without\nscript the button finishes it at once.",
+        "operationId": "auth_social_check_page_auth_social_check_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Auth Social Check Page"
+      },
+      "post": {
+        "operationId": "auth_social_check_auth_social_check_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_auth_social_check_auth_social_check_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Auth Social Check"
       }
     },
     "/auth/sso/callback": {
@@ -6109,7 +7186,7 @@
     },
     "/calls": {
       "get": {
-        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger.",
+        "description": "This team's recent calls. `days` windows it and `before_id` pages backwards — a builder\nreconciling a month cannot do it through a newest-first limit alone.\n\nAnalytics, NOT an invoice: these rows are written fire-and-forget and the queue sheds them under\nload. Money comes from `/orgs/{id}/usage/by-tag`, which reads the ledger. A page is up to 500\nwhole rows scattered over the audit table, so it reads like a dashboard report: on the replica\nwhen one is configured, behind the report gate (`429 report_busy` with `Retry-After`).\n\nWith `X-Treg-End-User`, only the calls made as that end user, of the last 7 days.",
         "operationId": "list_calls_calls_get",
         "parameters": [
           {
@@ -6233,7 +7310,7 @@
     },
     "/calls/{call_id}/result": {
       "get": {
-        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nOnly a METERED PLATFORM 2xx call has one: those answers are recorded by the archive (see\ndocs/context/architecture/archive.md), and the audit row keeps the identities of the exact\nbytes the caller received. Own-key and own-tool calls are relayed without being stored, a\nfailed call never is, and the redacted failure evidence stays admin-only — `stored` is false\nwith a `note` saying which. The request shape is the vendor-facing one BEFORE credential\ninjection, so no secret can appear in it.",
+        "description": "What one of this team's calls asked and what came back — the archive's copy.\n\n`call_id` is either the audit row's numeric `id` or the `X-Treg-Call-Id` the call returned (a\n32-hex call ref; a short all-digit value is the row id).\n\nA 2xx answer the archive recorded has one (see docs/context/architecture/archive.md): a metered\nplatform call, or an own-key call whose answer fit the size cap while recording was on. The\naudit row keeps the identities of the stored bytes; an answer is returned with treg's own\ncredentials for its provider masked, and a metered one as its caller received it: where treg\nremoves the provider's reported charge, without it unless this request sends\n`X-Treg-Keep-Reported-Charge: true`. Own-tool calls are\nrelayed without being stored. Failure evidence stays admin-only. When `stored` is false,\n`note` explains why. A routed call lists its `children` and returns the verified raw provider\nanswer when available. `served_call_ref`, `served_endpoint_id` and `served_provider` identify\nthe child that supplied it. A pending 202 stays a receipt even after the task finishes.\nThe request shape is the vendor-facing one\nBEFORE credential injection, so no secret can appear in it.\n\nA settled async submission can return its terminal JSON from the archive without an audit\npointer. While settlement is pending, the receipt says so.\n\nThe answer is whole unless `offset` or `limit` asks for a page: `limit` characters of the\nanswer from `offset`, with `offset`, `total_chars` and `next_offset` (null on the last page) in\n`response`. Pages are cut after masking, so they join back into the whole answer; past the\nfirst page the request is left out.",
         "operationId": "get_call_result_calls__call_id__result_get",
         "parameters": [
           {
@@ -6243,6 +7320,41 @@
             "schema": {
               "title": "Call Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2097152,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
             }
           },
           {
@@ -6305,7 +7417,7 @@
     },
     "/calls/{call_ref}": {
       "get": {
-        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.",
+        "description": "One call by the `X-Treg-Call-Id` it returned — the join key for a builder's own records.\n\nAlso reports the LEDGER's view of the same reference, because that is the durable one: the audit\nrow is fire-and-forget and may have been shed, while the money entries were written synchronously.\nA 404 here therefore means \"no audit row\", not \"this call never happened\" — check `ledger` in the\nbody before concluding anything about money.\n\nWith `X-Treg-End-User`, only a call made as that end user. Only the audit row names the end user,\nso without it the answer is a 404, ledger included.",
         "operationId": "get_call_calls__call_ref__get",
         "parameters": [
           {
@@ -6489,7 +7601,7 @@
     },
     "/catalog/platforms/{slug}": {
       "get": {
-        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use; `observations=None` (the server-rendered page) leaves it out.",
+        "description": "Open: one platform's operations, grouped by capability so the same job across providers sits\non one row — that grouping is what makes comparison (and a future failover router) possible.\n\nBy default the account/utility (\"management\") endpoints are dropped from every shape below — the\nbrowse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still\ncarries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always\nreports how many were set aside so a caller can label that expander without a second request.\nEach endpoint carries `observed`, what its served calls say, so the shelf can lead with what\nagents actually use. A row the caller may call with `:free` carries `daily_free`, with the\npaste-ready `:free` line while available; its numbers make the answer the reader's own,\nnever kept by a shared cache, and without them it is the same for every reader.",
         "operationId": "catalog_platform_catalog_platforms__slug__get",
         "parameters": [
           {
@@ -6539,6 +7651,23 @@
         "summary": "Catalog Platform"
       }
     },
+    "/catalog/pricing": {
+      "get": {
+        "description": "Public provider rates in USD, grouped by capability. Each ungrouped tool has its own row.\nEstimated unit prices can differ from final charges. Rates exclude team allowances and discounts.",
+        "operationId": "catalog_pricing_catalog_pricing_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Pricing"
+      }
+    },
     "/catalog/providers/{service}": {
       "get": {
         "description": "Open: every tool one provider serves, filed by platform. A tool that is one of several\nproviders doing the same capability on its platform (`Catalog.compared`) carries `compare`: the capability, its\nURL key and how many providers do it, so a page listing a provider's tools can link to the\ncomparison. Plumbing is listed, tagged by `kind`.",
@@ -6583,7 +7712,7 @@
     },
     "/catalog/search": {
       "get": {
-        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.",
+        "description": "Open: free-text search across the whole catalog — the DISCOVER half of the loop.\n\nAn agent that knows what it wants (\"tiktok comments\") shouldn't have to guess which platform\nshelf hides it. Ranking is plain token matching (see `catalog_store.search`) so results are\nreproducible and explainable; equal scores — the common case, not the edge — then break on what\ntreg has MEASURED and on price, so the cut stops being file order. `hints` carries the next\ncommand, since finding the endpoint is never the goal — inspecting or calling it is.\n\n`added_within_days` and `sort=newest` (catalog.md \"`added`\") list recently added tools, with or\nwithout words; absent, this route answers exactly as it did before them.\n\n`engine=agent` answers with the search an agent's `catalog_search` gets (the same use case, the\njudged answer where it runs, the same records), in this route's row shape: the CLI's search.\nAbsent, the route is the plain keyword search it always was.\n\n`free` keeps only the tools a caller may try at no cost (`search_app.free_page`), with or\nwithout words. Whatever the page, a row the caller may call with `:free` carries `daily_free`\n(`daily_free.offers`).",
         "operationId": "catalog_search_catalog_search_get",
         "parameters": [
           {
@@ -6641,6 +7770,16 @@
               "title": "Engine",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "free",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Free",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -6668,6 +7807,268 @@
           }
         },
         "summary": "Catalog Search"
+      }
+    },
+    "/cli/events": {
+      "post": {
+        "description": "Anonymous CLI usage, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",
+        "operationId": "cli_events_cli_events_post",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cli Events"
+      }
+    },
+    "/cli/latest": {
+      "get": {
+        "description": "The release a CLI on this channel and platform should run, and where to fetch and verify it.",
+        "operationId": "cli_latest_cli_latest_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "stable",
+              "pattern": "^(stable|beta)$",
+              "title": "Channel",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "os",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z]{1,16}$",
+              "title": "Os",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "arch",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z0-9]{1,16}$",
+              "title": "Arch",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Cli Latest Cli Latest Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cli Latest"
+      }
+    },
+    "/cli/latest/{platform}": {
+      "get": {
+        "description": "A link that stays put, `/cli/latest/darwin-arm64`: a redirect to that platform's archive of\nthe channel's release.",
+        "operationId": "cli_latest_download_cli_latest__platform__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "platform",
+            "required": true,
+            "schema": {
+              "pattern": "^[a-z]{1,16}-[a-z0-9]{1,16}$",
+              "title": "Platform",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "default": "stable",
+              "pattern": "^(stable|beta)$",
+              "title": "Channel",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cli Latest Download"
+      }
+    },
+    "/comparisons": {
+      "post": {
+        "operationId": "submit_comparison_comparisons_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComparisonIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Submit Comparison Comparisons Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Comparison not found in this team."
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Comparison"
+      }
+    },
+    "/comparisons/next": {
+      "get": {
+        "description": "Compatibility endpoint for older clients. Always returns an empty 204 response.",
+        "operationId": "next_comparison_comparisons_next_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "compact",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Compact",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Next Comparison"
       }
     },
     "/connections": {
@@ -7196,32 +8597,365 @@
         "summary": "Connection Resources"
       }
     },
-    "/demo/sandbox": {
+    "/end-users": {
+      "get": {
+        "description": "The team's end users, oldest first, with `total` matching the filters. `q` searches the id\n(from its start) and the label; `provider` keeps those connected to it; `attention=true` keeps\nthose with a connection that is broken or about to stop working. Pass `next` back as `after`.",
+        "operationId": "end_users_list_end_users_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "After",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "provider",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Provider",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attention",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Attention",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End Users List End Users Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End Users List"
+      }
+    },
+    "/end-users/{external_id}": {
+      "delete": {
+        "description": "Forget the end user and every connection they made.",
+        "operationId": "end_user_remove_end_users__external_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Remove End Users  External Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Remove"
+      },
+      "get": {
+        "description": "One end user's connections, with status and expiry. No token material.",
+        "operationId": "end_user_detail_end_users__external_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response End User Detail End Users  External Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "End User Detail"
+      }
+    },
+    "/end-users/{external_id}/connect": {
       "post": {
-        "description": "The landing sandbox is closed: no new sandbox is minted.",
-        "operationId": "demo_sandbox_mint_demo_sandbox_post",
+        "description": "A consent link for one of the team's end users to connect their own account through treg's\napp. Give `consent_url` to that end user; it works once, for a limited time.",
+        "operationId": "end_user_connect_end_users__external_id__connect_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserConnectIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "410": {
+          "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Demo Sandbox Mint Demo Sandbox Post",
+                  "title": "Response End User Connect End Users  External Id  Connect Post",
                   "type": "object"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
-        "summary": "Demo Sandbox Mint"
+        "summary": "End User Connect"
       }
     },
-    "/demo/sandbox/live": {
-      "get": {
-        "description": "Live-wire facts for an EXISTING sandbox (the browser reuses one via localStorage, so it may\npredate the mint response carrying them): is the wire on, and who am I in the feed.",
-        "operationId": "demo_sandbox_live_demo_sandbox_live_get",
+    "/end-users/{external_id}/connections/{provider}": {
+      "delete": {
+        "operationId": "end_user_connection_remove_end_users__external_id__connections__provider__delete",
         "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "provider",
+            "required": true,
+            "schema": {
+              "title": "Provider",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "x-treg-token",
@@ -7259,7 +8993,7 @@
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Demo Sandbox Live Demo Sandbox Live Get",
+                  "title": "Response End User Connection Remove End Users  External Id  Connections  Provider  Delete",
                   "type": "object"
                 }
               }
@@ -7277,14 +9011,23 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Demo Sandbox Live"
+        "summary": "End User Connection Remove"
       }
     },
-    "/demo/sandbox/skill": {
-      "get": {
-        "description": "Export whatever the visitor built in their sandbox as a shareable **skill** (treg.json manifest\n+ SKILL.md + install commands). Sandbox-only — the payoff that shows what skills are.",
-        "operationId": "demo_sandbox_skill_demo_sandbox_skill_get",
+    "/end-users/{external_id}/limits": {
+      "put": {
+        "description": "Set what one end user may spend from the team's balance, and how many calls they may make, per day. Admin+.",
+        "operationId": "end_user_limits_end_users__external_id__limits_put",
         "parameters": [
+          {
+            "in": "path",
+            "name": "external_id",
+            "required": true,
+            "schema": {
+              "title": "External Id",
+              "type": "string"
+            }
+          },
           {
             "in": "header",
             "name": "x-treg-token",
@@ -7316,13 +9059,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EndUserLimitsIn"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
                   "additionalProperties": true,
-                  "title": "Response Demo Sandbox Skill Demo Sandbox Skill Get",
+                  "title": "Response End User Limits End Users  External Id  Limits Put",
                   "type": "object"
                 }
               }
@@ -7340,7 +9093,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Demo Sandbox Skill"
+        "summary": "End User Limits"
       }
     },
     "/feedback": {
@@ -7756,7 +9509,7 @@
     },
     "/hub/runs/{run_id}": {
       "get": {
-        "description": "One finished run. The CALLER's team sees what it paid, the inputs, the trace and the\noutput. The MAKER's team sees the run of its tool: inputs (secret inputs masked), the trace,\nthe script's log lines and the failure's error body, never the caller's identity or the\noutput (docs/HUB-DECISIONS.md round 2 q7, round 5 q8, q10). Anyone else: 404.",
+        "description": "One finished run. The CALLER's team sees what it paid, the inputs, the trace and the\noutput. The MAKER's team sees the run of its tool: inputs (secret inputs masked), the trace,\nthe script's log lines and the failure's error body, never the caller's identity or the\noutput. Anyone else: 404.",
         "operationId": "hub_run_hub_runs__run_id__get",
         "parameters": [
           {
@@ -8269,7 +10022,7 @@
     },
     "/hub/tools/{tool_id}/earnings": {
       "get": {
-        "description": "The seller's view (docs/HUB-DECISIONS.md round 3 q10, round 5 q9): per day, runs,\nsuccesses, failures and what was earned, for one of the team's tools. Counts and amounts only;\nnever who called. `format=csv` for a download.",
+        "description": "The seller's view: per day, runs,\nsuccesses, failures and what was earned, for one of the team's tools. Counts and amounts only;\nnever who called. `format=csv` for a download.",
         "operationId": "hub_tool_earnings_hub_tools__tool_id__earnings_get",
         "parameters": [
           {
@@ -8429,7 +10182,40 @@
     },
     "/invites/accept": {
       "post": {
+        "description": "Join a team with an invite code, signed in as the invited email.\n\nThe code is also returned to the admin who created the invite, so it only names the invite; it\nnever proves who the caller is. The caller's own sign-in (email code, GitHub or Google) proves\nthe email, exactly as on `POST /invites/{id}/accept`. A bootstrap token can join only while the\naccount has no memberships. Otherwise sign in with a session or a human identity token.",
         "operationId": "accept_invite_invites_accept_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -8535,7 +10321,7 @@
     },
     "/invites/{invite_id}/accept": {
       "post": {
-        "description": "Accept an invite addressed to my already-proven email — no code needed (the identity token\nproves the email). The code path (`POST /invites/accept`) stays for out-of-band joins.",
+        "description": "Accept an invite addressed to my already-proven email by its id (the dashboard's list).",
         "operationId": "accept_my_invite_invites__invite_id__accept_post",
         "parameters": [
           {
@@ -8603,6 +10389,78 @@
           }
         },
         "summary": "Accept My Invite"
+      }
+    },
+    "/marks": {
+      "post": {
+        "operationId": "submit_mark_marks_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MarkIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Submit Mark Marks Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Submit Mark"
       }
     },
     "/media": {
@@ -8745,6 +10603,78 @@
           }
         },
         "summary": "Oauth Callback"
+      }
+    },
+    "/oauth/pick": {
+      "get": {
+        "description": "After an end user's consent: choose the account (a Facebook Page) the connection acts on.\nThe single-use token in the address, handed to this browser by the callback, is the only key.",
+        "operationId": "oauth_pick_page_oauth_pick_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "T",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick Page"
+      },
+      "post": {
+        "operationId": "oauth_pick_oauth_pick_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_oauth_pick_oauth_pick_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Oauth Pick"
       }
     },
     "/oauth/providers": {
@@ -8989,7 +10919,7 @@
     },
     "/onboard/demo": {
       "post": {
-        "description": "Seed a sandbox team owned by the caller — fake teammates (one per role) + a working `echo`\ntool + sample activity — so a brand-new user can feel the product immediately. Idempotent\n(reuses an existing demo team); marks the caller onboarded. Same seed for dashboard + CLI.",
+        "description": "Seed a demo team owned by the caller: fake teammates (one per role) + a working `echo`\ntool + sample activity, so a brand-new user can feel the product immediately. Idempotent\n(reuses an existing demo team); marks the caller onboarded. Same seed for dashboard + CLI.",
         "operationId": "onboard_demo_onboard_demo_post",
         "parameters": [
           {
@@ -9292,6 +11222,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OnboardTeamIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -9614,6 +11561,81 @@
           }
         },
         "summary": "Rename Org"
+      }
+    },
+    "/orgs/{org_id}/admins": {
+      "get": {
+        "description": "The people who can add funds, for a member whose team ran out: owner and admin emails only.\nThe full roster stays admin-only.",
+        "operationId": "list_admins_orgs__org_id__admins_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response List Admins Orgs  Org Id  Admins Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "List Admins"
       }
     },
     "/orgs/{org_id}/agents": {
@@ -11522,6 +13544,78 @@
         "summary": "Delete Deny Rule"
       }
     },
+    "/orgs/{org_id}/first-call": {
+      "get": {
+        "description": "Report the team's first successful tool call. Until then, indexed EXISTS checks look\nfor team activity with a caller, the member's use of an active Default or Additional key,\nor a live MCP OAuth grant for this member and team.",
+        "operationId": "team_first_call_orgs__org_id__first_call_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Team First Call Orgs  Org Id  First Call Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Team First Call"
+      }
+    },
     "/orgs/{org_id}/invites": {
       "get": {
         "operationId": "list_invites_orgs__org_id__invites_get",
@@ -12250,6 +14344,97 @@
         "summary": "Set Member Cap"
       }
     },
+    "/orgs/{org_id}/members/{user_id}/spend-cap": {
+      "patch": {
+        "description": "Set one member's daily spend limit on treg's keys (admin/owner), in micro-USD. `null` follows\nthe team default, `-1` is no limit, 0 or more is this member's own limit.",
+        "operationId": "set_member_spend_cap_orgs__org_id__members__user_id__spend_cap_patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpendCapIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Set Member Spend Cap Orgs  Org Id  Members  User Id  Spend Cap Patch",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Member Spend Cap"
+      }
+    },
     "/orgs/{org_id}/pins": {
       "delete": {
         "description": "Remove a pin (admin+) — the capability goes back to the caller's choice.\n\nThe capability is a QUERY parameter, not a path segment, and that is a safety decision rather\nthan a style one. As `/orgs/{id}/pins/{capability}` it was one keystroke from a catastrophe:\nevery normalizing HTTP client (httpx included) rewrites `/orgs/1/pins/..` to `/orgs/1` BEFORE\nsending it — which is DELETE /orgs/{id}, the delete-the-team route. `treg org unpin ..` really\ndid destroy an org in testing. Server-side validation cannot defend against it, because the\nrewrite happens in the client; taking the value out of the path removes the class entirely.",
@@ -12842,6 +15027,16 @@
           },
           {
             "in": "query",
+            "name": "include_ended",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Ended",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "source",
             "required": false,
             "schema": {
@@ -12915,10 +15110,10 @@
         "summary": "List Provider Resources"
       }
     },
-    "/orgs/{org_id}/public-token": {
-      "delete": {
-        "description": "Revoke the publishable token and lift the org's public_demo lockdown.",
-        "operationId": "delete_public_token_orgs__org_id__public_token_delete",
+    "/orgs/{org_id}/provider-resources/status": {
+      "get": {
+        "description": "What each provider says now about the team's resources that lapse, end by themselves or spend a\nprepaid balance: renewal or end date, balance left, and warnings. Resources whose provider reports none are absent.",
+        "operationId": "provider_resource_statuses_orgs__org_id__provider_resources_status_get",
         "parameters": [
           {
             "in": "path",
@@ -12965,9 +15160,12 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Delete Public Token Orgs  Org Id  Public Token Delete",
-                  "type": "object"
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Provider Resource Statuses Orgs  Org Id  Provider Resources Status Get",
+                  "type": "array"
                 }
               }
             },
@@ -12984,77 +15182,7 @@
             "description": "Validation Error"
           }
         },
-        "summary": "Delete Public Token"
-      },
-      "post": {
-        "description": "Mint (or ROTATE) the org's publishable token: flips the org to `public_demo` and returns a\nviewer-role token bound to a dedicated can't-log-in identity. Safe to print on a web page:\nthe lockdown in require_member/require_identity limits it to /call + reads, /call is per-IP\nrate-limited, and calling this endpoint again replaces the token (instant revocation of the\nold one). Owner-only — publishing a credential is an org-level decision.",
-        "operationId": "create_public_token_orgs__org_id__public_token_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "org_id",
-            "required": true,
-            "schema": {
-              "title": "Org Id",
-              "type": "integer"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-token",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Token",
-              "type": "string"
-            }
-          },
-          {
-            "in": "header",
-            "name": "x-treg-org",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "X-Treg-Org",
-              "type": "string"
-            }
-          },
-          {
-            "in": "cookie",
-            "name": "treg_session",
-            "required": false,
-            "schema": {
-              "default": "",
-              "title": "Treg Session",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Create Public Token Orgs  Org Id  Public Token Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Create Public Token"
+        "summary": "Provider Resource Statuses"
       }
     },
     "/orgs/{org_id}/settings": {
@@ -13581,6 +15709,78 @@
           }
         },
         "summary": "Sso Checkout"
+      }
+    },
+    "/orgs/{org_id}/sso/domains": {
+      "get": {
+        "description": "Read WorkOS's verification state without making the billing card depend on WorkOS.",
+        "operationId": "sso_domains_orgs__org_id__sso_domains_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "title": "Org Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Sso Domains Orgs  Org Id  Sso Domains Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Sso Domains"
       }
     },
     "/orgs/{org_id}/sso/enforce": {
@@ -15048,6 +17248,140 @@
         "summary": "Import Skill Folder"
       }
     },
+    "/tasks/{call_id}": {
+      "get": {
+        "description": "Poll the task once, as the team, and read the answer with the task's descriptor.",
+        "operationId": "task_look_tasks__call_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "title": "Call Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Look"
+      },
+      "post": {
+        "description": "Read the task an async call's answer names. The body is that answer, as received.",
+        "operationId": "task_submission_tasks__call_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "call_id",
+            "required": true,
+            "schema": {
+              "title": "Call Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-token",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Token",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-treg-org",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "X-Treg-Org",
+              "type": "string"
+            }
+          },
+          {
+            "in": "cookie",
+            "name": "treg_session",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Treg Session",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Task Submission"
+      }
+    },
     "/tools": {
       "get": {
         "operationId": "list_tools_tools_get",
@@ -15571,7 +17905,7 @@
     },
     "/usage/me": {
       "get": {
-        "description": "The caller's own usage today + cap for the active org — so a member sees 'used / cap' without\nadmin access. `cap` is -1 when unlimited.",
+        "description": "The caller's own usage today + cap for the active org — so a member sees 'used / cap' without\nadmin access. `cap` is -1 when unlimited. Counted as the members list counts it.",
         "operationId": "my_usage_usage_me_get",
         "parameters": [
           {
@@ -15630,46 +17964,6 @@
           }
         },
         "summary": "My Usage"
-      }
-    },
-    "/users": {
-      "post": {
-        "operationId": "register_user_users_post",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UserIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "additionalProperties": true,
-                  "title": "Response Register User Users Post",
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Register User"
       }
     }
   }

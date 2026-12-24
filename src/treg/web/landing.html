@@ -3,7 +3,6 @@
 <head>
 <meta charset="utf-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1"/>
-<script src="/media/landing/hero-opening.js"></script>
 <title>treg.to: OpenRouter for agent tools and data, pay per call</title>
 <meta name="description" content="One MCP server, one key: {ENDPOINTS} tools across {PROVIDERS} providers for SEO, enrichment, ads, social and scraping data at the provider's own rate, no markup."/>
 <!-- {BASE}, not a hardcoded treg.to: this file is also served by every self-hosted registry, and a
@@ -64,7 +63,7 @@ a{color:var(--teal);text-decoration:none}
 
 
 /* ---------- floating pill nav ---------- */
-.navwrap{position:fixed;top:14px;left:0;right:0;z-index:50;padding:0 20px}
+.navwrap{position:sticky;top:0;z-index:50;padding:0 20px}
 .nav{max-width:1160px;margin:0 auto;display:flex;align-items:center;gap:22px;
   background:rgba(255,255,255,.86);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
   border:1px solid var(--line);border-radius:14px;padding:10px 12px 10px 22px;
@@ -466,6 +465,20 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
 .foot-col .lab{font-family:var(--mono);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
 .foot-in a{color:var(--muted);font-size:14px} .foot-in a:hover{color:var(--ink)}
 @media (max-width:640px){ .foot-cols{gap:36px} .foot-col{min-width:40%} }
+footer .foot-connect{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px 40px;padding-bottom:32px;border-bottom:1px solid var(--line)}
+footer .foot-connect,footer .fc-list,footer .fc-list li{box-sizing:border-box;min-width:0;max-width:100%}
+footer .fc-copy{flex:0 1 340px;display:flex;flex-direction:column;gap:8px}
+footer .foot-connect .lab{font-family:var(--mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+footer .fc-copy p{margin:0;font-size:13px;line-height:1.55;color:var(--muted)}
+footer .foot-in .fc-copy p a{font-size:13px;color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+footer .fc-list{list-style:none;margin:0;padding:0;flex:1 1 420px;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px}
+footer .fc-list li{display:flex;align-items:center;gap:8px;height:34px;padding:0 13px 0 5px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:13px;color:var(--ink);white-space:nowrap}
+footer .fc-list .ic{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#fff;box-shadow:0 0 0 1px #0000000f;flex:none}
+footer .fc-list .ic img{width:16px;height:16px;display:block}
+footer .fc-list li.fc-yt{border-color:#ff00004d}
+footer .fc-list li.fc-more{border-style:dashed;background:transparent;padding:0 13px}
+footer .foot-in .fc-more a{font-size:13px;color:var(--ink)}
+@media (max-width:640px){footer .fc-copy,footer .fc-list{flex-basis:100%}footer .fc-list{justify-content:flex-start}}
 .watermark{position:absolute;bottom:-.28em;left:50%;transform:translateX(-50%);
   font-family:var(--display);font-size:clamp(120px,22vw,300px);line-height:1;color:#26262309;
   white-space:nowrap;pointer-events:none;user-select:none;letter-spacing:-.02em}
@@ -532,6 +545,7 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
   .hero-h1{font-size:29px}
 }
 
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 </style>
 
 <!-- Structured data. Every figure below is also visible on the page - the free credit in benefit 03,
@@ -581,12 +595,26 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
 
 
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.css"/><link rel="stylesheet" href="/media/landing/refinement.css"/><link rel="stylesheet" href="/media/landing/gateway.css"/><link rel="stylesheet" href="/media/landing/product-theme.css"/>
-<script src="/adtrack.js"></script>
+<link rel="stylesheet" href="/media/landing/launch-bar.css">
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 <script src="/captcha.js" defer></script>
 </head>
 <body data-signed-in="{SIGNED_IN}">
 
+
+<aside class="launch-bar" aria-label="Announcement">
+  <a href="/smart-router?utm_source=homepage&amp;utm_medium=announcement&amp;utm_campaign=smart_router_launch">
+    <em>New</em>
+    <strong>Treg Smart Router</strong>
+    <span>Every call routed to the best provider at the best price</span>
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16"><path d="M2 8h12m-5-5 5 5-5 5"/></svg>
+  </a>
+  <button type="button" aria-label="Dismiss announcement" hidden>
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16"><path d="M3 3l10 10M3 13 13 3"/></svg>
+  </button>
+</aside>
+<script src="/media/landing/launch-bar.js"></script>
 
 <!-- floating pill nav -->
 <div class="navwrap">
@@ -611,9 +639,10 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
     <h1 class="hero-h1 rv">
       <span class="grad">OpenRouter for agent tools</span><br>
       <span class="l2"><span class="grad">Turn</span>
-      <span class="agentslot" id="agentslot"></span>
+      <span class="vh">Claude Code, Codex and OpenClaw</span>
+      <span class="agentslot" id="agentslot" aria-hidden="true"><img src="/media/landing/assets/claudecode-color.svg" alt="Claude Code" title="Claude Code" loading="lazy"/><img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" loading="lazy"/><img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" loading="lazy"/></span>
       <span class="grad">into</span>
-      <span class="roleslot" id="roleslot"><span class="rw" id="rolewheel"></span></span><span class="h1cursor"></span></span>
+      <span class="roleslot" id="roleslot"><span class="rw" id="rolewheel"><span class="ri grad2 on">an SEO expert</span></span></span><span class="h1cursor"></span></span>
     </h1>
 
     <!-- the story for the active role: agent → treg → toolbelt -->
@@ -920,17 +949,28 @@ footer{margin-top:150px;border-top:1px solid var(--line);position:relative;overf
 
 <footer>
   <div class="foot-in">
+    <section class="foot-connect" aria-labelledby="fc-h">
+      <div class="fc-copy">
+        <div class="lab" id="fc-h">Connect your own accounts</div>
+        <p>Sign in once with each platform's own OAuth, and your agent calls it as one of your own tools. See our <a href="/privacy">Privacy Policy</a> and <a href="/terms">Terms</a>.</p>
+      </div>
+      <ul class="fc-list">
+        <li class="fc-yt"><span class="ic"><img src="/logos/platforms/youtube.svg" alt="" width="16" height="16" loading="lazy"></span>YouTube</li><li><span class="ic"><img src="/logos/platforms/google-analytics.svg" alt="" width="16" height="16" loading="lazy"></span>Google Analytics</li><li><span class="ic"><img src="/logos/platforms/search-console.svg" alt="" width="16" height="16" loading="lazy"></span>Search Console</li><li><span class="ic"><img src="/logos/platforms/google-ads.svg" alt="" width="16" height="16" loading="lazy"></span>Google Ads</li><li><span class="ic"><img src="/logos/platforms/instagram.svg" alt="" width="16" height="16" loading="lazy"></span>Instagram</li><li><span class="ic"><img src="/logos/platforms/linkedin.svg" alt="" width="16" height="16" loading="lazy"></span>LinkedIn</li><li><span class="ic"><img src="/logos/platforms/tiktok.svg" alt="" width="16" height="16" loading="lazy"></span>TikTok</li><li><span class="ic"><img src="/logos/platforms/x.svg" alt="" width="16" height="16" loading="lazy"></span>X</li><li class="fc-more"><a href="/catalog">and many more &rarr;</a></li>
+      </ul>
+    </section>
     <div class="foot-brand">
       <div class="brand"><span class="glyph" aria-hidden="true"><svg viewBox="0 0 290 290"><rect width="140.5" height="140.5" rx="20"/><rect x="149.5" y="149.5" width="140.5" height="140.5" rx="20"/></svg></span> treg</div>
       <div class="note">100% open source</div>
     </div>
     <nav class="foot-cols" aria-label="Site">
       <div class="foot-col"><div class="lab">Explore</div>
-        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/rankings">Rankings</a><a href="/gtm-engineering">GTM playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
+        <a href="/search?ref=landing-footer" onclick="window.TregTracking&&TregTracking.capture('nav_clicked',{target:'tools',from:'landing-footer'})">Tools</a><a href="/catalog">Catalog</a><a href="/enrich-arena">Enrich Arena</a><!--hosted--><a href="/use-cases">Use cases</a><a href="/workflows">Workflows</a><a href="/showcase">Showcase</a><a href="/gtm-engineering">GTM playbook</a><a href="/ai-seo">AI SEO playbook</a><a href="/ai-ads">AI ads playbook</a><a href="/agents">Agents</a><a href="/blog">Blog</a><!--/hosted--></div>
       <div class="foot-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="foot-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
+      <!--hosted--><div class="foot-col"><div class="lab">Compare</div>
+        <a href="/compare/treg-vs-clay">treg vs Clay</a><a href="/compare/treg-vs-composio">treg vs Composio</a><a href="/compare/treg-vs-zapier">treg vs Zapier MCP</a><a href="/compare/treg-vs-apify">treg vs Apify</a><a href="/compare/treg-vs-openrouter">treg vs OpenRouter</a><a href="/compare">All comparisons →</a></div><!--/hosted-->
       <div class="foot-col"><div class="lab">Community</div>
         <a href="https://discord.gg/6mQYYfFMAn" target="_blank" rel="noopener">Discord ↗</a><a href="https://x.com/treg_ai" target="_blank" rel="noopener">X ↗</a></div>
     </nav>
@@ -984,6 +1024,7 @@ document.querySelectorAll('.roles .rv,.bens .rv,.close .rv').forEach(el=>io.obse
    await navigator.clipboard.writeText(document.getElementById('cmd').textContent.trim());
    result.innerHTML='<svg class="copy-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8l3.2 3.2L13 4.5"/></svg><span>copied</span>';
    btn.classList.add('done');btn.setAttribute('aria-label','Copied');status.textContent='Copied';
+   window.TregTracking&&TregTracking.capture('setup_prompt_copied',{from:'hero'});
   }catch(_){
    result.textContent='retry';btn.classList.remove('done');btn.setAttribute('aria-label','Copy failed, please retry');status.textContent='Copy failed, please retry';
   }finally{
@@ -1026,6 +1067,8 @@ const AGENTS=[
 const LOBE='/media/landing/assets/';
 
 /* the role wheel; the agents are a static row, listed one after another */
+/* The page ships the first role and the agents in its own markup, so a reader that runs no
+   script still gets a whole heading. Keep that markup equal to ROLES[0] and AGENTS. */
 const rolewheel=document.getElementById('rolewheel');
 rolewheel.innerHTML=ROLES.map((r,i)=>`<span class="ri grad2${i?'':' on'}">${r.line}</span>`).join('');
 document.getElementById('agentslot').innerHTML=
@@ -1075,7 +1118,7 @@ function setRole(i){
 let roleTimer;
 function startRotation(){
   if(REDUCED) return;
-  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('opening-stage') && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
+  roleTimer=setInterval(()=>{ if(!userTouched && !document.hidden && heroVisible() && !document.documentElement.classList.contains('motion-off') && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.querySelector('#sc-tools :focus')) setRole(roleI+1); },3400);
 }
 function heroVisible(){ return scrollY < innerHeight*.8 }
 function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
@@ -1118,12 +1161,12 @@ function stopRotation(){ userTouched=true; clearInterval(roleTimer); }
      res:'1,204 referring domains · <b>$0.0008 via Majestic</b>'},
     {ask:"find the CMO's work email at acme",
      capn:'Find a work email', n:'9 endpoints',
-     rows:[['quickenrich.io','QuickEnrich','$0.0048/lookup','pick'],
+     rows:[['ai-ark.com','AI Ark','$0.0037/lookup','pick'],
+           ['quickenrich.io','QuickEnrich','$0.0048/lookup','ok'],
            ['trykitt.ai','Kitt','$0.005/lookup','ok'],
-           ['ai-ark.com','AI Ark','$0.0053/lookup','ok'],
            ['tomba.io','Tomba','$0.0089/lookup','ok'],
            ['hunter.io','Hunter','$0.0245/lookup','ok']],
-     res:'j.rivera@acme.com · found · <b>$0.0048 via QuickEnrich</b>'},
+     res:'j.rivera@acme.com · found · <b>$0.0037 via AI Ark</b>'},
     {ask:'trending TikTok sounds in beauty',
      capn:'TikTok trends &amp; sounds', n:'24 endpoints',
      rows:[['tikhub.io','TikHub','$0.001/call','pick'],
@@ -1388,8 +1431,8 @@ async function emailVerify(){
 
 <script src="https://cdn.jsdelivr.net/npm/lenis@1.3.26/dist/lenis.min.js"></script><script src="/media/landing/catalog-drum.js"></script><script src="/media/landing/refinement.js"></script><script src="/media/landing/gateway.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","three/fonts/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/fonts/"}}</script>
-<script src="/media/landing/gateway-loader.js"></script>
 <script src="/media/landing/hero-particles.js"></script>
+<script src="/media/landing/gateway-loader.js"></script>
 <script src="/media/landing/command-beam.js"></script>
 <script>
 // Support chat (Intercom), anonymous visitor mode - loads ONLY when this deployment configured an

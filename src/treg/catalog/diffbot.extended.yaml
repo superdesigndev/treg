@@ -13,9 +13,9 @@
 # before they can replay these entries safely; a catalog row cannot introduce a credential host.
 #
 # Verification traps found only by calling, not documented anywhere:
-#   - diffbot.x.nl-process (nl.diffbot.com) does accept `?token=` as documented; an initial attempt
+#   - diffbot.nl-process (nl.diffbot.com) does accept `?token=` as documented; an initial attempt
 #     that put the token in the JSON body instead (matching a plausible reading of the docs) 401'd.
-#   - diffbot.x.extract-product's first probe target (a Micro Center SKU from the docs' own
+#   - diffbot.extract-product's first probe target (a Micro Center SKU from the docs' own
 #     example) both 403'd and later 404'd — dead/blocked, not a broken endpoint. Retargeted to
 #     books.toscrape.com, a stable public scraping sandbox, which passed cleanly.
 #
@@ -29,8 +29,9 @@
 # separate Bearer-authenticated target is curated in diffbot.yaml.
 #
 # Billing: Diffbot's published credit table (diffbot.com/pricing) prices a single Extract API
-# page fetch at 1 credit (2 credits if `useProxy=default` routes it through Diffbot's datacenter
-# proxy). Crawl and Bulk jobs are billed per PAGE PROCESSED through whichever Extract API
+# page fetch at 1 credit, and at 2 credits through Diffbot's datacenter proxy, which the caller
+# can ask for (`useProxy=default`) and Diffbot also applies by itself on some domains; the Extract
+# rows are priced at 2. Crawl and Bulk jobs are billed per PAGE PROCESSED through whichever Extract API
 # `apiUrl` names, at that API's per-page rate — not a flat per-job charge, so `cost.value` stays
 # null and the rate lives in the note. Natural Language API is 1 credit per 10,000 characters of
 # input (document cap 100,000 chars, request cap 1,000,000 chars).
@@ -75,8 +76,7 @@ source:
     - https://docs.diffbot.com/reference/account
     - https://www.diffbot.com/pricing/
 endpoints:
-  - id: diffbot.x.extract-analyze
-    tier: extended
+  - id: diffbot.extract-analyze
     capability: web.scrape.structured
     platform: web
     host: api.diffbot.com
@@ -101,24 +101,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-analyze.json
+    example_response: examples/diffbot.extract-analyze.json
     docs_url: https://docs.diffbot.com/reference/extract-analyze
 
-  - id: diffbot.x.extract-article
-    tier: extended
+  - id: diffbot.extract-article
     platform: web
     host: api.diffbot.com
     method: GET
@@ -146,24 +146,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.technologyreview.com/2020/09/04/1008156/knowledge-graph-ai-reads-web-machine-learning-natural-language-processing/"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-article.json
+    example_response: examples/diffbot.extract-article.json
     docs_url: https://docs.diffbot.com/reference/article
 
-  - id: diffbot.x.extract-product
-    tier: extended
+  - id: diffbot.extract-product
     platform: web
     host: api.diffbot.com
     method: GET
@@ -185,24 +185,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com. The docs' own example URL (a Micro Center SKU) is dead (403, then 404) — retargeted to books.toscrape.com, a stable public scraping sandbox"
     test_request:
       queryParams: {url: "http://books.toscrape.com/catalogue/a-light-in-the-attic_1000/index.html"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-product.json
+    example_response: examples/diffbot.extract-product.json
     docs_url: https://docs.diffbot.com/reference/product
 
-  - id: diffbot.x.extract-image
-    tier: extended
+  - id: diffbot.extract-image
     platform: web
     host: api.diffbot.com
     method: GET
@@ -223,24 +223,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.diffbot.com/products/extract/"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-image.json
+    example_response: examples/diffbot.extract-image.json
     docs_url: https://docs.diffbot.com/reference/image
 
-  - id: diffbot.x.extract-video
-    tier: extended
+  - id: diffbot.extract-video
     platform: web
     host: api.diffbot.com
     method: GET
@@ -261,24 +261,25 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.youtube.com/watch?v=hFZFjoX2cGg"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-video.json
+    example_response: examples/diffbot.extract-video.json
     docs_url: https://docs.diffbot.com/reference/video
 
-  - id: diffbot.x.extract-discussion
-    tier: extended
+  - id: diffbot.extract-discussion
+    people_data: true
     platform: web
     host: api.diffbot.com
     method: GET
@@ -301,24 +302,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://forum.gl-inet.com/t/ssh-connection-protocol-does-not-work-well-between-vpn-clients/22779"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-discussion.json
+    example_response: examples/diffbot.extract-discussion.json
     docs_url: https://docs.diffbot.com/reference/discussion
 
-  - id: diffbot.x.extract-job
-    tier: extended
+  - id: diffbot.extract-job
     platform: web
     host: api.diffbot.com
     method: GET
@@ -339,24 +340,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.pathai.com/careers/DirectorClinicalOperations-6715804002"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-job.json
+    example_response: examples/diffbot.extract-job.json
     docs_url: https://docs.diffbot.com/reference/job
 
-  - id: diffbot.x.extract-list
-    tier: extended
+  - id: diffbot.extract-list
     platform: web
     host: api.diffbot.com
     method: GET
@@ -377,24 +378,24 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://slashdot.org/"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-list.json
+    example_response: examples/diffbot.extract-list.json
     docs_url: https://docs.diffbot.com/reference/list
 
-  - id: diffbot.x.extract-event
-    tier: extended
+  - id: diffbot.extract-event
     platform: web
     host: api.diffbot.com
     method: GET
@@ -415,26 +416,27 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com, not kg.diffbot.com"
     test_request:
       queryParams: {url: "https://www.eventbrite.com/e/graphql-summit-2018-tickets-46601841362"}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: page
-      source: observed
+      note: 'Priced at the proxied rate: Diffbot bills "Extract 1 page via datacenter proxy" at 2 credits (https://www.diffbot.com/pricing/) and applies that proxy itself on some domains, which "will automatically consume two credits on each call" (https://www.diffbot.com/docs/extract/using-proxies). A page fetched without the proxy costs Diffbot 1 credit.'
+    provenance:
+      source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-31'
-      confidence: verified
-      note: 1 credit per page (2 with useProxy=default) OBSERVED 2026-07-31 — GET /v4/account's daily usage rows reconcile exactly to credits = 25*entities + 1*extractions + 1*nlp on two independent days — 2026-07-28 billed 136 for 5 entities + 10 extractions + 1 nlp, and 2026-07-30 billed 60 for 2 + 9 + 1, which is the whole charge with nothing left over. The 2-credit useProxy=default rate was not exercised and stays documented.
+      checked: '2026-12-02'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.extract-event.json
+    example_response: examples/diffbot.extract-event.json
     docs_url: https://docs.diffbot.com/reference/event
 
-  - id: diffbot.x.crawl-create
+  - id: diffbot.crawl-create
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
-    tier: extended
     capability: web.scrape.job.start
     platform: web
     host: api.diffbot.com
@@ -453,28 +455,31 @@ endpoints:
         urlCrawlPattern: {type: string, required: false, note: "restrict which discovered links get crawled"}
         urlProcessPattern: {type: string, required: false, note: "restrict which crawled pages get sent to the Extract API"}
         crawlDelay: {type: number, required: false, note: "seconds between requests to the same domain"}
-        useProxies: {type: boolean, required: false}
-        obeyRobots: {type: boolean, required: false, note: "set 0 to bypass robots.txt"}
+        useProxies: {type: [boolean, integer], required: false}
+        obeyRobots: {type: [boolean, integer], required: false, note: "set 0 to bypass robots.txt"}
         notifyEmail: {type: string, required: false}
         notifyWebhook: {type: string, required: false}
         repeat: {type: number, required: false, note: "days between automatic re-crawls"}
-      note: "different HOST than base_url — api.diffbot.com. The docs claim Plus-plan-only access; that is not what the API does — a Free-plan token lists crawl jobs fine (verified 2026-07-31 on diffbot.x.crawl-manage)"
-    cost:
-      type: per_result
+      note: "different HOST than base_url — api.diffbot.com. The docs claim Plus-plan-only access; that is not what the API does — a Free-plan token lists crawl jobs fine (verified 2026-07-31 on diffbot.crawl-manage)"
+    price:
       value: null
       currency: credit
       per: 1
       unit: record
+      note: no flat job charge — each page the crawl sends through apiUrl bills at that Extract API's per-page rate (1-2 credits); no single per-call figure to record
+    provenance:
       source: docs
+      source_url: https://www.diffbot.com/pricing/
       checked: '2026-07-28'
       confidence: unknown
-      note: no flat job charge — each page the crawl sends through apiUrl bills at that Extract API's per-page rate (1-2 credits); no single per-call figure to record
+    bill: {miss: charged, error: charged}
     untestable: "starts an open-ended background job that spiders a third-party site and bills per page processed — not safe to blind-call. NOT plan-gated: the docs' Plus-plan claim was disproved on a Free token 2026-07-31"
     docs_url: https://docs.diffbot.com/reference/create-a-crawl
 
-  - id: diffbot.x.crawl-manage
+  - id: diffbot.crawl-manage
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     kind: account
-    tier: extended
+    bill: {miss: free}
     capability: web.scrape.job.status
     platform: web
     host: api.diffbot.com
@@ -494,12 +499,13 @@ endpoints:
       queryParams: {}
     verified: 2026-07-31
     added: '2026-07-28'
-    example_response: examples/diffbot.x.crawl-manage.json
+    example_response: examples/diffbot.crawl-manage.json
     docs_url: https://docs.diffbot.com/reference/manage-a-crawl-job
 
-  - id: diffbot.x.crawl-data
+  - id: diffbot.crawl-data
     added: '2026-07-28'
-    tier: extended
+    kind: account
+    bill: {miss: free}
     capability: web.scrape.job.results
     platform: web
     host: api.diffbot.com
@@ -517,10 +523,10 @@ endpoints:
     untestable: "requires an existing completed crawl job to name; no test target exists until one is run. NOT plan-gated — the docs' Plus-plan claim was disproved on a Free token 2026-07-31"
     docs_url: https://docs.diffbot.com/reference/retrieve-crawl-job-data
 
-  - id: diffbot.x.bulk-create
+  - id: diffbot.bulk-create
+    echoes_credential: true  # the job object's downloadJson and downloadUrls links carry the account token
     added: '2026-07-28'
     kind: account
-    tier: extended
     capability: web.scrape.job.start
     platform: web
     host: api.diffbot.com
@@ -541,22 +547,25 @@ endpoints:
         repeat: {type: number, required: false, note: "days to repeat the job"}
         pageProcessPattern: {type: string, required: false, note: "filter pages by HTML content strings"}
       note: "different HOST than base_url — api.diffbot.com; content-type is application/x-www-form-urlencoded. The path has NO trailing slash — `/v3/bulk/` is rejected with errorCode 457 (confirmed live 2026-07-31)"
-    cost:
-      type: per_result
+    price:
       value: null
       currency: credit
       per: 1
       unit: record
+      note: no flat job charge — each URL processed bills at its apiUrl's per-page rate (1-2 credits); no single per-call figure to record
+    provenance:
       source: docs
+      source_url: https://www.diffbot.com/pricing/
       checked: '2026-07-28'
       confidence: unknown
-      note: no flat job charge — each URL processed bills at its apiUrl's per-page rate (1-2 credits); no single per-call figure to record
+    bill: {miss: charged, error: charged}
     untestable: "starts a real background job that bills per URL processed — not safe to blind-call. NOT plan-gated: GET /v3/bulk answers 200 on a Free token (2026-07-31)"
     docs_url: https://docs.diffbot.com/reference/create-a-bulk-job
 
-  - id: diffbot.x.bulk-data
+  - id: diffbot.bulk-data
     added: '2026-07-28'
-    tier: extended
+    kind: account
+    bill: {miss: free}
     capability: web.scrape.job.results
     platform: web
     host: api.diffbot.com
@@ -574,8 +583,7 @@ endpoints:
     untestable: "requires an existing completed bulk job to name; no test target exists until one is run. NOT plan-gated — it 302s rather than refusing on a Free token (2026-07-31)"
     docs_url: https://docs.diffbot.com/reference/retrieve-bulk-job-data
 
-  - id: diffbot.x.nl-process
-    tier: extended
+  - id: diffbot.nl-process
     platform: web
     host: nl.diffbot.com
     method: POST
@@ -590,30 +598,36 @@ endpoints:
         lang: {type: string, required: false, note: "language hint; sentiment covers 100+ languages, entities/salience cover ~13, facts are English-only"}
       queryParams:
         fields: {type: string, required: false, note: "comma-delimited: entities, sentiment, facts, records, categories, sentences, language, summary", example: "entities,sentiment"}
-      note: "different HOST than base_url — nl.diffbot.com. content-type header may be application/json (default) or application/x-www-form-urlencoded. Token rides in the QUERY STRING as documented — putting it in the JSON body instead 401s"
+      note: "different HOST than base_url — nl.diffbot.com. send a JSON body. Token rides in the QUERY STRING as documented — putting it in the JSON body instead 401s"
     test_request:
       queryParams: {fields: "entities,sentiment"}
       bodyType: json
       body: {content: "Diffbot builds a knowledge graph of the web."}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 10000
+      round: up
       unit: character
+      note: 1 credit per started block of 10,000 characters of text (a document takes up to 100,000)
+    provenance:
       source: docs
       source_url: https://www.diffbot.com/pricing/
-      checked: '2026-07-28'
+      checked: '2026-12-23'
       confidence: documented
-      note: 1 credit per 10,000 characters of input (document cap 100,000 chars; request cap 1,000,000 chars) — scales with input length, no single fixed per-call figure to record
+    reserve: {plugin: diffbot.text_characters, max: '100'}
+    settle: {plugin: diffbot.text_billed}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.nl-process.json
+    example_response: examples/diffbot.nl-process.json
     docs_url: https://docs.diffbot.com/reference/introduction-to-natural-language-api
 
-  - id: diffbot.x.account
+  - id: diffbot.account
+    status: retired
+    status_note: "The answer lists the account's child tokens (sub-keys), which credential masking cannot cover: it masks only the injected key. Retired so a sub-key never reaches the caller; connecting a Diffbot key does not use this row."
+    echoes_credential: true  # the answer's token member is the account token
     kind: account
-    tier: extended
     platform: web
     host: api.diffbot.com
     method: GET
@@ -627,13 +641,8 @@ endpoints:
       note: "different HOST than base_url — api.diffbot.com/v4, not kg.diffbot.com/kg/v3. This is the same URL OAuthProvider DIFFBOT uses as probe_url"
     test_request:
       queryParams: {days: 3}
-    cost:
-      type: free
-      value: 0
-      currency: USD
-      unit: call
-      note: account/usage lookups are not metered
+    price: {value: '0', currency: USD, unit: call, note: account/usage lookups are not metered}
     verified: 2026-07-28
     added: '2026-07-28'
-    example_response: examples/diffbot.x.account.json
+    example_response: examples/diffbot.account.json
     docs_url: https://docs.diffbot.com/reference/account

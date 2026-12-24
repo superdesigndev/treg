@@ -8,24 +8,24 @@ limits: "The shared account is configured for 500 requests/minute, one concurren
 proposed_capabilities:
   web.monitor.pause: "Pause a scheduled web-page monitor"
   web.monitor.resume: "Resume a scheduled web-page monitor"
-async:
-  id_from: id
-  poll:
-    endpoint: scrapegraphai.web.crawl.status
-    param: {in: pathParams, name: id}
-  status:
-    path: status
-    progress: [running, paused]
-    success: [completed]
-    failure: [failed, stopped]
-  result:
-    fetch: scrapegraphai.web.crawl.pages
-    fetch_param: {in: pathParams, name: id, value_from: id}
-  interval: 2
+defaults:
+  async:
+    id_from: id
+    poll:
+      endpoint: scrapegraphai.web.crawl.status
+      param: {in: pathParams, name: id}
+    status:
+      path: status
+      progress: [running, paused]
+      success: [completed]
+      failure: [failed, stopped]
+    result:
+      fetch: scrapegraphai.web.crawl.pages
+      fetch_param: {in: pathParams, name: id, value_from: id}
+    interval: 2
 
 endpoints:
   - id: scrapegraphai.web.scrape
-    async: false
     capability: web.extract
     platform: web
     domain: extract
@@ -38,30 +38,35 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
-        formats: {type: "array[object]", required: true, minItems: 1, maxItems: 1, enum: [{type: markdown}], example: [{type: markdown}], note: "This catalog tool fixes the only format to Markdown; use your own raw tool for multi-format, screenshot, JSON or branding requests."}
-        allowedTypes: {type: "array[string]", required: true, minItems: 1, maxItems: 1, enum: [text/html], example: [text/html], note: "HTML-only keeps PDF page billing out of the fixed one-credit platform price."}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        formats: {type: array, items: {type: object, enum: [{type: markdown}]}, required: true, minItems: 1, maxItems: 1, example: [{type: markdown}], note: "This catalog tool fixes the only format to Markdown; use your own raw tool for multi-format, screenshot, JSON or branding requests."}
+        allowedTypes: {type: array, items: {type: string, enum: [text/html]}, required: true, minItems: 1, maxItems: 1, example: [text/html], note: "HTML-only keeps PDF page billing out of the fixed one-credit platform price."}
       note: "Custom headers, cookies, stealth, PDFs and additional formats are deliberately excluded from this bounded catalog tool. A raw BYOK tool retains the full upstream API."
     test_request:
       body: {url: "https://example.com", formats: [{type: markdown}], allowedTypes: [text/html]}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: A Markdown-only HTML scrape costs one credit. A live call reduced the account balance by exactly one credit; failed requests are documented as free.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "A Markdown-only HTML scrape costs one credit. A live call reduced the account balance by exactly one credit; failed requests are documented as free."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.results.markdown, op: absent}
+    miss: {plugin: scrapegraphai.no_page}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/scrape
     example_response: examples/scrapegraphai.web.scrape.json
 
   - id: scrapegraphai.web.extract
-    async: false
     capability: web.extract
     platform: web
     domain: extract
@@ -74,11 +79,11 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
         prompt: {type: string, required: true, example: "Extract the page title and purpose."}
         schema: {type: object, required: false, note: "Optional JSON Schema for the returned json field."}
         mode: {type: string, required: false, default: normal, enum: [normal, reader, prune]}
-        allowedTypes: {type: "array[string]", required: true, minItems: 1, maxItems: 1, enum: [text/html], example: [text/html], note: "HTML-only keeps PDF page billing out of the fixed five-credit platform price."}
+        allowedTypes: {type: array, items: {type: string, enum: [text/html]}, required: true, minItems: 1, maxItems: 1, example: [text/html], note: "HTML-only keeps PDF page billing out of the fixed five-credit platform price."}
       note: "Raw HTML/Markdown sources, custom fetch configuration and PDFs remain available through a team's raw BYOK tool."
     test_request:
       body:
@@ -86,24 +91,29 @@ endpoints:
         prompt: "Extract the page title and purpose."
         schema: {type: object, properties: {title: {type: string}, purpose: {type: string}}, required: [title]}
         allowedTypes: [text/html]
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: HTML extraction costs five credits without stealth. A live call reduced the balance by exactly five credits; failed requests are documented as free.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "HTML extraction costs five credits without stealth. A live call reduced the balance by exactly five credits; failed requests are documented as free."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.json, op: absent}
+    miss: {when: {path: response.json, op: absent}}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/extract
     example_response: examples/scrapegraphai.web.extract.json
 
   - id: scrapegraphai.web.search
-    async: false
     capability: web.search
     platform: web
     domain: search
@@ -117,33 +127,37 @@ endpoints:
       bodyType: json
       body:
         query: {type: string, required: true, example: "ScrapeGraphAI pricing"}
-        numResults: {type: integer, required: true, min: 1, max: 20, example: 3}
+        numResults: {type: integer, required: false, default: 3, min: 1, max: 20, example: 3}
         format: {type: string, required: true, enum: [markdown], example: markdown}
         timeRange: {type: string, required: false, enum: [past_hour, past_24_hours, past_week, past_month, past_year]}
         locationGeoCode: {type: string, required: false, note: "ISO 3166-1 alpha-2 country code."}
-        allowedTypes: {type: "array[string]", required: true, minItems: 1, maxItems: 1, enum: [text/html], example: [text/html]}
+        allowedTypes: {type: array, items: {type: string, enum: [text/html]}, required: true, minItems: 1, maxItems: 1, example: [text/html]}
       note: "This non-AI search excludes prompt/schema, custom fetch options and PDF processing. Use scrapegraphai.web.search.extract for one structured answer across results."
     test_request:
       body: {query: "ScrapeGraphAI pricing", numResults: 1, format: markdown, allowedTypes: [text/html]}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.format: markdown}, value: 2, times: body.numResults}
-      fallback: {value: 40, note: "The request schema caps platform calls at 20 results, two credits each."}
+    price:
+      table: [{when: [{path: body.format, op: equals, value: markdown}], value: '2', times: body.numResults}]
+      fallback: {value: '40', note: 'The request schema caps platform calls at 20 results, two credits each.'}
       currency: credit
       unit: result
+      note: Search without a prompt costs two credits per requested result. A one-result live call returned one result and reduced the balance by exactly two credits.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "Search without a prompt costs two credits per requested result. A one-result live call returned one result and reduced the balance by exactly two credits."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/search
     example_response: examples/scrapegraphai.web.search.json
 
   - id: scrapegraphai.web.search.extract
-    async: false
     capability: web.search
     platform: web
     domain: search
@@ -157,13 +171,13 @@ endpoints:
       bodyType: json
       body:
         query: {type: string, required: true, example: "ScrapeGraphAI pricing"}
-        numResults: {type: integer, required: true, min: 1, max: 20, example: 1}
+        numResults: {type: integer, required: false, default: 3, min: 1, max: 20, example: 1}
         prompt: {type: string, required: true, example: "Return the listed one-time price of the smallest credit pack."}
         schema: {type: object, required: false, note: "Optional JSON Schema for the top-level json field."}
         format: {type: string, required: true, enum: [markdown], example: markdown}
         timeRange: {type: string, required: false, enum: [past_hour, past_24_hours, past_week, past_month, past_year]}
         locationGeoCode: {type: string, required: false, note: "ISO 3166-1 alpha-2 country code."}
-        allowedTypes: {type: "array[string]", required: true, minItems: 1, maxItems: 1, enum: [text/html], example: [text/html]}
+        allowedTypes: {type: array, items: {type: string, enum: [text/html]}, required: true, minItems: 1, maxItems: 1, example: [text/html]}
     test_request:
       body:
         query: "ScrapeGraphAI pricing"
@@ -172,18 +186,25 @@ endpoints:
         schema: {type: object, properties: {price: {type: string}}, required: [price]}
         format: markdown
         allowedTypes: [text/html]
-    cost:
-      type: per_success
-      table:
-        - {when: {body.format: markdown}, value: 5, times: body.numResults}
-      fallback: {value: 100, note: "The request schema caps platform calls at 20 results, five credits each."}
+    price:
+      table: [{when: [{path: body.format, op: equals, value: markdown}], value: '5', times: body.numResults}]
+      fallback:
+        value: '100'
+        note: The request schema caps platform calls at 20 results, five credits each.
       currency: credit
       unit: result
+      note: Search with a prompt costs five credits per requested result. A one-result live call returned a structured answer and reduced the balance by exactly five credits.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "Search with a prompt costs five credits per requested result. A one-result live call returned a structured answer and reduced the balance by exactly five credits."
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/search
@@ -202,34 +223,32 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
-        formats: {type: "array[object]", required: true, minItems: 1, maxItems: 1, enum: [{type: markdown}], example: [{type: markdown}]}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
+        formats: {type: array, items: {type: object, enum: [{type: markdown}]}, required: true, minItems: 1, maxItems: 1, example: [{type: markdown}]}
         maxPages: {type: integer, required: true, enum: [1], example: 1, note: "The bounded catalog tool crawls one page; use a raw BYOK tool for larger crawls."}
         maxDepth: {type: integer, required: true, enum: [0], example: 0}
         maxLinksPerPage: {type: integer, required: false, min: 1, example: 1}
       note: "The shared-key route is deliberately fixed to one Markdown page: two startup credits plus one page credit. Larger, multi-format and proxied crawls remain available through a raw BYOK tool."
     test_request:
       body: {url: "https://example.com", formats: [{type: markdown}], maxPages: 1, maxDepth: 0, maxLinksPerPage: 1}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.maxPages: 1}, value: 3}
-      fallback: {value: 3, note: "The request schema fixes shared-key crawls to one Markdown page."}
+    price:
+      table: [{when: [{path: body.maxPages, op: equals, value: 1}], value: '3'}]
+      fallback: {value: '3', note: The request schema fixes shared-key crawls to one Markdown page.}
       currency: credit
       per: 1
       unit: call
+      note: A crawl costs two startup credits plus the selected scrape-format cost for each page. A completed one-page Markdown crawl reduced the balance by exactly three credits.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "A crawl costs two startup credits plus the selected scrape-format cost for each page. A completed one-page Markdown crawl reduced the balance by exactly three credits."
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/crawl/start
     example_response: examples/scrapegraphai.web.crawl.json
 
   - id: scrapegraphai.web.crawl.status
-    async: false
     kind: utility
     capability: web.crawl.status
     platform: web
@@ -244,14 +263,18 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "b1e1f0cc-30a8-442a-b9ec-5c893b336c7f"}
     test_request: {pathParams: {id: "b1e1f0cc-30a8-442a-b9ec-5c893b336c7f"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Polling an existing crawl consumes no credits and does not count toward the documented request limit."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Polling an existing crawl consumes no credits and does not count toward the documented request limit.
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/crawl/get-status
     example_response: examples/scrapegraphai.web.crawl.status.json
 
   - id: scrapegraphai.web.crawl.pages
-    async: false
     kind: utility
     capability: web.crawl.results
     platform: web
@@ -272,14 +295,18 @@ endpoints:
     test_request:
       pathParams: {id: "b1e1f0cc-30a8-442a-b9ec-5c893b336c7f"}
       queryParams: {limit: 10, cursor: 0}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading pages from an existing crawl consumes no credits and does not count toward the documented request limit."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Reading pages from an existing crawl consumes no credits and does not count toward the documented request limit.
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/crawl/pages
     example_response: examples/scrapegraphai.web.crawl.pages.json
 
   - id: scrapegraphai.web.monitor.create
-    async: false
     capability: web.monitor.create
     platform: web
     domain: monitor
@@ -291,34 +318,34 @@ endpoints:
     input:
       bodyType: json
       body:
-        url: {type: string, required: true, format: uri, example: "https://example.com"}
+        url: {type: string, required: true, format: url, example: "https://example.com"}
         name: {type: string, required: true, example: "Homepage watch"}
         interval: {type: string, required: true, example: "0 9 * * *", note: "Five-field cron expression in UTC."}
-        formats: {type: "array[object]", required: true, example: [{type: markdown}], note: "Same format-object shape as Scrape."}
-        webhookUrl: {type: string, required: false, format: uri}
+        formats: {type: array, items: {type: object}, required: true, example: [{type: markdown}], note: "Same format-object shape as Scrape."}
+        webhookUrl: {type: string, required: false, format: url}
         fetchConfig: {type: object, required: false}
       note: "BYOK only: every scheduled tick can spend credits later, outside the foreground treg call. The first tick runs immediately."
     test_request:
       body: {url: "https://example.com", name: "treg live verification", interval: "*/30 * * * *", formats: [{type: markdown}]}
-    cost:
-      type: per_success
-      value: 6
-      table_min: 1
+    price:
+      value: '6'
       currency: credit
       per: 1
       unit: call
+      display: {unit: call, maximum: true}
+      note: Each tick costs the selected format total, plus five credits when a change is detected. The live create triggered an immediate changed Markdown tick and used six credits. Future unchanged Markdown ticks cost one.
+    provenance:
       source: observed
       source_url: https://scrapegraphai.com/pricing
       checked: '2026-09-24'
       confidence: verified
-      note: "Each tick costs the selected format total, plus five credits when a change is detected. The live create triggered an immediate changed Markdown tick and used six credits. Future unchanged Markdown ticks cost one."
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/create
     example_response: examples/scrapegraphai.web.monitor.create.json
 
   - id: scrapegraphai.web.monitor.list
-    async: false
     capability: web.monitor.list
     platform: web
     domain: monitor
@@ -329,14 +356,14 @@ endpoints:
     summary: List every scheduled monitor on the connected account.
     input: {}
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Listing monitors consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Listing monitors consumes no credits.}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.list.json
 
   - id: scrapegraphai.web.monitor.get
-    async: false
     capability: web.monitor.get
     platform: web
     domain: monitor
@@ -349,14 +376,14 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
     test_request: {pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading a monitor consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Reading a monitor consumes no credits.}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.get.json
 
   - id: scrapegraphai.web.monitor.update
-    async: false
     capability: web.monitor.update
     platform: web
     domain: monitor
@@ -370,23 +397,27 @@ endpoints:
         id: {type: string, required: true, example: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
       bodyType: json
       body:
-        url: {type: string, required: false, format: uri}
+        url: {type: string, required: false, format: url}
         name: {type: string, required: false}
         interval: {type: string, required: false, example: "0 */6 * * *"}
-        formats: {type: "array[object]", required: false}
-        webhookUrl: {type: string, required: false, format: uri}
+        formats: {type: array, items: {type: object}, required: false}
+        webhookUrl: {type: string, required: false, format: url}
         fetchConfig: {type: object, required: false}
     test_request:
       pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
       body: {interval: "0 */6 * * *"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Updating monitor configuration consumes no credits; later ticks remain billable."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Updating monitor configuration consumes no credits; later ticks remain billable.
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.update.json
 
   - id: scrapegraphai.web.monitor.pause
-    async: false
     capability: web.monitor.pause
     platform: web
     domain: monitor
@@ -399,14 +430,14 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
     test_request: {pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Pausing consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Pausing consumes no credits.}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.pause.json
 
   - id: scrapegraphai.web.monitor.resume
-    async: false
     capability: web.monitor.resume
     platform: web
     domain: monitor
@@ -419,14 +450,18 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
     test_request: {pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Resuming consumes no credits; subsequent ticks are billable."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Resuming consumes no credits; subsequent ticks are billable.
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.resume.json
 
   - id: scrapegraphai.web.monitor.activity
-    async: false
     capability: web.monitor.activity
     platform: web
     domain: monitor
@@ -441,14 +476,14 @@ endpoints:
       queryParams:
         cursor: {type: string, required: false, note: "Pass nextCursor from the previous response to read older ticks."}
     test_request: {pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading tick activity consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Reading tick activity consumes no credits.}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
     example_response: examples/scrapegraphai.web.monitor.activity.json
 
   - id: scrapegraphai.web.monitor.delete
-    async: false
     capability: web.monitor.delete
     platform: web
     domain: monitor
@@ -461,7 +496,8 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "ebecd261-4943-4b4f-be77-868fc3f9031b"}
     test_request: {pathParams: {id: "ebecd261-4943-4b4f-be77-868fc3f9031b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Deleting a monitor consumes no credits."}
+    price: {value: '0', currency: USD, unit: call, note: Deleting a monitor consumes no credits.}
+    async: null
     verified: '2026-09-24'
     added: '2026-09-24'
     docs_url: https://docs.scrapegraphai.com/api-reference/endpoint/monitor/manage
