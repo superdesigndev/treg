@@ -114,6 +114,9 @@ PROVENANCE = {"source": "docs", "source_url": "https://example.com/pricing", "ch
     ({"reserve": {"plugin": "Demo-Hold", "max": "1"}, "price": {"value": "0"}}, "<module>.<function>"),
     ({"cost": {"type": "free"}, "price": {"value": "0"}}, "cost: Extra inputs are not permitted"),
     ({"call_note": "x", "price": {"value": "0"}}, "call_note"),
+    ({"observed_time": 2, "price": {"value": "0"}}, "observed_time"),
+    ({"scope_gap": "x", "price": {"value": "0"}}, "scope_gap"),
+    ({"authorization_method": "x", "price": {"value": "0"}}, "authorization_method"),
 ])
 def test_the_v2_row_refuses_each_invalid_shape(keys, message):
     from treg.domain.catalog.schema.files import parse_row

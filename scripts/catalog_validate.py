@@ -71,7 +71,6 @@ from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import outcome, params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
-from treg.domain.catalog.schema.common import RETIRED_KEYS  # noqa: E402
 from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import served_location  # noqa: E402
 
@@ -1642,13 +1641,9 @@ _RESTATED = {"price": (schema.v2.Price, ("currency", "unit", *_UNIT_PRICE_KEYS))
              "bill": (schema.v2.Bill, ("miss", "error", "free_when"))}
 
 
-def check_redundant_keys(ep: dict, where: str, errors: list[str]) -> None:
-    """A row, as written, states no fact the loader already derives and no retired key."""
+def check_derived_platform(ep: dict, where: str, errors: list[str]) -> None:
     if ep.get("capability") and "platform" in ep:
         fail(errors, where, "remove platform: it is the first segment of the row's capability")
-    for key, reason in RETIRED_KEYS.items():
-        if key in ep:
-            fail(errors, where, f"remove {key}: {reason}")
 
 
 def check_partial_override(ep: dict, defaults: dict | None, where: str, errors: list[str]) -> None:
@@ -1774,7 +1769,7 @@ def main(argv: list[str]) -> int:
         known = capabilities | proposed
 
         for ep in data["endpoints"]:
-            check_redundant_keys(ep, f"{name}:{ep.get('id', '<no id>')}", errors)
+            check_derived_platform(ep, f"{name}:{ep.get('id', '<no id>')}", errors)
             check_partial_override(ep, defaults.get(service), f"{name}:{ep.get('id', '<no id>')}", errors)
             ep = schema.merge(ep, defaults.get(service))
             eid = ep.get("id", "<no id>")
