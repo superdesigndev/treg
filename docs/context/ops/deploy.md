@@ -961,7 +961,8 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     condition allows. ClickHouse must go on filling as before.
 20. Keep `callrecord_legacy` until every row in it has been compared with ClickHouse. Nothing here drops it
     or reads it for a user. An erasure by call and a team deletion still reach it. But its error evidence is
-    in no other place, and `find-call-data` does not look there: until the evidence window has passed, search
+    in no other place: ClickHouse has none of any call, so look here for what a call before `whole_from`
+    failed with, by its `call_ref`. `find-call-data` does not look here either: until the evidence window has passed, search
     `error_request` and `error_response` of the team's rows there by hand for each value that is asked about,
     and add the `call_ref` of each hit to the erasure.
 
