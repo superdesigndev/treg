@@ -11,6 +11,7 @@ from ..config import TREG_USER_AGENT
 
 BASE_URL = "https://platform.computesdk.com"
 _TIMEOUT = httpx.Timeout(20.0, connect=10.0)
+RawHeaders = tuple[tuple[bytes, bytes], ...]
 
 
 class SandboxReadError(RuntimeError):
@@ -21,12 +22,13 @@ class SandboxReadError(RuntimeError):
         self.status = status
 
 
-async def sandbox(client: httpx.AsyncClient, key: str, sandbox_id: str) -> dict:
+async def sandbox(client: httpx.AsyncClient, key: str, sandbox_id: str,
+                  client_code: RawHeaders = ()) -> dict:
     try:
         response = await client.get(
             f"{BASE_URL}/api/v1/sandboxes/{quote(sandbox_id, safe='')}",
-            headers={"Authorization": f"Bearer {key}", "User-Agent": TREG_USER_AGENT,
-                     "Accept": "application/json"}, timeout=_TIMEOUT)
+            headers=[(b"authorization", f"Bearer {key}".encode()), (b"user-agent", TREG_USER_AGENT.encode()),
+                     (b"accept", b"application/json"), *client_code], timeout=_TIMEOUT)
         body = response.json() if response.status_code == 200 else None
     except (httpx.HTTPError, ValueError):
         raise SandboxReadError(0) from None

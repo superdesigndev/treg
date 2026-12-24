@@ -1060,18 +1060,22 @@ def _bytes_response(
 
 
 async def _compensate_managed_create(
-    mk: MarketplaceCall, upstream_id: str, secrets: dict, upstream_client,
+    mk: MarketplaceCall, upstream_id: str, org_id: int, secrets: dict, upstream_client,
 ) -> bool:
     """Best-effort delete after the provider accepted a create treg could not assign."""
     cleanup_id = str((mk.managed_resource or {}).get("cleanup_endpoint") or "")
-    cleanup = catalog_store.load().by_id.get(cleanup_id)
+    catalog = catalog_store.load()
+    cleanup = catalog.by_id.get(cleanup_id)
     provider = oauth_providers.get(mk.provider)
     if not cleanup or provider is None:
         return False
     url = provider.base_url.rstrip("/") + "/" + str(cleanup["path"]).lstrip("/")
     url = url.replace("{id}", quote(upstream_id, safe=""))
+    raw_headers = tag_shared_client(
+        (), catalog.client_headers.get(mk.provider), mk.provider, org_id,
+    ) if mk.tier == "platform" else ()
     request = UpstreamRequest(
-        method="DELETE", raw_headers=(), query_items=(), body_stream=_empty_body,
+        method="DELETE", raw_headers=raw_headers, query_items=(), body_stream=_empty_body,
         has_body=False,
     )
     try:
@@ -1138,7 +1142,7 @@ async def _apply_managed_resource_result(
             ) from exc
         except Exception as exc:
             cleaned = await _compensate_managed_create(
-                mk, upstream_id, secrets, upstream_client)
+                mk, upstream_id, caller.org_id, secrets, upstream_client)
             logging.getLogger("treg.provider_resources").error(
                 "PLATFORM RESOURCE NOT RECORDED: %s %s; compensation_deleted=%s",
                 mk.provider, upstream_id, cleaned, exc_info=True,

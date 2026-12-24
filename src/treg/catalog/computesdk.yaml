@@ -9,6 +9,8 @@ source:
   openapi: https://platform.computesdk.com/openapi.json
   curated: '2026-12-23'
 pricing_url: https://www.computesdk.com/pricing
+# ComputeSDK records this on each sandbox and can keep a request to that customer's (relay rewrite 6).
+client_header: x-computesdk-customer
 limits: "On treg's key a sandbox is xsmall to large, starts with a lifetime of 1 minute to 1 hour and extends to 4 hours in total. You pay the lifetime when it starts; destroying it early refunds nothing. Pausing and snapshots need your own key. Not for hosting a website: the sandbox and its public link are gone when its time ends."
 cache: forbidden
 proposed_capabilities:

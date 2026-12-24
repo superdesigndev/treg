@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -21,6 +22,7 @@ from treg.config import get_settings
 from treg.domain import money, provider_resources
 from treg.infra import computesdk as computesdk_api
 from treg.infra.db import session_maker
+from treg.infra.upstream.relay import shared_client_code
 from treg.models import CallCharge, CallRecord, LedgerEntry, ProviderResource
 from treg.timeutil import utcnow_naive
 
@@ -45,6 +47,7 @@ class ComputeSDK:
         self.sandboxes: dict[str, dict] = {}
         self.sent: list[tuple[str, str, object, str]] = []
         self.refuse: tuple[int, dict] | None = None
+        self.customers: list[tuple[str, list[str]]] = []
 
     def _answer(self, method: str, path: str, body: dict) -> tuple[int, dict]:
         parts = path.strip("/").split("/")[3:]
@@ -89,6 +92,8 @@ class ComputeSDK:
         key = "treg" if any("platform_setting" in b for b in tool.bindings or []) else "own"
         path = httpx.URL(upstream_url).path
         self.sent.append((request.method, path, body, key))
+        self.customers.append((request.method, [v.decode() for k, v in request.raw_headers
+                                                if k.lower() == b"x-computesdk-customer"]))
         status, answer = self.refuse or self._answer(request.method, path, body)
 
         async def _stream():
@@ -324,7 +329,7 @@ async def test_the_live_status_uses_tregs_key_and_is_remembered(clients: AsyncCl
     computesdk.sandboxes[second].update(status="destroyed", destroyedAt=computesdk.sandboxes[second]["createdAt"])
     keys = []
 
-    async def read(_client, key, sandbox_id):
+    async def read(_client, key, sandbox_id, _client_code):
         keys.append(key)
         return {"sandbox": computesdk.sandboxes[sandbox_id]}
 
@@ -342,13 +347,67 @@ async def test_the_live_status_uses_tregs_key_and_is_remembered(clients: AsyncCl
 async def test_a_status_that_cannot_be_read_says_so_and_changes_nothing(clients, computesdk, monkeypatch):
     await _start(clients)
 
-    async def read(_client, _key, _sandbox_id):
+    async def read(_client, _key, _sandbox_id, _client_code):
         raise computesdk_api.SandboxReadError(503)
 
     monkeypatch.setattr(computesdk_api, "sandbox", read)
     [row] = (await clients.get(f"/orgs/{await _org_id(clients)}/provider-resources/status")).json()
     assert row["error"] == "the provider did not answer"
     assert len(await _listed(clients)) == 1
+
+
+# ---- whose sandbox it is, as ComputeSDK sees it ----------------------------------------------------
+
+@pytest.fixture
+def client_codes(monkeypatch, computesdk):
+    monkeypatch.setenv("TREG_CLIENT_ID_SECRET", "test-secret")
+    get_settings.cache_clear()
+
+
+async def test_every_call_on_tregs_key_names_the_team_and_an_own_key_names_none(
+        clients: AsyncClient, computesdk, client_codes):
+    code = shared_client_code("test-secret", "computesdk", await _org_id(clients))
+    forged = {"X-ComputeSDK-Customer": "another-team"}
+    r = await clients.post("/call/computesdk.sandboxes.create", json=START, headers=forged)
+    assert r.status_code == 201, r.text
+    at = f"?id={r.json()['sandbox']['id']}"
+    assert (await clients.get(f"/call/computesdk.sandboxes.get{at}", headers=forged)).status_code == 200
+    assert (await clients.delete(f"/call/computesdk.sandboxes.destroy{at}")).status_code == 200
+    assert computesdk.customers == [("POST", [code]), ("GET", [code]), ("DELETE", [code])]
+
+    await _own_key(clients)
+    assert (await clients.post("/call/computesdk.sandboxes.create", json=START)).status_code == 201
+    assert computesdk.customers[-1] == ("POST", [])
+
+
+async def test_the_live_status_names_the_team(clients: AsyncClient, computesdk, client_codes):
+    sandbox_id = await _start(clients)
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append((request.url.path, request.headers["authorization"],
+                      request.headers.get("x-computesdk-customer")))
+        return httpx.Response(200, json={"sandbox": computesdk.sandboxes[sandbox_id]})
+
+    org_id = await _org_id(clients)
+    async with httpx.AsyncClient(transport=httpx.MockTransport(answer)) as upstream:
+        [status] = await resources_app.statuses_for_caller(SimpleNamespace(org_id=org_id), upstream_client=upstream)
+    assert status["error"] is None
+    assert asked == [(f"/api/v1/sandboxes/{sandbox_id}", f"Bearer {TREG_KEY}",
+                      shared_client_code("test-secret", "computesdk", org_id))]
+
+
+async def test_a_sandbox_treg_could_not_record_is_destroyed_in_the_teams_name(
+        clients: AsyncClient, computesdk, client_codes, monkeypatch):
+    async def broken(*_args, **_kwargs):
+        raise RuntimeError("the row could not be written")
+
+    monkeypatch.setattr(provider_resources, "register", broken)
+    r = await clients.post("/call/computesdk.sandboxes.create", json=START)
+    assert r.status_code == 502, r.text
+    code = shared_client_code("test-secret", "computesdk", await _org_id(clients))
+    assert computesdk.customers == [("POST", [code]), ("DELETE", [code])]
+    assert computesdk.sandboxes["sbx_1"]["status"] == "destroyed"
 
 
 # ---- a team's own key ----------------------------------------------------------------------------
