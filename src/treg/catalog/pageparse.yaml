@@ -6,13 +6,13 @@ source:
   openapi: https://api.pageparse.dev/openapi.json
   curated: '2026-12-12'
 limits: "One document per request: up to 100 pages and 25 MB."
-pricing_url: https://pageparse.dev
+pricing_url: https://pageparse.dev/pricing
 proposed_capabilities:
   web.document.extract: "Read a PDF or image link as Markdown, with OCR"
 proposed_people_data:
   web.document.extract: true
 defaults:
-  provenance: {source: docs, source_url: 'https://pageparse.dev', checked: '2026-12-12', confidence: documented}
+  provenance: {source: docs, source_url: 'https://pageparse.dev/pricing', checked: '2026-12-24', confidence: documented}
 endpoints:
   - id: pageparse.web.document.extract
     added: '2026-12-12'
@@ -32,6 +32,6 @@ endpoints:
       note: "HTML pages are refused with 415. A link that does not download answers 422 and is not billed. Documents over 100 pages answer 413."
     test_request: {body: {url: "https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf"}}
     # Billed per page parsed; the answer states the charge in cost_usd (and the pages in billed_pages).
-    price: {value: '0.001', currency: USD, per: 1, unit: page, note: "Every page of the document is billed; failed requests are free."}
+    price: {value: '0.0001', currency: USD, per: 1, unit: page, note: "Every page of the document is billed; failed requests are free."}
     settle: {reported: {path: response.cost_usd, unit: usd}}
     docs_url: https://api.pageparse.dev/docs
