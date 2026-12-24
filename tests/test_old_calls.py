@@ -665,6 +665,25 @@ async def test_a_turn_that_does_not_come_ends_within_the_reads_time(database, mo
     assert len(asked) == old_calls._PER_TEAM and took < 1.5
 
 
+async def test_a_read_that_waited_and_then_hangs_ends_within_its_whole_time(database, monkeypatch):
+    monkeypatch.setattr(clickhouse, "TIMEOUT_S", 2)
+    clock = asyncio.get_running_loop().time
+    async with server(monkeypatch, None) as asked:
+        first = reads(old_calls._PER_TEAM)
+        await until(lambda: len(asked) == old_calls._PER_TEAM)
+        began = clock()
+        last = asyncio.create_task(old_calls.by_id(scope(), LINE, 1000))
+        await asyncio.sleep(0.6)
+        assert len(asked) == old_calls._PER_TEAM
+        first[0].cancel()
+        with pytest.raises(OldCallsUnavailable):
+            await last
+        took = clock() - began
+        await asyncio.gather(*first, return_exceptions=True)
+    assert len(asked) == old_calls._PER_TEAM + 1   # it had its turn, and its query was sent
+    assert 1.9 < took < 2.4
+
+
 async def test_a_refusal_by_the_teams_limit_is_logged_apart_and_rarely(held, monkeypatch, caplog):
     clock = SimpleNamespace(now=100.0)
     monkeypatch.setattr(old_calls, "time", SimpleNamespace(monotonic=lambda: clock.now))
