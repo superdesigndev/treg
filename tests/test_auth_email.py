@@ -294,12 +294,24 @@ async def test_fallback_true_with_no_config_works_normally(client):
 
 async def test_fallback_code_works_for_verification(client, monkeypatch):
     """The OTP sent via fallback sender can be verified normally."""
+    from treg import email as email_sender
+
+    delivered = {}
+
+    async def capture_send(email, code, ttl_minutes=10, *, fallback=False):
+        delivered[email] = code
+        return True
+
     monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
-    r = await client.post("/auth/email/start", json={"email": "user6@example.test", "fallback": True})
+    monkeypatch.setattr(email_sender, "send_otp", capture_send)
+
+    email = "user6@example.test"
+    r = await client.post("/auth/email/start", json={"email": email, "fallback": True})
     assert r.status_code == 200
     data = r.json()
-    code = data.get("dev_code")
-    assert code, "dev_code should be present in dev mode"
+    # On Postgres, dev_code is not exposed; get from the captured send instead
+    code = data.get("dev_code") or delivered.get(email)
+    assert code, "code should be delivered via send_otp or dev_code"
 
-    verify = await client.post("/auth/email/verify", json={"email": "user6@example.test", "code": code})
+    verify = await client.post("/auth/email/verify", json={"email": email, "code": code})
     assert verify.status_code == 200

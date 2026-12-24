@@ -584,6 +584,11 @@
           "email": {
             "title": "Email",
             "type": "string"
+          },
+          "fallback": {
+            "default": false,
+            "title": "Fallback",
+            "type": "boolean"
           }
         },
         "required": [
@@ -5351,7 +5356,7 @@
     },
     "/auth/email/start": {
       "post": {
-        "description": "Prove ownership of an email: mint a 6-digit code. With no mail sender yet, dev mode returns\n+ logs it (so dummy emails are testable); prod will email it instead. Throttled per-email AND per-IP\n(sliding window) so this open endpoint can't be used to email-bomb an inbox or reset the OTP\nbrute-force counter at will. All this state is in the DB (survives restart, correct multi-instance).",
+        "description": "Prove ownership of an email: mint a 6-digit code. With no mail sender yet, dev mode returns\n+ logs it (so dummy emails are testable); prod will email it instead. Throttled per-email AND per-IP\n(sliding window) so this open endpoint can't be used to email-bomb an inbox or reset the OTP\nbrute-force counter at will. All this state is in the DB (survives restart, correct multi-instance).\n\nWhen `fallback: true` and `otp_fallback_from` is configured, the OTP is sent from the fallback\naddress (a secondary transactional domain isolated from bulk/marketing sends). The response\nincludes `fallback_sender` with the address the user should look for.",
         "operationId": "auth_email_start_auth_email_start_post",
         "requestBody": {
           "content": {

@@ -30,7 +30,7 @@ def sent_otps(monkeypatch):
 
     sent = {}
 
-    async def _capture(email: str, code: str, ttl_minutes: int = 10) -> bool:
+    async def _capture(email: str, code: str, ttl_minutes: int = 10, **kwargs) -> bool:
         sent[email] = code
         return True
 
