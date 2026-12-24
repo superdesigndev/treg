@@ -50,16 +50,24 @@ Take the first case that holds. The MCP tools or the CLI is enough; having both 
    or, in an app that takes MCP servers, add `{BASE}/mcp/` and sign in when it asks. Given a team
    token, `curl -fsSL {BASE}/install.sh | sh -s -- --token <token>` does both steps at once.
 
-   The installer names treg's other skills without installing them. Leave them until the first call
-   returns real data; then tell the human in one sentence each what they do
-   (`{BASE}/.well-known/skills/index.json`) and run `treg skill bootstrap --skills <name>,<name>` for
-   the ones they pick.
+**Only right after setting treg up: make one small real call and show the result.** One call, never a
+loop, on public data that fits their work, never about them, a private person or the project's
+private details, under $0.01 or on a free route. Say what you called and its cost, then offer more.
+Ask first if they asked only for the install, said not to spend, or the credit is missing or held
+back. A task they already gave is the first call: the Money rules apply.
+<!--routed-->
+Example: `treg call treg.tiktok.search.videos -H 'X-Treg-Route-Max-Cost: 0.01' --data '{"q":"<topic>"}'`
+<!--/routed-->
+After real data, name treg's other skills in one sentence each
+(`{BASE}/.well-known/skills/index.json`) and run `treg skill bootstrap --skills <name>,<name>` for
+the ones they pick.
 <!--/store:setup-->
 
-Everything runs in the **active team**: `treg org use <slug>` switches it, `treg invites` lists
-invitations and `treg accept <org-slug>` takes one. A new verified account gets $1.00 of credit once,
-on its first eligible team; aliases of one inbox share it. An account can be left without it:
-`treg balance` then says so, and calls need a top-up first.
+Everything runs in the **active team**, and a token reaches only that team's tools.
+`treg org use <slug>` switches it, `treg invites` lists invitations and `treg accept <org-slug>`
+takes one. A new verified account gets $1.00 of credit once, on its first eligible team; aliases of
+one inbox share it. An account can be left without it: `treg balance` then says so, and calls need a
+top-up first.
 
 **Over MCP** (`{BASE}/mcp/`), tools replace the CLI:
 
@@ -202,8 +210,7 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 
 - **What you were charged** is the header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd` over
   MCP; the CLI prints it on stderr), never anything in the provider's body. Keep `X-Treg-Call-Id` with
-  it: it is the id to quote, and `GET {BASE}/calls/<call id>/result` returns an answer you lost. On a
-  generation task the amount is **reserved** until the task is done.
+  it: it is the id to quote, and `GET {BASE}/calls/<call id>/result` returns an answer you lost.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `unit: row` is priced per
   returned row, and its `~$/call` assumes a 20-row page. `unit: target`, `domain` or `keyword` is
   priced per thing you ask about: a body listing ten domains pays for ten.
@@ -262,8 +269,6 @@ On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) nam
 falls back by itself.
 <!--/routed-->
 
-The full failure table, with what each one charged: `{BASE}/calling.md`.
-
 ## Retrying without paying twice
 
 Send an `Idempotency-Key` header (`idempotency_key` over MCP) on any call you may need to repeat, and
@@ -316,11 +321,10 @@ treg call intercom conversations?per_page=5   # <tool-name> and the upstream pat
 
 Over HTTP that is `{BASE}/call/<tool-name>/<path>`, or the upstream URL behind the prefix,
 `{BASE}/call/https://api.intercom.io/me`, with `X-Treg-Token: <token>`; a personal sign-in token also
-needs `X-Treg-Org: <team-slug>`. treg injects the credential and relays the rest unchanged.
+needs `X-Treg-Org: <team-slug>`.
 
 **Connect a key for catalog calls** with `treg connections connect --provider <provider>`: a consent
-screen for OAuth, a hidden prompt (or `--key-stdin`) for a key. From then on the team's calls to that
-provider use its key and are not billed.
+screen for OAuth, a hidden prompt (or `--key-stdin`) for a key.
 
 **Managed Auth: acting for your end users.** A product built on treg can let each of its end users
 connect their own account (Instagram, Search Console, ...) through treg's app, then call catalog
@@ -377,10 +381,8 @@ and never change charges. Without the command or the tool, see the
 <!--store:advice-->
 - **Follow the next step an answer names**: a `help` line, `_treg.advice`, an error body.
 <!--/store:advice-->
-- **Never ask for or paste a provider key.** Register it once; the team calls it without holding it.
+- **Never ask for or paste a provider key.**
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against
   the token that made it.
-- **Everything is scoped to the active team.** A token reaches that team's tools and nobody else's.
-- **treg relays, it does not interpret.** A provider's status and body are the provider's truth.
 - More: `{BASE}/llms.txt` (the overview) and the [tutorial]({BASE}/tutorial.md).

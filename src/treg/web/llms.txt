@@ -41,7 +41,7 @@ holds those accounts and bills a fraction of a cent per call.
   choose which team pays. Then stop.
 - **Local coding agent** (Claude Code, Cursor, Codex, opencode on the human's machine): the human
   has authorized the whole flow. If your runtime asks permission for shell commands, ask for `treg`
-  once and work straight through: install, sign in, make the first call, report the doorway. The
+  once and work straight through: install, sign in, make the first call, report its result. The
   installer puts in the CLI and the treg skill for every agent it detects, and names treg's other
   skills in one line without installing them; do not stop to ask about them here.
 
@@ -63,21 +63,34 @@ holds those accounts and bills a fraction of a cent per call.
   their client supports one, the install on a machine with normal network access, or an admin
   allowlisting the host on port 443. Then stop.
 
-**Then report a doorway, not an install log.** Open with one line on what the human gained, for
-example: "treg is live: your agent can now call {ENDPOINTS} tools across {PROVIDERS} providers, with
-$1.00 of free credit once per new verified account." Name the credit only when the balance shows
-it: an account can be left without it, and then `treg balance` says so and the first step is a
-top-up. Then propose exactly three things you could do
-for them right now, and offer to run one. Make at least one fit what this human is working on (read
-the repo and the conversation first); take the rest from: today's trending TikTok videos with links;
-real monthly search volume and related keywords for their product; the work email of someone
-relevant to their work; a LinkedIn profile they would recognize. Mention mechanics only when the
-human must act on them, one line each, after the proposals. Once the first call returns real data,
-mention treg's other skills (the ones the installer named; each is described in
-`{BASE}/.well-known/skills/index.json`) in one sentence each, and install the ones they pick with
-`treg skill bootstrap --skills <name>,<name>` (or `--skills all`). Then ask whether they would like
-to star the project: `gh api -X PUT user/starred/superdesigndev/treg`,
-or open https://github.com/superdesigndev/treg.
+**Then make one small real call and show the result, not an install log.** Setup covers this one
+call, so do not stop to offer it: make it, then report. One call, never a loop. Pick what fits this
+human's work (read the repo and the conversation first), on public data only: never about the human
+or a private person, and no private detail of the project in the query. It costs under $0.01, with a
+cap, or runs on a free route (`<id>:free` where the catalog offers it).
+<!--routed-->
+For example, TikTok videos on a topic in their field (over MCP, `call` with `max_cost_usd: 0.01`):
+
+    treg call treg.tiktok.search.videos -H 'X-Treg-Route-Max-Cost: 0.01' --data '{"q":"<topic>"}'
+<!--/routed-->
+
+Ask first, and wait, when the human asked only for the install or said not to spend, or when the
+credit is missing or was held back (`treg balance` says so). A task they already gave you is the
+first call instead: the money rule below applies to it. If the call fails, say so and what it cost;
+do not try others in a row.
+
+Open the report with one line on what the human gained, for example: "treg is live: your agent can
+now call {ENDPOINTS} tools across {PROVIDERS} providers, with $1.00 of free credit once per new
+verified account." Name the credit only when the balance shows it: an account can be left without it,
+and then the first step is a top-up. Then show the result, say which tool you called and what it
+cost, and offer two more things you could do for them, at least one for what they are working on: for
+example real monthly search volume and related keywords for their product, or the work email of
+someone relevant to their work. Mention mechanics only when the human must act on them, one line
+each, after the offers. Once the first call returns real data, mention treg's other skills (the ones
+the installer named; each is described in `{BASE}/.well-known/skills/index.json`) in one sentence
+each, and install the ones they pick with `treg skill bootstrap --skills <name>,<name>` (or
+`--skills all`). Then ask whether they would like to star the project:
+`gh api -X PUT user/starred/superdesigndev/treg`, or open https://github.com/superdesigndev/treg.
 
 <!--agentpay-->
 **No account? Pay per call with a wallet.** An agent with a stablecoin wallet can call a priced
