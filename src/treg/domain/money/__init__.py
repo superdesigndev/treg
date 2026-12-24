@@ -1192,6 +1192,15 @@ async def entries_of(db: AsyncSession, org_id: int, *, limit: int = 50, offset: 
     return list(rows)
 
 
+async def noted_credits_of(db: AsyncSession, org_id: int, *, limit: int = 20) -> list[LedgerEntry]:
+    """The team's credits that carry a `customer_note`, newest first."""
+    note = LedgerEntry.meta["customer_note"].as_string()
+    return list((await db.execute(
+        select(LedgerEntry).where(LedgerEntry.org_id == org_id, LedgerEntry.kind == "grant", note.is_not(None))
+        .order_by(LedgerEntry.created_at.desc(), LedgerEntry.id.desc()).limit(limit)
+    )).scalars().all())
+
+
 async def open_holds_of(db: AsyncSession, org_id: int) -> list[Hold]:
     rows = (await db.execute(
         select(Hold).where(Hold.org_id == org_id).order_by(Hold.created_at)

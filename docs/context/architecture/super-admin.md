@@ -88,7 +88,8 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
     `tests/test_account_deletion.py` fails until it is.
 - **Org credit** (`POST /admin/orgs/{org_id}/credit`, HTTP twin of `scripts/manual_grant.py`) grants
   through `money.grant()` with `kind="promotional"` so it burns before purchased balance; `ref` is the
-  idempotency key (duplicate for the same org is 409).
+  idempotency key (duplicate for the same org is 409). `reason` stays internal; an optional
+  `customer_note` is shown to the team with the amount under **Credits from treg** on its billing page.
 - **Referral affiliates** use exact-user reads and a versioned, operation-idempotent flag update
   under `/admin/referrals/users`. The flag and authenticated-principal event commit together;
   shared-token events identify `env-admin`, not an individual approver. See the

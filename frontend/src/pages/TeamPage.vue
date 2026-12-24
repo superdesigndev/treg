@@ -8,6 +8,7 @@ import TeamShowcase from './team/TeamShowcase.vue'
 import ManagedAuth from './team/ManagedAuth.vue'
 import TeamAvatar from './team/TeamAvatar.vue'
 import EnterpriseSSO from '../components/EnterpriseSSO.vue'
+import { DataTable } from '../components/ui/table'
 import { NO_KEY } from '../state/constants.js'
 import stripeSlate from '../assets/stripe-wordmark-slate.svg'
 import stripeWhite from '../assets/stripe-wordmark-white.svg'
@@ -20,9 +21,14 @@ const TIPS = {
   tools: 'Which tools this member may call or run. The owner always has all of them.',
   local: 'Whether this member may run CLIs on their own machine. Off = server only.',
 }
+const CREDIT_COLUMNS = [
+  { key: 'date', header: 'Date' },
+  { key: 'amount', header: 'Amount' },
+  { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
+]
 export default {
-  components: { InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
-  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
+  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
+  data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
     resetNote: () => resetNote(),
     teamBalanceMicro() { return this.billing && this.billing.balance_micro != null ? this.billing.balance_micro : null },
@@ -668,7 +674,19 @@ export default {
                         </div>
                       </div>
                     </div>
+                  </template>
 
+                  <!-- From our own ledger, so it shows without Stripe too. -->
+                  <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+                    <div class="lbl">Credits from treg</div>
+                    <DataTable :columns="CREDIT_COLUMNS" :rows="bhist.credits" :row-key="c => String(c.id)" style="max-width:760px;margin-top:4px">
+                      <template #cell-date="{ row: c }">{{bhistDate(c.created_at)}}</template>
+                      <template #cell-amount="{ row: c }"><span class="mono" style="color:var(--green)">+{{money(c.amount_micro)}}</span></template>
+                      <template #cell-note="{ row: c }"><span class="muted">{{c.note}}</span></template>
+                    </DataTable>
+                  </div>
+
+                  <template v-if="billing.configured">
                     <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
                       <div class="lbl">Payment history</div>
                       <p class="sub" style="margin:8px 0 0">Top-ups add to your tool balance. SSO subscriptions are billed separately.</p>
