@@ -1348,7 +1348,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
             opted_out=caller.org.archive_opt_out_at is not None, end_user=context.input.options.end_user is not None,
             end_user_connection=end_user_connection, sponsored=context.input.sponsored is not None, failed=failed)
 
-    def keep_async(spool):
+    def keep(spool):
         length = spool.claimed if streaming else size
         if not eligible(length):
             return False
@@ -1370,7 +1370,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
         declared = _response_header(response, "content-length")
         if eligible(int(declared) if declared.isascii() and declared.isdigit() and len(declared) <= 20
                     else media_app.ANSWER_MAX_BYTES):
-            _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep_async)
+            _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep)
         return False
     spool = response.spool
     if spool is not None and keyed:
@@ -1378,7 +1378,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
             return False
         mask = platform_answer_mask(mk.provider)
         if not mask:
-            return keep_async(spool)
+            return keep(spool)
         rel = spool.acquire()
         try:
             upload_size, upload_body, masked_rel = await _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)
@@ -1396,7 +1396,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
             org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
             size=upload_size, body=upload_body, release=rel, ttl_s=ttl)
         return context.answer_copy is not None and upload_size == size
-    return keep_async(spool)
+    return keep(spool)
 
 
 async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
