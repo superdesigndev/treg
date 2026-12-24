@@ -117,6 +117,7 @@ from .settle import (
     _record_first_call,
     _read_evidence,
     _copy_stream,
+    _mask_spool,
     _PLATFORM_BODY_MAX,
 )
 from .types import (
@@ -1348,11 +1349,20 @@ def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response: Upst
 
     def keep(spool):
         length = spool.claimed if streaming else size
-        if eligible(length):
+        if not eligible(length):
+            return
+        mask = platform_answer_mask(mk.provider)
+        if spool is None:
+            copy_body = mask.answer(body) if mask else body
             context.answer_copy = media_app.start_answer_copy(
-                org_id=caller.org_id, call_id=context.call_ref, content_type=ctype, size=length,
-                body=spool.chunks() if spool else body, release=spool.acquire() if spool else None,
-                ttl_s=ttl)
+                org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
+                size=len(copy_body), body=copy_body, ttl_s=ttl)
+            return
+        context.answer_copy = media_app.start_answer_copy(
+            org_id=caller.org_id, call_id=context.call_ref, content_type=ctype, size=length,
+            body=None if mask else spool.chunks(),
+            open_body=(lambda: _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)) if mask else None,
+            release=spool.acquire(), ttl_s=ttl)
 
     if streaming:
         declared = _response_header(response, "content-length")

@@ -278,6 +278,62 @@ def _copy_stream(response: UpstreamResponse, limit: int, complete: Callable[[_Sh
     response.body_stream, response.close = wrapped, finish
 
 
+async def _mask_spool(spool: _SharedSpool, mask, limit: int):
+    """Return the spool as-is when no platform credential probe appears; else stream-mask to a fresh spool."""
+    if not mask:
+        return spool.claimed, spool.chunks(), None
+    max_len = mask.max_needle_bytes
+    overlap = max_len - 1
+    hit, tail = False, b""
+    async for chunk in spool.chunks():
+        window = tail + chunk
+        if mask.has_probe(window):
+            hit = True
+            break
+        tail = window[-overlap:] if overlap else b""
+    if not hit:
+        return spool.claimed, spool.chunks(), None
+
+    global _spool_in_use
+    settings = get_settings()
+    cap = min(limit, settings.spool_max_bytes)
+    masked = _SharedSpool(tempfile.TemporaryFile(dir=settings.spool_dir or None, buffering=0), 0)
+
+    async def write_part(part: bytes) -> None:
+        global _spool_in_use
+        if not part:
+            return
+        if masked.claimed + len(part) > cap or _spool_in_use + len(part) > settings.spool_budget_bytes:
+            raise OSError("spool budget exceeded")
+        masked.claimed += len(part)
+        _spool_in_use += len(part)
+        if await masked._io(masked.file.write, part) != len(part):
+            raise OSError("short write")
+
+    try:
+        pending = b""
+        guard = 2 * max_len - 1
+        async for chunk in spool.chunks():
+            pending += chunk
+            if len(pending) <= guard:
+                continue
+            if not mask.has_probe(pending[-guard:]):
+                await write_part(mask.mask(pending[:-overlap] if overlap else pending))
+                pending = pending[-overlap:] if overlap else b""
+            elif len(pending) >= 1024 * 1024:
+                rewritten = mask.mask(pending)
+                if overlap and len(rewritten) > overlap:
+                    await write_part(rewritten[:-overlap])
+                    pending = rewritten[-overlap:]
+                else:
+                    pending = rewritten
+        await write_part(mask.mask(pending))
+    except BaseException:
+        masked.release()
+        raise
+    return masked.claimed, masked.chunks(), masked.release
+
+
 def _project(document, paths: tuple[str, ...]) -> dict:
     """A document holding only the values at `paths`, each at its original place: `usageMetadata`
     keeps that whole object, `candidates.0.finishReason` keeps one leaf inside a one-item list.

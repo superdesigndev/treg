@@ -569,6 +569,51 @@ async def test_answer_copy_uses_the_masked_bytes_and_not_upstream_credentials(cl
     assert copy is not None and copy.body == first.content
 
 
+async def test_unmarked_large_copy_masks_platform_credential_without_altering_live_relay(
+    clients, platform_on, monkeypatch,
+):
+    key = PLATFORM_KEYS["TIKHUB"].encode()
+    body = b'{"echo":"' + key + b'","padding":"' + b'x' * 120 + b'"}'
+    expected = body.replace(key, b"***")
+    _paid_upstream(monkeypatch, spooled=False, body=body)
+    monkeypatch.setattr(get_settings(), "archive_max_body_bytes", 100)
+    first = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "unmarked-large"})
+    assert first.status_code == 200 and first.content == body and key in first.content
+    await audit.drain()
+    await media.drain()
+    ref = first.headers["x-treg-call-id"]
+    result = (await clients.get(f"/calls/{ref}/result")).json()
+    assert result["stored"] is True and result.get("download_url")
+    fetched = await clients.get(result["download_url"])
+    assert fetched.status_code == 200 and fetched.content == expected and key not in fetched.content
+    assert int(fetched.headers["content-length"]) == len(expected)
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "unmarked-large"})
+    assert replay.status_code == 200 and replay.headers.get("x-treg-idempotent-replay") == "true"
+    assert replay.content == expected and key not in replay.content
+
+
+async def test_unmarked_spooled_copy_masks_platform_credential_across_chunk_boundary(
+    clients, platform_on, monkeypatch,
+):
+    key = PLATFORM_KEYS["TIKHUB"].encode()
+    prefix = b'{"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":1},"pad":"'
+    pad_len = 65_536 - len(prefix) - (len(key) // 2)
+    body = prefix + (b"a" * pad_len) + key + (b"z" * 40) + b'"}'
+    expected = body.replace(key, b"***")
+    _paid_upstream(monkeypatch, spooled=True, body=body)
+    monkeypatch.setattr(get_settings(), "archive_max_body_bytes", 100)
+    first = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "unmarked-spool"})
+    assert first.status_code == 200 and first.content == body and key in first.content
+    await audit.drain()
+    await media.drain()
+    ref = first.headers["x-treg-call-id"]
+    result = (await clients.get(f"/calls/{ref}/result")).json()
+    assert result["stored"] is True and result.get("download_url")
+    fetched = await clients.get(result["download_url"])
+    assert fetched.status_code == 200 and fetched.content == expected and key not in fetched.content
+    assert int(fetched.headers["content-length"]) == len(expected)
+
+
 async def test_team_account_never_creates_an_answer_copy(clients, team_accounts_on, monkeypatch, bucket):
     seen = _paid_upstream(monkeypatch)
     first = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "team"})

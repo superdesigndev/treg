@@ -18,7 +18,7 @@ from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
 from ..ids import PG_INT32_MAX
-from ..infra.db import get_report_session, session_maker
+from ..infra.db import get_report_session
 from ..infra.object_store import ObjectStoreError
 from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
 from ..timeutil import utcnow_naive
@@ -99,7 +99,7 @@ def call_row(c: CallRecord, task: dict | None, *, has_stored_answer: bool = Fals
     }
 
 
-async def stored_answer_refs(db: AsyncSession, caller: Caller, rows: list[CallRecord]) -> set[str]:
+async def stored_answer_refs(db: AsyncSession | None, caller: Caller, rows: list[CallRecord]) -> set[str]:
     if caller.org.archive_opt_out_at is not None:
         return set()
     endpoints = catalog_store.load().by_id
@@ -157,8 +157,7 @@ async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
 async def _call_rows(caller: Caller, rows: list[CallRecord]) -> list[dict]:
     # A metered async submission audited its RESERVE as the charge. The task record is the account
     # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
-    async with session_maker() as db:
-        stored = await stored_answer_refs(db, caller, rows)
+    stored = await stored_answer_refs(None, caller, rows)
     tasks = await async_task_app.views_for(
         caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],
         pinned_tags=caller.membership.pinned_tags, stored_ids=stored)

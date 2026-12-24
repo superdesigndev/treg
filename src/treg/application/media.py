@@ -17,7 +17,7 @@ import base64
 import hmac
 import re
 from collections import deque
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from datetime import timedelta
 from itertools import batched
 import logging
@@ -295,8 +295,13 @@ async def stored_answers(db, org_id: int, refs: list[str]) -> set[str]:
     tokens = {answer_token(ref): ref for ref in refs}
     if not tokens:
         return set()
-    found = await db.scalars(select(Media.token).where(
-        Media.org_id == org_id, Media.token.in_(tokens.keys()), Media.expires_at > _now()))
+    query = select(Media.token).where(
+        Media.org_id == org_id, Media.token.in_(tokens.keys()), Media.expires_at > _now())
+    if db is None:
+        async with session_maker() as session:
+            found = await session.scalars(query)
+            return {tokens[token] for token in found}
+    found = await db.scalars(query)
     return {tokens[token] for token in found}
 
 
@@ -369,8 +374,11 @@ async def keep_answer(*, org_id: int, call_id: str, content_type: str, size: int
 
 
 def start_answer_copy(*, org_id: int, call_id: str, content_type: str, size: int,
-                      body: bytes | AsyncIterator[bytes], ttl_s: int, index: int | None = None,
-                      release: Callable[[], None] | None = None) -> asyncio.Task[Media | None] | None:
+                      body: bytes | AsyncIterator[bytes] | None = None, ttl_s: int,
+                      index: int | None = None, release: Callable[[], None] | None = None,
+                      open_body: Callable[[], Awaitable[tuple[int, AsyncIterator[bytes],
+                                                              Callable[[], None] | None]]] | None = None,
+                      ) -> asyncio.Task[Media | None] | None:
     """Never queue unbounded live bodies behind slow storage or block the relay."""
     token = answer_token(call_id, index)
     if token in _uploads or len(_uploads) >= _UPLOAD_LIMIT:
@@ -379,12 +387,20 @@ def start_answer_copy(*, org_id: int, call_id: str, content_type: str, size: int
         return _uploads.get(token)
 
     async def upload():
+        extra_release = None
         try:
+            if open_body is not None:
+                upload_size, upload_body, extra_release = await open_body()
+            else:
+                upload_size, upload_body = size, body
             return await keep_answer(org_id=org_id, call_id=call_id, content_type=content_type,
-                                     size=size, body=body, ttl_s=ttl_s, index=index)
+                                     size=upload_size, body=upload_body, ttl_s=ttl_s, index=index)
         except Exception as exc:  # noqa: BLE001 - best effort, never fail the paid call
             log.warning("answer copy failed reason=%s", object_store.failure_reason(exc))
             return None
+        finally:
+            if extra_release:
+                extra_release()
 
     def done(task):
         _uploads.pop(token, None)
