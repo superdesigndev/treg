@@ -141,6 +141,7 @@ platforms:
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
   places: {label: "Places (local search)", category: "Reviews & Apps", summary: "Restaurants, cafes and other local places: search, details and review-based scores."}
+  nextdoor: {label: "Nextdoor", category: "Reviews & Apps", summary: "Local businesses and US city and neighborhood facts from Nextdoor."}
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------
   airbnb: {label: "Airbnb", category: "Reviews & Apps", summary: "Listings, prices and ratings from Airbnb."}
   booking: {label: "Booking.com", category: "Reviews & Apps", summary: "Hotels, prices and ratings from Booking.com."}
@@ -158,6 +159,7 @@ platforms:
   producthunt: {label: "Product Hunt", category: "Community", summary: "Products and daily launches from Product Hunt."}
   stackoverflow: {label: "Stack Overflow", category: "Developer", summary: "Questions by tag from Stack Overflow."}
   packages: {label: "Package registries", category: "Developer", summary: "Package facts from npm, PyPI and crates.io."}
+  domains: {label: "Domains & DNS", category: "Developer", summary: "DNS records, mail security, registration records and availability of domain names."}
   sandboxes: {label: "Cloud sandboxes", category: "Developer", summary: "Give an AI agent its own computer in the cloud: start one, run commands, move files in and out, open what it serves, and shut it down."}
   ai-models: {label: "AI model pricing and metadata", category: "Developer", summary: "Compare AI model prices across providers and look up model and provider metadata."}
   medium: {label: "Medium", category: "Research & public data", summary: "Posts of a Medium tag, author or publication."}
@@ -172,6 +174,7 @@ platforms:
   markets: {label: "Other market data", category: "Market data", summary: "Foreign exchange, commodities, movers and prediction markets."}
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
   procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
+  trademarks: {label: "Trademarks", category: "Research & public data", summary: "Official trademark records: status, owners, dates and classes."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 
