@@ -146,6 +146,11 @@ _BALANCE_HINT = ("Do not retry paid catalog calls until a team admin adds funds 
                  "Switching to another paid catalog provider will also fail. Free tools, available "
                  ":free variants and tools marked own_key: true can still run.")
 
+_BALANCE_AUTOTOPUP_HINT = (
+    "the team's prepaid balance is not enough for this call. Auto top-up is enabled, so wait for "
+    "`retry_after` before retrying paid catalog calls or ask a team admin to check Team → Billing in the "
+    "treg dashboard. Free tools, available :free variants and tools marked own_key: true can still run.")
+
 _TEAM_CALL_TOOLS = {"call": "call", "call_media": "call_media"}
 _EMAIL_DEADLINE_ENDPOINT = "treg.people.email.find"
 _RETIRED_CALL_TOOLS = ("catalog_call_read", "catalog_call_write")
@@ -1296,6 +1301,12 @@ def _balance_autotopup_on(body: Any) -> bool:
     return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
 
 
+def _retry_can_pass(detail: dict) -> bool:
+    """Whether waiting may help a call auto top-up is on for: a refill may come, or calls now
+    running may give back enough."""
+    return not detail.get("autotopup_held") or detail.get("retry_can_pass") is True
+
+
 def _refusal_code(body: Any) -> str | None:
     if not isinstance(body, dict):
         return None
@@ -1306,6 +1317,42 @@ def _refusal_code(body: Any) -> str | None:
     return code if isinstance(code, str) else None
 
 
+def _usd_exact(micro: int) -> str:
+    return f"${micro / 1_000_000:.6f}".rstrip("0").rstrip(".")
+
+
+def _balance_hint(detail: dict) -> str:
+    """What to do after a refusal for the team's balance, from the refusal's own figures: a call
+    larger than what is left does not stop the calls the balance still covers."""
+    need = detail.get("estimated_cost_micro") or detail.get("price_micro")
+    have = detail.get("balance_micro")
+    left = type(need) is int and type(have) is int and 0 < have < need
+    autotopup = detail.get("autotopup_enabled") is True
+    held = detail.get("autotopup_held") if autotopup else None
+    if not left and not held:
+        return _BALANCE_AUTOTOPUP_HINT if autotopup else _BALANCE_HINT
+    if held:
+        why = ("no automatic refill will come: the balance is not below the team's refill threshold"
+               if held == "above_threshold" else "the next automatic refill cannot start yet")
+        by_hand = ("add funds by hand or raise that threshold" if held == "above_threshold"
+                   else "add funds by hand")
+        fix = (f"Auto top-up is on, but {why}. This call can pass once calls now running finish, or after a "
+               "manual top-up: wait for `retry_after` before retrying it." if _retry_can_pass(detail) else
+               f"Do not retry this call: auto top-up is on, but {why}.")
+        fix += f" A team admin can {by_hand} under Team → Billing in the treg dashboard."
+    elif autotopup:
+        fix = ("Auto top-up is enabled, so wait for `retry_after` before retrying this call or ask a team "
+               "admin to check Team → Billing in the treg dashboard.")
+    else:
+        fix = "Do not retry this call until a team admin adds funds under Team → Billing in the treg dashboard."
+    if not left:
+        return ("The team's prepaid balance is not enough for this call. "
+                f"{fix} Free tools, available :free variants and tools marked own_key: true can still run.")
+    return (f"This call needs about {_usd_exact(need)} and the team's prepaid balance is {_usd_exact(have)}. "
+            f"{fix} Paid tools that need no more than the balance still run, and so do free tools, "
+            "available :free variants and tools marked own_key: true.")
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
     if status != 402 and not admitted_no:
@@ -1313,12 +1360,7 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tupl
     # The MCP surface cannot link to purchases of digital goods.
     body = _without_purchase_pointers(body)
     if is_balance_refusal(headers, body):
-        if _balance_autotopup_on(body):
-            return body, ("the team's prepaid balance is not enough for this call. Auto top-up is enabled, "
-                          "so wait for `retry_after` before retrying paid catalog calls or ask a team admin "
-                          "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
-                          "and tools marked own_key: true can still run.")
-        return body, _BALANCE_HINT
+        return body, _balance_hint(body["detail"])
     if (status == 402 and headers.get("X-Treg-Error")
             and not headers.get("X-Treg-Idempotent-Replay") and _refusal_code(body) == "own_key_out_of_credit"):
         return body, ("Do not retry with this team key. The team's own provider account is out of credit. "
@@ -1359,7 +1401,7 @@ async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapp
         logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
         return
     if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
-                                       opening="Your team is out of treg credit.",
+                                       opening=user_notice.refusal_opening(out["body"]["detail"]),
                                        call_ref=out.get("call_id"))) is not None:
         # The SDK writes the text block in `out`'s order, not the schema's.
         notice, out["referral"] = offer
@@ -4562,7 +4604,8 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
         if hint:
             out["hint"] = hint
         if (r.status_code == 402
-                and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
+                and is_balance_refusal(r.headers, out["body"]) and not (
+                    _balance_autotopup_on(out["body"]) and _retry_can_pass(out["body"]["detail"]))):
             out.pop("retry_after", None)
     if (r.status_code == 404 and out.get("whose_error") == "treg"
             and r.headers.get("X-Treg-Error-Code") == "credential_missing"):

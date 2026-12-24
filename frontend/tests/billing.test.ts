@@ -1,4 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { compileTemplate, parse } from '@vue/compiler-sfc'
+import * as Vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import billing, { TOPUP_POLLS } from '../src/state/billing.js'
 import billingComputed from '../src/state/billingComputed.js'
 
@@ -130,4 +134,30 @@ test('an amount under the minimum is not sent', async () => {
   const { ctx, asked } = autoForm({ autoAmount: 5, autoAmountErr: 'The smallest refill is $10.' }, async () => ({}))
   await ctx.setAuto(true)
   expect(asked()).toBe(0)
+})
+
+// Render the real Billing tab against a stand-in dashboard: every other name answers something harmless.
+function billingTab(autotopup: object, portal = true) {
+  const { descriptor } = parse(readFileSync(new URL('../src/pages/TeamPage.vue', import.meta.url), 'utf8'))
+  const { code } = compileTemplate({ source: descriptor.template!.content, filename: 'TeamPage.vue', id: 'tp',
+    compilerOptions: { mode: 'function' } })
+  const render = new Function('Vue', code)(Vue)
+  const state: Record<string, any> = { view: 'org', canAdmin: true, orgTab: 'billing', money: billing.money, bhist: { ok: true, items: [] },
+    billing: { configured: true, portal, balance_micro: 0, topup: { min_usd: 10, bonus_tiers: {} },
+      autotopup: { enabled: false, ...autotopup } } }
+  const ctx = new Proxy(state, { has: () => true,
+    get: (t, k) => (k in t ? t[k as string] : typeof k === 'symbol' ? undefined : () => '') })
+  return renderToString(Vue.createSSRApp({ render: () => render.call(ctx, ctx, [], {}, ctx, {}, ctx) }))
+}
+
+test('auto top-up switched off after declines says so in words and offers the card', async () => {
+  const off = { disabled_reason: 'max_attempts:card_declined', disabled_message: 'Your card was declined. Update your card.' }
+  const html = await billingTab(off)
+  expect(html).toContain('Your card was declined. Update your card.')
+  expect(html).toContain('Update card</button>')
+  expect(html).not.toContain('max_attempts')
+  expect(await billingTab(off, false)).not.toContain('Update card</button>')
+  const unnamed = await billingTab({ disabled_reason: 'some_new_code' })
+  expect(unnamed).toContain('switched off after a payment problem')
+  expect(unnamed).not.toContain('some_new_code')
 })

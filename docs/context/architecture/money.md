@@ -1108,7 +1108,9 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   balance plus the allowance hold, less the queued charges) is below N, or the team has no
   allowance to ask. A refusal that proves no shortfall (the counter may hold the money behind a
   busy lease, the store did not answer, the give-back failed) writes no mark. The mark also
-  carries the balance that refusal showed, for the body.
+  carries the balance that refusal showed, for the body, and, when that refusal set
+  `autotopup_held`, the free balance and the team's money with every open hold added back. A
+  mark without them says nothing about a refill.
 - **A credit beside the write.** A credit can commit between that confirmation and the write,
   and its clear then finds nothing to clear. So after the write the reserve reads
   `credit_bound` once more (`allowance_runtime.still_short`) and deletes the mark it just wrote
@@ -1773,7 +1775,22 @@ on; on gives amount, threshold, charges per hour, monthly cap and the flags that
 rate, because a team out of money with auto top-up on is being held by the cooldown or cap. A team
 with auto top-up off and no Stripe customer, which has never started a payment, gets a `first top-up:`
 line naming `treg topup` instead, because auto top-up needs a card it does not have; the call path
-reads no ledger for it. The org
+reads no ledger for it. When auto top-up is on and no refill can follow the refusal, the body also
+carries `autotopup_held`: `above_threshold` (the balance is not below the threshold, only this call
+needs more: top up by hand or raise the threshold) or `waiting` (the wait between two charges is not
+over; an attempt under `_REFILL_RUNNING_S` old may still be adding money and does not count). Both are
+said only of a shortfall the database confirmed (`Onto.short`): money behind a busy lease may pay for the
+next try. `retry_can_pass` beside it is true when the balance with every open hold added back covers the
+call, so it can pass once calls now running end; only when it is false does the text say not to retry.
+That figure (`allowance.whole_money`) sums every open hold of the team, so it is read only when
+`autotopup_held` is about to be set, on its own session with no row lock. A failed charge is named only to a caller `_sees_billing` admits, the
+gate of `GET /billing`; everyone else gets one text for a wait after a failed charge and after a paid
+one. A reached monthly limit is not reported: the month's spend is a ledger read, which a refusal does not
+make. After card declines switched auto top-up off, the same callers read what the email and the
+Billing tab say (`email.autotopup_declined_text`, `disabled_message` in `GET /billing`): update the card,
+with no command, because the one that turns auto top-up on would arm the declined card again. A caller
+without that access reads one line, that a team admin can manage it, whether auto top-up was never on or
+was switched off. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.

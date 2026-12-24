@@ -208,7 +208,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         "stripe_unconfirmed": "we could not confirm whether Stripe collected the payment",
         "no_card": "Stripe can no longer charge the saved card",
         "payment_refunded": "a top-up payment was refunded and its unspent credit removed",
-    }.get(reason.split(":")[0], f"of a payment problem ({_esc(reason)})")
+    }.get(reason.split(":")[0], "of a payment problem")
     if reason == "authentication_required" and not recovery_pi:
         fix = ("The attempted auto top-up was cancelled. Make a manual top-up in the dashboard "
                "to verify with your bank. Auto top-up will turn back on after that payment succeeds.")
@@ -233,7 +233,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         'calls will start failing until it\'s funded.</p>'
         f'<p style="{_P};margin:0">{fix}</p>'
     )
-    text = (f"Auto top-up for {org_name} is off because {reason}. Once the balance runs out, calls "
+    text = (f"Auto top-up for {org_name} is off because {why}. Once the balance runs out, calls "
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
                        _wrap(body), text)
@@ -286,6 +286,14 @@ def _off_reason(reason: str) -> tuple[str, str]:
     if reason.startswith("max_attempts:"):
         return _OFF_REASONS["max_attempts"]
     return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
+
+
+def autotopup_declined_text(reason: str | None) -> str:
+    """The plain sentences for a team whose card declines switched auto top-up off, else ""."""
+    if not (reason or "").startswith("max_attempts"):
+        return ""
+    detail, fix = _off_reason(reason)
+    return f"{detail[0].upper()}{detail[1:]}. {fix[0].upper()}{fix[1:]}."
 
 
 async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
