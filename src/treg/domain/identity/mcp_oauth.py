@@ -478,9 +478,13 @@ async def family_org(family_id: str, db: AsyncSession) -> int | None:
 
 
 def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
-    """One definition of a usable grant token, shared by refresh, listing and team moves."""
+    """Check the refresh token's lifetime, independently of its resource."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return row.retired_at is None and row.expires_at >= now
+
+
+def grant_is_manageable(row: OAuthRefresh) -> bool:
+    return refresh_is_live(row) and not is_legacy_v2_resource(row.resource, row.scope)
 
 
 async def has_live_grant(user_id: int, org_id: int, db: AsyncSession) -> bool:

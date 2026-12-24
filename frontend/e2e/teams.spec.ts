@@ -1,6 +1,35 @@
 import { expect, test, type Page } from '@playwright/test'
 import { json, signIn } from './helpers'
 
+test('CLI login never selects a suspended team or treats it as a new account', async ({ page }) => {
+  await signIn(page, 'cli-picker', 'Active team')
+  const { login_id, code } = await (await page.request.post('/auth/cli/start')).json()
+  const { email, orgs: [active] } = await (await page.request.get('/auth/cli/orgs')).json()
+  const paused = { ...active, slug: 'paused', name: 'Paused team', suspended: true }
+  let orgs = [paused]
+  await page.route('**/auth/cli/orgs', route => route.fulfill(json({ email, orgs })))
+  const picker = page.locator('#orgpick')
+  for (const teams of [[paused], [paused, { ...paused, slug: 'other', name: 'Other team' }]]) {
+    orgs = teams
+    await page.goto(`/login?cli=${login_id}`)
+    await expect(picker).toContainText('No active team available')
+    await expect(picker.locator('#newteam, .primary')).toHaveCount(0)
+    await expect(picker.getByRole('button', { name: /Suspended/, disabled: true })).toHaveCount(teams.length)
+  }
+
+  orgs = [active, paused]
+  await page.reload()
+  await expect(picker.locator('.primary')).toContainText(active.name)
+  const disabled = picker.getByRole('button', { name: /Suspended/ })
+  await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveJSProperty('onclick', null)
+  await page.locator('#paircode').fill(code)
+  await picker.getByRole('button', { name: /Active team/ }).click()
+  await expect(page.getByText('Return to your terminal.', { exact: false })).toBeVisible()
+  const result = await (await page.request.get(`/auth/cli/poll?login_id=${login_id}`)).json()
+  expect(result.active_org).toBe(active.slug)
+})
+
 async function switchTo(page: Page, team: string) {
   await page.getByRole('button', { name: 'Teams' }).click()
   const switchButton = page.getByRole('button', { name: 'Switch', exact: true })

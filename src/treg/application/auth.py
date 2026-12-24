@@ -416,8 +416,7 @@ async def poll_cli_login(login_id: str) -> dict:
 
 
 async def _orgs_brief(user: User, db: AsyncSession, sso_org_id: int | None = None) -> list[dict]:
-    """The user's teams for the /login picker: slug, name, role, tool_count, personal. Sorted so the
-    team a CLI login should default to sits first (a real team over the personal org, then most tools).
+    """The /login picker prefers active teams, then real teams over personal ones, then most tools.
     `personal` mirrors the dashboard's rule: the auto-created org named after the user's email."""
     memberships = (await db.execute(
         select(Membership).where(Membership.user_id == user.id))).scalars().all()
@@ -433,9 +432,9 @@ async def _orgs_brief(user: User, db: AsyncSession, sso_org_id: int | None = Non
         o = orgs.get(m.org_id)
         if o is None or not await sso_team_allowed(db, m, sso_org_id):
             continue
-        out.append({"slug": o.slug, "name": o.name, "role": m.role,
+        out.append({"slug": o.slug, "name": o.name, "role": m.role, "suspended": bool(o.suspended),
                     "tool_count": counts.get(o.id, 0), "personal": o.name == user.email})
-    out.sort(key=lambda r: (r["personal"], -r["tool_count"], r["name"].lower()))
+    out.sort(key=lambda r: (r["suspended"], r["personal"], -r["tool_count"], r["name"].lower()))
     return out
 
 
@@ -494,6 +493,8 @@ async def approve_cli_login(
                 raise CliPairingError("not_member")
             if not await sso_team_allowed(db, membership, sso_org_id):
                 raise CliPairingError("sign_in_through_sso")
+            if org.suspended:
+                raise CliPairingError("org_suspended")
             active_org = org.slug
             default = await managed_keys.ensure_default_key(db, membership, user)
             if default is not None and default.state != managed_keys.ACTIVE:
@@ -543,6 +544,8 @@ async def issue_cli_token(
                 if membership is not None:
                     if not await sso_team_allowed(db, membership, sso_org_id):
                         raise IdentityLookupError("sign in through this team's SSO")
+                    if org.suspended:
+                        raise IdentityLookupError("org suspended")
                     org_slug = org.slug
                     user = await db.get(User, user_id)
                     default = await managed_keys.ensure_default_key(db, membership, user) if user else None
@@ -1404,7 +1407,7 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         if row is not None:
             _authenticate_client(row.client_id, client_secret)
             # Hosted Claude repeats the retired resource and reconnects only on invalid_grant.
-            if mcp_oauth.is_legacy_v2_resource(row.resource):
+            if mcp_oauth.is_legacy_v2_resource(row.resource, row.scope):
                 raise OAuthServerError("invalid_grant", _RETIRED_CONNECTOR)
         if mcp_oauth.is_legacy_v2_resource(resource, scope):
             raise OAuthServerError("invalid_target", _RETIRED_CONNECTOR)
@@ -1628,11 +1631,10 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None)
         ).order_by(OAuthRefresh.created_at.desc()))).scalars().all()
-        rows = [row for row in rows if refresh_is_live(row)]
         seen: set[str] = set()
         out: list[dict] = []
         for row in rows:                      # one entry per GRANT, not per rotation of its token
-            if row.family_id in seen:
+            if not mcp_oauth.grant_is_manageable(row) or row.family_id in seen:
                 continue
             seen.add(row.family_id)
             # Listing and refresh must read the SAME family authority. A token row's org_id is immutable
@@ -1662,8 +1664,7 @@ async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.family_id == family_id, OAuthRefresh.user_id == user_id,
             OAuthRefresh.retired_at.is_(None)))).scalars().all()
-        rows = [row for row in rows if refresh_is_live(row)]
-        if not rows:
+        if not any(mcp_oauth.grant_is_manageable(row) for row in rows):
             raise OAuthGrantError(f"no live grant {family_id!r} on this account")
         org = await resolve_org(team, db)
         member = (await db.execute(select(Membership).where(
