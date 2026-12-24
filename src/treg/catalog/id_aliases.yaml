@@ -303,8 +303,14 @@ aliases:
   dataforseo.x.serp-youtube-video-comments-live-advanced: dataforseo.serp-youtube-video-comments-live-advanced
   dataforseo.x.serp-youtube-video-info-live-advanced: dataforseo.serp-youtube-video-info-live-advanced
   dataforseo.x.serp-youtube-video-subtitles-live-advanced: dataforseo.serp-youtube-video-subtitles-live-advanced
+  datalegion.companies.enrich.premium: datalegion.companies.enrich
+  datalegion.companies.search.natural_language.premium: datalegion.companies.search.natural_language
+  datalegion.companies.search.premium: datalegion.companies.search
   datalegion.people.email.find: datalegion.people.enrich
+  datalegion.people.enrich.premium-contact: datalegion.people.enrich
   datalegion.people.phone.find: datalegion.people.enrich
+  datalegion.people.search.natural_language.premium-contact: datalegion.people.search.natural_language
+  datalegion.people.search.premium-contact: datalegion.people.search
   diffbot.x.account: diffbot.account
   diffbot.x.bulk-create: diffbot.bulk-create
   diffbot.x.bulk-data: diffbot.bulk-data
