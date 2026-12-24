@@ -50,10 +50,11 @@ Take the first case that holds. The MCP tools or the CLI is enough; having both 
    or, in an app that takes MCP servers, add `{BASE}/mcp/` and sign in when it asks. Given a team
    token, `curl -fsSL {BASE}/install.sh | sh -s -- --token <token>` does both steps at once.
 
-**Just set treg up? Make one small real call, then show the result.** One call, never a loop, on
-public data that fits their work, never about them or a private person, under $0.01 or on a free
-route. Say what you called and its cost, then offer more. Ask first if they said not to spend, if the
-credit is missing or held back, or if they already gave you a task: that task is the first call.
+**Only right after setting treg up: make one small real call and show the result.** One call, never a
+loop, on public data that fits their work, never about them, a private person or the project's
+private details, under $0.01 or on a free route. Say what you called and its cost, then offer more.
+Ask first if they asked only for the install, said not to spend, or the credit is missing or held
+back. A task they already gave is the first call: the Money rules apply.
 <!--routed-->
 Example: `treg call treg.tiktok.search.videos -H 'X-Treg-Route-Max-Cost: 0.01' --data '{"q":"<topic>"}'`
 <!--/routed-->
@@ -192,7 +193,7 @@ billed; then a verified free public route; then treg's own account, billed to th
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
-- **Parallel calls are fine.**
+- **Parallel calls are fine.** On a 429, send fewer at once.
 
 Read `{BASE}/calling.md` when you call over raw HTTP, point a client written for a provider's own API
 at treg, or meet an error or a charge this page does not explain.
@@ -320,7 +321,7 @@ treg call intercom conversations?per_page=5   # <tool-name> and the upstream pat
 
 Over HTTP that is `{BASE}/call/<tool-name>/<path>`, or the upstream URL behind the prefix,
 `{BASE}/call/https://api.intercom.io/me`, with `X-Treg-Token: <token>`; a personal sign-in token also
-needs `X-Treg-Org: <team-slug>`. treg injects the credential and relays the rest unchanged.
+needs `X-Treg-Org: <team-slug>`.
 
 **Connect a key for catalog calls** with `treg connections connect --provider <provider>`: a consent
 screen for OAuth, a hidden prompt (or `--key-stdin`) for a key.
@@ -380,7 +381,7 @@ and never change charges. Without the command or the tool, see the
 <!--store:advice-->
 - **Follow the next step an answer names**: a `help` line, `_treg.advice`, an error body.
 <!--/store:advice-->
-- **Never ask for or paste a provider key.** Register it once; the team calls it without holding it.
+- **Never ask for or paste a provider key.**
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against
   the token that made it.

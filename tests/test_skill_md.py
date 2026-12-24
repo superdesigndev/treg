@@ -60,6 +60,9 @@ async def test_setup_ends_with_one_capped_call_the_catalog_can_serve(clients, mo
     assert set(json.loads(example[3])) <= set(endpoint["input"]["body"])
     assert 0 < endpoint["cost"]["usd"] < float(example[2]) <= 0.01
     assert "offer to run one" not in body, f"{path} also tells the agent to stop before the call"
+    assert "asked only for the install" in body, f"{path} spends on a human who wanted the install alone"
+    if path == "/skill.md":  # it loads in every session, long after setup
+        assert "Only right after setting treg up" in body
     monkeypatch.setattr(web, "routed_discovery_on", lambda: False)
     assert example[1] not in (await clients.get(path)).text
 
