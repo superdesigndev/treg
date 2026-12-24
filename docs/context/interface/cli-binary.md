@@ -208,7 +208,8 @@ again, on the channel its config names, and never falls back to the Python CLI.
   idle pipe.
 - **Commands only the binary has.** `treg mark` and `treg review --rows`
   ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
-  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
+  `X-Treg-Hints: review,mark,feedback,notice`. It prints a `X-Treg-User-Notice` as
+  `user_notice: ...` on stderr (`_treg.user_notice` under `--json`), prints the registry's `X-Treg-Hint-Text` when sent
   (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an

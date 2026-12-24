@@ -1873,16 +1873,19 @@ def _invalid(exc: ValidationError) -> dict:
 _INVITATION_TOOLS = ("review", "mark", "feedback")
 # A custom invitation asks for no tool, so every scope shows it.
 _CUSTOM_HINT = "custom"
+# So is a notice for the person.
+_NOTICE = "notice"
 
 
 def _accepted_hints(token: str) -> str:
     """Invitation kinds this credential's scopes permit the agent to answer."""
     claims = _oauth_claims(token)
     if claims is None:
-        return ",".join((*_INVITATION_TOOLS, _CUSTOM_HINT))
+        return ",".join((*_INVITATION_TOOLS, _CUSTOM_HINT, _NOTICE))
     from .domain.identity import mcp_oauth
     granted = mcp_oauth.mcp_permissions(claims.get("scope", ""))
-    return ",".join((*(kind for kind in _INVITATION_TOOLS if _V1_TOOL_SCOPES[kind] in granted), _CUSTOM_HINT))
+    return ",".join((*(kind for kind in _INVITATION_TOOLS if _V1_TOOL_SCOPES[kind] in granted),
+                     _CUSTOM_HINT, _NOTICE))
 
 
 def _client_info(token: str, *, client_name: str, invites: bool = False) -> ClientInfo:
@@ -4036,6 +4039,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = (f"served through the overflow relay ({served_via.removeprefix('overflow:')}) "
                            f"at its real price because treg's {provider} account is out; cost_usd is "
                            f"what the relay billed, not the catalog's direct price")
+    if notice := r.headers.get("X-Treg-User-Notice"):
+        out["user_notice"] = notice
     blocked_invite = bool(out.get("hint"))
     _call_result_guidance(out, r, ep)
     # A 2xx whose body fails the provider's own success rule (a DataForSEO task status other than

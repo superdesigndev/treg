@@ -376,6 +376,7 @@ the provider.
 | `X-Treg-Routed-Tool` | When routed discovery is enabled, names the route for a direct child endpoint on 2xx, 429, 5xx, a classified empty result, or a typed provider or upstream pool availability refusal. On a miss or failure, it suggests this tool for automatic fallback. Other successful responses suggest the route for next time. |
 | `X-Treg-Upstream-Failed` | `<json_path>=<value>` on a metered 2xx failing the endpoint's `expect` rule. Body relayed like any answer, settlement unchanged, never archived or counted found; stored under `Idempotency-Key` only when it was charged. |
 | `X-Treg-Review-Pending`, `X-Treg-Review-Pending-Text` | On a relayed 4xx whose body carries the provider's declared "app lacks this permission" code (`review_refusal`) while the connection holds scopes still in app review (`review_scopes` under `TREG_OAUTH_REVIEW_PENDING`): the scopes (only the endpoint's own `required_scopes` when declared), and one sentence saying the pending review may be the reason. Body untouched; MCP puts the sentence in `hint`, both CLIs on stderr. |
+| `X-Treg-User-Notice` | One line for the person, once per team ([feedback](../architecture/feedback.md), "User notices"). Sent only to a client that lists `notice` in `X-Treg-Hints`. |
 | `X-Treg-Smoothed` | `wait=`, `retry=1` or `share_wait=` when treg spaced or re-sent a platform call ([capacity](../ops/capacity.md)). Informational. |
 | `X-Treg-Cache`, `X-Treg-Fetched-At`, `X-Treg-Age` | An archive hit ([archive](../architecture/archive.md)). |
 

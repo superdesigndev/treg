@@ -20,6 +20,7 @@ import (
 const (
 	capacityHeader   = "X-Treg-Capacity"
 	exhausted        = "exhausted"
+	userNoticeHeader = "X-Treg-User-Notice"
 	largeAnswerBytes = 30_000
 )
 
@@ -51,6 +52,7 @@ func (p *Printer) ShowCall(r *api.Response) error {
 		}
 		p.chargeLine(r)
 		p.hintLine(r)
+		p.noticeLine(r)
 		return nil
 	}
 	return p.Show(r)
@@ -122,6 +124,9 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	}
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
+	}
+	if v := h.Get(userNoticeHeader); v != "" {
+		m.Set("user_notice", v)
 	}
 	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
@@ -279,6 +284,13 @@ func (p *Printer) hintLine(r *api.Response) {
 		fmt.Fprintf(p.Err, "treg: anything confusing or wrong about this call, even if it worked? "+
 			"treg feedback submit <quality|pricing|friction|other> \"what you saw\" "+
 			"--call-id %s; omit private data, then keep going with the task.\n", id)
+	}
+}
+
+// noticeLine prints the registry's word for the person, under the name the skill tells agents to pass on.
+func (p *Printer) noticeLine(r *api.Response) {
+	if text := r.Header.Get(userNoticeHeader); text != "" {
+		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
 	}
 }
 

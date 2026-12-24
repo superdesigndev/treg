@@ -61,8 +61,8 @@ These are the contract and win over any other passage; the rest of this file is 
      and in any other answer only on a row marked `echoes_credential`. On an unmarked row a 2xx
      that quotes a credential reaches the caller as received and, on treg's key, is archived as
      received (stored copies are masked when read); marking the row is the remedy. Also: platform
-     tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's own
-     `X-Treg-Hint`, `X-Treg-Hint-Text`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
+     tokens (`issued_token`) on an end user's connection are masked; upstream copies of treg's
+     `X-Treg-Hint*`, `X-Treg-User-Notice`, `X-Treg-Review`, `X-Treg-Result-State`, `X-Treg-Routed-Tool`
      and `X-Treg-Sponsored-Outcome` are removed; `provider_cost` is removed, and the reported
      charge behind `TREG_STRIP_REPORTED_CHARGE`; and, on treg's shared key only, an answer saying
      treg's account is out of money or allowance becomes the uncharged typed 503 `provider_capacity_unavailable`.

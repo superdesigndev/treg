@@ -17,6 +17,7 @@ from sqlmodel import select
 
 from .. import oauth_providers, reconcile
 from ..application import account_deletion, evidence_retention, referrals as referral_app
+from ..application.call import notice as call_notice
 from ..application import promo_campaigns as promo_campaign_app
 from ..domain.identity import promotions
 from ..config import get_settings
@@ -1032,6 +1033,35 @@ async def admin_credit_org(
         "block_id": block.id,
         "ref": ref,
     }
+
+
+class UserNoticeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    text: str = Field(min_length=1, max_length=400, pattern=r"^[ -~]+$")
+    days: int = Field(default=30, ge=1, le=90)
+
+
+@app.put("/admin/orgs/{org_id}/user-notice")
+async def admin_leave_user_notice(
+    org_id: int, body: UserNoticeIn, _: str = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_admin_session)
+) -> dict:
+    """Leave a team one line for its person, carried once by its next fresh answer."""
+    if await db.get(Org, org_id) is None:
+        raise HTTPException(status_code=404, detail="org not found")
+    await db.rollback()
+    if await call_notice.already_shown(org_id, body.id):
+        raise HTTPException(status_code=409, detail=f"notice {body.id!r} was already shown to org {org_id}")
+    if not await call_notice.leave(org_id, body.id, body.text, body.days * 86_400):
+        raise HTTPException(status_code=503, detail="the key-value store did not answer")
+    return {"org_id": org_id, "id": body.id, "days": body.days}
+
+
+@app.delete("/admin/orgs/{org_id}/user-notice")
+async def admin_withdraw_user_notice(org_id: int, _: str = Depends(require_superadmin)) -> dict:
+    return {"org_id": org_id, "withdrawn": await call_notice.withdraw(org_id)}
 
 
 class PromoCampaignTier(BaseModel):
