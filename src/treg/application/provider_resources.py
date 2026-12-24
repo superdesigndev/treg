@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
+from typing import Protocol
 from urllib.parse import urlencode
 
 import httpx
@@ -213,9 +214,14 @@ async def _paid(db, org_id: int, rows: list[ProviderResource]) -> dict[int, int]
 # is a management read, not a call, so it is neither billed nor in the team's call history.
 _STATUS_READS_MAX = 100  # of one kind of resource
 _STATUS_CONCURRENCY = 4
-# (client, key, upstream id, the team's client code on treg's shared account)
-_StatusReader = Callable[[httpx.AsyncClient, str, str, computesdk.RawHeaders],
-                         Awaitable[provider_resources.Reading]]
+
+
+class _StatusReader(Protocol):
+    """`client_code` is the team's code on treg's shared account; a read on a team's own account has
+    none."""
+
+    def __call__(self, client: httpx.AsyncClient, key: str, upstream_id: str,
+                 client_code: computesdk.RawHeaders = (), /) -> Awaitable[provider_resources.Reading]: ...
 
 
 def _parse_time(raw: object) -> datetime | None:
@@ -241,7 +247,7 @@ def _usd(raw: object) -> Decimal | None:
 
 
 async def _agentline_number(client: httpx.AsyncClient, team_key: str, number_id: str,
-                            _client_code: computesdk.RawHeaders) -> provider_resources.Reading:
+                            _client_code: computesdk.RawHeaders = ()) -> provider_resources.Reading:
     """A number renews by hand: AgentLine releases one not renewed three days after `renews_at`.
     Incoming calls are blocked below one minute of inbound credit."""
     body = await agentline_accounts.number(client, team_key, number_id)
@@ -266,7 +272,7 @@ async def _agentline_number(client: httpx.AsyncClient, team_key: str, number_id:
 
 
 async def _computesdk_sandbox(client: httpx.AsyncClient, key: str, sandbox_id: str,
-                              client_code: computesdk.RawHeaders) -> provider_resources.Reading:
+                              client_code: computesdk.RawHeaders = ()) -> provider_resources.Reading:
     """A sandbox ends when the lifetime the team paid for is over, or when it is destroyed."""
     body = await computesdk.sandbox(client, key, sandbox_id, client_code)
     facts = resource_facts.read("computesdk", "sandbox", sandbox_id, body)
