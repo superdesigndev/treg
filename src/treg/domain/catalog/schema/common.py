@@ -173,18 +173,6 @@ class RowBase(Model):
     required_resource: str | None = field(kind="P")
     token_type: str | None = field(kind="P")
 
-    # RETIRED_KEYS: parsed so a catalog written before still loads, refused by the validator
-    observed_time: int | float | None = None
-    scope_gap: str | None = field(kind="A")
-    authorization_method: str | None = field(kind="P")
-
-
-RETIRED_KEYS = {
-    "observed_time": "nothing reads it",
-    "scope_gap": "nothing reads it; the ingest prints the scopes treg's app lacks",
-    "authorization_method": "the first of authorization_methods is the default",
-}
-
 
 class CeilingParam(Model):
     """Where a call's ceiling goes upstream: a query pair or a top-level JSON body member, in USD

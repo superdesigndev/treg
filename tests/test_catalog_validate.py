@@ -957,20 +957,14 @@ def _one_row_catalog(tmp_path, endpoint_id: str, keys: str = "") -> None:
         + (keys or "    price: {value: '0'}\n"))
 
 
-@pytest.mark.parametrize("line, refusal", [
-    ("platform: google", "remove platform"),
-    ("observed_time: 2", "remove observed_time"),
-    ("scope_gap: needs a scope", "remove scope_gap"),
-    ("authorization_method: direct", "remove authorization_method"),
-])
-def test_a_row_states_nothing_the_loader_derives_and_no_retired_key(tmp_path, monkeypatch, capsys, line, refusal):
+def test_a_row_with_a_capability_does_not_write_its_platform(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(validator, "CATALOG", tmp_path)
     price = "    price: {value: '0'}\n"
     _one_row_catalog(tmp_path, "tikhub.google.keywords.ideas", price)
     assert validator.main(["tikhub"]) == 0
-    _one_row_catalog(tmp_path, "tikhub.google.keywords.ideas", price + f"    {line}\n")
+    _one_row_catalog(tmp_path, "tikhub.google.keywords.ideas", price + "    platform: google\n")
     assert validator.main(["tikhub"]) == 1
-    assert refusal in capsys.readouterr().out
+    assert "remove platform" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("block, ok", [
