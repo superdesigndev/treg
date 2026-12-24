@@ -876,8 +876,9 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
 11. No old transaction is open:
     `SELECT pid, usename, state, xact_start FROM pg_stat_activity WHERE backend_type = 'client backend' AND (xact_start < now() - interval '1 minute' OR state = 'disabled')`.
     **Stop** while a row stays: the upgrade would wait for it and refuse.
-12. Run the backfill of step 5 again now, with `--days 3` and no `--max-seconds`, right before the
-    release and however recent the last run is. Take a checkout of the release that has `0169`, which also
+12. Run the backfill again now, right before the release and however recent the last run is, without
+    `--max-seconds`. When step 6 is met, `--days 1` is enough: it copies what is new, and more days would only
+    copy older calls that nothing needs. Take a checkout of the release that has `0169`, which also
     checks what the upgrade's role needs. **Stop** unless it prints `phase: before_swap` and `done: true`,
     the answer of step 6 still holds, and no other backfill runs. Then go on at once. The upgrade refuses
     when more than 5,000,000 ids were written since the highest id that is copied, `copied_upto`. A run
