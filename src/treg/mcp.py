@@ -883,7 +883,8 @@ _SEARCH_CALL_GUIDANCE = (
     f"{_CALL_PRICE_NOTICE}"
 )
 _SKILL_RULE = (
-    "If the answer has `skill`, read it with catalog_get before choosing tools: it holds tested steps for the whole job."
+    "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
+    "read them with catalog_get."
 )
 _BASE_INSTRUCTIONS = (
     f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
@@ -2557,7 +2558,7 @@ def _with_skill(result: SearchOut, skill: public_skills.Skill) -> SearchOut:
     from .routers.catalog import skill_card
 
     read = f'catalog_get(endpoint_id="{skill.name}")'
-    first = f"First read the skill: {read}. It holds tested steps for the whole job."
+    first = f"If the skill could help with your task, read its steps: {read}."
     return {"query": result.get("query"), "skill": skill_card(skill) | {"read": f"{read}: {catalog_views.SKILL_HELP}"},
             **result, "next": " ".join(filter(None, (first, result.get("next"))))}
 

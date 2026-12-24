@@ -95,8 +95,7 @@ async def test_mcp_searches_gets_and_refuses_to_call_a_skill(clients, recruit, p
         _, called = await _tool(client, "/mcp/", token, "call", {"endpoint_id": "recruit"})
     assert found["skill"]["id"] == "recruit" and "catalog_get" in found["skill"]["read"]
     assert found["skill"]["price"] == "about $1 / 20 people"
-    assert found["next"].startswith('First read the skill: catalog_get(endpoint_id="recruit").')
-    assert "call_template" in found["next"]
+    assert found["next"].index('catalog_get(endpoint_id="recruit")') < found["next"].index("call_template")
     assert got["skill"]["text"] == TEXT
     assert "is a skill" in called["error"] and "catalog_get" in called["hint"]
     (event,) = await posthog_events("catalog_search_called")
@@ -114,7 +113,7 @@ async def test_mcp_explains_skill_only_while_there_is_one(clients, recruit, agen
         tools = {t["name"]: t["description"] for t in (await ask("tools/list"))["tools"]}
         return start["instructions"], tools["catalog_search"]
 
-    rule = "If the answer has `skill`, read it with catalog_get before choosing tools"
+    rule = "If the answer has `skill`, it is written steps for a whole job"
     async with paired_mcp_session() as client:
         assert all(rule in text for text in await said(client))
         public_skills.reset()

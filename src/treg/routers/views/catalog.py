@@ -48,8 +48,8 @@ GET_GROUPS = [
     ("provider", "limits", "pricing", "docs", "verified", "added"),
 ]
 
-SKILL_HELP = "written steps for this whole job, tools included; read them before you choose a tool"
-SKILL_NOTE = "steps to follow, not a tool to call: do what they say for the user's request"
+SKILL_HELP = "written steps for a whole job, tools included; read them if they could help with your task"
+SKILL_NOTE = "written steps, not a tool to call: use what fits the user's request"
 
 View = tuple[dict, list[str]]
 Failure = tuple[str, str, list[str] | None, dict]
