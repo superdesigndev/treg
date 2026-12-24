@@ -1,7 +1,8 @@
-"""Lifecycle email: `free_credit_used_up`, to the owner of a team that never bought credit, spent its
-free credit and is being turned down for balance (docs/context/architecture/lifecycle-email.md).
+"""Lifecycle email (docs/context/architecture/lifecycle-email.md): `free_credit_used_up`, to the owner
+of a team that never bought credit, spent its free credit and is being turned down for balance; and
+`balance_refused`, to the owner of a paying team with a saved card and auto top-up off (`run_refused`).
 
-Step 1 goes once a balance refusal is `SETTLE_S` old and still inside the run's lookback; step 2 goes
+`free_credit_used_up`: step 1 goes once a balance refusal is `SETTLE_S` old and still inside the run's lookback; step 2 goes
 `REMINDER_S` after step 1 while the team is still in that state; nothing after. One person hears
 each step once, whichever of their teams brought them in. Each send is claimed as a `LifecycleEmail`
 row before Resend is asked, so a crash between the two never sends twice. Off while
@@ -17,7 +18,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
-from sqlalchemy import delete, exists, func, select, text, update
+from sqlalchemy import and_, delete, exists, func, or_, select, text, update
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import aliased
 
@@ -30,6 +31,10 @@ from ..models import (
 )
 
 FLOW = "free_credit_used_up"
+REFUSED_FLOW = "balance_refused"
+REFUSED_SPACING_S = 48 * 3600
+REFUSED_MAX_UNANSWERED = 5
+_ROUTE_ATTEMPTS = 10
 FREE_KINDS = ("promotional", "referral", "bonus", "campaign")
 EMPTY_BELOW_MICRO = 50_000
 LOOKBACK_S = 3 * 3600
@@ -105,14 +110,28 @@ def _bought():
     return exists().where(CreditBlock.org_id == Org.id, CreditBlock.kind == "purchased")
 
 
-def _out_of_free_credit():
-    """The balance alone first: it rules out most teams before any is asked for its allowance
-    hold, which holds credit the balance column no longer shows."""
-    in_allowance = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+def _balance():
+    """The team's credit, with what its allowance hold took out of the balance column."""
+    return Org.balance_micro + func.coalesce(select(func.sum(Hold.amount_micro)).where(
         Hold.org_id == Org.id, Hold.allowance.is_(True)).scalar_subquery(), 0)
-    return [Org.balance_micro < EMPTY_BELOW_MICRO,
-            Org.balance_micro + in_allowance < EMPTY_BELOW_MICRO,
-            Org.suspended.is_(False), Org.demo.is_(False), _had_free_credit(), ~_bought()]
+
+
+def _empty():
+    """The balance column alone first: it rules out most teams before any is asked for its
+    allowance hold."""
+    return [Org.balance_micro < EMPTY_BELOW_MICRO, _balance() < EMPTY_BELOW_MICRO,
+            Org.suspended.is_(False), Org.demo.is_(False)]
+
+
+def _out_of_free_credit():
+    return [*_empty(), _had_free_credit(), ~_bought()]
+
+
+def _card_idle():
+    """A paying team out of credit with a saved card and auto top-up off by its own choice: any
+    `autotopup_disabled_reason` means something else switched it off."""
+    return [*_empty(), Org.stripe_default_pm.is_not(None), Org.autotopup_enabled.is_(False),
+            or_(Org.autotopup_disabled_reason.is_(None), Org.autotopup_disabled_reason == ""), _bought()]
 
 
 def _reachable():
@@ -120,12 +139,20 @@ def _reachable():
             User.is_superadmin.is_(False), User.lifecycle_email_off_at.is_(None)]
 
 
-async def _owners(db, org_ids: list[int]) -> list[Owner]:
-    """Each team's first owner, when that person can be emailed."""
+async def _first_owners(db, org_ids: list[int]) -> list[Owner]:
+    """`_owners`, but a team whose first owner cannot be emailed has none: the email is not passed on
+    to the next owner."""
+    first = (select(func.min(Membership.id)).where(Membership.org_id.in_(org_ids), Membership.role == "owner")
+             .group_by(Membership.org_id))
+    return await _owners(db, org_ids, only=(Membership.id.in_(first),))
+
+
+async def _owners(db, org_ids: list[int], *, only=()) -> list[Owner]:
+    """Each team's first owner among those who can be emailed."""
     rows = (await db.execute(
         select(Membership.org_id, Org.name, Org.slug, User.id, User.email)
         .join(User, User.id == Membership.user_id).join(Org, Org.id == Membership.org_id)
-        .where(Membership.org_id.in_(org_ids), Membership.role == "owner", *_reachable())
+        .where(Membership.org_id.in_(org_ids), Membership.role == "owner", *_reachable(), *only)
         .order_by(Membership.org_id, Membership.id)
     )).all()
     first: dict[int, Owner] = {}
@@ -134,21 +161,22 @@ async def _owners(db, org_ids: list[int]) -> list[Owner]:
     return list(first.values())
 
 
-async def _refused_teams(now: datetime, lookback_s: int, page: int) -> list[Owner]:
-    """Owners of teams out of free credit refused for balance between `lookback_s` and `SETTLE_S`
+async def _refused_teams(now: datetime, lookback_s: int, page: int, *, state=_out_of_free_credit,
+                         only=(), owners=_owners) -> list[Owner]:
+    """Owners of teams in `state` refused for balance between `lookback_s` and `SETTLE_S`
     ago, read from the replica: the teams first, then their refusals `CHUNK` teams per statement,
     because each probe walks that team's calls in the window."""
     since, settled = now - timedelta(seconds=lookback_s), now - timedelta(seconds=SETTLE_S)
     refused = exists().where(CallRecord.org_id == Org.id, CallRecord.created_at >= since,
                              CallRecord.created_at <= settled, CallRecord.status_code == 402,
-                             CallRecord.refused_by == "balance")
+                             CallRecord.refused_by == "balance", *only)
     found: list[Owner] = []
     async with read_session_maker() as db:
         teams: list[int] = []
         while True:
             await _bounded(db)
             ids = (await db.execute(
-                select(Org.id).where(Org.id > (teams[-1] if teams else 0), *_out_of_free_credit())
+                select(Org.id).where(Org.id > (teams[-1] if teams else 0), *state())
                 .order_by(Org.id).limit(page)
             )).scalars().all()
             await db.commit()
@@ -161,19 +189,19 @@ async def _refused_teams(now: datetime, lookback_s: int, page: int) -> list[Owne
                 select(Org.id).where(Org.id.in_(teams[start:start + CHUNK]), refused)
             )).scalars().all()
             if ids:
-                found += await _owners(db, list(ids))
+                found += await owners(db, list(ids))
             await db.commit()
     return found
 
 
-async def _still_eligible(db, owner: Owner) -> bool:
-    """The send-time check on the primary: the team is still out of free credit and unpaid, and its
-    owner can still be emailed."""
+async def _still_eligible(db, owner: Owner, *, state=_out_of_free_credit) -> bool:
+    """The send-time check on the primary: the team is still in `state`, and its owner can still be
+    emailed."""
     return bool((await db.execute(
         select(func.count()).select_from(Org).join(Membership, Membership.org_id == Org.id)
         .join(User, User.id == Membership.user_id)
         .where(Org.id == owner.org_id, User.id == owner.user_id, Membership.role == "owner",
-               *_out_of_free_credit(), *_reachable())
+               *state(), *_reachable())
     )).scalar())
 
 
@@ -237,6 +265,10 @@ async def _send(owner: Owner, step: int, *, now: datetime, sender: str, key: str
         owner.email, owner.org_name, use, step=step, unsubscribe_url=unsubscribe_url(owner.user_id),
         sender=sender, reply_to=get_settings().lifecycle_email_reply_to, api_key=key,
         idempotency_key=f"lifecycle/{FLOW}/{step}/{owner.user_id}")
+    return await _record(claim, message_id)
+
+
+async def _record(claim: int, message_id: str | None) -> str:
     async with session_maker() as db:
         if message_id is None:
             await db.execute(delete(LifecycleEmail).where(LifecycleEmail.id == claim))
@@ -297,4 +329,97 @@ async def run(*, now: datetime | None = None, limit: int = 200, lookback_s: int 
             result = await _send(owner, step, now=now, sender=sender, key=key)
             out[f"step{step}"][result] += 1
             budget -= result != "skipped"
+    return out
+
+
+def _told(now: datetime):
+    return [LifecycleEmail.flow == REFUSED_FLOW,
+            LifecycleEmail.created_at > now - timedelta(seconds=REFUSED_SPACING_S)]
+
+
+async def _stopped(db, owners: list[Owner]) -> set[int]:
+    """Teams that got `REFUSED_MAX_UNANSWERED` emails, whoever read them, since the team last added
+    credit or agreed to auto top-up."""
+    topped_up = exists().where(CreditBlock.org_id == LifecycleEmail.org_id, CreditBlock.kind == "purchased",
+                               CreditBlock.created_at >= LifecycleEmail.created_at)
+    return set((await db.execute(
+        select(LifecycleEmail.org_id).join(Org, Org.id == LifecycleEmail.org_id)
+        .where(LifecycleEmail.flow == REFUSED_FLOW, LifecycleEmail.org_id.in_([o.org_id for o in owners]), ~topped_up,
+               or_(Org.autotopup_consented_at.is_(None), Org.autotopup_consented_at < LifecycleEmail.created_at))
+        .group_by(LifecycleEmail.org_id)
+        .having(func.count() >= REFUSED_MAX_UNANSWERED)
+    )).scalars().all())
+
+
+async def _claim_refused(owner: Owner, now: datetime) -> tuple[int, int] | None:
+    """(row id, step) for one `balance_refused` email, or None when the team left the state
+    or its owner was told less than `REFUSED_SPACING_S` ago or often enough (`_stopped`). The step counts a person's emails of
+    this flow, so of two runs at once the unique row lets one through."""
+    async with session_maker() as db:
+        told = (await db.execute(select(LifecycleEmail.id).where(
+            *_told(now), LifecycleEmail.org_id == owner.org_id).limit(1))).first()
+        if told or await _stopped(db, [owner]) or not await _still_eligible(db, owner, state=_card_idle):
+            await db.commit()
+            return None
+        step = 1 + int((await db.execute(select(func.max(LifecycleEmail.step)).where(
+            LifecycleEmail.user_id == owner.user_id, LifecycleEmail.flow == REFUSED_FLOW))).scalar() or 0)
+        row = LifecycleEmail(user_id=owner.user_id, org_id=owner.org_id, flow=REFUSED_FLOW, step=step)
+        db.add(row)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            return None
+        return row.id, step
+
+
+def _low_balance():
+    """The caller's own call was refused because the balance is low. `refused_by = 'balance'` covers
+    every 402, a caller's own cost ceiling included, so the stored refusal is read; a routed call
+    stores none, and the attempt that ended it (`{call_ref}:r<n>`) does. The attempt is found by its
+    unique `call_ref` alone: a team condition too makes Postgres read that team's whole index."""
+    attempt = aliased(CallRecord)
+    ended = exists().where(attempt.call_ref.in_([CallRecord.call_ref + f":r{n}" for n in range(_ROUTE_ATTEMPTS)]),
+                           attempt.refused_by == "balance",
+                           attempt.error_response.like("%insufficient_balance%"))
+    return (CallRecord.call_ref.not_like("%:%"),
+            or_(CallRecord.error_response.like("%insufficient_balance%"),
+                and_(CallRecord.credential_tier == "routed", ended)))
+
+
+async def run_refused(*, now: datetime | None = None, limit: int = 200, lookback_s: int = LOOKBACK_S,
+                      page: int = 500, dry_run: bool = False) -> dict:
+    """Tell the owner of each paying team that is refused for balance while its saved card is idle,
+    once per `REFUSED_SPACING_S` and `REFUSED_MAX_UNANSWERED` times while the team changes nothing. Off until `lifecycle_balance_refused_enabled`; `dry_run` counts who
+    would be told, on or off, and writes and sends nothing."""
+    s = get_settings()
+    sender = s.lifecycle_email_from
+    key = _api_key(sender) if sender and s.lifecycle_balance_refused_enabled else ""
+    out = {"sent": 0, "failed": 0, "skipped": 0}
+    if not (key or dry_run):
+        return out
+    now = now or _now()
+    owners = await _refused_teams(now, lookback_s, page, state=_card_idle, only=_low_balance(),
+                                  owners=_first_owners)
+    async with session_maker() as db:
+        told = set((await db.execute(select(LifecycleEmail.org_id).where(*_told(now)))).scalars().all())
+        if owners:
+            told |= await _stopped(db, owners)
+        await db.commit()
+    due = [o for o in owners if o.org_id not in told]
+    if dry_run:
+        return {"dry_run": True, "refused": len(owners), "would_email": len(due)}
+    for owner in due:
+        if out["sent"] + out["failed"] >= limit:
+            break
+        claimed = await _claim_refused(owner, now)
+        if claimed is None:
+            out["skipped"] += 1
+            continue
+        claim, step = claimed
+        message_id = await email_mod.send_balance_refused(
+            owner.email, owner.org_name, unsubscribe_url=unsubscribe_url(owner.user_id),
+            sender=sender, reply_to=s.lifecycle_email_reply_to, api_key=key,
+            idempotency_key=f"lifecycle/{REFUSED_FLOW}/{step}/{owner.user_id}/{owner.org_id}")
+        out[await _record(claim, message_id)] += 1
     return out
