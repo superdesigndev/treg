@@ -42,6 +42,19 @@ async def test_one_answer_carries_it_and_the_same_notice_cannot_be_left_again(
     assert (await _leave(clients, team, id="refund-2")).status_code == 200
 
 
+async def test_a_notice_left_again_while_a_call_shows_it_is_not_shown_twice(clients, team, monkeypatch):
+    _platform_call(monkeypatch)
+    await _leave(clients, team)
+    assert (await _call(clients)).headers[HEADER] == TEXT
+
+    async def read_before_that_call(*args):
+        return False
+
+    monkeypatch.setattr(kv.store(), "has_flag", read_before_that_call)
+    assert (await _leave(clients, team)).status_code == 200
+    assert HEADER not in (await _call(clients)).headers
+
+
 async def test_the_answer_with_a_notice_carries_no_invitation(clients, team, monkeypatch):
     _platform_call(monkeypatch)
     monkeypatch.setattr(get_settings(), "feedback_hint_rate", 1)

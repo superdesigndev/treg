@@ -17,6 +17,10 @@ def _shown_key(org_id: int, notice_id: str) -> str:
     return f"user-notice-shown:{notice_id}:{org_id}"
 
 
+def _claim_key(org_id: int, notice_id: str) -> str:
+    return f"user-notice-claim:{notice_id}:{org_id}"
+
+
 async def already_shown(org_id: int, notice_id: str) -> bool:
     return await kv.store().has_flag(_shown_key(org_id, notice_id))
 
@@ -39,6 +43,9 @@ async def take(context: CallContext) -> str | None:
     if raw is None:
         return None
     notice = json.loads(raw)
+    # Leaving an id again can cross the call that shows it: only the first claim of an id is shown.
+    if not await kv.store().take(_claim_key(org.id, notice["id"]), 1, SHOWN_TTL_S):
+        return None
     await kv.store().set_flag(_shown_key(org.id, notice["id"]), SHOWN_TTL_S)
     client = context.input.client
     analytics.capture(analytics.SERVER_DISTINCT_ID, "user_notice_sent", {
