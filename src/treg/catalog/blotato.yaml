@@ -410,8 +410,8 @@ endpoints:
     input:
       body:
         platform: {type: string, required: true, enum: [twitter, instagram, linkedin, facebook, tiktok, pinterest, threads, bluesky, youtube, slack, discord, googlebusiness, telegram, other], example: "twitter"}
-        accountId: {type: string, required: true, note: "null matches only slots open to every account on the platform", example: "98432"}
-        subaccountId: {type: string, required: true, note: "page or channel id; null matches only slots open to all", example: null}
+        accountId: {type: string, required: false, note: "always send it; null matches only slots open to every account on the platform", example: "98432"}
+        subaccountId: {type: string, required: false, note: "always send it: a page or channel id, or null to match only slots open to all"}
     unverified: "needs a posting slot in the connected account"
     docs_url: https://help.blotato.com/rest-api-reference/schedule-slots
 
