@@ -35,7 +35,6 @@ sources:
   - src/treg/mcp.py
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
-  - src/treg/alembic/versions/0169_one_sided_hit_evidence.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
