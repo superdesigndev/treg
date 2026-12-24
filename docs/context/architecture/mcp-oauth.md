@@ -5,6 +5,7 @@ sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
   - src/treg/mcp_calls.py
+  - src/treg/mcp_files.py
   - src/treg/application/catalog_reader.py
   - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
@@ -18,6 +19,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_answer_downloads.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
@@ -88,11 +90,25 @@ Empty-result guidance precedes any invitation in `hint`. The call receipt, attri
 recovery guidance appear before `body` in the text and structured replies so clients can read
 them when a long reply is truncated.
 
-`_body` parses JSON first and keeps text and empty responses intact. For binary
-media and files such as PDFs and octet streams it returns `binary: true`, `content_type` and
-`bytes` in `body`. Only team `call` adds `body.hint` for successful raw audio. A new call can
-incur another charge. `call_media` delivers successful `audio/*` responses as native MCP
-`AudioContent` and uses the same fallback for other responses.
+`call` drains binary media, PDFs and octet streams, returning `binary: true`, `content_type`
+and `bytes` in `body`. Invalid UTF-8 also gets a binary receipt. A free streamed result
+above 64 MiB stops uncharged with CLI and HTTP guidance. POST-only `call_media` returns
+a text and structured receipt for audio plus native `AudioContent` up to 3 MiB
+(128 KiB on hosted chat). A [private answer copy](media.md#private-answer-copies)
+can supply `downloads` before the body, including for a large JSON or text answer.
+Each entry has `url`, `mime_type`, `bytes` and `expires_at`. Anyone with the URL can
+read it until expiry. A 20-second wait for a copy can time out without cancelling it.
+`call_result` includes a file result's link or, when available, the complete answer's
+link on the first page of a paged result.
+
+With `mcp_media_lift=lift`, Claude Code, Codex, Cursor, Claude.ai and ChatGPT can receive
+up to ten files from an eligible JSON answer. Each successfully stored base64 value
+becomes a marker referencing its entry in `downloads`, with the original JSON `path` on
+that entry. Detection checks decoded signatures from 4 KiB up. Bare MP3 frame sync
+also needs a sibling audio MIME type. Other clients and the default arm keep base64.
+The original answer stays intact for storage and replay. Without a field selection,
+`call` keeps the full text or JSON. Above 40,000 characters on Codex or 100,000 on hosted
+chat it adds a hint for recovering a reply cut by the client.
 
 When a direct catalog call misses or fails and names a `routed_tool`, team `call` can return a
 `call_template` with arguments for that routed endpoint. It reads the caller's query and structured

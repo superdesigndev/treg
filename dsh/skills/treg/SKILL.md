@@ -286,20 +286,19 @@ parameters are the provider's own. Models are not interchangeable: you pick one,
 treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 ```
 
-- **Video and image generation is an asynchronous task.** Submitting reserves the price; it is charged
-  only if the task succeeds. `--await` waits and prints the final response; if the wait is cut off,
-  nothing is lost and the CLI prints the command that resumes it.
-- **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
-  1-5 minutes.
+- **Async video and image generation** reserves the price and charges only on success.
+  `--await` prints the result or a command to resume waiting.
+- Videos take 1-5 minutes. Raise your shell timeout or run the call in the background.
 - **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
   Follow the `async_task.hint` from `call` or `call_media`: wait the interval, then pass the
   submission's `call_id` to `task_status`. If it returns `fetch_call`, pass that JSON to `call`.
 - **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
-- **Result URLs expire.** Download promptly: treg never stores generated media.
+- When MCP returns `downloads`, give the user the matching `url` or save it with curl.
+  Anyone with the link can fetch the file without a token until `expires_at`.
+  A marker like `downloads[0]` points to the first file. Large audio may arrive as a link alone.
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch: `treg host face.jpg` prints one (30 MB, 7 days, free).
 - **Raw audio answers:** redirect stdout to a file, or use MCP `call_media`.
-- An answer that inlines media as base64 is never replayed: retrying it generates, and bills, a new one.
 
 ## Your own tools
 

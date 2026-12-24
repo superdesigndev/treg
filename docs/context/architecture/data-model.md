@@ -983,6 +983,8 @@ one flat `exp_<factor>` property per applicable factor.
 On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
+in place of embedded media in a JSON answer.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
 including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
 factors.

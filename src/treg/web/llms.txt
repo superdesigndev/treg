@@ -134,7 +134,9 @@ The MCP server at `{BASE}/mcp/` takes a bearer header or OAuth, and offers `cata
 `my_tools`, `catalog_request`, `feedback`, `review` and `mark`.
 `task_status` checks a pending catalog task using the submission's `call_id`.
 `call_result` reads a stored answer that was lost, truncated or omitted (`GET {BASE}/calls/<call id>/result`
-over HTTP, whole). Over MCP a long answer comes in pages of `max_chars` characters; `page.next_offset`
+over HTTP). When `call`, `call_media` or `call_result` includes `downloads`, save the relevant
+file or give the user its `url`. Anyone with the link can fetch it without a token until `expires_at`.
+Over MCP a long stored text answer comes in pages of `max_chars` characters; `page.next_offset`
 is the `offset` of the next page, and the pages' `body_text` join into the whole answer.
 If your client cuts the reply, use the smaller `max_chars` in `page.note`. The first page of a long
 JSON answer can include an `outline`. With `call_id`, pass paths from the outline as `fields`

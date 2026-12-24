@@ -57,6 +57,8 @@ A generated-media cache ban alone prevents shared reuse, not private delivery.
 
 The existing `Media` row uses a distinct token prefix, a call name with an optional file index,
 and a 192-bit MAC derived from the shared session secret. The URL is a bearer credential.
+MCP numbers [embedded files](mcp-oauth.md#team-mcp-at-mcp) from 0 to 9 under the same call
+name. Erasing the call removes these files along with its whole answer.
 Stored copies mask echoed platform credentials before writing without altering the live relay;
 when masking changes the bytes, idempotent replay keeps a 410 receipt instead of serving
 modified bytes.
