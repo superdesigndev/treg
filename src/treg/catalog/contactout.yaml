@@ -236,7 +236,7 @@ endpoints:
     per: 1
     unit: call
     note: "ContactOut bills one verifier credit per valid, invalid or accept_all verdict, single or batch. Unknown, disposable and no verdict are not charged."
-  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-11-24', confidence: inferred}
+  provenance: {source: docs, source_url: 'https://api.contactout.com/', checked: '2026-11-24', confidence: documented}
   miss: {when: {any: [{path: response.data.status, op: absent}, {path: response.data.status, op: in, value: [unknown, disposable]}]}}
   verified: 2026-09-09
   added: '2026-09-08'

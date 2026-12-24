@@ -285,7 +285,7 @@ endpoints:
       per: 1
       unit: call
       note: billed only on success (code 0); errors free — dashboard price export 2026-07-28
-    miss: {when: [{path: response.data.data.items, op: present}, {path: response.data.data.items, op: empty}]}
+    miss: {when: {any: [{path: response.data.data.items, op: absent}, {path: response.data.data.items, op: empty}]}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/justoneapi.instagram.user.posts.json
