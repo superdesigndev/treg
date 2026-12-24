@@ -2038,6 +2038,12 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # Fallback OTP sender (a secondary transactional domain, e.g. no-reply@treg.io): when set, the
+    # /auth/email/start endpoint accepts `fallback: true` and sends the OTP from this address
+    # instead. The fallback domain should be isolated from broadcast/marketing sends so its
+    # deliverability is not affected by bulk mailing reputation.
+    otp_fallback_from: str = ""
+    otp_fallback_resend_api_key: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the

@@ -51,6 +51,7 @@ email_router = app
 class EmailStartIn(BaseModel):
     email: str
     captcha_token: str = ""  # Turnstile widget token; only read when the deployment enables it
+    fallback: bool = False   # when true, send the OTP from the fallback sender (otp_fallback_from)
 
 
 class EmailVerifyIn(BaseModel):
@@ -110,11 +111,17 @@ async def auth_email_start(
     """Prove ownership of an email: mint a 6-digit code. With no mail sender yet, dev mode returns
     + logs it (so dummy emails are testable); prod will email it instead. Throttled per-email AND per-IP
     (sliding window) so this open endpoint can't be used to email-bomb an inbox or reset the OTP
-    brute-force counter at will. All this state is in the DB (survives restart, correct multi-instance)."""
+    brute-force counter at will. All this state is in the DB (survives restart, correct multi-instance).
+
+    When `fallback: true` and `otp_fallback_from` is configured, the OTP is sent from the fallback
+    address (a secondary transactional domain isolated from bulk/marketing sends). The response
+    includes `fallback_sender` with the address the user should look for.
+    """
     require_managed_cli(request)
     try:
         return await auth_use_cases.start_email_login(
-            body.email, _client_ip(request), captcha_token=body.captcha_token, client=_client(request))
+            body.email, _client_ip(request), captcha_token=body.captcha_token, client=_client(request),
+            fallback=body.fallback)
     except auth_use_cases.EmailAuthError as exc:
         raise _email_http_error(exc, _client(request)) from exc
 
@@ -697,7 +704,9 @@ def _login_page_html(login_id: str, *, session_email: str | None, github: bool, 
         '<div class="hint" id="hint"></div>'
         '<div id="code-row" style="display:none"><input id="code" inputmode="numeric" autocomplete="one-time-code" '
         'placeholder="6-digit code" onkeyup="if(event.key===\'Enter\')verifyCode()">'
-        '<button class="btn primary" onclick="verifyCode()">Sign in</button></div></div>']
+        '<button class="btn primary" onclick="verifyCode()">Sign in</button>'
+        '<div class="resend-row" id="resend-row" style="display:none"><a href="#" onclick="resendCode();return false">'
+        "Didn't receive email? Send again</a></div></div></div>"]
     if github or google:
         doors.append('<div class="div">or sign in with</div>')
     if github:
@@ -757,7 +766,11 @@ _LOGIN_CSS = (
     "input:focus,input:focus-visible{outline:0;border-color:var(--ink);"
     "box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 9%,transparent)}"
     ".err{color:var(--red);font-size:13px;line-height:1.45;margin-top:14px}"
+    ".msg{color:var(--green);font-size:13px;line-height:1.45;margin-top:8px}"
     ".hint{color:var(--muted);font-size:12.5px;text-align:center}"
+    ".resend-row{text-align:center;margin-top:6px}"
+    ".resend-row a{color:var(--muted);font-size:12.5px;text-decoration:underline;text-underline-offset:3px}"
+    ".resend-row a:hover{color:var(--ink)}"
     ".muted{color:var(--muted)}"
     ".team{justify-content:space-between;gap:12px;min-height:56px;padding:9px 18px;border-radius:14px;"
     "text-align:left}"
@@ -845,18 +858,25 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
   if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
   box.appendChild(b)})}
-async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
- const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
+let FALLBACK_AVAILABLE=false;
+async function sendCode(fallback){err('');const msgEl=document.getElementById('msg');if(msgEl)msgEl.textContent='';
+ const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
+ const b=document.querySelector('#email-row button');if(b&&b.disabled)return;if(b)b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
-  const d=await post('/auth/email/start',{email:em,captcha_token:t});
+  const d=await post('/auth/email/start',{email:em,captcha_token:t,fallback:!!fallback});
   document.getElementById('email-row').style.display='none';
   document.getElementById('code-row').style.display='';
+  FALLBACK_AVAILABLE=!!d.fallback_available;
   const h=document.getElementById('hint');h.textContent=(d.dev_code?('Dev code: '+d.dev_code):('Code sent to '+d.email))+' \\u00b7 ';
   const ch=document.createElement('a');ch.href='#';ch.textContent='change';h.appendChild(ch);
   ch.onclick=e=>{e.preventDefault();h.textContent='';document.getElementById('code-row').style.display='none';
-   document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
+   document.getElementById('resend-row').style.display='none';document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
+  if(FALLBACK_AVAILABLE){document.getElementById('resend-row').style.display='';}
+  if(fallback&&d.fallback_sender){const m=document.getElementById('msg')||document.createElement('div');m.id='msg';m.className='msg';
+   m.textContent='Resent from '+d.fallback_sender+'. Check your inbox.';h.parentNode.insertBefore(m,h.nextSibling);}
   document.getElementById('code').focus();
- }catch(e){err(e.message)}finally{b.disabled=false}}
+ }catch(e){err(e.message)}finally{if(b)b.disabled=false}}
+function resendCode(){sendCode(true);}
 async function verifyCode(){err('');const em=document.getElementById('em').value.trim(),co=document.getElementById('code').value.trim();
  if(!co)return err('Enter the 6-digit code from the email.');
  try{await post('/auth/email/verify',{email:em,code:co,cli_pairing:true});

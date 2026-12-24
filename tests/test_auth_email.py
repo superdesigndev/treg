@@ -244,3 +244,62 @@ async def test_email_cli_and_invite_signups_stamp_person_email_in_posthog(client
         assert props["$process_person_profile"] is True
         assert props["$geoip_disable"] is True
         assert props["$set"] == {"email": email}
+
+
+async def test_fallback_available_flag_absent_when_not_configured(client):
+    """When otp_fallback_from is not set, fallback_available should be absent."""
+    r = await client.post("/auth/email/start", json={"email": "user@example.test"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["sent"] is True
+    assert "fallback_available" not in data or data.get("fallback_available") is False
+
+
+async def test_fallback_available_flag_present_when_configured(client, monkeypatch):
+    """When otp_fallback_from is configured, fallback_available should be True."""
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    r = await client.post("/auth/email/start", json={"email": "user2@example.test"})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["fallback_available"] is True
+
+
+async def test_fallback_sender_returned_when_fallback_requested(client, monkeypatch):
+    """When fallback=true and otp_fallback_from is configured, fallback_sender is returned."""
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    r = await client.post("/auth/email/start", json={"email": "user3@example.test", "fallback": True})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["fallback_available"] is True
+    assert data["fallback_sender"] == "no-reply@treg.io"
+
+
+async def test_fallback_sender_absent_when_fallback_not_requested(client, monkeypatch):
+    """When fallback=false (default), fallback_sender is not returned."""
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    r = await client.post("/auth/email/start", json={"email": "user4@example.test"})
+    assert r.status_code == 200
+    data = r.json()
+    assert "fallback_sender" not in data
+
+
+async def test_fallback_true_with_no_config_works_normally(client):
+    """When fallback=true but otp_fallback_from is not set, it falls back to normal send."""
+    r = await client.post("/auth/email/start", json={"email": "user5@example.test", "fallback": True})
+    assert r.status_code == 200
+    data = r.json()
+    assert data["sent"] is True
+    assert "fallback_sender" not in data or data.get("fallback_sender") == ""
+
+
+async def test_fallback_code_works_for_verification(client, monkeypatch):
+    """The OTP sent via fallback sender can be verified normally."""
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    r = await client.post("/auth/email/start", json={"email": "user6@example.test", "fallback": True})
+    assert r.status_code == 200
+    data = r.json()
+    code = data.get("dev_code")
+    assert code, "dev_code should be present in dev mode"
+
+    verify = await client.post("/auth/email/verify", json={"email": "user6@example.test", "code": code})
+    assert verify.status_code == 200

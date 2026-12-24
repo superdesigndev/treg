@@ -118,7 +118,31 @@ async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str =
         return None
 
 
-async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
+def otp_fallback_enabled() -> bool:
+    """Whether the OTP fallback sender is configured."""
+    return bool(get_settings().otp_fallback_from)
+
+
+def otp_fallback_address() -> str:
+    """The fallback sender address (empty when not configured)."""
+    s = get_settings()
+    if not s.otp_fallback_from:
+        return ""
+    addr = s.otp_fallback_from
+    if "<" in addr and ">" in addr:
+        return addr.split("<")[1].split(">")[0].strip()
+    return addr.strip()
+
+
+async def send_otp(email: str, code: str, ttl_minutes: int = 10, *, fallback: bool = False) -> bool:
+    """Send the OTP code. When `fallback=True` and `otp_fallback_from` is set, the email is sent
+    from the fallback address (a secondary transactional domain isolated from bulk/marketing)."""
+    s = get_settings()
+    sender = ""
+    api_key = ""
+    if fallback and s.otp_fallback_from:
+        sender = s.otp_fallback_from
+        api_key = s.otp_fallback_resend_api_key or s.resend_api_key
     body = (
         f'<p style="{_H}">Your sign-in code</p>'
         f'<p style="{_P}">Enter this to sign in to treg. It expires in {ttl_minutes} minutes.</p>'
@@ -128,7 +152,7 @@ async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
     )
     html = _wrap(body)
     text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
-    return await _send(email, f"{code} is your treg sign-in code", html, text)
+    return await _send(email, f"{code} is your treg sign-in code", html, text, sender=sender, api_key=api_key)
 
 
 async def send_invite(email: str, inviter: str, org_name: str, role: str, code: str,

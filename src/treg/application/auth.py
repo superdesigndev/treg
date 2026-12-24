@@ -263,6 +263,7 @@ async def _check_browser(
 
 async def start_email_login(
     email: str, client_ip: str, *, captcha_token: str = "", client: str = "browser",
+    fallback: bool = False,
 ) -> dict:
     """Issue and deliver an email OTP, committing its rate and one-time state atomically."""
     email = norm_email(email)
@@ -304,14 +305,18 @@ async def start_email_login(
         )
         await db.commit()
 
-    result = {"sent": True, "email": email}
+    result: dict = {"sent": True, "email": email}
+    if email_sender.otp_fallback_enabled():
+        result["fallback_available"] = True
+    if fallback:
+        result["fallback_sender"] = email_sender.otp_fallback_address()
     if fixed_hash:
         return result
     if get_settings().expose_dev_code:
         print(f"[email-otp] {email} -> {code}")
         result["dev_code"] = code
     else:
-        await email_sender.send_otp(email, code, ttl_minutes=EMAIL_CODE_TTL // 60)
+        await email_sender.send_otp(email, code, ttl_minutes=EMAIL_CODE_TTL // 60, fallback=fallback)
     return result
 
 

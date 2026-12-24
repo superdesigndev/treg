@@ -26,10 +26,11 @@ _stashNext(){  // OAuth callbacks land on /app, losing a /app/skills/<x> deep li
 githubLogin(){ this._stashNext(); location.href='/auth/github'; },
 googleLogin(){ this._stashNext(); location.href='/auth/google'; },
 openSignin(){ this.demo.signin=true; },
-async emailStart(){ if(this.busy) return; const e=(this.emailInput||'').trim(); if(!e){ this.loginErr='Enter your email address.'; return; } this.busy=true; this.loginErr='';
+async emailStart(fallback=false){ if(this.busy) return; const e=(this.emailInput||'').trim(); if(!e){ this.loginErr='Enter your email address.'; return; } this.busy=true; this.loginErr='';
       const captcha_token=window.tregCaptcha ? await window.tregCaptcha.token('email_start') : '';  // /captcha.js
-      try{ const r=await this.api('/auth/email/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:e,captcha_token})});
-        this.emailStage=true; this.devCode=r.dev_code||''; this.codeInput=''; }
+      try{ const r=await this.api('/auth/email/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:e,captcha_token,fallback})});
+        this.emailStage=true; this.devCode=r.dev_code||''; this.codeInput=''; this.fallbackAvailable=!!r.fallback_available; this.fallbackSender=r.fallback_sender||'';
+        if(fallback && r.fallback_sender){ this.loginMsg='Resent from '+r.fallback_sender+'. Check your inbox.'; } else { this.loginMsg=''; } }
       catch(err){ this.loginErr = err.status===400 && err.detail ? err.detail : 'Could not send a code - try again.'; }
       finally{ this.busy=false; } },
 async emailVerify(){ const code=(this.codeInput||'').trim(); if(!code) return; this.busy=true; this.loginErr='';

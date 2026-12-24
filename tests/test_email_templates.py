@@ -69,3 +69,98 @@ async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch
     assert len(parts) == 2
     for part in parts:
         assert says in part and reason not in part
+
+
+def test_otp_fallback_enabled_false_when_not_configured(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "")
+    assert email.otp_fallback_enabled() is False
+
+
+def test_otp_fallback_enabled_true_when_configured(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    assert email.otp_fallback_enabled() is True
+
+
+def test_otp_fallback_address_extracts_email_from_display_name(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    assert email.otp_fallback_address() == "no-reply@treg.io"
+
+
+def test_otp_fallback_address_returns_bare_email(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "no-reply@treg.io")
+    assert email.otp_fallback_address() == "no-reply@treg.io"
+
+
+def test_otp_fallback_address_empty_when_not_configured(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "")
+    assert email.otp_fallback_address() == ""
+
+
+async def test_send_otp_uses_fallback_sender_when_requested(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    monkeypatch.setattr(get_settings(), "otp_fallback_resend_api_key", "re_fallback_123")
+
+    captured: list[dict] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        captured.append({"to": to, "sender": sender, "api_key": api_key})
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    await email.send_otp("user@example.com", "123456", fallback=True)
+
+    assert len(captured) == 1
+    assert captured[0]["sender"] == "treg <no-reply@treg.io>"
+    assert captured[0]["api_key"] == "re_fallback_123"
+
+
+async def test_send_otp_uses_default_sender_when_fallback_false(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+
+    captured: list[dict] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        captured.append({"sender": sender, "api_key": api_key})
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    await email.send_otp("user@example.com", "123456", fallback=False)
+
+    assert len(captured) == 1
+    assert captured[0]["sender"] == ""
+    assert captured[0]["api_key"] == ""
+
+
+async def test_send_otp_fallback_uses_main_key_when_no_fallback_key(monkeypatch):
+    from treg.config import get_settings
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "otp_fallback_from", "treg <no-reply@treg.io>")
+    monkeypatch.setattr(get_settings(), "otp_fallback_resend_api_key", "")
+    monkeypatch.setattr(get_settings(), "resend_api_key", "re_main_123")
+
+    captured: list[dict] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        captured.append({"sender": sender, "api_key": api_key})
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    await email.send_otp("user@example.com", "123456", fallback=True)
+
+    assert len(captured) == 1
+    assert captured[0]["sender"] == "treg <no-reply@treg.io>"
+    assert captured[0]["api_key"] == "re_main_123"
