@@ -196,11 +196,16 @@ again, on the channel its config names, and never falls back to the Python CLI.
   normalized.
   `treg host` takes the media type from the extension: its own table for the image, audio and video
   formats vendors fetch, else the system's (`mime.TypeByExtension`).
+- **Agent key rotation (`org agent-new`).** Omitted settings take the registry defaults on creation and
+  stay unchanged on rotation. The frozen Python CLI always sends a role, daily call cap, local-run
+  setting and tool access. Without a tool flag, the binary omits `tool_access` on Enter or when
+  there is no terminal. Choosing all tools sends `null`, choosing none sends `[]`, and
+  cancelling stops the command before it creates or rotates a key.
 - **Prompts.** A command asks only where the Python CLI asks, and only a person at a terminal
   (`internal/prompt`): the tool-access checklist of `org agent-new`, a pasted key read without echo
-  from the controlling terminal, the auto top-up consent. Without a terminal the access is every
-  tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
-  no command reads an agent's idle pipe.
+  from the controlling terminal, the auto top-up consent. Without a terminal a pasted-key connect
+  needs `--key-stdin` and the consent is no, even for a `y` piped in. No command reads an agent's
+  idle pipe.
 - **Commands only the binary has.** `treg mark` and `treg review --rows`
   ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
   `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
