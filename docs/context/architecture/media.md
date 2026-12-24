@@ -57,7 +57,9 @@ A generated-media cache ban alone prevents shared reuse, not private delivery.
 
 The existing `Media` row uses a distinct token prefix, a call name with an optional file index,
 and a 192-bit MAC derived from the shared session secret. The URL is a bearer credential.
-Stored copies mask echoed platform credentials before writing without altering the live relay.
+Stored copies mask echoed platform credentials before writing without altering the live relay;
+when masking changes the bytes, idempotent replay keeps a 410 receipt instead of serving
+modified bytes.
 `GET /m/{token}` supports single byte ranges and `HEAD` reads metadata only. Answer links use
 private no-store caching, no referrer and sandboxing. Only safe raster images, audio and video
 open inline. Other files download as attachments, with unknown or active types forced to binary.

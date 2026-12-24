@@ -588,8 +588,7 @@ async def test_unmarked_large_copy_masks_platform_credential_without_altering_li
     assert fetched.status_code == 200 and fetched.content == expected and key not in fetched.content
     assert int(fetched.headers["content-length"]) == len(expected)
     replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "unmarked-large"})
-    assert replay.status_code == 200 and replay.headers.get("x-treg-idempotent-replay") == "true"
-    assert replay.content == expected and key not in replay.content
+    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_too_large"
 
 
 async def test_unmarked_spooled_copy_masks_platform_credential_across_chunk_boundary(
@@ -612,6 +611,8 @@ async def test_unmarked_spooled_copy_masks_platform_credential_across_chunk_boun
     fetched = await clients.get(result["download_url"])
     assert fetched.status_code == 200 and fetched.content == expected and key not in fetched.content
     assert int(fetched.headers["content-length"]) == len(expected)
+    replay = await clients.get(f"/call/{EP}?aweme_id=7", headers={"Idempotency-Key": "unmarked-spool"})
+    assert replay.status_code == 410 and replay.json()["detail"]["error"] == "idempotency_response_not_retained"
 
 
 async def test_team_account_never_creates_an_answer_copy(clients, team_accounts_on, monkeypatch, bucket):

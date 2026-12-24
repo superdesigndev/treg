@@ -1328,12 +1328,13 @@ def _keeps_answer(ep: dict | None, *, tier: str, status: int, charged: int, size
     return text and large and (client_name == "mcp" or keyed)
 
 
-def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response: UpstreamResponse,
-                       body: bytes, size: int, *, charged: int, keyed: bool, end_user_connection: bool,
-                       streaming: bool, failed: bool) -> None:
+async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response: UpstreamResponse,
+                             body: bytes, size: int, *, charged: int, keyed: bool,
+                             end_user_connection: bool, streaming: bool, failed: bool) -> bool:
+    """Start a private recovery copy and return whether it matches the delivered bytes for replay."""
     ttl = get_settings().answer_copy_ttl_s
     if ttl <= 0 or getattr(mk, "team_account", "") or response.truncated or not _identity_encoded(response):
-        return
+        return False
     ep = _catalog_endpoint_for(mk.endpoint_id)
     ctype = _response_header(response, "content-type")
     if streaming and context.input.client.name == "mcp" and not ctype:
@@ -1347,30 +1348,55 @@ def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response: Upst
             opted_out=caller.org.archive_opt_out_at is not None, end_user=context.input.options.end_user is not None,
             end_user_connection=end_user_connection, sponsored=context.input.sponsored is not None, failed=failed)
 
-    def keep(spool):
+    def keep_async(spool):
         length = spool.claimed if streaming else size
         if not eligible(length):
-            return
+            return False
         mask = platform_answer_mask(mk.provider)
         if spool is None:
             copy_body = mask.answer(body) if mask else body
             context.answer_copy = media_app.start_answer_copy(
                 org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
                 size=len(copy_body), body=copy_body, ttl_s=ttl)
-            return
+            return context.answer_copy is not None and copy_body is body
         context.answer_copy = media_app.start_answer_copy(
             org_id=caller.org_id, call_id=context.call_ref, content_type=ctype, size=length,
             body=None if mask else spool.chunks(),
             open_body=(lambda: _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)) if mask else None,
             release=spool.acquire(), ttl_s=ttl)
+        return context.answer_copy is not None
 
     if streaming:
         declared = _response_header(response, "content-length")
         if eligible(int(declared) if declared.isascii() and declared.isdigit() and len(declared) <= 20
                     else media_app.ANSWER_MAX_BYTES):
-            _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep)
-    else:
-        keep(response.spool)
+            _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep_async)
+        return False
+    spool = response.spool
+    if spool is not None and keyed:
+        if not eligible(size):
+            return False
+        mask = platform_answer_mask(mk.provider)
+        if not mask:
+            return keep_async(spool)
+        rel = spool.acquire()
+        try:
+            upload_size, upload_body, masked_rel = await _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)
+        except Exception as exc:  # noqa: BLE001 - best effort, never fail the paid call
+            rel()
+            logging.getLogger("treg.media").warning("answer copy failed reason=%s", type(exc).__name__)
+            return False
+        except BaseException:
+            rel()
+            raise
+        if masked_rel is not None:
+            rel()
+            rel = masked_rel
+        context.answer_copy = media_app.start_answer_copy(
+            org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
+            size=upload_size, body=upload_body, release=rel, ttl_s=ttl)
+        return context.answer_copy is not None and upload_size == size
+    return keep_async(spool)
 
 
 async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
@@ -3030,7 +3056,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                            if (not served_via and 200 <= response.status < 300
                                and spooled_bytes is None and not deferred) else None)
         size = spooled_bytes if spooled_bytes is not None else len(body)
-        _offer_answer_copy(
+        exact_copy = await _offer_answer_copy(
             request.context, mk, response, body, size, charged=charged, keyed=bool(idem_key),
             end_user_connection=on_end_user, streaming=streaming_free_result,
             failed=bool(deferred or rejected or served_via or account_out_2xx or upstream_failed
@@ -3042,7 +3068,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             # estimate that was reserved.
             try:
                 paid_spool = spooled_bytes is not None and charged > 0
-                has_copy = request.context.answer_copy is not None
+                has_copy = exact_copy
                 receipt = _store_idempotent(
                     idem_key, caller, status_code=response.status, body=body,
                     media_type=_response_header(response, "content-type"), charged_micro=charged,
