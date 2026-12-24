@@ -90,7 +90,6 @@ endpoints:
 
   - id: lusha.contacts-lookalike
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/lookalike
     name: "Find lookalike contacts from 5-100 seed contacts"
@@ -144,7 +143,6 @@ endpoints:
   - id: lusha.contacts-signals
     added: '2026-07-28'
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/signals
     name: "Job-change and promotion signals for contact ids"
@@ -264,7 +262,6 @@ endpoints:
     status_note: "Lusha removed POST /v3/contacts/decision-makers on 2026-08-12 (API changelog 2.9.0) in favour of POST /v3/contacts/buying-group, the only operation that accepts contactsLimit and personas. A legacy handler still answers companies-only bodies on the old path, but it rejects contactsLimit and personas with 400 'property … should not exist', so the per-company spend cap documented here never applied: every call ran uncapped at Lusha's 60-contacts-per-company default, 1 credit per contact. Retired 2026-09-09."
     superseded_by: lusha.buying-group
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/decision-makers
     name: "Buying-committee contacts (retired path)"
@@ -288,7 +285,6 @@ endpoints:
   - id: lusha.buying-group
     added: '2026-09-19'
     domain: contacts
-    platform: people
     method: POST
     path: /v3/contacts/buying-group
     name: "Find the buying-committee contacts at a company"

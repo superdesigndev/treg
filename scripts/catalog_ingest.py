@@ -31,6 +31,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
@@ -185,10 +186,8 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
     route itself (method + path) still matches — a route that moved is a different endpoint and
     its old result means nothing.
 
-    When enabled, a carried `capability` brings its `platform` with it: the validator requires platform ==
-    the capability's first segment, and review sometimes refines the ingest guess (e.g. douyin ->
-    douyin-xingtu, tiktok -> tiktok-shop), so regenerating the guess over the reviewed platform
-    would break validation on the next run.
+    When enabled, a carried `capability` decides the row's platform (its first segment): review
+    sometimes refines the ingest guess (e.g. douyin -> douyin-xingtu, tiktok -> tiktok-shop).
 
     A stamp carries its `test_request` with it. The generated request is our best guess from the
     docs; a request stamped `verified` is one we watched succeed, including the case where the
@@ -230,7 +229,7 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
             "cache",
             # Meta publishes no machine-readable request schema or grant matrix. These contracts
             # are reviewed against its HTML docs and must survive the next deterministic ingest.
-            "authorization_method", "authorization_methods", "authorization_paths",
+            "authorization_methods", "authorization_paths",
             "required_scopes", "required_resource", "token_type",
         ]
         if prev.get("price") is not None:
@@ -257,9 +256,9 @@ def carry_verification(provider: str, endpoints: list[dict], *, carry_capability
                 ep[field] = prev[field]
         if fresh_note and isinstance(ep.get("price"), dict):
             ep["price"] = {**ep["price"], "note": fresh_note}
-        if carry_capability and prev.get("capability") is not None and prev.get("platform"):
-            # the reviewed platform (capability's first segment) wins over the ingest guess
-            ep["platform"] = prev["platform"]
+        if carry_capability and prev.get("capability") is not None:
+            # the reviewed capability's platform wins over the ingest guess
+            ep["platform"] = prev["capability"].split(".")[0]
         if prev.get("verified"):
             kept += 1
             if prev.get("test_request") is not None:
@@ -308,6 +307,12 @@ def write_extended(provider: str, source: dict, endpoints: list[dict], notes: li
         if ep["id"] in seen:
             raise SystemExit(f"{provider}: duplicate generated id {ep['id']}")
         seen.add(ep["id"])
+    gaps = Counter(gap for ep in endpoints if (gap := ep.pop("scope_gap", None)))
+    for gap, count in gaps.most_common():
+        print(f"  scope gap on {count} route(s): {gap}", file=sys.stderr)
+    for ep in endpoints:
+        if ep.get("capability"):
+            del ep["platform"]
     out = CATALOG / f"{provider}.extended.yaml"
     carry_note = (
         "# `capability` mappings (with their platform correction) are added later and carried across"
@@ -1734,7 +1739,7 @@ INGESTERS = {
 # credential actually DO?". Three things are therefore different here and are worth stating once:
 #
 #   - **Scope gaps are data, not a filter.** A method whose Google/X scopes are NOT covered by what
-#     treg's OAuth apps request is still listed, carrying `scope_gap:` naming the missing scope.
+#     treg's OAuth apps request is still listed, and the run prints each missing scope.
 #     Dropping them would hide exactly the list someone needs in order to decide which scopes to
 #     add to the registered apps. Nothing generated here is callable-by-default in the way a
 #     scraper route is, so "listed" never implies "works today".
@@ -1984,7 +1989,7 @@ def ingest_google_analytics(refresh: bool) -> tuple[Path, dict]:
         "Every entry WITHOUT a `host:` is callable through the provisioned google-analytics tool.",
         "",
         "treg requests analytics.readonly only. Every Admin write method (create/update/delete/",
-        "archive) therefore carries `scope_gap:` naming analytics.edit — that list is the answer to",
+        "archive) needs analytics.edit, which the ingest prints as a scope gap — the answer to",
         "'which scope would make GA4 writable'.",
     ]
     return write_extended(provider, _oauth_source(
@@ -2025,7 +2030,7 @@ def ingest_google_tag_manager(refresh: bool) -> tuple[Path, dict]:
         "edit.containers, edit.containerversions, and publish respectively.",
         "",
         "Methods that require tagmanager.delete.containers, tagmanager.manage.users, or",
-        "tagmanager.manage.accounts remain listed with `scope_gap:` for discoverability, but are",
+        "tagmanager.manage.accounts remain listed for discoverability, but are",
         "intentionally unavailable: treg does not request destructive container deletion or account",
         "administration access.",
     ]
@@ -2113,7 +2118,7 @@ def ingest_google_business_profile(refresh: bool) -> tuple[Path, dict]:
         "and are the only ones in this file not machine-derived — treat their paths with more",
         "suspicion than the rest. (The core file's two review endpoints have the same origin.)",
         "",
-        "No scope_gap anywhere: the My Business discovery documents declare no scopes at all, so",
+        "No scope gap is computed: the My Business discovery documents declare no scopes at all, so",
         "coverage cannot be computed from the spec. business.manage — what treg requests — is in",
         "practice the single scope the whole family uses. The real gate on this provider is not the",
         "scope but Google's separate Business Profile API quota grant, which starts every project at",
@@ -2551,8 +2556,9 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
         "",
         f"SCOPE GAPS ARE THE STORY. treg's X app requests only {', '.join(sorted(X_GRANTED))};",
         f"{gaps} of these routes need something else — likes, follows, lists, spaces, bookmarks, mutes,",
-        "blocks, DMs and media upload each have their own scope. They are listed with `scope_gap:`",
-        "rather than omitted, because that list IS the decision of which scopes to add to the app.",
+        "blocks, DMs and media upload each have their own scope. They are listed",
+        "rather than omitted, and the ingest prints the missing scopes: that list IS the decision of",
+        "which scopes to add to the app.",
         "",
         "Beyond scopes, a route may still answer 403 on a project whose access the spec cannot",
         "express — the OpenAPI document lists the whole surface, not what one app may reach.",
@@ -2582,7 +2588,7 @@ def ingest_x(refresh: bool) -> tuple[Path, dict]:
 # the official reference page for that node. Accuracy over volume.
 #
 # Every path is relative to base_url, which already ends in /v25.0 — do NOT prefix the version.
-# Each tuple holds slug, method, path, summary, then scope_gap or an empty string.
+# Each tuple holds slug, method, path, summary, then the missing scope or an empty string.
 
 META_GRAPH_DOCS = "https://developers.facebook.com/docs/graph-api/reference"
 
@@ -2812,7 +2818,7 @@ def ingest_meta(service: str, refresh: bool) -> tuple[Path, dict]:
         "Bumping the Graph version is a base_url change in oauth_providers.py, not an edit here.",
         "",
         f"treg's app requests {granted}.",
-        f"{gaps} entr{'ies' if gaps != 1 else 'y'} need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind",
+        f"{gaps} entr{'ies' if gaps != 1 else 'y'} need a scope beyond that. Meta gates most of those behind",
         "App Review with a screencast per permission, so a scope gap here is a product decision, not",
         "a config change.",
         "",
@@ -2855,7 +2861,8 @@ def main(argv: list[str]) -> int:
         data = yaml.safe_load(path.read_text())
         used = {}
         for ep in data["endpoints"]:
-            used[ep["platform"]] = used.get(ep["platform"], 0) + 1
+            platform = ep["capability"].split(".")[0] if ep.get("capability") else ep["platform"]
+            used[platform] = used.get(platform, 0) + 1
         unknown = sorted(set(used) - platforms)
         print(f"  {len(data['endpoints'])} endpoint(s) → {path.relative_to(ROOT)}")
         print("  platforms: " + ", ".join(f"{k} ({v})" for k, v in sorted(used.items(), key=lambda kv: -kv[1])))

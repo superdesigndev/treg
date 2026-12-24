@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator
 
 from .base import Model, field
 from .common import CeilingParam, Json, ParamSpec
@@ -46,7 +46,6 @@ class EndpointFile(Model):
     pricing_url: str | None = None
     limits: str | None = None
     cache: str | dict[str, Json] | None = None
-    async_: dict[str, Json] | None = Field(default=None, alias="async")
     ceiling_param: CeilingParam | None = None
     client_header: str | None = None
     partner_header: str | None = None

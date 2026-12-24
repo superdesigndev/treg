@@ -402,16 +402,16 @@ def test_validator_checks_the_endpoint_descriptor_that_replaces_the_provider_def
     (tmp_path / "tikhub.yaml").write_text(
         "provider: tikhub\n"
         "source: {docs: https://example.com/docs}\n"
-        "async:\n"
-        "  id_from: task_id\n"
-        "  poll: {url_from: urls.get, url_hosts: [api.example.com]}\n"
-        "  status: {path: status, success: [done], failure: [failed]}\n"
-        "  result: {path: output.url}\n"
-        "  interval: 10\n"
+        "defaults:\n"
+        "  async:\n"
+        "    id_from: task_id\n"
+        "    poll: {url_from: urls.get, url_hosts: [api.example.com]}\n"
+        "    status: {path: status, success: [done], failure: [failed]}\n"
+        "    result: {path: output.url}\n"
+        "    interval: 10\n"
         "endpoints:\n"
         "  - id: tikhub.video-gen.from-text\n"
         "    capability: video-gen.from_text\n"
-        "    platform: video-gen\n"
         "    method: POST\n"
         "    path: /generate\n"
         "    summary: Generate a video\n"
@@ -447,7 +447,7 @@ def test_async_param_location_must_agree_with_the_target_path(tmp_path, monkeypa
         "source: {docs: https://example.com/docs}\n"
         "endpoints:\n"
         "  - id: tikhub.video-gen.from-text\n"
-        "    capability: video-gen.from_text\n    platform: video-gen\n"
+        "    capability: video-gen.from_text\n"
         "    method: POST\n    path: /generate\n    summary: Generate a video\n"
         "    input: {body: {prompt: {type: string, required: true}}}\n"
         "    async:\n"
@@ -460,7 +460,7 @@ def test_async_param_location_must_agree_with_the_target_path(tmp_path, monkeypa
         "    provenance: {source: docs, source_url: https://example.com/pricing, checked: 2026-09-01,\n"
         "                 confidence: documented}\n"
         "  - id: tikhub.video-gen.task.status\n"
-        "    kind: utility\n    capability: video-gen.task.status\n    platform: video-gen\n"
+        "    kind: utility\n    capability: video-gen.task.status\n"
         "    method: GET\n    path: /tasks\n    summary: Poll\n"
         "    input: {pathParams: {id: {type: string, required: true}}}\n"
         "    price: {value: '0', unit: call}\n")
@@ -764,7 +764,7 @@ def test_body_allowlist_contract_validation(patch, valid):
     ({'method': 'POST'}, False),
     ({'verified': ''}, False),
     ({'scope': 'own_account'}, False),
-    ({'authorization_method': 'oauth'}, False),
+    ({'authorization_methods': ['oauth']}, False),
     ({'async': {'poll': {}}}, False),
     ({'price': {'value': '0'}}, True),
     ({'price': {'value': '0.0'}}, True),
@@ -909,7 +909,7 @@ def test_echoes_credential_is_accepted_in_provider_defaults_and_on_one_endpoint(
     (tmp_path / "capabilities.yaml").write_text(
         "platforms: {web: Web}\ncapabilities: {web.read: Read a page}\n")
     (tmp_path / "fx.yaml").write_text("credit_rates_usd: {}\n")
-    row = ("  - id: {provider}.web.{name}\n    capability: web.read\n    platform: web\n"
+    row = ("  - id: {provider}.web.{name}\n    capability: web.read\n"
            "    method: GET\n    path: /{name}\n    summary: Read a page\n    added: '2026-11-27'\n"
            "    price: {{value: '0', unit: call}}\n")
     (tmp_path / "facebook.yaml").write_text(
@@ -947,7 +947,6 @@ def _one_row_catalog(tmp_path, endpoint_id: str, keys: str = "") -> None:
         "endpoints:\n"
         f"  - id: {endpoint_id}\n"
         "    capability: google.keywords.ideas\n"
-        "    platform: google\n"
         "    method: GET\n"
         "    path: /ideas\n"
         "    summary: Keyword ideas\n"
@@ -956,6 +955,22 @@ def _one_row_catalog(tmp_path, endpoint_id: str, keys: str = "") -> None:
         "      queryParams:\n"
         "        limit: {type: integer, required: false}\n"
         + (keys or "    price: {value: '0'}\n"))
+
+
+@pytest.mark.parametrize("line, refusal", [
+    ("platform: google", "remove platform"),
+    ("observed_time: 2", "remove observed_time"),
+    ("scope_gap: needs a scope", "remove scope_gap"),
+    ("authorization_method: direct", "remove authorization_method"),
+])
+def test_a_row_states_nothing_the_loader_derives_and_no_retired_key(tmp_path, monkeypatch, capsys, line, refusal):
+    monkeypatch.setattr(validator, "CATALOG", tmp_path)
+    price = "    price: {value: '0'}\n"
+    _one_row_catalog(tmp_path, "tikhub.google.keywords.ideas", price)
+    assert validator.main(["tikhub"]) == 0
+    _one_row_catalog(tmp_path, "tikhub.google.keywords.ideas", price + f"    {line}\n")
+    assert validator.main(["tikhub"]) == 1
+    assert refusal in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("block, ok", [
@@ -985,14 +1000,14 @@ def test_a_core_row_ships_priced_with_its_miss_on_the_row(tmp_path, monkeypatch,
     assert "a core row needs a price" in out and "remove the adapter's miss" in out
     assert "ceiling_param" not in out
 
-def _price_errors(endpoint_id: str, *, async_default=None, **keys) -> list[str]:
+def _price_errors(endpoint_id: str, **keys) -> list[str]:
     from treg.domain.catalog.schema import parse_row
     provider = endpoint_id.split(".")[0]
     raw = next(ep for ep in validator.schema.read_yaml(validator.CATALOG / f"{provider}.yaml")["endpoints"]
                if ep["id"] == endpoint_id)
     ep = {**raw, **keys}
     errors: list[str] = []
-    validator.check_price(parse_row(ep, "test"), ep, provider, "test", errors, async_default=async_default)
+    validator.check_price(parse_row(ep, "test"), ep, provider, "test", errors)
     return errors
 
 
@@ -1068,11 +1083,9 @@ def test_async_submission_cannot_read_a_charge_from_a_header():
     header = {"reported": {"header": "x-cost", "unit": "usd"}}
     path = {"reported": {"path": "response.cost", "unit": "usd"}}
     assert _price_errors(GEMINI, settle=header) == []
-    assert _price_errors(GEMINI, settle=header, async_default=_valid_async(), **{"async": None}) == []
     assert _price_errors(GEMINI, settle=path, **{"async": _valid_async()}) == []
     errors = _price_errors(GEMINI, settle=header, **{"async": _valid_async()})
     assert any("async submission billing cannot read settle.reported.header" in e for e in errors)
-    assert _price_errors(GEMINI, settle=header, async_default=_valid_async()) == errors
 
 
 @pytest.mark.parametrize("display,valid", [
@@ -1215,8 +1228,7 @@ def test_validator_with_a_base_judges_the_text_of_touched_rows_only(tmp_path, mo
                                                "capabilities: {tiktok.user.profile: Profile}\n")
     (catalog / "fx.yaml").write_text("credit_rates_usd: {}\n")
     row = ("provider: tikhub\nsource: {docs: https://example.com/docs}\nendpoints:\n"
-           "  - id: tikhub.tiktok.user.profile\n    capability: tiktok.user.profile\n"
-           "    platform: tiktok\n    method: GET\n    path: /profile\n"
+           "  - id: tikhub.tiktok.user.profile\n    capability: tiktok.user.profile\n    method: GET\n    path: /profile\n"
            "    summary: Public TikTok profile by username, observed weekly\n    added: '2026-09-01'\n"
            "    price: {value: '0', unit: call}\n")
     (catalog / "tikhub.yaml").write_text(row)

@@ -443,22 +443,6 @@ def _with_query_params(input_schema: object, shared: dict) -> dict:
     return inp
 
 
-def effective_async_descriptor(default: object, override: object = None) -> object:
-    """The descriptor an endpoint actually follows: its own block, else the provider file's default.
-
-    An endpoint block REPLACES the provider default wholesale - a descriptor is one protocol, and
-    a protocol that differs in one axis (MiniMax v2 versus v1) differs in its poll target, status
-    vocabulary and result location together, so a field-wise merge only ever produced descriptors
-    nobody had written down. ``false`` is the explicit opt-out for utility and synchronous rows
-    sharing a file with async submissions; absence means inherit. Non-mapping values pass through
-    for the validator to reject."""
-    if override is False:
-        return None
-    if override is None:
-        return default
-    return override
-
-
 def _table_floor(cost: object, input_schema: object) -> float | None:
     """The cheapest price a `cost.table` can produce, in the table's own currency: the smallest
     row value, a `times` row taken at its field's declared minimum (or 1). Display only - reserve
@@ -671,10 +655,6 @@ def _parse(directory: Path) -> Catalog:
                 raw = {**raw, "response_retention": doc["response_retention"]}
             if provider in provider_query_params:
                 raw = {**raw, "input": _with_query_params(raw.get("input"), provider_query_params[provider])}
-            effective_async = effective_async_descriptor(
-                doc.get("async"), False if "async" in raw and raw["async"] is None else raw.get("async"))
-            if effective_async is not None:
-                raw = {**raw, "async": effective_async}
             ep = {**_normalize(raw, provider, directory), "tier": doc_tier[path]}
             ep.update(schema.served(row, ep["input"]))
             # A price table's floor rides with the cost so every price surface can show the honest
@@ -911,7 +891,8 @@ GENERATED_MEDIA_PLATFORMS = frozenset({"image-gen", "video-gen", "voice-gen", "m
 def _normalize(raw: dict, provider: str, directory: Path) -> dict:
     _validate_cache(raw.get("cache"), scope=str(raw.get("scope") or ""))
     capability = raw.get("capability") or ""
-    platform = raw.get("platform") or (capability.split(".")[0] if capability else "other")
+    platform = capability.split(".")[0] if capability else raw.get("platform") or "other"
+    methods = list(raw.get("authorization_methods") or [])
     verified = raw.get("verified")
     keeps_nothing = provider.lower() in _no_cache_providers()
     generated = platform in GENERATED_MEDIA_PLATFORMS
@@ -934,8 +915,8 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "summary": raw.get("summary") or "",
         **({"note": note} if (note := str(raw.get("note") or "").strip()) else {}),
         "input": raw.get("input") or {},
-        "authorization_method": str(raw.get("authorization_method") or ""),
-        "authorization_methods": list(raw.get("authorization_methods") or []),
+        "authorization_method": methods[0] if methods else "",
+        "authorization_methods": methods,
         "authorization_paths": dict(raw.get("authorization_paths") or {}),
         "required_scopes": list(raw.get("required_scopes") or []),
         "required_resource": str(raw.get("required_resource") or ""),

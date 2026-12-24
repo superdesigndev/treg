@@ -67,11 +67,11 @@ ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES  # noqa: E402
-from treg.domain.catalog.store import effective_async_descriptor  # noqa: E402
 from treg.domain.suppression import links as result_links  # noqa: E402
 from treg.domain import plugins  # noqa: E402
 from treg.domain.catalog import outcome, params, schema, store  # noqa: E402
 from treg.domain.catalog.schema import violations  # noqa: E402
+from treg.domain.catalog.schema.common import RETIRED_KEYS  # noqa: E402
 from treg.domain.catalog.schema.paths import Leaf, leaves, parse_path  # noqa: E402
 from treg.domain.catalog.schema.v2 import served_location  # noqa: E402
 
@@ -92,8 +92,8 @@ HOST = re.compile(
     r"(?:\.(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?))*"
 )
 REQUIRED = {
-    "core": ("id", "capability", "platform", "method", "path", "summary"),
-    "extended": ("id", "platform", "method", "path", "summary"),
+    "core": ("id", "capability", "method", "path", "summary"),
+    "extended": ("id", "method", "path", "summary"),
 }
 # The four outcomes an extended endpoint can have once a verification run has touched it. They are
 # mutually exclusive by construction, and an entry that has been through the pipeline must claim
@@ -593,7 +593,7 @@ def check_platform_auth(ep: dict, where: str, errors: list[str]) -> None:
         fail(errors, where, "platform_auth anonymous requires live verification")
     if ep.get("scope", "any_account") != "any_account" or ep.get("kind") == "account":
         fail(errors, where, "platform_auth anonymous cannot expose an own-account endpoint")
-    if (ep.get("authorization_method") or ep.get("authorization_methods")
+    if (ep.get("authorization_methods")
             or ep.get("required_scopes") or ep.get("required_resource")):
         fail(errors, where, "platform_auth anonymous cannot require provider authorization")
     if ep.get("async") or ep.get("resource_ownership"):
@@ -1540,7 +1540,7 @@ def check_price(row: schema.V2Row, ep: dict, provider: str, where: str, errors: 
                                               rule.unit):
             fail(errors, where, f"{name}.unit '{rule.unit}' is not usd, credit or an fx.yaml "
                                 f"unit_rates_usd meter of '{provider}'")
-    asynchronous = row.async_ is not None or ("async" not in ep and async_default is not None)
+    asynchronous = row.async_ is not None
     if asynchronous and settle and settle.reported and settle.reported.header:
         fail(errors, where, "async submission billing cannot read settle.reported.header")
     if settle is not None and settle.reported is not None and _price_is_free(ep.get("price")):
@@ -1640,6 +1640,15 @@ def check_routing(errors: list[str], endpoints: dict[str, dict] | None = None,
 _UNIT_PRICE_KEYS = ("base", "per", "round")   # `price.rates` has no unit price to apply them to
 _RESTATED = {"price": (schema.v2.Price, ("currency", "unit", *_UNIT_PRICE_KEYS)),
              "bill": (schema.v2.Bill, ("miss", "error", "free_when"))}
+
+
+def check_redundant_keys(ep: dict, where: str, errors: list[str]) -> None:
+    """A row, as written, states no fact the loader already derives and no retired key."""
+    if ep.get("capability") and "platform" in ep:
+        fail(errors, where, "remove platform: it is the first segment of the row's capability")
+    for key, reason in RETIRED_KEYS.items():
+        if key in ep:
+            fail(errors, where, f"remove {key}: {reason}")
 
 
 def check_partial_override(ep: dict, defaults: dict | None, where: str, errors: list[str]) -> None:
@@ -1765,6 +1774,7 @@ def main(argv: list[str]) -> int:
         known = capabilities | proposed
 
         for ep in data["endpoints"]:
+            check_redundant_keys(ep, f"{name}:{ep.get('id', '<no id>')}", errors)
             check_partial_override(ep, defaults.get(service), f"{name}:{ep.get('id', '<no id>')}", errors)
             ep = schema.merge(ep, defaults.get(service))
             eid = ep.get("id", "<no id>")
@@ -1786,7 +1796,7 @@ def main(argv: list[str]) -> int:
                 fail(errors, where, "an adapter's billed_miss needs a row that declares bills_miss: true")
             check_row(ep, service, tier, adapter_rows, where, errors)
             if row is not None:
-                check_price(row, ep, service, where, errors, async_default=data.get("async"))
+                check_price(row, ep, service, where, errors)
                 if row.settle is not None and row.settle.usage is not None and row.settle.worst_case is None:
                     warnings.append(f"{where}: settle.usage without settle.worst_case holds only the "
                                     "estimate; declare the most one call can cost")
@@ -1813,11 +1823,9 @@ def main(argv: list[str]) -> int:
             if cap or tier == "core":
                 if cap not in known:
                     fail(errors, where, f"capability '{cap}' not in capabilities.yaml or proposed_capabilities")
-            plat = ep.get("platform", "")
+            plat = str(cap).split(".")[0] if cap else ep.get("platform", "")
             if plat not in platforms:
                 fail(errors, where, f"platform '{plat}' not in capabilities.yaml platforms")
-            if cap and plat and cap.split(".")[0] != plat:
-                fail(errors, where, f"platform '{plat}' != capability's first segment '{cap.split('.')[0]}'")
             # `domain` is optional — the loader derives one from the capability id or the path when
             # it is absent. Declaring one overrides that, so it has to be the same SHAPE the derived
             # ones are: one lowercase word, or the platform page grows a section of one.
@@ -1855,7 +1863,7 @@ def main(argv: list[str]) -> int:
                 check_team_label(ep["team_label"], inp, where, errors)
             if "caller_email" in ep:
                 check_caller_email(ep["caller_email"], inp, where, errors)
-            effective_async = effective_async_descriptor(data.get("async"), ep.get("async"))
+            effective_async = ep.get("async")
             if effective_async is not None:
                 check_async_descriptor(effective_async, where, str(service), endpoint_index, errors)
                 terminal_ex = ep.get("terminal_example_response")

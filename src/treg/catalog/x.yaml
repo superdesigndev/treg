@@ -37,7 +37,6 @@ pricing_url: https://docs.x.com/x-api/getting-started/pricing  # pay-per-use, pr
 endpoints:
   - id: x.x.user.profile
     capability: x.user.profile
-    platform: x
     scope: own_account
     method: GET
     path: /2/users/me
@@ -71,7 +70,6 @@ endpoints:
     # directly with the scraped tikhub.x.user.profile — first-party data, zero marginal cost,
     # but bounded by the app's monthly read cap.
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /2/users/by/username/{username}
@@ -105,7 +103,6 @@ endpoints:
 
   - id: x.x.user.posts
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /2/users/{id}/tweets
@@ -148,7 +145,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: x.post.create
-    platform: x
     scope: own_account
     method: POST
     path: /2/tweets
@@ -194,7 +190,6 @@ endpoints:
     # Same route and same scope, but a distinct job — and the mechanism behind a thread: publish
     # the first post, then chain each next one to the id the previous call returned.
     capability: x.post.reply
-    platform: x
     scope: own_account
     method: POST
     path: /2/tweets

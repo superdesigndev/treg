@@ -24,7 +24,6 @@ pricing_url: https://developers.google.com/analytics/devguides/reporting/data/v1
 endpoints:
   - id: google-analytics.report
     capability: google-analytics.report
-    platform: google-analytics
     scope: own_account
     method: POST
     path: /v1beta/properties/{property_id}:runReport
@@ -63,7 +62,6 @@ endpoints:
 
   - id: google-analytics.realtime
     capability: google-analytics.realtime
-    platform: google-analytics
     scope: own_account
     method: POST
     path: /v1beta/properties/{property_id}:runRealtimeReport
@@ -97,7 +95,6 @@ endpoints:
 
   - id: google-analytics.metadata
     capability: google-analytics.metadata
-    platform: google-analytics
     scope: own_account
     method: GET
     path: /v1beta/properties/{property_id}/metadata

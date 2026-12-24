@@ -140,7 +140,6 @@ class RowBase(Model):
     unverified: str | None = None
     untestable: str | None = None
     skipped: str | None = None
-    observed_time: int | float | None = None
     observed_from: Date | None = None
     status: Literal["retired", "broken"] | None = None
     status_note: str | None = None
@@ -153,7 +152,6 @@ class RowBase(Model):
     own_key_fallback: Literal[False] | None = field(kind="A")
     team_label: list[str] | None = field(kind="A")
     caller_email: list[str] | None = field(kind="A")
-    scope_gap: str | None = field(kind="A")
 
     body_allowlist: bool | None = None
     strict_query: bool | None = None
@@ -169,12 +167,23 @@ class RowBase(Model):
     managed_resource: dict[str, Json] | None = field(kind="P")
     response_retention: str | None = field(kind="P")
 
-    authorization_method: str | None = field(kind="P")
     authorization_methods: list[str] | None = field(kind="P")
     authorization_paths: dict[str, str] | None = field(kind="P")
     required_scopes: list[str] | None = field(kind="P")
     required_resource: str | None = field(kind="P")
     token_type: str | None = field(kind="P")
+
+    # RETIRED_KEYS: parsed so a catalog written before still loads, refused by the validator
+    observed_time: int | float | None = None
+    scope_gap: str | None = field(kind="A")
+    authorization_method: str | None = field(kind="P")
+
+
+RETIRED_KEYS = {
+    "observed_time": "nothing reads it",
+    "scope_gap": "nothing reads it; the ingest prints the scopes treg's app lacks",
+    "authorization_method": "the first of authorization_methods is the default",
+}
 
 
 class CeilingParam(Model):

@@ -815,12 +815,13 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "platforms: {video-gen: Video}\ncapabilities: {video-gen.from_text: Generate}\n")
     (tmp_path / "demo.yaml").write_text(
         "provider: demo\n"
-        "async:\n"
-        "  id_from: task_id\n"
-        "  poll: {endpoint: demo.video-gen.task.status, param: {in: pathParams, name: task_id}}\n"
-        "  status: {path: status, success: [done], failure: [failed]}\n"
-        "  result: {path: output.url, ttl_note: 1h}\n"
-        "  interval: 10\n"
+        "defaults:\n"
+        "  async:\n"
+        "    id_from: task_id\n"
+        "    poll: {endpoint: demo.video-gen.task.status, param: {in: pathParams, name: task_id}}\n"
+        "    status: {path: status, success: [done], failure: [failed]}\n"
+        "    result: {path: output.url, ttl_note: 1h}\n"
+        "    interval: 10\n"
         "endpoints:\n"
         "  - id: demo.video-gen.from-text\n"
         "    capability: video-gen.from_text\n    platform: video-gen\n"
@@ -837,7 +838,7 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "  - id: demo.video-gen.task.status\n    platform: video-gen\n"
         "    method: GET\n    path: /tasks/{task_id}\n"
         "  - id: demo.video-gen.content\n    platform: video-gen\n"
-        "    method: GET\n    path: /content/{id}\n")
+        "    method: GET\n    path: /content/{id}\n    async: null\n")
 
     cat = cs.load(directory=tmp_path)
     first = cat.by_id["demo.video-gen.from-text"]
@@ -850,9 +851,23 @@ def test_async_defaults_apply_per_endpoint_and_an_endpoint_block_replaces_them_w
         "fetch": "demo.video-gen.content",
         "fetch_param": {"in": "pathParams", "name": "id", "value_from": "id"}}
     assert dynamic["status"] == {"path": "status", "success": ["succeeded"], "failure": ["failed"]}
-    assert cs.effective_async_descriptor({"id_from": "a"}, False) is None
-    assert cs.effective_async_descriptor({"id_from": "a"}, None) == {"id_from": "a"}
-    assert cs.effective_async_descriptor(None, {"id_from": "b"}) == {"id_from": "b"}
+    assert cat.by_id["demo.video-gen.content"]["async"] is None
+
+
+def test_a_row_takes_its_platform_from_its_capability_and_its_default_method_from_the_list(tmp_path):
+    (tmp_path / "capabilities.yaml").write_text(
+        "platforms: {web: Web, tiktok: TikTok}\ncapabilities: {tiktok.user.profile: Read a profile}\n")
+    (tmp_path / "demo.yaml").write_text(
+        "provider: demo\ndefaults: {platform: web}\nendpoints:\n"
+        "  - id: demo.tiktok.user.profile\n    capability: tiktok.user.profile\n"
+        "    method: GET\n    path: /profile\n    authorization_methods: [direct, page]\n"
+        "  - {id: demo.page, method: GET, path: /page}\n")
+
+    rows = cs.load(directory=tmp_path).by_id
+    assert rows["demo.tiktok.user.profile"]["platform"] == "tiktok"
+    assert rows["demo.tiktok.user.profile"]["authorization_method"] == "direct"
+    assert rows["demo.page"]["platform"] == "web"
+    assert rows["demo.page"]["authorization_method"] == ""
 
 
 def test_a_missing_catalog_directory_is_empty_and_a_malformed_file_fails_the_load(tmp_path):

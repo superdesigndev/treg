@@ -17,7 +17,6 @@ endpoints:
   - id: marketstack.eod
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /eod
@@ -42,7 +41,6 @@ endpoints:
   - id: marketstack.eod.latest
     domain: stocks
     capability: stocks.eod.latest
-    platform: stocks
     scope: any_account
     method: GET
     path: /eod/latest
@@ -62,7 +60,6 @@ endpoints:
   - id: marketstack.intraday
     domain: stocks
     capability: stocks.intraday
-    platform: stocks
     scope: any_account
     method: GET
     path: /intraday
@@ -86,7 +83,6 @@ endpoints:
   - id: marketstack.tickers
     domain: stocks
     capability: stocks.tickers.search
-    platform: stocks
     scope: any_account
     method: GET
     path: /tickers
@@ -108,7 +104,6 @@ endpoints:
   - id: marketstack.exchanges
     domain: stocks
     capability: stocks.exchanges.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /exchanges
@@ -130,7 +125,6 @@ endpoints:
   - id: marketstack.splits
     domain: stocks
     capability: stocks.actions.splits
-    platform: stocks
     scope: any_account
     method: GET
     path: /splits
@@ -153,7 +147,6 @@ endpoints:
   - id: marketstack.dividends
     domain: stocks
     capability: stocks.actions.dividends
-    platform: stocks
     scope: any_account
     method: GET
     path: /dividends

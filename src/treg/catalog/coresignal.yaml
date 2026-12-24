@@ -38,7 +38,6 @@ endpoints:
     added: '2026-07-28'
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /company_multi_source/enrich
@@ -66,7 +65,6 @@ endpoints:
     added: '2026-07-28'
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company_multi_source/search/es_dsl
@@ -88,7 +86,6 @@ endpoints:
     added: '2026-07-28'
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /company_multi_source/collect/{id}
@@ -116,7 +113,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /employee_multi_source/collect/{identifier}
@@ -144,7 +140,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /employee_multi_source/search/es_dsl

@@ -40,7 +40,6 @@ endpoints:
       ignore_paths: ["cursor"]
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /search
@@ -101,7 +100,6 @@ endpoints:
   - id: leadsforge.people.search.count
     domain: contacts
     capability: people.search.count
-    platform: people
     scope: any_account
     method: POST
     path: /search/count
@@ -137,7 +135,6 @@ endpoints:
   - id: leadsforge.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /enrichment/email
@@ -177,7 +174,6 @@ endpoints:
   - id: leadsforge.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /enrichment/phone
@@ -220,7 +216,6 @@ endpoints:
   - id: leadsforge.people.email.find.bulk
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /enrichment/emails
@@ -275,7 +270,6 @@ endpoints:
   - id: leadsforge.people.phone.find.bulk
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /enrichment/phones
@@ -318,7 +312,6 @@ endpoints:
   - id: leadsforge.people.identity.resolve.bulk
     domain: contacts
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     method: POST
     path: /enrichment/linkedin
@@ -362,7 +355,6 @@ endpoints:
   - id: leadsforge.people.enrich.job.status
     domain: contacts
     capability: people.enrich.job.status
-    platform: people
     scope: any_account
     method: GET
     path: /enrichment/jobs/{jobID}
@@ -391,7 +383,6 @@ endpoints:
   - id: leadsforge.people.enrich.job.results
     domain: contacts
     capability: people.enrich.job.results
-    platform: people
     scope: any_account
     method: GET
     path: /enrichment/jobs/{jobID}/results
@@ -423,7 +414,6 @@ endpoints:
   - id: leadsforge.people.enrich.job.list
     domain: contacts
     capability: people.enrich.job.list
-    platform: people
     scope: own_account
     method: GET
     path: /enrichment/jobs
@@ -457,7 +447,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.preview
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: POST
     path: /lookalikes/preview
@@ -493,7 +482,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.search
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: POST
     path: /lookalikes/search
@@ -537,7 +525,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.search
     domain: contacts
     capability: linkedin.company.followers
-    platform: linkedin
     scope: any_account
     method: POST
     path: /company-followers/search
@@ -596,7 +583,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.job.status
     domain: contacts
     capability: linkedin.company.followers.job.status
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/jobs/{jobID}
@@ -625,7 +611,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.job.results
     domain: contacts
     capability: linkedin.company.followers.job.results
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/jobs/{jobID}/results
@@ -657,7 +642,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.job.list
     domain: contacts
     capability: linkedin.company.followers.job.list
-    platform: linkedin
     scope: own_account
     method: GET
     path: /company-followers/jobs
@@ -690,7 +674,6 @@ endpoints:
   - id: leadsforge.people.search.filters.seniorities
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/seniorities
@@ -709,7 +692,6 @@ endpoints:
   - id: leadsforge.people.search.filters.departments
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/departments
@@ -728,7 +710,6 @@ endpoints:
   - id: leadsforge.people.search.filters.industries
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/industries
@@ -751,7 +732,6 @@ endpoints:
   - id: leadsforge.people.search.filters.company_types
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/company-types
@@ -770,7 +750,6 @@ endpoints:
   - id: leadsforge.people.search.filters.funding_types
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/funding-types
@@ -789,7 +768,6 @@ endpoints:
   - id: leadsforge.people.search.filters.revenue_ranges
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters/revenue-ranges
@@ -808,7 +786,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.filters.departments
     domain: companies
     capability: companies.lookalike.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /lookalikes/filters/departments
@@ -827,7 +804,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.filters.employee_ranges
     domain: companies
     capability: companies.lookalike.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /lookalikes/filters/employee-ranges
@@ -846,7 +822,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.filters.locations
     domain: companies
     capability: companies.lookalike.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /lookalikes/filters/locations
@@ -865,7 +840,6 @@ endpoints:
   - id: leadsforge.companies.lookalike.filters.seniorities
     domain: companies
     capability: companies.lookalike.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /lookalikes/filters/seniorities
@@ -884,7 +858,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.filters.countries
     domain: contacts
     capability: linkedin.company.followers.filters
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/filters/countries
@@ -903,7 +876,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.filters.states
     domain: contacts
     capability: linkedin.company.followers.filters
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/filters/states
@@ -922,7 +894,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.filters.departments
     domain: contacts
     capability: linkedin.company.followers.filters
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/filters/departments
@@ -941,7 +912,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.filters.levels
     domain: contacts
     capability: linkedin.company.followers.filters
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/filters/levels
@@ -960,7 +930,6 @@ endpoints:
   - id: leadsforge.linkedin.company.followers.filters.job_titles
     domain: contacts
     capability: linkedin.company.followers.filters
-    platform: linkedin
     scope: any_account
     method: GET
     path: /company-followers/filters/job-titles
@@ -985,7 +954,6 @@ endpoints:
     kind: account
     domain: other
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /balance

@@ -16,7 +16,6 @@ endpoints:
     ignore_paths: ["jobId", "credits"]
   domain: contacts
   capability: people.email.find
-  platform: people
   scope: any_account
   method: POST
   path: /job/find_email
@@ -96,7 +95,6 @@ endpoints:
     ignore_paths: ["jobId", "credits"]
   domain: contacts
   capability: people.email.verify
-  platform: people
   scope: any_account
   method: POST
   path: /job/verify_email

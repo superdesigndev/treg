@@ -30,7 +30,6 @@ source:
 endpoints:
 - id: google-ads.gaql-campaign
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads campaign stats via GAQL"
@@ -57,7 +56,6 @@ endpoints:
   capability: google-ads.campaigns.performance
 - id: google-ads.gaql-ad-group
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads ad group stats via GAQL"
@@ -84,7 +82,6 @@ endpoints:
   capability: google-ads.adgroups.performance
 - id: google-ads.gaql-ad-group-ad
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads individual ads via GAQL — headlines, URLs"
@@ -111,7 +108,6 @@ endpoints:
   capability: google-ads.ads.performance
 - id: google-ads.gaql-ad-group-criterion
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads ad group targeting and bids via GAQL"
@@ -138,7 +134,6 @@ endpoints:
   capability: google-ads.adgroup.targeting
 - id: google-ads.gaql-keyword-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads per-keyword performance via GAQL"
@@ -165,7 +160,6 @@ endpoints:
   capability: google-ads.keywords.performance
 - id: google-ads.gaql-search-term-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads search terms that triggered ads via GAQL"
@@ -192,7 +186,6 @@ endpoints:
   capability: google-ads.search_terms
 - id: google-ads.gaql-campaign-budget
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads campaign budgets via GAQL"
@@ -219,7 +212,6 @@ endpoints:
   capability: google-ads.budgets.list
 - id: google-ads.gaql-campaign-criterion
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads campaign targeting, exclusions via GAQL"
@@ -246,7 +238,6 @@ endpoints:
   capability: google-ads.campaign.targeting
 - id: google-ads.gaql-customer
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads account details and metrics via GAQL"
@@ -273,7 +264,6 @@ endpoints:
   capability: google-ads.account.details
 - id: google-ads.gaql-customer-client
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Accounts under a Google Ads manager (MCC) via GAQL"
@@ -300,7 +290,6 @@ endpoints:
   capability: google-ads.mcc.accounts
 - id: google-ads.gaql-conversion-action
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads conversion action settings via GAQL"
@@ -327,7 +316,6 @@ endpoints:
   capability: google-ads.conversions.actions
 - id: google-ads.gaql-change-event
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads change history, last 30 days via GAQL"
@@ -354,7 +342,6 @@ endpoints:
   capability: google-ads.account.changes
 - id: google-ads.gaql-change-status
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads resources changed since a timestamp via GAQL"
@@ -381,7 +368,6 @@ endpoints:
   capability: google-ads.account.changes
 - id: google-ads.gaql-bidding-strategy
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads portfolio bidding strategies via GAQL"
@@ -408,7 +394,6 @@ endpoints:
   capability: google-ads.bidding_strategies
 - id: google-ads.gaql-billing-setup
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads billing setups and payment accounts via GAQL"
@@ -435,7 +420,6 @@ endpoints:
   capability: google-ads.billing
 - id: google-ads.gaql-account-budget
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads account-level budget limits via GAQL"
@@ -462,7 +446,6 @@ endpoints:
   capability: google-ads.account.budget
 - id: google-ads.gaql-asset
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads assets and where they are used via GAQL"
@@ -489,7 +472,6 @@ endpoints:
   capability: google-ads.assets
 - id: google-ads.gaql-asset-group
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Performance Max asset group metrics via GAQL"
@@ -516,7 +498,6 @@ endpoints:
   capability: google-ads.performance_max.asset_groups
 - id: google-ads.gaql-campaign-asset
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Assets attached to Google Ads campaigns via GAQL"
@@ -543,7 +524,6 @@ endpoints:
   capability: google-ads.campaign.assets
 - id: google-ads.gaql-customer-asset
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads account-level assets via GAQL"
@@ -570,7 +550,6 @@ endpoints:
   capability: google-ads.account.assets
 - id: google-ads.gaql-ad-group-ad-asset-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads per-asset performance in an ad via GAQL"
@@ -597,7 +576,6 @@ endpoints:
   capability: google-ads.assets.performance
 - id: google-ads.gaql-audience
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads audiences and their segments via GAQL"
@@ -624,7 +602,6 @@ endpoints:
   capability: google-ads.audiences
 - id: google-ads.gaql-user-list
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads remarketing, customer match lists via GAQL"
@@ -651,7 +628,6 @@ endpoints:
   capability: google-ads.remarketing_lists
 - id: google-ads.gaql-user-interest
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Affinity and in-market interest taxonomy via GAQL"
@@ -678,7 +654,6 @@ endpoints:
   capability: google-ads.interests.taxonomy
 - id: google-ads.gaql-campaign-audience-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads audience performance by campaign via GAQL"
@@ -705,7 +680,6 @@ endpoints:
   capability: google-ads.campaign.audience_performance
 - id: google-ads.gaql-ad-group-audience-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads audience performance by ad group via GAQL"
@@ -732,7 +706,6 @@ endpoints:
   capability: google-ads.adgroup.audience_performance
 - id: google-ads.gaql-age-range-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by age bracket via GAQL"
@@ -759,7 +732,6 @@ endpoints:
   capability: google-ads.performance.age
 - id: google-ads.gaql-gender-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by gender via GAQL"
@@ -786,7 +758,6 @@ endpoints:
   capability: google-ads.performance.gender
 - id: google-ads.gaql-parental-status-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by parental status via GAQL"
@@ -813,7 +784,6 @@ endpoints:
   capability: google-ads.performance.parental_status
 - id: google-ads.gaql-income-range-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by household income via GAQL"
@@ -840,7 +810,6 @@ endpoints:
   capability: google-ads.performance.income
 - id: google-ads.gaql-geographic-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by triggering location via GAQL"
@@ -867,7 +836,6 @@ endpoints:
   capability: google-ads.performance.geographic
 - id: google-ads.gaql-user-location-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by user's real location via GAQL"
@@ -894,7 +862,6 @@ endpoints:
   capability: google-ads.performance.user_location
 - id: google-ads.gaql-location-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by targeted location via GAQL"
@@ -921,7 +888,6 @@ endpoints:
   capability: google-ads.performance.location_targeting
 - id: google-ads.gaql-ad-schedule-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by day and hour via GAQL"
@@ -948,7 +914,6 @@ endpoints:
   capability: google-ads.performance.schedule
 - id: google-ads.gaql-detail-placement-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Exact URLs and apps your ads ran on via GAQL"
@@ -975,7 +940,6 @@ endpoints:
   capability: google-ads.placements.detail
 - id: google-ads.gaql-managed-placement-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads managed placements performance via GAQL"
@@ -1002,7 +966,6 @@ endpoints:
   capability: google-ads.placements.managed
 - id: google-ads.gaql-topic-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads Display topic performance via GAQL"
@@ -1029,7 +992,6 @@ endpoints:
   capability: google-ads.performance.topic
 - id: google-ads.gaql-landing-page-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads performance by landing page via GAQL"
@@ -1056,7 +1018,6 @@ endpoints:
   capability: google-ads.performance.landing_page
 - id: google-ads.gaql-shopping-performance-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Shopping ads performance by product attribute via GAQL"
@@ -1083,7 +1044,6 @@ endpoints:
   capability: google-ads.shopping.performance
 - id: google-ads.gaql-recommendation
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Google Ads optimisation suggestions and impact via GAQL"
@@ -1110,7 +1070,6 @@ endpoints:
   capability: google-ads.recommendations
 - id: google-ads.gaql-paid-organic-search-term-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Paid and organic search terms side by side via GAQL"
@@ -1137,7 +1096,6 @@ endpoints:
   capability: google-ads.search_terms.paid_organic
 - id: google-ads.gaql-click-view
   added: '2026-07-28'
-  platform: google-ads
   method: POST
   path: /v25/customers/{customer_id}/googleAds:searchStream
   name: "Individual ad clicks with GCLID, last 90 days via GAQL"

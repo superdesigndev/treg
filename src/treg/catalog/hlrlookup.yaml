@@ -18,7 +18,6 @@ endpoints:
   - id: hlrlookup.people.phone.verify
     domain: contacts
     capability: people.phone.live
-    platform: people
     scope: any_account
     method: POST
     path: /apiv2/hlr
@@ -68,7 +67,6 @@ endpoints:
   - id: hlrlookup.people.phone.network
     domain: contacts
     capability: people.phone.network
-    platform: people
     scope: any_account
     method: POST
     path: /apiv2/mnp
@@ -107,7 +105,6 @@ endpoints:
   - id: hlrlookup.people.phone.validate
     domain: contacts
     capability: people.phone.verify
-    platform: people
     scope: any_account
     method: POST
     path: /apiv2/validate

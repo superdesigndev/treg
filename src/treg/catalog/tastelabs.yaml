@@ -26,7 +26,6 @@ endpoints:
   - id: tastelabs.web.design.search
     added: '2026-12-23'
     capability: web.design.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -73,7 +72,6 @@ endpoints:
     added: '2026-12-23'
     capability: companies.brand.styleguide
     people_data: true
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -110,7 +108,6 @@ endpoints:
     added: '2026-12-23'
     kind: utility
     capability: companies.brand.styleguide.status
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/extractions/{id}
@@ -135,7 +132,6 @@ endpoints:
   - id: tastelabs.web.design.adherence
     added: '2026-12-23'
     capability: web.design.adherence
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -169,7 +165,6 @@ endpoints:
   - id: tastelabs.web.design.adherence.full
     added: '2026-12-23'
     capability: web.design.adherence
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -197,7 +192,6 @@ endpoints:
     added: '2026-12-23'
     kind: utility
     capability: web.design.adherence.status
-    platform: web
     scope: any_account
     method: GET
     path: /v2/verifications/{id}
@@ -220,7 +214,6 @@ endpoints:
   - id: tastelabs.account.usage
     added: '2026-12-23'
     capability: account.usage
-    platform: account
     scope: own_account
     kind: account
     domain: account

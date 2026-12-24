@@ -40,7 +40,6 @@ endpoints:
       ignore_paths: ["processed_at"]
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /v1/people/email-finder
@@ -83,7 +82,6 @@ endpoints:
       ignore_paths: ["validated_at", "credits_consumed", "pipeline_version", "message", "validation_path_code"]
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /v1/people/email-validation
@@ -120,7 +118,6 @@ endpoints:
   - id: leadmagic.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v1/people/profile-search
@@ -160,7 +157,6 @@ endpoints:
   - id: leadmagic.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /v1/people/mobile-finder
@@ -199,7 +195,6 @@ endpoints:
   - id: leadmagic.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/companies/company-search
@@ -241,7 +236,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /v3/people/search
@@ -279,7 +273,6 @@ endpoints:
   - id: leadmagic.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/credits

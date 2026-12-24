@@ -30,7 +30,6 @@ defaults:
 endpoints:
 - id: valyu.web.search
   added: '2026-09-29'
-  platform: web
   domain: search
   capability: web.search
   scope: any_account
@@ -103,7 +102,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.research.papers.search
   added: '2026-09-29'
-  platform: research
   domain: papers
   capability: research.papers.search
   scope: any_account
@@ -178,7 +176,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.search
   added: '2026-09-29'
-  platform: stocks
   domain: stocks
   capability: stocks.search
   scope: any_account
@@ -253,7 +250,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.crypto.search
   added: '2026-09-29'
-  platform: crypto
   domain: crypto
   capability: crypto.search
   scope: any_account
@@ -328,7 +324,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.forex.search
   added: '2026-09-29'
-  platform: markets
   domain: forex
   capability: markets.forex.search
   scope: any_account
@@ -403,7 +398,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.filings.search
   added: '2026-09-29'
-  platform: stocks
   domain: filings
   capability: stocks.filings.search
   scope: any_account
@@ -478,7 +472,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.insiders.search
   added: '2026-09-29'
-  platform: stocks
   domain: insiders
   capability: stocks.insiders.search
   scope: any_account
@@ -553,7 +546,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.monitor.search
   added: '2026-09-29'
-  platform: markets
   domain: monitor
   capability: markets.monitor.search
   scope: any_account
@@ -628,7 +620,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.predictions.search
   added: '2026-09-29'
-  platform: markets
   domain: predictions
   capability: markets.predictions.search
   scope: any_account
@@ -703,7 +694,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.health.trials.search
   added: '2026-09-29'
-  platform: health
   domain: trials
   capability: health.trials.search
   scope: any_account
@@ -778,7 +768,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.health.references.search
   added: '2026-09-29'
-  platform: health
   domain: references
   capability: health.references.search
   scope: any_account
@@ -853,7 +842,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.economics.indicators.search
   added: '2026-09-29'
-  platform: economics
   domain: indicators
   capability: economics.indicators.search
   scope: any_account
@@ -928,7 +916,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.web.contents
   added: '2026-09-29'
-  platform: web
   domain: extract
   capability: web.extract
   scope: any_account
@@ -997,7 +984,6 @@ endpoints:
   status: retired
   status_note: "Valyu shut down its Answer API on 2026-12-17."
   added: '2026-09-29'
-  platform: web
   domain: answer
   capability: web.answer
   scope: any_account
@@ -1056,7 +1042,6 @@ endpoints:
   docs_url: https://docs.valyu.ai/api-reference/endpoint/answer
 - id: valyu.research.deep
   added: '2026-09-29'
-  platform: research
   domain: deepresearch
   capability: research.deep
   scope: any_account
@@ -1146,7 +1131,6 @@ endpoints:
 - id: valyu.research.deep.status
   added: '2026-09-29'
   kind: utility
-  platform: research
   domain: deepresearch
   capability: research.deep.status
   scope: any_account
@@ -1173,7 +1157,6 @@ endpoints:
 - id: valyu.sources.list
   added: '2026-09-29'
   kind: utility
-  platform: research
   domain: sources
   capability: research.sources.list
   scope: any_account

@@ -44,7 +44,6 @@ endpoints:
   - id: spyfu.google.domain.overview
     added: '2026-07-28'
     capability: google.domain.overview
-    platform: google
     scope: any_account
     method: GET
     path: /apis/domain_stats_api/v2/getLatestDomainStats
@@ -80,7 +79,6 @@ endpoints:
   - id: spyfu.google.domain.paid_keywords
     added: '2026-07-28'
     capability: google.domain.paid_keywords
-    platform: google
     scope: any_account
     method: GET
     path: /apis/keyword_api/v2/ppc/getMostSuccessful
@@ -120,7 +118,6 @@ endpoints:
   - id: spyfu.google.domain.ad_history
     added: '2026-07-28'
     capability: google.domain.ad_history
-    platform: google
     scope: any_account
     method: GET
     path: /apis/cloud_ad_history_api/v2/domain/getDomainAdHistory
@@ -160,7 +157,6 @@ endpoints:
   - id: spyfu.google.domain.ranked_keywords
     added: '2026-07-28'
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: GET
     path: /apis/serp_api/v2/seo/getMostValuableKeywords
@@ -208,7 +204,6 @@ endpoints:
   - id: spyfu.google.domain.competitors
     added: '2026-07-28'
     capability: google.domain.competitors
-    platform: google
     scope: any_account
     method: GET
     path: /apis/competitors_api/v2/seo/getTopCompetitors
@@ -242,7 +237,6 @@ endpoints:
   - id: spyfu.google.domain.ppc_competitors
     added: '2026-07-28'
     capability: google.domain.competitors
-    platform: google
     scope: any_account
     method: GET
     path: /apis/competitors_api/v2/ppc/getTopCompetitors

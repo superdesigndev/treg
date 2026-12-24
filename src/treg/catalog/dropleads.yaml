@@ -14,7 +14,6 @@ proposed_people_data:
 endpoints:
   - id: dropleads.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -56,7 +55,6 @@ endpoints:
 
   - id: dropleads.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -94,7 +92,6 @@ endpoints:
 
   - id: dropleads.people.email.verify
     capability: people.email.verify
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -130,7 +127,6 @@ endpoints:
 
   - id: dropleads.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -180,7 +176,6 @@ endpoints:
 
   - id: dropleads.people.search.count
     capability: people.search.count
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -208,7 +203,6 @@ endpoints:
 
   - id: dropleads.people.enrich.verified
     capability: people.enrich.verified
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -256,7 +250,6 @@ endpoints:
     example_response: examples/dropleads.people.enrich.verified.json
   - id: dropleads.people.enrich
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -306,7 +299,6 @@ endpoints:
     example_response: examples/dropleads.people.enrich.json
   - id: dropleads.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -358,7 +350,6 @@ endpoints:
 
   - id: dropleads.companies.search.count
     capability: companies.search.count
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -384,7 +375,6 @@ endpoints:
 
   - id: dropleads.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST

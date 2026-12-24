@@ -18,7 +18,6 @@ endpoints:
   - id: polygon.prev-close
     domain: stocks
     capability: stocks.eod.latest
-    platform: stocks
     scope: any_account
     method: GET
     path: /v2/aggs/ticker/{ticker}/prev
@@ -42,7 +41,6 @@ endpoints:
   - id: polygon.aggs.range
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /v2/aggs/ticker/{ticker}/range/{multiplier}/{timespan}/{from}/{to}
@@ -72,7 +70,6 @@ endpoints:
   - id: polygon.daily.open-close
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /v1/open-close/{ticker}/{date}
@@ -97,7 +94,6 @@ endpoints:
   - id: polygon.tickers.search
     domain: stocks
     capability: stocks.tickers.search
-    platform: stocks
     scope: any_account
     method: GET
     path: /v3/reference/tickers
@@ -124,7 +120,6 @@ endpoints:
   - id: polygon.ticker.details
     domain: stocks
     capability: stocks.company.profile
-    platform: stocks
     scope: any_account
     method: GET
     path: /v3/reference/tickers/{ticker}
@@ -147,7 +142,6 @@ endpoints:
   - id: polygon.market.status
     domain: stocks
     capability: stocks.market.status
-    platform: stocks
     scope: any_account
     method: GET
     path: /v1/marketstatus/now
