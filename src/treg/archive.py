@@ -1256,6 +1256,34 @@ async def _snapshot_body(session, snapshot):
     return body
 
 
+def _new_key_fields(*, key_hash: str, endpoint_id: str, provider: str, entry, now, method: str,
+                    url: str, caller_body: bytes, headers: dict[str, str], origin: str, scope: str,
+                    result_state: str | None) -> dict[str, Any]:
+    """The columns of a question's new row. The request shape is stored WITH the key. It is the
+    pre-injection request: credentials cannot be in it (they are added inside the relay, after
+    this shape is fixed)."""
+    kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
+            if k.lower() in ("accept", "accept-language") and v.strip()}
+    return dict(key_hash=key_hash, endpoint_id=endpoint_id, provider=provider,
+                policy=policy(entry), fetched_at=now,
+                last_requested_at=now if origin == "caller" else None, ttl_s=ttl_for(entry),
+                req_method=method.upper(), req_url=url,
+                req_body=_request_body_to_keep(caller_body), req_headers=kept,
+                # "org" | "conn" for a private key; NULL = public (and every key from before
+                # the column).
+                scope=scope.split(":", 1)[0] if scope else None, result_state=result_state)
+
+
+def _snapshot_fields(*, version: int, status_code: int, media_type: str, body: bytes,
+                     body_hash: str, plan: archive_bodies.WritePlan, now, origin: str,
+                     origin_org_id: int | None, reported_headers: dict | None) -> dict[str, Any]:
+    stored, enc = _pack(body) if plan.keep_db else (None, None)
+    return dict(version=version, status_code=status_code, media_type=media_type,
+                content_hash=body_hash, body=stored, enc=enc, size_bytes=len(body), fetched_at=now,
+                origin=origin, body_storage=plan.storage, origin_org_id=origin_org_id,
+                reported_headers=reported_headers)
+
+
 async def _store_locked(
     *,
     method: str,
@@ -1303,21 +1331,10 @@ async def _store_locked(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
         newest, newest_has_body = None, False
         if key is None:
-            # The request shape is stored WITH the key. It is the pre-injection request:
-            # credentials cannot be in it (they are added inside the relay, after this shape
-            # is fixed).
-            kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
-                    if k.lower() in ("accept", "accept-language") and v.strip()}
-            key = ArchiveKey(key_hash=kh, endpoint_id=endpoint_id, provider=provider,
-                             policy=pol, fetched_at=now,
-                             last_requested_at=now if origin == "caller" else None,
-                             ttl_s=ttl_for(entry),
-                             req_method=method.upper(), req_url=url,
-                             req_body=_request_body_to_keep(caller_body), req_headers=kept,
-                             # "org" | "conn" for a private key; NULL = public (and every
-                             # key from before the column).
-                             scope=scope.split(":", 1)[0] if scope else None,
-                             result_state="unknown" if result_aware else None)
+            key = ArchiveKey(**_new_key_fields(
+                key_hash=kh, endpoint_id=endpoint_id, provider=provider, entry=entry, now=now,
+                method=method, url=url, caller_body=caller_body, headers=headers, origin=origin,
+                scope=scope, result_state="unknown" if result_aware else None))
             s.add(key)
             # The key and its first version commit together. Until then the unique key hash makes
             # another process's first call wait here; it then fails with an IntegrityError, and
@@ -1341,13 +1358,10 @@ async def _store_locked(
 
         if plan.storage in ("r2", "both") and await _object_may_be_gone(s, ch):
             plan = archive_bodies.WritePlan("db", reason="object_delete_pending")
-        stored, enc = _pack(body) if plan.keep_db else (None, None)
-        snap = ArchiveSnapshot(
-            key_id=key.id, version=1 if newest is None else newest.version + 1,
-            status_code=status_code, media_type=media_type, content_hash=ch,
-            body=stored, enc=enc, size_bytes=len(body),
-            fetched_at=now, origin=origin, body_storage=plan.storage,
-            origin_org_id=origin_org_id, reported_headers=reported_headers)
+        snap = ArchiveSnapshot(key_id=key.id, **_snapshot_fields(
+            version=1 if newest is None else newest.version + 1, status_code=status_code,
+            media_type=media_type, body=body, body_hash=ch, plan=plan, now=now, origin=origin,
+            origin_org_id=origin_org_id, reported_headers=reported_headers))
         # Byte deduplication is independent of usefulness, including empty history.
         if newest is not None and newest.content_hash == ch:
             carrier = newest.body_of or (newest.id if newest_has_body else None)
