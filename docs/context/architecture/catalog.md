@@ -935,6 +935,8 @@ team's own key are unaffected.
   worker publishes nothing, and a cold process answers without reliability weighting.
 - **A refresh decodes latency samples off the event loop.** Run on the loop, a full window's seconds
   of CPU held every request of the process and tripped the shared store's short timeouts.
+  It decodes one endpoint at a time: the window's samples held together take hundreds of megabytes,
+  and glibc keeps what a pool thread frees in that thread's own heap.
 - **Late terminal evidence** marks its endpoint-day dirty in the same transaction as the audit
   update, and the worker re-folds that day. An async endpoint publishes only when every day is
   reconciled: one untrustworthy day suppresses its whole observation, because dropping the day
