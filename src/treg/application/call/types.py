@@ -503,6 +503,8 @@ class CallContext:
     meta: Any
     idempotency: tuple[int, str] | None = None
     answer_copy: Awaitable[Media | None] | None = None
+    answer_files_allowed: bool = False
+    streaming_free_result: bool = False
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None

@@ -1332,6 +1332,7 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
                              body: bytes, size: int, *, charged: int, keyed: bool,
                              end_user_connection: bool, streaming: bool, failed: bool) -> bool:
     """Start a private recovery copy and return whether it matches the delivered bytes for replay."""
+    context.streaming_free_result = streaming
     ttl = get_settings().answer_copy_ttl_s
     if ttl <= 0 or getattr(mk, "team_account", "") or response.truncated or not _identity_encoded(response):
         return False
@@ -1341,10 +1342,10 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
         ctype = "application/octet-stream"
     caller = context.input.caller
 
-    def eligible(length):
+    def eligible(length, mime=ctype):
         return _keeps_answer(
             ep, tier=mk.tier, status=response.status, charged=charged, size=length,
-            content_type=ctype, client_name=context.input.client.name, keyed=keyed,
+            content_type=mime, client_name=context.input.client.name, keyed=keyed,
             opted_out=caller.org.archive_opt_out_at is not None, end_user=context.input.options.end_user is not None,
             end_user_connection=end_user_connection, sponsored=context.input.sponsored is not None, failed=failed)
 
@@ -1372,6 +1373,8 @@ async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response
                     else media_app.ANSWER_MAX_BYTES):
             _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep)
         return False
+    if context.input.client.name == "mcp":
+        context.answer_files_allowed = eligible(size, "application/octet-stream")
     spool = response.spool
     if spool is not None and keyed:
         if not eligible(size):

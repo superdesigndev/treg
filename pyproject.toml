@@ -221,7 +221,7 @@ as_packages = true
 [[tool.importlinter.contracts]]
 name = "Adapters over application over domain: no import points back outward"
 type = "layers"
-layers = ["treg.routers : treg.mcp : treg.mcp_calls", "treg.application", "treg.domain"]
+layers = ["treg.routers : treg.mcp : treg.mcp_calls : treg.mcp_files", "treg.application", "treg.domain"]
 
 [[tool.importlinter.contracts]]
 name = "Call application does not depend on HTTP adapters"

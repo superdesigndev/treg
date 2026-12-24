@@ -1011,7 +1011,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+    async def run(token, grant, request, *, client_name, invites=False, variant=None, audio_limit=0):
         seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)

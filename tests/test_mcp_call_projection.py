@@ -161,7 +161,9 @@ async def test_non_treatment_call_matches_original_wire(clients, monkeypatch):
     stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={"id": 1, "other": 2}))
     async with paired_mcp_session() as client:
         baseline = None
-        expected_keys = (set(mcp.TeamCallOut.__annotations__) | set(mcp.CallOut.__annotations__)) - {"projection"}
+        expected_keys = (set(mcp.TeamCallOut.__annotations__) | set(mcp.CallOut.__annotations__)) - {
+            "projection", "downloads",
+        }
         for arm in ("off", "control", "unenrolled"):
             _rate(monkeypatch, rates[arm])
             response = await _rpc(client, "tools/call", {"name": "call", "arguments": {"endpoint_id": EP}},
