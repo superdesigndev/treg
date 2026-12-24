@@ -90,6 +90,9 @@ Routes live in `routers.admin` (plus `GET /admin/feedback` and `/admin/reviews`,
   through `money.grant()` with `kind="promotional"` so it burns before purchased balance; `ref` is the
   idempotency key (duplicate for the same org is 409). `reason` stays internal; an optional
   `customer_note` is shown to the team with the amount under **Credits from treg** on its billing page.
+- **User notice** (`PUT /admin/orgs/{org_id}/user-notice` with `id`, `text` and `days`) leaves one line for
+  the team's person ([feedback](feedback.md), "User notices"). Up to 400 printable ASCII characters;
+  409 once that `id` was shown to the team, so a batch can be run again. `DELETE` withdraws a waiting one.
 - **Referral affiliates** use exact-user reads and a versioned, operation-idempotent flag update
   under `/admin/referrals/users`. The flag and authenticated-principal event commit together;
   shared-token events identify `env-admin`, not an individual approver. See the

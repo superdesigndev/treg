@@ -499,6 +499,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
+    ('/admin/orgs/{org_id}/user-notice', ('PUT',), 'admin_leave_user_notice'),
+    ('/admin/orgs/{org_id}/user-notice', ('DELETE',), 'admin_withdraw_user_notice'),
     ('/admin/promo-campaigns', ('POST',), 'admin_create_promo_campaign'),
     ('/admin/promo-campaigns/{code}', ('PATCH',), 'admin_change_promo_campaign'),
     ('/admin/promo-campaigns', ('GET',), 'admin_promo_campaigns'),

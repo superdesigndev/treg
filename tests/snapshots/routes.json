@@ -3363,6 +3363,22 @@
   {
     "kind": "APIRoute",
     "methods": [
+      "PUT"
+    ],
+    "name": "admin_leave_user_notice",
+    "path": "/admin/orgs/{org_id}/user-notice"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "admin_withdraw_user_notice",
+    "path": "/admin/orgs/{org_id}/user-notice"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
       "POST"
     ],
     "name": "admin_create_promo_campaign",

@@ -9,7 +9,7 @@ from .config import HintCampaign, get_settings
 
 LEGACY_KINDS: frozenset[str] = frozenset({"review", "feedback"})
 UNNAMED_KINDS: frozenset[str] = LEGACY_KINDS - {"review"}
-_SUPPORTED_KINDS = LEGACY_KINDS | {"mark", "custom"}
+_SUPPORTED_KINDS = LEGACY_KINDS | {"mark", "custom", "notice"}
 
 
 def accepted_kinds(header: str | None, client: str = "") -> frozenset[str]:

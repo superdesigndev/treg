@@ -1707,8 +1707,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == "custom"
-    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
+    assert mcp._accepted_hints(call_only) == "custom,notice"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom,notice"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):
