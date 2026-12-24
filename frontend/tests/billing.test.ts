@@ -162,9 +162,9 @@ test('auto top-up switched off after declines says so in words and offers the ca
   expect(unnamed).not.toContain('some_new_code')
 })
 
-test('a credit from treg shows its amount and reason, and no empty section without one', async () => {
-  const html = await billingTab({}, true, [{ id: 'a', amount_micro: 220_000, created_at: '', note: 'Charged by mistake.' }])
-  expect(html).toContain('Credits from treg')
-  expect(html).toMatch(/\+\$0\.22.*Charged by mistake\./s)
+// The rows themselves are checked in a browser: e2e/layout.spec.ts.
+test('the credits section shows only when the team has one', async () => {
+  const credit = { id: 1, amount_micro: 220_000, created_at: '', note: 'Charged by mistake.' }
+  expect(await billingTab({}, true, [credit])).toContain('Credits from treg')
   expect(await billingTab({})).not.toContain('Credits from treg')
 })
