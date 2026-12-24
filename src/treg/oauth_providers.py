@@ -2379,6 +2379,30 @@ TIKHUB = OAuthProvider(
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
 )
 
+REAP = OAuthProvider(
+    service="reap",
+    display_name="reap",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your reap API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://app.reap.video/?settings=api-keys",
+    setup_action_label="Get your reap API key",
+    setup_steps=(
+        "Sign in to reap on a Creator or Studio plan, which API access requires.",
+        "Open Settings → API Keys, create a secret key and copy it.",
+    ),
+    setup_note="Processing a video draws from your plan's credits; reading results and the usage check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Turn long videos into short clips, add captions, transcribe, reframe, dub and publish them.",
+    base_url="https://public.reap.video/api/v1",
+    docs_url="https://docs.reap.video/api-reference/1_introduction",
+    probe_path="/automation/get-plan-usage",  # free; an invalid key gets a 401 here
+)
+
 GETXAPI = OAuthProvider(
     service="getxapi",
     display_name="GetXAPI",
@@ -5108,7 +5132,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        TIKHUB, REAP, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
