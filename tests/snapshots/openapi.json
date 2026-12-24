@@ -483,6 +483,19 @@
             ],
             "title": "Amount Usd"
           },
+          "customer_note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customer Note"
+          },
           "reason": {
             "title": "Reason",
             "type": "string"
@@ -3587,7 +3600,7 @@
     },
     "/admin/orgs/{org_id}/credit": {
       "post": {
-        "description": "Credit an org with promotional balance — the HTTP equivalent of scripts/manual_grant.py.\n\nThe ONLY sanctioned way to credit balance through the API. Uses `money.grant()` under the hood,\nwhich writes block + balance + ledger in one transaction, preserving the invariant that\n`org.balance_micro == sum(block.remaining_micro) - sum(open hold.amount_micro)`.\n\nWhy `promotional` and not a custom kind: spend burns blocks in `money._KIND_ORDER` order, and an\nunrecognized kind falls through to sort AFTER purchased credit. A comp should burn BEFORE the\ncustomer's own money (it's a marketing expense), which is what `promotional` already does.\n\n`ref` provides idempotency: a grant with the same ref for the same org is refused (409) rather than\ndouble-credited. This is a best-effort scan of `meta.ref` in existing ledger entries — the same\nsequential-reuse guard as scripts/manual_grant.py. It is NOT concurrency-safe: two simultaneous\nrequests with the same ref can both pass the scan. For an HTTP endpoint called by one ops person\nat a time, that is acceptable; if it ever stops being true, the fix is a unique column.\n\nReturns the org_id, credited amount, new balance, block id, and ref — enough for ops to confirm.",
+        "description": "Credit an org with promotional balance — the HTTP equivalent of scripts/manual_grant.py.\n\nThe ONLY sanctioned way to credit balance through the API. Uses `money.grant()` under the hood,\nwhich writes block + balance + ledger in one transaction, preserving the invariant that\n`org.balance_micro == sum(block.remaining_micro) - sum(open hold.amount_micro)`.\n\nWhy `promotional` and not a custom kind: spend burns blocks in `money._KIND_ORDER` order, and an\nunrecognized kind falls through to sort AFTER purchased credit. A comp should burn BEFORE the\ncustomer's own money (it's a marketing expense), which is what `promotional` already does.\n\n`ref` provides idempotency: a grant with the same ref for the same org is refused (409) rather than\ndouble-credited. This is a best-effort scan of `meta.ref` in existing ledger entries — the same\nsequential-reuse guard as scripts/manual_grant.py. It is NOT concurrency-safe: two simultaneous\nrequests with the same ref can both pass the scan. For an HTTP endpoint called by one ops person\nat a time, that is acceptable; if it ever stops being true, the fix is a unique column.\n\n`reason` is the internal record; `customer_note` is shown to the team on its billing page.\n\nReturns the org_id, credited amount, new balance, block id, and ref — enough for ops to confirm.",
         "operationId": "admin_credit_org_admin_orgs__org_id__credit_post",
         "parameters": [
           {

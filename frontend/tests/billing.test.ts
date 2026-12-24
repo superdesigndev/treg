@@ -137,12 +137,12 @@ test('an amount under the minimum is not sent', async () => {
 })
 
 // Render the real Billing tab against a stand-in dashboard: every other name answers something harmless.
-function billingTab(autotopup: object, portal = true) {
+function billingTab(autotopup: object, portal = true, credits: object[] = []) {
   const { descriptor } = parse(readFileSync(new URL('../src/pages/TeamPage.vue', import.meta.url), 'utf8'))
   const { code } = compileTemplate({ source: descriptor.template!.content, filename: 'TeamPage.vue', id: 'tp',
     compilerOptions: { mode: 'function' } })
   const render = new Function('Vue', code)(Vue)
-  const state: Record<string, any> = { view: 'org', canAdmin: true, orgTab: 'billing', money: billing.money, bhist: { ok: true, items: [] },
+  const state: Record<string, any> = { view: 'org', canAdmin: true, orgTab: 'billing', money: billing.money, bhist: { ok: true, items: [], credits },
     billing: { configured: true, portal, balance_micro: 0, topup: { min_usd: 10, bonus_tiers: {} },
       autotopup: { enabled: false, ...autotopup } } }
   const ctx = new Proxy(state, { has: () => true,
@@ -160,4 +160,11 @@ test('auto top-up switched off after declines says so in words and offers the ca
   const unnamed = await billingTab({ disabled_reason: 'some_new_code' })
   expect(unnamed).toContain('switched off after a payment problem')
   expect(unnamed).not.toContain('some_new_code')
+})
+
+test('a credit from treg shows its amount and reason, and no empty section without one', async () => {
+  const html = await billingTab({}, true, [{ id: 'a', amount_micro: 220_000, created_at: '', note: 'Charged by mistake.' }])
+  expect(html).toContain('Credits from treg')
+  expect(html).toMatch(/\+\$0\.22.*Charged by mistake\./s)
+  expect(await billingTab({})).not.toContain('Credits from treg')
 })
