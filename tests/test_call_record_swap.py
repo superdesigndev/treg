@@ -19,11 +19,12 @@ from importlib import import_module
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import select, text
+from sqlalchemy import event, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from treg import audit
+from treg import audit, maintenance
 from treg.application import call_record_partitions as partitions
 from treg.application import evidence_retention, old_calls
 from treg.config import get_settings
@@ -741,9 +742,6 @@ async def test_an_open_reader_of_the_sequence_is_waited_for_before_the_lock(befo
 
 async def test_a_slow_client_does_not_make_anybody_wait(before_swap, monkeypatch):
     """Each statement of the upgrade reaches the server half a second late."""
-    from sqlalchemy import event
-    from sqlalchemy.engine import Engine
-
     def late(connection, cursor, statement, *args):
         if threading.current_thread() is upgrading and tried:
             time.sleep(0.5)
@@ -1176,6 +1174,77 @@ class _OtherWriter(threading.Thread):
     def commit(self):
         self.asked.set()
         self.join(timeout=10)
+
+
+def _one_more_row(org_id: int) -> None:
+    _OtherWriter(_ROWS, {"org_id": org_id, "count": 1, "step": timedelta(seconds=1),
+                         "newest": utcnow_naive()}).commit()
+
+
+def _erasure() -> _OtherWriter:
+    return _OtherWriter(text("SELECT pg_advisory_xact_lock(:key)"), {"key": partitions.ERASURE_LOCK_KEY})
+
+
+@pytest.fixture
+async def upgrades(before_swap, monkeypatch):
+    """The runs that `python -m treg upgrade` makes of the swap, with a short wait for each lock."""
+    await _upgrade_to("0168")
+    monkeypatch.setattr(get_settings(), "migration_lock_timeout_s", 1.1)
+    monkeypatch.setattr(get_settings(), "migration_lock_retry_pause_s", 0.0)
+    real, runs = maintenance.command.upgrade, []
+
+    def upgrade(*args):
+        runs.append(1)
+        return real(*args)
+    monkeypatch.setattr(maintenance.command, "upgrade", upgrade)
+    return runs
+
+
+async def test_the_upgrade_command_does_not_start_the_budget_again_after_a_held_lock(before_swap, upgrades):
+    """An attempt holds the table and lets go, for a reader of the sequence. Then a row comes in, and an
+    erasure keeps the copy of it waiting until its lock timeout, which the command would answer with
+    another run."""
+    others, tried = [], []
+
+    def beside(connection, cursor, statement, *args):
+        if "IN ACCESS EXCLUSIVE MODE" in statement:
+            tried.append(1)
+            if len(tried) == 1:
+                others.append(_SequenceReader())
+        elif "pg_stat_clear_snapshot" in statement and len(others) == 1:
+            others[0].end()
+            _one_more_row(before_swap)
+            others.append(_erasure())
+    event.listen(Engine, "before_cursor_execute", beside)
+    try:
+        with pytest.raises(RuntimeError, match="had held its lock for 0.. s in all, then waited too long"):
+            await maintenance.upgrade()
+    finally:
+        event.remove(Engine, "before_cursor_execute", beside)
+        for other in others[1:]:
+            other.commit()
+    assert (len(upgrades), len(tried)) == (1, 1)
+    assert await _scalar("SELECT relkind::text FROM pg_class WHERE oid = 'callrecord'::regclass") == "r"
+    await maintenance.upgrade()
+    assert await _scalar("SELECT count(*) FROM callrecord") == 41
+
+
+async def test_the_upgrade_command_tries_again_when_no_lock_was_held_yet(before_swap, upgrades):
+    """An erasure keeps the first copy of all waiting until its lock timeout, and ends before the next run."""
+    erasures = []
+
+    def beside(connection, cursor, statement, *args):
+        if "SELECT pg_advisory_lock" in statement and not erasures:
+            erasures.append(_erasure())
+        elif "pg_sequence" in statement and erasures:
+            erasures[0].commit()
+    event.listen(Engine, "before_cursor_execute", beside)
+    try:
+        await maintenance.upgrade()
+    finally:
+        event.remove(Engine, "before_cursor_execute", beside)
+    assert (len(upgrades), len(erasures)) == (2, 1)
+    assert await _scalar("SELECT count(*) FROM callrecord") == 40
 
 
 async def test_a_row_that_commits_after_the_copy_passed_its_id_is_copied_under_the_lock(before_swap,

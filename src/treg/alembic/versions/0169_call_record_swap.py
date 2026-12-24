@@ -46,7 +46,9 @@ does, so an upgrade that ended is durable. Each request for a lock waits at most
 the locks held the work is counted before it is done (`_MAX_TAIL_IDS`, `_MAX_UNCONFIRMED_IDS`,
 `_MAX_LATE_TASKS`); over a count everything is undone and the loop starts over, as when a second lock is
 taken by somebody. What an attempt that had locked `callrecord` took comes off the budget of the next,
-whatever ended it, and once it is spent the revision refuses.
+whatever ended it, and once it is spent the revision refuses. `maintenance.upgrade` runs a revision again
+after a lock timeout, with the whole budget; so once an attempt held the lock, a lock timeout anywhere in
+this step, such as behind an erasure, is raised as an error that is not tried again.
 
 An autovacuum of a large table runs for hours, and PostgreSQL cancels it only for a request that
 waits for `deadlock_timeout` (1 s). So SHARE UPDATE EXCLUSIVE on both tables is asked for and let go
@@ -641,8 +643,24 @@ def _swap_under_lock(bind, columns: str, reached: int, copied: int, late_since: 
 
 
 def _swap(bind, columns: str, reached: int) -> None:
-    """Copy what came in, then try the lock; until it is done, or the time for either is over (autocommit)."""
-    deadline, held_s = time.monotonic() + _QUIET_WAIT_S, 0.0
+    """`_try_swap`, but no lock timeout leaves it once it held the lock: `maintenance.upgrade` would run
+    the revision again, with the whole budget."""
+    held: list[float] = []
+    try:
+        _try_swap(bind, columns, reached, held)
+    except DBAPIError as exc:
+        if held and "lock timeout" in str(exc.orig or exc):
+            raise RuntimeError(
+                f"Refusing the callrecord swap: it had held its lock for {sum(held):.1f} s in all, then waited too "
+                "long for another one, such as that of an erasure. The lock is free, and nothing but the copy was "
+                "changed by this revision. Upgrade again once the other work has ended.") from exc
+        raise
+
+
+def _try_swap(bind, columns: str, reached: int, held: list[float]) -> None:
+    """Copy what came in, then try the lock; until it is done, or the time for either is over (autocommit).
+    `held` gets the seconds of each attempt that had locked `callrecord`."""
+    deadline = time.monotonic() + _QUIET_WAIT_S
     bind.exec_driver_sql("CREATE TEMP TABLE IF NOT EXISTS callrecord_swap_final (call_id text PRIMARY KEY)")
     # Read once and before: between two reports the lock may be free for a few milliseconds only.
     copied, late_since, names = reached, _late_since(bind), _trade_names(bind, reached)
@@ -666,12 +684,12 @@ def _swap(bind, columns: str, reached: int) -> None:
             else:
                 began = time.monotonic()
                 why = _swap_under_lock(bind, columns, reached, copied, late_since, names,
-                                       _LOCK_BUDGET_S - held_s)
+                                       _LOCK_BUDGET_S - sum(held))
                 if why is None:
                     return
                 if why != "lock timeout":   # that one never held `callrecord`
-                    held_s += time.monotonic() - began
-                if why == "statement timeout" or held_s >= _LOCK_BUDGET_S:
+                    held.append(time.monotonic() - began)
+                if why == "statement timeout" or sum(held) >= _LOCK_BUDGET_S:
                     raise RuntimeError(
                         f"Refusing the callrecord swap: it held its lock for {_LOCK_BUDGET_S:.0f} s in all and was "
                         "not done. The lock is free, and nothing but the copy was changed by this revision. Do not "

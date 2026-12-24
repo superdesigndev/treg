@@ -903,8 +903,8 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     | `p` | `0168` | there | Swapped, not stamped yet. Run `python -m treg upgrade` of the same release again: it only stamps. |
     | `p` | `0169` | there | Swapped. If a later part of the release failed, repair that and release again. |
 
-    **Stop** at any other answer, and change nothing. **Stop** after a refusal that says the lock was
-    held for 3 s, or the second refusal of any kind in one hour: start the crons again and choose another day.
+    **Stop** at any other answer, and change nothing. **Stop** after a refusal that says for how long the lock
+    was held, or the second refusal of any kind in one hour: start the crons again and choose another day.
 
 **After**
 
