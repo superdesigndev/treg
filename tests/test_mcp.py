@@ -2630,7 +2630,7 @@ async def test_catalog_get_explains_provider_auth_on_both_paths(
 
 
 @pytest.mark.parametrize(("endpoint_id", "disabled_setting"), [
-    ("village.people.email.find", None),
+    ("village.people.intro_paths", None),
     ("apollo.account.usage", None),
     ("tikhub.tiktok.video.comments", "platform_key_tikhub"),
     ("tikhub.tiktok.video.comments", "platform_providers"),

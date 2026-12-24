@@ -3,7 +3,12 @@
 # caller's own network or synced contacts, so their answers stay per connection, and the network
 # rows answer only once that network has synced (village.account.identity reports
 # is_sync_complete). Real-time enrich fetches are debited after the response, so their charge is
-# not in the response metadata.
+# not in the response metadata. Search, email and posts answers report theirs in
+# metadata.credits_used, which is left out when nothing was charged.
+#
+# treg's key is a Village app key with no person behind it, sent in the same Bearer header. It
+# reaches Village's global data only: search always runs with scope global, and the network and
+# account rows answer 401, which is why they stay own_account.
 provider: village
 source:
   docs: https://docs.village.ai/api-reference/introduction
@@ -11,13 +16,28 @@ source:
   curated: '2026-10-09'
 limits: "100 requests per second per token (docs). A 402 insufficient_credits answer stops a call before any work is done."
 pricing_url: https://docs.village.ai/api-reference/credits
+cache: forbidden
 proposed_capabilities:
   people.intro_paths: "Find the warm path to a person: who on your team, or which mutual connection, can introduce you, ranked by connection strength"
   companies.intro_paths: "Find the warm path into a company: the people there you can reach and who can introduce you, ranked by connection strength"
   companies.intro_paths.check: "Check whether you have a warm path into a company before paying for the full paths"
   people.connection_rank: "Sort the people you name by how strongly you are connected to them"
   companies.connection_rank: "Sort the companies you name by how strongly you are connected to people there"
+  companies.former_employees: "Find people who used to work at a company and where they work now"
+  companies.hiring_managers: "Find the managers who run a department at a company"
+  companies.recruiters: "Find a company's recruiters and talent team"
+  people.students: "Find current students by school, major or graduation year"
+  people.alumni: "Find a school's graduates and where they work now"
+  people.colleagues: "Find the people someone works with now"
+  people.overlap: "Check whether two people were at the same company or school at the same time"
 proposed_people_data:
+  companies.former_employees: true
+  companies.hiring_managers: true
+  companies.recruiters: true
+  people.students: true
+  people.alumni: true
+  people.colleagues: true
+  people.overlap: true
   people.intro_paths: true
   companies.intro_paths: true
   companies.intro_paths.check: false
@@ -28,10 +48,11 @@ endpoints:
     domain: contacts
     capability: people.search
     platform: people
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/people/search
     body_allowlist: true
+    platform_request: {body.network_filters: null, body.specific_list_data: null, body.list_filter: null}
     name: Search people in plain language, network or global
     summary: Search for people using natural language queries.
     input:
@@ -51,18 +72,19 @@ endpoints:
       note: "Search people in plain language, across your network or globally, to build lead lists, prospect lists, candidate shortlists and investor target lists. scope defaults to network for the simple and complex modes and to global for lookup, so pass scope global to search everyone. The Free plan returns at most 10 results. Complex searches usually take 20 to 60 seconds; wait rather than retry. Streaming (stream) is not accepted by this tool."
     test_request: {body: {prompt: "CEO of Microsoft", scope: global, limit: 1}}
     price:
-      value: '3'
+      value: '1'
       currency: credit
-      per: 10
+      per: 5
+      round: up
       unit: result
-      note: 'A floor: 3 credits per 10 results returned (0.3 per result, rounded up per call), and every call also pays for the AI work, metered on tokens with no cap (docs: 2 to 3 credits). A search that returns no results pays for the AI work only. With scope specific_list, limit is ignored and every match is returned and charged.'
+      note: "2 credits per 10 results returned, rounded up to a whole credit. A search that returns no results is free. With scope specific_list, limit is ignored and every match is returned and charged."
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/search-people
-      checked: '2026-10-09'
-      confidence: inferred
+      checked: '2026-12-22'
+      confidence: documented
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
-    bill: {miss: charged, error: charged}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
     docs_url: https://docs.village.ai/api-reference/people/search-people
 
   - id: village.companies.search
@@ -70,10 +92,11 @@ endpoints:
     domain: companies
     capability: companies.search
     platform: companies
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/companies/search
     body_allowlist: true
+    platform_request: {body.network_filters: null, body.list_filter: null}
     name: Search companies in plain language, network or global
     summary: Search for companies using natural language queries.
     input:
@@ -92,18 +115,19 @@ endpoints:
       note: "Search companies in plain language, across your network or globally, to build account and investor target lists. By default this searches only companies connected to your network; pass scope global to search everyone. Results carry relevance scores and connection strength. Complex searches usually take 20 to 60 seconds; wait rather than retry. Streaming (stream) is not accepted by this tool."
     test_request: {body: {prompt: "Stripe", scope: global, limit: 1}}
     price:
-      value: '3'
+      value: '1'
       currency: credit
-      per: 10
+      per: 5
+      round: up
       unit: result
-      note: 'A floor: 3 credits per 10 results returned (0.3 per result, rounded up per call), and every call also pays for the AI work, metered on tokens with no cap (docs: 2 to 3 credits). A search that returns no results pays for the AI work only.'
+      note: "2 credits per 10 results returned, rounded up to a whole credit. A search that returns no results is free."
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/search-companies
-      checked: '2026-10-09'
-      confidence: inferred
+      checked: '2026-12-22'
+      confidence: documented
     reserve: {rows: {param: body.limit, default: {value: 25, source: docs}, max: 100}}
-    bill: {miss: charged, error: charged}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
     docs_url: https://docs.village.ai/api-reference/companies/search-companies
 
   - id: village.people.enrich
@@ -129,7 +153,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Cached lookups are free. Credits are used only for a real-time fetch that returns data; a fetch that finds nothing is free.
+      note: "On treg's key, 1 credit per profile found. On your own key, a profile Village already holds is free and only a real-time fetch that returns data uses a credit. Finding nothing is free. village.people.enrich.stored is the free lookup."
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/enrich-person
@@ -149,15 +173,15 @@ endpoints:
     method: POST
     path: /v2/people/enrich
     body_allowlist: true
-    name: Person profile by LinkedIn URL, free cached lookup
+    name: Person profile by LinkedIn URL, free lookup
     summary: Get detailed profile information for a person.
     input:
       bodyType: json
       body:
         linkedin_url: {type: string, required: false, example: "https://linkedin.com/in/johndoe", note: "LinkedIn person profile URL. Send this or url."}
         url: {type: string, required: false, example: "https://linkedin.com/in/johndoe", note: "Generic URL (auto-detected). Send this or linkedin_url."}
-        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the cache only, never fetch live."}
-      note: "One of linkedin_url or url is required. Returns the same profile as village.people.enrich from the cache only, for free. A person not in the cache answers 404."
+        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the profiles Village holds, never fetch live."}
+      note: "One of linkedin_url or url is required. Returns the same profile as village.people.enrich when Village already holds it, for free. A person Village does not hold answers 404."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/satyanadella", mode: cached_only}}
     price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never fetches live.'}
     provenance:
@@ -167,7 +191,7 @@ endpoints:
       confidence: documented
     miss:
       status: [404]
-      means: This person is not in the cache. Nothing was charged; village.people.enrich can fetch the profile live.
+      means: Village does not hold this person yet. Nothing was charged; village.people.enrich can fetch the profile live.
     docs_url: https://docs.village.ai/api-reference/people/enrich-person
 
   - id: village.companies.enrich
@@ -194,7 +218,7 @@ endpoints:
       currency: credit
       per: 1
       unit: call
-      note: Cached lookups are free. Credits are used only for a real-time fetch that returns data; a fetch that finds nothing is free.
+      note: "On treg's key, 1 credit per profile found. On your own key, a profile Village already holds is free and only a real-time fetch that returns data uses a credit. Finding nothing is free. village.companies.enrich.stored is the free lookup."
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/enrich-company
@@ -211,7 +235,7 @@ endpoints:
     method: POST
     path: /v2/companies/enrich
     body_allowlist: true
-    name: Company profile by domain or URL, free cached lookup
+    name: Company profile by domain or URL, free lookup
     summary: Get detailed information about a company.
     input:
       bodyType: json
@@ -219,8 +243,8 @@ endpoints:
         domain: {type: string, required: false, example: "acme.com", note: "Company domain (normalized, without www prefix). Send one of domain, linkedin_url or url."}
         linkedin_url: {type: string, required: false, example: "https://linkedin.com/company/acme-corp", note: "LinkedIn company page URL."}
         url: {type: string, required: false, note: "Generic URL (auto-detected)."}
-        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the cache only, never fetch live."}
-      note: "One of domain, linkedin_url or url is required. Returns the same profile as village.companies.enrich from the cache only, for free. A company not in the cache answers 404."
+        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the profiles Village holds, never fetch live."}
+      note: "One of domain, linkedin_url or url is required. Returns the same profile as village.companies.enrich when Village already holds it, for free. A company Village does not hold answers 404."
     test_request: {body: {domain: "stripe.com", mode: cached_only}}
     price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never fetches live.'}
     provenance:
@@ -230,7 +254,7 @@ endpoints:
       confidence: documented
     miss:
       status: [404]
-      means: This company is not in the cache. Nothing was charged; village.companies.enrich can fetch the profile live.
+      means: Village does not hold this company yet. Nothing was charged; village.companies.enrich can fetch the profile live.
     docs_url: https://docs.village.ai/api-reference/companies/enrich-company
 
   - id: village.people.email.find
@@ -238,7 +262,7 @@ endpoints:
     domain: contacts
     capability: people.email.find
     platform: people
-    scope: own_account
+    scope: any_account
     method: POST
     path: /v2/people/enrich/emails
     name: Find a person's email address by LinkedIn URL
@@ -262,6 +286,10 @@ endpoints:
       source_url: https://docs.village.ai/api-reference/people/get-person-email
       checked: '2026-10-09'
       confidence: documented
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      when: {path: response.data.email, op: absent}
+      means: "Village found no email for this person. Nothing was charged."
     docs_url: https://docs.village.ai/api-reference/people/get-person-email
 
   - id: village.people.from_email
@@ -278,20 +306,21 @@ endpoints:
       bodyType: json
       body:
         email: {type: string, required: true, format: email, example: "satyan@microsoft.com", note: "Work or personal email address of the person to look up."}
-        mode: {type: string, required: false, default: cached_first, enum: [cached_first, cached_only, realtime_only], example: cached_first, note: "cached_first returns the profile Village holds when it is recent and otherwise fetches it live. realtime_only always fetches live. cached_only answers from the cache only, for free; village.people.from_email.stored is that tier."}
+        mode: {type: string, required: false, default: cached_first, enum: [cached_first, cached_only, realtime_only], example: cached_first, note: "cached_first returns the profile Village holds when it is recent and otherwise fetches it live. realtime_only always fetches live. cached_only answers from what Village holds, for free; village.people.from_email.stored is that tier."}
       note: "Returns the same profile as village.people.enrich: full name, job title or headline, current company, location, profile photo URL and LinkedIn URL."
     test_request: {body: {email: "satyan@microsoft.com"}}
     price:
-      value: '1'
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      note: 'A floor: 1 credit per person found, plus 1 credit for a real-time profile fetch when Village does not already hold the profile. An email Village has already resolved is free, and no match is free. The call needs a balance of at least 1 credit to start.'
+      display: {unit: call, maximum: true}
+      note: "At most 2 credits: 1 per person found, plus 1 when their profile needs a real-time fetch. treg's key is charged both. On your own key you pay only what applies, and an email Village has already resolved is free. No match is free. The call needs a balance of at least 1 credit to start."
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
-      checked: '2026-10-09'
-      confidence: inferred
+      checked: '2026-12-22'
+      confidence: documented
     miss: {status: [404], means: No person matches this email. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
 
@@ -304,14 +333,14 @@ endpoints:
     method: POST
     path: /v2/people/enrich/by-email
     body_allowlist: true
-    name: Reverse email-to-profile lookup, free cached lookup
+    name: Reverse email-to-profile lookup, free lookup
     summary: "Reverse email lookup: find out who an email address belongs to."
     input:
       bodyType: json
       body:
         email: {type: string, required: true, format: email, example: "satyan@microsoft.com", note: "Work or personal email address of the person to look up."}
-        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the cache only, never look up live."}
-      note: "Returns the same profile as village.people.from_email from the cache only, for free. An email or profile not in the cache answers 404. The call still needs a balance of at least 1 credit to start."
+        mode: {type: string, required: true, enum: [cached_only], note: "Fixed to cached_only: answer from the emails and profiles Village holds, never look up live."}
+      note: "Returns the same profile as village.people.from_email when Village already holds it, for free. An email or profile Village does not hold answers 404. The call still needs a balance of at least 1 credit to start."
     test_request: {body: {email: "satyan@microsoft.com", mode: cached_only}}
     price: {value: '0', currency: USD, unit: call, note: 'Never charged: this tier never looks up live.'}
     provenance:
@@ -321,7 +350,7 @@ endpoints:
       confidence: documented
     miss:
       status: [404]
-      means: This email or its profile is not in the cache. Nothing was charged; village.people.from_email can look it up live.
+      means: Village does not hold this email or its profile yet. Nothing was charged; village.people.from_email can look it up live.
     docs_url: https://docs.village.ai/api-reference/people/reverse-lookup-by-email
 
   - id: village.people.posts
@@ -353,8 +382,494 @@ endpoints:
       source_url: https://docs.village.ai/api-reference/people/get-person-linkedin-posts
       checked: '2026-10-09'
       confidence: documented
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
     miss: {status: [404], means: Village found no posts for this profile. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/people/get-person-linkedin-posts
+
+  - id: village.people.find
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.search
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/find
+    body_allowlist: true
+    name: "Find people by company, title, seniority or school"
+    summary: "Find people by structured filters such as company, job title, seniority, department, location, school and industry, in about a second."
+    input:
+      bodyType: json
+      body:
+        filters: {type: object, required: true, example: {companyDomain: ["stripe.com"], seniority: [VP]}, note: "The same keys as village.people.search, without AI. Common ones: name, position, seniority, department, function, company, companyDomain, pastCompany, companyIndustry, companySize, institution, educationMajor, country, city and yearsOfExperienceMin; the docs list them all."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. At least one filter is required. For a question in a sentence, use village.people.search."
+    test_request: {body: {"filters": {"companyDomain": ["stripe.com"], "seniority": ["VP"]}, "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-people
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches these filters. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-people
+
+  - id: village.companies.employees
+    added: '2026-12-22'
+    domain: contacts
+    capability: companies.employees
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v2/people/employees
+    body_allowlist: true
+    name: "List a company's current employees by domain or LinkedIn URL"
+    summary: "List the people who work at a company now, by job title, department, seniority or location."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        seniority: {type: array, items: {type: string, enum: [Owner, Founder, C-suite, Partner, VP, Head, Director, Manager, Senior, Entry, Intern]}, required: false, example: [VP], note: "Seniority levels of the role, any of them."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        sales_region: {type: array, items: {type: string, enum: [NORAM, LATAM, EMEA, APAC]}, required: false, example: [EMEA], note: "Region of the country the person lives in."}
+        min_connections: {type: integer, required: false, min: 0, max: 500, example: 500, note: "At least this many LinkedIn connections."}
+        hired_within_months: {type: integer, required: false, min: 1, max: 36, example: 6, note: "Their role at the company started within this many months."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. Send company_domain or company_linkedin_url, not a company name."
+    test_request: {body: {"company_domain": "stripe.com", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-employees
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-employees
+
+  - id: village.people.decision_makers
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.decision_makers
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/decision-makers
+    body_allowlist: true
+    name: "Find the decision makers at a company by domain"
+    summary: "Find the senior people at a company: founders, owners, partners, C-level, VPs, heads and directors."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        title_tiers: {type: array, items: {type: object}, required: false, example: [{titles: ["CMO", "VP Marketing"]}, {titles: ["Head of Growth"]}], note: "Up to 10 groups of titles, best first; each person carries the tier they matched. Returns one page only, so send no cursor."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. Send company_domain or company_linkedin_url, not a company name."
+    test_request: {body: {"company_domain": "stripe.com", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-decision-makers
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-decision-makers
+
+  - id: village.companies.hiring_managers
+    added: '2026-12-22'
+    domain: contacts
+    capability: companies.hiring_managers
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v2/people/hiring-managers
+    body_allowlist: true
+    name: "Find the hiring managers for a department at a company"
+    summary: "Find the managers who run a department at a company, to reach the person a new hire there would report to."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        department: {type: string, required: true, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department the manager runs."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. Send company_domain or company_linkedin_url, not a company name. People are picked by title and department, not from a job post."
+    test_request: {body: {"company_domain": "stripe.com", "department": "Sales", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-hiring-managers
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-hiring-managers
+
+  - id: village.companies.recruiters
+    added: '2026-12-22'
+    domain: contacts
+    capability: companies.recruiters
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v2/people/recruiters
+    body_allowlist: true
+    name: "Find a company's recruiters and talent team"
+    summary: "Find a company's recruiters and talent acquisition staff."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. Send company_domain or company_linkedin_url, not a company name."
+    test_request: {body: {"company_domain": "stripe.com", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-recruiters
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-recruiters
+
+  - id: village.companies.founders
+    added: '2026-12-22'
+    domain: contacts
+    capability: companies.founders
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v2/people/founders
+    body_allowlist: true
+    name: "Find a company's founders and owners by domain"
+    summary: "Find the founders and owners working at a company now."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL. Send company_domain or company_linkedin_url, not a company name. Founders who left are in village.companies.former_employees."
+    test_request: {body: {"company_domain": "stripe.com", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-founders
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-founders
+
+  - id: village.companies.former_employees
+    added: '2026-12-22'
+    domain: contacts
+    capability: companies.former_employees
+    platform: companies
+    scope: any_account
+    method: POST
+    path: /v2/people/former-employees
+    body_allowlist: true
+    name: "Find former employees of a company and where they work now"
+    summary: "Find people who used to work at a company and have left, with where they work now."
+    input:
+      bodyType: json
+      body:
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Company website domain or URL. Send this or company_linkedin_url."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Company LinkedIn URL or its slug. Send this or company_domain."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        seniority: {type: array, items: {type: string, enum: [Owner, Founder, C-suite, Partner, VP, Head, Director, Manager, Senior, Entry, Intern]}, required: false, example: [VP], note: "Seniority levels of the role, any of them."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Send company_domain or company_linkedin_url, not a company name. title, department and seniority describe the role they held there."
+    test_request: {body: {"company_domain": "stripe.com", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-former-employees
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-former-employees
+
+  - id: village.people.students
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.students
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/students
+    body_allowlist: true
+    name: "Find current students by school, major and graduation year"
+    summary: "Find current college and university students by school, major, degree or graduation year."
+    input:
+      bodyType: json
+      body:
+        school: {type: string, required: false, example: "Stanford University", note: "School name, short name (MIT) or group (Ivy League). Send this or school_linkedin_url."}
+        school_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/school/stanford-university", note: "School LinkedIn page URL. Send this or school."}
+        major: {type: array, items: {type: string}, required: false, example: ["Computer Science"], note: "Majors from a fixed list, any of them; a value outside it answers 422 with the accepted ones."}
+        degree_level: {type: array, items: {type: string, enum: [Short-cycle tertiary, "Bachelor's", Postgraduate award, "Master's", Graduate Professional, Doctorate]}, required: false, example: ["Bachelor's"], note: "Degree levels, any of them."}
+        graduation_year_min: {type: integer, required: false, min: 1900, max: 2100, example: 2027, note: "Earliest graduation year."}
+        graduation_year_max: {type: integer, required: false, min: 1900, max: 2100, example: 2027, note: "Latest graduation year."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, education and LinkedIn URL."
+    test_request: {body: {"school": "MIT", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-students
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this school. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-students
+
+  - id: village.people.alumni
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.alumni
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/alumni
+    body_allowlist: true
+    name: "Find a school's alumni and where they work now"
+    summary: "Find a school's graduates and where they work now, by major, graduation year, job title or current company."
+    input:
+      bodyType: json
+      body:
+        school: {type: string, required: false, example: "Stanford University", note: "School name, short name (MIT) or group (Ivy League). Send this or school_linkedin_url."}
+        school_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/school/stanford-university", note: "School LinkedIn page URL. Send this or school."}
+        major: {type: array, items: {type: string}, required: false, example: ["Computer Science"], note: "Majors from a fixed list, any of them; a value outside it answers 422 with the accepted ones."}
+        degree_level: {type: array, items: {type: string, enum: [Short-cycle tertiary, "Bachelor's", Postgraduate award, "Master's", Graduate Professional, Doctorate]}, required: false, example: ["Bachelor's"], note: "Degree levels, any of them."}
+        graduation_year_min: {type: integer, required: false, min: 1900, max: 2100, example: 2027, note: "Earliest graduation year."}
+        graduation_year_max: {type: integer, required: false, min: 1900, max: 2100, example: 2027, note: "Latest graduation year."}
+        company_domain: {type: string, required: false, example: "stripe.com", note: "Only alumni who work at this company now, by website domain."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/stripe", note: "Only alumni who work at this company now, by LinkedIn URL."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        seniority: {type: array, items: {type: string, enum: [Owner, Founder, C-suite, Partner, VP, Head, Director, Manager, Senior, Entry, Intern]}, required: false, example: [VP], note: "Seniority levels of the role, any of them."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+      note: "Returns each person's name, headline, location, current role and company, and LinkedIn URL."
+    test_request: {body: {"school": "MIT", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-alumni
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this school or company. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-alumni
+
+  - id: village.people.colleagues
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.colleagues
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/colleagues
+    body_allowlist: true
+    name: "Find a person's current colleagues by LinkedIn URL"
+    summary: "Find a person's current colleagues, with how long both have been at the company."
+    input:
+      bodyType: json
+      body:
+        linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/in/satyanadella", note: "LinkedIn profile URL of the person."}
+        company_linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/microsoft", note: "Which current company. Without it, the current role that started last, which can be a board seat."}
+        title: {type: array, items: {type: string}, required: false, example: ["account executive"], note: "Up to 10 job title phrases; the role must contain one of them as whole words, in any case."}
+        department: {type: string, required: false, enum: [C-Suite, "Engineering & Technical", Design, Education, Finance, Human Resources, Information Technology, Legal, Marketing, "Medical & Health", Operations, Sales, Consulting], example: Sales, note: "Department of the role."}
+        seniority: {type: array, items: {type: string, enum: [Owner, Founder, C-suite, Partner, VP, Head, Director, Manager, Senior, Entry, Intern]}, required: false, example: [VP], note: "Seniority levels of the role, any of them."}
+        country: {type: string, required: false, example: "United States", note: "Country the person lives in now: a name or ISO code."}
+        city: {type: string, required: false, example: "San Francisco", note: "City the person lives in now."}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, example: 10, note: "People to return on this page. The price scales with the people returned."}
+        cursor: {type: string, required: false, note: "pagination.cursor from the previous page."}
+    test_request: {body: {"linkedin_url": "https://www.linkedin.com/in/satyanadella", "company_linkedin_url": "https://www.linkedin.com/company/microsoft", "limit": 1}}
+    price:
+      value: '1'
+      currency: credit
+      per: 5
+      round: up
+      unit: result
+      note: "2 credits per 10 people returned, rounded up to a whole credit. Free when nobody matches."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/find-colleagues
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      ok_when: {path: response.data, op: empty}
+      means: "Nobody matches, or Village does not know this person. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/find-colleagues
+
+  - id: village.people.overlap
+    added: '2026-12-22'
+    domain: contacts
+    capability: people.overlap
+    platform: people
+    scope: any_account
+    method: POST
+    path: /v2/people/overlap
+    body_allowlist: true
+    name: "Check whether two people worked or studied together"
+    summary: "Check whether two people were at the same company or school at the same time, with the dates and months together."
+    input:
+      bodyType: json
+      body:
+        person_a_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/in/satyanadella", note: "LinkedIn profile URL of the first person."}
+        person_b_linkedin_url: {type: string, required: true, example: "https://www.linkedin.com/in/patrickcollison", note: "LinkedIn profile URL of the second person."}
+        min_overlap_months: {type: integer, required: false, default: 1, min: 0, max: 120, example: 1, note: "Shortest shared time that counts, in months."}
+      note: "Reads overlapped: true or false. It shows shared time, not that the two know each other."
+    test_request: {body: {"person_a_linkedin_url": "https://www.linkedin.com/in/satyanadella", "person_b_linkedin_url": "https://www.linkedin.com/in/patrickcollison"}}
+    price:
+      value: '1'
+      currency: credit
+      unit: call
+      note: "1 credit when the two overlapped. Free when they did not."
+    provenance:
+      source: docs
+      source_url: https://docs.village.ai/api-reference/people/check-overlap
+      checked: '2026-12-22'
+      confidence: documented
+    settle: {reported: {path: response.metadata.credits_used, unit: credit, missing: 0}}
+    miss:
+      status: [404]
+      means: "Village does not know one of the two people. Nothing was charged."
+    docs_url: https://docs.village.ai/api-reference/people/check-overlap
 
   - id: village.people.intro_paths
     added: '2026-10-20'
@@ -374,15 +889,15 @@ endpoints:
       note: "One of linkedin_url or url is required. Finds who on your team, or which mutual connection, can introduce you, ranked by connection strength (0-100), with the reason each path exists (for example a shared employer, alumni network, community or VC portfolio). Answers 404 when the person is not found or no path exists."
     test_request: {body: {linkedin_url: "https://www.linkedin.com/in/patrickcollison"}}
     price:
-      value: '5'
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      note: 5 credits per request. A 404 (person not found or no path) is free.
+      note: 2 credits per person with paths, free when you opened the same person in the last 30 days. A 404 (person not found or no path) is free.
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/get-person-paths
-      checked: '2026-10-09'
+      checked: '2026-12-22'
       confidence: documented
     miss:
       status: [404]
@@ -411,15 +926,15 @@ endpoints:
       note: "One of domain, linkedin_url or url is required. Returns up to 50 people at the company you can reach, who on your team or which mutual connection can introduce you to each, and connection strength scores, strongest first."
     test_request: {body: {domain: "stripe.com", limit: 1}}
     price:
-      value: '5'
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      note: 5 credits per request. A failed call, including a 404 for an unknown company, is free.
+      note: 2 credits per page of up to 50 people. A company where nobody is reachable and a failed call are free. The call needs a balance of at least 2 credits to start.
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/get-company-paths
-      checked: '2026-10-09'
+      checked: '2026-12-22'
       confidence: documented
     miss: {status: [404], means: Village does not know this company. Nothing was charged.}
     docs_url: https://docs.village.ai/api-reference/companies/get-company-paths
@@ -442,16 +957,11 @@ endpoints:
         url: {type: string, required: false, note: "Generic URL (auto-detected)."}
       note: "One of domain, linkedin_url or url is required. Returns whether paths exist, an overall connection score, the count of reachable people and avatar thumbnails of top connectors. Much faster than village.companies.intro_paths; use it to screen a list before paying for full paths."
     test_request: {body: {domain: "stripe.com"}}
-    price:
-      value: '1'
-      currency: credit
-      per: 1
-      unit: call
-      note: 1 credit per request, whether or not paths exist, including for an unknown company. A failed call is free.
+    price: {value: '0', currency: USD, unit: call, note: 'Free, whether or not paths exist.'}
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/check-company-paths
-      checked: '2026-10-09'
+      checked: '2026-12-22'
       confidence: documented
     docs_url: https://docs.village.ai/api-reference/companies/check-company-paths
 
@@ -471,19 +981,12 @@ endpoints:
         people: {type: array, items: {type: string}, required: true, minItems: 1, example: ["https://linkedin.com/in/johndoe", "https://linkedin.com/in/janedoe"], note: "LinkedIn person profile URLs to rank."}
       note: "Ranks only the people you send, strongest connection first. Each result carries score (0-100), score_label (for example Strong or Weak) and the original URL. It finds no one new."
     test_request: {body: {people: ["https://www.linkedin.com/in/patrickcollison"]}}
-    price:
-      value: '5'
-      currency: credit
-      per: 10
-      unit: result
-      note: 0.5 credits per person ranked, rounded up per call (5 per 10). A call that ranks nobody is free.
+    price: {value: '0', currency: USD, unit: call, note: Free.}
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/people/sort-people
-      checked: '2026-10-09'
+      checked: '2026-12-22'
       confidence: documented
-    reserve: {entities: {from: body.people}}
-    bill: {miss: charged, error: charged}
     docs_url: https://docs.village.ai/api-reference/people/sort-people
 
   - id: village.companies.connection_rank
@@ -502,19 +1005,12 @@ endpoints:
         companies: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 100, example: ["stripe.com", "https://linkedin.com/company/openai"], note: "Company LinkedIn URLs or domains to rank, up to 100 per call."}
       note: "Ranks only the companies you send, strongest connection first, so you can screen target accounts for warm paths 100 at a time. Each result carries score, score_label and the company's LinkedIn URL and domain. It finds no one new."
     test_request: {body: {companies: ["stripe.com"]}}
-    price:
-      value: '5'
-      currency: credit
-      per: 10
-      unit: result
-      note: 0.5 credits per company ranked, rounded up per call (5 per 10). A call that ranks nothing is free.
+    price: {value: '0', currency: USD, unit: call, note: Free.}
     provenance:
       source: docs
       source_url: https://docs.village.ai/api-reference/companies/sort-companies
-      checked: '2026-10-09'
+      checked: '2026-12-22'
       confidence: documented
-    reserve: {entities: {from: body.companies, max: 100}}
-    bill: {miss: charged, error: charged}
     docs_url: https://docs.village.ai/api-reference/companies/sort-companies
 
   - id: village.account.identity

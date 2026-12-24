@@ -4346,17 +4346,17 @@ VILLAGE = OAuthProvider(
         "Copy your personal API token. It acts as you, so keep it private.",
     ),
     setup_note=(
-        "Cached lookups are free, every account gets 100 credits a month with no credit card, and "
-        "email reveals are pay-on-success: no email found, no credit."
+        "Looking up a profile Village already holds is free, every account gets 100 credits a month "
+        "with no credit card, and email reveals are pay-on-success: no email found, no credit."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
     summary=(
-        "Find the warmest intro path through your team to any person or company. Free cached "
-        "people, company and reverse email enrichment for sales, recruiting, fundraising and job "
-        "search."
+        "Find the warmest intro path through your team to any person or company. Free people, "
+        "company and reverse email lookups, with live fetches on request, for sales, recruiting, "
+        "fundraising and job search."
     ),
     base_url="https://api.village.ai",
     docs_url="https://docs.village.ai/api-reference/introduction",
