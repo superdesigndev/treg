@@ -971,7 +971,6 @@ def endpoint(r: dict, text: dict, cap: str, today: str, captured: dict | None,
     ep: dict = {
         "id": f"crawl4ai.{cap}",
         "capability": cap,
-        "platform": cap.split(".")[0],
         "scope": "any_account",
         "method": "POST",
         "path": f"/tools/{r['name']}",

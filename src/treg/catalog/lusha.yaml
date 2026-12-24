@@ -60,7 +60,6 @@ endpoints:
   - id: lusha.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/search-and-enrich
@@ -86,7 +85,6 @@ endpoints:
   - id: lusha.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/search-and-enrich
@@ -115,7 +113,6 @@ endpoints:
   - id: lusha.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/prospecting
@@ -142,7 +139,6 @@ endpoints:
   - id: lusha.people.contacts.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/enrich
@@ -168,7 +164,6 @@ endpoints:
   - id: lusha.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/companies/search-and-enrich
@@ -194,7 +189,6 @@ endpoints:
   - id: lusha.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/companies/prospecting
@@ -221,7 +215,6 @@ endpoints:
   - id: lusha.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v3/account/usage

@@ -20,13 +20,11 @@ defaults:
   echoes_credential: true  # Graph writes the request's access_token into paging.next and paging.previous
 endpoints:
   - id: instagram.instagram.user.profile
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.user.profile
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}
@@ -52,13 +50,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-user
 
   - id: instagram.instagram.user.posts
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.user.posts
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/media
@@ -87,13 +83,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-user/media
 
   - id: instagram.instagram.post.comments
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_comments]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.post.comments
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_media_id}/comments
@@ -120,13 +114,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/comments
 
   - id: instagram.instagram.account.insights
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_insights]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.account.insights
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/insights
@@ -156,13 +148,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/insights
 
   - id: instagram.instagram.media.insights
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_insights]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.media.insights
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_media_id}/insights
@@ -190,7 +180,6 @@ endpoints:
   # --- direct messages (the `manage` capability, scope instagram_manage_messages) -------------
   - id: instagram.user-messages
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_messages]
     required_resource: instagram_professional_account
@@ -199,7 +188,6 @@ endpoints:
       instagram-login: /{ig_user_id}/conversations
       facebook-page: /{page_id}/conversations
     capability: instagram.messages.list
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/conversations
@@ -224,7 +212,6 @@ endpoints:
 
   - id: instagram.instagram.message.send
     added: '2026-09-01'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_messages]
     required_resource: instagram_professional_account
@@ -234,7 +221,6 @@ endpoints:
       facebook-page: /{page_id}/messages
     kind: action
     capability: instagram.message.send
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/messages
@@ -276,14 +262,12 @@ endpoints:
   # before a batch. Containers expire 24h after creation.
   - id: instagram.instagram.media.container.create
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: action
     capability: instagram.media.container.create
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/media
@@ -313,14 +297,12 @@ endpoints:
 
   - id: instagram.instagram.media.container.status
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: utility
     capability: instagram.media.container.status
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_container_id}
@@ -342,14 +324,12 @@ endpoints:
 
   - id: instagram.instagram.post.publish
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: action
     capability: instagram.post.create
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/media_publish

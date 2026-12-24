@@ -64,7 +64,6 @@ endpoints:
   - id: seranking.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/account/subscription
@@ -88,7 +87,6 @@ endpoints:
   # --- Keyword research -------------------------------------------------------------------------
   - id: seranking.google.keywords.volume
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /v1/keywords/export
@@ -133,7 +131,6 @@ endpoints:
 
   - id: seranking.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: GET
     path: /v1/keywords/related
@@ -181,7 +178,6 @@ endpoints:
   # --- Domain analysis (flat per-request pricing — a large `limit` is free at the margin) --------
   - id: seranking.google.domain.overview
     capability: google.domain.overview
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/overview/db
@@ -215,7 +211,6 @@ endpoints:
 
   - id: seranking.google.domain.ranked_keywords
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/keywords
@@ -261,7 +256,6 @@ endpoints:
 
   - id: seranking.google.domain.competitors
     capability: google.domain.competitors
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/competitors
@@ -298,7 +292,6 @@ endpoints:
   # --- Backlinks (per-ROW pricing — `limit` is the entire cost) ----------------------------------
   - id: seranking.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/summary
@@ -337,7 +330,6 @@ endpoints:
 
   - id: seranking.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/all
@@ -375,7 +367,6 @@ endpoints:
 
   - id: seranking.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/refdomains
@@ -411,7 +402,6 @@ endpoints:
 
   - id: seranking.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/anchors
@@ -449,7 +439,6 @@ endpoints:
 
   - id: seranking.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/authority

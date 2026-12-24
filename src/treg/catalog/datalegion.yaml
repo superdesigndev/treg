@@ -38,7 +38,6 @@ endpoints:
     example_response: examples/datalegion.people.enrich.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -82,7 +81,6 @@ endpoints:
     example_response: examples/datalegion.people.email.find.json
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -110,7 +108,6 @@ endpoints:
     example_response: examples/datalegion.people.phone.find.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -128,7 +125,6 @@ endpoints:
     example_response: examples/datalegion.people.search.json
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -162,7 +158,6 @@ endpoints:
     example_response: examples/datalegion.people.search.natural_language.json
     domain: people
     capability: people.search.natural_language
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -195,7 +190,6 @@ endpoints:
     example_response: examples/datalegion.companies.enrich.json
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/enrich
@@ -230,7 +224,6 @@ endpoints:
     example_response: examples/datalegion.companies.search.json
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -264,7 +257,6 @@ endpoints:
     example_response: examples/datalegion.companies.search.natural_language.json
     domain: companies
     capability: companies.search.natural_language
-    platform: companies
     scope: any_account
     method: POST
     path: /company/discover
@@ -295,7 +287,6 @@ endpoints:
     example_response: examples/datalegion.people.enrich.premium-no-contact.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -315,7 +306,6 @@ endpoints:
     example_response: examples/datalegion.people.search.premium-no-contact.json
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -337,7 +327,6 @@ endpoints:
     example_response: examples/datalegion.people.search.natural_language.premium-no-contact.json
     domain: people
     capability: people.search.natural_language
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -359,7 +348,6 @@ endpoints:
     example_response: examples/datalegion.people.enrich.base-contact.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -379,7 +367,6 @@ endpoints:
     example_response: examples/datalegion.people.search.base-contact.json
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -401,7 +388,6 @@ endpoints:
     example_response: examples/datalegion.people.search.natural_language.base-contact.json
     domain: people
     capability: people.search.natural_language
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -422,7 +408,6 @@ endpoints:
     example_response: examples/datalegion.people.enrich.base.json
     domain: people
     capability: people.enrich
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -442,7 +427,6 @@ endpoints:
     example_response: examples/datalegion.people.search.base.json
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -464,7 +448,6 @@ endpoints:
     example_response: examples/datalegion.people.search.natural_language.base.json
     domain: people
     capability: people.search.natural_language
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -487,7 +470,6 @@ endpoints:
     example_response: examples/datalegion.companies.enrich.base.json
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/enrich
@@ -506,7 +488,6 @@ endpoints:
     example_response: examples/datalegion.companies.search.base.json
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -527,7 +508,6 @@ endpoints:
     example_response: examples/datalegion.companies.search.natural_language.base.json
     domain: companies
     capability: companies.search.natural_language
-    platform: companies
     scope: any_account
     method: POST
     path: /company/discover
@@ -547,7 +527,6 @@ endpoints:
     example_response: examples/datalegion.people.phone.find.mobile.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -587,7 +566,6 @@ endpoints:
     example_response: examples/datalegion.people.email.find.work.json
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -607,7 +585,6 @@ endpoints:
     example_response: examples/datalegion.people.email.find.personal.json
     domain: contacts
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -627,7 +604,6 @@ endpoints:
     example_response: examples/datalegion.people.identifiers.clean.json
     domain: people
     capability: people.identifiers.clean
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -650,7 +626,6 @@ endpoints:
     example_response: examples/datalegion.people.identifiers.validate.json
     domain: people
     capability: people.identifiers.validate
-    platform: people
     scope: any_account
     people_data: true
     method: POST
@@ -686,7 +661,6 @@ endpoints:
     example_response: examples/datalegion.people.email.hash.json
     domain: people
     capability: people.email.hash
-    platform: people
     scope: any_account
     people_data: true
     method: POST

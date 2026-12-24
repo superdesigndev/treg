@@ -22,7 +22,6 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: GET
     path: /boards/{board_token}/jobs
@@ -44,7 +43,6 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /boards/{board_token}/jobs/{job_id}
@@ -69,7 +67,6 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs.departments
-    platform: companies
     scope: any_account
     method: GET
     path: /boards/{board_token}/departments
@@ -91,7 +88,6 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs.offices
-    platform: companies
     scope: any_account
     method: GET
     path: /boards/{board_token}/offices

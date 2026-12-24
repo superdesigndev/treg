@@ -14,7 +14,6 @@ proposed_people_data:
 endpoints:
   - id: sixtyfour.people.email.find.work
     capability: people.email.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -52,7 +51,6 @@ endpoints:
 
   - id: sixtyfour.people.email.find.personal
     capability: people.email.find.personal
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -91,7 +89,6 @@ endpoints:
 
   - id: sixtyfour.people.phone.find
     capability: people.phone.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -126,7 +123,6 @@ endpoints:
 
   - id: sixtyfour.people.email.reverse
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -167,7 +163,6 @@ endpoints:
 
   - id: sixtyfour.people.phone.reverse
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -196,7 +191,6 @@ endpoints:
 
   - id: sixtyfour.people.email.verify
     capability: people.email.verify
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -233,7 +227,6 @@ endpoints:
 
   - id: sixtyfour.people.intelligence.start
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -282,7 +275,6 @@ endpoints:
 
   - id: sixtyfour.companies.intelligence.start
     capability: companies.enrich
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -320,7 +312,6 @@ endpoints:
 
   - id: sixtyfour.people.qualify.start
     capability: people.qualify
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -356,7 +347,6 @@ endpoints:
 
   - id: sixtyfour.linkedin.enrich
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -385,7 +375,6 @@ endpoints:
 
   - id: sixtyfour.people.search
     capability: people.search
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -436,7 +425,6 @@ endpoints:
 
   - id: sixtyfour.companies.search
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -472,7 +460,6 @@ endpoints:
 
   - id: sixtyfour.jobs.get
     capability: account.jobs.get
-    platform: account
     domain: account
     scope: any_account
     kind: utility
@@ -502,7 +489,6 @@ endpoints:
 
   - id: sixtyfour.account.balance
     capability: account.usage
-    platform: account
     domain: account
     scope: own_account
     kind: account

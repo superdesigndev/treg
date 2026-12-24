@@ -41,7 +41,6 @@ proposed_capabilities:
   sandboxes.snapshots.delete: "Delete a snapshot of a cloud sandbox"
 
 defaults:
-  platform: sandboxes
   scope: any_account
   price: {value: '0', currency: USD, unit: call}
   provenance: {source: docs, source_url: 'https://docs.computesdk.com/platform/billing', checked: '2026-12-23', confidence: documented}

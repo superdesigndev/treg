@@ -78,7 +78,6 @@ source:
 endpoints:
   - id: diffbot.extract-analyze
     capability: web.scrape.structured
-    platform: web
     host: api.diffbot.com
     method: GET
     path: /v3/analyze
@@ -438,7 +437,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: web.scrape.job.start
-    platform: web
     host: api.diffbot.com
     method: POST
     path: /v3/crawl
@@ -481,7 +479,6 @@ endpoints:
     kind: account
     bill: {miss: free}
     capability: web.scrape.job.status
-    platform: web
     host: api.diffbot.com
     method: GET
     path: /v3/crawl
@@ -507,7 +504,6 @@ endpoints:
     kind: account
     bill: {miss: free}
     capability: web.scrape.job.results
-    platform: web
     host: api.diffbot.com
     method: GET
     path: /v3/crawl/data
@@ -528,7 +524,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: web.scrape.job.start
-    platform: web
     host: api.diffbot.com
     method: POST
     path: /v3/bulk
@@ -567,7 +562,6 @@ endpoints:
     kind: account
     bill: {miss: free}
     capability: web.scrape.job.results
-    platform: web
     host: api.diffbot.com
     method: GET
     path: /v3/bulk/data

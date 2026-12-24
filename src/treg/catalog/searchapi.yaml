@@ -30,7 +30,6 @@ endpoints:
 - id: searchapi.google.serp.organic
   added: '2026-12-23'
   capability: google.serp.organic
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -192,7 +191,6 @@ endpoints:
   added: '2026-12-23'
   capability: google.serp.ai_mode
   people_data: true  # `url` reads any image the caller names, a profile or business card included
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -264,7 +262,6 @@ endpoints:
 - id: searchapi.google.serp.news
   added: '2026-12-23'
   capability: google.serp.news
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -381,7 +378,6 @@ endpoints:
 - id: searchapi.google.serp.maps
   added: '2026-12-23'
   capability: google.serp.maps
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -446,7 +442,6 @@ endpoints:
 - id: searchapi.google.maps.reviews
   added: '2026-12-23'
   capability: google.maps.reviews
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -519,7 +514,6 @@ endpoints:
 - id: searchapi.google.serp.local
   added: '2026-12-23'
   capability: google.serp.local
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -594,7 +588,6 @@ endpoints:
 - id: searchapi.google.serp.shopping
   added: '2026-12-23'
   capability: google.serp.shopping
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -720,7 +713,6 @@ endpoints:
 - id: searchapi.google.serp.scholar
   added: '2026-12-23'
   capability: google.serp.scholar
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -838,7 +830,6 @@ endpoints:
 - id: searchapi.google.keywords.trends
   added: '2026-12-23'
   capability: google.keywords.trends
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -924,7 +915,6 @@ endpoints:
 - id: searchapi.google.ads.transparency
   added: '2026-12-23'
   capability: google.ads.transparency
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -1004,7 +994,6 @@ endpoints:
 - id: searchapi.bing.serp.organic
   added: '2026-12-23'
   capability: bing.serp.organic
-  platform: bing
   domain: search
   scope: any_account
   method: GET
@@ -1117,7 +1106,6 @@ endpoints:
 - id: searchapi.youtube.search.videos
   added: '2026-12-23'
   capability: youtube.search.videos
-  platform: youtube
   domain: search
   scope: any_account
   method: GET
@@ -1163,7 +1151,6 @@ endpoints:
 - id: searchapi.youtube.video.detail
   added: '2026-12-23'
   capability: youtube.video.detail
-  platform: youtube
   domain: search
   scope: any_account
   method: GET
@@ -1205,7 +1192,6 @@ endpoints:
 - id: searchapi.youtube.video.captions
   added: '2026-12-23'
   capability: youtube.video.captions
-  platform: youtube
   domain: search
   scope: any_account
   method: GET
@@ -1260,7 +1246,6 @@ endpoints:
 - id: searchapi.amazon.search.products
   added: '2026-12-23'
   capability: amazon.search.products
-  platform: amazon
   domain: search
   scope: any_account
   method: GET
@@ -1365,7 +1350,6 @@ endpoints:
 - id: searchapi.instagram.user.profile
   added: '2026-12-23'
   capability: instagram.user.profile
-  platform: instagram
   domain: search
   scope: any_account
   method: GET

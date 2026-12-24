@@ -14,7 +14,6 @@ proposed_capabilities:
 endpoints:
   - id: parallel.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -61,7 +60,6 @@ endpoints:
 
   - id: parallel.web.search.advanced
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -108,7 +106,6 @@ endpoints:
 
   - id: parallel.web.extract
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -152,7 +149,6 @@ endpoints:
 
   - id: parallel.people.search
     capability: people.search
-    platform: people
     domain: people
     scope: any_account
     method: POST
@@ -188,7 +184,6 @@ endpoints:
 
   - id: parallel.companies.search
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -227,7 +222,6 @@ endpoints:
     added: '2026-12-23'
     example_response: examples/parallel.web.search.images.json
     capability: web.search.images
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -274,7 +268,6 @@ endpoints:
     added: '2026-12-23'
     example_response: examples/parallel.web.places.search.json
     capability: web.places.search
-    platform: web
     domain: search
     scope: any_account
     # open_now is judged at request time.
@@ -328,7 +321,6 @@ endpoints:
     added: '2026-12-23'
     example_response: examples/parallel.web.search.products.json
     capability: web.search.products
-    platform: web
     domain: search
     scope: any_account
     # Live store prices.
@@ -370,7 +362,6 @@ endpoints:
     added: '2026-12-23'
     example_response: examples/parallel.travel.flights.search.json
     capability: travel.flights.search
-    platform: travel
     domain: search
     scope: any_account
     # Live fares.
@@ -427,7 +418,6 @@ endpoints:
     added: '2026-12-23'
     example_response: examples/parallel.travel.hotels.search.json
     capability: travel.hotels.search
-    platform: travel
     domain: search
     scope: any_account
     # Live room prices.
@@ -481,7 +471,6 @@ endpoints:
     example_response: examples/parallel.web.research.json
     terminal_example_response: examples/parallel.web.research.status.json
     capability: web.answer.research
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -537,7 +526,6 @@ endpoints:
     example_response: examples/parallel.web.research.status.json
     kind: utility
     capability: web.answer.status
-    platform: web
     domain: answer
     scope: any_account
     method: GET
@@ -557,7 +545,6 @@ endpoints:
     example_response: examples/parallel.web.research.result.json
     kind: utility
     capability: web.answer.result
-    platform: web
     domain: answer
     scope: any_account
     method: GET

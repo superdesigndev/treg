@@ -138,7 +138,8 @@ reseller, OpenRouter, Replicate) share the per-model key and sit on one comparis
 
 ### capabilities.yaml
 
-- A capability id is dot-delimited, lowercase; the FIRST segment is its platform slug. Ids name the
+- A capability id is dot-delimited, lowercase; the FIRST segment is its platform slug, and a row with
+  a capability takes its platform from there and never writes one. Ids name the
   *job*, not the provider's operation.
 - Provider files may carry `proposed_capabilities:` for a job the taxonomy lacks. A proposal is live
   the moment it loads (first file by name wins the description), so the validator keeps it a
@@ -170,7 +171,6 @@ defaults:                              # optional: endpoint keys every row inher
 endpoints:
   - id: tikhub.tiktok.user.profile   # unique across the whole catalog; convention <provider>.<capability>; never ':'
     capability: tiktok.user.profile
-    platform: tiktok                 # must equal the capability's first segment
     domain: user                     # optional section; derived when absent (see "Domain sections")
     scope: any_account               # any_account (scrapers) | own_account (first-party OAuth)
     kind: data                       # optional; data (default) | action | account | utility
@@ -328,7 +328,8 @@ must read as a natural title.
 
 Generated; re-run `uv run python scripts/catalog_ingest.py <service>` instead of editing. Ids are
 `<service>.<path-slug>`; `tier` says a row is generated, the id does not. Required:
-`id`, `platform` (must exist in `capabilities.yaml`), `method`, `path`, `summary`. `capability`,
+`id`, `method`, `path`, `summary`, and `platform` (must exist in `capabilities.yaml`) on a row
+without a `capability`. `capability`,
 `cost`, `input` and `test_request` are optional; a reviewed `capability` in an extended file is held
 to the full core rules, and AIGC generation coverage forbids inferred mappings entirely.
 
@@ -346,8 +347,9 @@ to the full core rules, and AIGC generation coverage forbids inferred mappings e
   `OAuthProvider.catalog_targets` maps that exact hostname to a safe HTTPS base URL (and optional
   credential-profile override); `profile_for_catalog_host` rejects malformed, credential-, port-,
   query- or fragment-bearing targets before reserve. The catalog alone can never authorize a host.
-- `scope_gap: <one line>` says treg's OAuth app lacks a scope for this route. These stay listed on
-  purpose: the set of gaps answers "which scopes should the app request". Expect 403 until widened.
+- A route whose scope treg's OAuth app lacks stays listed on purpose; expect 403 until the grant is
+  widened. The ingest prints each missing scope with its route count, which answers "which scopes
+  should the app request".
 
 Query arrays: `input.queryArrayEncoding` sets one wire format for every list a caller passes as a
 query value on an endpoint, whatever the parameter's declared type. Under the default `repeated`, a
@@ -640,8 +642,8 @@ A deployment sets both for every endpoint of the providers named in `TREG_NO_CAC
 
 ## Authorization metadata and paths
 
-An endpoint may declare `authorization_method`, ordered `authorization_methods`,
-`authorization_paths`, `required_scopes`, `required_resource` and `token_type`. `_normalize` keeps
+An endpoint may declare ordered `authorization_methods` (the first is its default, served as
+`authorization_method`), `authorization_paths`, `required_scopes`, `required_resource` and `token_type`. `_normalize` keeps
 them and endpoint detail exposes them only when present; marketplace resolution uses them for
 preflight and grant selection ([instagram-oauth](instagram-oauth.md)).
 
@@ -666,10 +668,10 @@ remains unobserved.
 endpoint (including utilities and generated rows): these requests must reach the provider, never
 replay shared-account task ids or media from an identical prompt.
 
-An asynchronous submission may carry `async:`; a provider file may set a top-level default. An
-endpoint block **replaces it whole** (`effective_async_descriptor`): a descriptor is one protocol,
-and protocols that differ in one axis differ in poll target, status words and result location
-together. `async: false` opts an endpoint out of the default.
+An asynchronous submission may carry `async:`, or inherit it from the provider's
+`defaults:`. An endpoint block **replaces it whole**: a descriptor is one protocol, and protocols
+that differ in one axis differ in poll target, status words and result location together.
+`async: null` opts an endpoint out of the default.
 
 ```yaml
 async:
@@ -870,7 +872,7 @@ caller there.
   are the source class to prefer over HTML reference. Scopes are ALTERNATIVES (any one suffices), so
   coverage is an intersection. The My Business documents declare no scopes.
 - **Google Tag Manager** keeps risky administration outside the grant: methods needing container
-  deletion or account/user management carry `scope_gap`, and those scopes are never requested.
+  deletion or account/user management stay listed, and those scopes are never requested.
 - **Google Ads is a resource list, not a route list.** One endpoint (`googleAds:searchStream`)
   answers every read; entries share a path and differ in `input.note` and `docs_url`.
 - These routes need an id belonging to the connected business, so they carry no `test_request` and
@@ -892,8 +894,7 @@ back after every run and verified rows are skipped, so an interrupted run resume
 
 - **A missing price reads as free and silently disables `--budget`.** Where a provider states the
   charge in its response (DataForSEO), a row no rate card prices is priced at it when verified
-  (`price` with `provenance: {source: observed}`), which budgets the next run. `observed_time` is
-  measured wall-clock, never read from the body (a provider's `time` field may be a timestamp).
+  (`price` with `provenance: {source: observed}`), which budgets the next run.
 - **Spend accounting assumes per-success billing.** On a per-call provider compare the printed
   balance delta with the estimate before trusting a large run.
 - **Respect per-route rate limits**, not just the account-wide one: a same-route retry must wait

@@ -23,7 +23,6 @@ endpoints:
   - id: finnhub.quote
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /quote
@@ -48,7 +47,6 @@ endpoints:
   - id: finnhub.company.profile
     domain: stocks
     capability: stocks.company.profile
-    platform: stocks
     scope: any_account
     method: GET
     path: /stock/profile2
@@ -71,7 +69,6 @@ endpoints:
   - id: finnhub.symbol.search
     domain: stocks
     capability: stocks.tickers.search
-    platform: stocks
     scope: any_account
     method: GET
     path: /search
@@ -94,7 +91,6 @@ endpoints:
   - id: finnhub.company.news
     domain: stocks
     capability: stocks.company.news
-    platform: stocks
     scope: any_account
     method: GET
     path: /company-news
@@ -119,7 +115,6 @@ endpoints:
   - id: finnhub.metrics.basic
     domain: stocks
     capability: stocks.fundamentals.metrics
-    platform: stocks
     scope: any_account
     method: GET
     path: /stock/metric

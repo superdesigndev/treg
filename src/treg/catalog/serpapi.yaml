@@ -55,7 +55,6 @@ defaults:
 endpoints:
   - id: serpapi.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -105,7 +104,6 @@ endpoints:
 
   - id: serpapi.google.ads.transparency
     capability: google.ads.transparency
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -142,7 +140,6 @@ endpoints:
 
   - id: serpapi.youtube.search.videos
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /search
@@ -173,7 +170,6 @@ endpoints:
 
   - id: serpapi.app-store.search.apps
     capability: app-store.search.apps
-    platform: app-store
     scope: any_account
     method: GET
     path: /search
@@ -210,7 +206,6 @@ endpoints:
 
   - id: serpapi.google-play.search.apps
     capability: google-play.search.apps
-    platform: google-play
     scope: any_account
     method: GET
     path: /search
@@ -250,7 +245,6 @@ endpoints:
 
   - id: serpapi.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -290,7 +284,6 @@ endpoints:
   - id: serpapi.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /account.json

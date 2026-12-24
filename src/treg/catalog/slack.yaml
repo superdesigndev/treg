@@ -35,7 +35,6 @@ endpoints:
   - id: slack.slack.channels.list
     added: '2026-07-28'
     capability: slack.channels.list
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.list
@@ -61,7 +60,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: slack.message.send
-    platform: slack
     scope: own_account
     method: POST
     path: /chat.postMessage
@@ -89,7 +87,6 @@ endpoints:
   - id: slack.slack.messages.history
     added: '2026-07-28'
     capability: slack.messages.history
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.history
@@ -115,7 +112,6 @@ endpoints:
   - id: slack.slack.thread.replies
     added: '2026-07-28'
     capability: slack.thread.replies
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.replies
@@ -142,7 +138,6 @@ endpoints:
   - id: slack.slack.channel.info
     added: '2026-07-28'
     capability: slack.channel.info
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.info
@@ -165,7 +160,6 @@ endpoints:
   - id: slack.slack.users.list
     added: '2026-07-28'
     capability: slack.users.list
-    platform: slack
     scope: own_account
     method: GET
     path: /users.list
@@ -189,7 +183,6 @@ endpoints:
   - id: slack.slack.user.profile
     added: '2026-07-28'
     capability: slack.user.profile
-    platform: slack
     scope: own_account
     method: GET
     path: /users.info
@@ -212,7 +205,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: slack.reaction.add
-    platform: slack
     scope: own_account
     method: POST
     path: /reactions.add
@@ -237,7 +229,6 @@ endpoints:
     added: '2026-07-28'
     kind: utility
     capability: account.identity
-    platform: account
     scope: own_account
     method: GET
     path: /auth.test

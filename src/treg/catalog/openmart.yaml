@@ -27,7 +27,6 @@ endpoints:
 - id: openmart.businesses.search
   domain: companies
   capability: companies.businesses.search
-  platform: companies
   scope: any_account
   method: POST
   path: /api/v1/search
@@ -58,7 +57,6 @@ endpoints:
 - id: openmart.businesses.search.ids
   domain: companies
   capability: companies.businesses.search.ids
-  platform: companies
   scope: any_account
   method: POST
   path: /api/v1/search/only_ids
@@ -82,7 +80,6 @@ endpoints:
 - id: openmart.businesses.lookup.openmart
   domain: companies
   capability: companies.lookup
-  platform: companies
   scope: any_account
   method: GET
   path: /api/v1/business_records/list/openmart_id
@@ -113,7 +110,6 @@ endpoints:
 - id: openmart.businesses.lookup.google-place
   domain: companies
   capability: companies.lookup
-  platform: companies
   scope: any_account
   method: GET
   path: /api/v1/business_records/list/google_place_id
@@ -137,7 +133,6 @@ endpoints:
 - id: openmart.companies.enrich
   domain: companies
   capability: companies.enrich
-  platform: companies
   scope: any_account
   method: POST
   path: /api/v1/enrich_company
@@ -176,7 +171,6 @@ endpoints:
 - id: openmart.companies.search
   domain: companies
   capability: companies.search
-  platform: companies
   scope: any_account
   method: POST
   path: /api/v2/brands/search
@@ -204,7 +198,6 @@ endpoints:
 - id: openmart.deny-rules.create
   domain: governance
   capability: companies.deny-rules.create
-  platform: companies
   scope: own_account
   method: POST
   path: /api/v2/deny-rules
@@ -227,7 +220,6 @@ endpoints:
 - id: openmart.deny-rules.check
   domain: governance
   capability: companies.deny-rules.check
-  platform: companies
   scope: own_account
   method: POST
   path: /api/v2/deny-rules/check
@@ -247,7 +239,6 @@ endpoints:
 - id: openmart.deny-rules.delete
   domain: governance
   capability: companies.deny-rules.delete
-  platform: companies
   scope: own_account
   method: DELETE
   path: /api/v2/deny-rules

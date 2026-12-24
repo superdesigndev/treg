@@ -38,7 +38,6 @@ defaults:
 endpoints:
 - id: harvestapi.linkedin.user.profile
   capability: linkedin.user.profile
-  platform: linkedin
   scope: any_account
   domain: contacts
   method: GET
@@ -90,7 +89,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.profile.json
 - id: harvestapi.linkedin.user.profile.main
   capability: linkedin.user.profile
-  platform: linkedin
   scope: any_account
   domain: contacts
   method: GET
@@ -149,7 +147,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.profile.main.json
 - id: harvestapi.linkedin.user.profile.email
   capability: people.email.find
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -212,7 +209,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.profile.email.json
 - id: harvestapi.linkedin.company.profile
   capability: linkedin.company.profile
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -260,7 +256,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.company.profile.json
 - id: harvestapi.linkedin.company.search
   capability: linkedin.search.companies
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -323,7 +318,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.company.search.json
 - id: harvestapi.linkedin.profile.search
   capability: linkedin.search.people
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -421,7 +415,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.profile.search.json
 - id: harvestapi.linkedin.service.search
   capability: linkedin.search.services
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -474,7 +467,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.service.search.json
 - id: harvestapi.linkedin.leads.search
   capability: people.search
-  platform: people
   scope: any_account
   domain: contacts
   method: GET
@@ -651,7 +643,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.leads.search.json
 - id: harvestapi.linkedin.search.jobs
   capability: linkedin.search.jobs
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -760,7 +751,6 @@ endpoints:
 - id: harvestapi.linkedin.job.get
   people_data: true
   capability: linkedin.job.detail
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -804,7 +794,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.job.get.json
 - id: harvestapi.linkedin.group.search
   capability: linkedin.search.groups
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -849,7 +838,6 @@ endpoints:
 - id: harvestapi.linkedin.group.get
   people_data: true
   capability: linkedin.group.detail
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -891,7 +879,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.group.get.json
 - id: harvestapi.linkedin.geo.search
   capability: linkedin.search.locations
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -929,7 +916,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.geo.search.json
 - id: harvestapi.linkedin.ads.search
   capability: linkedin.search.ads
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -993,7 +979,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.ads.search.json
 - id: harvestapi.linkedin.ads.get
   capability: linkedin.ad.detail
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1035,7 +1020,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.ads.get.json
 - id: harvestapi.linkedin.company.posts
   capability: linkedin.company.posts
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1106,7 +1090,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.company.posts.json
 - id: harvestapi.linkedin.user.posts
   capability: linkedin.user.posts
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1178,7 +1161,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.posts.json
 - id: harvestapi.linkedin.user.comments
   capability: linkedin.user.comments
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1235,7 +1217,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.comments.json
 - id: harvestapi.linkedin.user.reactions
   capability: linkedin.user.reactions
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1288,7 +1269,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.user.reactions.json
 - id: harvestapi.linkedin.post.search
   capability: linkedin.search.posts
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1411,7 +1391,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.post.search.json
 - id: harvestapi.linkedin.post.get
   capability: linkedin.post.detail
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1451,7 +1430,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.post.get.json
 - id: harvestapi.linkedin.post.comments
   capability: linkedin.post.comments
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1503,7 +1481,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.post.comments.json
 - id: harvestapi.linkedin.post.reactions
   capability: linkedin.post.reactions
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1549,7 +1526,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.post.reactions.json
 - id: harvestapi.linkedin.post.comment_replies
   capability: linkedin.comment.replies
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET
@@ -1591,7 +1567,6 @@ endpoints:
   example_response: examples/harvestapi.linkedin.post.comment_replies.json
 - id: harvestapi.linkedin.comment.reactions
   capability: linkedin.comment.reactions
-  platform: linkedin
   scope: any_account
   domain: social
   method: GET

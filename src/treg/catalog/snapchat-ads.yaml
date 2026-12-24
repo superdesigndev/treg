@@ -26,7 +26,6 @@ endpoints:
   - id: snapchat-ads.organizations
     added: '2026-07-28'
     capability: snapchat-ads.organizations
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /me/organizations
@@ -46,7 +45,6 @@ endpoints:
   - id: snapchat-ads.accounts
     added: '2026-07-28'
     capability: snapchat-ads.accounts
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /organizations/{organization_id}/adaccounts
@@ -65,7 +63,6 @@ endpoints:
   - id: snapchat-ads.query
     added: '2026-07-28'
     capability: snapchat-ads.query
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /adaccounts/{ad_account_id}/stats
@@ -93,7 +90,6 @@ endpoints:
   - id: snapchat-ads.campaigns
     added: '2026-07-28'
     capability: snapchat-ads.campaigns
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /adaccounts/{ad_account_id}/campaigns
@@ -113,7 +109,6 @@ endpoints:
   - id: snapchat-ads.campaign.stats
     added: '2026-07-28'
     capability: snapchat-ads.campaign.stats
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /campaigns/{campaign_id}/stats
@@ -136,7 +131,6 @@ endpoints:
   - id: snapchat-ads.ads
     added: '2026-07-28'
     capability: snapchat-ads.ads
-    platform: snapchat-ads
     scope: own_account
     method: GET
     path: /adaccounts/{ad_account_id}/ads

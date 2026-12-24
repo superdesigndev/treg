@@ -82,7 +82,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/summary/live
@@ -124,7 +123,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/backlinks/live
@@ -168,7 +166,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/referring_domains/live
@@ -208,7 +205,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/anchors/live
@@ -256,7 +252,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/bulk_ranks/live
@@ -293,7 +288,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.competitors
     capability: web.backlinks.competitors
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/competitors/live
@@ -333,7 +327,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: POST
     path: /serp/google/organic/live/regular
@@ -387,7 +380,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.volume
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /keywords_data/google_ads/search_volume/live
@@ -429,7 +421,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/related_keywords/live
@@ -478,7 +469,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.domain.ranked_keywords
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/ranked_keywords/live
@@ -520,7 +510,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.page.audit
     capability: web.page.audit
-    platform: web
     scope: any_account
     method: POST
     path: /on_page/instant_pages
@@ -558,7 +547,6 @@ endpoints:
   - id: dataforseo.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /appendix/user_data

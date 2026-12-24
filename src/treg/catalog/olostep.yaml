@@ -24,7 +24,6 @@ defaults:
 endpoints:
   - id: olostep.web.scrape
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -75,7 +74,6 @@ endpoints:
 
   - id: olostep.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -119,7 +117,6 @@ endpoints:
 
   - id: olostep.web.answer
     capability: web.answer
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -163,7 +160,6 @@ endpoints:
 
   - id: olostep.web.map.search
     capability: web.map
-    platform: web
     domain: map
     scope: any_account
     method: POST
@@ -208,7 +204,6 @@ endpoints:
 
   - id: olostep.web.crawl
     capability: web.crawl
-    platform: web
     domain: crawl
     scope: any_account
     method: POST
@@ -260,7 +255,6 @@ endpoints:
   - id: olostep.web.crawl.status
     kind: utility
     capability: web.crawl.status
-    platform: web
     scope: any_account
     method: GET
     path: /v1/crawls/{crawl_id}
@@ -286,7 +280,6 @@ endpoints:
   - id: olostep.web.crawl.results
     kind: utility
     capability: web.crawl.results
-    platform: web
     scope: any_account
     method: GET
     path: /v1/crawls/{crawl_id}/pages

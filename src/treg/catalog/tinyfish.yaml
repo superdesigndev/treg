@@ -31,7 +31,6 @@ defaults:
 endpoints:
   - id: tinyfish.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -81,7 +80,6 @@ endpoints:
 
   - id: tinyfish.web.search.news
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -129,7 +127,6 @@ endpoints:
 
   - id: tinyfish.web.search.publications
     capability: web.search.publications
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -177,7 +174,6 @@ endpoints:
 
   - id: tinyfish.web.fetch
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -232,7 +228,6 @@ endpoints:
 
   - id: tinyfish.web.agent.run
     capability: web.agent.run
-    platform: web
     domain: agent
     scope: any_account
     method: POST
@@ -298,7 +293,6 @@ endpoints:
   - id: tinyfish.web.agent.run.get
     kind: utility
     capability: web.agent.run.status
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}
@@ -320,7 +314,6 @@ endpoints:
   - id: tinyfish.web.agent.run.cancel
     kind: utility
     capability: web.agent.run.cancel
-    platform: web
     scope: any_account
     method: POST
     path: /v1/runs/{run_id}/cancel
@@ -347,7 +340,6 @@ endpoints:
     added: '2026-09-23'
     kind: utility
     capability: web.agent.step.screenshot
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}/steps/{step_id}/screenshot
@@ -367,7 +359,6 @@ endpoints:
     added: '2026-09-23'
     kind: utility
     capability: web.agent.step.html
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}/steps/{step_id}/html

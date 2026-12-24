@@ -197,7 +197,7 @@ An endpoint file header may carry `defaults:`, any endpoint-level key its provid
 in at most one of the provider's two files. Per top-level key: a row's value wins whole, a row's
 `null` opts it out, an unmentioned key takes the default. `defaults` never holds `host`, `auth`,
 `credential`, `base_url`, `hosts` or `null`, and never repeats a header key
-(`cache`, `async`, `ceiling_param`, `response_retention`) in either of the provider's
+(`cache`, `ceiling_param`, `response_retention`) in either of the provider's
 files.
 
 `people_data: true | false` says a tool handles a real person's data. The label goes where people
