@@ -759,10 +759,11 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
    read at once, so first run `treg-worker admin old-calls-check` in a process of its own with the
    settings to come. **Stop** if it exits other than 0 or prints `calls: 0`. It compares samples, and not
    `hit`, `verdict` or error evidence: the job that fills ClickHouse must have compared every day but the
-   last two whole, with those columns, and found it equal. After the swap this database has no older
-   day to compare with. At each UTC midnight one more day is read from ClickHouse only: **stop** if that
-   whole day, with the values that land up to a day after a call, is not there before then. "Less than
-   a day behind" is not enough.
+   last two whole, with all columns it syncs, and found it equal. After the swap this database has no older
+   day to compare with. At each UTC midnight one more day is read from ClickHouse only: **stop** if the job
+   does not bring every row up to that midnight before then. A late `hit`, `verdict` or charge need not be
+   there yet: the job reads the day again after it, the swap waits for that (step 7), and the next time it
+   reads the day it corrects the few that land later still. Error evidence is not synced at all: step 20.
    Without old calls the upgrade wants every call copied: step 5 with as many days as there are. Do not
    turn old calls off after the swap: nothing else answers for the calls left behind.
 3. As the role that will run the upgrade, and as the one that runs the backfill:
@@ -828,8 +829,9 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
 
 **Right before the release**, in a quiet hour
 
-7. The job that fills ClickHouse has read day S - 2 again since it ended, with the values that landed up
-   to a day after a call, and found it equal: from midnight until then ClickHouse shows them as they were.
+7. The job that fills ClickHouse has ended today's reread of day S - 2, and all columns it syncs compare
+   equal: from midnight until then ClickHouse shows late values as they were. The few that land after it
+   are corrected by the next reread and are no reason to wait.
    The last `catalog stats`, `spend rollup` and `usage rollup` each printed `caught_up: true`, and none was
    held up by the replica. This finds three rows, all true, and 0:
 
