@@ -1292,9 +1292,11 @@ PII IS THE HARD RULE. This repo is public and every captured example ships in it
 
 1. **No named private individuals.** A contact-lookup route stays in the catalog but is marked
    `untestable:` with the reason and carries NO `test_request`, so a re-verify cannot re-capture it.
-   No captured person response is stored. A routing adapter may use a hand-sanitized structural
-   fixture only when its contact values use reserved fake domains/numbers, the verifier cannot
-   refresh it, and separate live evidence establishes the mapped fields.
+   No captured person response is stored. The exception is a made-up person the provider keeps on
+   its live API for tests: that lookup is verified and its answer stored like any other. A routing
+   adapter may use a hand-sanitized structural fixture only when its contact values use reserved
+   fake domains/numbers, the verifier cannot refresh it, and separate live evidence establishes the
+   mapped fields.
 2. **No third-party PII riding along.** Sweep every example for email- and phone-shaped strings
    inside unrelated payloads (descriptions, reviews) and mask anything that is not a business
    contact.
