@@ -8543,6 +8543,9 @@ endpoints:
       platformSource: _1
       page: 1
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this route; search_kol_v2 searches Douyin creators by the same keyword and page, without platformSource (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.douyin-xingtu-search-kol-v2
 - id: tikhub.douyin-xingtu-search-kol-v2
   people_data: true
   added: '2026-07-28'
@@ -8569,6 +8572,11 @@ endpoints:
         required: false
         note: 内容标签(可选)/Content Tag (optional), 例如 tag-1 或 tag_level_two-7
         example: tag-1
+      page:
+        type: string
+        required: false
+        note: Page number
+        example: '1'
   test_request:
     queryParams:
       keyword: 美妆
@@ -8980,6 +8988,9 @@ endpoints:
       platform_source: 1
       platform_channel: 1
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this route; kol_touch_distribution_v1 is its remaining reach-distribution route and takes the creator id as kolId, at a higher price (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.douyin-xingtu-kol-touch-distribution-v1
 - id: tikhub.douyin-xingtu-v2-get-demander-mcn-list
   added: '2026-07-28'
   platform: douyin
@@ -9028,6 +9039,8 @@ endpoints:
     queryParams:
       platform_source: 1
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this route; no equivalent route remains (OpenAPI snapshot fetched 2026-12-24)."
 - id: tikhub.douyin-xingtu-v2-get-ip-activity-list
   added: '2026-07-28'
   platform: douyin
@@ -10247,6 +10260,9 @@ endpoints:
       media_id: '3766120364183949816'
       comment_id: '17871667485468098'
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this route; instagram/v3/get_comment_replies takes the same media_id, comment_id and min_id, at a higher price (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.instagram-v3-get-comment-replies
 - id: tikhub.instagram-v1-fetch-explore-sections
   platform: instagram
   method: GET
@@ -10492,6 +10508,9 @@ endpoints:
       media_id: '3766120364183949816'
       sort_order: recent
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this route; instagram/v2/fetch_post_comments lists the same comments but takes the post shortcode or URL instead of media_id (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.instagram-v2-fetch-post-comments
 - id: tikhub.instagram-v1-fetch-related-profiles
   platform: instagram
   method: GET
@@ -10569,6 +10588,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.instagram-v1-fetch-section-posts.json
   capability: instagram.explore.feed
+  status: retired
+  status_note: "TikHub removed this route; no remaining route lists the posts of one explore section (OpenAPI snapshot fetched 2026-12-24)."
 - id: tikhub.instagram-v1-fetch-user-about-info
   added: '2026-07-28'
   platform: instagram
@@ -20080,6 +20101,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.tiktok-web-fetch-general-search.json
   capability: tiktok.search.general
+  status: retired
+  status_note: "TikHub removed this TikTok web route; the app/v3 general search takes the same keyword and offset (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok-app-v3-fetch-general-search-result
 - id: tikhub.tiktok-web-fetch-gift-name-by-id
   platform: tiktok
   method: POST
@@ -20461,6 +20485,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.tiktok-web-fetch-search-user.json
   capability: tiktok.search.users
+  status: retired
+  status_note: "TikHub removed this TikTok web route; the app/v3 user search takes the same keyword, with offset in place of cursor (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok-app-v3-fetch-user-search-result
 - id: tikhub.tiktok-web-fetch-search-video
   added: '2026-07-28'
   platform: tiktok
@@ -20499,6 +20526,9 @@ endpoints:
       keyword: TikTok
       count: 5
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
+  status: retired
+  status_note: "TikHub removed this TikTok web route; the app/v3 video search takes the same keyword, count and offset (OpenAPI snapshot fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok.search.videos
 - id: tikhub.tiktok-web-fetch-tiktok-live-data
   platform: tiktok
   method: GET
