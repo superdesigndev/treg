@@ -1,5 +1,8 @@
 import { storageGet, storageRemove } from './storage.js'
 
+// The example Getting started offers in the browser: one flat-priced read with its request filled in.
+export const FIRST_CALL_TOOL='tikhub.tiktok.user.profile'
+
 // About five minutes of watching per round.
 const FIRST_CALL_PAUSE_MS=4000, FIRST_CALL_TRIES=75
 
@@ -97,6 +100,14 @@ async copyStart(text, tag){
         this.startCopyError='Could not copy. Select the text and copy it manually. For an API key, choose Show key first.';
       }
     },
+async openFirstCall(){ if(this.firstCallBusy) return; this.firstCallBusy=true; this.firstCallErr='';
+      const org=this.activeOrgId;
+      try{ const d=await this.api('/catalog/endpoints/'+FIRST_CALL_TOOL);
+        if(this.view!=='start' || this.activeOrgId!==org) return;
+        this.openEpTry(d.endpoint||d); this.epTryTab='manual'; this.epTryFirst=true;
+        this.track('onboarding_first_call_opened',{from:'start'}); }
+      catch(e){ this.firstCallErr=e.status===404 ? 'This server does not offer the example.' : 'The example could not be opened. Try again.'; }
+      finally{ this.firstCallBusy=false; } },
 // Getting started watches for the team's first sign of life: one GET /orgs/{id}/first-call now, then
 // one per pause until a first call shows, bounded, the next pause only after the last read settles.
 // Leaving the page or switching teams cancels it; copying the setup line starts a fresh round.

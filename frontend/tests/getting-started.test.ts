@@ -28,3 +28,38 @@ test('a new team remembers that its signup credit was withheld', async () => {
   expect(vm.signupCredit).toBe('withheld')
   expect(vm.welcome.on).toBe(true)
 })
+
+const SAMPLE = 'example-'.repeat(4)
+
+async function setup(state: object) {
+  const { default: computed } = await import('../src/state/onboardingComputed.js')
+  const { default: sharing } = await import('../src/state/sharing.js')
+  const vm: any = { ...sharing, proxy: 'https://treg.test', welcome: { agent: 'claude-code' }, startTokenShow: false,
+    activeSlugNow: 'acme', _myTokenOrg: 'acme', myToken: SAMPLE, ...state }
+  for (const [name, get] of Object.entries(computed)) Object.defineProperty(vm, name, { get: get as () => unknown })
+  return { copy: vm.welcomeSetupCopy as string, shown: vm.welcomeSetupShown as string }
+}
+
+test('Getting started copies the same setup as the Welcome dialog, team and key included, masked until shown', async () => {
+  const { setupText, command } = await import('../src/agent-setup/data')
+  const line = command('https://treg.test')
+  const { copy, shown } = await setup({})
+  expect(copy).toBe(setupText(line, 'acme', SAMPLE))
+  expect(copy).toContain(`with team acme token: ${SAMPLE}`)
+  expect(shown).toBe(setupText(line, 'acme', SAMPLE, true))
+  expect(shown).not.toContain(SAMPLE)
+  expect((await setup({ startTokenShow: true })).shown).toBe(copy)
+})
+
+test.each([
+  ['a disabled or refused key', { myToken: null }],
+  ['a key still loaded for the previous team', { activeSlugNow: 'other' }],
+  ['an account with no team', { activeSlugNow: null, _myTokenOrg: null }],
+])('%s leaves the bare setup line', async (_, state) => {
+  const { command } = await import('../src/agent-setup/data')
+  const line = command('https://treg.test')
+  expect(await setup(state)).toEqual({ copy: line, shown: line })
+  const steps = await setup({ ...state, welcome: { agent: 'other' } })
+  expect(steps.copy).toContain('treg login')
+  expect(steps.copy).not.toContain(SAMPLE)
+})
