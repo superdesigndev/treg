@@ -203,3 +203,11 @@ async def test_both_sides_of_the_share_are_recorded_once_a_week(
     (event,) = await posthog_events(legacy_cli.EVENT)
     assert event["properties"]["refused"] is reached
     assert event["properties"]["client"] == "claude-code"
+
+
+async def test_an_old_python_cli_finds_the_update_row_in_its_search(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(get_settings(), "cli_legacy_search_notice_percent", 100, raising=False)
+    r = await clients.get("/catalog/search", params={"q": "search"}, headers={
+        "User-Agent": "python-httpx/0.27.0", "ngrok-skip-browser-warning": "1"})
+    assert r.status_code == 200
+    assert r.json()["results"][-1] == client_notice.LEGACY_SEARCH_ROW

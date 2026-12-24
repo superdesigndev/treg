@@ -23,6 +23,7 @@ from .. import analytics, client_ip
 from ..application import cli_releases
 from ..config import get_settings
 from ..infra import kv
+from .responses.meta import CliRelease
 
 app = APIRouter()
 
@@ -215,7 +216,7 @@ async def _first_success(install: str, session: str | None) -> bool:
     return uses is None or uses == 1
 
 
-@app.get("/cli/latest")
+@app.get("/cli/latest", response_model=CliRelease, response_model_exclude_unset=True)
 async def cli_latest(
     channel: str = Query("stable", pattern="^(stable|beta)$"),
     os: str = Query(..., pattern="^[a-z]{1,16}$"),

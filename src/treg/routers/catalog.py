@@ -39,6 +39,7 @@ from .views import account as account_views
 from .views import catalog as catalog_views
 from .views import prices as price_arms
 from .views import toon
+from .responses import catalog as R
 
 
 app = APIRouter()
@@ -155,7 +156,7 @@ _price_cache: tuple[catalog_store.Catalog, frozenset[str], bool, bytes, str] | N
 _price_lock = Lock()
 
 
-@app.get("/catalog/pricing")
+@app.get("/catalog/pricing", response_model=None, responses={200: {"model": R.CatalogPricing}})
 def catalog_pricing(request: Request) -> Response:
     """Public provider rates in USD, grouped by capability. Each ungrouped tool has its own row.
     Estimated unit prices can differ from final charges. Rates exclude team allowances and discounts."""
@@ -175,14 +176,14 @@ def catalog_pricing(request: Request) -> Response:
     return Response(content=body, media_type="application/json", headers=headers)
 
 
-@app.get("/catalog/platforms")
+@app.get("/catalog/platforms", response_model=R.CatalogPlatforms, response_model_exclude_unset=True)
 async def catalog_platforms() -> dict:
     """Open: the platform shelves of the endpoint catalog, busiest first, and the display name of
     every vendor on them (the /search page's pile is one tile per vendor)."""
     return _platforms_payload()
 
 
-@app.get("/catalog/platforms/{slug}")
+@app.get("/catalog/platforms/{slug}", response_model=R.CatalogPlatform, response_model_exclude_unset=True)
 async def catalog_platform(request: Request, response: Response, slug: str, include_hidden: int = 0,
                            observations: endpoint_stats.EndpointObservationReader = Depends(
                                _endpoint_observation_reader),
@@ -289,7 +290,7 @@ def _mark_compared(domains: list[dict], slug: str, cat) -> list[dict]:
     return domains
 
 
-@app.get("/catalog/providers/{service}")
+@app.get("/catalog/providers/{service}", response_model=R.CatalogProvider, response_model_exclude_unset=True)
 async def catalog_provider(service: str) -> dict:
     """Open: every tool one provider serves, filed by platform. A tool that is one of several
     providers doing the same capability on its platform (`Catalog.compared`) carries `compare`: the capability, its
@@ -596,7 +597,7 @@ async def _refuse_legacy_cli_search(request: Request, who_reads: CatalogReader) 
                             headers={"Cache-Control": "no-store", "X-Treg-Error": "1"})
 
 
-@app.get("/catalog/search")
+@app.get("/catalog/search", response_model=R.CatalogSearch, response_model_exclude_unset=True)
 async def catalog_search(request: Request, response: Response, q: str = "", limit: int = 25,
                          added_within_days: int | None = None, sort: str = "", engine: str = "",
                          free: bool = False,
@@ -1021,7 +1022,7 @@ def _sibling_hint(top: dict) -> str:
     return f"treg catalog get {top['id']}   # {how}"
 
 
-@app.get("/catalog/endpoints/{endpoint_id}")
+@app.get("/catalog/endpoints/{endpoint_id}", response_model=R.CatalogEndpointAnswer, response_model_exclude_unset=True)
 async def catalog_endpoint(
     request: Request,
     response: Response,
