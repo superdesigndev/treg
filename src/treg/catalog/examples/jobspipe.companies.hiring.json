@@ -4,9 +4,7 @@
     "returned_companies": 1,
     "next_cursor": "eyJvIjoxfQ",
     "credits_charged": 3,
-    "companies_already_paid": 0,
-    "credits_remaining": 561,
-    "credits_allowance": 1000
+    "companies_already_paid": 0
   },
   "data": [
     {

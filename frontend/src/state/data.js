@@ -44,7 +44,7 @@ export default function data(){
   // usage-metering: rollups + the member's own used/cap
       // Billing (Stripe top-ups). `billing` null = not loaded / not an admin; billing.configured
       // false = this deployment sells no balance, so the whole block stays hidden.
-      billing:null, billingNote:'', billingBusy:false, topupAmount:10, autoAmount:10, autoThreshold:5, autoPerHour:5, autoMonthlyCap:'', autoConsent:false, autoOpen:false,
+      billing:null, signupCredit:'', billingNote:'', billingBusy:false, topupAmount:10, autoAmount:10, autoThreshold:5, autoPerHour:5, autoMonthlyCap:'', autoConsent:false, autoOpen:false, autoErr:'',
       topupOpen:false, topupPick:10, topupOther:null, topupAuto:true, topupErr:'',
       capCfg:null, capUsd:0, capBusy:false, capErr:'',
       memberCapUsd:'', memberCapBusy:false, memberCapErr:'', memberCapOpen:false,
@@ -80,6 +80,7 @@ export default function data(){
       platLogoBad:{},  // platform slug (or `v:`+vendor) → no /logos/platforms/<slug>.svg (/logos/<vendor>.svg), so draw the initial tile
       // Endpoint catalog (GET /catalog/*): the platform axis of the catalog. Everything here is
       // optional — a server without the catalog routes just renders no platform shelf.
+      platDataTeam:null,  // the team platData's daily_free was asked for (see refreshPlatformOffers)
       platPrefetch:null,  // {slug, request}: see prefetchPlatform
       plats:{list:[], providers:{}, loaded:false, loading:false, settled:false},  // settled: answered, even if it failed
       // Find tools for a job (state/find.js): phase idle | recall | reading | done | error
@@ -108,7 +109,7 @@ export default function data(){
       callView:null, callViewFull:false, callCopied:'',  // Activity → one call's request/response drawer
       actOkOnly:true,  // Activity feed: successes only by default; the toggle shows failed/refused too
       epTry:null, epTryTab:'agent', epTryAccess:null, epTryAccessByMethod:{}, epTryAuthMethod:'', epTryParams:[], epTryBody:'', epTryResp:'', epTryStatus:null,
-      epTryMs:null, epTryCost:null, epTryBusy:false,
+      epTryMs:null, epTryCost:null, epTryBusy:false, epTryFirst:false, epTryEmpty:false,
       catalogClis:null,  // bin → catalog default deny patterns (lazy, from /providers.json)
       newSkill:false, skillJson:'', skillBusy:false, skillErr:'', skillMode:'folder',
       skillFiles:[], detected:null, skillSel:{}, skillVals:{}, skillResults:null,
@@ -122,15 +123,15 @@ export default function data(){
       me:'', icHash:'', myOrgs:[],
       meAvatar:null, uploadsOn:false, avatarDialog:false,  // /auth/me: your avatar, whether this registry takes uploads; the Your avatar dialog
       onboarded:true,  // first-run onboarding done (server flag; gates autoTeam)
-      welcome:{on:false, step:1, agent:'claude-code', replay:false},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows
+      welcome:{on:false, step:1, agent:'claude-code', replay:false, campaignMicro:0},  // first-run modal: pick your agent → setup line → try it; agent is also what Getting started shows
       firstTeam:{busy:false, name:'', err:''},  // first-run: the team the server made (named on Getting started) or why it could not
       emptyTab:'agent',
-      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOlderBusy:false,
+      tools:[], health:{}, calls:[], runs:[], callsLoaded:false, activityNext:null, activityOldNote:'', activityOlderBusy:false,
       proxy: location.origin, copyTool:null, snippetTab:'cURL', snippetTabs:['cURL','CLI','Claude Code','Python','Node'], copied:false,
       exPath:'<PATH>', exMethod:'GET',
       tryTool:null, tryMethod:'GET', tryPath:'', tryBody:'', trying:false, tryResp:null, tryStatus:0, tryMs:0,
       useMode:'call',
-      startCopyError:'', startCopied:'', startTab:'access', startAgentOpen:false, startTokenShow:false, startProgress:null, startWatching:false, mdMenu:false, llmsCopied:false, myToken:null, _myTokenOrg:null, defaultKeyId:null, defaultKeyState:null, tokenCopied:false,
+      startCopyError:'', startCopied:'', startTab:'access', startAgentOpen:false, startTokenShow:false, startProgress:null, startWatching:false, firstCallBusy:false, firstCallErr:'', mdMenu:false, llmsCopied:false, myToken:null, _myTokenOrg:null, defaultKeyId:null, defaultKeyState:null, tokenCopied:false,
       agentGuide:null, agentGuideCopied:false, agentRowCopied:null,
       reqAsk:false, reqDone:false, reqBusy:false, reqErr:'', reqForm:{capability:'', note:'', contact:''},
       demo:{signin:false},
@@ -142,6 +143,10 @@ teamResourceKind:'',
 teamResourcePage:1,
 teamResourcePageSize:10,
 teamResourceCopied:null,
+teamResourceStatus:{},
+teamResourceShowEnded:false,
+teamResourceNow:Date.now(),
+sandboxDialog:null,
 epTryBodyType:'json',
 epTryMultipart:[],
 epTryFiles:{},

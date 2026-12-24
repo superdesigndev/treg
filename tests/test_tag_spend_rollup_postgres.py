@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 from uuid import uuid4
 
 import pytest
-from sqlalchemy import func, select, text, update
+from sqlalchemy import event, func, select, text, update
 
 from treg.application import tag_spend_rollup as rollup
 from treg.domain import money
@@ -176,22 +176,43 @@ async def test_a_deletion_after_the_rollup_wrote_waits_for_it_and_leaves_no_row(
     assert await _rollup_rows(org_id) == 0
 
 
-async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres):
-    """The rule the open-transaction wait rests on."""
+async def test_a_settle_stamps_its_tag_rows_after_its_transaction_began(postgres, monkeypatch):
+    """The rule the open-transaction wait rests on, checked by order rather than by reading two
+    clocks: the stamp comes from the app host's clock and the transaction's start from the
+    database's, and those drift apart (a host clock stepped back 90 ms trails the server), which is
+    what `rollup.SKEW` allows for."""
     org_id = await _team()
     async with session_maker() as db:
         await money.grant(db, org_id, amount_micro=1_000_000)
         await db.commit()
         call_id = await money.reserve(db, org_id, "test.rollup", 1_000, tags={"customer": "c1"})
-    async with session_maker() as db:
-        await money.settle_in_transaction(db, call_id, 1_000)
-        await db.flush()
-        began = (await db.execute(text(
-            "SELECT (xact_start AT TIME ZONE 'UTC') FROM pg_stat_activity "
-            "WHERE pid = pg_backend_pid()"))).scalar_one()
-        stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
-        await db.commit()
-    assert stamp >= began
+    seen: list[tuple[str, datetime | None]] = []
+    host_now = money._now
+
+    def stamped() -> datetime:
+        seen.append(("now", at := host_now()))
+        return at
+
+    def statement_ran(*_) -> None:
+        seen.append(("sql", None))
+
+    monkeypatch.setattr(money, "_now", stamped)
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "after_cursor_execute", statement_ran)
+    try:
+        async with session_maker() as db:
+            await money.settle_in_transaction(db, call_id, 1_000)
+            await db.flush()
+            began = (await db.execute(text(
+                "SELECT (xact_start AT TIME ZONE 'UTC') FROM pg_stat_activity "
+                "WHERE pid = pg_backend_pid()"))).scalar_one()
+            stamp = (await db.execute(select(TagSpend.created_at).where(TagSpend.hold_id == call_id))).scalar_one()
+            await db.commit()
+    finally:
+        event.remove(engine, "after_cursor_execute", statement_ran)
+    first_statement = seen.index(("sql", None))
+    assert ("now", stamp) in seen[first_statement:], "stamped before the transaction's first statement"
+    assert stamp >= began - rollup.SKEW
 
 
 async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres):
@@ -223,6 +244,22 @@ async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres
                 await db.execute(text(f'REVOKE CONNECT ON DATABASE "{url.database}" FROM {role}'))
                 await db.execute(text(f"DROP ROLE {role}"))
             await db.commit()
+
+
+async def test_a_session_that_hides_its_activity_counts_as_open(postgres):
+    """With `track_activities` off, an open transaction shows no start."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(session_maker.kw["bind"].url,
+                                 connect_args={"server_settings": {"track_activities": "off"}})
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            t0 = await rollup.database_now(session_maker)
+            assert await rollup.open_writers(session_maker, t0, wait_s=0) == 1
+            await conn.rollback()
+    finally:
+        await engine.dispose()
 
 
 async def test_the_cap_read_finds_open_holds_by_hold_id_not_by_the_tags_rolled_days(postgres):

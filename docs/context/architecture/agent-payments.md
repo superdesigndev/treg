@@ -16,6 +16,7 @@ sources:
   - src/treg/models.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
   - src/treg/application/call/resolve.py
   - src/treg/alembic/versions/0104_agent_payments.py
@@ -76,8 +77,8 @@ Three limits (`ratestore` under `agent_payments`), all answering 429 `rate_limit
   paying wallets out. Many addresses cannot get around it; reaching it is logged.
 
 These checks are atomic (`rate_check(..., atomic=True)`): one upsert creates or locks the key's row
-until the commit, so concurrent requests count every hit. Other `ratestore` callers keep the
-unlocked read.
+until the commit, so concurrent requests count every hit. Without `atomic`, `rate_check`
+keeps the unlocked read.
 
 One kind of free endpoint is served: an async utility (`resolve.async_utility`: a poll or result
 fetch named by a catalog `async` descriptor, or one with `resource_ownership.requires`). Its quote
@@ -98,7 +99,7 @@ While the feature is on, catalog search rows and tool details carry `wallet`
 The agent-facing files (`llms.txt`, `skill.md`) carry the wallet road inside
 `<!--agentpay-->...<!--/agentpay-->` blocks, kept only while `agent_payments.enabled()`
 (`routers.web._strip_routed`), so a deployment with the feature off never teaches it. Only `/call/` takes this
-path; `/catalog/call/`, `/table/` and MCP do not.
+path.
 
 ## The payer team: how a keyless payer fits the money rules
 
@@ -106,7 +107,7 @@ A payer is an EVM address (lowercase hex) **on one network**. One key can contro
 Tempo and on Base, but the same address may have a different owner per chain (a smart wallet), so
 credit on one network never pays on another. `governance.teams.make_payer_team` stages, once per
 (network, address), a team made of a machine user on the unroutable `payers.treg.local` domain
-(`<address>.<network slug>@payers.treg.local` ; `identity.access.PAYER_DOMAIN`, a machine email: it cannot
+(`<address>.<network slug>@payers.treg.local` ; `identity.emails.PAYER_DOMAIN`, a machine email: it cannot
 sign in or receive signup credit), a `member` membership with **no token**, and the `AgentPayer`
 row (primary key `(network, address)`, revision 0106) binding the wallet to the team. A wallet whose team was deleted keeps its machine user, which
 the next payment joins to a new team. Nobody can authenticate as that team; only a verified payment
@@ -114,7 +115,7 @@ or proof from its address on its network acts for it, and only on this path.
 
 No money entry is new. A payment confirmed on chain is an ordinary `money.topup` on the payer team
 with `payment_ref = agentpay:<proof id>` (the unique block reference makes it idempotent). The call
-then runs the normal road (`run_call_surface` → `execute_call`) as that team: the normal reserve,
+then runs the normal road (`run_call_surface` → `run_call` → `execute_call`) as that team: the normal reserve,
 relay, settle or release, the normal `insufficient_balance` 402, the normal hold reaper. The call
 runtime is unchanged, so every hold rule holds by construction.
 

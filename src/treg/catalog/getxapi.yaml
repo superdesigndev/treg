@@ -20,13 +20,13 @@ proposed_capabilities:
   x.trending.locations: "List the places trends are available for"
 
 proposed_people_data:
-  x.post.batch: true
-  x.post.thread: true
-  x.article.detail: true
-  x.user.status: true
-  x.user.about: true
+  x.post.batch: false
+  x.post.thread: false
+  x.article.detail: false
+  x.user.status: false
+  x.user.about: false
   x.user.followers.verified: true
-  x.user.follow_check: true
+  x.user.follow_check: false
   x.trending.locations: false
 
 defaults:
@@ -36,6 +36,7 @@ defaults:
 
 endpoints:
   - id: getxapi.x.search.posts
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.search.posts.json
@@ -59,6 +60,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/tweets/advanced-search
 
   - id: getxapi.x.post.detail
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.detail.json
@@ -79,6 +81,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/tweets/tweet-detail
 
   - id: getxapi.x.post.batch
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.batch.json
@@ -98,6 +101,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/tweets/batch-tweet-detail
 
   - id: getxapi.x.post.comments
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.comments.json
@@ -142,6 +146,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/tweets/retweeters
 
   - id: getxapi.x.post.thread
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.post.thread.json
@@ -161,6 +166,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/tweets/tweet-thread
 
   - id: getxapi.x.article.detail
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.article.detail.json
@@ -220,6 +226,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-info-by-id
 
   - id: getxapi.x.user.status
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.status.json
@@ -239,6 +246,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-status
 
   - id: getxapi.x.user.about
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.about.json
@@ -280,6 +288,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-search
 
   - id: getxapi.x.user.posts
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.posts.json
@@ -303,6 +312,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-tweets
 
   - id: getxapi.x.user.posts.with_replies
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.posts.with_replies.json
@@ -325,6 +335,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-tweets-and-replies
 
   - id: getxapi.x.user.timeline
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.timeline.json
@@ -347,6 +358,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/user-tweets-complete
 
   - id: getxapi.x.user.media
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.media.json
@@ -477,6 +489,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/users/following-v2
 
   - id: getxapi.x.user.follow_check
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.user.follow_check.json
@@ -541,6 +554,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/lists/list-members
 
   - id: getxapi.x.community.detail
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.community.detail.json
@@ -560,6 +574,7 @@ endpoints:
     docs_url: https://docs.getxapi.com/docs/community/community-info
 
   - id: getxapi.x.space.detail
+    people_data: false
     verified: '2026-12-09'
     added: '2026-12-09'
     example_response: examples/getxapi.x.space.detail.json

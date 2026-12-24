@@ -5,11 +5,12 @@ from __future__ import annotations
 
 import re
 from collections import Counter
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from dataclasses import dataclass, field
 
 from ... import jsonspans
 from . import PHONE_MIN, SLUG_WORDS, field_key, names, naming_keys
+from . import decoded, encoded
 from . import identifiers as _identifiers
 from .jsonvalues import APART, JSON_DEPTH, JsonObject, json_leaves, loads, unescape
 from .jsonvalues import KEY as _KEY
@@ -23,7 +24,8 @@ _PHONE_PARTS = ("phone", "mobile", "landline", "msisdn", "whatsapp", "e164", "fa
 _PHONE_WORDS = frozenset({"tel", "cell", "dial", "sms", "mob"})  # only as a whole word of a key
 _SAID_PHONE = "\0phone"  # stands on a key path for a field beside it that says "phone"
 _KEY_MAX = 320  # longer than any email, profile URL or phone
-_PHONE_AS_KEY = re.compile(r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+)\s*")
+_PHONE_AS_KEY = re.compile(
+    r"\s*(?:\+[\d\s().\-]+|\(\d+\)[\d\s.\-]+|\d+(?:\s+\d+)+|(?:\d{1,3}[\-.])?\d{2,4}[\-.]\d{3,4}[\-.]\d{4})\s*")
 _SAYS = ("type", "kind", "label")
 _WRITTEN_PHONE = re.compile(r"\+[\s(]*\d|\d[\s()\-‐-―]+\d")
 _AFTER_PHONE_WORD = re.compile(
@@ -82,8 +84,10 @@ def _written_phone(value: str) -> bool:
 class _Reader:
     """How each value of one answer is read, by its key path and its text."""
 
-    def __init__(self, slug_fields: frozenset[str], phone_tool: bool, *, sure: bool = False) -> None:
+    def __init__(self, slug_fields: frozenset[str], phone_tool: bool, *, sure: bool = False,
+                 linkedin_tool: bool = False) -> None:
         self.slug_fields, self.phone_tool, self.sure = slug_fields, phone_tool, sure
+        self.linkedin_tool = linkedin_tool
         self._paths: dict[Keys, tuple[bool, bool]] = {}
         self._keys: dict[str, tuple[str, bool, bool]] = {}
 
@@ -105,7 +109,7 @@ class _Reader:
             read = [self._key(key) for key in keys]
             folded = [key for key, _, _ in read if key != _SAID_PHONE]
             identity = bool(folded) and not any(organisation for _, organisation, _ in read) and (
-                "linkedin" in folded[-1] or folded[-1] in _IDENTITY_KEYS
+                "linkedin" in folded[-1] or (self.linkedin_tool and folded[-1] in _IDENTITY_KEYS)
                 or folded[-1] in self.slug_fields or ".".join(folded) in self.slug_fields)
             phone = self.phone_tool or any(phone for _, _, phone in read)
             if self.sure:
@@ -120,8 +124,12 @@ class _Reader:
         identity, phone = self._path(keys)
         value = unescape(value)
         slug = identity and len(value.split(None, 1)) == 1 and not value.strip().isdigit()
-        phone = _DIGIT.search(value) is not None if phone else not self.sure and _written_phone(value)
-        if slug or phone or "@" in value or "/in/" in value.lower():
+        coded = ("%" in value or "&" in value) and encoded(value)
+        if phone:
+            phone = _DIGIT.search(value) is not None
+        elif not self.sure:
+            phone = _written_phone(value) or coded and _written_phone(decoded(value))
+        if slug or phone or coded or "@" in value or "/in/" in value.lower():
             return slug, phone
         return None
 
@@ -172,18 +180,19 @@ def _parsed(text: str) -> list | None:
 
 
 def identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
-                phone_tool: bool = False) -> set[tuple[str, str]]:
+                phone_tool: bool = False, linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """Every (kind, normalized identifier) an answer names. `slug_fields` are the endpoint's own
-    LinkedIn identity fields; a `phone_tool`'s answer is read for phones everywhere, as is text that
-    is not JSON or is nested too deep."""
+    LinkedIn identity fields; a generic identity name (`_IDENTITY_KEYS`) is one only on a
+    `linkedin_tool`; a `phone_tool`'s answer is read for phones everywhere, as is text that is not
+    JSON or is nested too deep."""
     root = _parsed(text)
     if root is None:
         return _identifiers(unescape(text), slug=False)
-    return _Reader(slug_fields, phone_tool).read(_fields(root))
+    return _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool).read(_fields(root))
 
 
 def sure_identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
-                     own_only: bool = False) -> set[tuple[str, str]]:
+                     own_only: bool = False, linkedin_tool: bool = False) -> set[tuple[str, str]]:
     """The identifiers that surely are one person's: fewer than `identifiers` reads, which also takes
     a date, an id or a file name for one rather than miss a person. `own_only` leaves out the values
     under a field colleagues share inside their row."""
@@ -192,7 +201,7 @@ def sure_identifiers(text: str, slug_fields: frozenset[str] = frozenset(), *,
         fields = ((keys, value) for _, keys, value, own in _leaves(root, rows=own_only)
                   if not any(map(_shared, own)))
     found = (_identifiers(unescape(text), slug=False, phones=False) if root is None
-             else _Reader(slug_fields, False, sure=True).read(fields))
+             else _Reader(slug_fields, False, sure=True, linkedin_tool=linkedin_tool).read(fields))
     return _surely(found)
 
 
@@ -262,9 +271,12 @@ def _locate(root: list, reader: _Reader, listed: Callable[[str, str], bool],
 
 def _identifier_key(key: str) -> bool:
     """Whether a key is an email, a LinkedIn profile URL or a phone written as one (`+`, brackets or
-    spaced groups); never a date, an id or a bare run of digits."""
+    spaced groups, or dashed or dotted groups that end in four digits); never a date, an id or a bare
+    run of digits. A %-encoded or HTML-encoded key is judged as it reads decoded."""
     if len(key) > _KEY_MAX:
         return False
+    if encoded(key):
+        key = decoded(key)
     if _PHONE_AS_KEY.fullmatch(key):
         return any(kind == "phone" for kind, _ in _identifiers(key, slug=False))
     return ("@" in key or "/in/" in key.lower()) and any(
@@ -429,13 +441,13 @@ class Removal:
 
 def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], bool],
            phone_keys: Callable[[str], set[str]], *, phone_tool: bool = False,
-           plain_lists: bool = False) -> Removal:
+           plain_lists: bool = False, linkedin_tool: bool = False) -> Removal:
     """The answer without every person `listed`. `phone_keys` gives the keys of the numbers some digits
     may be, none when they are no valid number. With `plain_lists`, an answer that names no person and
     holds the listed values only as items of lists of plain strings loses just those items."""
     root = _document(text)
     if root == "no_row":
-        found = identifiers(text, slug_fields, phone_tool=phone_tool)
+        found = identifiers(text, slug_fields, phone_tool=phone_tool, linkedin_tool=linkedin_tool)
         return Removal(None, reason="no_row") if any(listed(*one) for one in found) else Removal(text)
     if isinstance(root, str):
         return Removal(None, reason=root)
@@ -447,7 +459,7 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         if work > WORK_MAX:
             raise _TooMuchWork
 
-    reader = _Reader(slug_fields, phone_tool)
+    reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
     try:
         paths = _locate(root, reader, listed, spend)
         if not paths:
@@ -472,7 +484,8 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
         removed = [_at(root, path) for path in chosen]
         removed += [((*keys[:-1], _KEY), keys[-1]) for path, (keys, _) in zip(chosen, removed)
                     if isinstance(_at(root, path[:-1])[1], JsonObject)]
-        own, skipped = _removed_identifiers(removed, _Reader(slug_fields, False, sure=True), near, phone_keys, spend)
+        own, skipped = _removed_identifiers(removed, _Reader(slug_fields, False, sure=True, linkedin_tool=linkedin_tool),
+                                              near, phone_keys, spend)
         left = {kind for kind, _ in own & near}
         handles = {norm for kind, norm in own if kind == "linkedin"}
         if handles and any(value.strip().lstrip("@").lower() in handles for _, value in kept):
@@ -482,6 +495,66 @@ def remove(text: str, slug_fields: frozenset[str], listed: Callable[[str, str], 
     if left:
         return Removal(None, reason="left_over", left=tuple(sorted(left)), skipped=skipped)
     return Removal(rest, len(chosen), skipped=skipped)
+
+
+def rows_holding(text: str, slug_fields: frozenset[str], values: Sequence[frozenset[tuple[str, str]]], *,
+                 phone_tool: bool = False, linkedin_tool: bool = False) -> list[int]:
+    """For each group of `values` (kind, normalised identifier), how many rows of the answer hold
+    one of them: items of the outermost list of similar objects, or members of an object keyed by
+    identifiers whose values are similar objects. No name test, so a value colleagues share counts in
+    every row. One pass over the answer whatever the number of groups. 0 when the answer is no JSON,
+    too deep or too much work."""
+    root = _parsed(text)
+    if root is None:
+        return [0] * len(values)
+    work = 0
+
+    def spend(done: int) -> None:
+        nonlocal work
+        work += done
+        if work > WORK_MAX:
+            raise _TooMuchWork
+
+    groups: dict[tuple[str, str], list[int]] = {}
+    for at, group in enumerate(values):
+        for one in group:
+            groups.setdefault(one, []).append(at)
+    reader = _Reader(slug_fields, phone_tool, linkedin_tool=linkedin_tool)
+    rows = _Rows(names.People(spend), spend)
+    held: list[set[Path]] = [set() for _ in values]
+    known: dict[tuple[str, tuple[bool, bool]], frozenset[int]] = {}
+    try:
+        for path, keys, value, _ in _leaves(root):
+            spend(len(path))
+            ways = reader.ways(keys, value)
+            nested = value.lstrip()[:1] in ("{", "[")
+            if not nested and ways is None:
+                continue
+            hits = known.get((value, ways)) if not nested else None
+            if hits is None:
+                hits = frozenset(at for one in reader.read([(keys, value)]) for at in groups.get(one, ()))
+                if not nested:
+                    known[value, ways] = hits
+            if hits and (row := _row_of(root, path, rows)) is not None:
+                for at in hits:
+                    held[at].add(row)
+    except _TooMuchWork:
+        return [0] * len(values)
+    return [len(found) for found in held]
+
+
+def _row_of(root: list, path: Path, rows: _Rows) -> Path | None:
+    value: object = root
+    for depth, at in enumerate(path):
+        if isinstance(value, JsonObject):
+            if rows._map_rows(value) is not None:
+                return path[:depth + 1]
+            value = value[at][1]
+        else:
+            if rows._is_list(value):
+                return path[:depth + 1]
+            value = value[at]
+    return None
 
 
 def _kept(rest: str, reader: _Reader) -> tuple[list[tuple[Keys, str]], set[tuple[str, str]]]:

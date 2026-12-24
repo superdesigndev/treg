@@ -6,6 +6,7 @@ sources:
   - src/treg/application/table.py
   - src/treg/routers/table.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/call_surface.py
   - src/treg/config.py
   - src/treg/domain/identity/mcp_oauth.py
@@ -30,9 +31,10 @@ must return the provider's answer unchanged (AGENTS.md, non-negotiable 4).
 
 ## One call road, two endings
 
-`routers.call.run_call_surface` is the whole call road for every call surface; `call_tool` and
-`table_tool` differ only in the `finish` they pass. `finish` runs inside the same `try` as the call,
-so a fault while converting is audited and its idempotency claim released like any other.
+`routers.call.run_call_surface` takes every call surface onto the call road
+(`application.call.run.run_call`); `call_tool` and `table_tool` differ only in the `finish` they
+pass. `run_call` runs `finish` inside the call's own record, so a fault while converting is audited
+and its idempotency claim released like any other.
 
 `table_tool` passes `headers=application.table.plain_headers(...)`: the caller's headers with
 `Accept-Encoding: identity`, because the table must parse the body. A provider that answers gzip or deflate anyway is decoded (`_decoded`); any other encoding
@@ -74,18 +76,21 @@ client, so an MCP token never works here and this token never works on MCP.
 
 - **The token works only on the table routes.** `routers.table.table_caller` accepts `Authorization:
   Bearer` on `/table/*`, `/table-columns/*` and `/table-account`, checks the audience, and presents
-  the person to `require_member` as a short-lived identity, the way MCP exchanges its own token
-  (`mcp._internal_auth`). Every other route ignores a Bearer header, so the token gets 401 there. The
+  the person as a short-lived identity, the way MCP exchanges its own token
+  (`mcp._grant`). Every other route ignores a Bearer header, so the token gets 401 there. The
   catalog search and endpoint pages need no key. The `Authorization` header is removed before the
   call (`plain_headers(drop_authorization=True)`): it is treg's token, not the provider's.
 - **The grant is the person's, not one team's.** The consent page (`routers.auth._sheets_consent_page`)
   has no team picker; the token carries the person's first team as a default, and each request picks
-  a team with `X-Treg-Org`, checked by `require_member` (membership, role, suspension) every time. A
+  a team with `X-Treg-Org`, checked as a key is (membership, role, suspension; kept a minute by
+  [the caller cache](multi-tenancy.md#the-caller-cache)). A
   refresh whose default team the person left moves the default to another of their teams; only
   leaving every team ends the grant. `GET /table-account` lists every team the OAuth sign-in may use
   (respecting SSO scope and required SSO), or the key's one team with a team key.
 
-Lifetimes and refresh rotation are the MCP ones (`mcp_oauth.ACCESS_TTL_SECONDS`, `REFRESH_TTL_S`). Sign-out is `POST /oauth/revoke`.
+Lifetimes and refresh rotation are the MCP ones (`mcp_oauth.ACCESS_TTL_SECONDS`, `REFRESH_TTL_S`).
+Sheets signs out with `POST /oauth/revoke`. Account-wide `POST /auth/revoke-tokens` also ends
+Sheets access and refresh and cancels pending Sheets codes. The add-on must sign in again.
 
 ## The free column preview (`GET /table-columns/<tool id>`)
 

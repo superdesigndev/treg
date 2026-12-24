@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import images, showcase
-from ..domain.identity.access import _user_from_session, require_identity, require_superadmin, staff_actor
+from ..domain.identity.access import user_from_session, require_person, require_superadmin, staff_actor
 from ..domain.images import KINDS, ImageRejected
 from ..infra.db import get_admin_session, get_session
 from ..infra.media_store import MediaStoreError
@@ -112,7 +112,7 @@ async def showcase_leaderboard(request: Request, db: AsyncSession = Depends(get_
 async def showcase_my_votes(treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session)):
     """The signed-in visitor's own votes, and whether they may vote and apply."""
     _only_hosted()
-    user = await _user_from_session(treg_session, db) if treg_session else None
+    user = await user_from_session(treg_session, db) if treg_session else None
     if user is None:
         return _private({"signed_in": False, "can_vote": False, "upvoted": []})
     return _private({"signed_in": True, "can_vote": showcase.may_vote(user), "upvoted": await showcase.my_upvotes(db, user)})
@@ -125,7 +125,7 @@ async def showcase_vote(body: VoteIn, request: Request, treg_session: str = Cook
     _only_hosted()
     if not _same_origin(request):
         raise HTTPException(403, "cross-origin vote rejected")
-    user = await _user_from_session(treg_session, db) if treg_session else None
+    user = await user_from_session(treg_session, db) if treg_session else None
     if user is None:
         raise HTTPException(401, "sign in to vote")
     try:
@@ -134,7 +134,7 @@ async def showcase_vote(body: VoteIn, request: Request, treg_session: str = Cook
         raise _fail(exc) from None
 
 
-async def _maker(user: User = Depends(require_identity), db: AsyncSession = Depends(get_session)) -> User:
+async def _maker(user: User = Depends(require_person), db: AsyncSession = Depends(get_session)) -> User:
     await db.commit()  # each use case opens its own sessions; hold no connection meanwhile
     _only_hosted()
     if not may_upload(user):

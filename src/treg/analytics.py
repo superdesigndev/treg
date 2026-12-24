@@ -38,6 +38,7 @@ from contextvars import ContextVar
 import hashlib
 import json
 import os
+import random
 from collections import OrderedDict
 from datetime import datetime, timezone
 from importlib import metadata as _metadata
@@ -66,8 +67,12 @@ _flush_client: ContextVar[list[httpx.AsyncClient | None] | None] = ContextVar("_
 
 SERVER_DISTINCT_ID = "treg-server"
 _SERVER_DISTINCT_ID = SERVER_DISTINCT_ID  # older name, kept for callers
+# PostHog bills an event as identified when its distinct_id already has a person, even with person
+# processing off. Grouped server events and $exception (always person-processed) give treg-server
+# one, so personless server events go out under an id nothing ever person-processes.
+_PERSONLESS_SERVER_ID = "treg-server-personless"
 _FAULT_VALUE_MAX = 500
-_FAULT_WINDOW_S = 10.0     # one event per (fault type, site) per window; the rest are counted
+_FAULT_WINDOW_S = 300.0    # one event per (fault type, site) per window; the rest are counted
 _FAULT_MAX_KEYS = 500      # bound the ledger — it is what caps the cost, so it must be finite
 _FAULT_QUEUE_SHARE = 0.5   # faults may fill at most this much of the shared queue
 _QUOTA_WINDOW_S = 60.0
@@ -126,6 +131,17 @@ def enabled() -> bool:
     return bool(get_settings().posthog_key)
 
 
+def sample_weight(percent: float, key: str | None = None) -> float | None:
+    """Keep an event with probability `percent`: None drops it, else the `sample_weight` it carries
+    so that summing the property estimates the true count. Events sharing a `key` share one draw."""
+    if percent >= 100:
+        return 1.0
+    draw = random.random() if key is None else int(hashlib.sha256(key.encode()).hexdigest()[:13], 16) / 16**13
+    if percent <= 0 or draw * 100 >= percent:
+        return None
+    return 100 / percent
+
+
 async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> str | None:
     """The variant PostHog's flag service serves `distinct_id` for the multivariate flag `key`.
     None when analytics is off, the flag is off for them, or the service does not answer within
@@ -148,6 +164,24 @@ async def flag_variant(key: str, distinct_id: str, timeout_s: float = 0.8) -> st
 _COMMIT_ENV_NAMES = ("SOURCE_COMMIT", "GIT_COMMIT", "RENDER_GIT_COMMIT", "HEROKU_SLUG_COMMIT",
                      "VERCEL_GIT_COMMIT_SHA", "GITHUB_SHA")
 _PERSON_EVENTS = frozenset({"signup_completed", "topup_started", "topup_completed", "org_renamed"})
+_EMAIL_ATOM = r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+"
+_EMAIL_LABEL = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+_PERSON_EMAIL_RE = re.compile(rf"{_EMAIL_ATOM}(?:\.{_EMAIL_ATOM})*@{_EMAIL_LABEL}(?:\.{_EMAIL_LABEL})+")
+_INTERNAL_EMAIL_SUFFIX = ".treg.local"
+
+
+def _person_email(distinct_id: str) -> str | None:
+    if not isinstance(distinct_id, str):
+        return None
+    normalized = distinct_id.strip().lower()
+    local, at, domain = normalized.rpartition("@")
+    if not at:
+        return None
+    domain = domain.rstrip(".")
+    candidate = f"{local}@{domain}"
+    if domain.endswith(_INTERNAL_EMAIL_SUFFIX) or _PERSON_EMAIL_RE.fullmatch(candidate) is None:
+        return None
+    return candidate
 
 
 def build_id() -> str:
@@ -208,6 +242,16 @@ def capture(distinct_id: str, event: str, properties: dict | None = None,
         person = event in _PERSON_EVENTS or bool(groups)
         props.setdefault("$process_person_profile", person)
         props.setdefault("$geoip_disable", True)
+        if (distinct_id == SERVER_DISTINCT_ID and event != "$exception"
+                and props["$process_person_profile"] is not True):
+            distinct_id = _PERSONLESS_SERVER_ID
+        # PostHog does not infer person.properties.email from distinct_id; stamp $set.email on person-processed events.
+        if props.get("$process_person_profile") is True:
+            person_email = _person_email(distinct_id)
+            if person_email is not None:
+                person_set = dict(props["$set"]) if isinstance(props.get("$set"), dict) else {}
+                person_set.setdefault("email", person_email)
+                props["$set"] = person_set
         props.setdefault("build", build_id())
         props.setdefault("archive_config", archive_config_id())
         _queue.append({
@@ -380,7 +424,7 @@ def capture_fault(exc: BaseException | None = None, *, component: str,
             return
         resolved_type = fault_type or (type(exc).__name__ if exc is not None else logger)
         resolved_type = resolved_type or "ServerFault"
-        resolved_value = str(exc) if exc is not None else (value or resolved_type)
+        resolved_value = value or (str(exc) if exc is not None else resolved_type)
         # Query injection puts credentials in URLs, and exception strings (notably httpx's)
         # can include the full request URL. Redact before truncation so no partial key survives.
         resolved_value = re.sub(r"\?\S*", "?[redacted]", resolved_value)
@@ -485,17 +529,29 @@ async def _flush_scope():
 
 
 async def _flush_loop() -> None:
+    from .infra import provider_call_minutes  # lazy: it imports this module
+
     async with _flush_scope():
-        while _queue or _fault_summaries_pending() or _quota_summary_pending():
+        while _queue or _fault_summaries_pending() or _quota_summary_pending() or provider_call_minutes.pending():
             await asyncio.sleep(_FLUSH_INTERVAL_S)
             _emit_fault_summaries()
             _emit_quota_summary()
+            provider_call_minutes.emit()
             while _queue:
                 batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
                 try:
-                    await _post(batch)
+                    await _send(batch)
                 except Exception:  # noqa: BLE001 - a failed batch is dropped, the loop survives
                     pass
+
+
+async def _send(batch: list[dict]) -> None:
+    from .infra import call_event_quota, provider_call_minutes  # lazy: they import this module
+
+    provider_call_minutes.count(batch)
+    batch = await call_event_quota.select(batch)
+    if batch:
+        await _post(batch)
 
 
 async def _post(batch: list[dict]) -> None:
@@ -521,6 +577,8 @@ async def drain() -> None:
     Sweeps the fault windows first, unconditionally: a restart mid-incident is exactly when the
     counts nobody has reported yet are worth the most, and after this there is no later.
     """
+    from .infra import provider_call_minutes  # lazy: it imports this module
+
     global _flusher
     _emit_fault_summaries(force=True)
     _emit_quota_summary(force=True)
@@ -532,9 +590,11 @@ async def drain() -> None:
             pass
     _flusher = None
     async with _flush_scope():
-        while _queue:
+        while _queue or provider_call_minutes.pending():
+            if not _queue:  # every call is counted: send the minutes they made
+                provider_call_minutes.emit(force=True)
             batch, _queue[:_BATCH_MAX] = _queue[:_BATCH_MAX], []
             try:
-                await _post(batch)
+                await _send(batch)
             except Exception:  # noqa: BLE001 - drain runs in lifespan shutdown; never mask teardown
                 pass

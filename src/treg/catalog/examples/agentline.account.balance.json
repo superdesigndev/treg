@@ -1,0 +1,32 @@
+{
+  "account_id": "REDACTED",
+  "balance": 100.0,
+  "currency": "USD",
+  "account_since": "2026-01-01T00:00:00Z",
+  "affordable": {
+    "call_minutes": 100.0,
+    "phone_numbers": 100,
+    "inbound_sms_messages": 100
+  },
+  "rates": {
+    "call_per_minute": 100.0,
+    "number_provision": 100.0,
+    "inbound_sms_per_message": 100.0
+  },
+  "plan": null,
+  "number_renewals": [],
+  "uk": {
+    "rates": {
+      "billed_from": "REDACTED",
+      "number_every_30_days": 100.0,
+      "outbound_sms_per_part": 100.0,
+      "inbound_sms_per_part": 100.0,
+      "call_per_minute": "REDACTED",
+      "note": "REDACTED"
+    },
+    "numbers": 100,
+    "renewals_next_30_days": 100,
+    "wallet_covers_renewals": true,
+    "warning": null
+  }
+}

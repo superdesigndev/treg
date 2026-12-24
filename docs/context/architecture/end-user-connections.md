@@ -8,6 +8,8 @@ sources:
   - src/treg/alembic/versions/0146_end_user.py
   - src/treg/alembic/versions/0147_enduserjob.py
   - src/treg/alembic/versions/0148_end_user_limits.py
+  - src/treg/alembic/versions/0166_managed_auth_on_for_every_team.py
+  - src/treg/application/signup.py
 related:
   - architecture/auth-secrets.md
   - architecture/proxy-model.md
@@ -33,8 +35,11 @@ them**. An end user never signs in to treg; the team names them with its own id 
   with the end user.
 - `org.connect_return_hosts`: the hosts a connect may send an end user back to (team settings,
   admin).
-- `org.end_users_enabled`: the feature is on for this team. Off by default; only
-  `POST /admin/orgs/{id}/end-users` sets it, because these people consent to treg's own apps. Off
+- `org.end_users_enabled`: the feature is on for this team. A team made by `signup.create_org`
+  starts with it on and `end_user_providers` set to `end_user_default_providers` (empty setting:
+  off). Revision 0166 turned it on once for every team that existed then, adding the four Google
+  providers to any list an operator had chosen; other team rows (demo, agent payer) start off. Only
+  `POST /admin/orgs/{id}/end-users` changes it, because these people consent to treg's own apps. Off
   refuses new connect links and calls with the header (`end_users_disabled`, 403) and keeps every
   connection; reads and removals still work. The dashboard shows the tab only when it is on.
 - `org.end_user_providers`: the providers this team's end users may connect, set by the same route
@@ -187,16 +192,17 @@ The header `X-Treg-End-User: <external_id>` names the end user. The relay never 
 - **Idempotency labels** are scoped by the end user's row under a control-character prefix no tag
   value can carry, so one label never replays another end user's answer, a removed one's whose id was
   given again, or a tagged team call's.
-- **MCP** takes the end user from the transport header (team surface only) and strips it from
+- **MCP** takes the end user from the transport header and strips it from
   model-filled tool arguments, as it does `X-Treg-Meta`: the model cannot pick or switch the
-  account. `/mcp/v2/` refuses a connection that carries the header.
+  account.
 - **Reading calls back.** `GET /calls`, `GET /calls/{call_ref}` (ledger and job details included) and
   `GET /calls/{id}/result` with the header keep only the calls made as that end user
   (`end_users.call_predicates`), child calls included; an unknown end user has none, and another's call
   answers as an unknown id does. The list covers the last 7 days (`CALL_LIST_DAYS`, because
-  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` sends the
-  session's header.
-- **MCP sessions** forward the header on every internal request (`mcp._api`). `balance`, `my_tools`,
+  `callrecord.end_user_id` has no index); a read by id has no limit. The MCP `call_result` reads as
+  the session's end user.
+- **MCP sessions** take the end user from the connection's header (`mcp._caller_end_user`), never
+  from a tool argument, and every tool acts as it. `balance`, `my_tools`,
   `resources_list` and `hub_mine` show the team's own account, so they refuse
   (`end_user_unsupported`). `review` and `mark` accept only that end user's calls, and `catalog_get`
   leaves out `your_values`.

@@ -95,9 +95,9 @@ async def test_endpoint_detail_carries_added(clients: AsyncClient):
     assert body["endpoint"]["added"] == ep["added"]
 
 
-# ---- MCP: catalog_search on /mcp/ and /mcp/v2/ ------------------------------------------------
+# ---- MCP: catalog_search on /mcp/ ------------------------------------------------
 async def test_mcp_new_tools_bypass_the_discovery_experiment(clients: AsyncClient, monkeypatch):
-    """With an option the page is a date list on both MCP surfaces: the experiment (and its judge)
+    """With an option the page is a date list: the experiment (and its judge)
     never runs, every row carries `added`, and a bad option is an error, not a search."""
     from treg import mcp
     from treg.application import catalog_search as search_app
@@ -109,27 +109,24 @@ async def test_mcp_new_tools_bypass_the_discovery_experiment(clients: AsyncClien
     async def no_experiment(*a, **k):
         raise AssertionError("the discovery experiment ran for a recently-added search")
     monkeypatch.setattr(search_app, "search", no_experiment)
-    for surface in (mcp._TEAM_SURFACE, mcp._DIRECTORY_SURFACE):
-        out = await mcp._catalog_search_impl("", 10, surface=surface, added_within_days=30)
-        rows = out["results"]
-        assert rows and out["sort"] == "newest" and out["added_within_days"] == 30
-        assert [r["added"] for r in rows] == sorted((r["added"] for r in rows), reverse=True)
-        assert all(r["provider"] and "routed" not in r for r in rows)
-        out = await mcp._catalog_search_impl("phone", 10, surface=surface, sort="newest")
-        assert out["results"] and out["sort"] == "newest" and "added_within_days" not in out
-        out = await mcp._catalog_search_impl("phone", 10, surface=surface, added_within_days=999)
-        assert out["capped_at_days"] == 365 and "capped" in out["hint"]
-        assert (await mcp._catalog_search_impl("", 10, surface=surface, added_within_days=0))["error"] == "invalid_option"
+    out = await mcp._catalog_search_impl("", 10, added_within_days=30)
+    rows = out["results"]
+    assert rows and out["sort"] == "newest" and out["added_within_days"] == 30
+    assert [r["added"] for r in rows] == sorted((r["added"] for r in rows), reverse=True)
+    assert all(r["provider"] and "routed" not in r for r in rows)
+    out = await mcp._catalog_search_impl("phone", 10, sort="newest")
+    assert out["results"] and out["sort"] == "newest" and "added_within_days" not in out
+    out = await mcp._catalog_search_impl("phone", 10, added_within_days=999)
+    assert out["capped_at_days"] == 365 and "capped" in out["hint"]
+    assert (await mcp._catalog_search_impl("", 10, added_within_days=0))["error"] == "invalid_option"
 
 
 async def test_mcp_search_without_options_is_unchanged_but_dated(clients: AsyncClient):
     from treg import mcp
-    out = await mcp._catalog_search_impl("tiktok comments", 8, surface=mcp._TEAM_SURFACE)
+    out = await mcp._catalog_search_impl("tiktok comments", 8)
     assert out["results"] and "sort" not in out
     for row in out["results"]:
         assert ("added" in row) and (row["added"] is None) == bool(row.get("routed")), row
     tools = {t.name: t for t in await mcp.mcp.list_tools()}
     assert {"added_within_days", "sort"} <= set(tools["catalog_search"].input_schema["properties"])
     assert tools["catalog_search"].input_schema["required"] == ["query"]
-    directory = {t.name: t for t in await mcp.directory_mcp.list_tools()}
-    assert {"added_within_days", "sort"} <= set(directory["catalog_search"].input_schema["properties"])

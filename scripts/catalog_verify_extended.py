@@ -62,6 +62,11 @@ from urllib.parse import urlsplit
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 
@@ -137,12 +142,12 @@ def render_example(doc) -> str:
 def cost_of(ep: dict) -> float:
     """What the next call to this endpoint should be budgeted at.
 
-    The rate card (`cost`, or a v2 row's `price`). Several providers publish prices per API family
+    The rate card (the row's `price`). Several providers publish prices per API family
     rather than per route, so a DataForSEO entry is priced by what the provider charged when it was
     last verified (`observed_price`): measured rather than transcribed, and it makes the cap bind
     from the second run on. A missing price reads as free, which a balance readback still catches.
     """
-    c = ep.get("cost") or ep.get("price") or {}
+    c = ep.get("price") or {}
     try:
         return float(c.get("value") or 0.0)
     except (TypeError, ValueError):
@@ -439,7 +444,7 @@ def retrim(service: str) -> int:
             unreadable += 1
             broken.append(ep["id"])
             continue
-        path.write_text(render_example(doc))
+        path.write_text(render_example(scrub(ep["id"], doc)))
         after = path.stat().st_size
         if after < before:
             shrunk += 1
@@ -654,7 +659,7 @@ def main(argv: list[str]) -> int:
                 rel = f"examples/{ep['id']}.json"
                 out = CATALOG / rel
                 out.parent.mkdir(parents=True, exist_ok=True)
-                out.write_text(render_example(doc))
+                out.write_text(render_example(scrub(ep["id"], doc)))
                 ep["verified"] = date.today().isoformat()
                 ep["example_response"] = rel
                 observed = (OBSERVED_COST.get(args.service) or (lambda _d: None))(doc)

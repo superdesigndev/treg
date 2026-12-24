@@ -12,10 +12,12 @@
     treg-worker catalog stats [--max-rows 500000]    # fold new audit rows into per-day endpoint stats
     treg-worker billing autotopup-blocked [--min-refusals 20]   # paying teams their own auto top-up refuses (hourly)
     treg-worker lifecycle free-credit-used-up [--limit 200] [--lookback-hours 3]   # owners of unpaid teams out of free credit (hourly)
+    treg-worker lifecycle balance-refused [--dry-run]   # owners of refused teams with a saved card and auto top-up off (hourly)
     treg-worker spend rollup [--max-rows 50000]      # fold new ledger settles into per-key daily spend
     treg-worker usage rollup [--max-rows 500000]     # fold new audit rows into per-member daily call counts
+    treg-worker usage keep-last-seen [--on-primary]  # keep the last activity of members and teams idle since before that
     treg-worker tagspend rollup [--max-days 40]      # roll closed days of settled tag spend into per-tag daily sums
-    treg-worker db long-queries [--min-seconds 120]  # statements still running on the database (every minute)
+    treg-worker db long-queries [--min-seconds 120]  # statements and transactions still open on the database (every minute)
     treg-worker showcase activity                    # add new calls to the /showcase activity rows (hourly)
     treg-worker rankings refresh                     # rebuild the public /rankings boards from the day stats (hourly)
     treg-worker media sweep                          # delete public pictures nothing uses any more (daily)
@@ -26,6 +28,8 @@
     treg-worker admin purge-evidence [--batch-size 5000]  # blank expired error evidence past 14-day retention
     treg-worker admin purge-ad-clicks                      # delete email-to-click stash rows past 90 days
     treg-worker admin erase-archive --org <id>             # erase what an opted-out team stored in the archive
+    treg-worker admin find-call-data --org <id> [--days 30] < values  # a team's calls carrying given values
+    treg-worker admin erase-call-data --org <id> --call <id>... [--execute <fp>]  # erase those calls' stored data
     treg-worker admin revoke-refund <payment_intent>       # revoke a refunded top-up's unspent credit now
     treg-worker admin card-sync --org <id> [--org <id>] [--apply]  # adopt a newer portal card treg missed
     treg-worker admin reencrypt-credentials [--dry-run]    # re-seal stored Fernet credentials under KMS
@@ -173,7 +177,7 @@ async def _overflow_verify(args) -> int:
     await verify_db()
     s = get_settings()
     cat = catalog_store.load()
-    by_id = {e["id"]: e for e in cat.endpoints}
+    by_id = cat.by_id
     async with session_maker() as db:
         rows = (await db.execute(select(OverflowRoute))).scalars().all()
     only = {p.strip() for p in (getattr(args, "only", None) or "").split(",") if p.strip()}
@@ -293,6 +297,19 @@ async def _asynctasks_settle(args) -> int:
         await call_events.drain()  # the terminal events this tick observed
     print(json.dumps(result.__dict__, sort_keys=True))
     return 0
+
+
+async def _team_accounts_sweep(args) -> int:
+    import httpx
+
+    from .application import team_account_sweep
+    from .infra.db import verify_db
+
+    await verify_db()
+    async with httpx.AsyncClient() as client:
+        result = await team_account_sweep.sweep(client, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return 1 if team_account_sweep.failed(result) else 0
 
 
 async def _agentpay_reconcile(args) -> int:
@@ -533,10 +550,9 @@ async def _tagspend_rollup(args) -> int:
 
 
 async def _db_long_queries(args) -> int:
-    from .application.db_watch import long_queries
+    from .application.db_watch import watch
 
-    found = await long_queries(args.min_seconds)
-    print(json.dumps({"longest_s": found[0]["seconds"] if found else 0, "long_queries": found}))
+    print(json.dumps(await watch(args.min_seconds)))
     return 0
 
 
@@ -603,13 +619,48 @@ async def _lifecycle_free_credit_used_up(args) -> int:
     return 0
 
 
+async def _lifecycle_balance_refused(args) -> int:
+    from .application import lifecycle_email
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await lifecycle_email.run_refused(
+        limit=args.limit, lookback_s=args.lookback_hours * 3600, dry_run=args.dry_run), sort_keys=True))
+    return 0
+
+
 async def _usage_rollup(args) -> int:
     from .infra.db import verify_db
+    from .application import call_record_partitions
     from .application.call_usage_rollup import refresh
 
     await verify_db()
+    # This cron reads `callrecord` every few minutes, so it also keeps the table's coming week
+    # partitions in place. A failure here (a lock timeout) must not stop the fold; the next run
+    # tries again, and the run exits 1 so a scheduler's failure alert names it.
+    upkeep_failed = False
+    try:
+        await call_record_partitions.maintain()
+    except Exception:
+        import logging
+        upkeep_failed = True
+        logging.getLogger("treg.worker").error("callrecord partition upkeep failed", exc_info=True)
     print(json.dumps(await refresh(max_rows=args.max_rows), sort_keys=True))
-    return 0
+    return 1 if upkeep_failed else 0
+
+
+async def _usage_keep_last_seen(args) -> int:
+    from .infra.db import verify_db
+    from .application.call_usage_rollup import keep_last_seen
+
+    await verify_db()
+    try:
+        out = await keep_last_seen(on_primary=args.on_primary)
+    except RuntimeError as exc:
+        print(f"usage keep-last-seen: {exc}", file=sys.stderr)
+        return 1
+    print(json.dumps(out, sort_keys=True))
+    return 1 if out["skipped"] else 0
 
 
 async def _jev_xboost(args) -> int:
@@ -641,6 +692,50 @@ async def _admin_purge_evidence(args) -> int:
     result = await evidence_retention.purge(batch_size=args.batch_size)
     print(json.dumps(result, sort_keys=True))
     return 1 if result.get("error") else 0
+
+
+async def _admin_callrecord_partitions(args) -> int:
+    """Create the coming week partitions of `callrecord`; with retention on, drop the expired."""
+    from .application import call_record_partitions
+    from .infra.db import verify_db
+
+    await verify_db()
+    print(json.dumps(await call_record_partitions.maintain(), sort_keys=True))
+    return 0
+
+
+async def _admin_callrecord_backfill(args) -> int:
+    """Copy `--days` of call records into the partitioned table. No `verify_db()`: it may run
+    from a checkout of a later release while the schema is still at alembic 0165."""
+    from .application import call_record_partitions
+
+    result = await call_record_partitions.backfill(
+        args.days, batch_rows=args.batch_rows, max_seconds=args.max_seconds,
+        pause=args.pause_seconds, max_replica_lag=args.max_replica_lag)
+    print(json.dumps(result, sort_keys=True))
+    if result.get("refused"):
+        print(f"callrecord-backfill: {result['refused']}; nothing was done", file=sys.stderr)
+        return 2
+    if result.get("busy"):
+        print("callrecord-backfill: another backfill is running; nothing was done", file=sys.stderr)
+        return 1
+    if result.get("waiting"):
+        print(f"callrecord-backfill: {result['waiting']} transactions older than this run stayed open, or "
+              "hide it (this role needs pg_read_all_stats, and they track_activities on); nothing was copied, run it again",
+              file=sys.stderr)
+        return 1
+    return 0
+
+
+async def _admin_old_calls_check(args) -> int:
+    """Compare old calls here and in ClickHouse; 1 on any difference or failed read."""
+    from .application import old_calls_check
+    from .infra.db import verify_db
+
+    await verify_db()
+    result = await old_calls_check.check(orgs=args.org or [], teams=args.teams, limit=args.limit)
+    print(json.dumps(result, sort_keys=True))
+    return int(any(result[k] for k in ("before_team", "missing", "unexpected", "out_of_order", "unavailable", "different_fields")))
 
 
 async def _admin_purge_ad_clicks(args) -> int:
@@ -680,6 +775,43 @@ async def _admin_erase_archive(args) -> int:
         return 1
     print(json.dumps(result, sort_keys=True))
     return 0
+
+
+async def _admin_erase_call_data(args) -> int:
+    """Erase the personal data stored for specific calls of one team (application/call_data_erasure).
+    A dry run unless `--execute <fingerprint>` repeats the dry run's fingerprint."""
+    from . import bootstrap
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    call_ids, review_ids, mark_ids = args.call or [], args.review or [], args.mark or []
+    if not call_ids and not review_ids and not mark_ids:
+        print(json.dumps({"error": "at least one --call, --review, or --mark is required"}))
+        return 1
+    if args.execute:
+        async with bootstrap.archive_object_store():
+            result = await call_data_erasure.execute(
+                args.org, call_ids, args.execute, review_ids=review_ids, mark_ids=mark_ids)
+    else:
+        result = await call_data_erasure.dry_run(
+            args.org, call_ids, review_ids=review_ids, mark_ids=mark_ids)
+    print(json.dumps(result.to_json(), sort_keys=True))
+    return 1 if result.errors else 0
+
+
+async def _admin_find_call_data(args) -> int:
+    """List the team's calls whose stored request carries the values read from stdin, one per
+    line (application/call_data_erasure.find_calls). Values never go on the command line, where
+    shell history and process lists keep them, and never into the output."""
+    from .application import call_data_erasure
+    from .infra.db import verify_db
+
+    await verify_db()
+    values = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]
+    result = await call_data_erasure.find_calls(args.org, values, days=args.days)
+    print(json.dumps(result, sort_keys=True))
+    return 1 if "error" in result else 0
 
 
 async def _admin_reencrypt_credentials(args) -> int:
@@ -1014,6 +1146,15 @@ def main(argv: list[str] | None = None) -> int:
     settle = tasksub.add_parser("settle", help="poll due tasks and complete their existing holds")
     settle.add_argument("--limit", type=int, default=50)
     settle.set_defaults(fn=_asynctasks_settle)
+    tacc = sub.add_parser("team-accounts", help="treg's per-team accounts at providers")
+    taccsub = tacc.add_subparsers(dest="cmd", required=True)
+    tsweep = taccsub.add_parser(
+        "sweep", aliases=["close"],
+        help="close deleted teams' provider accounts, apply missed provider events, delete old "
+             "ones; exits 1 when a close has kept failing for a day")
+    tsweep.add_argument("--limit", type=_positive_int, default=50,
+                        help="accounts of deleted teams to close per run")
+    tsweep.set_defaults(fn=_team_accounts_sweep)
     pay = sub.add_parser("agentpay", help="agent payments (MPP, x402)")
     paysub = pay.add_subparsers(dest="cmd", required=True)
     rec = paysub.add_parser("reconcile", help="credit or fail payments whose settlement went unanswered; "
@@ -1121,7 +1262,7 @@ def main(argv: list[str] | None = None) -> int:
     trollup.set_defaults(fn=_tagspend_rollup)
     dbp = sub.add_parser("db", help="database health")
     dbsub = dbp.add_subparsers(dest="cmd", required=True)
-    longq = dbsub.add_parser("long-queries", help="print the client statements still running after --min-seconds")
+    longq = dbsub.add_parser("long-queries", help="print the client statements and transactions still open after --min-seconds")
     longq.add_argument("--min-seconds", type=float, default=120.0)
     longq.set_defaults(fn=_db_long_queries)
     bill = sub.add_parser("billing", help="prepaid balance top-ups")
@@ -1147,12 +1288,25 @@ def main(argv: list[str] | None = None) -> int:
     lfree.add_argument("--lookback-hours", type=_positive_int, default=3,
                        help="balance refusals this recent count; longer once to catch up a backlog")
     lfree.set_defaults(fn=_lifecycle_free_credit_used_up)
+    lrefused = lifecyclesub.add_parser("balance-refused",
+                                       help="email owners of paying teams refused for balance with a saved card and auto top-up off")
+    lrefused.add_argument("--limit", type=_positive_int, default=200, help="emails to send in one run at most")
+    lrefused.add_argument("--lookback-hours", type=_positive_int, default=3,
+                          help="balance refusals this recent count")
+    lrefused.add_argument("--dry-run", action="store_true", help="count who would be emailed; send and write nothing")
+    lrefused.set_defaults(fn=_lifecycle_balance_refused)
     usage = sub.add_parser("usage", help="call-count read models derived from the audit table")
     usagesub = usage.add_subparsers(dest="cmd", required=True)
     urollup = usagesub.add_parser("rollup", help="fold new audit rows into per-member, per-tool, per-day call counts")
     urollup.add_argument("--max-rows", type=_positive_int, default=500_000,
                          help="audit rows to fold in one run; the next run resumes from the cursor")
     urollup.set_defaults(fn=_usage_rollup)
+    ulast = usagesub.add_parser(
+        "keep-last-seen", help="keep the last activity of members and teams idle since before the usage history "
+                               "began, before callrecord lets their rows go")
+    ulast.add_argument("--on-primary", action="store_true",
+                       help="read the primary: for a small database without a replica")
+    ulast.set_defaults(fn=_usage_keep_last_seen)
     jev = sub.add_parser("jev", help="the /jev landing-page demos")
     jevsub = jev.add_subparsers(dest="cmd", required=True)
     xb = jevsub.add_parser("xboost", help="launch posts on X from the last 24h -> forensics -> jev; stores the run for /jev")
@@ -1168,6 +1322,27 @@ def main(argv: list[str] | None = None) -> int:
     purge.set_defaults(fn=_admin_purge_evidence)
     clicks = adminsub.add_parser("purge-ad-clicks", help="delete email-to-click stash rows past 90 days")
     clicks.set_defaults(fn=_admin_purge_ad_clicks)
+    parts = adminsub.add_parser("callrecord-partitions",
+                                help="create the coming week partitions of callrecord; drop the expired when retention is on")
+    parts.set_defaults(fn=_admin_callrecord_partitions)
+    backfill = adminsub.add_parser("callrecord-backfill",
+                                   help="copy recent call records into callrecord_partitioned; run again to resume")
+    backfill.add_argument("--days", type=_positive_int, required=True, help="how many days of history to copy")
+    backfill.add_argument("--batch-rows", type=_positive_int, default=5_000,
+                          help="rows per transaction (default 5000)")
+    backfill.add_argument("--pause-seconds", type=float, default=0.5,
+                          help="sleep between batches (default 0.5)")
+    backfill.add_argument("--max-replica-lag", type=float, default=None,
+                          help="wait between batches while the read replica is more seconds behind than this")
+    backfill.add_argument("--max-seconds", type=float, default=None,
+                          help="stop after this long; the next run resumes")
+    backfill.set_defaults(fn=_admin_callrecord_backfill)
+    old_calls = adminsub.add_parser("old-calls-check",
+                                    help="compare old calls here and in ClickHouse; prints counts, never a call")
+    old_calls.add_argument("--org", type=_positive_int, action="append", help="a team to compare (repeatable)")
+    old_calls.add_argument("--teams", type=_positive_int, default=20, help="random teams without --org (default 20)")
+    old_calls.add_argument("--limit", type=_positive_int, default=200, help="newest old calls per list (default 200)")
+    old_calls.set_defaults(fn=_admin_old_calls_check)
     erase = adminsub.add_parser("erase-archive", help="erase what an opted-out team stored in the archive")
     erase.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
     erase.add_argument("--dry-run", action="store_true",
@@ -1175,6 +1350,25 @@ def main(argv: list[str] | None = None) -> int:
     erase.add_argument("--include-sole-public", action="store_true",
                        help="also erase public answers only this team paid for; shared ones stay")
     erase.set_defaults(fn=_admin_erase_archive)
+    erase_call = adminsub.add_parser("erase-call-data",
+                                     help="erase the personal data stored for specific calls of one team")
+    erase_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    erase_call.add_argument("--call", action="append", metavar="CALL_ID",
+                            help="call_ref or numeric callrecord id (repeatable); its child calls, "
+                                 "reviews and marks come with it")
+    erase_call.add_argument("--review", type=_positive_int, action="append", metavar="ID",
+                            help="one more review id to delete (repeatable)")
+    erase_call.add_argument("--mark", type=_positive_int, action="append", metavar="ID",
+                            help="one more mark id to delete (repeatable)")
+    erase_call.add_argument("--execute", metavar="FINGERPRINT",
+                            help="erase, if the dry run's fingerprint still matches; without it, dry run only")
+    erase_call.set_defaults(fn=_admin_erase_call_data)
+    find_call = adminsub.add_parser("find-call-data",
+                                    help="list a team's calls whose stored request carries values read from stdin")
+    find_call.add_argument("--org", type=_positive_int, required=True, help="the team's org id")
+    find_call.add_argument("--days", type=_positive_int, default=30,
+                           help="how far back to look (default 30, at most 400)")
+    find_call.set_defaults(fn=_admin_find_call_data)
     reseal = adminsub.add_parser("reencrypt-credentials",
                                  help="re-seal stored Fernet credentials under KMS")
     reseal.add_argument("--batch-size", type=_positive_int, default=200,

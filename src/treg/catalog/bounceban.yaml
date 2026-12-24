@@ -45,17 +45,20 @@ endpoints:
         mode: {type: string, required: false, default: regular, note: "deepverify assumes the domain matches the person's current company"}
       note: "The standard endpoint waits up to 15 seconds. A 200 response can have status=verifying; poll bounceban.people.email.verify.status with its id (treg call --await does this), at most every 30 seconds and for five minutes. Platform calls always use full verification: the zero-cost disable_catchall_verify option is not exposed on this tool."
     test_request: {queryParams: {email: "dev@bounceban.com"}}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One verification credit for every accepted standard submission, including a 200 status=verifying response and final unknown results. On treg's key a verifying answer is charged when its result arrives, and released if none arrives within five minutes. Invalid input returned 400 and used no credit. The supplied acquisition rate is $0.004 per credit.
+    provenance:
       source: observed
       source_url: https://bounceban.com/public/doc/api.html#tag/Single-Verification
       checked: '2026-09-16'
       confidence: verified
-      note: "One verification credit for every accepted standard submission, including a 200 status=verifying response and final unknown results. On treg's key a verifying answer is charged when its result arrives, and released if none arrives within five minutes. Invalid input returned 400 and used no credit. The supplied acquisition rate is $0.004 per credit."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.result, op: absent}}
     verified: '2026-09-16'
     added: '2026-09-16'
     example_response: examples/bounceban.people.email.verify.json
@@ -81,17 +84,17 @@ endpoints:
         url: {type: string, required: false, note: "BYOK webhook URL for the final result"}
       note: "BYOK only. Repeating the same email within 30 minutes is free, but the response repeats the original credits_consumed value, so treg cannot settle a shared-key retry exactly."
     test_request: {queryParams: {email: "dev@bounceban.com", timeout: 80}}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: Normally one credit. Same-email retries within 30 minutes and catch-all unknown results with disable_catchall_verify=1 can be free. BYOK is not metered by treg.
+    provenance:
       source: docs
       source_url: https://bounceban.com/public/doc/api.html#tag/Single-Verification
       checked: '2026-09-16'
       confidence: documented
-      note: "Normally one credit. Same-email retries within 30 minutes and catch-all unknown results with disable_catchall_verify=1 can be free. BYOK is not metered by treg."
     platform_blocked: "Free retry and conditional zero-credit rules cannot be settled from the repeated response; connect your own BounceBan key."
     verified: '2026-09-16'
     added: '2026-09-16'
@@ -115,7 +118,7 @@ endpoints:
         id: {type: string, required: true, note: "task id returned by a standard or waterfall single request", example: "sanitized-task-id"}
       note: "Free. Poll no more than 10 times per id in five minutes and stop after five minutes. On treg's key, only an id your team's verify call returned is accepted."
     test_request: {queryParams: {id: "sanitized-task-id"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: "Live status polling used no verification credit"}
+    price: {value: '0', currency: USD, unit: call, note: Live status polling used no verification credit}
     verified: '2026-09-16'
     added: '2026-09-16'
     example_response: examples/bounceban.people.email.verify.status.json
@@ -133,7 +136,7 @@ endpoints:
     input:
       note: "No parameters. This free endpoint is also the connection probe and platform capacity source."
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, confidence: verified, note: "Live account probes used no credits"}
+    price: {value: '0', currency: USD, unit: call, note: Live account probes used no credits}
     verified: '2026-09-16'
     added: '2026-09-16'
     example_response: examples/bounceban.account.usage.json

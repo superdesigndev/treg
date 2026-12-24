@@ -1,0 +1,1129 @@
+provider: virloai
+source:
+  docs: https://dev.virlo.ai/docs
+  openapi: https://api.virlo.ai/openapi.json
+  llms: https://dev.virlo.ai/llms.txt
+  curated: '2026-12-23'
+limits: "Per key and per endpoint. 50 a minute for the digest, hashtag stats, hashtag performance and topic trends today and history; 60 a minute for emerging topics, format trends and the two searches; 10,000 a day for every endpoint. X-RateLimit-* headers on every answer, Retry-After on a 429."
+pricing_url: https://dev.virlo.ai/pricing
+
+# Every paid answer states its charge in X-Credits-Used: treg settles from it, so a free empty
+# page costs nothing and a charged one costs what Virlo metered. Errors carry no charge.
+defaults:
+  provenance: {source: docs, source_url: 'https://dev.virlo.ai/docs/credits', checked: '2026-12-23', confidence: documented}
+  settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}}
+endpoints:
+  - id: "virloai.tiktok.search.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.search.videos.json
+    capability: "tiktok.search.videos"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/search"
+    name: "Search TikTok videos by keyword (live)"
+    summary: "Search TikTok by keyword, live, in the platform's own ranking: each item's caption, hashtags, author, stats, sound and URL, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: keyword or phrase, example: espresso}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {q: espresso}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.hashtag.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.hashtag.videos.json
+    capability: "tiktok.hashtag.videos"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/hashtag/{hashtag}"
+    name: "TikTok videos under a hashtag (live)"
+    summary: "List the TikTok videos posted with a hashtag, live: caption, author, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size."
+    input:
+      pathParams:
+        hashtag: {type: string, required: true, note: 'the hashtag, without #; case does not matter', example: coffee}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {hashtag: coffee}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public hashtag videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.video.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.detail.json
+    capability: "tiktok.video.detail"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/video"
+    name: "One TikTok video's details and current counts (live)"
+    summary: "Get one TikTok video by URL or id, live: caption, hashtags, publish time, duration, author, views, likes, comments, shares and sound."
+    note: "TikTok short share links (vm.tiktok.com, vt.tiktok.com) work."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the TikTok video URL; send url or id, not both', example: 'https://www.tiktok.com/@khaby.lame/video/7721813467463978271'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: '7721813467463978271'}
+    test_request: {queryParams: {id: '7721813467463978271'}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public video for this input; not charged}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.video.comments"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.comments.json
+    capability: "tiktok.video.comments"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/video/comments"
+    name: "Comments on a TikTok video (live)"
+    summary: "List the top-level comments on one TikTok video, live: text, time, likes, reply count and author, with a cursor for the next page."
+    note: "Replies are not included. One platform page per call."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the TikTok video URL; send url or id, not both', example: 'https://www.tiktok.com/@khaby.lame/video/7721813467463978271'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: '7721813467463978271'}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {id: '7721813467463978271'}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public comments for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.video.captions"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.video.captions.json
+    capability: "tiktok.video.captions"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/video/transcript"
+    name: "Transcript of a TikTok video (live)"
+    summary: "Get the transcript TikTok publishes for one video: full text, language and timed segments."
+    note: "A video with no published transcript answers has_transcript false and an empty text, charged one credit."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the TikTok video URL; send url or id, not both', example: 'https://www.tiktok.com/@khaby.lame/video/7721813467463978271'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: '7721813467463978271'}
+    test_request: {queryParams: {id: "7720003025216998670"}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, a video without a transcript included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data.has_transcript, op: equals, value: false}, means: 'no video, or no transcript published for it'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.user.profile"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.user.profile.json
+    capability: "tiktok.user.profile"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/creator/{handle}"
+    name: "A TikTok creator's profile and counts (live)"
+    summary: "Get one TikTok creator's public profile, live: display name, bio, link, verified badge, followers, following, likes and video count."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @', example: khaby.lame}
+    test_request: {pathParams: {handle: khaby.lame}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public creator for this input; not charged}
+    people_data: true
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.tiktok.user.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.tiktok.user.videos.json
+    capability: "tiktok.user.videos"
+    platform: "tiktok"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/tiktok/creator/{handle}/videos"
+    name: "A TikTok creator's recent videos (live)"
+    summary: "List a TikTok creator's recent videos, newest first, live: caption, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @', example: khaby.lame}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {handle: khaby.lame}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public creator videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.search.reels"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.search.reels.json
+    capability: "instagram.search.reels"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/search"
+    name: "Search Instagram Reels by keyword (live)"
+    summary: "Search Instagram by keyword, live, in the platform's own ranking: each item's caption, hashtags, author, stats, sound and URL, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size. Reels only."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: keyword or phrase, example: espresso}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {q: espresso}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.hashtag.posts"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.hashtag.posts.json
+    capability: "instagram.hashtag.posts"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/hashtag/{hashtag}"
+    name: "Instagram videos under a hashtag (live)"
+    summary: "List the Instagram videos posted with a hashtag, live: caption, author, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size. Reels only."
+    input:
+      pathParams:
+        hashtag: {type: string, required: true, note: 'the hashtag, without #; case does not matter', example: coffee}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {hashtag: coffee}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public hashtag videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.post.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.post.detail.json
+    capability: "instagram.post.detail"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/video"
+    name: "One Instagram video's details and current counts (live)"
+    summary: "Get one Instagram video by URL or id, live: caption, hashtags, publish time, duration, author, views, likes, comments, shares and sound."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the Instagram video URL; send url or id, not both', example: 'https://www.instagram.com/reel/DhQHPmsgxTn/'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: DhQHPmsgxTn}
+    test_request: {queryParams: {id: DhQHPmsgxTn}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public video for this input; not charged}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.post.comments"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.post.comments.json
+    capability: "instagram.post.comments"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/video/comments"
+    name: "Comments on a Instagram video (live)"
+    summary: "List the top-level comments on one Instagram video, live: text, time, likes, reply count and author, with a cursor for the next page."
+    note: "Replies are not included. One platform page per call."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the Instagram video URL; send url or id, not both', example: 'https://www.instagram.com/reel/DhQHPmsgxTn/'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: DhQHPmsgxTn}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {id: DhQHPmsgxTn}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public comments for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.user.profile"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.user.profile.json
+    capability: "instagram.user.profile"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/creator/{handle}"
+    name: "A Instagram creator's profile and counts (live)"
+    summary: "Get one Instagram creator's public profile, live: display name, bio, link, verified badge, followers, following, likes and video count."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @', example: natgeo}
+    test_request: {pathParams: {handle: natgeo}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public creator for this input; not charged}
+    people_data: true
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.instagram.user.reels"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.instagram.user.reels.json
+    capability: "instagram.user.reels"
+    platform: "instagram"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/instagram/creator/{handle}/videos"
+    name: "A Instagram creator's recent videos (live)"
+    summary: "List a Instagram creator's recent videos, newest first, live: caption, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call. Reels only."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @', example: natgeo}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {handle: natgeo}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public creator videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.search.shorts"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.search.shorts.json
+    capability: "youtube.search.shorts"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/search"
+    name: "Search YouTube Shorts by keyword (live)"
+    summary: "Search YouTube by keyword, live, in the platform's own ranking: each item's caption, hashtags, author, stats, sound and URL, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size. Shorts only."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: keyword or phrase, example: espresso}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {q: espresso}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.hashtag.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.hashtag.videos.json
+    capability: "youtube.hashtag.videos"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/hashtag/{hashtag}"
+    name: "YouTube videos under a hashtag (live)"
+    summary: "List the YouTube videos posted with a hashtag, live: caption, author, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call; the platform sets the page size. Shorts only."
+    input:
+      pathParams:
+        hashtag: {type: string, required: true, note: 'the hashtag, without #; case does not matter', example: coffee}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {hashtag: coffee}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public hashtag videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.video.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.detail.json
+    capability: "youtube.video.detail"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/video"
+    name: "One YouTube video's details and current counts (live)"
+    summary: "Get one YouTube video by URL or id, live: caption, hashtags, publish time, duration, author, views, likes, comments, shares and sound."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the YouTube video URL; send url or id, not both', example: 'https://www.youtube.com/shorts/_ZUqEla8nko'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: _ZUqEla8nko}
+    test_request: {queryParams: {id: _ZUqEla8nko}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public video for this input; not charged}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.video.comments"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.comments.json
+    capability: "youtube.video.comments"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/video/comments"
+    name: "Comments on a YouTube video (live)"
+    summary: "List the top-level comments on one YouTube video, live: text, time, likes, reply count and author, with a cursor for the next page."
+    note: "Replies are not included. One platform page per call."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the YouTube video URL; send url or id, not both', example: 'https://www.youtube.com/shorts/_ZUqEla8nko'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: _ZUqEla8nko}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {id: _ZUqEla8nko}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public comments for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.video.captions"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.video.captions.json
+    capability: "youtube.video.captions"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/video/transcript"
+    name: "Transcript of a YouTube video (live)"
+    summary: "Get the transcript YouTube publishes for one video: full text, language and timed segments."
+    note: "A video with no published transcript answers has_transcript false and an empty text, charged one credit."
+    input:
+      queryParams:
+        url: {type: string, required: false, note: 'the YouTube video URL; send url or id, not both', example: 'https://www.youtube.com/shorts/_ZUqEla8nko'}
+        id: {type: string, required: false, note: 'the platform''s video id (TikTok numeric id, YouTube id, Instagram shortcode); send url or id, not both', example: _ZUqEla8nko}
+    test_request: {queryParams: {id: _ZUqEla8nko}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, a video without a transcript included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data.has_transcript, op: equals, value: false}, means: 'no video, or no transcript published for it'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.channel.profile"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.channel.profile.json
+    capability: "youtube.channel.profile"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/creator/{handle}"
+    name: "A YouTube creator's profile and counts (live)"
+    summary: "Get one YouTube creator's public profile, live: display name, bio, link, verified badge, followers, following, likes and video count."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @; a channel id (UC...) works too', example: UCX6OQ3DkcsbYNE6H8uQQuVA}
+    test_request: {pathParams: {handle: UCX6OQ3DkcsbYNE6H8uQQuVA}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public creator for this input; not charged}
+    people_data: true
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.youtube.channel.shorts"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.youtube.channel.shorts.json
+    capability: "youtube.channel.shorts"
+    platform: "youtube"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/youtube/creator/{handle}/videos"
+    name: "A YouTube creator's recent videos (live)"
+    summary: "List a YouTube creator's recent videos, newest first, live: caption, stats, sound and URL for each, with a cursor for the next page."
+    note: "One platform page per call. Shorts only."
+    input:
+      pathParams:
+        handle: {type: string, required: true, note: 'the handle, with or without @; a channel id (UC...) works too', example: UCX6OQ3DkcsbYNE6H8uQQuVA}
+      queryParams:
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {handle: UCX6OQ3DkcsbYNE6H8uQQuVA}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public creator videos for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw"
+
+  - id: "virloai.meta-ads.library.search"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.search.json
+    capability: "meta-ads.library.search"
+    platform: "meta-ads"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/meta/ads/search"
+    name: "Search the Meta Ad Library by keyword (live)"
+    summary: "Search Meta Ad Library ads whose text or advertiser matches a keyword, live: advertiser, dates, platforms, creatives, variants and, for EU or UK ads, reach."
+    note: "About 30 ads on the first page and 10 on later ones. Image and video links expire after a few days."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: keyword or phrase matched against ad text and advertiser names, example: nike}
+        country: {type: string, required: false, default: ALL, note: 'two-letter ISO country where the ads ran, or ALL; UK reads as GB', example: US}
+        status: {type: string, required: false, default: active, enum: [active, inactive, all]}
+        media_type: {type: string, required: false, default: all, enum: [all, image, video, meme, none], note: none is text only}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {q: nike, country: US}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
+
+  - id: "virloai.meta-ads.library.ad.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.ad.detail.json
+    capability: "meta-ads.library.ad.detail"
+    platform: "meta-ads"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/meta/ads/{ad_id}"
+    name: "One Meta Ad Library ad by id (live)"
+    summary: "Get one Meta Ad Library ad by its id, live: advertiser, dates, platforms, creatives and, for ads shown in the EU or UK, reach and audience."
+    input:
+      pathParams:
+        ad_id: {type: string, required: true, note: 'the Ad Library id, digits only', example: '3422506447952881'}
+    test_request: {pathParams: {ad_id: '3422506447952881'}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: one credit per call; a 404 is free}
+    miss: {status: [404], means: the platform has no public ad for this input; not charged}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
+
+  - id: "virloai.meta-ads.library.advertisers.search"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertisers.search.json
+    capability: "meta-ads.library.advertisers.search"
+    platform: "meta-ads"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/meta/advertisers/search"
+    name: "Find Meta advertisers by name (live)"
+    summary: "Find advertisers (Facebook pages) in the Meta Ad Library by name, live: page id, name, page URL, verified badge and likes; the page id feeds the advertiser's ads."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 200, note: the page name or part of it, example: Nike}
+        country: {type: string, required: false, default: ALL, note: 'two-letter ISO country where the ads ran, or ALL; UK reads as GB', example: US}
+    test_request: {queryParams: {q: Nike}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty list included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
+
+  - id: "virloai.meta-ads.library.advertiser"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertiser.json
+    capability: "meta-ads.library.advertiser"
+    platform: "meta-ads"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/meta/advertisers/{page_id}/ads"
+    name: "A Meta advertiser's ads by page id (live)"
+    summary: "List the Meta Ad Library ads of one advertiser by Facebook page id, live: dates, platforms, creatives and variants, with a cursor for the next page."
+    note: "About 30 ads on the first page and 10 on later ones. Image and video links expire after a few days."
+    input:
+      pathParams:
+        page_id: {type: string, required: true, note: 'the Facebook page id, digits only (from advertiser search or an ad)', example: '15087023444'}
+      queryParams:
+        country: {type: string, required: false, default: ALL, note: 'two-letter ISO country where the ads ran, or ALL; UK reads as GB', example: US}
+        status: {type: string, required: false, default: active, enum: [active, inactive, all]}
+        media_type: {type: string, required: false, default: all, enum: [all, image, video, meme, none], note: none is text only}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {pathParams: {page_id: '15087023444'}, queryParams: {country: US}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public ads for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
+
+  - id: "virloai.meta-ads.library.advertiser.by_name"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.meta-ads.library.advertiser.by_name.json
+    capability: "meta-ads.library.advertiser"
+    platform: "meta-ads"
+    scope: "any_account"
+    method: "GET"
+    path: "/raw/meta/advertisers/ads"
+    name: "A Meta advertiser's ads by name (live)"
+    summary: "List the Meta Ad Library ads of the advertiser a name resolves to, live, with that advertiser's page id, category and Instagram handle."
+    note: "The name resolves to the Ad Library's first live match, named in advertiser; for an exact page use the page-id row."
+    input:
+      queryParams:
+        name: {type: string, required: true, minLength: 1, maxLength: 200, note: the advertiser's name, example: Nike}
+        country: {type: string, required: false, default: ALL, note: 'two-letter ISO country where the ads ran, or ALL; UK reads as GB', example: US}
+        status: {type: string, required: false, default: active, enum: [active, inactive, all]}
+        media_type: {type: string, required: false, default: all, enum: [all, image, video, meme, none], note: none is text only}
+        cursor: {type: string, required: false, note: the previous answer's pagination.next_cursor; send it with the same path and query}
+    test_request: {queryParams: {name: Nike, country: US}}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 'one credit per call, an empty page included; a 404 is free'}
+    bill: {miss: charged}
+    miss: {status: [404], ok_when: {path: response.data, op: empty}, means: 'no public advertiser for this input: a 404 is free, an empty page is charged one credit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/raw/meta-ads"
+
+  - id: "virloai.shortform.search.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.videos.json
+    capability: "shortform.search.videos"
+    platform: "shortform"
+    scope: "any_account"
+    method: "POST"
+    path: "/search/videos"
+    platform_request: {body.scope: virlo_library}
+    name: "Search short-form videos by topic, look and performance"
+    summary: "Search Virlo's library of analysed TikTok, Reels and Shorts videos by topic, on-screen look, date, views, engagement, Virality Score, creator size, region and language: 25 videos a page with stats, author and score."
+    note: "Topics match by meaning; write alternatives for one idea with | (\"skin barrier|barrier repair\")."
+    input:
+      body:
+        scope: {type: string, required: true, enum: [virlo_library], note: 'always virlo_library: the library every caller shares', example: virlo_library}
+        topics: {type: array, items: {type: string}, required: false, note: what the videos are about; every item must match, example: [espresso]}
+        looks_like: {type: string, required: false, note: 'what is on screen, in plain words (faceless, talking head, UGC)'}
+        platforms: {type: array, items: {type: string, enum: [tiktok, instagram, youtube]}, required: false, note: 'one platform, or leave it out for all three'}
+        posted_after: {type: string, required: false, note: YYYY-MM-DD}
+        posted_before: {type: string, required: false, note: YYYY-MM-DD}
+        creator_followers_min: {type: number, required: false}
+        creator_followers_max: {type: number, required: false}
+        views_min: {type: number, required: false}
+        views_max: {type: number, required: false}
+        likes_min: {type: number, required: false}
+        engagement_rate_min: {type: number, required: false, note: 'percent: 5 is 5%'}
+        engagement_rate_max: {type: number, required: false}
+        virality_min: {type: number, required: false, note: 'Virality Score floor: 10 promising, 18 strong, 25 very strong, 35 exceptional'}
+        outliers_only: {type: boolean, required: false, note: only videos that far outperformed their creator's follower count}
+        regions: {type: array, items: {type: string}, required: false, note: ISO 3166 alpha-2 codes where the video was posted}
+        languages: {type: array, items: {type: string}, required: false, note: ISO 639-1 codes}
+        creator_type: {type: string, required: false, enum: [individual, brand]}
+        sort: {type: string, required: false, default: most_viral, enum: [most_viral, most_views, newest, rising]}
+        content_types: {type: array, items: {type: string, enum: [video, slideshow]}, required: false, note: slideshows come back as their own list}
+        page: {type: integer, required: false, min: 1, max: 40, default: 1, note: 25 videos a page}
+        cursor: {type: string, required: false, note: 'next_cursor from an earlier answer: the next page of the same search'}
+    test_request: {body: {scope: virlo_library, topics: [espresso]}}
+    price: {value: '5', currency: credit, per: 1, unit: page, note: 5 credits per page of up to 25; an empty page is free}
+    miss: {when: {path: response.data.videos, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/search"
+
+  - id: "virloai.creators.search"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.creators.search.json
+    capability: "creators.search"
+    platform: "creators"
+    scope: "any_account"
+    method: "POST"
+    path: "/search/creators"
+    name: "Search short-form creators by topic, bio and audience"
+    summary: "Find TikTok, Instagram and YouTube creators by what their videos are about, a word in their bio, follower range and account type: 25 a page with bio, followers and typical performance."
+    note: "Needs topics, bio_keywords or creator_type; a search with none is a 400."
+    input:
+      body:
+        topics: {type: array, items: {type: string}, required: false, note: what their videos are about; alternatives with |, example: [espresso]}
+        bio_keywords: {type: string, required: false, note: 'one word the creator uses in their bio (dermatologist, nurse)'}
+        platforms: {type: array, items: {type: string, enum: [tiktok, instagram, youtube]}, required: false}
+        creator_followers_min: {type: number, required: false}
+        creator_followers_max: {type: number, required: false}
+        creator_type: {type: string, required: false, enum: [individual, brand]}
+        sort: {type: string, required: false, default: top_performing, enum: [top_performing, rising, most_followers]}
+        page: {type: integer, required: false, min: 1, max: 40, default: 1, note: 25 creators a page}
+    test_request: {body: {topics: [espresso]}}
+    price: {value: '5', currency: credit, per: 1, unit: page, note: 5 credits per page of up to 25; an empty page is free}
+    miss: {when: {path: response.data.creators, op: empty}}
+    people_data: true
+    docs_url: "https://dev.virlo.ai/docs/search"
+
+  - id: "virloai.shortform.videos.top"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.videos.top.json
+    capability: "shortform.videos.top"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/videos/digest"
+    name: "Top short-form videos of the last day or two"
+    summary: "List the most-viewed TikTok, Reels and Shorts videos published in the last 24 to 48 hours: URL, platform, caption, views, likes, comments, hashtags and author."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: items per page; the price is the same for any limit}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/videos"
+
+  - id: "virloai.shortform.trends.topics"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.json
+    capability: "shortform.trends.topics"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/topic-trends/today"
+    name: "Today's trending topics by region"
+    summary: "List what people are talking about today in a region (shows, celebrities, memes, sports, news), in ranking order, with a category, description and example videos for each."
+    input:
+      queryParams:
+        region: {type: string, required: false, default: global, enum: [global, us, ca, br, gb, fr, au, sg]}
+        limit: {type: integer, required: false, min: 1, max: 100, note: topics to return; leave it out for all of today's}
+        top_exemplars: {type: integer, required: false, min: 0, max: 20, default: 5, note: example videos per topic; 0 leaves them out}
+        category: {type: string, required: false, note: 'comma-separated: entertainment, memes, sports, fashion_beauty, gaming_tech, lifestyle, politics, news'}
+        exclude_category: {type: string, required: false, note: same values as category}
+    test_request: {queryParams: {region: global, limit: 1, top_exemplars: 0}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: 25 credits per call; an empty answer is free}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/topic-trends"
+
+  - id: "virloai.shortform.trends.topics.emerging"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.emerging.json
+    capability: "shortform.trends.topics.emerging"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/topic-trends/emerging"
+    name: "Emerging topics by region"
+    summary: "List today's new or rising topics in a region, ranked by live momentum (refreshed about every two hours), with a category, description and example videos for each."
+    input:
+      queryParams:
+        region: {type: string, required: false, default: global, enum: [global, us, ca, br, gb, fr, au, sg]}
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, note: items per page; the price is the same for any limit}
+        top_exemplars: {type: integer, required: false, min: 0, max: 20, default: 5, note: example videos per topic; 0 leaves them out}
+        category: {type: string, required: false, note: 'comma-separated: entertainment, memes, sports, fashion_beauty, gaming_tech, lifestyle, politics, news'}
+        exclude_category: {type: string, required: false, note: same values as category}
+    test_request: {queryParams: {region: global, limit: 1, top_exemplars: 0}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: 25 credits per call}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/topic-trends"
+
+  - id: "virloai.shortform.trends.topics.history"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.topics.history.json
+    capability: "shortform.trends.topics.history"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/topic-trends"
+    name: "Trending topics over a date range"
+    summary: "List a region's trending topics over a date range, one group per day, newest first, with a category, description and example videos for each topic."
+    input:
+      queryParams:
+        region: {type: string, required: false, default: global, enum: [global, us, ca, br, gb, fr, au, sg]}
+        start_date: {type: string, required: false, note: ISO 8601; default 24 hours ago}
+        end_date: {type: string, required: false, note: ISO 8601; default now}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: 'topics in total, across all days'}
+        top_exemplars: {type: integer, required: false, min: 0, max: 20, default: 5, note: example videos per topic; 0 leaves them out}
+        category: {type: string, required: false, note: 'comma-separated: entertainment, memes, sports, fashion_beauty, gaming_tech, lifestyle, politics, news'}
+        exclude_category: {type: string, required: false, note: same values as category}
+    test_request: {queryParams: {region: global, limit: 1, top_exemplars: 0}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: 25 credits per call}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/topic-trends"
+
+  - id: "virloai.shortform.trends.formats"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.formats.json
+    capability: "shortform.trends.formats"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/content-trends"
+    name: "Video formats creators are copying now"
+    summary: "List the repeatable video formats creators are remaking right now, reviewed by Virlo: recipe, lifecycle stage, creators this week and last, a 30-day series, brand safety and example videos."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        lifecycle: {type: string, required: false, note: 'comma-separated: new, rising, peaking, fading, archived; default the live four'}
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        made_with_ai_tool: {type: boolean, required: false}
+        is_sound_meme: {type: boolean, required: false}
+        brand_safety: {type: string, required: false, enum: [safe, caution]}
+        language: {type: string, required: false, note: ISO 639-1}
+        region: {type: string, required: false, note: 'ISO 3166-1 alpha-2 country, or mixed'}
+        client_fit: {type: string, required: false, enum: [b2b_saas, clinic_healthcare, consumer_brand, local_business]}
+        sort: {type: string, required: false, default: default, enum: [default, newest, creators_7d, views]}
+        examples: {type: integer, required: false, min: 0, max: 16, default: 3, note: example videos per trend}
+    test_request: {queryParams: {limit: 1, examples: 0}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/content-trends"
+
+  - id: "virloai.shortform.format.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.format.detail.json
+    capability: "shortform.format.detail"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/content-trends/{id}"
+    name: "One video format trend in full"
+    summary: "Get one video format trend by id: recipe, what stays and what is swapped, lifecycle, its 30-day creators-per-day series and all its example videos."
+    input:
+      pathParams:
+        id: {type: integer, required: true, note: the id from the format trends list, example: 327}
+    test_request: {pathParams: {id: 327}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: 5 credits per call; a 404 is free}
+    miss: {status: [404], means: no published format trend with this id}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/content-trends"
+
+  - id: "virloai.shortform.hashtags.stats"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.hashtags.stats.json
+    capability: "shortform.hashtags.stats"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hashtags"
+    name: "Hashtags ranked by use or views over dates"
+    summary: "Rank hashtags across TikTok, Reels and Shorts by how many videos used them, or by their views, over a date range: hashtag, video count and total views."
+    note: "Ranges longer than a week answered a 500 after 25 seconds; a week answered in about 14 seconds."
+    input:
+      queryParams:
+        start_date: {type: string, required: true, note: YYYY-MM-DD, example: '2026-12-15'}
+        end_date: {type: string, required: true, note: 'YYYY-MM-DD, at most 3 months after start_date', example: '2026-12-22'}
+        order_by: {type: string, required: false, default: count, enum: [count, views]}
+        sort: {type: string, required: false, default: desc, enum: [asc, desc]}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 50, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+    test_request: {queryParams: {start_date: '2026-12-15', end_date: '2026-12-22', limit: 1}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: '5 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hashtags"
+
+  - id: "virloai.shortform.hashtag.performance"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.hashtag.performance.json
+    capability: "shortform.hashtag.performance"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hashtags/{hashtag}/performance"
+    name: "One hashtag's video count, views and engagement"
+    summary: "Get one hashtag's performance across the videos Virlo has analysed: video count, total and average views, likes and comments."
+    input:
+      pathParams:
+        hashtag: {type: string, required: true, note: 'without #', example: skincare}
+      queryParams:
+        start_date: {type: string, required: false, note: YYYY-MM-DD}
+        end_date: {type: string, required: false, note: YYYY-MM-DD}
+    test_request: {pathParams: {hashtag: skincare}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: 5 credits per call; a 404 is free}
+    miss: {status: [404], means: no analysed video carries this hashtag}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hashtags"
+
+  - id: "virloai.shortform.trends.sounds"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.sounds.json
+    capability: "shortform.trends.sounds"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/trending"
+    name: "Trending sounds"
+    summary: "List the sounds used in the most new TikTok, Reels and Shorts videos over 7 or 30 days (or all-time leaders): title, owner, platform, video count and average views."
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        sort: {type: string, required: false, default: videos_7d, enum: [videos_7d, videos_30d, usage_count, video_count], note: videos_7d and videos_30d rank momentum; the other two rank all-time reach}
+        commerce_only: {type: boolean, required: false, note: TikTok commercial music only}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.trends.sounds.breakout"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.sounds.breakout.json
+    capability: "shortform.trends.sounds.breakout"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/breakout"
+    name: "Breakout sounds"
+    summary: "List sounds whose use jumped this week from a small base, ranked by acceleration over the prior four weeks: title, owner, platform and weekly video counts."
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        min_recent: {type: integer, required: false, min: 1, default: 3, note: least videos in the last 7 days}
+        min_baseline: {type: integer, required: false, min: 1, default: 3, note: least videos over days 8 to 35}
+        commerce_only: {type: boolean, required: false, note: TikTok commercial music only}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.search.sounds"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.sounds.json
+    capability: "shortform.search.sounds"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/search"
+    name: "Search sounds by title"
+    summary: "Find sounds whose title contains a word, most used first: title, owner, platform, usage and video counts."
+    note: "Substring match, not fuzzy: a typo finds nothing."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 3, note: needs one word of 3 or more letters or digits, example: espresso}
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+    test_request: {queryParams: {q: espresso, limit: 1}}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: '10 credits per call, an empty answer included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.sound.detail"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.detail.json
+    capability: "shortform.sound.detail"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/{sound_id}"
+    name: "One sound's details and recording artist"
+    summary: "Get one sound by Virlo id: title, owner, platform, total videos, average views, top video and the recording it resolves to (ISRC, streaming ids, release status, artist)."
+    input:
+      pathParams:
+        sound_id: {type: string, required: true, note: the Virlo sound id (a UUID) from any sound result, example: 85b0372f-53f1-439a-8762-1a29e4d5caef}
+      queryParams:
+        resolve: {type: boolean, required: false, note: 'resolve the sound to its recording artist if not done yet: 10 more credits when it runs'}
+    test_request: {pathParams: {sound_id: 85b0372f-53f1-439a-8762-1a29e4d5caef}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: '5 credits, 15 when resolve=true runs a resolution; a 404 is free'}
+    settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}, worst_case: '15'}
+    miss: {status: [404], means: no sound with this id}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.sound.videos"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.videos.json
+    capability: "shortform.sound.videos"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/{sound_id}/videos"
+    name: "Videos that use a sound"
+    summary: "List the videos that use a sound, most viewed or newest first: URL, platform, caption, views, likes and author."
+    input:
+      pathParams:
+        sound_id: {type: string, required: true, note: the Virlo sound id (a UUID) from any sound result, example: 85b0372f-53f1-439a-8762-1a29e4d5caef}
+      queryParams:
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        sort: {type: string, required: false, default: views_desc, enum: [views_desc, publish_date_desc]}
+    test_request: {pathParams: {sound_id: 85b0372f-53f1-439a-8762-1a29e4d5caef}, queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit; a 404 is free'}
+    miss: {status: [404], means: no sound with this id}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.sound.history"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.sound.history.json
+    capability: "shortform.sound.history"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/{sound_id}/usage-history"
+    name: "A sound's daily usage history"
+    summary: "Get a sound's daily snapshots of usage count and video count, with day-over-day changes for spotting acceleration."
+    input:
+      pathParams:
+        sound_id: {type: string, required: true, note: the Virlo sound id (a UUID) from any sound result, example: 85b0372f-53f1-439a-8762-1a29e4d5caef}
+      queryParams:
+        start_date: {type: string, required: false, note: YYYY-MM-DD}
+        end_date: {type: string, required: false, note: YYYY-MM-DD}
+        limit: {type: integer, required: false, min: 1, max: 365, default: 90, note: daily snapshots}
+    test_request: {pathParams: {sound_id: 85b0372f-53f1-439a-8762-1a29e4d5caef}, queryParams: {limit: 1}}
+    price: {value: '5', currency: credit, per: 1, unit: call, note: 5 credits per call; a 404 is free}
+    miss: {status: [404], means: no sound with this id}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.creator.sounds"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.creator.sounds.json
+    capability: "shortform.creator.sounds"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/sounds/by-creator/{platform}/{handle}"
+    platform_request: {pathParams.platform: [tiktok, youtube, instagram]}
+    name: "Sounds a creator or artist owns"
+    summary: "List the sounds a creator or artist owns, with each sound's usage and video counts and the catalog's totals."
+    note: "The handle or artist name matches whole words, case-insensitive: kygo finds Kygo, kyg finds nothing."
+    input:
+      pathParams:
+        platform: {type: string, required: true, enum: [tiktok, youtube, instagram], example: tiktok}
+        handle: {type: string, required: true, note: the handle (with or without @) or the artist's display name, example: kygo}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        sort: {type: string, required: false, default: usage_count, enum: [usage_count, video_count]}
+    test_request: {pathParams: {platform: tiktok, handle: kygo}, queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, an empty answer included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/sounds"
+
+  - id: "virloai.shortform.trends.hooks"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.trends.hooks.json
+    capability: "shortform.trends.hooks"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hooks/trending"
+    name: "Best-performing video hooks"
+    summary: "List the strongest opening lines of TikTok, Reels and Shorts videos over the last 7, 14 or 30 days: hook text, hook and visual types, Virality Score, reuse count and the source video's stats."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        content_type: {type: string, required: false, default: video, enum: [video, slideshow, all]}
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        category: {type: string, required: false, note: 'the source video''s category: art_design, automotive, beauty, business_career, crafts_diy, education, entertainment, fashion, finance, fitness, food_beverage, gaming, health_wellness, home_garden, kids_content, lifestyle, music, news_politics, parenting_family, pets, real_estate, relationships_dating, religion_spirituality, science_nature, sports, tech, travel, other'}
+        hook_type: {type: string, required: false, note: 'a spoken or text hook type (question, bold_claim, callout, promise...): the hook types tool lists them'}
+        visual_hook_type: {type: string, required: false, enum: [text_hook, extreme_closeup, before_state, shocking_image, aesthetic_setup, person_speaking_to_camera, motion_action, crowded_scene, mystery_object, dramatic_zoom, animal_pet, product_reveal]}
+        language: {type: string, required: false, note: ISO 639-1}
+        min_views: {type: integer, required: false, min: 0}
+        days: {type: integer, required: false, default: 7, enum: [7, 14, 30]}
+        sort: {type: string, required: false, default: weighted_score, enum: [weighted_score, views]}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, whatever the limit'}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hooks"
+
+  - id: "virloai.shortform.search.hooks"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.search.hooks.json
+    capability: "shortform.search.hooks"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hooks/search"
+    name: "Search video hooks by phrase"
+    summary: "Search every hook (opening line) Virlo has extracted, all time, by phrase and attributes: exact matches first, then hooks that use the phrase, strongest first, with the source video's stats."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: 'a phrase; whole words, case and punctuation ignored', example: stop doing}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        content_type: {type: string, required: false, default: video, enum: [video, slideshow, all]}
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        category: {type: string, required: false, note: 'the source video''s category: art_design, automotive, beauty, business_career, crafts_diy, education, entertainment, fashion, finance, fitness, food_beverage, gaming, health_wellness, home_garden, kids_content, lifestyle, music, news_politics, parenting_family, pets, real_estate, relationships_dating, religion_spirituality, science_nature, sports, tech, travel, other'}
+        hook_type: {type: string, required: false, note: 'a spoken or text hook type (question, bold_claim, callout, promise...): the hook types tool lists them'}
+        visual_hook_type: {type: string, required: false, enum: [text_hook, extreme_closeup, before_state, shocking_image, aesthetic_setup, person_speaking_to_camera, motion_action, crowded_scene, mystery_object, dramatic_zoom, animal_pet, product_reveal]}
+        language: {type: string, required: false, note: ISO 639-1}
+        min_views: {type: integer, required: false, min: 0}
+    test_request: {queryParams: {q: stop doing, limit: 1}}
+    price: {value: '25', currency: credit, per: 1, unit: call, note: '25 credits per call, an empty answer included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hooks"
+
+  - id: "virloai.shortform.hooks.templates"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.hooks.templates.json
+    capability: "shortform.hooks.templates"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hooks/library"
+    name: "Hook template library"
+    summary: "Browse hand-curated, fill-in-the-blank hook templates: the template, a filled-in example, why it works and its psychology tags."
+    input:
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 100, default: 20, note: items per page; the price is the same for any limit}
+        page: {type: integer, required: false, min: 1, default: 1}
+        category: {type: string, required: false, note: a library category slug}
+        psychology_tag: {type: string, required: false, note: 'curiosity, fomo, social_proof...'}
+        q: {type: string, required: false, note: 'free text over the template, example and notes'}
+    test_request: {queryParams: {limit: 1}}
+    price: {value: '10', currency: credit, per: 1, unit: call, note: '10 credits per call, an empty answer included'}
+    bill: {miss: charged}
+    miss: {when: {path: response.data, op: empty}}
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hooks"
+
+  - id: "virloai.shortform.hooks.types"
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/virloai.shortform.hooks.types.json
+    kind: "utility"
+    capability: "shortform.hooks.types"
+    platform: "shortform"
+    scope: "any_account"
+    method: "GET"
+    path: "/hooks/types"
+    name: "Hook types and how they perform"
+    summary: "List the hook types (question, bold claim, callout...) with each one's share of videos, views and Virality Score, overall or for one platform or category."
+    input:
+      queryParams:
+        platform: {type: string, required: false, enum: [tiktok, youtube, instagram], note: one platform; leave it out for all three}
+        category: {type: string, required: false, note: 'art_design, automotive, beauty, business_career, crafts_diy, education, entertainment, fashion, finance, fitness, food_beverage, gaming, health_wellness, home_garden, kids_content, lifestyle, music, news_politics, parenting_family, pets, real_estate, relationships_dating, religion_spirituality, science_nature, sports, tech, travel, other'}
+        dimension: {type: string, required: false, enum: [hook_type, visual_hook_type], default: hook_type}
+    test_request: {queryParams: {}}
+    price: {value: '0', currency: USD, unit: call}
+    settle: null
+    people_data: false
+    docs_url: "https://dev.virlo.ai/docs/hooks"

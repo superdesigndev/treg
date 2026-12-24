@@ -1,0 +1,109 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1446,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": true,
+      "warnings": [
+        "module: bluesky-post: 166 of the post's 8814 direct replies and 135 rows in all · left out: 32 by accounts that ask not to be shown to logged-out visitors, 0 removed · Bluesky gives a visitor only about the first 200 replies of a post"
+      ]
+    },
+    "recipe": "bluesky-post",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://public.api.bsky.app/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AQ3qglHw_N-IVE2NP-kZNEUr3IXqY5kbjc7bVoAHu7TJ-b85oe8dwkDBxO0F8xsI0gofNbVEo2jyCeHF6mO2UHr5OoB6ihD5I1AkeMgEixxCP_u3SUp7OQENo0ZxMovwiSXuMF8Qs1FbFpXibbdjtPikzLDVYIW9q_IiORgbxYKlqLudnznp1UqTLnZyV_Dkt7EbDcGviH7GJbCYeDsW05SdJKHO8-nxF1g",
+  "partial": true,
+  "request_id": "req_b9337b48c6d5574a",
+  "rows": [
+    {
+      "kind": "post",
+      "depth": 0,
+      "parent_id": null,
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l",
+      "text": "👋  Bluesky is an open social network that gives creators independence from platforms, developers the freedom to build, and users a choice in their experience. We're so excited to have you here! \n\nWe share Bluesky updates & news from this account. A quick orientation thread: 🧵✨",
+      "posted": "2024-10-17T07:06:51Z",
+      "likes": 63922,
+      "reposts": 9591,
+      "replies": 8814,
+      "quotes": 734,
+      "languages": [
+        "en"
+      ],
+      "links": [],
+      "images": [],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": null,
+      "author": "bsky.app",
+      "author_name": "Bluesky",
+      "author_id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+    },
+    {
+      "kind": "reply",
+      "depth": 1,
+      "parent_id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6oveex3ii2l",
+      "id": "at://did:plc:z72i7hdynmk6r22z27h6tvur/app.bsky.feed.post/3l6ovfftinx2m",
+      "url": "https://bsky.app/profile/bsky.app/post/3l6ovfftinx2m",
+      "text": "• Anyone can create and subscribe to feeds. There are 50k+ feeds here, like posts from mutuals, news, or cat photos!\n\nbsky.app/feeds\n\n• The Discover feed shows you posts that we think you'll like. Help us fine-tune it for you by using the \"Show more\" & \"Show less\" buttons in the three-dot menu.",
+      "posted": "2024-10-17T07:07:26Z",
+      "likes": 3246,
+      "reposts": 283,
+      "replies": 63,
+      "quotes": 41,
+      "languages": [
+        "en"
+      ],
+      "links": [
+        "https://bsky.app/feeds"
+      ],
+      "images": [],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3l6oveex3ii2l",
+      "author": "bsky.app",
+      "author_name": "Bluesky",
+      "author_id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka"
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "took_ms": 1447,
+  "tool": "bluesky-post",
+  "usage": {
+    "credits": 0.45
+  }
+}

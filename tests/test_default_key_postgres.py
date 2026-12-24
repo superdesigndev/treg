@@ -9,8 +9,7 @@ import asyncio
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import delete, event, func
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import delete, func
 from sqlmodel import select
 
 from treg.api import app
@@ -89,15 +88,7 @@ async def test_two_sessions_creating_the_default_key_both_get_the_same_key(local
 
 
 @pytest.mark.parametrize("road", ["/auth/me", "/call/nope/x"])
-async def test_concurrent_first_requests_with_a_new_membership_token_do_not_fail(
-    local_postgres, monkeypatch, road,
-):
-    violations: list[int] = []
-
-    def on_error(ctx):
-        if "uq_apikey_default_membership" in str(ctx.original_exception):
-            violations.append(1)
-
+async def test_concurrent_authentication_never_creates_a_missing_default(local_postgres, road):
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as client:
         signup = await verified_signup(client, json={"email": "burst@example.dev"})
         assert signup.status_code == 200, signup.text
@@ -106,42 +97,12 @@ async def test_concurrent_first_requests_with_a_new_membership_token_do_not_fail
         assert created.status_code == 200, created.text
         team_token, org_id = created.json()["token"], created.json()["org_id"]
         headers = {"X-Treg-Token": team_token}
-        expected = (await client.get(road, headers=headers)).status_code
-        assert expected < 500
+        assert (await client.get(road, headers=headers)).status_code != 401
         async with session_maker() as db:
             membership_id = (await db.execute(
                 select(Membership.id).where(Membership.org_id == org_id))).scalars().first()
         await _drop_keys(membership_id)
 
-        # Hold every request between its read of the default key and its insert until all have read,
-        # so each sees no row: the interleaving that two processes meet by chance.
-        barrier = asyncio.Barrier(PARALLEL)
-        real_flush = AsyncSession.flush
-        released = False
-
-        async def flush(self, *args, **kwargs):
-            nonlocal released
-            if not released and any(
-                isinstance(o, ApiKey) and o.kind == managed_keys.DEFAULT_KIND for o in self.new
-            ):
-                try:
-                    await asyncio.wait_for(barrier.wait(), 5)
-                except (asyncio.TimeoutError, asyncio.BrokenBarrierError):
-                    pass
-                released = True
-            return await real_flush(self, *args, **kwargs)
-
-        monkeypatch.setattr(AsyncSession, "flush", flush)
-
-        engine = session_maker.kw["bind"].sync_engine
-        event.listen(engine, "handle_error", on_error)
-        try:
-            results = await asyncio.gather(*[
-                client.get(road, headers=headers) for _ in range(PARALLEL)
-            ])
-        finally:
-            event.remove(engine, "handle_error", on_error)
-    assert [r.status_code for r in results] == [expected] * PARALLEL
-    assert await _default_key_count(membership_id) == 1
-    # The race really happened: every request but the winner met the unique index and recovered.
-    assert len(violations) == PARALLEL - 1
+        results = await asyncio.gather(*(client.get(road, headers=headers) for _ in range(PARALLEL)))
+    assert [r.status_code for r in results] == [401] * PARALLEL
+    assert await _default_key_count(membership_id) == 0

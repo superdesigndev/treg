@@ -225,6 +225,6 @@ endpoints:
     reserve: {rows: {param: body.limit, max: 20}}
     settle: {count: {path: response.results}}
     # A 204 carries no result and is free; every other answer is charged by its count.
-    bill: {error: charged}
+    bill: {miss: free, error: charged}
     docs_url: https://docs.tavily.com/documentation/api-reference/endpoint/crawl
     example_response: examples/tavily.web.crawl.json

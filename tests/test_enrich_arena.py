@@ -10,6 +10,7 @@ from treg import crypto
 from treg.application import arena
 from treg.application.call import service
 from treg.domain import arena as rules
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import ArenaEvaluation, ArenaRun, AsyncTaskRecord, Hold, LedgerEntry
 from treg.timeutil import utcnow_naive
@@ -68,13 +69,13 @@ async def test_wiza_async_email_finder_completes_inside_arena(clients, monkeypat
     quote = await plan(clients, providers=["wiza"])
     assert quote["providers"] == [{
         "provider": "wiza", "endpoint_id": "wiza.people.email.find", "tier": "platform",
-        "price_type": "per_success", "estimate_micro": 75_000,
+        "price_type": "per_success", "estimate_micro": 50_000,
     }]
     result = await finish(clients, quote)
     attempt = result["results"][0]
     assert attempt["state"] == "hit"
     assert attempt["output"]["email"] == "test@example.com"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] == 50_000
     assert [call[1] for call in seen] == ["POST", "GET"]
     get_settings.cache_clear()
@@ -134,7 +135,7 @@ async def test_wiza_arena_timeout_is_shown_as_pending_with_reservation(clients, 
     result = await finish(clients, await plan(clients, mode="waterfall", providers=["wiza"]))
     attempt = result["results"][0]
     assert attempt["state"] == "pending"
-    assert attempt["reserved_micro"] == 75_000
+    assert attempt["reserved_micro"] == 50_000
     assert attempt["charged_micro"] is None and result["charge_pending"] is True
     assert attempt["call_ref"] and attempt["task_id"] == "778"
     assert len(seen) == 1
@@ -248,6 +249,27 @@ async def test_batch_waterfall_stops_per_entry_and_manual_uses_correct_identity(
     assert seen[-1][2]["domain"] == "example.com"
     assert len(seen) == 4
     assert (await clients.post(path + "/plan")).status_code == 409
+
+
+async def test_a_vendor_renamed_since_the_run_can_still_be_tried(clients, enrichment_on, monkeypatch):
+    monkeypatch.setattr(service, "relay", _relay_by_provider({
+        "tomba": [(200, TOMBA_HIT)], "hunter": [(200, HUNTER_HIT)]}, []))
+    result = await finish(clients, await plan(clients, mode="waterfall"))
+    remaining = result["results"][1]
+    async with session_maker() as db:
+        row = await db.get(ArenaRun, result["id"])
+        payload = arena._unpack(row.payload)
+        saved = next(a for a in payload["attempts"] if a["id"] == remaining["id"])
+        monkeypatch.setitem(catalog_store.load().id_aliases, "hunter.former", saved["endpoint_id"])
+        saved["endpoint_id"] = "hunter.former"
+        row.payload = arena._pack(payload)
+        await db.commit()
+    path = f"/arena/runs/{result['id']}/attempts/{remaining['id']}"
+    q = (await clients.post(path + "/plan")).json()
+    assert (await clients.post(path + "/start", json={"quote_id": q["id"]})).status_code == 200
+    if task := arena._owners.get(result["id"]):
+        await task
+    assert (await clients.get(f"/arena/runs/{result['id']}")).json()["results"][1]["state"] == "hit"
 
 
 async def test_batch_waterfall_admits_first_step_for_every_entry(clients, enrichment_on, monkeypatch):
@@ -1407,6 +1429,8 @@ def _verifier_prices(monkeypatch, usd: dict[str, float]):
     for provider, value in usd.items():
         endpoint = by_id[f'{provider}.people.email.verify']
         monkeypatch.setitem(endpoint, 'cost', {**endpoint['cost'], 'value': value, 'currency': 'USD'})
+        if 'price' in endpoint:
+            monkeypatch.setitem(endpoint, 'price', {**endpoint['price'], 'value': str(value), 'currency': 'USD'})
 
 
 async def test_cheapest_verifier_is_selected_and_charged_for_auto_verification(clients, enrichment_on, monkeypatch):

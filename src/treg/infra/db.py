@@ -5,17 +5,23 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from functools import cache
 from importlib import import_module
 
-from asyncpg.exceptions import CannotConnectNowError, TooManyConnectionsError
+from asyncpg.exceptions import (CannotConnectNowError, ConnectionDoesNotExistError, ConnectionFailureError,
+                                PostgresConnectionError, PostgresError,
+                               TooManyConnectionsError)
+from asyncpg.exceptions import InterfaceError as AsyncpgInterfaceError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
-from sqlalchemy.exc import DBAPIError, InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool
+from sqlalchemy.engine import make_url
+from sqlalchemy.pool import AsyncAdaptedQueuePool, NullPool
+from sqlalchemy.util import greenlet_spawn
 from sqlmodel import SQLModel
 
 from ..config import get_settings
@@ -28,7 +34,9 @@ from . import money_trace
 _db_url = get_settings().database_url
 _read_db_url = get_settings().read_database_url
 _is_sqlite = _db_url.startswith("sqlite")
-_background_url = "" if _is_sqlite else get_settings().background_database_url
+_pooler_urls = {} if _is_sqlite else {
+    name: url for name, url in (("api", get_settings().api_database_url),
+                                ("background", get_settings().background_database_url)) if url}
 
 
 # THREE PRIMARY POOLS, ONE DATABASE — a bulkhead. Each class of work can exhaust only its own slots, so
@@ -40,7 +48,7 @@ _background_url = "" if _is_sqlite else get_settings().background_database_url
 #
 # The two numbers cost different things. A pool opens connections lazily, never at startup, and
 # keeps up to `pool_size` of them open after they are returned, so once a process has been that
-# busy it holds them while idle, old processes included during a rolling deploy. Overflow
+# busy it holds them until `trim_idle_connections` sees they are not needed. Overflow
 # connections close on return, so they cost only while in use, at the price of a fresh connect per
 # burst. Moving capacity from `pool_size` to `max_overflow` lowers what stays open after traffic
 # subsides; the peak under full load is still `pool_size + max_overflow`.
@@ -135,6 +143,29 @@ def is_db_busy(exc: BaseException) -> bool:
     return False
 
 
+def is_recovery_conflict(exc: BaseException) -> bool:
+    """True when a replica cancelled the statement because it held up replaying the primary's WAL.
+    `exc` is the SQLAlchemy wrapper, or a bare asyncpg error: one raised while connecting or while
+    a stream is read arrives unwrapped."""
+    driver = exc.orig if isinstance(exc, DBAPIError) else exc
+    return (getattr(driver, "sqlstate", None) == _SERIALIZATION_FAILURE
+            and "conflict with recovery" in str(driver).lower())
+
+
+def is_connection_lost(exc: BaseException) -> bool:
+    """True when the server closed the connection under `exc`. A replica does that to a session in
+    its way between two statements (or two fetches of a stream): the reason goes to the server's
+    log, and the client only learns the connection is closed."""
+    seen: set[int] = set()
+    while exc is not None and id(exc) not in seen:
+        if isinstance(exc, (ConnectionDoesNotExistError, ConnectionFailureError)) or (
+                isinstance(exc, AsyncpgInterfaceError) and "connection is closed" in str(exc).lower()):
+            return True
+        seen.add(id(exc))
+        exc = getattr(exc, "orig", None) or exc.__cause__
+    return False
+
+
 def answers_db_busy(exc: BaseException) -> bool:
     """True when the application-wide handlers answer `exc` with the typed busy 503: one of
     `DB_BUSY_ERRORS`, or a `DB_BUSY_WRAPPERS` wrapper carrying one. Any other error type, even one
@@ -152,13 +183,12 @@ def connection_budget(workers: int | None = None) -> dict[str, int]:
     compared with the database's `max_connections` with headroom left.
 
     `retained_per_process` counts only `pool_size`: the most connections a process keeps open
-    after its load subsides, reached once it has used that many at the same moment. It is not
-    opened at startup.
+    after its load subsides, until `trim_idle_connections` closes them. It is not opened at startup.
 
-    The background pool is excluded when `background_database_url` routes it through a pooler: the
-    database sees the pooler's server connections for it, not its client connections.
+    A pool that `api_database_url` or `background_database_url` routes through a pooler is
+    excluded: the database sees the pooler's server connections for it, not its client connections.
     """
-    direct = [name for name in _PRIMARY_POOL_NAMES if not (name == "background" and _background_url)]
+    direct = [name for name in _PRIMARY_POOL_NAMES if name not in _pooler_urls]
     per_process = sum(POOL_SPECS[name]["pool_size"] + POOL_SPECS[name]["max_overflow"]
                       for name in direct)
     retained_per_process = sum(POOL_SPECS[name]["pool_size"] for name in direct)
@@ -179,15 +209,15 @@ def log_connection_budget() -> None:
     budget = connection_budget()
     pools = {name: f"{name} {POOL_SPECS[name]['pool_size']}+{POOL_SPECS[name]['max_overflow']}"
              for name in _PRIMARY_POOL_NAMES}
-    pooled = pools.pop("background") if _background_url else None
+    pooled = ", ".join(f"{pools.pop(name)} connects through TREG_{name.upper()}_DATABASE_URL"
+                       for name in _PRIMARY_POOL_NAMES if name in _pooler_urls)
     logging.getLogger("treg").info(
         "db pools per process: %s = %d; x%d workers = %d per instance at full load, %d retained once "
         "idle; a rolling deploy adds the new generation to the old one on every instance it "
         "replaces; compare with the database connection ceiling%s",
         ", ".join(pools.values()), budget["per_process"], budget["workers"], budget["per_instance"],
         budget["retained_per_instance"],
-        f"; {pooled} connects through TREG_BACKGROUND_DATABASE_URL, outside these totals"
-        if pooled else "")
+        f"; {pooled}, outside these totals" if pooled else "")
 
 
 def _abort_socket_after_close(dialect) -> None:
@@ -213,31 +243,130 @@ def _abort_socket_after_close(dialect) -> None:
         setattr(dialect, name, closed_for_good)
 
 
-def _new_engine(name: str, url: str | None = None, *, pooled: bool = False):
+_POOL_TIMEOUT_S = 5
+
+# `trim_idle_connections` looks back this many passes, so a pass runs every idle time / this.
+_TRIM_PASSES = 3
+
+
+class _TrimmedPool(AsyncAdaptedQueuePool):
+    """A pool that knows how many connections were in use at once lately, and gives up the rest.
+
+    SQLAlchemy's pool never closes a connection for being idle: `pool_recycle` acts only on the
+    next checkout, and a process that gets no more traffic makes none."""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self._peaks: deque[int] = deque([0] * _TRIM_PASSES, maxlen=_TRIM_PASSES)
+
+    def _note_use(self) -> None:
+        self._peaks[-1] = max(self._peaks[-1], self.checkedout())
+
+    def _inc_overflow(self) -> bool:
+        # A new connection takes its slot before it is open, and others may be returned meanwhile:
+        # counted only once open, the peak would miss that they were all needed at once.
+        taken = super()._inc_overflow()
+        self._note_use()
+        return taken
+
+    def _do_get(self):
+        record = super()._do_get()
+        self._note_use()
+        return record
+
+    def take_idle(self) -> list:
+        """Remove the idle connections beyond the peak of the last `_TRIM_PASSES` passes, always
+        keeping one, and return them for the caller to close. Nothing here awaits, so no checkout
+        runs in between. Their slots are free at once: a checkout that needs one opens a new
+        connection instead of waiting for the close, so for that moment the server can hold more
+        than the pool's cap."""
+        in_use = self.checkedout()
+        spare = self.checkedin() - (max(1, in_use, *self._peaks) - in_use)
+        self._peaks.append(in_use)
+        taken = []
+        for _ in range(spare):
+            taken.append(self._pool.get(False))   # the least recently used first
+            self._dec_overflow()
+        return taken
+
+
+def _wait_for_a_server_on_checkout(engine) -> None:
+    """A transaction-pooling PgBouncer hands out a client connection at once and queues the first
+    statement until a server connection is free, up to its `query_wait_timeout`, then closes the
+    client connection. So every checkout makes one round trip, bounded like `pool_timeout`: a pooler
+    with no free server becomes the same `PoolTimeoutError`, and the pool replaces a dead connection
+    as a pre-ping would."""
+    @event.listens_for(engine.sync_engine, "checkout")
+    def wait_for_a_server(dbapi_connection, _record, _proxy) -> None:
+        try:
+            dbapi_connection.await_(
+                dbapi_connection._connection.execute("SELECT 1", timeout=_POOL_TIMEOUT_S))
+        except TimeoutError as exc:
+            # asyncpg's graceful close waits for the cancel of the queued statement, which the
+            # pooler answers only once a server is free.
+            dbapi_connection._connection.terminate()
+            raise PoolTimeoutError(
+                f"the pooler had no free server connection within {_POOL_TIMEOUT_S} s") from exc
+        except (PostgresConnectionError, AsyncpgInterfaceError, OSError) as exc:
+            raise DisconnectionError(str(exc)) from exc
+
+
+def _application_name(connection: str, pooled: bool = False) -> str:
+    """The `application_name` of a pool's or a single-use connection's sessions. Through a pooler it
+    is the service's alone: PgBouncer sets a server connection's `application_name` again whenever
+    the next client's differs, so one name per service keeps that off every transaction."""
+    service = get_settings().database_application_name or "treg"
+    return service if pooled else f"{service}:{connection}"
+
+
+def _new_engine(name: str, url: str | None = None):
     """One pooled engine per `POOL_SPECS` entry.
 
     `pool_timeout` is 5 s, not SQLAlchemy's default 30: a request that cannot get a slot is treg
     saturated, and the caller should hear that fast and typed (`bootstrap_handlers` maps the
     TimeoutError to a `503 treg_saturated` with Retry-After) rather than wait 30 s for an anonymous
     500. Slots only bound concurrent DB PHASES, which are milliseconds — a `/call/` holds no
-    connection during its upstream round trip (`call_tool` commits before `relay()`)."""
+    connection during its upstream round trip (`call_tool` commits before `relay()`).
+
+    A pool that `_pooler_urls` routes through a pooler waits for a server on checkout instead of
+    pre-pinging (`_wait_for_a_server_on_checkout`)."""
     spec = POOL_SPECS[name]
-    db_url = url or _db_url
+    pooled = url is None and name in _pooler_urls
+    db_url = url or _pooler_urls.get(name) or _db_url
     kwargs: dict = {"future": True}
     is_sqlite = db_url.startswith("sqlite")
     if not is_sqlite:
         kwargs.update(
-            pool_pre_ping=True, pool_recycle=300, pool_timeout=5,
+            pool_pre_ping=not pooled, pool_recycle=300, pool_timeout=_POOL_TIMEOUT_S,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
+            poolclass=_TrimmedPool,
         )
+    server_settings: dict[str, str] = {}
+    if not is_sqlite:
+        server_settings["application_name"] = _application_name(name, pooled)
     if name == "read" and not is_sqlite:
         # A guard against accidental writes, including when the URL points at a writable server.
         # Use a replica/read-only database role as the access boundary, not this session default.
-        kwargs["connect_args"] = {"server_settings": {"default_transaction_read_only": "on"}}
+        server_settings["default_transaction_read_only"] = "on"
+    if server_settings:
+        kwargs["connect_args"] = {"server_settings": server_settings}
     engine = create_async_engine(db_url, **kwargs)
     if engine.dialect.driver == "asyncpg":
         _abort_socket_after_close(engine.dialect)
     money_trace.install_engine(engine.sync_engine, pool_name=name, pooled=pooled)
+    if pooled:
+        _wait_for_a_server_on_checkout(engine)
+    if is_sqlite and name != "read":
+        # SQLite's default journal makes a commit wait for every open read and blocks new reads
+        # meanwhile, up to the 5 s lock timeout ("database is locked"). WAL lets reads and the one
+        # writer proceed together.
+        @event.listens_for(engine.sync_engine, "connect")
+        def write_ahead_log(connection, _record):
+            cursor = connection.cursor()
+            try:
+                cursor.execute("PRAGMA journal_mode = WAL")
+            finally:
+                cursor.close()
     if name == "read" and is_sqlite:
         # Keep this on the dedicated reader even when both URLs name the same SQLite file.
         # Applying it to the shared primary engine would also disable application writes.
@@ -253,8 +382,7 @@ def _new_engine(name: str, url: str | None = None, *, pooled: bool = False):
 
 _engine = _new_engine("api")
 _admin_engine = _new_engine("admin")
-_background_engine = _new_engine("background", _background_url or None,
-                                 pooled=bool(_background_url))
+_background_engine = _new_engine("background")
 
 if _is_sqlite:
     # No pool to protect, and file-level write locks it cannot share: three engines against one file
@@ -267,6 +395,35 @@ _read_engine = _new_engine("read", _read_db_url) if _read_db_url else _engine
 if _read_db_url:
     _engines += (_read_engine,)
     _POOL_NAMES += ("read",)
+
+
+async def _close_idle(record) -> None:
+    try:
+        async with asyncio.timeout(_POOL_TIMEOUT_S):
+            await greenlet_spawn(record.close)
+    except Exception:
+        logging.getLogger("treg").warning("closing an idle database connection failed", exc_info=True)
+
+
+async def trim_idle_connections() -> None:
+    """Close the connections each direct primary pool has not needed for `db_pool_idle_s`.
+
+    For a rolling deploy: the old processes stop getting requests well before they exit, and what
+    they keep open counts against the database's ceiling while the new ones fill their pools. Under
+    traffic a pool's recent peak is what it needs, so it closes little and does not reconnect for
+    every burst. A pool behind a pooler is left alone: its idle client connections hold no server
+    connection."""
+    idle_s = get_settings().db_pool_idle_s
+    pools = [engine for name, engine in zip(_PRIMARY_POOL_NAMES, _engines) if name not in _pooler_urls]
+    if _is_sqlite or not idle_s:
+        return
+    while True:
+        await asyncio.sleep(idle_s / _TRIM_PASSES)
+        try:
+            idle = [record for engine in pools for record in engine.sync_engine.pool.take_idle()]
+            await asyncio.gather(*(_close_idle(record) for record in idle))
+        except Exception:
+            logging.getLogger("treg").exception("idle connection trim pass failed")
 
 
 def pool_snapshot() -> dict[str, dict[str, int]]:
@@ -331,12 +488,13 @@ async def commit_loss_tolerant(session: AsyncSession) -> None:
 
 
 @asynccontextmanager
-async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
-    """An API-pool connection on which each statement is its own transaction: the database commits
+async def autocommit_connection(*, background: bool = False) -> AsyncIterator[AsyncConnection]:
+    """An API-pool (or `background`-pool) connection on which each statement is its own transaction: the database commits
     it before it answers, so a row lock the statement takes is never held while this process gets
     back to the connection to send `COMMIT`. The pool restores the default isolation level on
     check-in."""
-    async with session_maker.kw["bind"].connect() as connection:
+    maker = background_session_maker if background else session_maker
+    async with maker.kw["bind"].connect() as connection:
         yield await connection.execution_options(isolation_level="AUTOCOMMIT")
 
 
@@ -346,14 +504,14 @@ async def only_one_run(key: int) -> AsyncIterator[bool]:
 
     PostgreSQL: the lock lives on one server session for the whole run, a connection of its own
     opened outside every pool (idle between its two statements, so it pins no snapshot, and with
-    `idle_session_timeout` off), so the job's own work keeps every slot of a one-connection pool. It goes to the API URL, which never
-    goes through a transaction pooler. SQLite has no such lock: always True, and only the scheduler
-    keeps two runs apart."""
-    bind = session_maker.kw["bind"]
-    if bind.dialect.name != "postgresql":
+    `idle_session_timeout` off), so the job's own work keeps every slot of a one-connection pool. It
+    goes to `database_url`, never through a transaction pooler. SQLite has no such lock: always
+    True, and only the scheduler keeps two runs apart."""
+    if _is_sqlite:
         yield True
         return
-    engine = create_async_engine(bind.url, poolclass=NullPool)
+    engine = create_async_engine(_db_url, poolclass=NullPool, connect_args={
+        "server_settings": {"application_name": _application_name("run-lock")}})
     try:
         async with engine.connect() as connection:
             await connection.execute(text("SET idle_session_timeout = 0"))
@@ -366,6 +524,45 @@ async def only_one_run(key: int) -> AsyncIterator[bool]:
                 if got:
                     await connection.execute(text("SELECT pg_advisory_unlock(:key)"), {"key": key})
                     await connection.commit()
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def own_connection_session(connect_timeout_s: float, statement_timeout_s: float
+                                 ) -> AsyncIterator[AsyncSession]:
+    """A session on a connection of its own to the primary (the API URL), opened outside every pool
+    and closed after use, for a reader that must still work while the pools are exhausted. Each
+    statement of the session's first transaction is cut off by the server after
+    `statement_timeout_s`. SQLite: an API session."""
+    bind = session_maker.kw["bind"]
+    if bind.dialect.name != "postgresql":
+        async with session_maker() as db:
+            yield db
+        return
+    pooled = bind.url in {make_url(url) for url in _pooler_urls.values()}
+    connect_args = {"timeout": connect_timeout_s, "command_timeout": statement_timeout_s + 1,
+                    "server_settings": {"application_name": _application_name("own", pooled)}}
+    engine = create_async_engine(bind.url, poolclass=NullPool, connect_args=connect_args)
+    try:
+        async with AsyncSession(engine, expire_on_commit=False) as db:
+            await db.execute(text(f"SET LOCAL statement_timeout = {int(statement_timeout_s * 1000)}"))
+            yield db
+    finally:
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def own_connection(url, **server_settings: str) -> AsyncIterator:
+    """An AUTOCOMMIT connection to `url` of its own, opened outside every pool with these session
+    settings and closed after: for a statement that cannot run in a transaction block (`DETACH
+    PARTITION ... CONCURRENTLY`), so `SET LOCAL` cannot bound it, and no pooled connection (or a
+    transaction pooler in front of one) may carry its settings to another statement."""
+    engine = create_async_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
+                                 connect_args={"server_settings": server_settings})
+    try:
+        async with engine.connect() as connection:
+            yield connection
     finally:
         await engine.dispose()
 
@@ -411,27 +608,35 @@ _IDENTITY_FIELDS = ("database", "role", "schema", "server start")
 _DRIVER_STATEMENTS = text(r"SELECT count(*) FROM pg_prepared_statements WHERE name LIKE '\_\_asyncpg\_%'")
 
 
-async def verify_background_database() -> None:
-    """`background_database_url` reaches the database `database_url` does, as the same role and
-    schema, and keeps asyncpg's prepared statements usable across transactions. A wrong URL, or a
-    pooler that would hand a statement prepared on one server connection to another, refuses to
-    start instead of failing background writes later."""
-    if not _background_url:
+async def verify_pooler_databases() -> None:
+    """`api_database_url` and `background_database_url` reach the database `database_url` does, as
+    the same role and schema, and keep asyncpg's prepared statements usable across transactions. A
+    wrong URL, or a pooler that would hand a statement prepared on one server connection to another,
+    refuses to start instead of failing writes later."""
+    if not _pooler_urls:
         return
-    async with _engine.connect() as connection:
-        direct = tuple((await connection.execute(_IDENTITY)).one())
-    async with _background_engine.connect() as connection:
-        routed = tuple((await connection.execute(_IDENTITY)).one())
-        passed_through = (await connection.execute(_DRIVER_STATEMENTS)).scalar_one()
-    if routed != direct:
-        differences = ", ".join(f"{field} {mine!r} instead of {theirs!r}" for field, mine, theirs
-                                in zip(_IDENTITY_FIELDS, routed, direct) if mine != theirs)
-        raise RuntimeError(f"TREG_BACKGROUND_DATABASE_URL reaches {differences} (TREG_DATABASE_URL)")
-    if passed_through:
-        raise RuntimeError(
-            "TREG_BACKGROUND_DATABASE_URL passes asyncpg's prepared statements to the server under "
-            "their own names: it must be a transaction-pooling PgBouncer with prepared statement "
-            "support (1.21 or later, max_prepared_statements above 0)")
+    engine = create_async_engine(_db_url, poolclass=NullPool)
+    try:
+        async with engine.connect() as connection:
+            direct = tuple((await connection.execute(_IDENTITY)).one())
+    finally:
+        await engine.dispose()
+    for name, pooled in (("api", _engine), ("background", _background_engine)):
+        if name not in _pooler_urls:
+            continue
+        setting = f"TREG_{name.upper()}_DATABASE_URL"
+        async with pooled.connect() as connection:
+            routed = tuple((await connection.execute(_IDENTITY)).one())
+            passed_through = (await connection.execute(_DRIVER_STATEMENTS)).scalar_one()
+        if routed != direct:
+            differences = ", ".join(f"{field} {mine!r} instead of {theirs!r}" for field, mine, theirs
+                                    in zip(_IDENTITY_FIELDS, routed, direct) if mine != theirs)
+            raise RuntimeError(f"{setting} reaches {differences} (TREG_DATABASE_URL)")
+        if passed_through:
+            raise RuntimeError(
+                f"{setting} passes asyncpg's prepared statements to the server under their own "
+                "names: it must be a transaction-pooling PgBouncer with prepared statement support "
+                "(1.21 or later, max_prepared_statements above 0)")
 
 
 async def verify_db() -> None:
@@ -451,7 +656,7 @@ async def verify_db() -> None:
             "TREG_SECRET_KEY unset - using an EPHEMERAL key; stored secrets will not survive a restart."
         )
 
-    await verify_background_database()
+    await verify_pooler_databases()
     async with _engine.connect() as connection:
         revision = await connection.run_sync(_current_revision)
 
@@ -640,16 +845,8 @@ async def get_admin_read_session() -> AsyncIterator[AsyncSession]:
     polled admin report cannot hold the read pool the dashboard reports share.
     """
     maker = read_session_maker if _read_db_url else admin_session_maker
-    async with maker() as session:
-        if session.get_bind().dialect.name == "postgresql":
-            await session.execute(text(
-                f"SET LOCAL statement_timeout = {_ADMIN_READ_STATEMENT_TIMEOUT_MS}"))
-        try:
-            yield session
-        except DBAPIError as exc:
-            if _canceled_by_timeout(exc):
-                raise ReportBusy("timeout") from exc
-            raise
+    async with maker() as session, _report_queries(session, _ADMIN_READ_STATEMENT_TIMEOUT_MS):
+        yield session
 
 
 _REPORT_SLOTS = 2
@@ -657,15 +854,32 @@ _REPORT_WAIT_S = 1.0
 _REPORT_STATEMENT_TIMEOUT_MS = 15_000
 _REPORT_DEADLINE_S = 15.0
 _QUERY_CANCELED = "57014"
+_SERIALIZATION_FAILURE = "40001"
 _report_gate: tuple[object, asyncio.Semaphore] | None = None
 
 
 class ReportBusy(Exception):
-    """A dashboard report was refused before checkout, or cut off by its timeout or deadline."""
+    """A full gate, timeout or replica recovery conflict interrupted a report."""
 
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+@asynccontextmanager
+async def _report_queries(session: AsyncSession, timeout_ms: int) -> AsyncIterator[None]:
+    try:
+        if session.get_bind().dialect.name == "postgresql":
+            await session.execute(text(f"SET LOCAL statement_timeout = {timeout_ms}"))
+        yield
+    except (DBAPIError, PostgresError) as exc:
+        # Connect-time asyncpg errors arrive unwrapped instead of DBAPIError.
+        driver = exc.orig if isinstance(exc, DBAPIError) else exc
+        if getattr(driver, "sqlstate", None) == _QUERY_CANCELED:
+            raise ReportBusy("timeout") from exc
+        if is_recovery_conflict(exc):
+            raise ReportBusy("conflict") from exc
+        raise
 
 
 def _report_slots() -> asyncio.Semaphore:
@@ -693,8 +907,7 @@ def _admin_report_slots() -> asyncio.Semaphore:
 async def get_admin_report_session() -> AsyncIterator[AsyncSession]:
     """Whole-window admin aggregates (archive read-out, reconcile): the configured reader,
     otherwise the admin pool, one at a time per process, each statement capped at
-    `_ADMIN_REPORT_STATEMENT_TIMEOUT_MS`. A taken slot or a timeout raises `ReportBusy`. The
-    statement timeout is what stops the query: a client that gives up does not cancel it.
+    `_ADMIN_REPORT_STATEMENT_TIMEOUT_MS`. A client that gives up does not cancel the query.
     Authorization must finish on `get_admin_session` first."""
     slots = _admin_report_slots()
     try:
@@ -704,23 +917,10 @@ async def get_admin_report_session() -> AsyncIterator[AsyncSession]:
         raise ReportBusy("busy") from exc
     try:
         maker = read_session_maker if _read_db_url else admin_session_maker
-        async with maker() as session:
-            if session.get_bind().dialect.name == "postgresql":
-                await session.execute(text(
-                    f"SET LOCAL statement_timeout = {_ADMIN_REPORT_STATEMENT_TIMEOUT_MS}"))
-            try:
-                yield session
-            except DBAPIError as exc:
-                if _canceled_by_timeout(exc):
-                    raise ReportBusy("timeout") from exc
-                raise
+        async with maker() as session, _report_queries(session, _ADMIN_REPORT_STATEMENT_TIMEOUT_MS):
+            yield session
     finally:
         slots.release()
-
-
-def _canceled_by_timeout(exc: BaseException) -> bool:
-    return (isinstance(exc, DBAPIError)
-            and getattr(exc.orig, "sqlstate", None) == _QUERY_CANCELED)
 
 
 async def get_report_session() -> AsyncIterator[AsyncSession]:
@@ -740,16 +940,12 @@ async def get_report_session() -> AsyncIterator[AsyncSession]:
     try:
         async with read_session_maker() as session:
             try:
-                async with asyncio.timeout(_REPORT_DEADLINE_S):
-                    if session.get_bind().dialect.name == "postgresql":
-                        await session.execute(text(
-                            f"SET LOCAL statement_timeout = {_REPORT_STATEMENT_TIMEOUT_MS}"))
+                async with (
+                    asyncio.timeout(_REPORT_DEADLINE_S),
+                    _report_queries(session, _REPORT_STATEMENT_TIMEOUT_MS),
+                ):
                     yield session
             except TimeoutError as exc:
                 raise ReportBusy("timeout") from exc
-            except DBAPIError as exc:
-                if _canceled_by_timeout(exc):
-                    raise ReportBusy("timeout") from exc
-                raise
     finally:
         slots.release()

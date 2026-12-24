@@ -1,0 +1,129 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1798,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": false,
+      "warnings": [
+        "module: bluesky-profile: bsky.app · 980 posts in all · 94 rows read · 5 reposts left out: their authors ask not to be shown to logged-out visitors"
+      ]
+    },
+    "recipe": "bluesky-profile",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://public.api.bsky.app/…"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "units": 3
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AT-GnVOMH10BpwArV5WFb--MZwnZAbQw1015ZOiecVesHQQup52Ms09nSx_lEdoBWd3Mxot9SpmJfMk4irCyx6SwlIqOmsxuK5aZrzG4Js2vqn_NraiY-KR-2ByLs3Erxg2JPXj1MBqjpSOuZmQKi93EzPVMHgUB5YnA_feuww-vbYZyiPqhFLYKrkO9WVbqowIBSnW9BTOfzX8",
+  "request_id": "req_e3f3b1f849e7c38b",
+  "rows": [
+    {
+      "id": "at://did:plc:4dtbz2ivhp5app3sbntcccxc/app.bsky.feed.post/3n5bsz26p2h22",
+      "url": "https://bsky.app/profile/status.bsky.app/post/3n5bsz26p2h22",
+      "text": "We are upgrading servers to install holiday cheer. There may be slight delays in posting or post visibility during this time.\n\nstatus.bsky.app",
+      "posted": "2026-12-22T19:47:19Z",
+      "likes": 937,
+      "reposts": 97,
+      "replies": 34,
+      "quotes": 28,
+      "languages": [],
+      "links": [
+        "https://status.bsky.app"
+      ],
+      "images": [],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": null,
+      "author": "status.bsky.app",
+      "author_name": "Bluesky Status",
+      "author_id": "did:plc:4dtbz2ivhp5app3sbntcccxc",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:4dtbz2ivhp5app3sbntcccxc/bafkreiaujega2zpznkf764e24ogagrgr772tv5qcpdgyhctir2ae4oef6q",
+      "is_repost": true,
+      "reposted_at": "2026-12-22T19:49:00Z",
+      "handle": "bsky.app",
+      "name": "Bluesky",
+      "account_id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "bio": "official Bluesky account (check username👆)\n\nBugs, feature requests, feedback: support@bsky.app",
+      "followers": 36359032,
+      "following": 72,
+      "posts_count": 980,
+      "verified": true,
+      "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+      "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+      "joined": "2023-04-12T04:53:57Z"
+    },
+    {
+      "id": "at://did:plc:srnkqtcpptdtesojmwbgoek2/app.bsky.feed.post/3n56lpy3egk2z",
+      "url": "https://bsky.app/profile/rodger.bsky.social/post/3n56lpy3egk2z",
+      "text": "happy birthday to basketball, played for the first time on this day, December 21, 1891, 135 years ago! \n\nshare a picture of a basketball to wish basketball a happy birthday",
+      "posted": "2026-12-21T12:59:00Z",
+      "likes": 2325,
+      "reposts": 401,
+      "replies": 184,
+      "quotes": 409,
+      "languages": [
+        "en"
+      ],
+      "links": [],
+      "images": [
+        "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:srnkqtcpptdtesojmwbgoek2/bafkreiddpev3jqcxpchxzemm56qrxcpue7ral5x5yes5ppnsrnjykfqktm"
+      ],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": null,
+      "author": "rodger.bsky.social",
+      "author_name": "Rodger Sherman",
+      "author_id": "did:plc:srnkqtcpptdtesojmwbgoek2",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:srnkqtcpptdtesojmwbgoek2/bafkreicr3xfn2q4rkwun45esimkx2a66ze34jct5t7obilp5cmadebuxa4",
+      "is_repost": true,
+      "reposted_at": "2026-12-21T15:53:53Z",
+      "handle": "bsky.app",
+      "name": "Bluesky",
+      "account_id": "did:plc:z72i7hdynmk6r22z27h6tvur",
+      "bio": "official Bluesky account (check username👆)\n\nBugs, feature requests, feedback: support@bsky.app",
+      "followers": 36359032,
+      "following": 72,
+      "posts_count": 980,
+      "verified": true,
+      "avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreihwihm6kpd6zuwhhlro75p5qks5qtrcu55jp3gddbfjsieiv7wuka",
+      "banner": "https://cdn.bsky.app/img/banner/plain/did:plc:z72i7hdynmk6r22z27h6tvur/bafkreichzyovokfzmymz36p5jibbjrhsur6n7hjnzxrpbt5jaydp2szvna",
+      "joined": "2023-04-12T04:53:57Z"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1800,
+  "tool": "bluesky-profile",
+  "usage": {
+    "credits": 0.45
+  }
+}

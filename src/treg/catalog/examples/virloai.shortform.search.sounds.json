@@ -1,0 +1,25 @@
+{
+  "data": [
+    {
+      "id": "dcf4bd1c-b023-490a-883d-044ba2df7518",
+      "external_id": "7356946351021771537",
+      "title": "espresso sabrina",
+      "platform": "tiktok",
+      "duration": 52,
+      "cover_url": "https://p16-common-sign.tiktokcdn-eu.com/tos-alisg-avt-0068/66d4c15d0e3b20a4452628569df24b7f~tplv-tiktokx-cropcenter-q:1080:1080:q70.heic?dr=9608&refresh_token=1e8bbcd3&x-expires=1798074000&x-signature=I3wJm05%2FhbPGXHvDqtSCKyb%2Bosw%3D&t=223449c4&ps=87d6e48a&shp=544a444f&shcp=f6441914&idc=no1a&sc=avatar&s=MUSIC_DETAIL",
+      "owner_handle": "REDACTED",
+      "owner_nickname": "REDACTED",
+      "is_original": true,
+      "is_commerce_music": false,
+      "usage_count": 914823
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 380,
+    "total_pages": 380,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

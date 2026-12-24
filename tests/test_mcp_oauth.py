@@ -19,7 +19,6 @@ import pytest
 
 from treg import mcp
 from treg.domain.identity import mcp_oauth, session
-from treg.routers import auth as auth_routes
 from treg.config import Settings, get_settings
 
 # The MCP transport helpers live with the MCP tests; a token is only interesting here because it can
@@ -50,15 +49,13 @@ async def test_the_metadata_is_served_at_every_lookup_path(clients):
     assert a.json() == b.json() == c.json()
 
 
-async def test_v2_metadata_names_only_the_directory_resource(clients):
-    response = await clients.get("/.well-known/oauth-protected-resource/mcp/v2")
+@pytest.mark.parametrize("suffix", ["/mcp/v2", "/mcp/v2/"])
+async def test_legacy_metadata_returns_the_canonical_document(clients, suffix):
+    url = "/.well-known/oauth-protected-resource"
+    response = await clients.get(url + suffix, follow_redirects=False)
     assert response.status_code == 200
-    slash = await clients.get("/.well-known/oauth-protected-resource/mcp/v2/")
-    assert slash.status_code == 200 and slash.json() == response.json()
-    assert response.json()["resource"] == mcp_oauth.mcp_resource_url("v2")
-    assert response.json()["resource"].endswith("/mcp/v2/")
-    assert response.json()["resource"] != mcp_oauth.mcp_resource_url("v1")
-    assert mcp_oauth.DIRECTORY_SCOPE in response.json()["scopes_supported"]
+    assert response.content == (await clients.get(url)).content
+    assert response.json()["scopes_supported"] == mcp_oauth.BASE_SCOPES
 
 
 async def test_authorization_server_metadata_offers_only_safe_choices(clients):
@@ -71,7 +68,7 @@ async def test_authorization_server_metadata_offers_only_safe_choices(clients):
     assert "plain" not in body["code_challenge_methods_supported"]
     assert body["authorization_endpoint"].endswith("/oauth/authorize")
     assert body["token_endpoint"].endswith("/oauth/token")
-    assert mcp_oauth.DIRECTORY_SCOPE in body["scopes_supported"]
+    assert body["scopes_supported"] == mcp_oauth.BASE_SCOPES
 
 
 async def test_metadata_advertises_BOTH_ways_for_a_client_to_identify_itself(clients):
@@ -299,24 +296,19 @@ async def _signed_in(clients, email="oauth-user@superdesign.dev"):
     a session cookie rather than a token."""
     r = await verified_signup(clients, json={"email": email})
     assert r.status_code == 200, r.text
-    token = r.json()["token"]
-    prev = clients.headers.get("X-Treg-Token")
-    clients.headers["X-Treg-Token"] = token
-    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
-    me = (await clients.get("/auth/me")).json()
-    if prev:
-        clients.headers["X-Treg-Token"] = prev
-    from sqlmodel import select
-
-    from treg.domain.identity import session as _sess
-    from treg.infra.db import session_maker
-    from treg.models import User
-
-    async with session_maker() as db:
-        user = (await db.execute(select(User).where(User.email == me["email"]))).scalar_one()
-        cookie = _sess.make_session(user.id, token_version=user.token_version)
+    # Presenting the Default key would itself count as a connection.
+    claims = session.read_identity_claims(r.json()["token"])
+    cookie = session.make_session(claims["uid"], token_version=claims["tv"])
     clients.cookies.set("treg_session", cookie)   # on the client: httpx deprecates per-request
-    return cookie, org_id
+    return cookie, r.json()["org_id"]
+
+
+async def _first_call_connected(clients, org_id):
+    response = await clients.get(f"/orgs/{org_id}/first-call",
+                                 headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})
+    assert response.status_code == 200, response.text
+    assert response.json()["first_call"] is None
+    return response.json()["connected"]
 
 
 async def test_the_whole_flow_end_to_end(clients):
@@ -338,9 +330,11 @@ async def test_the_whole_flow_end_to_end(clients):
 
     approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id}, follow_redirects=False)
     assert approved.status_code == 302
+    assert not any(h.startswith("treg_dub=") for h in approved.headers.get_list("set-cookie"))
     loc = approved.headers["location"]
     assert loc.startswith("https://client.test/cb?") and "state=xyz" in loc
     code = loc.split("code=")[1].split("&")[0]
+    assert await _first_call_connected(clients, org_id) is False
 
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code,
@@ -355,71 +349,120 @@ async def test_the_whole_flow_end_to_end(clients):
     claims = mcp._oauth_claims(access)
     assert claims is not None, "the MCP server must accept what we just issued"
     assert claims["org"] == org_id, "the token spends from the team the human picked"
+    assert await _first_call_connected(clients, org_id) is True
 
 
-async def test_v2_dcr_flow_mints_only_a_v2_audience(clients):
-    """The directory resource reuses DCR, PKCE and the team picker, but not the legacy audience."""
+_RECONNECT = "the legacy /mcp/v2/ connector has been retired; reconnect using /mcp/"
+
+
+@pytest.mark.parametrize("target", ["canonical", "alias", "scope"])
+async def test_legacy_authorize_and_token_targets_are_refused(clients, monkeypatch, target):
+    from urllib.parse import parse_qs, urlsplit
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    legacy = {
+        "canonical": {"resource": mcp_oauth.mcp_resource_url() + "v2/"},
+        "alias": {"resource": "https://alias.example/mcp/v2"},
+        "scope": {"scope": "treg:catalog treg:directory treg:call"},
+    }[target]
     client_id = await _register(clients)
-    _, org_id = await _signed_in(clients, "oauth-v2@superdesign.dev")
-    verifier, challenge = _pkce()
-    resource = mcp_oauth.mcp_resource_url("v2")
     params = {"client_id": client_id, "redirect_uri": "https://client.test/cb",
-              "response_type": "code", "code_challenge": challenge,
-              "code_challenge_method": "S256", "state": "v2", "resource": resource,
-              "scope": "treg:call"}
-
-    shown = await clients.get("/oauth/authorize", params=params,
-                              headers={"Accept": "application/json"})
-    assert shown.status_code == 200
-    assert any(team["org_id"] == org_id for team in shown.json()["teams"])
-    approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id},
-                                  follow_redirects=False)
-    assert approved.status_code == 302
-    code = approved.headers["location"].split("code=")[1].split("&")[0]
-    token = await clients.post("/oauth/token", data={
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": "https://client.test/cb", "client_id": client_id,
-        "code_verifier": verifier, "resource": resource,
-    })
-    assert token.status_code == 200, token.text
-    access = token.json()["access_token"]
-    assert mcp_oauth.read_access_token_any(access, "v2") is not None
-    assert mcp_oauth.read_access_token_any(access, "v1") is None
+              "response_type": "code", "code_challenge": _pkce()[1],
+              "code_challenge_method": "S256", "state": "state", **legacy}
+    for response in (await clients.get("/oauth/authorize", params=params, follow_redirects=False),
+                     await clients.post("/oauth/authorize", data=params, follow_redirects=False)):
+        assert response.status_code == 302
+        query = parse_qs(urlsplit(response.headers["location"]).query)
+        assert query == {"error": ["invalid_target"], "error_description": [_RECONNECT], "state": ["state"]}
+    for grant in ("authorization_code", "refresh_token"):
+        response = await clients.post("/oauth/token", data={"grant_type": grant, **legacy})
+        assert response.status_code == 400
+        assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
 
 
-async def test_v2_scope_selects_v2_when_claude_omits_the_resource(clients):
-    """Hosted Claude omitted RFC 8707 resource but kept the V2 challenge scopes in production."""
-    client_id = await _register(clients)
-    _, org_id = await _signed_in(clients, "oauth-v2-no-resource@superdesign.dev")
-    verifier, challenge = _pkce()
-    scope = " ".join(mcp_oauth.scopes_for_resource("v2"))
-    params = {
-        "client_id": client_id, "redirect_uri": "https://client.test/cb",
-        "response_type": "code", "code_challenge": challenge,
-        "code_challenge_method": "S256", "state": "v2-no-resource", "scope": scope,
-    }
-
-    shown = await clients.get("/oauth/authorize", params=params,
-                              headers={"Accept": "application/json"})
-    assert shown.status_code == 200
-    approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id},
-                                  follow_redirects=False)
-    assert approved.status_code == 302
-    code = approved.headers["location"].split("code=")[1].split("&")[0]
-    token = await clients.post("/oauth/token", data={
-        "grant_type": "authorization_code", "code": code,
-        "redirect_uri": "https://client.test/cb", "client_id": client_id,
-        "code_verifier": verifier,
-    })
-    assert token.status_code == 200, token.text
-    access = token.json()["access_token"]
-    assert mcp_oauth.read_access_token_any(access, "v2") is not None
-    assert mcp_oauth.read_access_token_any(access, "v1") is None
+async def test_legacy_refresh_target_preserves_a_current_grant(clients):
+    body, client_id, _ = await _grant_full(clients, "current-refresh@example.test")
+    request = {"grant_type": "refresh_token", "client_id": client_id}
+    for token in ("unknown", body["refresh_token"]):
+        for target in ({"resource": mcp_oauth.mcp_resource_url() + "v2/"}, {"scope": "treg:directory"}):
+            response = await clients.post("/oauth/token", data={**request, "refresh_token": token, **target})
+            assert response.status_code == 400
+            assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
+    response = await clients.post("/oauth/token", data={**request, "refresh_token": body["refresh_token"]})
+    assert response.status_code == 200
 
 
 def test_explicit_resource_wins_over_the_v2_scope_marker():
-    v1 = mcp_oauth.mcp_resource_url("v1")
-    assert auth_routes._effective_mcp_resource(v1, mcp_oauth.DIRECTORY_SCOPE) == v1
+    assert not mcp_oauth.is_legacy_v2_resource(mcp_oauth.mcp_resource_url(), "treg:directory")
+    assert not mcp_oauth.is_legacy_v2_resource("https://other.example/mcp/v2/")
+
+
+@pytest.mark.parametrize("alias", [False, True])
+@pytest.mark.parametrize("slash", ["", "/"])
+@pytest.mark.parametrize("rotated", [False, True])
+async def test_legacy_refresh_is_read_only(clients, monkeypatch, alias, slash, rotated):
+    from sqlalchemy import event
+    from sqlmodel import select
+    from treg import audit, crypto
+    from treg.infra import db
+    from treg.models import OAuthRefresh
+
+    body, client_id, _ = await _grant_full(clients, "legacy-refresh@example.test")
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    token = body["refresh_token"]
+    request = {"grant_type": "refresh_token", "client_id": client_id, "refresh_token": token}
+    if rotated:
+        assert (await clients.post("/oauth/token", data=request)).status_code == 200
+    async with db.session_maker() as sql:
+        row = (await sql.execute(select(OAuthRefresh).where(
+            OAuthRefresh.token_hash == crypto.hash_token(token)))).scalar_one()
+        assert (row.retired_at is not None) is rotated
+        base = "https://alias.example/mcp/" if alias else mcp_oauth.mcp_resource_url()
+        row.resource = base + "v2" + slash
+        await sql.commit()
+    await audit.drain()
+    statements = []
+
+    def record(_conn, _cursor, statement, *_args):
+        statements.append(statement.strip().lower())
+
+    engine = db._engine.sync_engine
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        for extra in ({}, {"resource": base + "v2" + slash}):
+            response = await clients.post("/oauth/token", data={**request, **extra})
+            assert response.status_code == 400
+            assert response.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert any("oauthrefresh" in sql for sql in statements)
+    assert all(sql.startswith("select") for sql in statements), statements
+
+
+async def test_legacy_code_cannot_mint_a_token_when_resource_is_omitted(clients):
+    from sqlmodel import select
+    from treg.infra import db
+    from treg.models import OAuthCode
+
+    client_id = await _register(clients)
+    _, org_id = await _signed_in(clients, "legacy-code@example.test")
+    verifier, challenge = _pkce()
+    params = {"client_id": client_id, "redirect_uri": "https://client.test/cb"}
+    approved = await clients.post("/oauth/authorize", data={
+        **params, "response_type": "code", "code_challenge": challenge, "code_challenge_method": "S256",
+        "org_id": org_id, "decision": "allow",
+    }, follow_redirects=False)
+    assert approved.status_code == 302
+    async with db.session_maker() as sql:
+        row = (await sql.execute(select(OAuthCode).where(OAuthCode.client_id == client_id))).scalar_one()
+        code = row.code
+        row.resource = mcp_oauth.mcp_resource_url() + "v2/"
+        await sql.commit()
+    response = await clients.post("/oauth/token", data={
+        **params, "grant_type": "authorization_code", "code": code, "code_verifier": verifier,
+    })
+    assert response.status_code == 400
+    assert response.json() == {"error": "invalid_target", "error_description": _RECONNECT}
 
 
 async def test_a_code_can_be_redeemed_only_ONCE(clients):
@@ -693,6 +736,54 @@ async def _grant_full(clients, email):
     return tok.json(), client_id, org_id
 
 
+async def test_first_call_follows_refresh_rotation_and_revocation(clients):
+    body, client_id, org_id = await _grant_full(clients, "rotate-grant@example.test")
+    rotated = await clients.post("/oauth/token", data={
+        "grant_type": "refresh_token", "refresh_token": body["refresh_token"], "client_id": client_id})
+    assert rotated.status_code == 200
+    assert await _first_call_connected(clients, org_id) is True
+    revoked = await clients.post("/oauth/revoke", data={"token": rotated.json()["refresh_token"]})
+    assert revoked.status_code == 200
+    assert await _first_call_connected(clients, org_id) is False
+
+
+@pytest.mark.parametrize("resource, connected", [
+    ("{mcp}", True), ("https://alias.example/mcp/", True), ("https://alias.example/mcp", True),
+    ("{sheets}", False), ("{mcp}/v2/", False), ("", False),
+])
+async def test_first_call_only_counts_current_mcp_resources(clients, monkeypatch, resource, connected):
+    from sqlmodel import select
+
+    from treg import crypto
+    from treg.infra.db import session_maker
+    from treg.models import OAuthRefresh
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    body, _, org_id = await _grant_full(clients, "resource@example.test")
+    async with session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(
+            OAuthRefresh.token_hash == crypto.hash_token(body["refresh_token"])))).scalar_one()
+        row.resource = resource.format(mcp=mcp_oauth.mcp_resource_url().rstrip("/"),
+                                       sheets=mcp_oauth.sheets_resource_url())
+        await db.commit()
+    assert await _first_call_connected(clients, org_id) is connected
+
+
+async def test_first_call_ignores_a_teammates_grant(clients):
+    from conftest import accept_with_code
+
+    _, _, org_id = await _grant_full(clients, "connected@example.test")
+    assert await _first_call_connected(clients, org_id) is True
+    email = "teammate@example.test"
+    invite = await clients.post(f"/orgs/{org_id}/invites", json={"email": email, "role": "member"},
+                                headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})
+    accepted = await accept_with_code(clients, json={"email": email, "code": invite.json()["code"]})
+    assert accepted.status_code == 200
+    claims = session.read_identity_claims(accepted.json()["token"])
+    clients.cookies.set("treg_session", session.make_session(claims["uid"], token_version=claims["tv"]))
+    assert await _first_call_connected(clients, org_id) is False
+
+
 async def test_refreshing_ROTATES_the_token_and_the_new_one_works(clients):
     """The old token is spent, the new one carries on, and the access token that comes out still
     drives the tools — a refresh that returned an unusable token would fail silently an hour later."""
@@ -875,6 +966,7 @@ async def test_a_new_account_gets_its_first_team_at_consent(clients):
     r = await clients.post("/oauth/authorize", data={**params, "org_id": 0, "decision": "allow"},
                            follow_redirects=False)
     assert r.status_code == 302 and "code=" in r.headers["location"], r.text
+    assert any(h.startswith('treg_dub="";') and "Max-Age=0" in h for h in r.headers.get_list("set-cookie"))
     code = r.headers["location"].split("code=")[1].split("&")[0]
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code, "redirect_uri": "https://client.test/cb",
@@ -1023,6 +1115,81 @@ async def _as(email: str) -> dict:
     return {"X-Treg-Token": _sess.make_identity(user.id, token_version=user.token_version)}
 
 
+@pytest.mark.parametrize("resource,missing_grant", [
+    ("{mcp}v2", False), ("{mcp}v2/", True),
+    ("https://alias.example/mcp/v2", True), ("https://alias.example/mcp/v2/", False),
+    ("", True),
+])
+async def test_retired_connector_cannot_be_listed_moved_or_refreshed(clients, monkeypatch, resource, missing_grant):
+    from conftest import drain_background_writes, statements_seen
+    from sqlmodel import select
+    from treg.infra.db import session_maker
+    from treg.models import OAuthGrant, OAuthRefresh
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    tokens, client_id, org_id = await _grant_full(clients, "retired@example.test")
+    clients.headers.pop("X-Treg-Token")
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    async with session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(OAuthRefresh.org_id == org_id))).scalar_one()
+        family = row.family_id
+        row.resource = resource.format(mcp=mcp_oauth.mcp_resource_url())
+        if not resource:
+            row.scope = "treg:catalog treg:directory"
+        if missing_grant:
+            await db.delete(await db.get(OAuthGrant, family))
+        await db.commit()
+
+    await drain_background_writes()
+    with statements_seen() as statements:
+        listed = await clients.get("/oauth/grants")
+        assert listed.status_code == 200 and listed.json() == []
+        for team in (other["org"], "unknown-team"):
+            moved = await clients.post(f"/oauth/grants/{family}/team", json={"team": team})
+            assert moved.status_code == 404
+            assert moved.json() == {"detail": f"no live grant '{family}' on this account"}
+        refreshed = await clients.post("/oauth/token", data={
+            "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id})
+        assert refreshed.status_code == 400
+        assert refreshed.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
+    assert all(sql.startswith("select") for sql in statements), statements
+    async with session_maker() as db:
+        grant = await db.get(OAuthGrant, family)
+        if missing_grant:
+            assert grant is None
+        else:
+            assert grant.current_org_id == org_id
+
+
+async def test_grant_management_keeps_current_resources_in_a_mixed_list(clients, monkeypatch):
+    from treg.infra.db import session_maker
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    uid = session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"]
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    mcp_url = mcp_oauth.mcp_resource_url()
+    async with session_maker() as db:
+        for family, client, resource, scope in [
+            ("current", "current-client", mcp_url, "treg:directory"),
+            ("alias", "alias-client", "https://alias.example/mcp", "treg:directory"),
+            ("sheets", mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.sheets_resource_url(), mcp_oauth.SHEETS_SCOPE),
+            ("m365", mcp_oauth.M365_CLIENT_ID, mcp_url, "treg:call"),
+            ("legacy", "old-client", mcp_url + "v2/", ""),
+            ("current", "old-client", mcp_url + "v2/", ""),
+        ]:
+            await mcp_oauth.issue_refresh(family_id=family, client_id=client, user_id=uid, org_id=org_id,
+                                          resource=resource, scope=scope, db=db)
+        await db.commit()
+
+    listed = (await clients.get("/oauth/grants")).json()
+    assert {g["grant"] for g in listed} == {"current", "alias", "sheets", "m365"}
+    assert [g["client"] for g in listed if g["grant"] == "current"] == ["current-client"]
+    for grant in listed:
+        moved = await clients.post(f"/oauth/grants/{grant['grant']}/team", json={"team": other["org"]})
+        assert moved.status_code == 200 and moved.json()["team"] == other["org"]
+
+
 async def test_the_team_on_a_grant_can_be_moved_without_reconnecting(clients):
     """The consent screen's choice was invisible and permanent: an agent reported a slug, `treg org
     ls` listed the teams of whoever was logged in THERE, and those need not be the same account.
@@ -1040,9 +1207,13 @@ async def test_the_team_on_a_grant_can_be_moved_without_reconnecting(clients):
     assert len(grants) == 1 and grants[0]["team_name"], "and named, not just slugged"
     grant = grants[0]["grant"]
 
+    assert await _first_call_connected(clients, org_id) is True
+    assert await _first_call_connected(clients, other["org_id"]) is False
     moved = await clients.post(f"/oauth/grants/{grant}/team", json={"team": other["org"]}, headers=me)
     assert moved.status_code == 200, moved.text
     assert moved.json()["team"] == other["org"]
+    assert await _first_call_connected(clients, org_id) is False
+    assert await _first_call_connected(clients, other["org_id"]) is True
 
     r = await clients.post("/oauth/token", data={
         "grant_type": "refresh_token", "refresh_token": body["refresh_token"],
@@ -1326,7 +1497,7 @@ async def test_an_expired_grant_is_not_presented_as_authorized(clients):
     from treg.infra.db import session_maker
     from treg.models import OAuthRefresh
 
-    body, client_id, _ = await _grant_full(clients, "expired-list@superdesign.dev")
+    body, client_id, org_id = await _grant_full(clients, "expired-list@superdesign.dev")
     me = await _as("expired-list@superdesign.dev")
     async with session_maker() as db:
         row = (await db.execute(select(OAuthRefresh).where(
@@ -1337,6 +1508,7 @@ async def test_an_expired_grant_is_not_presented_as_authorized(clients):
         await db.commit()
 
     assert (await clients.get("/oauth/grants", headers=me)).json() == []
+    assert await _first_call_connected(clients, org_id) is False
     refused = await clients.post("/oauth/token", data={
         "grant_type": "refresh_token", "refresh_token": body["refresh_token"],
         "client_id": client_id})
@@ -1433,10 +1605,8 @@ def test_the_granted_scope_is_what_was_asked_for_and_nothing_unknown():
     assert mcp_oauth.granted_mcp_scope("treg:read treg:catalog openid") == "treg:catalog treg:read"
     assert mcp_oauth.granted_mcp_scope("") == full, "a client that names no scope asks for the whole access"
     assert mcp_oauth.granted_mcp_scope("openid profile") == full
-    assert mcp_oauth.granted_mcp_scope("treg:directory", "v1") == full, "the v2 marker is not a v1 scope"
-    assert mcp_oauth.granted_mcp_scope("treg:directory", "v2") == full + " treg:directory"
-    assert mcp_oauth.granted_mcp_scope("treg:catalog treg:directory", "v2") == "treg:catalog treg:directory"
-    # a grant recorded before normalization was consented as full access
+    assert mcp_oauth.granted_mcp_scope("treg:directory") == full
+    assert mcp_oauth.granted_mcp_scope("treg:catalog treg:directory") == "treg:catalog"
     assert mcp_oauth.mcp_permissions("") == frozenset(mcp_oauth.BASE_SCOPES)
     assert mcp_oauth.mcp_permissions("treg:catalog") == {"treg:catalog"}
 
@@ -1494,12 +1664,10 @@ async def test_the_consent_page_lists_only_what_the_scope_grants(clients):
     assert "Read the team's balance" not in page
 
 
-def test_every_mcp_tool_names_the_scope_it_needs():
-    import asyncio
-    for server, required in ((mcp.mcp, mcp._V1_TOOL_SCOPES), (mcp.directory_mcp, mcp._V2_TOOL_SCOPES)):
-        names = {t.name for t in asyncio.run(server.list_tools())}
-        assert names == set(required), sorted(names ^ set(required))
-        assert set(required.values()) <= set(mcp_oauth.BASE_SCOPES)
+async def test_every_mcp_tool_names_the_scope_it_needs():
+    names = {t.name for t in await mcp.mcp.list_tools()}
+    assert names == set(mcp._V1_TOOL_SCOPES)
+    assert set(mcp._V1_TOOL_SCOPES.values()) <= set(mcp_oauth.BASE_SCOPES)
 
 
 _TRAVERSALS = ("../../orgs/{org}/balance", "..%2F..%2Forgs%2F{org}%2Fbalance",
@@ -1515,12 +1683,11 @@ async def test_catalog_get_cannot_walk_off_the_catalog_route(clients):
             assert out.get("error", "").startswith("unknown endpoint"), (shape, out)
 
 
-def test_ids_formatted_into_internal_paths_are_one_plain_segment():
-    assert mcp._segment_url("/catalog/endpoints", "limadata.google.serp.organic") == \
-        "/catalog/endpoints/limadata.google.serp.organic"
-    assert mcp._segment_url("/hub/tools", "acme.brief@2") == "/hub/tools/acme.brief@2"
+def test_a_tool_takes_only_ids_that_are_one_plain_segment():
+    assert mcp._plain_id("limadata.google.serp.organic")
+    assert mcp._plain_id("acme.brief@2")
     for bad in ("", ".", "..", "a/b", "a%2Fb", "../orgs", "a?b", "a#b", "a\\b", "%2E%2E"):
-        assert mcp._segment_url("/catalog/endpoints", bad) is None, bad
+        assert not mcp._plain_id(bad), bad
 
 
 async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
@@ -1540,8 +1707,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == ""
-    assert mcp._accepted_hints(full) == "review,mark,feedback"
+    assert mcp._accepted_hints(call_only) == "custom"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):
@@ -1637,7 +1804,7 @@ async def test_cimd_refresh_failure_keeps_the_stale_copy(clients, monkeypatch):
     async with session_maker() as db:
         db.add(OAuthClient(client_id=url, kind="cimd", client_name="Stale copy",
                            redirect_uris=["https://client.test/cb"],
-                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth._CIMD_REFRESH_S + 60)))
+                           refreshed_at=utcnow_naive() - timedelta(seconds=mcp_oauth.CIMD_REFRESH_S + 60)))
         await db.commit()
 
     async def fetch(client_id):

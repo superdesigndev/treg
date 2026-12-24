@@ -1,4 +1,4 @@
-"""The one path syntax and the one predicate every v2 rule that reads a request or an answer uses."""
+"""The one path syntax and the one predicate every rule that reads a request or an answer uses."""
 
 from __future__ import annotations
 

@@ -10,6 +10,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
 import httpx
+from conftest import delete_account
 import pytest
 from sqlmodel import delete, select
 
@@ -69,6 +70,20 @@ async def test_sso_profile_must_match_team_and_jit_is_member(clients):
             EnterpriseSSOAudit.org_id == org_id))).scalars().all()
         assert [row.event for row in audit] == ["sso.signin", "sso.signin"]
         assert all(row.subject_user_id == result.user_id for row in audit)
+
+
+async def test_sso_new_user_emits_signup_completed_with_person_email_once(clients, posthog_events):
+    org_id = await team(clients)
+    await signin(org_id, profile(email="new-sso@example.com"))
+    await signin(org_id, profile(email="new-sso@example.com"))
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    assert signups[0]["distinct_id"] == "new-sso@example.com"
+    props = signups[0]["properties"]
+    assert props["signup_method"] == "enterprise_sso"
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": "new-sso@example.com"}
 
 
 async def test_owner_can_restore_manually_removed_sso_member(clients):
@@ -173,20 +188,20 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
         json={"name": "Before SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     old_agent = (await clients.post(f"/orgs/{org_id}/agents",
         json={"name": "before-sso"})).json()["token"]
+    old_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     await enterprise_sso.set_enforced(org_id, True)
-    old_key = identity_session.make_identity(employee.user_id, employee.token_version,
-                                             org=slug, scope=identity_session.TEAM_SCOPE)
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_key, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_additional, "X-Treg-Org": slug})).status_code == 403
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": old_agent, "X-Treg-Org": slug})).status_code == 403
-    renewed_key = identity_session.make_identity(employee.user_id, employee.token_version,
-        org=slug, scope=identity_session.TEAM_SCOPE, sso_org_id=org_id)
+    clients.cookies.set(identity_session.COOKIE, scoped)
+    renewed_key = (await clients.get("/auth/cli-token", headers={
+        "X-Treg-Token": "", "X-Treg-Org": slug})).json()["token"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
         "X-Treg-Token": renewed_key, "X-Treg-Org": slug})).status_code == 200
-    clients.cookies.set(identity_session.COOKIE, scoped)
     new_additional = (await clients.post(f"/orgs/{org_id}/api-keys",
         json={"name": "After SSO"}, headers={"X-Treg-Token": "", "X-Treg-Org": slug})).json()["secret"]
     assert (await clients.get(f"/orgs/{org_id}/balance", headers={
@@ -220,14 +235,15 @@ async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(client
     with pytest.raises(auth_use_cases.OAuthServerError, match="access_denied"):
         await auth_use_cases.approve_oauth_authorization(
             session_cookie=scoped, decision="allow", org_id=other_id, **args)
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=scoped, decision="allow", org_id=org_id, **args)
     tokens = await auth_use_cases.exchange_oauth_token(
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
         client_id=client_id, code_verifier=verifier, resource=args["resource"], refresh_token="")
     assert mcp_oauth.read_access_token(tokens["access_token"],
         expected_audience=args["resource"])["sso_org_id"] == org_id
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 200
     with pytest.raises(auth_use_cases.OAuthGrantError, match="SSO"):
         await auth_use_cases.move_oauth_grant(user_id=employee.user_id,
@@ -245,7 +261,7 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
     verifier = "before-enforcement-verifier"
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
     resource = mcp_oauth.mcp_resource_url()
-    code = await auth_use_cases.approve_oauth_authorization(
+    code, _ = await auth_use_cases.approve_oauth_authorization(
         session_cookie=regular, decision="allow", org_id=org_id,
         client_id=client_id, redirect_uri="https://client.test/cb", response_type="code",
         code_challenge=challenge, code_challenge_method="S256", resource=resource, scope="treg:call")
@@ -253,7 +269,8 @@ async def test_oauth_grant_from_regular_login_stops_when_sso_becomes_required(cl
         grant_type="authorization_code", code=code, redirect_uri="https://client.test/cb",
         client_id=client_id, code_verifier=verifier, resource=resource, refresh_token="")
     await enterprise_sso.set_enforced(org_id, True)
-    bridge = await mcp._internal_auth(tokens["access_token"])
+    grant = await mcp._grant(tokens["access_token"])
+    bridge = {"X-Treg-Token": grant.credential, "X-Treg-Org": grant.team}
     assert (await clients.get(f"/orgs/{org_id}/balance", headers=bridge)).status_code == 403
     with pytest.raises(auth_use_cases.OAuthServerError, match="invalid_grant"):
         await auth_use_cases.exchange_oauth_token(
@@ -993,8 +1010,7 @@ async def test_global_user_deletion_erases_sso_identity_and_block(clients, monke
     signed_in = await signin(org_id, profile())
     assert (await clients.delete(f"/orgs/{org_id}/members/{signed_in.user_id}")).status_code == 200
     monkeypatch.setattr(get_settings(), "admin_token", "test-admin-token")
-    erased = await clients.delete(f"/admin/users/{signed_in.user_id}",
-        headers={"X-Treg-Token": "test-admin-token"})
+    erased = await delete_account(clients, signed_in.user_id, {"X-Treg-Token": "test-admin-token"})
     assert erased.status_code == 200, erased.text
     async with session_maker() as db:
         assert await db.get(User, signed_in.user_id) is None
@@ -1103,7 +1119,9 @@ async def test_sso_session_can_revoke_tokens_without_losing_scope(clients):
     clients.cookies.set(identity_session.COOKIE, response.cookies.get(identity_session.COOKIE))
     key = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "Scoped key"},
         headers={"X-Treg-Token": "", "X-Treg-Org": str(org_id)})).json()["secret"]
-    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})
+    assert (await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": key})).status_code == 403
+    default = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": str(org_id)})).json()["token"]
+    via_key = await clients.post("/auth/revoke-tokens", headers={"X-Treg-Token": default})
     assert via_key.status_code == 200
     assert identity_session.read_session_claims(
         via_key.cookies.get(identity_session.COOKIE))["sso_org_id"] == org_id

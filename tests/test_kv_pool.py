@@ -14,7 +14,7 @@ from treg.infra import kv
 _ARGS = {
     "str": "tregtest", "int": 1, "float": 1.0, "bool": False, "int | None": None,
     "str | None": None, "float | None": None, "list[str]": ["tregtest"], "list[int]": [1],
-    "list[tuple[str, int]]": [("tregtest", 1)],
+    "list[tuple[str, int]]": [("tregtest", 1)], "dict[str, int]": {"tregtest": 1},
 }
 
 
@@ -69,7 +69,6 @@ def test_the_settings_win_over_the_urls_query(monkeypatch):
 async def test_a_full_pool_reads_as_an_unavailable_store_on_every_operation(
     monkeypatch, name, args, kwargs,
 ):
-    monkeypatch.setattr(kv, "_note_fault", lambda exc: None)
     store = _full_store(monkeypatch)
     try:
         await asyncio.wait_for(getattr(store, name)(*args, **kwargs), 5)
@@ -78,8 +77,6 @@ async def test_a_full_pool_reads_as_an_unavailable_store_on_every_operation(
 
 
 async def test_a_full_pool_waits_no_longer_than_its_wait(monkeypatch):
-    faults = []
-    monkeypatch.setattr(kv, "_note_fault", faults.append)
     store = _full_store(monkeypatch, wait_s=0.05)
     started = time.monotonic()
     try:

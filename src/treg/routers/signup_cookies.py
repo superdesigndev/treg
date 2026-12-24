@@ -1,9 +1,11 @@
 """HTTP referral cookie helpers used by signup entry points."""
 
-from fastapi import Request
+from fastapi import Request, Response
+from starlette.datastructures import MutableHeaders
 
 from ..application import affiliates
 from ..domain import referrals
+from ..domain.identity.promotions import campaign_code
 from ..infra import dub
 from .auth_helpers import _is_https
 
@@ -46,13 +48,60 @@ AFFILIATE_COOKIE = "treg_dub"
 AFFILIATE_COOKIE_MAX_AGE = 90 * 24 * 3600
 
 
-def _remember_affiliate_click(resp, request: Request) -> None:
+def _remember_affiliate_click(resp, request: Request) -> bool:
     """Park Dub's `?dub_id=` click id until the visitor creates a team. Last click wins, as Dub's
     default attribution model does."""
     click_id = dub.valid_click_id(request.query_params.get("dub_id", ""))
     if click_id and affiliates.enabled():
         resp.set_cookie(AFFILIATE_COOKIE, click_id, httponly=True, samesite="lax",
                         secure=_is_https(request), max_age=AFFILIATE_COOKIE_MAX_AGE)
+        return True
+    return False
+
+
+_CALLING_PREFIXES = ("/call/", "/table/", "/tasks/", "/agentpay/", "/mcp/",
+                     "/.well-known/oauth-protected-resource/mcp")
+
+
+def _is_calling_path(path: str) -> bool:
+    return path == "/mcp" or path.startswith(_CALLING_PREFIXES)
+
+
+def _is_page(message) -> bool:
+    status = message["status"]
+    if 300 <= status < 400:
+        return True
+    content_type = dict(message.get("headers") or []).get(b"content-type", b"")
+    return status < 300 and content_type.startswith(b"text/html")
+
+
+class AffiliateClickMiddleware:
+    """Park the click on whatever page a partner's link opens: Dub lets a partner point a link at
+    any path on the program's domain. Only an HTML page or a redirect carries the cookie, and never
+    on a calling path, so an API answer and a relayed `/call/` answer are never changed."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (scope["type"] != "http" or scope["method"] not in ("GET", "HEAD")
+                or b"dub_id=" not in scope.get("query_string", b"")
+                or _is_calling_path(scope["path"])):
+            return await self.app(scope, receive, send)
+        parked = Response()
+        if not _remember_affiliate_click(parked, Request(scope)):
+            return await self.app(scope, receive, send)
+        cookie = [value for name, value in parked.raw_headers if name == b"set-cookie"]
+
+        async def send_with_cookie(message):
+            if message["type"] == "http.response.start" and _is_page(message):
+                headers = MutableHeaders(scope=message)
+                for value in cookie:
+                    headers.append("set-cookie", value.decode("latin-1"))
+                headers["cache-control"] = "private, no-store"
+            await send(message)
+
+        return await self.app(scope, receive, send_with_cookie)
 
 
 PARTNER_CODE_COOKIE = "treg_partner"
@@ -88,3 +137,26 @@ def _client_country(request: Request) -> str:
 def _take_affiliate_click(request: Request) -> str:
     """The parked click id, revalidated: a cookie is attacker-supplied."""
     return dub.valid_click_id(request.cookies.get(AFFILIATE_COOKIE) or "")
+
+
+PROMO_COOKIE = "treg_promo"
+
+
+def _remember_promo(resp, request: Request, code: str) -> None:
+    """Park a promo campaign code from `/?promo=…` until the visitor creates their first team, for as
+    long as a referral (`REFERRAL_COOKIE_MAX_AGE`). Last link wins."""
+    code = campaign_code(code)
+    if code:
+        resp.set_cookie(PROMO_COOKIE, code, httponly=True, samesite="lax",
+                        secure=_is_https(request), max_age=REFERRAL_COOKIE_MAX_AGE)
+
+
+def _take_promo(request: Request) -> str:
+    """The parked promo code, revalidated: a cookie is attacker-supplied."""
+    return campaign_code(request.cookies.get(PROMO_COOKIE))
+
+
+def _forget_promo(resp) -> None:
+    """Drop the parked promo code once a team is made, so a later account on the same browser does not
+    take a spot without the link."""
+    resp.delete_cookie(PROMO_COOKIE)

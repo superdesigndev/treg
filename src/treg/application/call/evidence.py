@@ -122,6 +122,10 @@ def _secret_renderings(tool: Tool, secrets: dict[int, Secret]) -> list[str]:
             for value in get_settings().platform_credential_values(setting):
                 add_credential(value)
                 add(fmt.format(secret=value))
+            if team_account := binding.get("team_account"):
+                if value := credential_cipher.team_key(str(team_account)):
+                    add_credential(value)
+                    add(fmt.format(secret=value))
             continue
 
         sid = binding.get("secret_id")
@@ -305,8 +309,9 @@ READABLE_ENCODINGS = frozenset({"gzip", "x-gzip", "deflate"})
 def _decompress_for_scan(raw: bytes, content_encoding: str) -> bytes | None:
     """The identity bytes of `raw`, or None when they cannot be had whole within `_ERROR_SCAN_MAX`.
 
-    Own-key calls mirror the caller's `Accept-Encoding`, so a caller asking for gzip gets the
-    provider's error gzipped, and a credential inside it is invisible until decoded.
+    An own-key call can carry the caller's `Accept-Encoding` (proxy-model relay rule 3), so a
+    caller asking for gzip gets the provider's error gzipped, and a credential inside it is
+    invisible until decoded.
     """
     enc = content_encoding.strip().lower()
     if enc in ("", "identity"):
@@ -397,6 +402,13 @@ class AnswerMask:
 
     def __bool__(self) -> bool:
         return bool(self._needles)
+
+    @property
+    def max_needle_bytes(self) -> int:
+        return len(self._needles[0]) if self._needles else 0
+
+    def has_probe(self, body: bytes) -> bool:
+        return any(probe in body for probe in self._probes)
 
     def mask(self, body: bytes) -> bytes:
         """Identity bytes with every spelling replaced by `***`; `body` itself when none occurs."""

@@ -203,6 +203,7 @@ endpoints:
     method: GET
     path: /api/v1/instagram/v1/fetch_user_info_by_username
     summary: "Public Instagram profile by username"
+    note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
     name: "Instagram profile by username"
     input:
       queryParams:
@@ -255,7 +256,7 @@ endpoints:
   - id: tikhub.youtube.video.detail
     status: retired
     status_note: "TikHub removed /youtube/web/get_video_info_v2 (absent from its OpenAPI since at least 2026-08-29; live 404 through treg on 2026-09-27); superseded by the web_v2 route."
-    superseded_by: tikhub.x.youtube-web-v2-get-video-info-v2
+    superseded_by: tikhub.youtube-web-v2-get-video-info-v2
     capability: youtube.video.detail
     platform: youtube
     scope: any_account

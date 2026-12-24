@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -12,7 +13,8 @@ from sqlmodel import select
 from treg.application import connect as connect_use_cases
 from treg.application.call.resolve import _marketplace_secret
 from treg.infra.db import session_maker
-from treg.models import CallRecord, EndUser, EndUserJob, Membership, Org, Secret, User
+from treg.domain.catalog import store as catalog_store
+from treg.models import AsyncResourceRecord, CallRecord, EndUser, EndUserJob, Membership, Org, Secret, User
 
 from test_asynctasks import minimax_platform  # noqa: F401
 from test_capacity_overflow import overflow_on  # noqa: F401
@@ -444,16 +446,6 @@ async def test_a_members_tool_limits_hold_for_end_user_calls(clients: AsyncClien
     assert len(await _end_user_secrets("cust_42")) == 1 and used == []
 
 
-async def test_a_public_demo_team_has_no_end_users(clients: AsyncClient, treg_google_app, used):
-    await _end_user_connects(clients, "cust_42")
-    async with session_maker() as db:
-        await db.execute(update(Org).values(public_demo=True))
-        await db.commit()
-    assert (await clients.get(f"/call/{GSC}.sites", headers=_as("cust_42"))).status_code == 403
-    assert (await clients.get("/end-users")).status_code == 403
-    assert used == []
-
-
 async def test_turned_off_refuses_links_and_calls_and_keeps_the_connections(
     clients: AsyncClient, treg_google_app, used, monkeypatch,
 ):
@@ -692,9 +684,9 @@ async def test_an_end_user_never_reaches_the_teams_own_account(
 
 
 @pytest.mark.parametrize("endpoint_id, refused", [
-    ("crawl4ai.watch.get", True), ("diffbot.x.crawl-data", True), ("fishaudio.voices.delete", True),
-    ("akta.x.request-status", True), ("akta.x.company-addition", True),
-    ("hunter.x.leads-list", True), ("lusha.x.webhook-secret-get", True), ("slack.slack.messages.history", True),
+    ("crawl4ai.watch.get", True), ("diffbot.crawl-data", True), ("fishaudio.voices.delete", True),
+    ("akta.request-status", True), ("akta.company-addition", True),
+    ("hunter.leads-list", True), ("lusha.webhook-secret-get", True), ("slack.slack.messages.history", True),
     ("fishaudio.tts.s2-1-pro", False), ("findymail.intellimatch.data", False), ("hunter.companies.emails", False),
 ])
 def test_which_tools_act_on_the_teams_own_account(endpoint_id, refused):
@@ -742,6 +734,29 @@ async def test_an_end_user_reads_only_the_jobs_they_started(
     assert (await clients.delete("/end-users/cust_a")).status_code == 200
     async with session_maker() as db:
         assert (await db.execute(select(EndUserJob))).first() is None
+
+
+@pytest.mark.parametrize("status, owned", [("not_attempted", False), ("skipped", False), ("pending", True)])
+async def test_an_end_user_owns_no_job_the_provider_never_started(
+    clients: AsyncClient, treg_google_app, monkeypatch, status, owned,
+):
+    """Apollo names a `request_id_str` even when it started no phone lookup."""
+    from test_marketplace_call import _fake_relay
+    from treg.application.call import service as call_service
+
+    answer = json.dumps({"person": {"id": "p1"}, "phone_enrichment": {"status": status},
+                         "request_id_str": "1039995589705121900"}).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, answer))
+    assert (await _link(clients, "cust_a")).status_code == 200
+    assert (await clients.post("/secrets", json={
+        "name": "apollo", "value": "team-key", "provider": "apollo"})).status_code == 200
+    sent = await clients.post(
+        "/call/apollo.people.phone.find?email=a%40example.com&reveal_phone_number=true&poll_only=true",
+        headers=_as("cust_a"))
+    assert sent.status_code == 200 and sent.content == answer, sent.text
+    async with session_maker() as db:
+        kinds = (await db.execute(select(EndUserJob.kind))).scalars().all()
+    assert kinds == (["poll:apollo.people.phone.result"] if owned else [])
 
 
 async def test_the_owner_check_holds_on_tregs_key(clients: AsyncClient, treg_google_app, monkeypatch):
@@ -953,15 +968,17 @@ async def test_mcp_takes_the_end_user_from_the_transport_never_from_the_model(
         out = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites"},
                                token, _as(""), path="/mcp/")
         assert out["status"] == 422, out
-        out = await _call_tool(session, "catalog_call_read", {"endpoint_id": f"{GSC}.sites"},
-                               token, _as("cust_42"), path="/mcp/v2/")
-        assert "/mcp/" in out["error"]
+        alias = await _call_tool(session, "call", {"endpoint_id": f"{GSC}.sites"},
+                                 token, _as("cust_42"), path="/mcp/v2/")
+        assert alias["status"] == 200 and used[-1] == {cust_42}
+        calls += 1
         monkeypatch.setenv("TREG_HUB_ENABLED", "1")
         get_settings.cache_clear()
         for tool, extra in (("hub_create", {}), ("hub_update", {"tool_id": "acme.x"})):
-            out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
-                                   token, _as("cust_42"), path="/mcp/")
-            assert out["detail"]["error"] == "end_user_unsupported", out
+            for end_user in ("cust_42", ""):
+                out = await _call_tool(session, tool, {"manifest": {}, "check": {}, "readme": "x", **extra},
+                                       token, _as(end_user), path="/mcp/")
+                assert out["detail"]["error"] == "end_user_unsupported", (end_user, out)
         assert len(used) == calls
 
 
@@ -1534,7 +1551,7 @@ async def test_an_end_user_polls_only_their_own_lookup(clients: AsyncClient, tre
     assert statuses == [200, 404, 200]
 
 
-CAPTIONS = "tikhub.x.youtube-web-v2-get-video-captions"
+CAPTIONS = "tikhub.youtube-web-v2-get-video-captions"
 
 
 async def _captions(clients: AsyncClient, monkeypatch, answer: bytes, **kw):
@@ -1543,8 +1560,9 @@ async def _captions(clients: AsyncClient, monkeypatch, answer: bytes, **kw):
     return await clients.get(f"/call/{CAPTIONS}?video_id=v1&language_code=en", **kw)
 
 
+@pytest.mark.parametrize("renamed_since", [False, True])
 async def test_a_captions_job_is_read_by_whoever_paid_for_it(
-    clients: AsyncClient, treg_google_app, platform_on, monkeypatch,
+    clients: AsyncClient, treg_google_app, platform_on, monkeypatch, renamed_since,
 ):
     from conftest import verified_signup
 
@@ -1553,6 +1571,15 @@ async def test_a_captions_job_is_read_by_whoever_paid_for_it(
     started = await _captions(
         clients, monkeypatch, b'{"data":{"status":"processing","job_id":"job-1"}}', headers=_as("cust_a"))
     assert started.status_code == 200 and started.headers["X-Treg-Cost-Micro"] != "0", started.text
+    if renamed_since:
+        monkeypatch.setitem(catalog_store.load().id_aliases, "tikhub.former-captions-result", f"{CAPTIONS}-result")
+        async with session_maker() as db:
+            for model in (EndUserJob, AsyncResourceRecord):
+                kind = model.kind if model is EndUserJob else model.resource_kind
+                written = await db.execute(update(model).where(kind == f"poll:{CAPTIONS}-result").values(
+                    {kind: "poll:tikhub.former-captions-result"}))
+                assert written.rowcount == 1
+            await db.commit()
 
     async def _read(**kw):
         return await clients.get(f"/call/{CAPTIONS}-result?job_id=job-1", **kw)

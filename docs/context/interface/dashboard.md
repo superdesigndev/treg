@@ -143,7 +143,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
   credential it calls with.
 - **Activity reads one feed.** `/activity` merges calls, server runs and local runs on the server
   and pages them by one cursor, `(created_at, source, id)`, so Load older never lands rows above
-  ones already shown; `/calls` and `/runs` stay for the CLI and API callers.
+  ones already shown; `/calls` and `/runs` stay for the CLI and API callers. While old records
+  cannot be read, the page shows the feed's `old_records` sentence and keeps Load older as the retry.
 - **Every credential for a catalog provider is a Connections card**: a connection, or a secret named
   exactly for a pasted-key provider, which the credential ladder uses the same way. Secrets lists
   only what the team's own tools use. Telling the two apart compares lists, so `loadConnections`

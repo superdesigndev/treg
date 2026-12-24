@@ -16,6 +16,7 @@ const rootDescription = "treg - the tool catalog for your agent.\n" +
 
 // Root is the command tree for one invocation.
 func Root(env *Env) *cobra.Command {
+	var skill bool
 	root := &cobra.Command{
 		Use:           "treg",
 		Short:         "The tool catalog for your agent.",
@@ -28,12 +29,16 @@ func Root(env *Env) *cobra.Command {
 			return env.useOrgOnce(cmd)
 		},
 		RunE: func(*cobra.Command, []string) error {
+			if skill {
+				return env.printSkill()
+			}
 			return env.home()
 		},
 	}
 	root.SetVersionTemplate("treg {{.Version}}\n")
 	root.SetHelpFunc(frontPage(root))
 	root.CompletionOptions.DisableDefaultCmd = true
+	root.Flags().BoolVar(&skill, "skill", false, "print the current treg skill and exit")
 	root.AddCommand(
 		versionCmd(env),
 		configCmd(env),
@@ -44,6 +49,7 @@ func Root(env *Env) *cobra.Command {
 		updateCmd(env),
 		backgroundUpdateCmd(env),
 		catalogCmd(env),
+		searchCmd(env),
 		balanceCmd(env),
 		healthCmd(env),
 		orgCmd(env),
@@ -75,12 +81,15 @@ func (e *Env) useOrgOnce(cmd *cobra.Command) error {
 	cfg := e.Cfg
 	org := e.OrgOverride
 	if org == "" || !cfg.Identity || cfg.Token == "" || os.Getenv("TREG_TOKEN") != "" ||
-		org == cfg.ActiveOrg || cmd.CommandPath() == "treg org use" {
+		org == cfg.ActiveOrg || cmd.CommandPath() == "treg org use" || cmd.CommandPath() == "treg login" {
 		return nil
 	}
-	token, detail := e.defaultTokenForOrg(org, nil)
-	if token == "" {
-		return output.Fail("--org %s: %s. Your teams: `treg org ls`.", org, detail)
+	token, failure := defaultTokenForOrg(e.Client(), org, nil)
+	if failure != nil {
+		if failure.status == 401 {
+			return failure.activeKeyError("")
+		}
+		return output.Fail("--org %s: %s. Your teams: `treg org ls`.", org, failure.detail)
 	}
 	cfg.UseOnce(token, org)
 	return nil

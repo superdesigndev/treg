@@ -1,0 +1,28 @@
+{
+  "code": 0,
+  "msg": "success",
+  "request_id": "req_example",
+  "data": {
+    "query": "Example City transit",
+    "results": [
+      {
+        "title": "Example City opens a new transit line",
+        "url": "https://news.example.com/transit-line",
+        "highlight": "The line links the airport to the city center.",
+        "authors": "Example News",
+        "time_published": "2026-09-15T15:32:37Z",
+        "time_last_crawled": "2026-09-15T18:04:11Z"
+      }
+    ],
+    "subjects": []
+  },
+  "meta": {
+    "usage": {
+      "num_search_queries": 1,
+      "num_subject_search_queries": 0,
+      "full_content_extra_count": 0
+    },
+    "latency": 245,
+    "warning": ""
+  }
+}

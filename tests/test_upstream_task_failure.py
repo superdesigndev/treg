@@ -10,6 +10,7 @@ import pytest
 
 from treg import archive
 from treg.application.call import service as call_service
+from treg.application.call.route import child_outcome
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.results import classify, fails_expect, judged_outcome
@@ -47,6 +48,13 @@ def _null_items_ok(doc: dict) -> dict:
     """HTTP 200, task 20000, with result[0].items set to null instead of an empty list."""
     doc = copy.deepcopy(doc)
     doc["tasks"][0]["result"][0].update(items_count=0, items=None)
+    return doc
+
+
+def _shown(doc: dict) -> dict:
+    """The answer a caller on treg's key receives: the provider's, without what it charged."""
+    doc = copy.deepcopy(doc)
+    del doc["cost"], doc["tasks"][0]["cost"]
     return doc
 
 
@@ -109,17 +117,17 @@ async def test_a_task_failure_is_charged_as_reported_flagged_and_never_replayed(
         {"dataforseo": [(200, FAILED), (200, FOUND)]}, seen))
     first = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
-    assert first.status_code == 200 and first.json() == FAILED, "the body is relayed untouched"
+    assert first.status_code == 200 and first.json() == _shown(FAILED), "only the reported charge is removed"
     assert first.headers["x-treg-cost-micro"] == "2000", "settles on what the provider reported"
     assert first.headers["x-treg-upstream-failed"] == "tasks.0.status_code=40101"
     # The same question again: the stored failure is not an answer, so the provider is asked.
     second = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
     assert len(seen) == 2 and second.headers.get("x-treg-cache") != "hit"
-    assert second.json() == FOUND and "x-treg-upstream-failed" not in second.headers
+    assert second.json() == _shown(FOUND) and "x-treg-upstream-failed" not in second.headers
     # A found answer is still archived and served as before.
     third = await clients.post(f"/call/{EP}", json=body)
-    assert len(seen) == 2 and third.headers.get("x-treg-cache") == "hit" and third.json() == FOUND
+    assert len(seen) == 2 and third.headers.get("x-treg-cache") == "hit" and third.json() == _shown(FOUND)
 
 
 async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clients, dfs_platform, monkeypatch):
@@ -132,7 +140,7 @@ async def test_a_charged_task_failure_is_replayed_under_its_idempotency_key(clie
     assert first.headers["x-treg-cost-micro"] == "2000"
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true", \
         "the provider charged for the failure, so a retry under the same key must not pay again"
-    assert again.json() == FAILED
+    assert again.json() == _shown(FAILED)
 
 
 async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients, dfs_platform, monkeypatch):
@@ -152,7 +160,7 @@ async def test_an_unconfirmed_settlement_keeps_the_failure_under_its_key(clients
     before = await _balance(clients)
     for _ in range(2):
         r = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
-        assert r.json() == FAILED
+        assert r.json() == _shown(FAILED)
     assert len(seen) == 1 and r.headers["x-treg-idempotent-replay"] == "true"
     assert before - await _balance(clients) == 2000, "the provider's charge lands once"
 
@@ -176,10 +184,10 @@ async def test_a_reported_cost_the_balance_did_not_cover_keeps_the_key(clients, 
     assert first.headers["x-treg-cost-micro"] == "0"
     again = await clients.post(f"/call/{EP}", json=body, headers={"Idempotency-Key": "k1"})
     assert len(seen) == 1 and again.headers["x-treg-idempotent-replay"] == "true"
-    assert again.json() == FAILED and await _balance(clients) == before
+    assert again.json() == _shown(FAILED) and await _balance(clients) == before
 
 
-JOA = "justoneapi.x.xiaohongshu-search-note-v2"
+JOA = "justoneapi.xiaohongshu-search-note-v2"
 JOA_FAILED = {"code": 301, "message": "COLLECT FAILED, SEND REQUEST AGAIN", "data": None}
 JOA_FOUND = {"code": 0, "message": None, "data": {"items": [{"id": "n1"}]}}
 
@@ -219,13 +227,13 @@ async def test_a_no_results_task_is_charged_as_reported_and_never_served_from_th
         {"dataforseo": [(200, NO_RESULTS), (200, FOUND)]}, seen))
     first = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
-    assert first.status_code == 200 and first.json() == NO_RESULTS, "the body is relayed untouched"
+    assert first.status_code == 200 and first.json() == _shown(NO_RESULTS), "only the reported charge is removed"
     assert first.headers["x-treg-cost-micro"] == "2000", "settles on what the provider reported"
     assert "x-treg-upstream-failed" not in first.headers
     second = await clients.post(f"/call/{EP}", json=body)
     await archive.drain()
     assert len(seen) == 2 and second.headers.get("x-treg-cache") != "hit"
-    assert second.json() == FOUND
+    assert second.json() == _shown(FOUND)
 
 
 async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_provider(clients, dfs_platform, monkeypatch):
@@ -247,6 +255,86 @@ async def test_the_router_treats_a_task_failure_as_a_miss_and_asks_the_next_prov
     assert r.json()["_treg"]["provider"] == "anyapi"
 
 
+async def test_a_billed_task_failure_nobody_else_answered_is_route_failed_and_free(clients, dfs_platform, monkeypatch):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "dataforseo": [(200, FAILED), (200, FAILED)], "*": [(503, {"error": "down"})]}, seen))
+    before = await _balance(clients)
+    r = await clients.post("/call/treg.google.serp.organic", json={"q": "coffee"},
+                           headers={"X-Treg-Route-Prefer": "dataforseo,anyapi"})
+    assert [s[0] for s in seen] == ["dataforseo", "dataforseo", "*"], "the walk is unchanged"
+    detail = r.json()["detail"]
+    assert (r.status_code, detail["error"], detail["charged_micro"]) == (502, "route_failed", 0)
+    assert [t["outcome"] for t in detail["tried"]] == ["miss", "miss", "error"]
+    assert await _balance(clients) == before
+
+
+@pytest.fixture
+def x_search_platform(monkeypatch):
+    for name in ("ANYAPI", "TIKHUB", "JUSTONEAPI"):
+        monkeypatch.setenv(f"TREG_PLATFORM_KEY_{name}", "token")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "anyapi,tikhub,justoneapi")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("last, status", [
+    (JOA_FAILED, 502),
+    ({"code": 0, "message": None, "data": {"timeline": [], "next_cursor": None}}, 200),
+])
+async def test_a_search_is_a_miss_only_when_a_provider_ran_it(clients, x_search_platform, monkeypatch, last, status):
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider({
+        "anyapi": [(429, {"error": "this API is at capacity right now", "code": "lane_capacity_full"})],
+        "tikhub": [(400, {"detail": {"code": 400, "message": "Request failed. Please retry."}})],
+        "justoneapi": [(200, last)],
+    }, seen))
+    r = await clients.post("/call/treg.x.search.posts", json={"q": "notion"},
+                           headers={"X-Treg-Route-Prefer": "anyapi,tikhub,justoneapi"})
+    assert [s[0] for s in seen] == ["anyapi", "tikhub", "justoneapi"]
+    assert r.status_code == status, r.text
+    if status == 502:
+        detail = r.json()["detail"]
+        assert detail["error"] == "route_failed" and detail["charged_micro"] == 0
+        assert "code=301" in detail["tried"][-1]["detail"]
+    else:
+        assert r.json()["_treg"]["outcome"] == "miss" and r.json()["_treg"]["incomplete"] is True
+
+
+async def test_a_next_page_the_provider_failed_to_fetch_is_not_the_last_page(clients, x_search_platform, monkeypatch):
+    def page(tweet: str, cursor: str | None) -> dict:
+        return {"code": 0, "message": None, "data": {"timeline": [{"tweet_id": tweet}], "next_cursor": cursor}}
+    seen = []
+    monkeypatch.setattr(call_service, "relay", _relay_by_provider(
+        {"justoneapi": [(200, page("1", "c2")), (200, JOA_FAILED), (200, page("2", None))]}, seen))
+    first = await clients.post("/call/treg.x.search.posts", json={"q": "notion"},
+                               headers={"X-Treg-Route-Prefer": "justoneapi"})
+    body = {"q": "notion", "cursor": first.json()["output"]["next_cursor"]}
+    before = await _balance(clients)
+    failed = await clients.post("/call/treg.x.search.posts", json=body, headers={"Idempotency-Key": "p2"})
+    assert failed.status_code == 502 and failed.json()["detail"]["error"] == "route_failed", failed.text
+    assert await _balance(clients) == before
+    again = await clients.post("/call/treg.x.search.posts", json=body, headers={"Idempotency-Key": "p2"})
+    assert again.status_code == 200 and again.json()["output"]["posts"] == [{"tweet_id": "2"}], again.text
+    assert [s[0] for s in seen] == ["justoneapi"] * 3, "a page stays with the provider that served the first"
+
+
+@pytest.mark.parametrize("eid, status, raw, answered", [
+    ("justoneapi.twitter-search-v1", 200, json.dumps(JOA_FAILED).encode(), False),
+    ("justoneapi.twitter-search-v1", 200, b"<html>busy</html>", False),
+    ("justoneapi.twitter-search-v1", 204, b"", True),
+    ("justoneapi.twitter-search-v1", 200, b'{"code": 0, "data": {"timeline": []}}', True),
+    ("serpapi.google.serp.organic", 200,
+     b'{"error": "Google hasn\'t returned any results for this query."}', True),
+])
+def test_which_misses_are_answers(eid, status, raw, answered):
+    cat = catalog_store.load()
+    ep = cat.by_id[eid]
+    outcome = child_outcome(ep, cat.contracts[ep["capability"]], cat.adapters[eid], status, raw, tier="platform")
+    assert (outcome.kind, outcome.answered) == ("miss", answered)
+
+
 async def test_mcp_says_the_provider_reported_a_failure(clients, dfs_platform, monkeypatch):
     from test_mcp import _call_tool, mcp_session
 
@@ -254,7 +342,7 @@ async def test_mcp_says_the_provider_reported_a_failure(clients, dfs_platform, m
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as c:
         out = await _call_tool(c, "call", {"endpoint_id": EP, "params": [{"keyword": "coffee"}]}, token=token)
-    assert out["status"] == 200 and out["body"] == FAILED and out["cost_usd"] == 0.002
+    assert out["status"] == 200 and out["body"] == _shown(FAILED) and out["cost_usd"] == 0.002
     assert out["upstream_failed"] == "tasks.0.status_code=40101"
     assert "reported this request as failed" in out["hint"]
 
@@ -293,10 +381,8 @@ def test_treg_call_says_the_provider_reported_a_failure(monkeypatch, capsys, jso
 
 
 async def test_a_declared_miss_replays_under_its_idempotency_key(clients, monkeypatch):
-    """A value `expect` lists in `misses` is the answer, not a failure: it settles free and a
+    """A status the row's miss rule names is the answer, not a failure: it settles free and a
     same-key retry gets it back rather than a fresh, possibly paid, lookup."""
-    row = catalog_store.load().by_id["icypeas.companies.profile.url"]
-    monkeypatch.setitem(row, "expect", {"json_path": "status", "equals": "FOUND", "misses": ["NOT_FOUND"]})
     monkeypatch.setenv("TREG_PLATFORM_KEY_ICYPEAS", "token")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "icypeas")
     get_settings.cache_clear()

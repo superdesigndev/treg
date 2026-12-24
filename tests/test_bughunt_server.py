@@ -21,7 +21,7 @@ from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
 from treg.models import Secret, User
-from conftest import verified_signup, accept_with_code, email_code, seed_teams
+from conftest import accept_with_code, delete_account, email_code, seed_teams, verified_signup
 
 
 def make_upstream() -> FastAPI:
@@ -389,7 +389,7 @@ async def test_bad_binding_format_rejected_at_create(c):
 
 
 async def test_numeric_slug_resolves_as_slug_not_id():
-    from treg.domain.identity.access import _resolve_org
+    from treg.domain.identity.access import resolve_org
     from treg.models import Org
     await reset_db()
     async with session_maker() as db:
@@ -399,7 +399,7 @@ async def test_numeric_slug_resolves_as_slug_not_id():
         numeric = Org(name="2024", slug="2024")
         db.add(numeric)
         await db.commit()
-        got = await _resolve_org("2024", db)
+        got = await resolve_org("2024", db)
         assert got is not None and got.slug == "2024"  # resolved by slug, not as id 2024
 
 
@@ -553,7 +553,7 @@ async def test_refresh_missing_access_token_raises_clear_error():
 def test_expires_at_treats_naive_iso_as_utc():
     from datetime import datetime, timezone
     naive = "2026-07-03T10:00:00"
-    got = oauth._expires_at({"expiry": naive})
+    got = oauth.blob_expires_at({"expiry": naive})
     want = datetime(2026, 7, 3, 10, 0, 0, tzinfo=timezone.utc).timestamp()
     assert got == want
 
@@ -669,7 +669,7 @@ async def test_deleting_sole_owner_promotes_a_survivor(c, admin_tok):
     # find the owner's user id
     users = (await c.get("/admin/users", headers=_hdr(admin_tok))).json()
     owner_id = next(u["id"] for u in users if u["email"] == "solo@team.com")
-    r = await c.delete(f"/admin/users/{owner_id}", headers=_hdr(admin_tok))
+    r = await delete_account(c, owner_id, _hdr(admin_tok))
     assert r.status_code == 200
     # the org still exists and now has an owner (the promoted survivor)
     detail = (await c.get(f"/admin/orgs/{oid}", headers=_hdr(admin_tok))).json()

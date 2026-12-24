@@ -9,7 +9,7 @@ import stat
 import httpx
 import pytest
 
-from treg import cli
+from treg import cli, oauth_providers
 from treg.routers.views import catalog as catalog_views
 
 
@@ -913,6 +913,17 @@ def _stub_catalog_client(monkeypatch, routes: dict):
     monkeypatch.setattr(cli, "_client", lambda cfg, auth=True: _C())
 
 
+def test_catalog_get_shows_one_items_native_price_beside_a_batch_price():
+    from treg.domain.catalog import store
+    from treg.routers.views import catalog as views
+    cost = store.Catalog(credit_rates={"demo": 0.001}).cost_view(
+        {"type": "per_success", "value": 9.5, "currency": "credit", "display": {"unit": "URL", "value": 0.38}}, "demo")
+    view, _ = views.endpoint({"endpoint": {"id": "demo.web.batch", "provider": "demo", "cost": cost},
+                              "call_template": "treg call demo.web.batch"},
+                             access=None, pinned=lambda _: None, limit=None, base_url="http://x")
+    assert (view["price"], view["native_price"]) == ("$0.00038/URL", "0.38 credits")
+
+
 def test_catalog_get_renders_params_siblings_and_the_command(monkeypatch, capsys):
     body = {
         "endpoint": {
@@ -1099,7 +1110,7 @@ def test_a_routed_detail_says_what_it_needs_and_prices_each_route_per_unit():
     routing = {"contract": {"identity": [["q"], ["company_domain", "title"]]},
                "plan": [{"endpoint_id": "a.x", "usd": 0.004, "accepts": [["q"]],
                          "cost": {"type": "per_success", "usd": 0.004}}], "also": []}
-    assert catalog_views.requires(routing) == "one of q | company_domain + title"
+    assert catalog_views.requires(routing) == "at least one of q | company_domain + title"
     assert catalog_views.requires({"contract": {"identity": [["email"]]}}) == "email"
     view = catalog_views.compare_view({}, {"routing": routing}, 10, lambda capability: None)
     assert view["routes"][0]["price"] == "$0.004/success", "a per-success child bills no miss; the unit says so"
@@ -1375,7 +1386,7 @@ def test_show_prints_the_charge_and_call_id_for_a_metered_success(capsys):
 
     async_submission = httpx.Response(200, content=b'{"run_id":"r1"}', headers={
         "content-type": "application/json", "X-Treg-Cost-Micro": "2400000",
-        "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
+        "X-Treg-Reserved-Micro": "2400000", "X-Treg-Async": "{}", "X-Treg-Call-Id": "async1"})
     cli._show(async_submission)
     _, err = capsys.readouterr()
     assert err.strip() == "treg: reserved up to $2.4 for async settlement · call id async1"
@@ -1490,10 +1501,11 @@ def test_org_rename_follows_slug_change_locally(monkeypatch, tmp_path):
     assert cfg["active_org"] == "team-b" and cfg["token"] == "TK" and saved["active_org"] == "team-b"
 
 
-def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("ad_link", "sent"), [("k7x2qp", "&ad=k7x2qp"), ("../evil?x=1", None)])
+def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path, ad_link, sent):
     """`curl -fsSL https://treg.to/i/<code> | sh` leaves the code in ~/.treg/ad-link. The next
     `treg login` sends it on the sign-in URL, so /login can restore the ad click in whichever
-    browser opens, and forgets it once the login succeeds."""
+    browser opens, and forgets it once the login succeeds. Anything but a code is not sent."""
     import httpx
 
     class Resp:
@@ -1503,7 +1515,7 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
         def json(self):
             return self._payload
 
-    (tmp_path / "ad-link").write_text("k7x2qp\n", encoding="utf-8")
+    (tmp_path / "ad-link").write_text(f"{ad_link}\n", encoding="utf-8")
     monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
     opened: list[str] = []
     monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
@@ -1517,34 +1529,12 @@ def test_login_forwards_the_install_links_ad_code(monkeypatch, tmp_path):
     cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
 
     assert opened and opened[0].startswith("https://treg.to/login?cli=" + "L" * 24)
-    assert opened[0].endswith("&ad=k7x2qp") and "ABCD" not in opened[0]
-    assert not (tmp_path / "ad-link").exists()
-
-
-def test_login_ignores_a_malformed_ad_link_file(monkeypatch, tmp_path):
-    import httpx
-
-    class Resp:
-        def __init__(self, payload):
-            self._payload, self.status_code, self.cookies = payload, 200, {}
-
-        def json(self):
-            return self._payload
-
-    (tmp_path / "ad-link").write_text("../evil?x=1\n", encoding="utf-8")
-    monkeypatch.setattr(cli, "CONFIG_PATH", tmp_path / "config.json")
-    opened: list[str] = []
-    monkeypatch.setattr(cli.webbrowser, "open", lambda url: opened.append(url))
-    monkeypatch.setattr(httpx, "post", lambda url, **kw: Resp({"login_id": "L" * 24, "code": "ABCD"}))
-    monkeypatch.setattr(httpx, "get", lambda url, **kw: Resp({"token": "tok", "email": "a@b.c", "active_org": "team-a"}))
-    monkeypatch.setattr(cli.time, "sleep", lambda s: None)
-    monkeypatch.setattr(cli, "_pin_token_to_active_org", lambda cfg, **kw: None)
-    monkeypatch.setattr(cli, "_maybe_offer_onboarding", lambda cfg: None)
-    args = type("A", (), {"token": None, "email": None})()
-
-    cli.cmd_login(args, {"base_url": "https://treg.to", "token": None})
-
-    assert opened and "ad=" not in opened[0]
+    assert "ABCD" not in opened[0]
+    if sent is None:
+        assert "ad=" not in opened[0]
+    else:
+        assert opened[0].endswith(sent)
+        assert not (tmp_path / "ad-link").exists()
 
 
 def test_onboard_catalog_never_tells_a_keyless_public_api_to_connect(monkeypatch, capsys):
@@ -1563,3 +1553,19 @@ def test_onboard_catalog_calls_a_served_keyless_route(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "free, no key needed" in out and "not yet" not in out
     assert any(s.startswith("GET /call/") for s in c.seen)
+
+
+def test_connect_help_does_not_call_the_bare_search_console_example_read_only(capsys):
+    """A bare Search Console connect asks for the provider's default capability, which is write
+    (webmasters.readonly and webmasters). The help example must not label it read scope, and the
+    read-only example must name --capability read."""
+    with pytest.raises(SystemExit):
+        cli.main(["connections", "connect", "--help"])
+    out = capsys.readouterr().out
+    bare = [line for line in out.splitlines()
+            if "connections connect --provider google-search-console" in line and "--capability" not in line]
+    assert bare, out
+    provider = oauth_providers.REGISTRY["google-search-console"]
+    if provider.connect_default_capability != "read":
+        assert all("read" not in line.split("#", 1)[-1] for line in bare), bare
+    assert any("--provider google-search-console --capability read" in line for line in out.splitlines()), out

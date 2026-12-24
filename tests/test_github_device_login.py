@@ -89,7 +89,7 @@ async def test_device_login_signs_in_once_with_source(device):
 
     async with session_maker() as db:
         user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
-    assert user.signup_promo_available
+    assert user.signup_promo_available and user.signup_source == "last30days"
     signups = [e for e in state["events"] if e[1] == "signup_completed"]
     assert signups == [("octo@example.com", "signup_completed", {
         "signup_method": "github", "entry_surface": "unknown", "client": "cli_github",
@@ -105,9 +105,22 @@ async def test_young_github_account_signs_in_without_credit(device):
     assert done["status"] == "ok"
     async with session_maker() as db:
         user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
-    assert not user.signup_promo_available
+    assert not user.signup_promo_available and user.signup_source == ""
     signup = next(e for e in state["events"] if e[1] == "signup_completed")
     assert "source" not in signup[2]
+
+
+async def test_a_source_never_changes_an_existing_user(device):
+    c, state = device
+    async with session_maker() as db:
+        db.add(User(email="octo@example.com"))
+        await db.commit()
+    started = await _start(c)
+    state["answers"] = [{"access_token": "gho_test"}]
+    assert (await c.post("/auth/github/device/poll", json={"login_id": started["login_id"]})).json()["status"] == "ok"
+    async with session_maker() as db:
+        user = (await db.execute(select(User).where(User.email == "octo@example.com"))).scalar_one()
+    assert user.signup_source == ""
 
 
 async def test_denied_login_is_forgotten(device):
@@ -123,6 +136,37 @@ async def test_unknown_login_id_is_refused(device):
     c, _ = device
     assert (await c.post("/auth/github/device/poll", json={"login_id": "nope-nope-nope"})).status_code == 400
     assert (await c.post("/auth/github/device/poll", json={"login_id": "<x>"})).status_code == 400
+
+
+async def test_device_login_stamps_person_email_in_posthog(monkeypatch, posthog_events):
+    for key, value in {
+        "TREG_GITHUB_CLIENT_ID": "cid", "TREG_GITHUB_DEVICE_CLIENT_ID": "device-cid",
+        "TREG_GITHUB_TOKEN_URL": "http://gh/login/oauth/access_token",
+        "TREG_GITHUB_DEVICE_CODE_URL": "http://gh/login/device/code",
+        "TREG_GITHUB_API_URL": "http://gh", "TREG_SESSION_SECRET": "test-session-secret",
+    }.items():
+        monkeypatch.setenv(key, value)
+    get_settings.cache_clear()
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
+    await reset_db()
+    state = {"answers": [{"access_token": "gho_test"}], "created_at": "2020-01-01T00:00:00Z"}
+    app.state.http = AsyncClient(transport=ASGITransport(app=_github(state)), base_url="http://gh")
+    try:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
+            started = await _start(c)
+            done = await c.post("/auth/github/device/poll", json={"login_id": started["login_id"]})
+            assert done.status_code == 200 and done.json()["status"] == "ok"
+    finally:
+        await app.state.http.aclose()
+        get_settings.cache_clear()
+
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    assert signups[0]["distinct_id"] == "octo@example.com"
+    assert signups[0]["properties"]["client"] == "cli_github"
+    assert signups[0]["properties"]["$process_person_profile"] is True
+    assert signups[0]["properties"]["$geoip_disable"] is True
+    assert signups[0]["properties"]["$set"] == {"email": "octo@example.com"}
 
 
 async def test_an_existing_team_member_gets_the_team_key_through_the_session(device):

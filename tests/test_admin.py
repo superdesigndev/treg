@@ -7,12 +7,12 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
-from conftest import make_upstream, verified_signup, seed_teams
+from conftest import delete_account, make_upstream, seed_teams, verified_signup
 
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
-from treg.models import CreditBlock, LedgerEntry
+from treg.models import CreditBlock, LedgerEntry, Org
 
 ADMIN = "ENV-ADMIN-SECRET"
 
@@ -116,7 +116,7 @@ async def test_force_delete_org(c):
 async def test_delete_user_cascades_empty_orgs(c):
     u1, o1, *_ = await _seed(c)
     uid = await _uid(c, "a@x.dev")
-    r = (await c.delete(f"/admin/users/{uid}", headers=_a())).json()
+    r = (await delete_account(c, uid, _a())).json()
     assert o1["org_id"] in r["deleted_empty_orgs"]  # a@x.dev solely owned Org One
     assert (await c.get("/tools", headers=_h(o1["token"]))).status_code == 401
 
@@ -356,6 +356,23 @@ async def test_admin_calls_reads_new_rows_after_a_cursor_by_provider(c):
     assert (await c.get("/admin/calls?provider=crawl4ai", headers=_a())).status_code == 422
 
 
+async def test_admin_calls_hides_an_error_reason_past_its_retention(c):
+    """`/admin/errors` hides expired evidence before the purge blanks it; so does this view."""
+    from datetime import timedelta
+
+    from treg.application import evidence_retention
+    from treg.models import CallRecord
+    await seed_teams(1)
+    async with session_maker() as s:
+        for ref, age in (("aged", -timedelta(minutes=1)), ("kept", timedelta(minutes=1))):
+            s.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="echo", method="GET", path="/",
+                             status_code=502, call_ref=ref, error_response="[502] upstream said no",
+                             created_at=evidence_retention.cutoff() + age))
+        await s.commit()
+    rows = (await c.get("/admin/calls", headers=_a())).json()
+    assert {r["call_ref"]: r["error_reason"] for r in rows} == {"aged": None, "kept": "upstream said no"}
+
+
 async def test_admin_share_counts_requests_per_job_and_answers_per_provider(c):
     """A routed call counts once as a request, and its successful attempt credits the provider that
     answered; a direct call credits its own provider; a failed attempt, a 200 its adapter judged
@@ -422,6 +439,8 @@ async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
 
     from treg.models import Membership, Org, User
 
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("team guards: Postgres only")
     async with session_maker() as db:
         org = Org(name="erasures", slug=f"erasures-{uuid4().hex}")
         users = [User(email=f"{name}-{uuid4().hex}@x.dev") for name in ("owner", "admin", "stays")]
@@ -434,10 +453,40 @@ async def test_two_erasures_in_one_team_take_turns_and_leave_an_owner(c):
         await db.commit()
         org_id, ids = org.id, [user.id for user in users]
 
-    answers = await asyncio.gather(*(c.delete(f"/admin/users/{uid}", headers=_a())
-                                     for uid in ids[:2]))
-    assert [answer.status_code for answer in answers] == [200, 200], [a.text for a in answers]
+    prints = []
+    for uid in ids[:2]:
+        prints.append((await c.get(f"/admin/users/{uid}/deletion-plan", headers=_a())).json()["fingerprint"])
+        await c.post(f"/admin/users/{uid}/suspend", headers=_a(), json={"value": True})
+    answers = await asyncio.gather(*(
+        c.delete(f"/admin/users/{uid}", headers=_a(), params={"fingerprint": fingerprint})
+        for uid, fingerprint in zip(ids[:2], prints)))
+    # The first one changes who the team's next owner is, so the other's plan no longer holds.
+    assert sorted(answer.status_code for answer in answers) == [200, 409], [a.text for a in answers]
+    left_out = ids[[answer.status_code for answer in answers].index(409)]
+    assert (await delete_account(c, left_out, _a())).status_code == 200
     async with session_maker() as db:
         left = (await db.execute(select(Membership.user_id, Membership.role)
                                  .where(Membership.org_id == org_id))).all()
     assert [tuple(row) for row in left] == [(ids[2], "owner")]
+
+
+async def test_new_team_starts_with_managed_auth_on_and_an_admin_can_turn_it_off(c, monkeypatch):
+    await _seed(c)
+    async with session_maker() as db:
+        org = (await db.execute(select(Org).where(Org.name == "Org One"))).scalar_one()
+    assert org.end_users_enabled is True
+    assert org.end_user_providers == [
+        "google-analytics", "google-business-profile", "google-search-console", "google-tag-manager"]
+    off = await c.post(f"/admin/orgs/{org.id}/end-users", headers=_a(), json={"value": False})
+    assert off.json()["end_users_enabled"] is False
+    narrowed = await c.post(f"/admin/orgs/{org.id}/end-users", headers=_a(),
+                            json={"value": True, "providers": ["google-search-console"]})
+    assert narrowed.json()["end_user_providers"] == ["google-search-console"]
+
+    monkeypatch.setenv("TREG_END_USER_DEFAULT_PROVIDERS", "")
+    get_settings.cache_clear()
+    u3 = (await verified_signup(c, json={"email": "c@x.dev"})).json()
+    await c.post("/orgs", headers=_h(u3["token"]), json={"name": "Org Three"})
+    async with session_maker() as db:
+        org3 = (await db.execute(select(Org).where(Org.name == "Org Three"))).scalar_one()
+    assert org3.end_users_enabled is False and org3.end_user_providers is None

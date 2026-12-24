@@ -11,12 +11,16 @@ The transport is exercised as a real MCP client would: JSON-RPC over the mounted
 
 from __future__ import annotations
 
-from conftest import verified_signup, funded_user, mcp_text_result
+from conftest import verified_signup, funded_user, mcp_text_result, stub_mcp_calls
 from test_archive import platform_on as platform_on, shadow as shadow
+from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 
 import json
+import re
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from httpx import AsyncClient
 
@@ -40,12 +44,13 @@ async def _rpc(client: AsyncClient, method: str, params=None, token: str | None 
     return r
 
 
-async def _modern_rpc(client: AsyncClient, method: str, params=None, token: str = "opaque-test-token"):
+async def _modern_rpc(client: AsyncClient, method: str, params=None, token: str = "opaque-test-token",
+                      *, client_name: str = "test"):
     body_params = dict(params or {})
     body_params["_meta"] = {
         "io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientCapabilities": {},
-        "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
+        "io.modelcontextprotocol/clientInfo": {"name": client_name, "version": "1"},
     }
     return await client.post("http://localhost/mcp/", json={
         "jsonrpc": "2.0", "id": 1, "method": method, "params": body_params,
@@ -126,12 +131,72 @@ async def test_openai_clients_get_no_review_tool_or_review_instruction(clients):
 
     for ua in ("openai-mcp/1.0.0", "codex-mcp-client/0.160.1"):
         instructions, names = await surface(ua)
-        assert not {"review", "mark"} & names and "catalog_search" in names, ua
+        assert not {"review", "mark"} & names and {"catalog_search", "task_status"} <= names, ua
         assert "review(" not in instructions and "mark(" not in instructions, ua
-        assert "catalog_search" in instructions, ua
+        assert "catalog_search" in instructions and "call_template as arguments to call" in instructions, ua
     instructions, names = await surface("claude-code/2.1.291 (cli)")
     assert {"review", "mark"} <= names and "review(" in instructions and "mark(" in instructions
     assert "compare" not in names and "compare(" not in instructions
+
+
+@pytest.mark.parametrize(("client_name", "gated"), [
+    ("openai-mcp", True), ("codex-mcp-client", True),
+    ("openai-mcp ", False), ("codex-mcp-client-proxy", False),
+])
+async def test_client_info_controls_openai_mcp_gates(clients, monkeypatch, client_name, gated):
+    import httpx
+
+    from treg import mcp, mcp_skills
+    from treg.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "mcp_skills_enabled", True)
+    monkeypatch.setattr(settings, "mcp_prior_review_rate", 1)
+    prior_calls = []
+    monkeypatch.setattr(mcp, "_start_prior", lambda prior, token: prior_calls.append(prior.call_id))
+
+    endpoint = "tikhub.tiktok.video.comments"
+
+    def answer(request):
+        assert request.url.path == f"/call/{endpoint}"
+        return httpx.Response(200, json={"example": []}, headers={
+            "X-Treg-Hint": "review", "X-Treg-Call-Id": "call_example"})
+
+    calls = stub_mcp_calls(monkeypatch, answer)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        c.headers["User-Agent"] = "undici"
+        init = await _rpc(c, "initialize", {
+            "protocolVersion": "2025-11-25", "capabilities": {},
+            "clientInfo": {"name": client_name, "version": "1"},
+        }, token)
+        async def modern(method, params=None):
+            return (await _modern_rpc(c, method, params, token, client_name=client_name)).json()
+
+        for handshake in (init.json(), await modern("server/discover")):
+            result = handshake["result"]
+            assert all((f"{tool}(" in result["instructions"]) is not gated for tool in ("review", "mark"))
+            assert (mcp_skills.EXTENSION_ID in result["capabilities"].get("extensions", {})) is not gated
+        listed = await modern("tools/list")
+        tools = {tool["name"]: tool for tool in listed["result"]["tools"]}
+        assert all((name in tools) is not gated for name in ("review", "mark"))
+        assert ("prior" in tools["call"]["inputSchema"]["properties"]) is not gated
+
+        skills = await modern("skills/list")
+        if gated:
+            assert skills["error"]["code"] == -32601
+        else:
+            assert skills["result"]["skills"]
+        called = await modern("tools/call", {"name": "call", "arguments": {
+            "endpoint_id": endpoint, "params": {"aweme_id": "7"},
+            "prior": {"call_id": "call_previous", "usefulness": "useful"},
+        }})
+
+    result = mcp_text_result("call", called)
+    assert result["status"] == 200
+    assert ("review(" in result.get("hint", "")) is not gated
+    assert [call.client.hints for call in calls] == ["" if gated else mcp._accepted_hints(token)]
+    assert prior_calls == ([] if gated else ["call_previous"])
 
 
 async def _tool_names(clients, token):
@@ -168,7 +233,85 @@ async def test_hub_tools_are_listed_only_to_a_team_that_may_use_the_hub(clients,
         get_settings.cache_clear()
 
 
-async def test_call_media_returns_native_audio_with_structured_metadata(clients, monkeypatch):
+@pytest.mark.parametrize("mime", ["audio/mpeg", "image/png", "video/mp4", "application/pdf", "application/octet-stream"])
+async def test_call_reports_binary_size_and_only_audio_suggests_call_media(clients, monkeypatch, mime):
+    from test_mcp_directory import _checked_call_reply, paired_mcp_session
+
+    data = b"\xff\x00\xfe" * 4096
+    headers = {"Content-Type": f"{mime.upper()}; x=1", "X-Treg-Call-Id": "binary-call"}
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, content=data, headers=headers))
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": "treg.web.search", "body": {"query": "music"}}
+    async with paired_mcp_session() as client:
+        for path in ("/mcp/", "/mcp/v2/"):
+            out = await _checked_call_reply(client, "call", args, token, path=path)
+            assert out["call_id"] == "binary-call" and out["status"] == 200
+            assert "\ufffd" not in str(out)
+            if mime == "audio/mpeg":
+                assert "call_media(endpoint_id=..., body=...)" in out["body"].pop("hint")
+            else:
+                assert "call_media" not in str(out)
+            assert out["body"] == {"binary": True, "content_type": mime, "bytes": len(data)}
+
+
+@pytest.mark.parametrize(("mime", "content", "expected"), [
+    ("text/plain; charset=utf-8", "café".encode(), "café"),
+    ("application/json", b'{"ok":true}', {"ok": True}),
+    ("audio/mpeg", b'{"error":"no audio"}', {"error": "no audio"}),
+    ("application/problem+json", b"invalid", "invalid"),
+    ("image/svg+xml", b"<svg/>", "<svg/>"),
+    ("application/xml", b"<data/>", "<data/>"),
+    ("application/javascript", b"run()", "run()"),
+    ("audio/mpeg", b"", ""),
+])
+async def test_call_preserves_json_text_and_empty_responses(clients, monkeypatch, mime, content, expected):
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, content=content, headers={"Content-Type": mime}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": "treg.web.search"}, token)
+    assert out["body"] == expected
+    assert "call_media" not in str(out)
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+async def test_audio_error_has_no_media_retry_hint(clients, monkeypatch, tool):
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(
+        400, content=b"\xff\x00", headers={"Content-Type": "audio/wav"}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, tool, {"endpoint_id": "fishaudio.tts.s2-1-pro", "body": {}}, token)
+    assert out["body"] == {"binary": True, "content_type": "audio/wav", "bytes": 2}
+    assert "call_media" not in str(out)
+
+
+async def test_call_media_rejects_params_and_only_recommends_body(clients, monkeypatch):
+    seen = stub_mcp_calls(monkeypatch, lambda request: pytest.fail("unexpected call"))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call_media", {
+            "endpoint_id": "fishaudio.tts.s2-1-pro", "params": {"text": "hello"},
+        }, token)
+    assert not seen and "params" in out["error"]
+    assert "`body`" in out["hint"] and "params" not in out["hint"] and "query" not in out["hint"]
+
+
+async def test_call_media_description_distinguishes_raw_audio_from_json():
+    from treg.mcp import mcp as server
+
+    description = next(t.description for t in await server.list_tools() if t.name == "call_media")
+    assert "audio/*" in description and "`body`" in description
+    assert "Use `call` for all JSON" in description and "image and video generation" in description
+
+
+async def test_json_speech_templates_still_use_call(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "catalog_get", {"endpoint_id": "minimax.voice-gen.speech-2-8-hd"}, token)
+    assert "`call`" in out["hints"][0] and "call_media" not in str(out["hints"])
+    assert "params" in json.loads(out["call_template"])
+
+
+async def test_audio_catalog_template_returns_native_audio_with_structured_metadata(clients, monkeypatch):
     import base64
 
     from treg.application.call import service as call_service
@@ -194,11 +337,17 @@ async def test_call_media_returns_native_audio_with_structured_metadata(clients,
         async with mcp_session(clients) as c:
             await _rpc(c, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                          "clientInfo": {"name": "audio", "version": "1"}}, token)
-            response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": {
-                "endpoint_id": "fishaudio.tts.s2-1-pro",
-                "headers": {"model": "s2.1-pro"},
-                "body": {"text": "hello"},
-            }}, token)
+            endpoint = "fishaudio.tts.s2-1-pro"
+            search = await _call_tool(c, "catalog_search", {"query": endpoint, "limit": 1}, token)
+            row, = search["results"]
+            assert row["endpoint_id"] == endpoint and "call_template" not in row
+            assert "catalog_get" in search["next"] and "then call(...)" not in search["next"]
+            detail = await _call_tool(c, "catalog_get", {"endpoint_id": endpoint}, token)
+            assert "`call_media`" in detail["hints"][0] and "`call`" not in detail["hints"][0]
+            args = json.loads(detail["call_template"])
+            assert set(args) == {"endpoint_id", "body", "headers"}
+            assert args["body"]["text"] and args["headers"]["model"] == "s2.1-pro"
+            response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": args}, token)
         result = response.json()["result"]
         assert result["content"][0] == {
             "type": "audio", "data": base64.b64encode(b"audio-bytes").decode(),
@@ -208,6 +357,52 @@ async def test_call_media_returns_native_audio_with_structured_metadata(clients,
         assert result["structuredContent"]["endpoint_id"] == "fishaudio.tts.s2-1-pro"
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("argument", ["params", "query"])
+async def test_call_media_unknown_argument_points_only_to_body(clients, argument):
+    endpoint = "fishaudio.tts.s2-1-pro"
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "call_media", "arguments": {"endpoint_id": endpoint, argument: {"text": "hello"}},
+        }, token)
+    result = response.json()["result"]
+    assert result["isError"] is True
+    out = result["structuredContent"]
+    assert json.loads(result["content"][0]["text"]) == out
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call_media does not take '{argument}'; nothing was sent"
+    assert out["hint"].startswith("arguments are endpoint_id, body, headers, idempotency_key. ")
+    assert "`body`" in out["hint"] and "params" not in out["hint"] and "query" not in out["hint"]
+
+
+async def test_call_media_error_places_guidance_before_body(clients, monkeypatch):
+    import httpx
+
+    stub_mcp_calls(monkeypatch, lambda request: httpx.Response(503, json={"detail": "provider overloaded"}))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {"name": "call_media", "arguments": {
+            "endpoint_id": "fishaudio.tts.s2-1-pro",
+            "body": {"text": "hello"},
+        }}, token)
+    payload = response.json()
+    text = mcp_text_result("call_media", payload)
+    structured = payload["result"]["structuredContent"]
+    for reply in (text, structured):
+        assert reply["whose_error"] == "provider"
+        assert list(reply)[-1] == "body"
+
+
+async def test_tool_descriptions_name_the_upload_field_and_resource_filters():
+    from treg.mcp import mcp as server
+
+    descriptions = {tool.name: tool.description for tool in await server.list_tools()}
+    assert "data_base64" in descriptions["call"]
+    assert "provider='fishaudio', kind='voice'" in descriptions["resources_list"]
+    assert "provider='crawl4ai', kind='monitor'" in descriptions["resources_list"]
+    assert "provider='computesdk', kind='sandbox'" in descriptions["resources_list"]
 
 
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(
@@ -298,6 +493,95 @@ async def test_catalog_search_returns_priced_results(clients):
     assert "usd_per_call" in first and "no_key_needed" in first
 
 
+async def test_catalog_search_keeps_provider_quotes_when_misses_are_billed(clients):
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "catalog_search", "arguments": {"query": "search the web"},
+        }, token)
+    payload = response.json()
+    for out in (mcp_text_result("catalog_search", payload), payload["result"]["structuredContent"]):
+        row = next(r for r in out["results"] if cat.by_id[r["endpoint_id"]].get("miss_billed_by"))
+        assert row["usd_per_call"] is None and row["price_varies"] is True
+        assert row["usd_range"] == cat.by_id[row["endpoint_id"]]["cost_range_usd"]
+
+
+@pytest.mark.parametrize("paid_fallback", [False, True])
+async def test_catalog_search_own_key_pricing(clients, monkeypatch, paid_fallback):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "companyenrich")
+    monkeypatch.setattr(settings, "platform_key_companyenrich", "test-platform-key")
+    monkeypatch.setattr(settings, "own_key_fallback", paid_fallback)
+    token = clients.headers["X-Treg-Token"]
+    saved = await clients.post("/secrets", json={"name": "companyenrich", "value": "test-team-key"})
+    assert saved.status_code == 200, saved.text
+
+    cat = store.load()
+    async with mcp_session(clients) as c:
+        response = await _rpc(c, "tools/call", {
+            "name": "catalog_search", "arguments": {"query": "companyenrich companies", "limit": 25},
+        }, token)
+    payload = response.json()
+    for out in (mcp_text_result("catalog_search", payload), payload["result"]["structuredContent"]):
+        ranged = []
+        for row in out["results"]:
+            if row["provider"] != "companyenrich":
+                continue
+            ep = cat.by_id[row["endpoint_id"]]
+            cost = cat.cost_view(ep["cost"], ep["provider"])
+            if cost.get("usd_min") is not None and cost["usd_min"] < cost["usd"] and cat.platform_eligible(ep):
+                ranged.append((row, cost))
+        assert ranged
+        for row, cost in ranged:
+            assert row["own_key"] is True
+            if paid_fallback:
+                assert row["usd_per_call"] == cat.advertised_usd(cost)
+                assert row["usd_range"] == [cost["usd_min"], cost["usd"]]
+                assert row["price_varies"] is True
+            else:
+                assert row["usd_per_call"] == 0.0
+                assert {"usd_range", "price_varies"}.isdisjoint(row)
+
+
+async def test_team_mcp_guidance_allows_a_priced_search_template(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        init = await _rpc(c, "initialize", {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "test", "version": "1"},
+        }, token)
+        listing = await _rpc(c, "tools/list", token=token)
+        out = await _call_tool(c, "catalog_search", {"query": "find work email"}, token)
+        no_template = await _call_tool(c, "catalog_search", {
+            "query": "hunter email finder", "limit": 1,
+        }, token)
+
+    tools = {tool["name"]: tool for tool in listing.json()["result"]["tools"]}
+    direct_guidance = out["next"]
+    assert any("call_template" in row for row in out["results"])
+    for phrase in ("call_template as arguments to call", "usd_per_call is fixed", "max_cost_usd",
+                   "when the row has no template", "price_varies is true and you need pricing details",
+                   "optional parameters", "full provider ranking", "$0.01", "batch loop", "agreed budget"):
+        assert phrase in direct_guidance
+    assert direct_guidance in init.json()["result"]["instructions"]
+    assert direct_guidance in tools["catalog_search"]["description"]
+    assert "free=true keeps only tools marked daily free" in tools["catalog_search"]["description"]
+    assert "Read this BEFORE call()" not in tools["catalog_get"]["description"]
+    assert "no call_template" in tools["catalog_get"]["description"]
+    assert "price_varies is true" in tools["catalog_get"]["description"]
+    assert direct_guidance in tools["call"]["description"]
+    assert "pricing from catalog_search or catalog_get" in tools["call"]["description"]
+    assert "call_template" not in no_template["results"][0]
+    assert no_template["next"].startswith("catalog_get(endpoint_id)")
+    assert "$0.01" in no_template["next"] and "batch loop" in no_template["next"]
+
+
 async def test_no_key_needed_is_false_when_the_deploy_holds_no_key(clients):
     """`no_key_needed` must mean "THIS deploy will serve it on treg's key", not "the row is priced".
     The test env configures no platform keys at all, so every result — however eligible its price —
@@ -380,6 +664,81 @@ async def test_a_team_default_token_resolves_its_team(clients):
     assert out.get("team")
     assert out.get("holds_micro") == 0, "summed from the route's holds, which carry no total"
 
+
+
+@pytest.mark.parametrize("kind", ["default", "additional", "agent", "oauth"])
+async def test_a_key_follows_one_team_rename_in_mcp(clients, kind):
+    from treg import mcp
+    from treg.domain.identity import mcp_oauth, session
+
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    if kind == "additional":
+        token = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "worker"})).json()["secret"]
+    elif kind == "agent":
+        token = (await clients.post(f"/orgs/{org_id}/agents", json={"name": "worker"})).json()["token"]
+    elif kind == "oauth":
+        token = mcp_oauth.make_access_token(user_id=session.read_identity_claims(token)["uid"], org_id=org_id,
+                                            audience=mcp_oauth.mcp_resource_url(), scope="treg:read")
+    before = await mcp._resolve_org(await mcp._grant(token))
+    response = await clients.patch(f"/orgs/{org_id}", json={"slug": "renamed"})
+    assert response.status_code == 200
+    assert before == (org_id, response.json()["previous_slug"], None)
+    assert await mcp._resolve_org(await mcp._grant(token)) == (org_id, "renamed", None)
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out.get("team") == "renamed" and "balance_usd" in out, out
+
+
+@pytest.mark.parametrize("active", [True, False])
+async def test_pinned_team_lookup_follows_the_alias_regardless_of_activity(clients, monkeypatch, active):
+    from treg import mcp
+
+    team = (await clients.post("/orgs", json={"name": "Old Slug"})).json()
+    org_id, token = team["org_id"], team["token"]
+    renamed = await clients.patch(f"/orgs/{org_id}", headers={"X-Treg-Token": token}, json={"slug": "new-slug"})
+    assert renamed.status_code == 200
+    assert all("previous_slug" not in o for o in (await clients.get("/orgs")).json())
+    grant = await mcp._grant(token)
+    assert grant.team == "old-slug"
+    orgs = await mcp._teams(grant)
+    assert len(orgs) == 2
+    for org in orgs:
+        org["active"] = (org["org_id"] == org_id) == active
+
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    assert await mcp._resolve_org(grant) == (org_id, "new-slug", None)
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out["team"] == "new-slug" and "balance_usd" in out
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_missing_or_ambiguous_pin_never_selects_the_active_team(clients, monkeypatch, ambiguous):
+    from treg import mcp
+
+    grant = await mcp._grant(clients.headers["X-Treg-Token"])
+
+    alias = grant.team if ambiguous else None
+    orgs = [{"org_id": 1, "slug": "one", "previous_slug": alias, "active": True},
+            {"org_id": 2, "slug": "two", "previous_slug": alias, "active": False}]
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    org_id, slug, problem = await mcp._resolve_org(grant)
+    assert org_id is slug is None
+    assert "no longer available" in problem["error"]
+
+
+async def test_deleted_team_key_cannot_fall_back_to_the_remaining_team(clients):
+    team = (await clients.post("/orgs", json={"name": "Deleted"})).json()
+    deleted = await clients.delete(f"/orgs/{team['org_id']}", params={"confirm": team["org"]},
+                                   headers={"X-Treg-Token": team["token"]})
+    assert deleted.status_code == 200
+    assert len((await clients.get("/orgs")).json()) == 1
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=team["token"])
+    assert out["detail"] == "revoked key" and "balance_usd" not in out
 
 
 async def test_a_revoked_team_key_names_the_oauth_repair_not_a_missing_team(clients):
@@ -479,8 +838,8 @@ async def test_every_tool_declares_what_it_can_do(clients):
     ann = {t.name: t.annotations for t in await server.list_tools()}
     assert set(ann) == {"catalog_search", "catalog_get", "call", "call_media", "resources_list", "balance", "my_tools",
                         "catalog_request", "feedback", "review", "mark", "hub_create", "hub_update",
-                        "hub_mine", "call_result"}
-    assert all(a.title is None for a in ann.values())
+                        "hub_mine", "call_result", "task_status"}
+    assert all(a.title is None for name, a in ann.items() if name != "task_status")
     for name in ("catalog_search", "catalog_get", "resources_list", "balance", "my_tools", "call_result"):
         a = ann[name]
         assert a and a.read_only_hint is True, name
@@ -489,6 +848,10 @@ async def test_every_tool_declares_what_it_can_do(clients):
         a = ann[name]
         assert a.read_only_hint is False
         assert a.destructive_hint is True and a.open_world_hint is True
+    task = ann["task_status"]
+    assert task.title == "Check async task"
+    assert task.read_only_hint is False and task.destructive_hint is False
+    assert task.idempotent_hint is False and task.open_world_hint is True
     # These write nothing upstream and spend nothing, but their text reaches the treg team (and a
     # review's reason may be quoted on a public catalog page), so they are open world.
     for name in ("catalog_request", "feedback", "review", "mark"):
@@ -559,25 +922,22 @@ async def test_every_tool_declares_what_it_RETURNS(clients):
 
 
 async def test_the_output_schema_does_not_BREAK_the_error_paths(clients):
-    """The load-bearing detail. A strict schema is validated on the way out, so `{"error": "not
-    authenticated"}` would RAISE instead of returning — turning a refusal written to tell an agent
-    how to recover into an opaque tool failure.
-
-    Every field is optional so both shapes pass. A schema is a hint to the model, not a gate on our
-    own error handling."""
+    """Required fields must be present even in a refusal so the SDK can return its guidance."""
     from treg.mcp import mcp as server
 
     for t in await server.list_tools():
-        assert not t.output_schema.get("required"), (
-            f"{t.name} has required output fields — the first error response will raise")
+        expected = ["state", "call_id"] if t.name == "task_status" else []
+        assert t.output_schema.get("required", []) == expected, t.name
 
     # and prove it end to end, not just in the schema. A BAD token rather than none: a missing
     # credential is now answered at the transport with a 401, so it never reaches the tool — and it
     # is the tool's own error shape that has to survive the schema.
     async with mcp_session(clients) as c:
         out = await _call_tool(c, "balance", {}, token="not-a-real-token")
+        task = await _call_tool(c, "task_status", {"call_id": "submitted-1"}, token="not-a-real-token")
     assert out.get("error"), out
     assert "hint" in out or "detail" in out, "the recovery instruction must survive the schema"
+    assert task["state"] == "error" and task["call_id"] == "submitted-1" and task["hint"]
 
 
 async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
@@ -589,7 +949,7 @@ async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
     against a `type: string` schema refuses the whole answer with -32602 (issue #93, and a second
     independent report the same day).
 
-    So EVERY field of EVERY tool must allow null, not just the ones known to carry data nulls.
+    Every optional field must allow null, including ones whose data is never null.
     Asserted on the schema so the next field added is held to the same rule."""
     from treg.mcp import mcp as server
 
@@ -597,6 +957,8 @@ async def test_the_schema_tolerates_NULLS_not_just_missing_keys(clients):
         schemas = [t.output_schema] + list(t.output_schema.get("$defs", {}).values())
         for schema in schemas:
             for field, spec in schema.get("properties", {}).items():
+                if field in schema.get("required", ()):
+                    continue
                 # `Any` renders as an unconstrained schema (no type at all) — that accepts null.
                 unconstrained = "type" not in spec and "anyOf" not in spec
                 allows_null = unconstrained or "null" in str(spec)
@@ -705,7 +1067,7 @@ async def test_mcp_responses_forbid_edge_TRANSFORMS(clients):
 
 # ---- refusing in the right SHAPE, not just refusing ------------------------------------------
 
-@pytest.mark.parametrize("tool", ["call", "catalog_search"])
+@pytest.mark.parametrize("tool", ["call", "catalog_search", "task_status"])
 async def test_a_protected_tool_answers_401_with_WWW_Authenticate(clients, tool):
     """The spec has a protected resource reply 401 with `WWW-Authenticate: Bearer
     resource_metadata="…"`, because that header is how a client DISCOVERS it must authenticate and
@@ -724,6 +1086,207 @@ async def test_a_protected_tool_answers_401_with_WWW_Authenticate(clients, tool)
     assert "resource_metadata=" in challenge
     assert "/.well-known/oauth-protected-resource" in challenge
     assert r.json()["resource_metadata"].endswith("/.well-known/oauth-protected-resource")
+
+
+@pytest.mark.parametrize("call_id", ["", " ", "..", "../balance", "%2e%2e%2fbalance", "id?other=1", "id#fragment",
+                                     "x" * 129, "x" * 200_000])
+async def test_task_status_rejects_ids_outside_one_plain_segment(clients, monkeypatch, call_id):
+    from treg import mcp
+
+    def unexpected_lookup(*args, **kwargs):
+        pytest.fail("an invalid task ID reached the team lookup")
+
+    monkeypatch.setattr(mcp, "_resolve_org", unexpected_lookup)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        result = await _call_tool(client, "task_status", {"call_id": call_id}, token)
+    assert result["call_id"] == (call_id if len(call_id) <= 128 else call_id[:128] + "...")
+    assert result["state"] == "error"
+    assert result["error"] == "invalid_call_id" and result["detail"] and result["hint"]
+
+
+async def test_task_status_requires_call_scope_for_oauth(clients):
+    from sqlmodel import select
+
+    from test_tag_billing import _org_id
+    from treg.domain.identity import mcp_oauth
+    from treg.infra.db import session_maker
+    from treg.models import Membership
+
+    org_id = await _org_id(clients)
+    async with session_maker() as db:
+        owner = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalar_one()
+
+    def token(scope):
+        return mcp_oauth.make_access_token(user_id=owner.user_id, org_id=org_id,
+                                           audience=mcp_oauth.mcp_resource_url(), scope=scope)
+
+    args = {"call_id": "missing-task"}
+    async with mcp_session(clients) as client:
+        refused = await _rpc(client, "tools/call", {"name": "task_status", "arguments": args}, token("treg:read"))
+        allowed = await _call_tool(client, "task_status", args, token("treg:call"))
+    assert refused.status_code == 403
+    assert 'scope="treg:call treg:read"' in refused.headers["www-authenticate"]
+    assert allowed["error"] == "task_not_found"
+
+
+async def test_task_status_telemetry_failure_does_not_break_the_reply(clients, monkeypatch):
+    from treg import mcp
+
+    def fail_capture(*args, **kwargs):
+        raise RuntimeError("telemetry unavailable")
+
+    monkeypatch.setattr(mcp, "_capture_mcp_event", fail_capture)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "missing-task"}, token)
+    assert out["state"] == "error" and out["error"] == "task_not_found" and out["call_id"] == "missing-task"
+
+
+@pytest.mark.parametrize("status,error", [
+    (401, "unauthorized"), (403, "forbidden"), (429, "task_status_failed"), (503, "task_status_failed"),
+])
+async def test_task_status_translates_http_auth_errors(clients, monkeypatch, status, error):
+    from fastapi import HTTPException
+    from treg import mcp
+
+    async def refuse(*args, **kwargs):
+        raise HTTPException(status, detail="Task lookup refused.", headers={"Retry-After": "15"})
+
+    monkeypatch.setattr(mcp.callers, "member", refuse)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        refused = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
+    assert refused["state"] == "error" and refused["call_id"] == "call-1"
+    assert refused["error"] == error and refused["detail"] == "Task lookup refused." and refused["hint"]
+    if status in (429, 503):
+        assert refused["retry_after_s"] == 15
+        assert refused["hint"] == "Wait 15 seconds, then call task_status(call_id='call-1') again."
+    else:
+        assert "retry_after_s" not in refused
+
+
+@pytest.mark.parametrize("stage", ["member", "find", "call"])
+async def test_task_status_reports_a_busy_pool_and_real_retry_delay(clients, monkeypatch, stage):
+    from sqlalchemy.exc import TimeoutError
+    from treg import mcp
+
+    busy = TimeoutError("no slot")
+    captured = []
+
+    async def fail(*args, **kwargs):
+        if stage == "call":
+            raise mcp.CallSaturated("poll-ref", None) from busy
+        raise busy
+
+    if stage == "member":
+        monkeypatch.setattr(mcp.callers, "member", fail)
+    else:
+        monkeypatch.setattr(mcp.tasks_app, "look" if stage == "call" else "find", fail)
+    monkeypatch.setattr(mcp.analytics, "capture_fault", lambda exc, *, component: captured.append((exc, component)))
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
+    assert out["error"] == "task_status_failed" and out["retry_after_s"] == 2
+    assert "Wait 2 seconds" in out["hint"] and captured == [(busy, "db_pool")]
+
+
+@pytest.mark.parametrize("mode", ["result", "artifacts", "oversized_url", "oversized_fetch", "pure_fetch", "error"])
+async def test_task_status_fits_hosted_chat_budget_and_omits_raw_poll_body(clients, monkeypatch, mode):
+    from treg import mcp
+    from treg.application import tasks as tasks_app
+
+    large = '🐋"\\\n' * 50_000
+    result_url = "https://example.invalid/artifact"
+    fetch = {"endpoint": "sample.media.fetch", "name": "id", "value": "x" * 16_000}
+    view = {"call_id": "submitted-1", "endpoint_id": "sample.media.create", "task_id": "task-1",
+            "task_shown": "task\\n1", "status_shown": "safe " + "s" * 140,
+            "state": "succeeded", "status": "done", "retry_after": 2, "max_wait": 60,
+            "response": {"call_id": "poll-1", "cost_micro": 1200, "body": large}, "result": [large]}
+    if mode in ("artifacts", "oversized_url", "oversized_fetch"):
+        view.update(result_url=result_url, result=[result_url, large], fetch=fetch,
+                    ttl_note="Fetch within one hour.")
+    if mode == "oversized_url":
+        view["result_url"] += "z" * mcp._CHAT_RESULT_ENVELOPE_BYTES
+    if mode in ("oversized_fetch", "pure_fetch"):
+        fetch["value"] = "z" * mcp._CHAT_RESULT_ENVELOPE_BYTES
+    if mode == "pure_fetch":
+        view.update(result=None, fetch=fetch)
+    if mode == "error":
+        view.update(state="error", result=None, error={
+            "kind": "poll_failed", "message": "polling returned HTTP 503", "http_status": 503,
+            "retryable": True, "by": "treg",
+        })
+        view["response"]["body"] = json.dumps({"detail": large})
+
+    async def look(*args, **kwargs):
+        if mode == "result":
+            return tasks_app.TaskLook(view, "poll-1", "submitted-1:r0", routed=True)
+        return tasks_app.TaskLook(view, "poll-1", "submitted-1", routed=False)
+
+    monkeypatch.setattr(tasks_app, "look", look)
+    token = clients.headers["X-Treg-Token"]
+    args = {"name": "task_status", "arguments": {"call_id": "submitted-1"}}
+    async with mcp_session(clients) as client:
+        hosted = await _modern_rpc(client, "tools/call", args, token, client_name="openai-mcp")
+        standard = await _modern_rpc(client, "tools/call", args, token)
+    received = hosted.json()["result"]
+    structured = received["structuredContent"]
+    assert structured == mcp_text_result("task_status", hosted.json())
+    assert len(hosted.content) <= mcp._CHAT_RESULT_ENVELOPE_BYTES
+    assert list(structured)[:2] == ["state", "call_id"]
+    assert structured["call_id"] == "submitted-1" and structured["poll_cost_usd"] == 0.0012
+    assert structured["task_id"] == "task\\n1" and structured["status"] == view["status_shown"][:120]
+    assert not {"poll_call_id", "max_wait_s", "cost_usd", "response", "result"} & structured.keys()
+    full = standard.json()["result"]["structuredContent"]
+    assert "response" not in full
+    if mode == "error":
+        assert structured["error"] == "poll_failed" and structured["retry_after_s"] == 2
+        assert len(json.dumps(structured["detail"], ensure_ascii=False).encode()) <= 2 * 1024
+        assert structured["detail"].endswith("...") and full["detail"] == structured["detail"]
+        assert "call_result" not in structured["hint"] and "result_omitted" not in structured
+    else:
+        assert structured["result_omitted"] is True and "retry_after_s" not in structured
+        stored_ref = "submitted-1:r0" if mode == "result" else "submitted-1"
+        assert f"call_result(call_id={stored_ref!r})" in structured["hint"]
+        assert all(key in structured["hint"] for key in ("outline", "fields", "max_items"))
+        if mode == "pure_fetch":
+            assert "fetch_call" not in structured and "fetch_call" in full and "result" not in full
+        else:
+            assert full["result"] == view["result"] and list(full)[-1] == "result"
+        assert "result_omitted" not in full
+    if mode in ("artifacts", "oversized_fetch"):
+        assert structured["result_url"] == result_url and "result_url" in structured["hint"]
+        assert "ttl_note" in structured["hint"]
+    if mode in ("artifacts", "oversized_url"):
+        assert json.loads(structured["fetch_call"]) == {
+            "endpoint_id": fetch["endpoint"], "method": "GET", "params": {"id": fetch["value"]},
+        }
+    if mode == "oversized_url":
+        assert "result_url" not in structured and "fetch_call" in structured["hint"]
+    if mode == "oversized_fetch":
+        assert "fetch_call" not in structured
+
+
+async def test_task_status_modern_rpc_includes_metadata_in_hosted_frame_budget(clients, monkeypatch):
+    from treg import mcp
+    from treg.application import tasks as tasks_app
+
+    size = mcp._CHAT_RESULT_ENVELOPE_BYTES
+    out = {"state": "succeeded", "call_id": "submitted-1", "result": ""}
+    out["result"] = "a" * ((size - mcp._call_result_wire_bytes(out)) // 2)
+    assert 0 <= size - mcp._call_result_wire_bytes(out) <= 1
+
+    async def look(*args, **kwargs):
+        return tasks_app.TaskLook(out, "poll-1", "submitted-1", routed=False)
+
+    monkeypatch.setattr(tasks_app, "look", look)
+    args = {"name": "task_status", "arguments": {"call_id": "submitted-1"}}
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        response = await _modern_rpc(client, "tools/call", args, token, client_name="openai-mcp")
+    assert response.json()["result"]["structuredContent"] == out
+    assert len(response.content) <= size
 
 
 async def test_EAGER_auth_challenges_initialize_itself(clients):
@@ -756,6 +1319,28 @@ async def test_a_notification_and_ping_pass_without_a_token(clients):
         r = await c.post("http://localhost/mcp/", headers=MCP_HEADERS,
                          json={"jsonrpc": "2.0", "id": 1, "method": "ping"})
         assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("raw_body", [
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/list"}]',
+    b'[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"balance","arguments":{}}}]',
+    b"null",
+    b"123",
+    b'"hello"',
+    b"[" * 2000 + b"]" * 2000,
+    b"{not json",
+])
+async def test_non_object_or_malformed_json_bodies_return_400_not_500(clients, raw_body):
+    """Auth inspection only reads JSON-RPC objects; arrays, scalars, and deep/malformed JSON
+    pass to the transport and return 400 rather than crashing with AttributeError/RecursionError."""
+    headers = {**MCP_HEADERS, "Content-Type": "application/json"}
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        anon = await c.post("http://localhost/mcp/", content=raw_body, headers=headers)
+        authed = await c.post("http://localhost/mcp/", content=raw_body,
+                              headers={**headers, "Authorization": f"Bearer {token}"})
+    assert anon.status_code == 400, anon.text
+    assert authed.status_code == 400, authed.text
 
 
 async def test_a_non_POST_is_challenged_like_a_POST_then_refused_not_streamed(clients):
@@ -945,7 +1530,27 @@ async def test_a_list_is_refused_for_a_GET_with_a_clear_reason(clients):
     assert "must be an object, not a list" in json.dumps(out), out
 
 
-async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch):
+def _assert_balance_refusal(out):
+    from urllib.parse import urlsplit
+
+    from treg.config import get_settings
+
+    assert out["status"] == 402 and out["whose_error"] == "treg"
+    assert out["body"]["detail"]["error"] == "insufficient_balance"
+    assert "retry_after" not in out
+    assert out["hint"].startswith("Do not retry paid catalog calls until")
+    assert "team's prepaid balance is not enough for this call" in out["hint"]
+    assert "Switching to another paid catalog provider will also fail" in out["hint"]
+    for phrase in ("Team → Billing", "Free tools", ":free", "own_key: true"):
+        assert phrase in out["hint"]
+    # Team MCP never links to a purchase, and links only to treg's own host.
+    blob = json.dumps(out)
+    assert "topup_url" not in blob and "#billing" not in blob, blob
+    for url in re.findall(r"https?://[^\s\"]+", blob):
+        assert urlsplit(url).hostname == urlsplit(get_settings().public_url).hostname, url
+
+
+async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch, posthog_events):
     """Drain the balance, call a metered endpoint through the MCP tool, and assert on what comes
     back: no link out, whichever host this deployment runs as, and the diagnosis intact. An agent
     still needs to know it ran out of money, how short it was, and that its own key is an
@@ -959,6 +1564,11 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
     monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
     monkeypatch.setenv("TREG_PUBLIC_URL", "https://anything.example")
+    # Off the shipped figures, so a dollar amount written into the code cannot pass.
+    monkeypatch.setenv("TREG_REFERRAL_REFERRER_MICRO", "7000000")
+    monkeypatch.setenv("TREG_REFERRAL_REFERRED_MICRO", "3000000")
+    monkeypatch.setenv("TREG_REFERRAL_MIN_TOPUP_MICRO", "12500000")
+    monkeypatch.setenv("TREG_POSTHOG_KEY", "phc_test_suite")  # survives the settings rebuild
     get_settings.cache_clear()
 
     token = (await verified_signup(clients, json={"email": "broke402@superdesign.dev"})).json()["token"]
@@ -979,15 +1589,243 @@ async def test_a_402_THROUGH_THE_CALL_TOOL_carries_no_link(clients, monkeypatch)
             "params": {"aweme_id": "7"}}, token=token)
     get_settings.cache_clear()
 
-    assert out.get("status") == 402, out
-    blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob, f"a link out survived: {blob}"
-    assert "topup_url" not in blob, blob
-    assert "not enough for this call" in blob, "the diagnosis must survive"
+    _assert_balance_refusal(out)
     detail = out["body"]["detail"]
     assert detail["error"] == "insufficient_balance" and "would cost" in detail["message"]
     assert "connections connect" in detail["message"], "the own-key alternative must survive"
     assert detail["balance_micro"] == 0 and detail["estimated_cost_micro"] > 0
+    # Out of credit, the caller hears how to earn more: their own link, at the referral rule's terms.
+    referral, notice = out["referral"], out["user_notice"]
+    assert next(iter(out)) == "user_notice"
+    assert referral["link"].startswith("https://anything.example/?ref=")
+    assert notice.endswith(f"Your link is {referral['link']}")
+    # Tagged so the friend's team records it came from an MCP offer, not the Referrals page.
+    assert referral["link"].endswith("&utm_source=mcp")
+    shown = [e["properties"] for e in await posthog_events("referral_offer_shown")]
+    assert [(p["surface"], p["tool"], p["call_ref"]) for p in shown] == [("mcp", "call", out.get("call_id"))]
+    # The code is built from the email's local part, so neither it nor the link is sent to analytics.
+    code = referral["link"].split("ref=")[1].split("&")[0]
+    assert code not in json.dumps(shown)
+    assert "$7" in notice and "$3" in notice and "$12.50" in notice
+    assert "$5" not in notice
+
+
+def test_a_402_keeps_only_treg_links_that_sell_nothing(monkeypatch):
+    """MCP may point at treg's own pages, never at another host or a page to buy credit."""
+    from treg import mcp as mcp_mod
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PUBLIC_URL", "https://treg.test")
+    get_settings.cache_clear()
+    try:
+        lines = ["see https://treg.test/docs/limits", "add funds: https://treg.test/app#billing",
+                 "shouting: HTTPS://EVIL.EXAMPLE/PAY",
+                 "pay: https://treg.test/billing/topup", "elsewhere: https://evil.example/docs",
+                 "both: https://treg.test/docs https://evil.example/x", "plain diagnosis"]
+        out = mcp_mod._without_purchase_pointers(
+            {"detail": {"message": "\n".join(lines), "topup_url": "/app#billing"}})
+    finally:
+        get_settings.cache_clear()
+    assert set(out["detail"]["message"].splitlines()) == {"see https://treg.test/docs/limits", "plain diagnosis"}
+    assert "topup_url" not in out["detail"]
+    # A string whose only URL is upper case is still read for links.
+    assert mcp_mod._without_purchase_pointers({"m": "pay: HTTPS://EVIL.EXAMPLE/PAY"}) == {"m": ""}
+
+
+async def test_a_402_offers_no_referral_link_once_the_referrer_is_at_the_cap(clients, monkeypatch):
+    """A referrer at `referral_cap` would be paid nothing for the next friend, so the refusal must
+    not promise it."""
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    monkeypatch.setenv("TREG_REFERRAL_CAP", "0")
+    get_settings.cache_clear()
+    try:
+        token = (await verified_signup(clients, json={"email": "capped402@superdesign.dev"})).json()["token"]
+        prev = clients.headers.get("X-Treg-Token")
+        clients.headers["X-Treg-Token"] = token
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        if prev:
+            clients.headers["X-Treg-Token"] = prev
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.balance_micro = 0
+            db.add(org)
+            await db.commit()
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments",
+                "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    _assert_balance_refusal(out)
+    assert "referral" not in out
+
+
+async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(clients, monkeypatch):
+    from datetime import UTC, datetime
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    try:
+        token = (await verified_signup(clients, json={"email": "auto402@superdesign.dev"})).json()["token"]
+        prev = clients.headers.get("X-Treg-Token")
+        clients.headers["X-Treg-Token"] = token
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        if prev:
+            clients.headers["X-Treg-Token"] = prev
+        async with session_maker() as db:
+            org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+            org.balance_micro = 0
+            org.autotopup_enabled = True
+            org.autotopup_consented_at = datetime.now(UTC).replace(tzinfo=None)
+            org.stripe_customer_id = f"cus_{org_id}"
+            org.stripe_default_pm = "pm_card"
+            db.add(org)
+            await db.commit()
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments",
+                "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+
+    assert out["status"] == 402 and out["whose_error"] == "treg"
+    assert out["body"]["detail"]["autotopup_enabled"] is True
+    assert out.get("retry_after") is not None and int(out["retry_after"]) >= 5
+    assert "Auto top-up is enabled" in out["hint"] and "Do not retry paid" not in out["hint"]
+    assert "referral" not in out, "credit is on its way; no reason to ask for referrals"
+    assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("autotopup", [False, True])
+async def test_a_402_for_one_large_call_says_the_cheaper_ones_still_run(clients, monkeypatch, autotopup):
+    """The team has credit and only this call is larger than it: the agent hears both figures and
+    that other paid calls run, never to stop them all."""
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.balance_micro = 7
+        if autotopup:
+            org.autotopup_enabled = True
+            org.autotopup_consented_at = datetime.now(UTC).replace(tzinfo=None)
+        await db.commit()
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    detail = out["body"]["detail"]
+    assert out["status"] == 402 and detail["balance_micro"] == 7
+    needed = f"{detail['estimated_cost_micro'] / 1_000_000:.6f}".rstrip("0")
+    assert f"needs about ${needed} and the team's prepaid balance is $0.000007." in out["hint"]
+    assert "Paid tools that need no more than the balance still run" in out["hint"]
+    assert "paid catalog calls" not in out["hint"] and "will also fail" not in out["hint"]
+    assert ("wait for `retry_after`" in out["hint"]) is autotopup is ("retry_after" in out)
+
+
+def test_the_balance_hint_reads_a_hub_price_and_keeps_the_empty_text():
+    from treg import mcp
+
+    def hint(**detail):
+        return mcp._payment_refusal(402, {"X-Treg-Error": "1"}, {
+            "detail": {"error": "insufficient_balance", **detail}})[1]
+
+    assert "needs about $2.5 and the team's prepaid balance is $1." in hint(
+        balance_micro=1_000_000, price_micro=2_500_000)
+    for empty in ({}, {"balance_micro": 0, "estimated_cost_micro": 5}, {"balance_micro": -3, "price_micro": 5}):
+        assert hint(**empty) == mcp._BALANCE_HINT
+
+
+@pytest.mark.parametrize("fields,says", [
+    ({"balance_micro": 700, "autotopup_threshold_micro": 500}, "raise that threshold under Team → Billing"),
+    ({"balance_micro": 700, "waited_s": 120}, "the next automatic refill cannot start yet"),
+    ({"balance_micro": 0, "waited_s": 120}, "the next automatic refill cannot start yet"),
+])
+async def test_a_402_no_refill_can_follow_never_says_to_wait_and_retry(clients, monkeypatch, fields, says):
+    from datetime import UTC, datetime, timedelta
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    now = datetime.now(UTC).replace(tzinfo=None)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, now
+        for name, value in fields.items():
+            if name == "waited_s":
+                name, value = "autotopup_last_attempt_at", now - timedelta(seconds=value)
+            setattr(org, name, value)
+        await db.commit()
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    assert out["status"] == 402 and out["body"]["detail"]["autotopup_held"]
+    assert "Do not retry" in out["hint"] and says in out["hint"]
+    assert "retry_after" not in out and "retry_after" not in out["hint"]
+    assert ("still run, and so do free tools" in out["hint"]) is (fields["balance_micro"] > 0)
+
+
+async def test_a_402_running_calls_can_cover_keeps_retry_after(clients, monkeypatch):
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.domain import money as ledger
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, datetime.now(UTC).replace(tzinfo=None)
+        org.balance_micro, org.autotopup_threshold_micro = 1_100, 500
+        await db.commit()
+        await ledger.reserve(db, org_id, "running", 400)
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    assert out["status"] == 402 and out["body"]["detail"]["balance_micro"] == 700
+    assert int(out["retry_after"]) >= 5 and "Do not retry" not in out["hint"]
+    assert "no automatic refill will come" in out["hint"]
+    assert "can pass once calls now running finish, or after a manual top-up" in out["hint"]
 
 
 async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypatch):
@@ -1017,9 +1855,123 @@ async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypa
                 token=token)
     finally:
         get_settings.cache_clear()
-    assert out.get("status") == 402, out
-    blob = json.dumps(out)
-    assert "http://" not in blob and "https://" not in blob and "topup_url" not in blob, blob
+    _assert_balance_refusal(out)
+    # Out of credit on a media call too: the caller's own link, not only on `call`.
+    assert "/?ref=" in out["referral"]["link"] and out["user_notice"].endswith(out["referral"]["link"])
+
+
+@pytest.mark.parametrize(("status", "delay"), [(429, "7"), (503, "2")])
+async def test_team_call_tools_keep_transient_retry_after(clients, monkeypatch, status, delay):
+    from sqlalchemy.exc import TimeoutError as PoolTimeoutError
+
+    from treg.application.call import run
+    from treg.infra.org_concurrency import AdmissionRejected
+
+    async def busy(*args):
+        if status == 429:
+            raise AdmissionRejected(retry_after_s=7, version=1)
+        raise PoolTimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(run, "admit_team_flow", busy)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        for tool in ("call", "call_media"):
+            out = await _call_tool(c, tool, {"endpoint_id": "exa.web.search", "body": {"query": "treg"}}, token)
+            assert out["status"] == status and out["whose_error"] == "treg"
+            assert out["retry_after"] == delay
+
+
+@pytest.mark.parametrize("tool", ["call", "call_media"])
+@pytest.mark.parametrize(("endpoint", "body", "reason", "alternative"), [
+    ("exa.web.search", {"query": "treg"}, "This server cannot serve it without the team's own exa credential",
+     "treg.web.search"),
+    ("anymailfinder.report.bad-email", {"email": "person@example.com"},
+     "Ask the user to connect the team's anymailfinder credential", None),
+    ("airscale.people.email.find.personal", {"linkedin_profile_url": "https://www.linkedin.com/in/example"},
+     "Ask the user to connect the team's airscale credential", "wiza.people.email.find.personal"),
+])
+async def test_team_credential_missing_guidance(clients, monkeypatch, tool, endpoint, body, reason, alternative):
+    import jsonschema
+
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "bravesearch,wiza")
+    monkeypatch.setattr(settings, "platform_key_bravesearch", "test-key")
+    monkeypatch.setattr(settings, "platform_key_wiza", "test-key")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        listed = await _rpc(c, "tools/list", token=token)
+        schema = next(t["outputSchema"] for t in listed.json()["result"]["tools"] if t["name"] == tool)
+        response = await _rpc(c, "tools/call", {
+            "name": tool, "arguments": {"endpoint_id": endpoint, "body": body},
+        }, token)
+    assert "platform_key_missing" not in response.text
+    for command in ("treg connections connect", "treg secret add", "treg tool add"):
+        assert command not in response.text
+    payload = response.json()
+    for out in (mcp_text_result(tool, payload), payload["result"]["structuredContent"]):
+        jsonschema.validate(out, {**schema, "additionalProperties": False})
+        assert out["status"] == 404 and out["whose_error"] == "treg"
+        assert list(out)[-1] == "body"
+        if blocked := store.load().by_id[endpoint].get("platform_blocked"):
+            assert blocked in out["body"]["detail"]
+        assert out["hint"].startswith(f"Do not retry {endpoint}. {reason}")
+        if alternative:
+            assert f"catalog_get(endpoint_id={alternative!r})" in out["hint"]
+        else:
+            assert "No substitute is available here without your own account" in out["hint"]
+
+
+def test_credential_guidance_checks_route_availability_in_memory(clients, monkeypatch):
+    from test_sponsored_call import _statements
+
+    from treg import mcp
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "platform_providers", "bravesearch")
+    monkeypatch.setattr(settings, "platform_key_bravesearch", "test-key")
+    ep = store.load().by_id["exa.web.search"]
+    with _statements() as queries:
+        assert "treg.web.search" in mcp._credential_missing_hint(ep, frozenset())
+        shadowed = mcp._credential_missing_hint(ep, frozenset({"treg.web.search"}))
+        assert "bravesearch.web.search" in shadowed and "treg.web.search" not in shadowed
+        monkeypatch.setattr(settings, "paused_providers", "bravesearch")
+        assert "catalog_get" not in mcp._credential_missing_hint(ep, frozenset())
+        keyless = mcp._credential_missing_hint(store.load().by_id["ashby.companies.jobs"], frozenset())
+        assert "keyless API" in keyless and "account" not in keyless and "catalog_get" not in keyless
+    assert queries == []
+
+
+@pytest.mark.parametrize("headers", [
+    {"X-Treg-Error-Code": "credential_missing"},
+    {"X-Treg-Error": "1", "X-Treg-Error-Code": "credential_missing", "X-Treg-Idempotent-Replay": "true"},
+    {"X-Treg-Error": "1", "X-Treg-Error-Code": "not_found"},
+], ids=["provider", "replay", "other-refusal"])
+async def test_credential_guidance_requires_a_fresh_treg_refusal(call_with_routed_reply, headers):
+    import httpx
+
+    detail = "no provider credential\n  connect one:  treg connections connect --provider example"
+    response = httpx.Response(404, headers=headers, json={"detail": detail})
+    out = await call_with_routed_reply(response, endpoint_id="anymailfinder.account")
+    if out.get("replayed"):
+        assert out["hint"].startswith("this is the stored answer")
+        assert out["body"]["detail"] == "no provider credential"
+    else:
+        assert "hint" not in out
+        assert out["body"]["detail"] == detail
+
+
+async def test_credential_missing_without_a_catalog_row_omits_cli_commands(call_with_routed_reply):
+    import httpx
+
+    response = httpx.Response(404, headers={"X-Treg-Error": "1", "X-Treg-Error-Code": "credential_missing"},
+                              json={"detail": "no provider credential\n  or add a key: treg secret add example"})
+    out = await call_with_routed_reply(response, endpoint_id="example/path")
+    assert out["body"]["detail"] == "no provider credential" and "hint" not in out
 
 
 # ---- the expired-token challenge: what makes silent refresh possible -------------------------
@@ -1151,6 +2103,53 @@ async def test_call_relays_extra_headers_but_never_tregs_own(clients):
     assert seen["headers"].get("x-treg-token") != "evil"
 
 
+async def test_call_relays_a_non_ascii_upstream_header(clients):
+    class Body(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield b'{"error":"expired"}'
+
+    challenge = 'OAuth "Facebook Platform" "invalid_token" "La sesión caducó’"'
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, headers=[(b"WWW-Authenticate", challenge.encode()),
+                                            (b"Content-Type", b"application/json")],
+                              stream=Body(), request=request)
+
+    upstream = AsyncClient(transport=httpx.MockTransport(answer), base_url="http://upstream")
+    original, app.state.http = app.state.http, upstream
+    try:
+        token = await _register_echo(clients)
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {"endpoint_id": "echo/me"}, token=token)
+    finally:
+        app.state.http = original
+        await upstream.aclose()
+    assert out.get("status") == 401, out
+    assert out["whose_error"] == "provider"
+    assert out["body"] == {"error": "expired"}
+
+
+@pytest.mark.parametrize(("body", "options", "expected"), [
+    ("<xml/>", {"headers": {"content-type": "application/xml"}}, "application/xml"),
+    ("<xml/>", {"headers": {"Content-Type": "application/xml"}}, "application/xml"),
+    ("<xml/>", {"headers": {"Content-Type": "text/plain"}, "content_type": "application/xml"}, "application/xml"),
+    ('{"a": 1}', {}, "application/json"),
+    ("hello", {}, "text/plain"),
+    ("hello", {"headers": {"Content-Type": ""}}, "text/plain"),
+])
+async def test_call_raw_string_sends_one_content_type(clients, monkeypatch, body, options, expected):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={}))
+    ctx = SimpleNamespace(headers={"authorization": f"Bearer {clients.headers['X-Treg-Token']}"})
+    await mcp.call("tavily.web.search", body=body, ctx=ctx, **options)
+    request = seen[0].request
+    assert request.content == body.encode()
+    assert request.headers.get_list("content-type") == [expected]
+
+
 async def test_call_sends_a_raw_string_body_with_content_type(clients):
     token = await _register_echo(clients)
     async with mcp_session(clients) as c:
@@ -1202,6 +2201,46 @@ async def test_call_inline_query_in_a_passthrough_path_is_not_dropped(clients):
     assert q.get("limit") == "5"
 
 
+@pytest.mark.parametrize("suffix,variant,route", [(":free", "free", None), (":pro", None, "pro"), (":flash", None, "flash")])
+async def test_catalog_inline_query_preserves_call_variant(clients, monkeypatch, suffix, variant, route):
+    seen = stub_mcp_calls(monkeypatch, lambda _: httpx.Response(200, json={}))
+    endpoint_id = "serpapi.google.serp.organic"
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": f"{endpoint_id}{suffix}?q=site:example.org"},
+                               token=token)
+    assert out["status"] == 200 and out["endpoint_id"] == endpoint_id
+    [sent] = seen
+    assert sent.request.url.path == f"/call/{endpoint_id}"
+    assert sent.request.url.params["q"] == "site:example.org"
+    assert sent.variant == variant and sent.request.headers.get("X-Treg-Route") == route
+
+
+@pytest.mark.parametrize(("endpoint", "argument", "slots"), [
+    ("tikhub.tiktok.video.comments:free?tag=private", "parameters", ["params={...}"]),
+    ("exa.web.search.deep%3Afree", "data", ["params={...}"]),
+    ("forager.people.enrich", "data", ["params={...}"]),
+    ("dataforseo.google.serp.organic", "json", ["params=[...]"]),
+    ("tikhub.douyin-web-fetch-query-user", "data", ['body="..."']),
+    ("openmart.businesses.lookup.openmart", "args", ["body=[...]"]),
+    ("brightdata.instagram.user.profile", "payload", ["query={...}", "body=[...]"]),
+    ("anyapi.x.user.profile", "payload", ["query={...}", "body={...}"]),
+    ("google-business-profile.review.reply", "data", ["query={...}", "body={...}"]),
+    ("crawl4ai.watch.update", "data", ["query={...}", "body={...}"]),
+    ("perplexity.web.research.cancel", "args", ["query={...}"]),
+    ("facebook.comment-reply", "data", ["query={...}"]),
+    ("fishaudio.voices.create", "data", ["form={...}", "uploads=[...]"]),
+])
+async def test_unknown_argument_names_the_catalog_input_slots(clients, endpoint, argument, slots):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": endpoint, argument: {}}, token)
+    assert out["endpoint_id"] == endpoint
+    assert out["error"] == f"call does not take '{argument}'; nothing was sent"
+    assert [part for part in out["hint"].split("`") if "=" in part] == slots
+    assert "private" not in out["hint"]
+
+
 async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
     """`params` claiming the same position as an explicit slot is refused loudly — a silent
     merge is how a wrong request gets sent."""
@@ -1219,16 +2258,16 @@ async def test_call_refuses_ambiguous_params_plus_explicit_slot(clients):
 
 # ---- the bug reports of 2026-08-17: a day of real calls, five things that cost the caller -------
 async def test_an_id_that_misses_by_one_segment_names_the_real_one(clients):
-    """`lusha.companies-signals` for `lusha.x.companies-signals` — what a model produces relaying an
+    """`lusha.company-signals` for `lusha.companies-signals` — what a model produces relaying an
     id through a summary. It broke search → get → call at its FIRST step, and "use catalog_search"
     sends the agent back to the step that produced the wrong id in the first place."""
     token = (await verified_signup(clients, json={"email": "nearmiss@superdesign.dev"})).json()["token"]
     async with mcp_session(clients) as c:
-        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.companies-signals"}, token=token)
-        called = await _call_tool(c, "call", {"endpoint_id": "lusha.companies-signals"}, token=token)
-    assert got["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert called["did_you_mean"] == ["lusha.x.companies-signals"]
-    assert "lusha.x.companies-signals" in called["hint"]
+        got = await _call_tool(c, "catalog_get", {"endpoint_id": "lusha.company-signals"}, token=token)
+        called = await _call_tool(c, "call", {"endpoint_id": "lusha.company-signals"}, token=token)
+    assert got["did_you_mean"][0] == "lusha.companies-signals"
+    assert called["did_you_mean"][0] == "lusha.companies-signals"
+    assert "lusha.companies-signals" in called["hint"]
 
 
 async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(monkeypatch):
@@ -1252,32 +2291,18 @@ async def test_catalog_query_arrays_use_the_endpoints_declared_wire_encoding(mon
     ) == ["docs.python.org,realpython.com"]
     assert _mcp._query_values(None, "tag", ["a", "b"]) == ["a", "b"]
 
-    captured = {}
-
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            import httpx
-            captured.update(method=method, path=path, **kwargs)
-            return httpx.Response(200, json={"ok": True}, request=httpx.Request(method, path))
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    import httpx
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(_mcp, "_api", _api)
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await _mcp.call("meta-ad-library.meta-ads.library.search", params={
         "ad_reached_countries": ["US"],
     }, ctx=ctx)
-    assert captured["params"] == [("ad_reached_countries", '["US"]')]
+    assert seen[-1].request.url.params.multi_items() == [("ad_reached_countries", '["US"]')]
 
 
 async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_form(monkeypatch):
@@ -1288,33 +2313,20 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     from treg import mcp as _mcp
 
     cat = cs.load()
-    ep = cat.by_id.get("justoneapi.x.weixin-search-article-v1")
+    ep = cat.by_id.get("justoneapi.weixin-search-article-v1")
     assert ep is not None, "test endpoint must exist in catalog"
     assert (ep.get("input") or {}).get("bodyType") == "form", "test relies on bodyType: form"
 
-    captured = {}
-
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            import httpx
-            captured.update(method=method, path=path, **kwargs)
-            return httpx.Response(200, json={"code": 0, "data": []}, request=httpx.Request(method, path))
-
-    from contextlib import asynccontextmanager
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    import httpx
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(_mcp, "_api", _api)
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"code": 0, "data": []}))
+
     monkeypatch.setattr(_mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
-    await _mcp.call("justoneapi.x.weixin-search-article-v1", params={
+    await _mcp.call("justoneapi.weixin-search-article-v1", params={
         "keyword": "人工智能",
         "publishTimeType": "ALL",
         "sortType": "COMPREHENSIVE",
@@ -1323,17 +2335,13 @@ async def test_call_sends_form_urlencoded_body_when_endpoint_specifies_bodytype_
     }, ctx=ctx)
 
     # The body must be form-urlencoded, not JSON
-    assert "content" in captured, "body must be sent as raw content, not kw['json']"
-    assert "json" not in captured, "must not send as JSON when bodyType is form"
-
-    # Verify the Content-Type header
-    headers = captured.get("headers", {})
-    ct = headers.get("content-type", headers.get("Content-Type", ""))
+    request = seen[-1].request
+    ct = request.headers.get("content-type", "")
     assert ct == "application/x-www-form-urlencoded", f"wrong Content-Type: {ct}"
 
     # Verify the body is properly form-encoded
     from urllib.parse import parse_qs
-    body = captured["content"].decode()
+    body = request.content.decode()
     parsed = parse_qs(body)
     assert parsed.get("keyword") == ["人工智能"]
     assert parsed.get("publishTimeType") == ["ALL"]
@@ -1368,7 +2376,7 @@ async def test_search_survives_missing_a_few_words_of_an_agent_sentence(clients)
     rows, total = cs.search("company job postings hiring open jobs linkedin", cat, 10)
     assert total > 0
     assert {"apollo.companies.jobs", "apify.linkedin.search.jobs", "enrichlayer.jobs.search",
-            "leadmagic.x.jobs-search-v3"} <= {ep["id"] for ep, _ in rows}
+            "leadmagic.jobs-search-v3"} <= {ep["id"] for ep, _ in rows}
     # rank 1 must be the JOB (a companies.search row), never pinned to one provider — any newly
     # added provider of the same capability may legitimately outscore the incumbents
     rows, _ = cs.search("company search filter by location industry headcount growth", cat, 8)
@@ -1420,7 +2428,7 @@ async def test_search_breaks_ties_on_what_treg_has_MEASURED(clients):
     ranked, _, truncated = cs.rank_band("ad library", cat, 8)
     assert not truncated, "24 matches sit well inside the band"
     ids = [ep["id"] for ep, _ in ranked]
-    good, broken = "scrapecreators.x.v1-tiktok-ad-library-search", "tikhub.x.tiktok-ads-search-ads"
+    good, broken = "scrapecreators.v1-tiktok-ad-library-search", "tikhub.tiktok-ads-search-ads"
     assert {good, broken} <= set(ids), "both are in the band before any evidence is applied"
 
     stats = {good: {"samples": 16, "ok_rate": 1.0},
@@ -1448,6 +2456,34 @@ async def test_balance_says_WHOSE_grant_and_which_team_by_name(clients):
     # `treg mcp grants`, which would list nothing for it. The OAuth half is asserted in
     # test_mcp_oauth.py::test_balance_tells_an_oauth_caller_how_to_move_the_team.
     assert "use-team" not in (out.get("hint") or "")
+    assert "referral" not in out, "a funded team is not out of credit"
+
+
+async def test_balance_at_zero_carries_the_callers_referral_link(clients):
+    from sqlmodel import select
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    token = (await verified_signup(clients, json={"email": "zerobal@superdesign.dev"})).json()["token"]
+    prev = clients.headers.get("X-Treg-Token")
+    clients.headers["X-Treg-Token"] = token
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    code = (await clients.get("/referrals")).json()["code"]
+    if prev:
+        clients.headers["X-Treg-Token"] = prev
+    async with session_maker() as db:
+        org = (await db.execute(select(Org).where(Org.id == org_id))).scalar_one()
+        org.balance_micro = 0
+        db.add(org)
+        await db.commit()
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    s = get_settings()
+    assert out["balance_micro"] == 0
+    assert out["referral"]["link"].endswith(f"/?ref={code}&utm_source=mcp"), "the caller's own link, not anyone's"
+    assert f"you get ${s.referral_referrer_micro // 1_000_000} in credit" in out["user_notice"]
 
 
 async def test_the_tie_band_covers_the_WHOLE_equal_scoring_group(clients, monkeypatch):
@@ -1492,7 +2528,7 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     providers and the caller chooses."""
     from treg.domain.catalog import store as cs
     cat = cs.load()
-    assert cs.near_ids("lusha.companies-signals", cat) == ["lusha.x.companies-signals"]
+    assert cs.near_ids("lusha.company-signals", cat)[0] == "lusha.companies-signals"
     for crossing in ("apollo.people.email.find", "fake.companies-signals", "hunter.tiktok.video.comments"):
         for suggested in cs.near_ids(crossing, cat):
             assert cat.by_id[suggested]["provider"] == crossing.split(".")[0], suggested
@@ -1500,12 +2536,33 @@ async def test_a_near_miss_never_suggests_a_DIFFERENT_provider(clients):
     # POSITIVE cases for the two id shapes the same-provider rule silently killed. Without these the
     # assertion above is vacuous for them — "suggests nothing" trivially satisfies "suggests nothing
     # cross-provider", which is how a fix that helped no hyphenated provider kept a green test.
-    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.x."))
-    assert cs.near_ids(hyphenated.replace(".x.", ".", 1), cat) == [hyphenated], \
+    hyphenated = next(e["id"] for e in cat.endpoints if e["id"].startswith("google-ads.") and e["tier"] == "extended")
+    assert cs.near_ids(hyphenated.replace(".", ".x.", 1), cat) == [hyphenated], \
         "a provider whose name contains a hyphen must still resolve"
     x_owned = next(e["id"] for e in cat.endpoints if e["provider"] == "x")
     assert x_owned in cs.near_ids(x_owned, cat), \
         "the provider literally named 'x' must not be erased by stripping the 'x' tier marker"
+
+
+def test_near_ids_keep_the_routed_x_platform_and_ignore_query_and_fragment():
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    near = store.near_ids("treg.x.user.tweets", cat)
+    assert "treg.x.user.posts" in near and all(eid.startswith("treg.x.") for eid in near)
+    for suffix in ("?q=other+platform", "#other-platform"):
+        assert store.near_ids("treg.x.user.tweets" + suffix, cat) == near
+
+
+def test_near_ids_accept_only_unambiguous_provider_spellings(monkeypatch):
+    from treg.domain.catalog import store
+
+    cat = store.load()
+    assert store.near_ids("tiktok_ads.accounts", cat) == ["tiktok-ads.accounts"]
+    assert store.near_ids("googlebusinessprofile.accounts", cat) == ["google-business-profile.accounts"]
+    monkeypatch.setitem(cat.provider_meta, "tiktokads", {})
+    assert store.near_ids("tiktok_ads.accounts", cat) == []
+    assert store.near_ids("tiktok-ads.accounts", cat) == ["tiktok-ads.accounts"]
 
 
 def test_near_ids_skip_unavailable_rows_before_ranking(monkeypatch):
@@ -1543,7 +2600,7 @@ async def test_the_SEARCH_TOOL_itself_ranks_on_evidence_not_just_the_helper(clie
     from datetime import timedelta
 
     broken = "apify.tiktok-ads.library.search"  # earlier in file order: rerank must move it
-    good = "tikhub.x.tiktok-ads-search-ads"
+    good = "tikhub.tiktok-ads-search-ads"
     async with session_maker() as db:
         for status in (200, 200, 200, 200, 503):
             db.add(CallRecord(org_id=1, user_email="a@b.c", tool_name=good, method="GET", path="/x",
@@ -1696,25 +2753,10 @@ async def test_a_direct_call_carries_no_served_via(clients, platform_on):
     assert "served_via" not in out and "overflow" not in (out.get("hint") or "")
 
 
-async def test_the_directory_surface_discloses_the_relay_the_same_way(clients, overflow_on, monkeypatch):
-    """`/mcp/v2/` builds the same result through `_call_impl`; reviewed against both on purpose."""
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
-
-    token = clients.headers["X-Treg-Token"]
-    await _overflow_rescued(monkeypatch)
-    async with directory_session() as client:
-        out = await _directory_call(client, "catalog_call_read",
-                                    {"endpoint_id": "tikhub.tiktok.video.comments",
-                                     "params": {"aweme_id": "7"}}, token)
-    assert out.get("status") == 200, out
-    assert out["served_via"] == "overflow:orthogonal" and out["cost_usd"] == 0.003
-    assert "overflow relay (orthogonal)" in (out.get("hint") or "")
-
-
 async def test_catalog_get_shows_what_a_FREE_endpoint_bills_through_the_relay(clients, overflow_on):
     """The price an agent quotes before calling must include the one it may actually pay."""
     from test_capacity_overflow import APOLLO_SEARCH_EP, APOLLO_SEARCH_PATH
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
+    from test_mcp_directory import _call_tool as _alias_call, paired_mcp_session
 
     token = clients.headers["X-Treg-Token"]
     await _route(endpoint_id=APOLLO_SEARCH_EP, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
@@ -1723,9 +2765,9 @@ async def test_catalog_get_shows_what_a_FREE_endpoint_bills_through_the_relay(cl
     overflow_hint = next(h for h in rest["hints"] if "overflow relay (orthogonal)" in h)
     async with mcp_session(clients) as c:
         team = await _call_tool(c, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token=token)
-    async with directory_session() as client:
-        directory = await _directory_call(client, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token)
-    for out in (team, directory):
+    async with paired_mcp_session() as client:
+        alias = await _alias_call(client, "catalog_get", {"endpoint_id": APOLLO_SEARCH_EP}, token)
+    for out in (team, alias):
         assert out["endpoint"]["cost"]["usd"] == 0, out["endpoint"]["cost"]
         assert out["overflow_price_usd"] == 0.002 and out["overflow_via"] == "orthogonal"
         assert out["overflow_price_unit"] == "call"
@@ -1743,30 +2785,78 @@ def test_catalog_get_builds_the_overflow_hint_from_billing_fields():
         "overflow_price_unit": "result",
     }
     unrelated = {"hints": ["old route prose about an overflow relay (wrong)"]}
-    for surface in (mcp._TEAM_SURFACE, mcp._DIRECTORY_SURFACE):
-        plain_hint, = mcp._mcp_catalog_hints(unrelated, ep, surface=surface)
-        primary, overflow = mcp._mcp_catalog_hints(billing | unrelated, ep, surface=surface)
-        assert primary == plain_hint
-        assert "treg's own example account is out" in overflow
-        assert "overflow relay (relay)" in overflow and "$0.125 per result" in overflow
-        assert "X-Treg-Served-Via / served_via" in overflow
+    plain_hint, = mcp._mcp_catalog_hints(unrelated, ep)
+    primary, overflow = mcp._mcp_catalog_hints(billing | unrelated, ep)
+    assert primary == plain_hint
+    assert "treg's own example account is out" in overflow
+    assert "overflow relay (relay)" in overflow and "$0.125 per result" in overflow
+    assert "X-Treg-Served-Via / served_via" in overflow
 
 
 @pytest.mark.parametrize(("endpoint_id", "auth_note", "other_note"), [
     ("ashby.companies.jobs", "no provider key required", "key injected server-side"),
     ("tikhub.tiktok.video.comments", "key injected server-side", "no provider key required"),
 ])
-async def test_catalog_get_explains_provider_auth_on_both_surfaces(clients, endpoint_id, auth_note, other_note):
-    from test_mcp_directory import _call_tool as _directory_call, directory_session
+async def test_catalog_get_explains_provider_auth_on_both_paths(
+    clients, platform_on, endpoint_id, auth_note, other_note,
+):
+    from test_mcp_directory import _call_tool as _alias_call, paired_mcp_session
 
     token = clients.headers["X-Treg-Token"]
     args = {"endpoint_id": endpoint_id}
+    rest = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
     async with mcp_session(clients) as client:
         team = await _call_tool(client, "catalog_get", args, token)
-    async with directory_session() as client:
-        directory = await _directory_call(client, "catalog_get", args, token)
-    for out in (team, directory):
+    async with paired_mcp_session() as client:
+        alias = await _alias_call(client, "catalog_get", args, token)
+    for out in (team, alias, rest):
         assert auth_note in out["hints"][0] and other_note not in out["hints"][0]
+        assert "my_tools" not in out["hints"][0]
+
+
+@pytest.mark.parametrize(("endpoint_id", "disabled_setting"), [
+    ("village.people.email.find", None),
+    ("apollo.account.usage", None),
+    ("tikhub.tiktok.video.comments", "platform_key_tikhub"),
+    ("tikhub.tiktok.video.comments", "platform_providers"),
+])
+async def test_catalog_get_requires_a_connected_credential(
+    clients, platform_on, monkeypatch, endpoint_id, disabled_setting,
+):
+    from test_mcp_directory import _call_tool as call_tool, paired_mcp_session
+    from treg.config import get_settings
+
+    if disabled_setting:
+        monkeypatch.setattr(get_settings(), disabled_setting, "")
+    token = clients.headers["X-Treg-Token"]
+    args = {"endpoint_id": endpoint_id}
+    rest = (await clients.get(f"/catalog/endpoints/{endpoint_id}")).json()
+    provider = rest["endpoint"]["provider"]
+    async with paired_mcp_session() as client:
+        team = await call_tool(client, "catalog_get", args, token, path="/mcp/")
+        alias = await call_tool(client, "catalog_get", args, token)
+        end_user = await call_tool(client, "catalog_get", args, token, {"X-Treg-End-User": "user"}, path="/mcp/")
+    for out in (team, alias, rest, end_user):
+        hint = out["hints"][0]
+        assert f"own connected {provider} credential" in hint
+        assert "key injected server-side" not in hint and "no provider key required" not in hint
+        assert ("my_tools" in hint) == (out is team or out is alias)
+    assert f"connect {provider}" in team["hints"][0]
+
+
+def test_catalog_auth_hint_checks_the_endpoint_even_with_a_provider_key(platform_on, monkeypatch):
+    from treg.config import get_settings
+    from treg.domain.catalog import store
+
+    ep = store.load().by_id["tikhub.tiktok.video.comments"]
+    for restriction in ({"scope": "own_account"}, {"platform_blocked": "plan"}, {"platform_account": "extra"}):
+        assert "own connected tikhub credential" in store.provider_auth_hint(ep | restriction)
+    monkeypatch.setattr(get_settings(), "platform_accounts", json.dumps({
+        "tikhub": {"extra": {"platform_key_tikhub": "test-extra"}},
+    }))
+    assert store.provider_auth_hint(ep | {"platform_account": "extra"}) == "key injected server-side"
+    assert "retired" in store.provider_auth_hint(ep | {"status": "retired"})
+    assert "selected provider" in store.provider_auth_hint(store.load().by_id["treg.people.email.find"])
 
 
 async def test_a_lone_surrogate_in_an_upstream_body_still_returns_the_paid_answer(clients, monkeypatch):
@@ -1826,7 +2916,7 @@ async def test_catalog_get_gives_the_caller_its_own_team_values(clients, monkeyp
 
 async def test_catalog_get_stays_within_an_mcp_client_output_limit(clients):
     """Hosts cap a tool result (Claude Code at about 25k tokens) and read `structuredContent`; a job
-    with dozens of providers returned 150k+ characters, and a routed row lost its plan to the schema."""
+    with dozens of providers returned 150k+ characters."""
     token = (await verified_signup(clients, json={"email": "size@superdesign.dev"})).json()["token"]
     results = {}
     async with mcp_session(clients) as c:
@@ -1837,7 +2927,8 @@ async def test_catalog_get_stays_within_an_mcp_client_output_limit(clients):
             results[endpoint_id] = r.json()["result"]
     routed = results["treg.people.search"]["structuredContent"]
     crowded = results["aiark.people.search"]["structuredContent"]
-    assert routed["routing"]["plan"] and routed["related_capabilities"] and not routed["siblings"]
+    assert routed["endpoint"]["routes"] and not routed["routing"] and not routed["siblings"]
+    assert len(json.dumps(routed)) < 10_000
     assert len(crowded["siblings"]) > 20
     assert not any({"reserve", "reported_charge", "settle", "table"} & set(s["cost"] or {})
                    for s in crowded["siblings"])           # a sibling shows its price, not its settle
@@ -1977,7 +3068,7 @@ async def test_catalog_get_uses_personal_values_in_query_and_nested_body(clients
 
 
 @pytest.mark.parametrize(("endpoint_id", "expected"), [
-    ("instagram.x.user-messages", {"params": {"ig_user_id": "17841400000000000"}}),
+    ("instagram.user-messages", {"params": {"ig_user_id": "17841400000000000"}}),
     ("openmart.deny-rules.delete", {"body": {"rules": [{"type": "DOMAIN", "value": "example.invalid"}]}}),
     ("fishaudio.voices.create", {
         "form": {"type": "tts", "title": "treg verification voice", "train_mode": "fast",
@@ -2049,6 +3140,20 @@ def test_cli_and_mcp_call_templates_keep_explicit_bodies(body):
     }
 
 
+async def test_call_schema_describes_max_cost_usd_without_enforcing_positivity(clients):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        listing = await _modern_rpc(c, "tools/list", token=token)
+    call = next(tool for tool in listing.json()["result"]["tools"] if tool["name"] == "call")
+    assert "`max_cost_usd`" in call["description"] and "X-Treg-Route-Max-Cost" not in call["description"]
+    ceiling = call["inputSchema"]["properties"]["max_cost_usd"]
+    assert "finite, strictly positive number (> 0)" in ceiling["description"]
+    assert "Do not also set `X-Treg-Route-Max-Cost` in `headers`" in ceiling["description"]
+    assert ceiling["anyOf"] == [{"type": "number"}, {"type": "null"}]
+    assert "exclusiveMinimum" not in ceiling and "minimum" not in ceiling
+    assert "max_cost_usd" not in call["inputSchema"]["required"]
+
+
 async def test_call_max_cost_usd_enforces_a_metered_platform_ceiling(clients, platform_on, monkeypatch):
     from treg.application.call import service as call_service
     from test_marketplace_call import EP, EP_MICRO, _fake_relay
@@ -2074,7 +3179,11 @@ async def test_call_max_cost_usd_enforces_a_metered_platform_ceiling(clients, pl
         allowed = await _call_tool(c, "call", {
             **args, "max_cost_usd": 0.001, "headers": {"x-TrEg-rOuTe-Max-Cost": "1e-3"},
         }, token=token)
+        header_only = await _call_tool(c, "call", {
+            **args, "headers": {"X-Treg-Route-Max-Cost": "0.001"},
+        }, token=token)
     assert allowed["status"] == 200 and allowed["cost_usd"] == EP_MICRO / 1_000_000
+    assert header_only["status"] == 200
 
 
 @pytest.mark.parametrize("ceiling", [True, 0, -1, float("nan"), float("inf"), -float("inf")])
@@ -2113,7 +3222,7 @@ async def test_call_rejects_invalid_max_cost_usd_before_relay(clients, platform_
     (200, {}, {"X-Treg-Served-Via": "overflow:relay", "X-Treg-Hint": "review"},
      "served through the overflow relay"),
     (404, {}, {"X-Treg-Review-Pending-Text": "Pending provider review."}, "Pending provider review."),
-    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "the team's prepaid balance"),
+    (402, {"error": "insufficient_balance"}, {"X-Treg-Error": "1"}, "Do not retry paid catalog calls"),
     (403, {"error": "funds_required"}, {"X-Treg-Error": "1"}, "treg won't pay for this call"),
 ])
 async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status, detail, headers, hint):
@@ -2125,21 +3234,11 @@ async def test_empty_result_hint_respects_call_hint_priority(monkeypatch, status
         "X-Treg-Result-State": "empty", "X-Treg-Call-Id": "call_empty_priority", **headers,
     })
 
-    class Client:
-        headers = {}
-
-        async def request(self, *args, **kwargs):
-            return response
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
-
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
+    stub_mcp_calls(monkeypatch, lambda request: response)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     result = await mcp.call("tomba.people.email.find", ctx=ctx)
     assert result["result_state"] == "empty"
@@ -2158,7 +3257,6 @@ def provider_failure_call(monkeypatch):
     import httpx
 
     from treg import analytics, mcp
-    from treg.application.call.types import CALL_OUTCOME_SINK
     from treg.config import get_settings
     from treg.domain.catalog.store import Catalog
     from treg.infra.catalog_observations import CachedEndpointObservationReader
@@ -2240,36 +3338,27 @@ def provider_failure_call(monkeypatch):
     monkeypatch.setattr(mcp, "_resolve_org", resolve_org)
     ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
 
-    async def run(status, *, body=None, headers=None, directory=False, endpoint_id="tomba.lookup.direct",
+    async def run(status, *, body=None, headers=None, endpoint_id="tomba.lookup.direct",
                   with_call_id=True, record_outcome=True, **outcome_overrides):
         response_headers = {"X-Treg-Call-Id": "provider-call"} if with_call_id else {}
         response_headers.update(headers or {})
         response = httpx.Response(status, json=body if body is not None else {"error": "provider failure"},
                                   headers=response_headers)
-        route = "/catalog/call" if directory else "/call"
 
         def respond(request):
-            assert request.url.path == f"{route}/{endpoint_id}"
-            if record_outcome:
-                CALL_OUTCOME_SINK.get().update({
-                    "resolved_endpoint_id": endpoint_id,
-                    "capability_pinned": False,
-                    "public_demo": False,
-                    "reached_provider": True,
-                    "finalized": True,
-                    "own_tool_names": frozenset(),
-                    **outcome_overrides,
-                })
-            return response
+            assert request.url.path == f"/call/{endpoint_id}"
+            outcome = {
+                "resolved_endpoint_id": endpoint_id,
+                "capability_pinned": False,
+                "reached_provider": True,
+                "finalized": True,
+                "own_tool_names": frozenset(),
+                **outcome_overrides,
+            } if record_outcome else {}
+            return response, outcome
 
-        @asynccontextmanager
-        async def api(_token, **_kwargs):
-            async with AsyncClient(transport=httpx.MockTransport(respond), base_url=mcp._INTERNAL_BASE) as client:
-                yield client
-
-        monkeypatch.setattr(mcp, "_api", api)
-        tool = mcp.directory_catalog_call_read if directory else mcp.call
-        return await tool(endpoint_id, ctx=ctx)
+        stub_mcp_calls(monkeypatch, respond)
+        return await mcp.call(endpoint_id, ctx=ctx)
 
     return SimpleNamespace(run=run, cat=cat, reader=reader, source=source, events=events, settings=settings,
                            now=now, observed=observed)
@@ -2302,6 +3391,74 @@ async def test_provider_failure_suggests_two_distinct_providers_in_observation_o
         "suggested_count": 2, "suggested_ids": ["hunter.lookup.fast", "lusha.lookup.direct"],
     }
     assert case.source.calls == 1
+
+
+@pytest.mark.parametrize(("status", "code", "reason"), [
+    (503, "provider_capacity_unavailable", "treg's shared account for this provider is temporarily out of capacity"),
+    (429, "provider_rate_limited", "treg's shared account for this provider is temporarily rate-limited"),
+    (503, "sponsored_unavailable", "Free calls are temporarily unavailable"),
+])
+@pytest.mark.parametrize("nested", [True, False])
+async def test_treg_capacity_refusal_suggests_other_providers_before_egress(
+    provider_failure_call, status, code, reason, nested,
+):
+    case = provider_failure_call
+    body = {"detail": {"error": code}} if nested else {"error": code}
+    headers = {"X-Treg-Error": "1", "X-Treg-Cost-Micro": "0", "Retry-After": "7"}
+    result = await case.run(status, body=body, headers=headers, reached_provider=False)
+
+    assert result["whose_error"] == "treg" and result["retry_after"] == "7"
+    assert result["body"] == body and result["call_id"] == "provider-call"
+    suggestion = result["suggestion"]
+    assert suggestion.startswith(f"{reason} (HTTP {status}), and nothing was charged.")
+    assert "example.lookup: ashby.lookup.public (free), apollo.lookup.direct (~$0.005/call)" in suggestion
+    assert "tomba" not in suggestion and "catalog_get" in suggestion
+    (props, groups), = case.events
+    assert props["source"] == "mcp" and groups == {"team": "example-team"}
+    assert props["endpoint_id"] == "tomba.lookup.direct" and props["capability"] == "example.lookup"
+    assert props["status_code"] == status and props["suggested_count"] == 2
+    assert props["suggested_ids"] == ["ashby.lookup.public", "apollo.lookup.direct"]
+
+
+@pytest.mark.parametrize("options", [
+    {"capability_pinned": True}, {"with_call_id": False}, {"record_outcome": False},
+    {"resolved_endpoint_id": "other"}, {"endpoint_id": "treg.lookup.routed"},
+    {"endpoint_id": "hunter.lookup.utility"}, {"endpoint_id": "hunter.lookup.poll"},
+    {"headers": {"X-Treg-Idempotent-Replay": "true"}}, {"headers": {"X-Treg-Idempotent-Replay": "1"}},
+    {"headers": {"X-Treg-Routed-Tool": "treg.lookup.routed"}},
+    {"body": {"error": "provider_rate_limited"}}, {"body": {"detail": {"error": "team_backpressure"}}},
+    {"body": {"detail": "unavailable"}}, {"body": "unavailable"},
+])
+async def test_treg_capacity_refusal_keeps_alternative_guards(provider_failure_call, options):
+    body = {"detail": {"error": "provider_capacity_unavailable"}}
+    kwargs = {"body": body, **options}
+    kwargs["headers"] = {"X-Treg-Error": "1", **options.get("headers", {})}
+    result = await provider_failure_call.run(503, reached_provider=False, **kwargs)
+    assert result["whose_error"] == "treg"
+    if "X-Treg-Routed-Tool" in kwargs["headers"]:
+        assert "treg.lookup.routed" in result["suggestion"] and "Other providers" not in result["suggestion"]
+    else:
+        assert "suggestion" not in result
+    assert provider_failure_call.events == []
+
+
+@pytest.mark.parametrize(("headers", "finalized"), [
+    ({"X-Treg-Cost-Micro": "0"}, False), ({"X-Treg-Cost-Micro": "1250"}, True),
+    ({"X-Treg-Cost-Micro": "0", "X-Treg-Reserved-Micro": "1250"}, True), ({}, True),
+])
+async def test_treg_capacity_refusal_needs_a_final_zero_charge(provider_failure_call, headers, finalized):
+    result = await provider_failure_call.run(
+        429, body={"error": "provider_rate_limited"}, headers={"X-Treg-Error": "1", **headers},
+        reached_provider=False, finalized=finalized,
+    )
+    assert "nothing was charged" not in result["suggestion"]
+
+
+async def test_provider_body_cannot_trigger_preflight_guidance(provider_failure_call):
+    result = await provider_failure_call.run(503, body={"error": "provider_capacity_unavailable"},
+                                             reached_provider=False)
+    assert result["whose_error"] == "provider" and "suggestion" not in result
+    assert provider_failure_call.events == []
 
 
 @pytest.mark.parametrize("expired", [False, True], ids=["cold", "expired"])
@@ -2338,21 +3495,20 @@ async def test_provider_failure_only_suggests_servable_alternatives(provider_fai
         assert case.events == []
 
 
-@pytest.mark.parametrize(("status", "headers", "body", "directory", "endpoint_id"), [
-    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Idempotent-Replay": "true"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Idempotent-Replay": "1"}, None, False, "tomba.lookup.direct"),
-    (503, {"X-Treg-Result-State": "empty"}, None, False, "tomba.lookup.direct"),
-    (403, {}, None, False, "tomba.lookup.direct"),
-    (503, {}, None, False, "treg.lookup.routed"),
-    (503, {}, None, True, "tomba.lookup.direct"),
+@pytest.mark.parametrize(("status", "headers", "body", "endpoint_id"), [
+    (429, {"X-Treg-Error": "1"}, {"detail": {"error": "team_backpressure"}}, "tomba.lookup.direct"),
+    (503, {"X-Treg-Routed-Tool": "treg.lookup.routed"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "true"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Idempotent-Replay": "1"}, None, "tomba.lookup.direct"),
+    (503, {"X-Treg-Result-State": "empty"}, None, "tomba.lookup.direct"),
+    (403, {}, None, "tomba.lookup.direct"),
+    (503, {}, None, "treg.lookup.routed"),
 ])
-async def test_provider_failure_skips_other_guidance_and_directory(
-    provider_failure_call, status, headers, body, directory, endpoint_id,
+async def test_provider_failure_skips_other_guidance(
+    provider_failure_call, status, headers, body, endpoint_id,
 ):
     case = provider_failure_call
-    result = await case.run(status, headers=headers, body=body, directory=directory, endpoint_id=endpoint_id)
+    result = await case.run(status, headers=headers, body=body, endpoint_id=endpoint_id)
     assert result["whose_error"] == ("treg" if "X-Treg-Error" in headers else "provider")
     if "X-Treg-Routed-Tool" in headers:
         assert "then call treg.lookup.routed for automatic fallback." in result["suggestion"]
@@ -2518,7 +3674,7 @@ async def catalog_provider_failure(clients, monkeypatch):
     monkeypatch.setattr(analytics, "enabled", lambda: True)
     monkeypatch.setattr(analytics, "capture", capture)
 
-    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None, directory=False,
+    async def call(headers=None, *, endpoint_id=_FAILING_CATALOG_ENDPOINT, query=None,
                    status=503, body=None, response_headers=None):
         def upstream(request):
             seen.append(request)
@@ -2535,11 +3691,6 @@ async def catalog_provider_failure(clients, monkeypatch):
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
             with monkeypatch.context() as patch:
                 patch.setattr(app.state, "http", upstream_client)
-                if directory:
-                    from test_mcp_directory import _call_tool as directory_call_tool, paired_mcp_session
-
-                    async with paired_mcp_session() as client:
-                        return await directory_call_tool(client, "catalog_call_read", args, token)
                 async with mcp_session(clients) as client:
                     client.headers.update(headers or {})
                     return await _call_tool(client, "call", args, token)
@@ -2590,7 +3741,46 @@ async def test_mcp_catalog_provider_failure_suggests_only_available_providers(ca
     assert event["suggested_count"] == len(expected)
 
 
-@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "public-demo", "end-user"])
+@pytest.mark.parametrize("pinned", [False, True])
+@pytest.mark.parametrize("code", ["provider_capacity_unavailable", "provider_rate_limited"])
+async def test_mcp_capacity_refusal_preserves_resolution_and_pins(
+    catalog_provider_failure, monkeypatch, code, pinned,
+):
+    from treg.application.call import keyslots
+    from treg.infra import provider_rate
+    from treg.infra.db import session_maker
+    from treg.models import CapabilityPin
+
+    case = catalog_provider_failure
+    if pinned:
+        async with session_maker() as db:
+            db.add(CapabilityPin(org_id=case.org_id, capability="people.email.find", provider="tomba"))
+            await db.commit()
+    if code == "provider_capacity_unavailable":
+        monkeypatch.setattr(keyslots, "exhausted", lambda provider, *a, **kw: provider == "tomba")
+    else:
+        async def full_window(bucket, limit, window_s):
+            return provider_rate.Admission("over", bucket, "test", 7)
+
+        monkeypatch.setattr(case.settings, "provider_rate_mode", "observe")
+        monkeypatch.setattr(case.settings, "provider_rate_enforce", "tomba")
+        monkeypatch.setattr(keyslots, "rate_bucket", lambda *args: ("tomba", 1, 1.0))
+        monkeypatch.setattr(provider_rate, "admit", full_window)
+
+    result = await case.call()
+    assert not case.seen and "body" in result, result
+    assert result["body"]["detail"]["error"] == code and result["whose_error"] == "treg"
+    assert result["call_id"] and result["retry_after"]
+    if pinned:
+        assert "suggestion" not in result and not case.events
+    else:
+        assert "hunter.people.email.find" in result["suggestion"]
+        assert ("nothing was charged" in result["suggestion"]) is (code == "provider_rate_limited")
+        [event] = case.events
+        assert set(event["suggested_ids"]) == {"anymailfinder.people.email.find", "hunter.people.email.find"}
+
+
+@pytest.mark.parametrize("session", ["own-tool", "capability-pin", "end-user"])
 async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clients, catalog_provider_failure, session):
     from treg.infra.db import session_maker
     from treg.models import CapabilityPin, EndUser, Org
@@ -2600,16 +3790,11 @@ async def test_mcp_provider_failure_skips_alternatives_for_resolved_session(clie
     if session == "own-tool":
         response = await clients.post("/tools", json={"name": _FAILING_CATALOG_ENDPOINT, "base_url": "http://upstream"})
         assert response.status_code == 200, response.text
-    elif session == "public-demo":
-        response = await clients.post("/secrets", json={"name": "tomba", "value": "test-team-key"})
-        assert response.status_code == 200, response.text
 
     async with session_maker() as db:
         org = await db.get(Org, case.org_id)
         if session == "capability-pin":
             db.add(CapabilityPin(org_id=org.id, capability="people.email.find", provider="tomba"))
-        elif session == "public-demo":
-            org.public_demo = True
         elif session == "end-user":
             org.end_users_enabled = True
             db.add(EndUser(org_id=org.id, external_id="example-user"))
@@ -2633,8 +3818,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     from treg.infra.db import session_maker
 
     case = catalog_provider_failure
-    monkeypatch.setattr(case.settings, "platform_providers", "harvestapi,scrapecreators")
-    monkeypatch.setattr(case.settings, "platform_key_harvestapi", "test-key")
+    monkeypatch.setattr(case.settings, "platform_providers", "anyapi,scrapecreators")
+    monkeypatch.setattr(case.settings, "platform_key_anyapi", "test-key")
     monkeypatch.setattr(case.settings, "platform_key_scrapecreators", "test-key")
 
     if lost_receipt:
@@ -2656,8 +3841,8 @@ async def test_mcp_provider_424_charge_wording_follows_settlement(catalog_provid
     async with session_maker() as db:
         before = await money.balance_of(db, case.org_id)
 
-    body = {"error": "dependency failed", "cost": 0.00125}
-    result = await case.call(endpoint_id="harvestapi.linkedin.user.profile",
+    body = {"error": "dependency failed", "costUsd": 0.00125}
+    result = await case.call(endpoint_id="anyapi.linkedin.user.profile",
                              query={"publicIdentifier": "example"}, status=424, body=body)
 
     async with session_maker() as db:
@@ -2777,9 +3962,8 @@ async def test_mcp_provider_failure_requires_a_complete_paired_account(
         assert case.events == []
 
 
-@pytest.mark.parametrize("directory", [False, True], ids=["team", "directory"])
 async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
-    catalog_provider_failure, monkeypatch, directory,
+    catalog_provider_failure, monkeypatch,
 ):
     from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 
@@ -2790,9 +3974,9 @@ async def test_mcp_call_distinguishes_pool_saturation_from_provider_failure(
 
     case = catalog_provider_failure
     monkeypatch.setattr(service, "resolve_marketplace_target", no_pool_slot)
-    result = await case.call(directory=directory)
+    result = await case.call()
     assert result["status"] == 503
-    assert result["whose_error"] == ("provider" if directory else "treg")
+    assert result["whose_error"] == "treg"
     assert result["body"]["treg_saturated"] is True
     assert result["retry_after"] == "2"
     assert result["call_id"]
@@ -2862,9 +4046,400 @@ async def test_team_mcp_2xx_empty_composes_with_invitations(clients, monkeypatch
         attached = [a[2] for a, _ in events if a[1] == "hint_attached"]
         assert len(attached) == 1
         assert attached[0]["kind"] == kind
-        assert attached[0]["call_id"] == result["call_id"]
+        assert attached[0]["call_ref"] == result["call_id"]
     finally:
         get_settings.cache_clear()
+
+
+@pytest.mark.parametrize(("provider", "status", "params", "response", "mapped", "hit"), [
+    ("tomba", 200, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": None}}, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": "taylor@example.org"}}),
+    ("tavily", 200, {"query": "coastal weather stations", "max_results": 3, "include_usage": True},
+     {"results": [], "usage": {"credits": 1}}, {"q": "coastal weather stations", "limit": 3},
+     {"results": [{"url": "https://example.org/weather"}], "usage": {"credits": 1}}),
+    ("tomba", 429, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"error": "rate limit"}, {"full_name": "Taylor Example", "domain": "example.org"}, None),
+    ("tomba", 503, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"error": "unavailable"}, {"full_name": "Taylor Example", "domain": "example.org"}, None),
+    ("tomba", 200, {"full_name": "Taylor Example", "domain": "example.org"},
+     {"data": {"email": "taylor@example.org"}}, None, None),
+    ("dataforseo", 200, [{"keyword": "coastal weather stations", "location_code": 2840,
+                          "language_code": "en", "depth": 20}],
+     {"tasks": [{"status_code": 40501, "result": None}], "cost": 0},
+     {"q": "coastal weather stations", "language": "en", "limit": 20}, None),
+], ids=["get-empty", "post-empty", "rate-limited", "unavailable", "success", "failed-2xx"])
+async def test_routed_call_template(clients, monkeypatch, provider, status, params, response, mapped, hit):
+    from treg.application.call import service
+    from treg.config import get_settings
+
+    from test_marketplace_call import _fake_relay
+    from test_mcp_directory import _checked_call_reply, paired_mcp_session
+
+    capability = {"tomba": "people.email.find", "tavily": "web.search", "dataforseo": "google.serp.organic"}[provider]
+    endpoint_id, routed = f"{provider}.{capability}", f"treg.{capability}"
+    with monkeypatch.context() as env:
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}", "test-key")
+        env.setenv(f"TREG_PLATFORM_KEY_{provider.upper()}_SECRET", "test-secret")
+        env.setenv("TREG_PLATFORM_PROVIDERS", provider)
+        env.setattr(service, "relay", _fake_relay(status, json.dumps(response).encode()))
+        get_settings.cache_clear()
+        try:
+            token = clients.headers["X-Treg-Token"]
+            async with paired_mcp_session() as client:
+                result = await _checked_call_reply(client, "call", {
+                    "endpoint_id": endpoint_id, "params": params, "max_cost_usd": 0.5,
+                }, token, path="/mcp/")
+                assert result["status"] == status and result["routed_tool"] == routed, result
+                if mapped is None:
+                    assert "call_template" not in result
+                    assert "Prefer it next time" in result["suggestion"]
+                    return
+                if provider == "dataforseo":
+                    assert result["upstream_failed"]
+                    assert "result_state" not in result
+                if hit is not None:
+                    assert result["result_state"] == "empty"
+                assert "`call_template` directly to `call(...)`" in result["suggestion"]
+                args = json.loads(result["call_template"])
+                assert args == {"endpoint_id": routed, "method": "POST", "params": mapped, "max_cost_usd": 0.5}
+                if hit is not None:
+                    env.setattr(service, "relay", _fake_relay(200, json.dumps(hit).encode()))
+                    retry = await _checked_call_reply(client, "call", args, token, path="/mcp/")
+                    assert retry["status"] == 200 and retry["body"]["_treg"]["served_by"] == endpoint_id, retry
+        finally:
+            get_settings.cache_clear()
+
+
+@pytest.fixture
+def call_with_routed_reply(monkeypatch):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    async def org(_grant):
+        return 1, "example", None
+
+    monkeypatch.setattr(mcp, "_resolve_org", org)
+
+    async def call(response, **args):
+        stub_mcp_calls(monkeypatch, lambda _request: response)
+        ctx = SimpleNamespace(headers={"authorization": "Bearer test"})
+        return await mcp.call(ctx=ctx, **args)
+
+    return call
+
+
+@pytest.mark.parametrize("provider, params, kwargs", [
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org", "first_name": "Another"}, {}),
+    ("tomba", {"first_name": "Taylor", "domain": "example.org"}, {}),
+    ("tomba", {"full_name": ["Taylor Example", "Another Example"], "domain": "example.org"}, {}),
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org"}, {"headers": {"Authorization": "test-key"}}),
+    ("tomba", {"full_name": "Taylor Example", "domain": "example.org"}, {"body": "provider payload"}),
+    ("prospeo", {"data": {"full_name": "Taylor Example", "company_website": "example.org", "person_id": "42"}}, {}),
+    ("prospeo", {"data": {"full_name": "Taylor Example", "company_website": "example.org"}, "enrich_mobile": True}, {}),
+], ids=["unmapped", "incomplete", "repeated", "headers", "raw-body", "nested-extra", "changed-fixed-value"])
+async def test_routed_call_template_keeps_catalog_guidance_when_inputs_cannot_map(
+    call_with_routed_reply, provider, params, kwargs,
+):
+    import httpx
+
+    routed = "treg.people.email.find"
+    response = httpx.Response(503, json={"error": "unavailable"}, headers={"X-Treg-Routed-Tool": routed})
+    result = await call_with_routed_reply(response, endpoint_id=f"{provider}.people.email.find", params=params, **kwargs)
+
+    assert result["routed_tool"] == routed
+    assert "call_template" not in result
+    assert result["suggestion"] == (f"This provider is unavailable. Check catalog_get(endpoint_id={routed!r}) "
+                                    f"for its inputs, then call {routed} for automatic fallback.")
+
+
+@pytest.mark.parametrize("endpoint,args,expected", [
+    ("tikhub.bilibili-web-fetch-comment-reply", {}, ("Required", "params.bv_id", "params.rpid")),
+    ("perplexity.web.research.status", {}, ("Required: params.id.",)),
+    ("perplexity.web.research.status", {"params": {"id": "%2e%2e"}}, ("params.id", "path segment")),
+    ("branddev.web.map", {}, ("Required: params.domain, params.maxLinks.",)),
+    ("branddev.web.map", {"params": {"domain": "example.org", "maxLinks": "private-input"}},
+     ("params.maxLinks", "10, 25, 50, 100")),
+    ("branddev.web.map", {"params": {"domain": ["private-input", "private-input"]}},
+     ("params.domain", "once")),
+    ("branddev.web.map", {"params": {"unknown": "private-input"}},
+     ("Undeclared", "params.unknown", "Accepted", "params.domain", "params.maxLinks")),
+    ("branddev.web.map", {"params": {"--query private-input": "private-input"}},
+     ("Undeclared", "Accepted", "params.domain")),
+    ("justoneapi.douyin-hot-search-v1", {"params": {"contentType": "private-input"}},
+     ("params.contentType", "ALL", "FASHION")),
+    ("apollo.people.phone.find", {"query": {"poll_only": "private-input"}},
+     ("query.poll_only", "true")),
+    ("apollo.people.phone.find", {"params": {"poll_only": "private-input"}},
+     ("query={...}", "not a request body")),
+    ("filtrat-finder.companies.enrich", {}, ("Required", "params.mode", "params.url")),
+    ("filtrat-finder.companies.enrich", {"body": '["private-input"]'}, ("JSON object", "params")),
+    ("companyenrich.companies.similar", {"params": {"domains": ["private-input"]}},
+     ("Undeclared", "Move params.domains to params.lookalike.domains", "Required", "Accepted", "params.filter")),
+    ("companyenrich.companies.similar", {}, ("Required", "params.lookalike.domains")),
+    ("companyenrich.companies.search", {"params": {"expand": ["private-input"]}},
+     ("params.expand", "financial", "technologies", "workforce")),
+    ("companyenrich.companies.search", {"params": {"pageSize": "private-input"}},
+     ("params.pageSize", "whole number")),
+    ("dropcontact.people.email.find", {"params": {"data": "private-input"}}, ("params.data", "an array")),
+    ("dropcontact.people.email.find", {"params": {"data": []}}, ("params.data", "exactly 1")),
+    ("dropcontact.people.email.find", {"params": {"data": [{"other": "private-input"}]}},
+     ("params.data.0", "at least one of", "first_name", "last_name", "full_name")),
+    ("instagram.user-messages", {"authorization_method": "private-input"},
+     ("authorization_method", "instagram-login", "facebook-page")),
+    ("tikhub.tiktok.video.comments", {"authorization_method": "private-input"}, ("Omit authorization_method",)),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Max-Cost": "private-input"}},
+     ("headers.x-treg-route-max-cost", "USD number")),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Min-Results": "private-input"}},
+     ("headers.x-treg-route-min-results", "whole number")),
+    ("treg.people.email.find", {"headers": {"X-Treg-Route-Domain-Match": "private-input"}},
+     ("headers.x-treg-route-domain-match", "strict", "off")),
+])
+async def test_parameter_recovery_leads_with_the_catalog_constraint(clients, monkeypatch, endpoint, args, expected):
+    from treg.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "param_check", "refuse")
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, **args}, token)
+
+    assert out["status"] == 400 and out["whose_error"] == "treg", out
+    assert "private-input" not in json.dumps(out) and "%2e%2e" not in json.dumps(out)
+    hint = out["hint"]
+    assert len(hint) <= 500 and not any(cli in hint for cli in ("--query", "--method", "queryParams.", "pathParams."))
+    assert all(part in hint.partition("Use ")[0] for part in expected), (hint, out["body"])
+
+
+@pytest.mark.parametrize("endpoint,params,required", [
+    ("filtrat.people.email.verify", {"email": "private-input"}, "resolve_catchall=false"),
+    ("filtrat.people.email.verify.resolve_catchall", {"email": "private-input"}, "resolve_catchall=true"),
+    ("harvestapi.linkedin.user.profile.main", {"publicIdentifier": "private-input"}, 'main="true"'),
+    ("firecrawl.web.scrape", {"url": "private-input"}, "parsers=[]"),
+    ("firecrawl.web.crawl", {"url": "private-input", "limit": 1}, 'scrapeOptions={"parsers":[]}'),
+])
+async def test_parameter_recovery_supplies_only_the_missing_catalog_literal(clients, endpoint, params, required):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": params}, token)
+
+    assert out["status"] == 400 and out["whose_error"] == "treg"
+    assert out["hint"].startswith(f"Required: params.{required}. ")
+    assert "Keep your original input values. Use `call_template` for the retry arguments." in out["hint"]
+    assert "call_template" in out and "private-input" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("selector", [{}, {"enrich_mobile": False}], ids=["missing", "wrong"])
+async def test_parameter_recovery_uses_json_for_platform_selectors(clients, monkeypatch, selector):
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PROSPEO", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "prospeo")
+    monkeypatch.setenv("TREG_PARAM_CHECK", "log")
+    get_settings.cache_clear()
+    endpoint = "prospeo.people.phone.find"
+    params = {"data": {"full_name": "private-input"}, "only_verified_email": False,
+              "only_verified_mobile": True, **selector}
+    token = clients.headers["X-Treg-Token"]
+    try:
+        raw = await clients.post(f"/call/{endpoint}", json=params)
+        async with mcp_session(clients) as client:
+            out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": params}, token)
+    finally:
+        get_settings.cache_clear()
+
+    assert raw.status_code == out["status"] == 400 and raw.json() == out["body"]
+    assert "fixes body.enrich_mobile to true;" in raw.json()["detail"]["message"]
+    assert "fixes params.enrich_mobile to true;" in out["hint"]
+    assert "True" not in out["hint"] and "private-input" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("endpoint,key", [
+    ("litescrape.google.serp.maps", "query"),
+    ("litescrape.web.fetch", "unknown"),
+])
+async def test_parameter_recovery_keeps_accepted_keys_visible(clients, endpoint, key):
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {"endpoint_id": endpoint, "params": {key: "private-input"}}, token)
+
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    reason = out["hint"].partition(" Send ")[0]
+    assert len(reason) <= 480 and f"Undeclared: params.{key}." in reason
+    accepted = reason.split("Accepted: ")[1]
+    if endpoint == "litescrape.google.serp.maps":
+        assert "params.q," in accepted and accepted.endswith("params.z.") and "…" not in accepted
+    else:
+        assert accepted.startswith("params.url, ") and "params.engine," in accepted and accepted.endswith(", …")
+
+
+def test_parameter_recovery_uses_catalog_constraints_in_the_refused_slot():
+    from treg import mcp
+
+    ep = {
+        "id": "test",
+        "fixed_inputs": {"pathParams.id": "true", "body.mode": False},
+        "input": {
+            "queryParams": {"mode": {"enum": ["簡"]}, "choice": {"enum": [1, 2], "default": 1}},
+            "body": {"type": "object", "properties": {
+                "id": {"example": 123}, "mode": {"default": True},
+                "options": {"properties": {"enabled": {"enum": [True]}}},
+                "mixed": {"type": ["array", "string"], "maxItems": 0},
+            }},
+        },
+    }
+    message = "requires --query id=<value> --query mode=<value> --query choice=<value>"
+    assert mcp._text_parameter_guidance(ep, message, "query", "body") == (
+        "url", 'Required: query.id="true", query.mode="簡", query.choice.')
+    fields = {"missing": ["id", "mode", "options", "mixed"], "requires": {"options": ["options.enabled"]}}
+    assert mcp._refused_fields(fields, "body", ep=ep, slot_kind="body") == (
+        "Required: body.id, body.mode=false, body.options.enabled=true, body.mixed.")
+
+
+def test_parameter_recovery_caps_accepted_keys_after_prioritizing_required_fields():
+    from treg import mcp
+
+    optional = [f"k{i}" for i in range(24)]
+    accepted = [*optional, "z", "a"]
+    ep = {"input": {"body": {key: {"required": key in ("z", "a")} for key in accepted}}}
+    fields = {"undeclared": ["other"], "accepted": accepted}
+    reason = mcp._refused_fields(fields, "params", ep=ep, slot_kind="body")
+    assert reason == ("Undeclared: params.other. Accepted: params.z, params.a, "
+                      + ", ".join(f"params.{key}" for key in optional[:23]) + ", ….")
+
+
+@pytest.mark.parametrize("parameter,value,message,reason", [
+    ("body.mode", True, "", "params.mode: Expected true"),
+    ("body.mode", False, "", "params.mode: Expected false"),
+    ("body.mode", "true", "", 'params.mode: Expected "true"'),
+    ("body.mode", [], "", "params.mode: Expected []"),
+    ("body.mode", True, "fixes body.mode to True; retry", "This endpoint fixes params.mode to true; retry"),
+    ("mode", "true", "requires mode='true'; retry", 'params.mode: requires mode="true"; retry'),
+    ("queryParams.mode", "true", "requires query parameter mode=true", 'query.mode: Expected "true"'),
+])
+def test_parameter_recovery_formats_expected_as_json(parameter, value, message, reason):
+    from treg import mcp
+
+    ep = {"id": "test", "method": "POST"}
+    detail = {"parameter": parameter, "expected": value, "message": message}
+    parts = mcp.catalog_store.call_template_parts(ep, merge_path_params=True)
+    assert mcp._parameter_guidance(ep, detail, parts)[1] == reason
+
+
+async def test_parameter_recovery_for_duplicate_fields_in_a_raw_json_body(clients):
+    from types import SimpleNamespace
+
+    from treg import mcp
+
+    # The transport may parse a JSON string as a dict before the tool sees its duplicate keys.
+    ctx = SimpleNamespace(headers={"authorization": "Bearer " + clients.headers["X-Treg-Token"]})
+    out = await mcp.call("filtrat-finder.companies.enrich", body='{"mode":"private-input","mode":"json"}', ctx=ctx)
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    assert "params.mode" in out["hint"] and "once" in out["hint"]
+
+
+async def test_parameter_recovery_uses_the_verified_email_and_the_declared_quantity(clients, monkeypatch):
+    from treg.application.call.resolve import team_label
+    from treg.config import get_settings
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_CRAWL4AI", "test-key")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "crawl4ai")
+    get_settings.cache_clear()
+    token = clients.headers["X-Treg-Token"]
+    me = (await clients.get("/auth/me")).json()
+    label = team_label(me["org_id"])
+    try:
+        async with mcp_session(clients) as client:
+            email = await _call_tool(client, "call", {
+                "endpoint_id": "crawl4ai.watch.create",
+                "params": {"agent": label, "url": "https://example.org", "notify": {"email": "private-input"}},
+            }, token)
+            quantity = await _call_tool(client, "call", {
+                "endpoint_id": "crawl4ai.watch.budget.add", "query": {"label": label},
+                "body": {"credits": 987654, "ref": "private-input"},
+            }, token)
+    finally:
+        get_settings.cache_clear()
+    for out in (email, quantity):
+        assert out["status"] == 400 and "call_template" not in out and "catalog_get" in out["hint"], out
+        assert "private-input" not in json.dumps(out) and "987654" not in json.dumps(out)
+    assert "params.notify.email" in email["hint"] and me["email"] in email["hint"]
+    assert "body.credits" in quantity["hint"] and "1 to 100000" in quantity["hint"]
+
+
+async def test_parameter_recovery_names_method_specific_fields(clients, instagram_apps):
+    from test_instagram_oauth_architecture import _complete
+
+    await _complete(clients, {"provider": "instagram", "capability": "manage"})
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as client:
+        out = await _call_tool(client, "call", {
+            "endpoint_id": "instagram.user-messages", "authorization_method": "instagram-login",
+            "params": {"ig_user_id": "17841400000000000", "page_id": "private-input"},
+        }, token)
+    assert out["status"] == 400 and "private-input" not in json.dumps(out)
+    assert all(word in out["hint"] for word in ("params.page_id", "authorization_method", "facebook-page"))
+
+
+async def test_replayed_parameter_refusal_keeps_the_replay_hint(call_with_routed_reply):
+    import httpx
+
+    response = httpx.Response(400, json={"detail": "tikhub.tiktok.video.comments requires --query aweme_id=<value>"},
+                              headers={"X-Treg-Error": "1", "X-Treg-Idempotent-Replay": "true"})
+    result = await call_with_routed_reply(response, endpoint_id="tikhub.tiktok.video.comments")
+    assert "stored answer" in result["hint"] and "call_template" not in result
+
+
+async def test_routed_call_template_preserves_parameter_recovery(call_with_routed_reply):
+    import httpx
+
+    from treg import mcp
+
+    endpoint_id, routed = "tomba.people.email.find", "treg.people.email.find"
+    response = httpx.Response(400, json={"detail": {"error": "catalog_parameter_invalid", "parameter": "queryParams.domain"}},
+                              headers={"X-Treg-Routed-Tool": routed, "X-Treg-Error": "1"})
+
+    result = await call_with_routed_reply(response, endpoint_id=endpoint_id,
+                                          params={"full_name": "Taylor Example", "domain": "example.org"})
+
+    assert result["routed_tool"] == routed
+    assert result["call_template"] == mcp._recovery_call_template(mcp.catalog_store.load().by_id[endpoint_id], "url")
+    assert "Use `call_template` for the retry arguments." in result["hint"]
+    assert f"catalog_get(endpoint_id={routed!r})" in result["suggestion"]
+
+
+@pytest.mark.parametrize(("endpoint_id", "routed", "params", "expected"), [
+    ("bravesearch.web.search", "treg.web.search", {"q": "python", "count": 3}, {"q": "python", "limit": 3}),
+    ("fetchinio.linkedin.user.profile", "treg.linkedin.user.profile",
+     {"profileUrlOrUrn": "https://www.linkedin.com/in/patrickcollison"},
+     {"linkedin_url": "https://www.linkedin.com/in/patrickcollison"}),
+    ("fetchinio.linkedin.user.profile", "treg.linkedin.user.profile",
+     {"profileUrlOrUrn": "patrickcollison"},
+     {"linkedin_handle": "patrickcollison"}),
+    ("crawl4ai.x.user.posts", "treg.x.user.posts", {"username": "elonmusk"}, None),
+    ("pdl.companies.enrich", "treg.companies.enrich", {"website": "https://stripe.com/about"}, None),
+    ("pdl.companies.enrich", "treg.companies.enrich", {"website": "stripe.com"}, {"domain": "stripe.com"}),
+    ("keenable.web.fetch", "treg.web.extract", {"url": "https://example.com", "live": False},
+     {"url": "https://example.com"}),
+], ids=[
+    "get-int-filter", "many-to-one-url", "many-to-one-handle", "many-to-one-ambiguous",
+    "domain-rejects-url", "domain-no-same-name-leak", "non-string-query-const",
+])
+async def test_routed_call_template_coercion_and_many_to_one_safety(
+    call_with_routed_reply, endpoint_id, routed, params, expected,
+):
+    import httpx
+
+    response = httpx.Response(503, json={"error": "unavailable"}, headers={"X-Treg-Routed-Tool": routed})
+    result = await call_with_routed_reply(response, endpoint_id=endpoint_id, params=params)
+    assert result["routed_tool"] == routed
+    if expected is None:
+        assert "call_template" not in result
+        return
+    args = json.loads(result["call_template"])
+    assert args == {"endpoint_id": routed, "method": "POST", "params": expected}
+    for key, value in expected.items():
+        assert type(args["params"][key]) is type(value)
 
 
 async def test_team_call_tools_expose_result_state_in_output_schema():
@@ -2878,9 +4453,7 @@ async def test_team_call_tools_expose_result_state_in_output_schema():
         {"type": "string"}, {"type": "null"},
     ]
     assert "call_template" not in tools["call_media"].output_schema["properties"]
-    directory_tools = {t.name: t for t in await mcp.directory_mcp.list_tools()}
-    for name in ("catalog_call_read", "catalog_call_write"):
-        assert "reserved_usd" not in directory_tools[name].output_schema["properties"]
+
 
 
 def test_body_falls_back_to_text_on_deeply_nested_json_recursion_error():
@@ -2918,21 +4491,22 @@ async def _record_mcp_result(clients, monkeypatch, source: str | bytes, *, statu
 
 @pytest.fixture
 def archive_page_reads(monkeypatch):
+    from treg.application import call_history
+
     pages = []
-    get = AsyncClient.get
+    result = call_history.result
 
-    async def record(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            pages.append(kwargs.get("params"))
-        return await get(client, url, **kwargs)
+    async def record(db, caller, call_id, *, offset=None, limit=None, **kwargs):
+        pages.append({"offset": offset, "limit": limit})
+        return await result(db, caller, call_id, offset=offset, limit=limit, **kwargs)
 
-    monkeypatch.setattr(AsyncClient, "get", record)
+    monkeypatch.setattr(call_history, "result", record)
     return pages
 
 
 async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate_use(
         clients, shadow, monkeypatch, posthog_events, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import _SMALL_CLIENT_OUTLINE_MIN_CHARS
 
     rows = [{"name": "Lin", "markdown": "漢" * 300, "private_field": "private_value"} for _ in range(1_000)]
@@ -2971,7 +4545,8 @@ async def test_call_result_outlines_only_the_first_raw_page_and_tracks_aggregate
         (False, True, 0, None), (False, False, 0, None), (True, False, 1, 1),
     ]
     encoded = json.dumps(events)
-    assert all(word not in encoded for word in (call_id, "call_id", "private_field", "private_value"))
+    assert all(event["call_id"] == call_id for event in events)
+    assert all(word not in encoded for word in ("private_field", "private_value"))
 
 
 async def test_call_result_projects_fields_limits_arrays_and_pages_the_same_projection(clients, shadow, monkeypatch):
@@ -3056,7 +4631,7 @@ async def test_call_result_projection_requires_bounded_json(clients, shadow, mon
 
 
 async def test_call_result_does_not_project_a_partial_archive_read(clients, shadow, monkeypatch, archive_page_reads):
-    from treg.api import RESULT_PAGE_MAX_CHARS
+    from treg.application.call_history import RESULT_PAGE_MAX_CHARS
     from treg.mcp import MCP_RESULT_PAGE_CHARS
     from treg.config import get_settings
 
@@ -3134,16 +4709,12 @@ async def test_call_result_offloads_medium_json_projection_and_outline(clients, 
 
 
 async def test_call_result_does_not_assume_the_receipt_is_a_dict(clients, monkeypatch):
-    from httpx import Response
+    from treg.application import call_history
 
-    get = AsyncClient.get
+    async def read(*args, **kwargs):
+        return ["receipt"]
 
-    async def read(client, url, **kwargs):
-        if str(url).startswith("/calls/") and str(url).endswith("/result"):
-            return Response(200, json=["receipt"])
-        return await get(client, url, **kwargs)
-
-    monkeypatch.setattr(AsyncClient, "get", read)
+    monkeypatch.setattr(call_history, "result", read)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         out = await _call_tool(client, "call_result", {"call_id": "receipt", "max_items": 1}, token)
@@ -3235,31 +4806,33 @@ def test_call_result_fit_drops_outline_when_empty_body_still_exceeds_budget():
     result = {"response": response, "request": None}
     out = {"page": mcp._result_page(result, "call-id", has_outline=True),
            "outline": {"entries": [{"path": "x" * 650}]}, "result": result}
-    mcp._fit_result_page(out, "call-id", 1_200)
-    assert mcp._call_result_wire_bytes(out) <= 1_200
+    limit = mcp._RESULT_ENVELOPE_OVERHEAD + 944
+    mcp._fit_result_page(out, "call-id", limit)
+    assert mcp._call_result_wire_bytes(out) <= limit
     assert "outline" not in out and "Use the outline" not in out["page"]["note"]
     assert 0 < len(response["body_text"]) == out["page"]["next_offset"]
 
 
-async def test_call_result_projection_schema_is_team_only():
+async def test_call_result_projection_schema():
     from treg import mcp
 
     team = {t.name: t for t in await mcp.mcp.list_tools()}
-    directory = {t.name: t for t in await mcp.directory_mcp.list_tools()}
     assert {"fields", "max_items"} <= team["call_result"].input_schema["properties"].keys()
     assert team["call_result"].input_schema["properties"]["max_items"]["anyOf"] == [
         {"type": "integer"}, {"type": "null"},
     ]
     assert "outline" in team["call_result"].output_schema["properties"]
-    assert "call_result" not in directory
 
 
 @pytest.mark.parametrize(("headers", "client_name", "expected"), [
     ({"User-Agent": "Claude-User"}, "", True),
     ({"User-Agent": "Claude-User/1.0"}, "", True),
     ({"User-Agent": "openai-mcp/1.0.0"}, "", True),
+    ({"User-Agent": "undici"}, "openai-mcp", True),
+    ({"User-Agent": "undici"}, "codex-mcp-client", False),
     ({"Origin": "https://claude.ai"}, "", True),
     ({}, "claude-ai", True),
+    ({}, "claude\x00-ai", False),
     ({"User-Agent": "claude-code/2.1.330"}, "claude-code", False),
     ({"User-Agent": "Cursor"}, "cursor", False),
     ({"User-Agent": "codex-mcp-client/0.160.1"}, "", False),
@@ -3269,6 +4842,14 @@ def test_is_hosted_chat_client_matches_bare_claude_user_and_chat_connectors(head
     from treg import mcp
 
     assert mcp._is_hosted_chat_client(headers, client_name) is expected
+
+
+def test_client_name_outside_request_context_returns_empty():
+    from mcp.server.mcpserver import Context
+
+    from treg import mcp
+
+    assert mcp._client_name(Context(mcp_server=mcp.mcp)) == ""
 
 
 def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
@@ -3289,7 +4870,22 @@ def test_fit_recent_calls_trims_oldest_entries_to_fit_envelope_budget():
     assert "pass a smaller limit" in out["detail"]
 
 
-def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scopes_to_team_surface():
+def test_the_call_receipt_names_the_route_variant_that_ordered_the_call():
+    import httpx
+
+    from treg import mcp
+
+    from types import SimpleNamespace
+
+    def receipt(headers):
+        reply = SimpleNamespace(response=httpx.Response(200, headers=headers), outcome={})
+        return mcp._call_receipt("treg.people.email.find", reply)
+    assert receipt({"X-Treg-Route-Variant": "flash"})["route_variant"] == "flash"
+    assert receipt({"X-Treg-Route-Variant": "pro"})["route_variant"] == "pro"
+    assert "route_variant" not in receipt({})
+
+
+def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending():
     import httpx
 
     from treg import mcp
@@ -3300,41 +4896,21 @@ def test_apply_charge_receipt_preserves_incurred_cost_on_routed_pending_and_scop
         "X-Treg-Reserved-Micro": "2500",
     })
     out: dict = {}
-    mcp._apply_charge_receipt(out, routed_with_incurred, surface=mcp._TEAM_SURFACE)
+    mcp._apply_charge_receipt(out, routed_with_incurred)
     assert out == {"cost_usd": 0.0005, "reserved_usd": 0.0025}
 
-    v2_out: dict = {}
-    mcp._apply_charge_receipt(v2_out, routed_with_incurred, surface=mcp._DIRECTORY_SURFACE)
-    assert v2_out == {"cost_usd": 0.0005}
 
-
-async def test_call_idempotency_key_does_not_mutate_client_headers(monkeypatch):
-    from contextlib import asynccontextmanager
-
+async def test_call_idempotency_key_rides_the_call_request(monkeypatch):
     import httpx
 
     from treg import mcp
 
-    seen_headers: list[dict] = []
-    client_headers: dict[str, str] = {}
-
-    class Client:
-        headers = client_headers
-
-        async def request(self, _method, _url, **kwargs):
-            seen_headers.append(dict(kwargs.get("headers") or {}))
-            return httpx.Response(200, json={"ok": True})
-
-    @asynccontextmanager
-    async def api(_token, **_kwargs):
-        yield Client()
+    seen = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
 
     async def org(_client):
         return 1, "example", None
 
-    monkeypatch.setattr(mcp, "_api", api)
     monkeypatch.setattr(mcp, "_resolve_org", org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call("tomba.people.email.find", params={"domain": "example.com"}, idempotency_key="k1", ctx=ctx)
-    assert "Idempotency-Key" not in client_headers
-    assert seen_headers[0]["Idempotency-Key"] == "k1"
+    assert seen[0].request.headers["Idempotency-Key"] == "k1"

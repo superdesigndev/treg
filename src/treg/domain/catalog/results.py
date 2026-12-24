@@ -2,21 +2,12 @@
 from dataclasses import dataclass
 import json
 import logging
-import math
-import re
 from typing import Literal
 
 from .. import plugins
 from . import outcome
-from .schema.v2 import is_v2
-
-
-STRICT_ENDPOINTS = frozenset({
-    "leadsforge.people.email.find",
-    "findymail.search.name",
-    "leadmagic.x.employee-finder",
-    "seranking.google.keywords.volume",
-})
+from .routing import health
+from .routing.synthetic import ROUTED_KIND
 
 
 @dataclass(frozen=True)
@@ -37,26 +28,15 @@ class Result:
         return {"found": True, "empty": False}.get(self.state)
 
 
-def _text(value) -> bool:
-    return isinstance(value, str) and bool(value.strip())
-
-
-def _email(value) -> bool:
-    return isinstance(value, str) and bool(re.fullmatch(r"[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+", value))
-
-
 def has_result_rules(endpoint_id: str) -> bool:
-    """Only verified, configured hit/miss adapters opt into result-aware cache behavior; on a v2
-    row the miss is the row's own rule, for a 2xx or a 4xx status, beside a verified adapter."""
+    """Only verified, configured hit/miss adapters opt into result-aware cache behavior: the
+    miss is the row's own rule, for a 2xx or a 4xx status, beside a verified adapter."""
     from .store import load
 
     adapter = load().adapters.get(endpoint_id)
     if adapter is None or not adapter.verified:
         return False
-    endpoint = load().by_id.get(endpoint_id)
-    if endpoint is not None and is_v2(endpoint):
-        return isinstance(endpoint.get("miss"), dict)
-    return bool(adapter.miss.strip())
+    return isinstance((load().by_id.get(endpoint_id) or {}).get("miss"), dict)
 
 
 def verdict(endpoint_id: str, status: int, body: bytes) -> str | None:
@@ -86,36 +66,10 @@ def verdict(endpoint_id: str, status: int, body: bytes) -> str | None:
     return word
 
 
-def _dotted(document: object, dotted: str) -> object:
-    """The `expect` rule's path reader, the same reading settle and the async rules give it:
-    `tasks.0.status_code` walks dict keys and list indexes; anything absent is None."""
-    current = document
-    for part in dotted.split("."):
-        if isinstance(current, dict):
-            current = current.get(part)
-        elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
-            current = current[int(part)]
-        else:
-            return None
-    return current
-
-
 def _expect_failure(endpoint_id: str, doc: object) -> str | None:
     from .store import load
 
-    endpoint = load().by_id.get(endpoint_id) or {}
-    if is_v2(endpoint):
-        return outcome.expect_failure(endpoint, doc)
-    rule = endpoint.get("expect")
-    if not isinstance(rule, dict) or not rule.get("json_path"):
-        return None
-    path = str(rule["json_path"])
-    actual = _dotted(doc, path)
-    # `misses` lists the values that mean "looked, found nothing": an answer for the adapter to
-    # judge, not a failure that leaves the hit verdict undecided.
-    if actual == rule.get("equals") or actual in (rule.get("misses") or ()):
-        return None
-    return f"{path}={json.dumps(actual, ensure_ascii=True, default=str)[:80]}"
+    return outcome.expect_failure(load().by_id.get(endpoint_id) or {}, doc)
 
 
 def fails_expect(endpoint_id: str, body: bytes) -> str | None:
@@ -147,7 +101,7 @@ def _declared_miss(endpoint_id: str, status: int, body: bytes) -> bool:
 
 
 def _judged(endpoint: dict, status: int, body: bytes, doc: object) -> Result:
-    """A v2 row's 2xx answer through its one outcome declaration, in the result vocabulary."""
+    """A row's 2xx answer through its one outcome declaration, in the result vocabulary."""
     answer = plugins.Answer(status=status, headers={}, raw=body, body=doc)
     judged = outcome.judge(endpoint, status, doc, answer=answer)
     if judged.cause == "expect":
@@ -159,16 +113,22 @@ def _judged(endpoint: dict, status: int, body: bytes, doc: object) -> Result:
     return Result("empty", "adapter_miss") if judged.state == "miss" else Result("found", "adapter_hit")
 
 
-def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
-    """What a v2 row's own declaration says of one answer, for reliability: `not_found` when its
+FAILED = "failed"   # `CallRecord.outcome`: the provider's own failure under a status that is not a 5xx
+
+
+def judged_outcome(endpoint_id: str, status: int, body: bytes, *, routed_child: bool = False) -> str | None:
+    """What a row's own declaration says of one answer, for reliability: `not_found` when its
     `not_found` rule holds, else `outcome.judge`'s `hit`, `miss` or `error`, a non-2xx its `miss`
-    rule lists included. None for a row in today's spelling and for a non-2xx the declaration does
-    not decide, which keep the status rule. Needs no adapter: the row's declaration is the whole judgement."""
+    rule lists included. `failed` for the provider's declared own-failure answer
+    (`routing.health.failure_body`), where no declaration decides and only for a routed job's child (`routed_child`): a direct caller's own request can draw it.
+    None for a routed call's own answer, which its children decide. Needs no adapter: the row's
+    declaration is the whole judgement."""
     from .store import load
 
     endpoint = load().by_id.get(endpoint_id)
-    if endpoint is None or not is_v2(endpoint):
+    if endpoint is None or endpoint["kind"] == ROUTED_KIND:
         return None
+    failed = FAILED if routed_child and health.failure_body(endpoint.get("provider"), status, body) else None
     try:
         doc = json.loads(body) if body else None
     except (ValueError, RecursionError, UnicodeDecodeError, TypeError):
@@ -180,10 +140,15 @@ def judged_outcome(endpoint_id: str, status: int, body: bytes) -> str | None:
         judged = outcome.judge(endpoint, status, doc, answer=answer)
     except Exception:  # noqa: BLE001 - a rule that cannot be read is no judgement; the status rule stands
         return None
-    return None if judged.state == "error" and judged.cause == "status" else judged.state
+    return failed if judged.state == "error" and judged.cause == "status" else judged.state
 
 
 def classify(endpoint_id: str, status: int, body: bytes) -> Result:
+    """`endpoint_id` may be a stored row's, so a
+    tool's former id is judged by the rules written for the tool."""
+    from .store import load
+
+    endpoint_id = load().id_of(endpoint_id)
     if not 200 <= status < 300:
         # A declared miss is an answer ("nobody has it"), not a failure: without this every miss
         # of a provider that errors its misses stayed undecided, and its hit rate read 100%.
@@ -196,78 +161,4 @@ def classify(endpoint_id: str, status: int, body: bytes) -> Result:
         doc = json.loads(body)
     except (ValueError, RecursionError):
         return Result("unknown", "invalid_json")
-    from .store import load
-
-    endpoint = load().by_id.get(endpoint_id) or {}
-    if is_v2(endpoint):
-        return _judged(endpoint, status, body, doc)
-    if _expect_failure(endpoint_id, doc) is not None:
-        # The provider's own success rule failed: whatever the adapter reads off the remains, this
-        # is not an answer to the question, found or empty. Neither cached nor counted.
-        return Result("error", "expect_failed")
-    if isinstance(doc, dict) and (doc.get("error") or doc.get("errors")):
-        empty = False
-        if endpoint_id not in STRICT_ENDPOINTS:
-            from .store import load
-            try:
-                empty = bool(load().adapters[endpoint_id].is_miss(doc))
-            except Exception:  # noqa: BLE001 - a predicate failure is no verdict
-                empty = False
-        return Result("error", "provider_error", empty=empty)
-    if endpoint_id not in STRICT_ENDPOINTS:
-        from .store import load
-
-        if not isinstance(doc, (dict, list)):
-            return Result("unknown", "invalid_shape")
-        try:
-            miss = load().adapters[endpoint_id].is_miss(doc)
-        except Exception:  # noqa: BLE001 - a predicate failure is not evidence of a business change
-            return Result("unknown", "predicate_error")
-        return Result("empty", "adapter_miss") if miss else Result("found", "adapter_hit")
-    if endpoint_id == "leadsforge.people.email.find":
-        if not isinstance(doc, dict):
-            return Result("unknown", "invalid_shape")
-        status, email = doc.get("status"), doc.get("email")
-        if status == "not_found" and email is None:
-            return Result("empty", "no_email")
-        if status == "succeeded" and _email(email):
-            return Result("found", "email")
-        return Result("unknown", "invalid_shape")
-    if endpoint_id == "findymail.search.name":
-        if not isinstance(doc, dict) or "contact" not in doc:
-            return Result("unknown", "invalid_shape")
-        person = doc["contact"]
-        if person is None:
-            return Result("empty", "no_email")
-        if not isinstance(person, dict) or "email" not in person:
-            return Result("unknown", "invalid_shape")
-        if person["email"] is None:
-            return Result("empty", "no_email")
-        if _email(person["email"]):
-            return Result("found", "email")
-        return Result("unknown", "invalid_shape")
-    if endpoint_id == "seranking.google.keywords.volume":
-        if not isinstance(doc, list):
-            return Result("unknown", "invalid_shape")
-        found = False
-        for row in doc:
-            if not isinstance(row, dict) or type(row.get("is_data_found")) is not bool:
-                return Result("unknown", "invalid_shape")
-            if row["is_data_found"]:
-                volume = row.get("volume")
-                if (not _text(row.get("keyword")) or type(volume) not in (int, float)
-                        or (isinstance(volume, float) and not math.isfinite(volume)) or volume < 0):
-                    return Result("unknown", "invalid_shape")
-                found = True
-        return Result("found", "keyword_data") if found else Result("empty", "no_keyword_data")
-    if not isinstance(doc, dict):
-        return Result("unknown", "invalid_shape")
-    rows = doc.get("data")
-    if not isinstance(rows, list):
-        return Result("unknown", "invalid_shape")
-    if not rows:
-        return Result("empty", "no_people")
-    fields = ("name", "full_name", "first_name", "profile_url")
-    if all(isinstance(row, dict) and any(_text(row.get(f)) for f in fields) for row in rows):
-        return Result("found", "people")
-    return Result("unknown", "invalid_shape")
+    return _judged(load().by_id.get(endpoint_id) or {}, status, body, doc)

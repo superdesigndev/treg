@@ -4,8 +4,6 @@ slug: /use-cases/company-research-for-ai-agents/
 seo_title: "Company Research: Funding, Headcount and Leadership | treg.to"           # 57
 meta_description: "Let your agent search companies and pull funding, headcount and leadership through one key. Eleven providers, from free to $0.10 a record."  # 145
 h1: "Company Research: Funding, Headcount and Leadership"
-hub_title: "Company data & funding"
-hub_blurb: "Search companies, then pull funding, headcount and leadership. Eleven providers, free to $0.10 a record."
 price_old: "$398/mo"
 price_old_label: "Crunchbase + Diffbot, at list"
 price_new: "$0.102"

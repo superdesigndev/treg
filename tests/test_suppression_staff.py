@@ -643,3 +643,57 @@ async def test_a_request_id_never_reaches_entries_added_alone_or_the_key_check_r
     with pytest.raises(listing.SuppressionError):
         await listing.remove_request("")
     assert await _blocked("email", "jane@example.com") and len(await _keycheck_rows()) == 1
+
+
+@pytest.mark.parametrize("listed, written", [
+    ("jane.doe@example.com", "jane.doe%40example.com"),
+    ("jane.doe@example.com", "jane.doe&#64;example.com"),
+    ("jane.doe@example.com", "jane.doe%2Bwork@example.com"),
+    ("jane.doe@example.com", "jane.doe&amp;#64;example.com"),
+    ("jané@exämple.com", "jané@xn--exmple-cua.com"),
+    ("jané@exämple.com", "JANÉ@EXÄMPLE.COM"),
+])
+async def test_a_listed_email_is_refused_in_every_spelling(clients, staff, listed, written):
+    r = await clients.post("/admin/suppression", headers=staff, json={"kind": "email", "value": listed})
+    assert r.status_code == 200, r.text
+    assert await _blocked("email", written)
+
+
+async def test_a_listed_profile_is_refused_when_its_url_is_percent_encoded(clients, staff):
+    r = await clients.post("/admin/suppression", headers=staff,
+                           json={"kind": "linkedin", "value": "https://www.linkedin.com/in/jane-example"})
+    assert r.status_code == 200, r.text
+    assert await _blocked("linkedin_url", "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example%2F")
+
+
+async def _old_form_row(value: str, request_id: str = ""):
+    old = listing._digests("email", (value,))  # the only form stored before NFC and punycode
+    [(row, _)] = await listing._write([("email", old)], request_id, note="", added_by="staff@example.com",
+                                      request_received_at=None)
+    return row
+
+
+async def test_an_email_outside_ascii_stored_in_its_old_form_is_blocked_again_after_one_add(clients, staff):
+    row = await _old_form_row("jo@exämple.test")
+    assert not (await listing.check("email", "jo@exämple.test"))["blocked"]
+    assert not await _blocked("email", "jo@exämple.test")
+    again = await listing.add("email", "JO@EXÄMPLE.TEST", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
+    found = await listing.check("email", "jo@exämple.test")
+    assert found["blocked"] and found["entry"]["id"] == row.id
+    assert await _blocked("email", "jo@exämple.test")
+    assert await _blocked("email", "jo@xn--exmple-cua.test")
+    found = await listing.check("email", "jo@xn--exmple-cua.test")
+    assert found["blocked"] and [e["id"] for e in found["entries"]] == [row.id]
+    again = await listing.add("email", "jo@xn--exmple-cua.test", note="", added_by="staff@example.com")
+    assert again["id"] == row.id and again["created"] is False
+    assert len(listing.keys("email", "jane.doe@example.com")) == 1
+
+
+async def test_a_request_with_an_old_form_email_blocks_it_again(clients, staff):
+    row = await _old_form_row("jo@exämple.test", request_id="an-older-request-id-0123456789")
+    added = await listing.add_request([("email", "jo@exämple.test")], note="", added_by="staff@example.com")
+    assert added["entries"][0]["id"] != row.id
+    assert await _blocked("email", "jo@exämple.test")
+    found = await listing.check("email", "jo@exämple.test")
+    assert {e["id"] for e in found["entries"]} == {row.id, added["entries"][0]["id"]}

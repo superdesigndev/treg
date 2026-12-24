@@ -18,11 +18,15 @@ sources:
   - src/treg/alembic/versions/0043_provider_resources.py
   - src/treg/application/signup.py
   - src/treg/domain/governance/budgets.py
-  - src/treg/domain/governance/publicdemo.py
   - src/treg/domain/governance/teams.py
   - src/treg/domain/governance/usage.py
   - src/treg/domain/identity/access.py
+  - src/treg/domain/identity/emails.py
   - src/treg/domain/identity/api_keys.py
+  - src/treg/domain/identity/changes.py
+  - src/treg/application/callers.py
+  - tests/test_caller_cache.py
+  - tests/test_identity_changes.py
   - src/treg/domain/identity/session.py
   - src/treg/application/enterprise_sso.py
   - src/treg/alembic/versions/0079_enterprise_sso.py
@@ -72,16 +76,15 @@ host passthrough to the org ([proxy-model](proxy-model.md)). Health runs take an
 
 ## The model
 
-- **`Org.public_demo`** marks a team whose member token is published: non-admin members are locked to
-  `/call` plus reads and may never act as a user (`require_member` / `require_identity`).
 - **`ApiKey`** resolves a credential to a membership; the membership stays the only source of role,
   tool and project access, local-run permission, daily call cap, daily spend limit and billing
   identity, so more keys never mean more quota. A known disabled or revoked key never falls back to `Membership.token_hash`
   (legacy, left empty for new memberships). A signed Default token carries the row's team-local
   generation; rotation increments it, invalidating the prior token without touching other teams.
-  After membership removal the detached, revoked Default row keeps the old token unauthorized.
+  Authentication requires the current membership and its active Default row. A removed
+  membership's detached row remains for audit. Rejoining creates a fresh generation.
 - **`Invite`** is attached to an email. Both accept doors require the caller to be signed in as that
-  email (`require_identity`): `POST /invites/accept` finds the invite by its one-time code,
+  email (`require_team_joiner`). `POST /invites/accept` finds the invite by its one-time code,
   `POST /invites/{id}/accept` by id; both run `_join_invited_team`. The code is returned to the
   admin who created the invite, so it only names the invite: it never signs anyone in, never
   creates a `User`, and never yields a token for an account the caller has not proven.
@@ -94,8 +97,9 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 - **`Project`** is an optional label and ACL scope, not a namespace: `Tool.name` stays unique per
   `(org_id, name)`, `Tool.project_id` NULL means org-wide, and secrets stay org-level because one
   credential legitimately backs tools in several projects.
-- **Machine identities** are users on an unroutable domain: the published demo identity
-  (`PUBLIC_DEMO_DOMAIN`) and agents (`AGENT_DOMAIN`). They act only by token; `_is_machine_email`
+- **Machine identities** are users on an unroutable domain: agents (`AGENT_DOMAIN`) and verified
+  agent payers (`PAYER_DOMAIN`), plus retired `@public-demo.treg.local` and `@sandbox.treg.local`
+  rows refused at authentication time. Machine identities act only by token; `is_machine_email`
   keeps them out of every login door and `require_identity`. An agent is just a membership, which is
   what makes cap, ACL and audit per-agent. (`agents.py` is the unrelated skill-directory table.)
 - [Enrich Arena](../interface/enrich-arena.md) runs require both the creating user and the active
@@ -108,32 +112,61 @@ the request's raw `Host`. The invite carries the access (`tool_access`, `project
 `domain.identity.session`: sessions and identity tokens share one HMAC key but carry a signed
 audience (`aud=session`, 7-day `exp`; `aud=identity`), and each reader rejects the other audience.
 `token_version` revokes either family; a session's `jti` lets logout revoke that one session
-alone ([api](../interface/api.md#auth)). Signed human credentials declare `scp`: `scp=team` is a
-Default key whose `org` is authoritative (a conflicting `X-Treg-Org` is rejected, never charged to
-another team); `scp=bootstrap` is the 7-day org-less login credential that may list, create and join
-teams but is rejected by `require_member` even with `X-Treg-Org`.
+alone ([api](../interface/api.md#auth)). A Default key (`scp=team`) and any earlier bearer
+carrying an `org` claim identify the issuing team by its current or previous slug. Team routes
+reject a conflicting `X-Treg-Org`. For a CLI team switch, validate the source key first, then
+check membership and SSO eligibility in the requested team.
 
-Legacy tokens predate `aud`: an `org` claim marks a team-pinned copied key, usable past its former
-`exp`; an untyped no-`exp` key is identity-only; an untyped org-less token with `exp` is
+A seven-day `scp=bootstrap` token can list teams, see pending invites and dismiss onboarding.
+`require_team_joiner` also accepts it to create or join a team while the user has zero
+memberships. Each write rechecks this condition under the user lock through commit.
+`require_member` refuses bootstrap even with `X-Treg-Org`.
+
+Legacy tokens predate `aud`. A signed `org` marks a team-pinned Default key, usable past its former
+`exp` as a bearer only. An untyped org-less token without `exp` is identity-only. With `exp` it is
 indistinguishable from a browser session and works only until that timestamp.
 
 `require_member` checks managed key state before the legacy hash fallback and returns 401 for a
 missing, disabled or revoked key. Last-used metadata is a throttled background write after the
 dependency commits; it never extends the auth transaction.
 
+### The caller cache
+
+The call road (`/call/`, `/table/`, `/tasks/`, MCP's call tools and `task_status`) and MCP's OAuth
+exchange and team resolution learn a token's caller from `application.callers`, not from the
+database on every call. It keeps `require_member`'s answer, as a `CallerSnapshot`, for 60 s from the start of the read, keyed on
+what the token proves after its signature is checked: a short-lived identity token's claims without
+`exp` (each MCP tool call mints a fresh one), otherwise the token's hash, plus `X-Treg-Org`. It is
+bounded, one read serves concurrent misses, and refusals are not kept. A browser session and every
+management route still read the database on each request. Deny rules, secrets, tools and balances
+are not in it: each call reads them.
+
+A commit in this process that changes a `User`, `Org`, `Membership`, `ApiKey` or `EnterpriseSSO`
+row drops every answer resting on that row at once (`domain.identity.changes`, listeners on every
+session). A bulk `update()` or `delete()` names its row when its condition plainly
+requires one id, and drops every answer otherwise.
+Writes that touch only the columns in `_NOT_IDENTITY` (balance, daily counters, last-used stamps)
+drop nothing; a column belongs there only if no caller's identity, rights or snapshot rests on it.
+
+**A change made by another process reaches the call road within 60 s**, not at once: a suspension, a
+token-version revocation, a removed membership, a disabled, revoked or rotated key, required SSO, a
+role, tool or project access, caps, and the team settings the snapshot carries, the archive opt-out
+among them.
+
 ## Access control
 
 - **Roles.** Admin and owner manage any resource in the org; a member only what it created
   (`resource.owner == caller.email`). Another org's resource is 404, a failed role gate 403. A viewer
-  may call and list only (`_require_can_register`). A tool name containing a dot is the shape of a
+  may call and list only (`require_can_register`). A tool name containing a dot is the shape of a
   catalog or hub id, and an own tool of that name answers every call to the id in the team, so
   choosing one needs admin or owner (`_require_admin_for_dotted_names`, on `POST /tools` and skill
   registration); an OAuth connection name, like a rename, must pass `_valid_tool_name`. Any other
   name a team chooses for a tool, secret or skill is 1-128 characters with no control or invisible
-  characters (`domain/tools/names.py`); names stored before the rule are not rechecked.
+  characters, and a tool name has no `:`, which starts a call variant (`<name>:free`)
+  (`domain/tools/names.py`); names stored before the rule are not rechecked.
 - **The roster is admin-only** (`list_members`); any member may read the team's human owners and
   admins (`list_admins`, email and role only) so a member out of credit knows whom to ask.
-- **Two ACL axes, ANDed** (`_tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
+- **Two ACL axes, ANDed** (`tool_usable` = `_tool_allowed` and `_project_allowed`). Both are
   NULL-means-everything, and the owner is exempt from both. An all-selected list collapses back to
   NULL so the member keeps getting new tools; a customized list is an explicit allow-list that does
   not. `project_access` stores ids, not slugs, so the hot path is a set test and a rename cannot strand
@@ -148,12 +181,11 @@ dependency commits; it never extends the auth transaction.
 
 `/orgs/{id}/agents` (admin+) mints a machine member; re-POSTing a name rotates its token. Invariants:
 
-1. An agent token can never act as a user (`create_org` uses `require_identity`, which refuses machine
-   emails); otherwise an agent could create an org it owns and escape every limit.
+1. Only a human identity can create or join a team. `require_team_joiner` rejects machine identities.
 2. An agent can never be an owner (`create_agent` and `set_member_role`), for the same exemption.
-3. The address is org-scoped (`agent-{org.slug}-{name}@...`) so two orgs' `deploy` agents never share
-   a `User`; agents are looked up by org and domain, and `_agent_name` strips the current or previous
-   slug so a rename orphans nothing.
+3. Resolve the roster name within the team. `teams.agent_name` strips the current or previous
+   slug and otherwise shows the full local part. Rotation keeps the original address. A new
+   `agent-{org.slug}-{name}@...` address must be unused because hyphens can occur in both parts.
 4. A rotate replaces the token, never the limits: `create_agent` writes only fields the caller sent
    (`model_fields_set`), because the dashboard's Rotate sends only name, role and cap.
 
@@ -165,11 +197,16 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 
 - `application.signup.find_or_create_user` is the shared registration choke point for every identity
   door; it creates the user only, so a new user has zero teams and must create one. `create_org`
-  therefore uses `require_identity`, not `require_member`. `create_org` stamps ad attribution
+  therefore uses `require_team_joiner`. `create_org` stamps ad attribution
   ([ads-conversions](ads-conversions.md)). A new invitee signs in first (zero teams), then
   `accept_invite` joins them to the invited team only.
 - `find_or_create_user` reports ids it actually inserted, so `signup_completed` fires only for new
   accounts and only after the door's commit.
+- **Plain addresses only at email start.** The signup credit is shared per inbox, and `promo_inbox`
+  folds only `+tag` and Gmail dots. A quoted local part (`"ab cd"@gmail.com`) is valid mail syntax
+  that reaches the same mailbox under a key the fold never sees, so each spelling would take its own
+  credit. `start_email_login` accepts only a dot-atom local part at hostname labels
+  (`is_plain_address`) and refuses anything else with 400 before a code is sent.
 - **Email-domain blocklist.** `TREG_BLOCKED_EMAIL_DOMAINS` is the only list (unset blocks nothing) so a
   new domain is a config edit, not a deploy. Rules, each because the obvious version is wrong: match
   the domain only, never the address; walk parent domains by whole labels, never the bare TLD, or
@@ -181,9 +218,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   until suspension.
 - **Client address.** Every per-IP limit keys on `client_ip.of(request)`: `TREG_CLIENT_IP_HEADER`
   when set and valid, else the `X-Forwarded-For` entry `TREG_TRUSTED_PROXY_HOPS` from the right, else
-  the socket peer. Never the first `X-Forwarded-For` entry, which is the client's own claim. MCP tools
-  call the API in process and forward the resolved address (`client_ip.forwarding_headers`) so MCP
-  callers keep their own buckets. Every per-IP window is built with `ratestore.ip_limit`, which
+  the socket peer. Never the first `X-Forwarded-For` entry, which is the client's own claim. MCP's call
+  tools run the call road with the MCP request's resolved address and ASN as the call's `Origin`
+  (`mcp_calls`), and `catalog_request` is limited by that address. No MCP tool sends a request to
+  treg's own HTTP API, so no tool argument can name an address or ASN. Every per-IP window is built with `ratestore.ip_limit`, which
   drops the address entry for an address `TREG_RATE_LIMIT_EXEMPT_IPS` names (`client_ip.exempt`);
   the per-email, per-user and deployment-wide entries beside it still decide, and no money cap is
   touched. The list is parsed at startup, so a malformed entry refuses to boot.
@@ -222,21 +260,24 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   count). `require_owned_team_slot` locks the user (`lock_user`) through the write and commit; creation,
   demo creation and owner promotion share it. It caps current ownership, not creation rate. A new
   team's slug is chosen before that lock, so the lock covers only the count, the inserts and the commit.
-- **New team slugs:** `_unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
+- **New team slugs:** `unique_slug` reads the name's slug and `-2` through `-9` (current and retired)
   in two queries and takes the first free one, else adds a random six-character suffix. A popular
   name ("My team") never costs one query per team that already took it. A slug taken between the
   check and the insert fails on the unique index and `create_org` retries.
 - **Owner changes:** `set_member_role` is owner-only and an admin may not issue an `admin` invite; a
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
-  cannot be removed. `admin_delete_user` promotes the earliest survivor when it removes a sole owner.
+  cannot be removed. Deleting a sole owner's account promotes the most senior person left
+  ([super-admin](super-admin.md), "Deleting an account").
 - **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; `admin_delete_user` sweeps every org's rules for the user. Org-wide rules are
+  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
   `test_org_delete_clears_EVERY_org_scoped_table` refuses any table with `org_id` missing from the list
   or a private copy. One named exception: it first deletes every `HubRun` whose `caller_org_id` is the
   team, because a run belongs to its caller, and a maker's deletion leaves callers' history intact.
+  It leaves one row behind on purpose, in `callrecordremoval` ([data-model](data-model.md), "Removals
+  of call records").
   Workbench `TableDoc` rows go before their `TeamDatabase` ([workbench-storage](workbench-storage.md)).
   It takes the team's audit guard exclusive before the walk, the hold guard just before it
   locks the allowance hold and deletes queued charges (`teams.lock_allowance_holds`, so a charge
@@ -245,10 +286,14 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
+  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
+  table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
-  409; a new invite supersedes the prior pending one for that email. Suspended users and orgs can
-  neither view nor accept.
-- **Email** is case-insensitive (`_norm_email`) at every door and invite comparison.
+  409; a new invite supersedes the prior pending one for that email. Every
+  invite, a repeat to the same address included, counts against a daily limit per team and per
+  inviting account (`teams.take_invite_slot`, 429). Suspended users and orgs can neither view nor
+  accept.
+- **Email** is case-insensitive (`norm_email`) at every door and invite comparison.
 - **Slug resolution:** `X-Treg-Org` resolves by slug first (an all-digit slug must not be read as an
   id), then `previous_slug`, then id. A rename moves the old slug to `previous_slug` instead of
   revoking every copied key; it still resolves and no other team may take it. One alias only. `sbx-`
@@ -261,8 +306,8 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
 ## Agent payer teams
 
 `governance.teams.make_payer_team` creates the team of one agent-payments wallet address on one
-network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.access.PAYER_DOMAIN`, counted by
-`_is_machine_email` and `api_keys.is_machine_email`, so no sign-in door and no signup credit), one
+network: a machine user `<address>.<network slug>@payers.treg.local` (`identity.emails.PAYER_DOMAIN`, a machine email per
+`identity.emails.is_machine_email`, so no sign-in door and no signup credit), one
 `member` membership with an empty `token_hash`, and the `AgentPayer` row. No token or session can
 reach it; `routers.call._paid_call` acts for it only after a verified payment or proof from that
 address on that network
@@ -312,7 +357,9 @@ Every audit writer stores the pin; async task and resource records snapshot subm
 own transaction, and resources found later inherit the task's tags. The reserve ledger entry freezes
 tags in `meta.tags` (an allowance call's `settle` entry, which has no reserve, or before its fold
 its queued `CallCharge`), so `/calls/{call_ref}` and feedback verification can serve ledger-only
-history when audit was shed. An allowance call that was never billed leaves neither. treg's
+history when audit was shed. A free call served without a hold has no ledger entry; its `TagSpend`
+rows, matched on every pin, serve the same two reads. An allowance call that was never billed, or
+a holdless one that failed, leaves none of these. treg's
 replay key includes the full pin; on the shared key the forwarded idempotency label is partitioned by
 it too (unpinned and BYOK forwarding unchanged). Public media URLs stay bearer-by-possession. A
 `TagBudget` is a ceiling on the shared balance, never a sub-account.

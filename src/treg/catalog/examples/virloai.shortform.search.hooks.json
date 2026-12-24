@@ -1,0 +1,41 @@
+{
+  "data": [
+    {
+      "hook_text": "stop doing",
+      "hook_type": null,
+      "visual_hook_type": "text_hook",
+      "content_type": "video",
+      "platform": "youtube",
+      "category": "fitness",
+      "language": "en",
+      "brand_safety_tier": "safe",
+      "outlier_ratio": 0.57,
+      "weighted_score": -7.73,
+      "usage_count": 1,
+      "video": {
+        "video_id": "89f170d4-71eb-4b94-b46f-dda4c0a68905",
+        "url": "REDACTED",
+        "thumbnail_url": "https://auth.virlo.ai/storage/v1/object/public/thumbnails/3fd362f4-b31b-4cab-9cea-2bbe010ec646.jpg",
+        "views": 583433,
+        "likes": 23959,
+        "comments": 177,
+        "shares": null,
+        "duration": 46,
+        "publish_date": "2025-01-10T02:50:57+00:00",
+        "author_handle": "REDACTED",
+        "author_followers": 1020000,
+        "is_paid": false
+      },
+      "match_type": "exact",
+      "match_score": 1
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": null,
+    "total_pages": null,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

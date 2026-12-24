@@ -1,0 +1,39 @@
+{
+  "run": {
+    "run_id": "trun_c4efadd1420748dcbd65005875fc0453",
+    "interaction_id": "trun_c4efadd1420748dcbd65005875fc0453",
+    "status": "completed",
+    "is_active": false,
+    "processor": "base",
+    "metadata": {},
+    "created_at": "2026-12-23T17:49:34.860596Z",
+    "modified_at": "2026-12-23T17:49:54.476632Z"
+  },
+  "output": {
+    "basis": [
+      {
+        "field": "output",
+        "citations": [
+          {
+            "title": "Patrick Collison Founder and CEO, Stripe Patrick and his brother, John, started Stripe in 2010 with the goal of making",
+            "url": "https://www.congress.gov/119/meeting/house/117994/witnesses/HHRG-119-BA00-Bio-CollisonP-20250311.pdf",
+            "excerpts": [
+              "Patrick Collison Founder and CEO, Stripe Patrick and his brother, John, started Stripe in 2010 with the goal of making it simpler to accept payments on the internet."
+            ]
+          },
+          {
+            "title": "Stripe Newsroom | Information and assets",
+            "url": "https://stripe.com/en-us/newsroom/information",
+            "excerpts": [
+              "Stripe has dual headquarters in San Francisco and Dublin"
+            ]
+          }
+        ],
+        "reasoning": "A congressional biography says the Collison brothers started Stripe in 2010, and Stripe’s newsroom identifies San Francisco and Dublin as its dual headquarters. A Forbes profile lists 2009 as the founding year, so the year is not fully consistent across the available evidence; the answer follows the 2010 account stated in the congressional biography.",
+        "confidence": "medium"
+      }
+    ],
+    "type": "text",
+    "content": "2010; San Francisco and Dublin"
+  }
+}

@@ -39,11 +39,6 @@
           "url": "https://www.amazon.com/s?k=usb+c+hub"
         }
       ],
-      "remaining_before": {
-        "concurrent": 99,
-        "requests": 195,
-        "search": 3000
-      },
       "units": 2
     },
     "version": 1

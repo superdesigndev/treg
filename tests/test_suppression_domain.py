@@ -173,6 +173,10 @@ HOSTILE = {
     "brackets": "(1" * (MB // 2),
     "separator run": "1" + " " * MB,
     "escapes": "\\u0040" * (MB // 6),
+    "percent codes": "a%40" * (MB // 4),
+    "double percent codes": "%2540b." * (MB // 7),
+    "html references": "a&#64;b." * (MB // 8),
+    "encoded profile urls": "linkedin.com%2Fin%2F" * (MB // 20),
     "iso dates": "2026-12-03T10:15:00.123+02:00 " * (MB // 30),
     "almost dates": "2026-12-0" * (MB // 9),
     "slashes": "0612345678/" * (MB // 11),
@@ -183,10 +187,13 @@ HOSTILE = {
 
 @pytest.mark.parametrize("name", sorted(HOSTILE))
 def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
+    """A blow-up on a megabyte takes seconds or more; a linear scan takes a tenth of one on a laptop,
+    and shared CI runners are two to three times slower and noisier."""
     text = HOSTILE[name].encode()[:MB]
     started = time.thread_time()
     request_identifiers([], "", text, "text/plain")
-    assert time.thread_time() - started < 0.2
+    elapsed = time.thread_time() - started
+    assert elapsed < 1.0, elapsed
 
 
 @pytest.mark.parametrize("text", [
@@ -195,10 +202,13 @@ def test_request_identifiers_is_fast_on_a_hostile_megabyte(name):
     "".join(f"+{i % 1000} (0){i:07d} {i % 97} " for i in range(MB // 20)),
 ], ids=["bracketed zero", "prefixes", "extensions"])
 def test_every_phone_form_of_a_hostile_megabyte_is_read_fast(text):
-    """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries."""
+    """Distinct runs, so none is read from the cache, each with every form `_run_phones` tries. A
+    linear scan takes up to a third of a second on a laptop; shared CI runners are two to three times
+    slower."""
     started = time.thread_time()
     request_identifiers([], "", text.encode()[:MB], "text/plain")
-    assert time.thread_time() - started < 1.0
+    elapsed = time.thread_time() - started
+    assert elapsed < 3.0, elapsed
 
 
 def test_request_identifiers_is_bounded_at_the_body_cap():
@@ -210,25 +220,35 @@ def test_request_identifiers_is_bounded_at_the_body_cap():
 
 
 SLOW_AT_THE_CAP = {
-    "tagged form emails": ("&".join(f"e=a+b{n}@d.co" for n in range(8 * MB // 14)),
+    "tagged form emails": (lambda size: "&".join(f"e=a+b{n}@d.co" for n in range(size // 14)),
                            "application/x-www-form-urlencoded"),
-    "bracketed zero phones": ("".join(f"+33 (0)6 {n:08d} 12 " for n in range(8 * MB // 20)), "text/plain"),
-    "short json strings": (json.dumps({"e": [f"a{n}@d.co" for n in range(8 * MB // 12)]}), "application/json"),
+    "bracketed zero phones": (lambda size: "".join(f"+33 (0)6 {n:08d} 12 " for n in range(size // 20)),
+                              "text/plain"),
+    "short json strings": (lambda size: json.dumps({"e": [f"a{n}@d.co" for n in range(size // 17)]}),
+                           "application/json"),
 }
 
 
 @pytest.mark.parametrize("name", sorted(SLOW_AT_THE_CAP))
 def test_the_slowest_bodies_at_the_cap_scan_and_digest_in_time(name):
     """The scan and one digest per identifier found, as the call path does, on 8 MiB of distinct
-    identifiers. CI runners are two to three times slower than a laptop."""
-    text, content_type = SLOW_AT_THE_CAP[name]
-    sup._run_phones.cache_clear()
-    started = time.thread_time()
-    found = request_identifiers([], "", text.encode()[:8 * MB], content_type)
-    for kind, norm in found:
-        sup.digest(KEY, kind, norm)
-    elapsed = time.thread_time() - started
-    assert elapsed < 8.0, elapsed
+    identifiers: eight times the body takes about eight times as long, on a fast machine or a slow
+    one, where a quadratic scan takes 64. The one-megabyte tests above bound the time itself."""
+    make, content_type = SLOW_AT_THE_CAP[name]
+
+    def scan(size: int) -> float:
+        body = make(size).encode()[:size]
+        sup._run_phones.cache_clear()
+        started = time.thread_time()
+        found = request_identifiers([], "", body, content_type)
+        for kind, norm in found:
+            sup.digest(KEY, kind, norm)
+        elapsed = time.thread_time() - started
+        assert len(found) > size // 32, "the body was read"
+        return elapsed
+
+    part, whole = min(scan(MB) for _ in range(3)), scan(8 * MB)
+    assert whole < 24 * part, (part, whole)
 
 
 def test_the_digest_is_hmac_sha256():
@@ -247,13 +267,33 @@ def test_deep_json_does_not_raise():
 @pytest.mark.parametrize("field", ["identifier", "publicIdentifier", "profile", "profile_url",
                                    "profileUrlOrUrn", "username", "handle", "urn", "slug", "linkedin-id"])
 def test_a_checked_request_reads_a_bare_slug_under_an_identity_name(field):
-    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "", linkedin_tool=True)
+
+
+@pytest.mark.parametrize("field", ["identifier", "publicIdentifier", "profile", "profile_url",
+                                   "profileUrlOrUrn", "username", "handle", "urn", "slug"])
+def test_a_generic_name_is_no_slug_on_a_tool_that_is_not_linkedin(field):
+    assert ("linkedin", "jane-doe") not in request_identifiers([(field, "Jane-Doe")], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, "Jane-Doe")], "", b"", "",
+                                                         frozenset({sup.field_key(field)}))
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [(field, "https://www.linkedin.com/in/jane-doe")], "", b"", "")
 
 
 def test_a_bare_slug_is_read_by_its_full_json_key_path():
     body = b'{"profileIdentifier": {"value": "jane-doe"}, "companyDomain": {"value": "acme-co"}}'
-    got = request_identifiers([], "", body, "application/json")
+    got = request_identifiers([], "", body, "application/json", linkedin_tool=True)
     assert ("linkedin", "jane-doe") in got and ("linkedin", "acme-co") not in got
+    assert ("linkedin", "jane-doe") not in request_identifiers([], "", body, "application/json")
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "", body, "application/json", frozenset({"profileidentifier.value"}))
+
+
+def test_a_linkedin_tool_is_named_by_its_platform():
+    assert sup.linkedin_tool({"id": "treg.linkedin.user.profile", "platform": "linkedin"})
+    assert sup.linkedin_tool({"platform": "LinkedIn"})
+    assert not sup.linkedin_tool({"id": "acme.instagram.user", "platform": "instagram"})
+    assert not sup.linkedin_tool({"people_data": True})
 
 
 def test_a_bare_slug_is_read_from_the_adapters_own_field():
@@ -267,9 +307,13 @@ def test_a_bare_slug_is_read_from_the_adapters_own_field():
 def test_a_path_segment_is_a_slug_where_the_template_names_an_identity():
     tpl = "/employee_multi_source/collect/{identifier}"
     assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset(), tpl, linkedin_tool=True)
+    assert ("linkedin", "jane-doe") in request_identifiers(
+        [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset({"identifier"}), tpl)
+    assert ("linkedin", "jane-doe") not in request_identifiers(
         [], "coresignal/employee_multi_source/collect/jane-doe", b"", "", frozenset(), tpl)
     assert ("linkedin", "jane-doe") not in request_identifiers(
-        [], "coresignal/other/collect/jane-doe", b"", "", frozenset(), tpl)
+        [], "coresignal/other/collect/jane-doe", b"", "", frozenset(), tpl, linkedin_tool=True)
     assert ("linkedin", "jane-doe") not in request_identifiers(
         [], "x/companies/jane-doe", b"", "", frozenset(), "/companies/{company_id}")
 
@@ -302,7 +346,8 @@ ESCAPED = '{"term":{"emails.address":"jane\\u002edoe@acme.com"}}'
 
 def test_a_json_query_value_is_walked_like_a_body():
     assert ("email", "jane.doe@acme.com") in request_identifiers([("query", ESCAPED)], "", b"", "")
-    got = request_identifiers([("q", '{"person": {"publicIdentifier": "jane-doe"}}')], "", b"", "")
+    got = request_identifiers([("q", '{"person": {"publicIdentifier": "jane-doe"}}')], "", b"", "",
+                              linkedin_tool=True)
     assert ("linkedin", "jane-doe") in got, "the key path inside the value names the field"
 
 
@@ -416,7 +461,7 @@ def test_plain_utf8_bodies_are_read():
     ("john-roe;@jane-doe", "username"),
 ])
 def test_more_linkedin_spellings_are_read(value, field):
-    assert ("linkedin", "jane-doe") in request_identifiers([(field, value)], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([(field, value)], "", b"", "", linkedin_tool=True)
 
 
 @pytest.mark.parametrize("value", ["/v1/in/jane-doe", "https://example.com/files/in/jane-doe", "a.in/jane-doe"])
@@ -428,12 +473,13 @@ def test_in_inside_another_path_is_not_a_profile(value):
                                    "in/jane-doe?trk=x", "john-roe jane-doe", "john-roe | jane-doe",
                                    "john-roe\tjane-doe", "john-roe|in/jane-doe"])
 def test_a_slug_field_reads_a_relative_path_a_query_and_any_list(value):
-    assert ("linkedin", "jane-doe") in request_identifiers([("username", value)], "", b"", "")
+    assert ("linkedin", "jane-doe") in request_identifiers([("username", value)], "", b"", "", linkedin_tool=True)
 
 
 @pytest.mark.parametrize("value", ["/v1/in/jane-doe", "v1/in/jane-doe", "a.in/jane-doe"])
 def test_in_inside_another_path_is_not_a_slug_either(value):
-    assert ("linkedin", "jane-doe") not in request_identifiers([("username", value)], "", b"", "")
+    assert ("linkedin", "jane-doe") not in request_identifiers([("username", value)], "", b"", "",
+                                                             linkedin_tool=True)
 
 
 def test_hostless_profile_paths_scan_fast():
@@ -567,3 +613,76 @@ def test_a_key_under_a_linkedin_field_is_no_bare_slug():
     nested = json.dumps({"linkedin": json.dumps({"url": "jane-example"})}).encode()
     got = request_identifiers([], "", nested, "application/json")
     assert ("linkedin", "jane-example") in got and ("linkedin", "url") not in got
+
+
+JANE = ("email", "jane.doe@example.com")
+JANE_IN = ("linkedin", "jane-example")
+ENCODED_EMAILS = [
+    "jane.doe%40example.com", "jane.doe%2540example.com", "jane%2Edoe%40example%2Ecom",
+    "jane.doe&#64;example.com", "jane.doe&#x40;example.com", "jane.doe&commat;example.com",
+    "JANE.DOE%40EXAMPLE.COM", "jane.doe&#64example.com", "jane.doe&#x40example.com", "jane.doe&COMMAT;example.com",
+    "jane.doe%2Bwork@example.com", "jane%2Edoe@example.com", "jane.doe@example%2Ecom",
+    "jane.doe&amp;#64;example.com", "jane.doe%26%2364%3Bexample.com", "jane.doe&#37;40example.com",
+    "jane.doe%25252540example.com",
+]
+ENCODED_PROFILES = [
+    "https%3A%2F%2Fwww.linkedin.com%2Fin%2Fjane-example", "https%253A%252F%252Fwww.linkedin.com%252Fin%252Fjane-example%252F",
+    "linkedin.com&#47;in&#47;jane-example", "linkedin.com&sol;in&sol;jane-example", "www.linkedin.com%2fin%2fJane-Example",
+    "linkedin.com%2Fin/jane-example", "linkedin.com%2fin/jane-example", "linkedin.com/in%2Fjane-example",
+    "linkedin.com/%69n/jane-example", "linkedin.com&#47in&#47jane-example",
+]
+
+
+@pytest.mark.parametrize("written", ENCODED_EMAILS)
+def test_an_encoded_email_is_read(written):
+    assert JANE in identifiers(written)
+    assert JANE in request_identifiers([], f"people/{written}", b"", "")
+    assert JANE in request_identifiers([("q", written)], "", b"", "")
+    assert JANE in request_identifiers([], "", json.dumps({"filter": {"email": written}}).encode(), "application/json")
+    assert JANE in request_identifiers([], "", json.dumps({written: 1}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written", ENCODED_PROFILES)
+def test_an_encoded_profile_url_is_read(written):
+    assert JANE_IN in identifiers(written)
+    assert JANE_IN in request_identifiers([("url", written)], "", b"", "")
+    assert JANE_IN in request_identifiers([], "", json.dumps({"profile_url": written}).encode(), "application/json")
+    assert JANE_IN in request_identifiers([], "", json.dumps({written: {}}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("written, listed", [
+    ("jané@example.com", "jané@example.com"),
+    ("jane@exämple.com", "jane@xn--exmple-cua.com"),
+    ("jane@xn--exmple-cua.com", "jane@xn--exmple-cua.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("josé.garcia@example.com", "josé.garcia@example.com"),
+    ("JOSÉ.GARCIA@EXAMPLE.COM", "josé.garcia@example.com"),
+    ("王小明@example.com", "王小明@example.com"),
+    ("jané%40example.com", "jané@example.com"),
+    ("jan%C3%A9%40example.com", "jané@example.com"),
+    ("jan%C3%A9@example.com", "jané@example.com"),
+])
+def test_an_email_with_letters_outside_ascii_is_read_as_one_address(written, listed):
+    assert sup.normalize("email", listed) == listed
+    assert ("email", listed) in identifiers(f"contact {written} today")
+    assert ("email", listed) in request_identifiers([], "", json.dumps({"email": written}).encode(), "application/json")
+
+
+@pytest.mark.parametrize("raw", ["Jane.Doe+news@Example.com", "jane.doe@gmail.com", "J.a.n.e@googlemail.com",
+                                 "o'brien@example.co.uk", "x_y-z@sub.example.org"])
+def test_an_ascii_email_keeps_its_normal_form(raw):
+    local, _, domain = raw.lower().rpartition("@")
+    local = local.split("+", 1)[0]
+    if domain in ("gmail.com", "googlemail.com"):
+        local, domain = local.replace(".", ""), "gmail.com"
+    assert sup.normalize("email", raw) == f"{local}@{domain}"
+
+
+def test_text_that_only_looks_encoded_reads_nothing_new():
+    assert identifiers("50% off, 100%40 sure & more &#64; nothing") == set()
+    assert identifiers("%" * 100 + "@") == set()
+
+
+@pytest.mark.parametrize("written", ["%2B14155550100", "&#43;14155550100", "&plus;14155550100"])
+def test_an_encoded_plus_phone_is_read(written):
+    assert ("phone", "14155550100") in identifiers(written)

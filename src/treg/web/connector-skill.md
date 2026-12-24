@@ -16,7 +16,8 @@ settings and wait for sign-in.
 | `catalog_search` | Find tools by task, such as "work email" or "backlinks for a domain". |
 | `catalog_get` | Read a tool's inputs, pricing, call template, and alternatives with measured reliability and speed. |
 | `call` | Run a catalog tool by endpoint ID or one of the team's own tools by `<tool-name>/<path>`. |
-| `call_media` | Get native MCP audio from an audio-producing tool, such as text-to-speech. |
+| `call_media` | Send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
+| `task_status` | Poll an async task once by its submission's call ID. |
 | `call_result` | List recent calls or read a stored response by call ID. |
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |
 | `balance` | Check the team's prepaid balance and holds. |
@@ -34,19 +35,31 @@ settings and wait for sign-in.
    `treg.people.email.verify`. treg selects a provider and can fall back when it fails or misses.
    If you need provider-specific inputs or options, choose a provider from `catalog_get`'s
    `siblings` or, for a routed endpoint, its `routing.plan`.
-3. Read `catalog_get` for the chosen endpoint before calling. Check the pricing and fill in its
-   `call_template` with the task's values. Use `query` for explicit URL parameters and `body` for
-   the payload. Keep `params` where the template uses that shorthand.
+3. Use a search row's `call_template` directly with `call` when `usd_per_call` is fixed or you
+   cap spend with `max_cost_usd`. Use `catalog_get` when the row has no template, when
+   `price_varies` is true and you need pricing details or a routing plan, or when you need optional
+   parameters or the full provider ranking. Replace example values with real inputs. Use `query`
+   for explicit URL parameters and `body` for the payload. Keep `params` where the template uses
+   that shorthand.
 
 ## Budget
 
-Use the price and billing unit from `catalog_get` to estimate the total for the requested volume.
-Agree on that budget with the human before the first paid call, including any planned batch loop.
+Use the fixed price from `catalog_search`, the pricing details from `catalog_get`, or a spend cap
+to estimate the total. When present, `usd_range` spans provider quotes on a routed row, and billed
+misses can add to the total. Tell the human the price or cap before any call over $0.01 or a batch
+loop. Agree on the total before the first paid call, including any planned batch loop.
 For metered calls, set a positive USD ceiling with `max_cost_usd` on `call`, or use
 `X-Treg-Route-Max-Cost` in `headers`, including on `call_media`. treg refuses reservations above
 that ceiling. Track `cost_usd` across calls and get agreement before exceeding the task budget.
 
 ## Recover a response
+
+Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
+Follow the `async_task.hint` from `call` or `call_media`. For a catalog poll, wait the indicated
+interval and pass the submission's `call_id` to `task_status`. If it returns `fetch_call`,
+pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
+which can name a routed child. For own-key tasks, use the result URL or the original
+`poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
 
 If a response timed out, dropped, or was truncated, check `call_result` first. Pass the `call_id`
 if you have it. Otherwise omit it to list recent calls and find the matching entry with
