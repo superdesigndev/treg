@@ -738,7 +738,8 @@ newer; nothing to do on SQLite). A table of up to a million ids is copied during
 upgrade as usual is all it takes. For a larger one follow the steps below in order: the last two days
 are copied ahead, and ClickHouse ([old calls](../architecture/old-calls.md)) answers for everything
 older. Each step has a **stop**: if it is true, do not go on. Until step 14
-nothing has changed for anybody, and waiting a day costs nothing. Why each step is there:
+nothing has changed for anybody, and waiting a day costs nothing. S is the UTC day of the swap, whatever
+day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Why each step is there:
 [data model](../architecture/data-model.md), "weekly partitions and a 64-bit id".
 
 **Days before**
@@ -789,17 +790,28 @@ nothing has changed for anybody, and waiting a day costs nothing. Why each step 
    `SELECT indexrelid::regclass FROM pg_index WHERE NOT (indisvalid AND indisready) AND indrelid::regclass::text LIKE 'callrecord%'`.
    Free disk is several times the size of the days to copy with their indexes. **Stop** if not: a view or
    trigger would stay on the old table, and the upgrade refuses a missing index.
-5. Run `treg-worker admin callrecord-backfill --days 3`. That is 72 hours back from now: two whole days
-   and today, however far into the day it is. Choose days with few calls: it writes a multiple of the
+5. Every call from day S - 2, 00:00 UTC, on must be copied: two whole days and the day of the swap.
+   Run `treg-worker admin callrecord-backfill --days N`. N counts back from the moment the run starts, so
+   it is 1 on day S - 2, 2 on day S - 1 and 3 on day S; more does no harm. It writes a multiple of the
    rows' size to the WAL, which a replication slot or a replica that is behind keeps on disk. Run it
    again each day until the release: that copies what was written since. `--max-replica-lag S` makes it
    wait for the read replica. It can run from a checkout of the release that has `0169`, before that is
    deployed. **Stop** if a run does not end with `done: true`: run it again, and look at `waiting` (a
    session with a long transaction, or one that hides it with `track_activities` off) or `refused` (says why).
-6. `SELECT created_at FROM callrecord_partitioned ORDER BY id LIMIT 1` is two whole UTC days before
-   today, or earlier: a whole day before the old-calls line. With a longer line it needs as many days
-   more. **Stop** if not: the upgrade would refuse, and say how many days it wants. This is a quick look,
-   not a proof that no call is missing; step 16 is.
+6. After each run, and again on day S, look at the newest calls that are not copied:
+
+   ```sql
+   SELECT max(created_at) FROM (SELECT created_at FROM callrecord
+     WHERE id < (SELECT min(id) FROM callrecord_partitioned) ORDER BY id DESC LIMIT 100000) t;
+   ```
+
+   It must be before 23:00 UTC of day S - 3 (ids and times do not rise in the same order, hence the
+   hour). No answer means that every call is copied, or none. Compare it with day S, never with today, and
+   do not take `done: true` for it: that says the run reached N days before its own start. A first run that was cut off on day S - 2 and is
+   run again a day later with the same N ends with `done: true` and lacks the first hours of S - 2.
+   **Stop** if it is later: run the backfill with the N of today from step 5, or one more if that was the
+   N. It goes on below what is there and copies nothing twice. The upgrade refuses too when a day is
+   missing, but not when only the last hour of S - 3 is in doubt; step 19 would then have to wait a day.
 
 **Right before the release**, in a quiet hour
 
@@ -825,11 +837,18 @@ nothing has changed for anybody, and waiting a day costs nothing. Why each step 
 11. No old transaction is open:
     `SELECT pid, usename, state, xact_start FROM pg_stat_activity WHERE backend_type = 'client backend' AND (xact_start < now() - interval '1 minute' OR state = 'disabled')`.
     **Stop** while a row stays: the upgrade would wait for it and refuse.
-12. Run the backfill of step 5 once more, from a checkout of the release that has `0169`, which also
-    checks what the upgrade's role needs. Give it no `--max-seconds`. **Stop** unless it prints
-    `phase: before_swap` and `done: true`, and no other backfill still runs. Go on at once: the upgrade
-    refuses when more than five million ids were written since. At R ids a second that leaves 5,000,000 / R
-    seconds, build and queue included.
+12. Run the backfill of step 5 again now, with `--days 3` and no `--max-seconds`, right before the
+    release and however recent the last run is. Take a checkout of the release that has `0169`, which also
+    checks what the upgrade's role needs. **Stop** unless it prints `phase: before_swap` and `done: true`,
+    the answer of step 6 still holds, and no other backfill runs. Then go on at once. The upgrade refuses
+    when more than 5,000,000 ids were written since the highest id that is copied, `copied_upto`. A run
+    copies up to the highest id at its own start, so the calls written while it ran count too: a run of an
+    hour has used up an hour of them when it ends. `SELECT max(id) - (obj_description('callrecord_partitioned'::regclass,
+    'pg_class')::json ->> 'copied_upto')::bigint FROM callrecord` says how many are used. At R ids a second the rest
+    lasts (5,000,000 - used) / R seconds, build and queue included. **Stop** if that is not enough, and run it again:
+    a second run right after the first has little to copy and ends soon.
+
+    **Stop** also if the UTC day ends before step 19 can be done: see there.
 
 **The release**
 
