@@ -761,6 +761,8 @@ keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token t
 `_resolve_org` must honour the pinned team. The grant's check and the member it resolves to are kept
 a minute ([the caller cache](multi-tenancy.md#the-caller-cache)). For a native identity bearer, `_grant` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
+If member lookup fails, a pin must match exactly one visible team's current or previous slug.
+Only an unpinned identity can fall back to the active team.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 
 ## Sign-in mid-authorization
@@ -823,8 +825,9 @@ are reported with the exact manual step, never written.
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while
   `headers.Authorization` is set. `--oauth` needs no valid token: it rewrites every managed entry to
   the URL only (Claude without `--header`, JSON without `headers`, Codex without `http_headers`) and
-  says how each client authorizes. `_resolve_org` names this repair on the unpinned 401 and on a
-  pinned `/orgs` 401; a 200 that does not list the team keeps the "no longer available" wording.
+  says how each client authorizes. MCP recommends this repair for a revoked or invalid key.
+  A disabled key needs a team admin to enable it in Team > API Keys. Signing in again leaves
+  that key disabled.
 
 A builder proxying MCP sets `X-Treg-Meta` once per session on their own HTTP client; the model never
 sees it.
