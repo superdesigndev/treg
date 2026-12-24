@@ -1546,6 +1546,26 @@ async def test_two_whole_days_are_copied_with_the_shortest_line_and_no_call_is_o
         assert await partitions.whole_from(session) == today - timedelta(days=2)
 
 
+async def test_the_line_can_move_back_a_day_at_once_and_a_day_more_at_each_midnight(three_days_copied, monkeypatch):
+    """The swap needs two whole days with a line of one day. The new table is whole from exactly the line of
+    two days, so that can be set the same day, and no midnight passes with a line of one. A longer one than
+    the table is whole for would show calls on neither side."""
+    _old_calls_after(monkeypatch, 1)
+    await _swap_in_process()
+    async with db.session_maker() as session:
+        whole = await partitions.whole_from(session)
+        lost = ("SELECT count(*) FROM callrecord_legacy o WHERE o.created_at >= :line "
+                "AND NOT EXISTS (SELECT 1 FROM callrecord n WHERE n.id = o.id AND n.created_at = o.created_at)")
+        today = old_calls.day_start_utc()
+        for later in range(4):
+            monkeypatch.setattr(old_calls, "day_start_utc", lambda later=later: today + timedelta(days=later))
+            _old_calls_after(monkeypatch, 2 + later)
+            assert old_calls.line() == whole
+            assert await _scalar(lost, line=old_calls.line()) == 0
+            _old_calls_after(monkeypatch, 3 + later)
+            assert await _scalar(lost, line=old_calls.line()) == 1
+
+
 async def test_without_old_calls_every_call_must_be_copied(three_days_copied):
     """Nothing would show the others after the swap, and nothing could copy them any more."""
     with pytest.raises(RuntimeError, match="N of at least 4[01]"):

@@ -755,7 +755,7 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
 
    **Stop** if one does not. Release that first, without `0169`. Prepare the build of "Going back" too.
 2. Old calls are on, and every process has the same `TREG_OLD_CALLS_*`, the one that runs
-   `python -m treg upgrade` included. `TREG_OLD_CALLS_AFTER_DAYS` is 1 until step 19. That changes what is
+   `python -m treg upgrade` included. `TREG_OLD_CALLS_AFTER_DAYS` is 1 until step 19, later on day S. That changes what is
    read at once, so first run `treg-worker admin old-calls-check` in a process of its own with the
    settings to come. **Stop** if it exits other than 0 or prints `calls: 0`. It compares samples, and not
    `hit`, `verdict` or error evidence: the job that fills ClickHouse must have compared every day but the
@@ -941,10 +941,24 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     `close_needed` 1 or a `connect_time` before the `RECONNECT`. Without a console, restart the pooler.
     Then set `TREG_API_DATABASE_URL` back, release, and read a call and make one, some ten times each: if
     "cached statement plan is invalid" repeats, unset it again.
-19. As the table fills, `TREG_OLD_CALLS_AFTER_DAYS` can be raised. With L the new value, the day L + 1 days
-    before today must be at or after `whole_from` in
-    `SELECT obj_description('callrecord'::regclass, 'pg_class')`: that day and every later one is here, and
-    one of them is to spare. **Stop** if not: the calls between would be on neither side.
+19. On day S, before the next UTC midnight, set `TREG_OLD_CALLS_AFTER_DAYS` to 2 for every process. With 1,
+    each midnight hands a day to ClickHouse that ended only a day ago, and calls whose task ended late show
+    their old charge and verdict until that day has been read again. The new table is whole from day S - 2,
+    which is exactly the line of 2 days, so no midnight passes with 1. Not before the swap: the upgrade
+    would ask for a day more. First, both of these must be so, the second on the replica:
+
+    ```sql
+    SELECT obj_description('callrecord'::regclass, 'pg_class')::json ->> 'whole_from';
+    SELECT max(created_at) FROM (SELECT created_at FROM callrecord_legacy
+      WHERE id < (SELECT min(id) FROM callrecord) ORDER BY id DESC LIMIT 100000) t;
+    ```
+
+    `whole_from` is at or before the day that lies the new number of days before today, and the second is
+    before `whole_from`. **Stop** if not: calls between would be on neither side. Leave the line at 1 until
+    the next day; nothing is lost, only late values show late for one more night. While processes restart,
+    some read day S - 2 here and some there: both have it.
+    On later days it can go up by one a day, so 3 from day S + 1 on, and no further than the first
+    condition allows. ClickHouse must go on filling as before.
 20. Keep `callrecord_legacy` until every row in it has been compared with ClickHouse. Nothing here drops it
     or reads it for a user. An erasure by call and a team deletion still reach it. But its error evidence is
     in no other place, and `find-call-data` does not look there: until the evidence window has passed, search
