@@ -3145,7 +3145,7 @@ class CallUsageCursor(SQLModel, table=True):
     """Where `application.call_usage_rollup` has got to in `callrecord`. One row
     (`id = "callrecord"`). `cursor_id` is the last folded `CallRecord.id`; reports add the rows
     after it live. `history_from` is the first UTC day the rollup counts; a day row from before it
-    only says that a member was active then.
+    only says that a member was active then (`keep_last_seen`).
     `caught_up_at` is NULL until a run drains the first backfill, and the reports say usage is
     being prepared until then. With no row at all (the worker never ran) the reports aggregate
     `callrecord` directly, as a small self-hosted registry without the cron always has.

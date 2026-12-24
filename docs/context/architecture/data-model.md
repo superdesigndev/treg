@@ -386,6 +386,11 @@ recount: audit is lossy by design. A report reads folded rows and the rows after
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
 so (`ready: false`) instead of guessing. Team deletion clears a team's rollup rows.
+`treg-worker usage keep-last-seen` adds the last activity of each member and team idle since before
+`history_from`, as a day row from before it: no count reads that day, but "ever connected" and "last
+active" can once `callrecord` lets the old rows go. Run it before those rows are gone from both
+`callrecord` and `callrecord_legacy`. It reads the replica and refuses without one, unless told
+`--on-primary`, and writes a team's rows under its audit guard, so a deletion takes them too.
 
 **Columns that carry contracts:**
 

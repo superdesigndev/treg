@@ -33,19 +33,22 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import case, column, delete, func, select, table, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..infra.db import session_maker
-from ..models import CallRecord, CallUsageCursor, CallUsageDay
+from ..infra import team_guard
+from ..infra.db import read_session_maker, session_maker
+from ..models import CallRecord, CallUsageCursor, CallUsageDay, Membership, Org, User
 from ..timeutil import utcnow_naive
-from .call_record_partitions import whole_from
+from .call_record_partitions import LEGACY, TABLE, copies, reads_a_replica, whole_from
 from .catalog_stats import _first_id_at
 
 CURSOR_ID = "callrecord"
 HISTORY_DAYS = 31          # the first backfill: today and the 30 days before it
 LAG = timedelta(seconds=60)  # same allowance `catalog_stats` gives audit commits
 BATCH_ROWS = 5_000
+LAST_SEEN_PAGE = 500       # members or teams whose last activity one statement of `keep_last_seen` looks up
+LAST_SEEN_TIMEOUT = "30s"  # for each of its statements: a plan that scans a large team ends here
 UPSERT_ROWS = 500          # day rows per INSERT, well inside both drivers' bind-parameter limits
 
 Bucket = tuple[int, str, str, str, str, str]   # (org_id, day, user_email, kind, tool_name, client)
@@ -148,3 +151,101 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             cursor_id = state.cursor_id
             await db.commit()
     return {"rows": consumed, "buckets": len(touched), "caught_up": caught_up, "cursor": cursor_id}
+
+
+async def keep_last_seen(read_factory=read_session_maker, session_factory=session_maker, *,
+                         on_primary: bool = False, page: int = LAST_SEEN_PAGE) -> dict:
+    """Keep the last activity of each member and each team idle since before the history began, as a
+    day row from before it: once `callrecord` lets the old rows go, "was this agent or team ever
+    active" and "when last" are answered from it. No report counts a day before `history_from`; such
+    a row's `calls` is 1 whatever that day held.
+
+    Reads the table that `callrecord` replaced while there is one, one index lookup per member or
+    team, on the replica; without one it refuses unless `on_primary`. What it reads is older than
+    `history_from`, so a replica's lag hides none of it, and activity since then that the replica
+    does not show yet only adds a row nobody counts. Each team's row is written in a short transaction
+    of its own, after the reading. A repeated run adds what is missing, also for the teams `skipped`
+    because a deletion was under way. Returns `{members, teams, kept, skipped}`."""
+    if not on_primary and not await reads_a_replica():
+        raise RuntimeError("no read replica is configured, so this would read the primary database: "
+                           "pass --on-primary if its call records are few")
+    async with session_factory() as db:
+        state = await db.get(CallUsageCursor, CURSOR_ID)
+    if state is None or state.caught_up_at is None:
+        raise RuntimeError("the usage rollup has not caught up yet: run `treg-worker usage rollup` first")
+    begins = datetime.fromisoformat(state.history_from)
+    out = {"members": 0, "teams": 0, "kept": 0, "skipped": 0}
+    for of in ("members", "teams"):
+        after = 0
+        while True:
+            async with read_factory() as db:
+                looked_up, found = await _last_before(db, of, begins, after, page)
+            if not looked_up:
+                break
+            after, out[of] = looked_up[-1], out[of] + len(looked_up)
+            by_team: dict[tuple[int, datetime], list[dict]] = {}
+            for call, team_made in found:
+                by_team.setdefault((call.org_id, team_made), []).append(dict(
+                    org_id=call.org_id, day=_day(call.created_at), user_email=call.user_email, kind=call.kind,
+                    tool_name=call.tool_name, client=call.client or "", calls=1, last_at=call.created_at,
+                    updated_at=utcnow_naive()))
+            for (org_id, team_made), rows in by_team.items():
+                kept = await _keep(session_factory, org_id, team_made, rows)
+                out["kept"] += kept or 0
+                out["skipped"] += kept is None
+    return out
+
+
+async def _last_before(db: AsyncSession, of: str, begins: datetime, after: int, page: int) -> tuple[list, list]:
+    """The next members or teams after id `after`, and the last call before `begins` of each that has
+    no activity since, with when its team was made."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text(f"SET LOCAL statement_timeout = '{LAST_SEEN_TIMEOUT}'"))
+    calls = table(LEGACY if LEGACY in await copies(db) else TABLE,
+                  *(column(c.name, c.type) for c in CallRecord.__table__.columns))
+    last = select(calls.c.id).where(calls.c.created_at < begins).limit(1)
+    if of == "members":
+        subject = Membership
+        active = select(CallUsageDay.day).where(CallUsageDay.org_id == Membership.org_id,
+                                                CallUsageDay.user_email == User.email)
+        # The address as a range, and in the order: only the index on (org_id, user_email, created_at)
+        # then gives the first row without a sort. With `=` the planner may walk a large team's whole
+        # history by time to find that a member has none.
+        last = last.where(calls.c.org_id == Membership.org_id, calls.c.user_email >= User.email,
+                          calls.c.user_email <= User.email).order_by(
+            calls.c.user_email.desc(), calls.c.created_at.desc()).correlate(Membership, User)
+    else:
+        # Also a team whose active members have all left. Its last activity, whoever made it.
+        subject = Org
+        active = select(CallUsageDay.day).where(CallUsageDay.org_id == Org.id, CallUsageDay.user_email > "",
+                                                CallUsageDay.day >= _day(begins))
+        last = last.where(calls.c.org_id == Org.id, calls.c.user_email > "").order_by(
+            calls.c.created_at.desc()).correlate(Org)
+    query = select(subject.id, case((active.exists(), None), else_=last.scalar_subquery()), Org.created_at)
+    if of == "members":
+        query = query.join(User, User.id == Membership.user_id).join(Org, Org.id == Membership.org_id)
+    looked_up = (await db.execute(query.where(subject.id > after, subject.created_at < begins)
+                                  .order_by(subject.id).limit(page))).tuples().all()
+    team_made = {call_id: made for _, call_id, made in looked_up if call_id is not None}
+    found = (await db.execute(
+        select(calls.c.id, calls.c.org_id, calls.c.created_at, calls.c.user_email, calls.c.kind, calls.c.tool_name,
+               calls.c.client).where(calls.c.id.in_(team_made)))).all() if team_made else []
+    return [subject_id for subject_id, *_ in looked_up], [(call, team_made[call.id]) for call in found]
+
+
+async def _keep(session_factory, org_id: int, team_made: datetime, rows: list[dict]) -> int | None:
+    """Write one team's rows -> how many were missing; None when the team is being deleted. A deleted
+    team's id can be another's by now (SQLite gives the last one again), so when it was made counts too.
+
+    The guard makes a deletion that starts now wait for this commit and take the rows with it, and is
+    not waited for. On SQLite the cursor's no-op UPDATE does that: it is the write lock."""
+    async with session_factory() as db:
+        await _lock_cursor(db)
+        if not await team_guard.try_share(db, [org_id], guard=team_guard.AUDIT_GUARD):
+            return None
+        if (await db.execute(select(Org.id).where(Org.id == org_id, Org.created_at == team_made))).first() is None:
+            return 0
+        written = (await db.execute(_insert(db)(CallUsageDay).values(rows)
+                                    .on_conflict_do_nothing().returning(CallUsageDay.org_id))).all()
+        await db.commit()
+    return len(written)
