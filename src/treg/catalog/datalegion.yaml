@@ -34,17 +34,17 @@ defaults:
   docs_url: https://www.datalegion.ai/docs/introduction
 
 endpoints:
-  - id: datalegion.people.enrich
+  - id: datalegion.people.enrich.premium-contact
     added: '2026-12-05'
     verified: '2026-12-24'
-    example_response: examples/datalegion.people.enrich.json
+    example_response: examples/datalegion.people.enrich.premium-contact.json
     domain: people
     capability: people.enrich
     scope: any_account
     people_data: true
     method: POST
     path: /person/enrich
-    name: Enrich a person from an email, phone, LinkedIn or name
+    name: Enrich a person (Premium with contact data)
     summary: The best-matching person record with work history, education and skills, seniority and decision-maker flags, and emails, phones and location.
     docs_url: https://www.datalegion.ai/docs/api-reference/person-enrichment
     input: &person_enrich_input
@@ -53,7 +53,7 @@ endpoints:
         email: {type: string, required: false}
         email_hash: {type: string, required: false, note: "SHA-256, SHA-1 or MD5 of the normalized email"}
         phone: {type: string, required: false}
-        social_url: {type: string, required: false, note: "LinkedIn, X, GitHub or Facebook profile URL", example: "https://www.linkedin.com/in/satyanadella"}
+        social_url: {type: string, required: false, note: "LinkedIn, X, GitHub or Facebook profile URL", example: "https://www.linkedin.com/in/jane-legion-linkedin-test"}
         linkedin_id: {type: string, required: false, note: "LinkedIn numeric id"}
         legion_id: {type: string, required: false}
         full_name: {type: string, required: false, note: "matches with a company name; with a website, send first_name and last_name"}
@@ -79,17 +79,17 @@ endpoints:
     price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: every field. 1 credit for a match; a 404 not_found is free. Cheaper rows return fewer fields: .premium-no-contact, .base-contact and .base."}
     miss: {status: [404], means: "No person matches; free. About 1 s."}
 
-  - id: datalegion.people.search
+  - id: datalegion.people.search.premium-contact
     added: '2026-12-05'
     verified: '2026-12-10'
-    example_response: examples/datalegion.people.search.json
+    example_response: examples/datalegion.people.search.premium-contact.json
     domain: people
     capability: people.search
     scope: any_account
     people_data: true
     method: POST
     path: /person/search
-    name: Search people by filters or SQL
+    name: Search people by filters or SQL (Premium with contact data)
     summary: Find people by job title, seniority, employer, industry, location or skills, with full records including emails and phones.
     docs_url: https://www.datalegion.ai/docs/api-reference/person-search
     input: &person_search_input
@@ -112,17 +112,17 @@ endpoints:
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
-  - id: datalegion.people.search.natural_language
+  - id: datalegion.people.search.natural_language.premium-contact
     added: '2026-12-05'
     verified: '2026-12-10'
-    example_response: examples/datalegion.people.search.natural_language.json
+    example_response: examples/datalegion.people.search.natural_language.premium-contact.json
     domain: people
     capability: people.search.natural_language
     scope: any_account
     people_data: true
     method: POST
     path: /person/discover
-    name: Search people from a plain-English description
+    name: Describe people in plain English (Premium with contact data)
     summary: Describe the people you want in plain English; Data Legion turns it into a search and returns full records. Beta.
     docs_url: https://www.datalegion.ai/docs/api-reference/person-discovery
     input: &person_discover_input
@@ -143,17 +143,17 @@ endpoints:
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
-  - id: datalegion.companies.enrich
+  - id: datalegion.companies.enrich.premium
     platform_account: company-premium
     added: '2026-12-05'
     verified: '2026-12-10'
-    example_response: examples/datalegion.companies.enrich.json
+    example_response: examples/datalegion.companies.enrich.premium.json
     domain: companies
     capability: companies.enrich
     scope: any_account
     method: POST
     path: /company/enrich
-    name: Enrich a company from a domain, name, LinkedIn or ticker
+    name: Enrich a company (Company Premium)
     summary: The best-matching company with industry, size, type, founding year, locations and tickers, plus headcount, hiring, attrition, growth and tenure breakdowns.
     docs_url: https://www.datalegion.ai/docs/api-reference/company-enrichment
     input: &company_enrich_input
@@ -177,17 +177,17 @@ endpoints:
     price: {value: '0.04', currency: USD, per: 1, unit: call, note: "Company Premium: every field. 1 credit for a match; a 404 not_found is free. datalegion.companies.enrich.base returns the Base fields for less."}
     miss: {status: [404], means: "No company matches; free. Under 1 s."}
 
-  - id: datalegion.companies.search
+  - id: datalegion.companies.search.premium
     platform_account: company-premium
     added: '2026-12-05'
     verified: '2026-12-10'
-    example_response: examples/datalegion.companies.search.json
+    example_response: examples/datalegion.companies.search.premium.json
     domain: companies
     capability: companies.search
     scope: any_account
     method: POST
     path: /company/search
-    name: Search companies by filters or SQL
+    name: Search companies by filters or SQL (Company Premium)
     summary: Find companies by industry, size, type, location, founding year or workforce trends, with full company records.
     docs_url: https://www.datalegion.ai/docs/api-reference/company-search
     input: &company_search_input
@@ -210,17 +210,17 @@ endpoints:
     settle: {count: {path: response.matches}}
     miss: {when: {path: response.matches, op: empty}}
 
-  - id: datalegion.companies.search.natural_language
+  - id: datalegion.companies.search.natural_language.premium
     platform_account: company-premium
     added: '2026-12-05'
     verified: '2026-12-10'
-    example_response: examples/datalegion.companies.search.natural_language.json
+    example_response: examples/datalegion.companies.search.natural_language.premium.json
     domain: companies
     capability: companies.search.natural_language
     scope: any_account
     method: POST
     path: /company/discover
-    name: Search companies from a plain-English description
+    name: Describe companies in plain English (Company Premium)
     summary: Describe the companies you want in plain English; Data Legion turns it into a search and returns full company records. Beta.
     docs_url: https://www.datalegion.ai/docs/api-reference/company-discovery
     input: &company_discover_input
@@ -501,7 +501,7 @@ endpoints:
     input: &lookup_input
       bodyType: json
       body:
-        social_url: {type: string, required: false, note: "LinkedIn profile URL", example: "https://www.linkedin.com/in/satyanadella"}
+        social_url: {type: string, required: false, note: "LinkedIn profile URL", example: "https://www.linkedin.com/in/jane-legion-linkedin-test"}
         email: {type: string, required: false}
         email_hash: {type: string, required: false, note: "SHA-256, SHA-1 or MD5 of the normalized email"}
         phone: {type: string, required: false}

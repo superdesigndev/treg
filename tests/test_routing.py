@@ -2227,6 +2227,8 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
                     if cat.by_id.get(e, {}).get("capability") == "people.search"})
     for p in provs:
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "PLATFORM-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({
+        "datalegion": {"person-base-contact": {"platform_key_datalegion": "PLATFORM-KEY"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(provs))
     get_settings.cache_clear()
     pace = (429, {"success": False, "error": {"message": "Fair-use pace reached — this account has received "

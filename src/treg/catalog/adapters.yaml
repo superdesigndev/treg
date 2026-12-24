@@ -828,7 +828,7 @@ adapters:
     out: {full_name: profile.full_name, first_name: profile.first_name, last_name: profile.last_name,
           title: profile.title, company: company.summary.name, company_domain: company.link.domain,
           linkedin_url: link.linkedin, location: location.default}
-  datalegion.people.enrich:
+  datalegion.people.enrich.base-contact:
     accepts: [[email], [linkedin_url], [first_name, last_name, domain]]
     in: {email: body.email, linkedin_url: body.social_url, first_name: body.first_name,
          last_name: body.last_name, domain: body.company}
@@ -1090,7 +1090,7 @@ adapters:
     out: {companies: companies, count: total}
 
   # ---- people.search ------------------------------------------------------------------------
-  datalegion.people.search:
+  datalegion.people.search.base-contact:
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.filters.company_domain, title: body.filters.job_title}
     in_expr: {body.limit: limit, body.filters.country_code: "upper(country_code(country))"}
@@ -1101,7 +1101,7 @@ adapters:
           company_domain: person.company_domain,
           location: "place(person.city, person.state, person.country)",
           profile_url: person.linkedin_url, email: person.work_email,
-          summary: "person.headline.raw[0]"}
+          summary: "coalesce(person.headline.raw[0], person.headline.cleaned)"}
   dropleads.people.search:
     accepts: [[company_domain, title], [company_domain], [title]]
     in: {company_domain: body.filters.companyDomains, title: body.filters.jobTitles}
@@ -1624,12 +1624,13 @@ adapters:
           linkedin_url: "get(of_type(brand.socials, 'linkedin'), 'url')",
           website: "fmt('https://{}', brand.domain)",
           country: "coalesce(country_alpha2(brand.address.country_code), country_alpha2(brand.address.country))"}
-  datalegion.companies.enrich:
+  datalegion.companies.enrich.base:
     accepts: [[domain], [name], [linkedin_url]]
     in: {domain: body.domain, name: body.name, linkedin_url: body.social_url}
-    out: {name: "matches[0].company.name.display", domain: "matches[0].company.domain",
+    const: {body.titlecase: true}   # Company Base has no name.display, only a lowercase name without this
+    out: {name: "coalesce(matches[0].company.name.display, matches[0].company.name.cleaned)", domain: "matches[0].company.domain",
           website: "fmt('https://{}', matches[0].company.domain)",
-          description: "matches[0].company.description.raw[0]", industry: "matches[0].company.industry",
+          description: "coalesce(matches[0].company.description.raw[0], matches[0].company.description.cleaned)", industry: "matches[0].company.industry",
           employees: "coalesce(matches[0].company.legion_employee_count, matches[0].company.size)",
           founded: "matches[0].company.founded",
           location: "coalesce(place(get(flagged(matches[0].company.locations, 'primary'), 'city'), get(flagged(matches[0].company.locations, 'primary'), 'country')), place(matches[0].company.locations[0].city, matches[0].company.locations[0].country))",
@@ -1968,10 +1969,11 @@ adapters:
     accepts: [[domain]]
     in:  {domain: queryParams.query}
     out: {companies: data, count: count}
-  datalegion.companies.search:
+  datalegion.companies.search.base:
     accepts: [[industry], [domain]]
     in: {industry: body.filters.industry, domain: body.filters.domain}
     in_expr: {body.limit: limit}
+    const: {body.titlecase: true}
     max: {limit: 100}
     out: {companies: matches, count: total, next_cursor: next_cursor}
     paging: {cursor: body.cursor}
