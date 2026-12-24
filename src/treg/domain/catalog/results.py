@@ -39,6 +39,25 @@ def has_result_rules(endpoint_id: str) -> bool:
     return isinstance((load().by_id.get(endpoint_id) or {}).get("miss"), dict)
 
 
+def hit_source(endpoint_id: str) -> Literal["adapter", "outcome", "none"]:
+    """What decides this endpoint's hit rate, answer by answer.
+
+    `adapter`: the recorded `hit`, with a per-success provider's reported charge behind it.
+    A row whose miss is an error status, with neither of those, has a `hit` on its misses only: read
+    alone they publish 0% for a tool that works. There the row's own declaration decides
+    (`outcome`), if its `hit` means something was found: the row says what an empty 2xx looks like,
+    or its price already counts every 2xx as a find. Else `none`: no rate rather than a guess."""
+    from .store import load
+
+    row = load().by_id.get(endpoint_id) or {}
+    miss, per_success = row.get("miss"), (row.get("cost") or {}).get("type") == "per_success"
+    if (row.get("kind") == ROUTED_KIND or row.get("async") or has_result_rules(endpoint_id)
+            or not isinstance(miss, dict) or not miss.get("status")
+            or (per_success and row.get("settle"))):
+        return "adapter"
+    return "outcome" if per_success or outcome.declares_miss(row) else "none"
+
+
 def verdict(endpoint_id: str, status: int, body: bytes) -> str | None:
     """The contract's verdict word for one answer (`valid`, `catch_all`, `verified`...), or None.
 
