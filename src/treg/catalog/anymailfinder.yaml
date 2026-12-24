@@ -167,6 +167,8 @@ endpoints:
     example_response: examples/anymailfinder.people.email.verify.json
 
   - id: anymailfinder.companies.emails.count
+    status: retired
+    status_note: "Anymail Finder removed this route; its API has no email count (OpenAPI document fetched 2026-12-24)."
     domain: companies
     capability: companies.emails.count
     platform: companies

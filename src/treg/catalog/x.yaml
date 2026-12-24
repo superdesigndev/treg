@@ -204,7 +204,6 @@ endpoints:
       body:
         text: {type: string, required: true, example: "One more thing —"}
         reply: {type: object, required: true, note: "{\"in_reply_to_tweet_id\": \"<post id>\"}; add \"exclude_reply_user_ids\": [\"…\"] to drop mentions from the reply", example: {in_reply_to_tweet_id: "1234567890123456789"}}
-        quote_tweet_id: {type: string, required: false, note: "quote-posts the given id instead of replying to it — use INSTEAD of `reply`, not alongside"}
       bodyType: json
       note: "to build a thread, feed each response's data.id into the next call's reply.in_reply_to_tweet_id. Replying to a post whose author restricted replies, or that was deleted, answers 403/404 — each call is all-or-nothing, so a half-posted thread stays half-posted"
     price:

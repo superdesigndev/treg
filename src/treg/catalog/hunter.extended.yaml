@@ -679,7 +679,7 @@ endpoints:
   kind: account
   platform: people
   method: GET
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: List custom lead attributes
   summary: Custom fields your team can set on leads, beyond the standard field set
   input:
@@ -687,40 +687,34 @@ endpoints:
   test_request:
     queryParams: {}
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-  unverified: 'http 404 — WITHDRAWN, not broken. Re-probed 2026-07-31 and still 404, and the tell is
-    the response BODY — Hunter answers every real API route with its JSON error envelope
-    ({errors:[{id,code,details}]}), and this path returns the site''s HTML 404 page instead, meaning
-    the router has no such API route at all. /leads/custom_attributes is not the relocation either
-    (it parses as /leads/{id} and answers "This lead does not exist"). The whole custom-attributes
-    family below is kept only because Hunter''s help article still documents it; treat all four as
-    retired until Hunter republishes a working path.'
+  docs_url: https://hunter.io/api-documentation/v2
+  skipped: route moved to /leads_custom_attributes per the provider's API reference; not probed
 - id: hunter.custom-attributes-create
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: POST
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: Create a custom lead attribute
   summary: Define a new custom field that can be set on leads
   input:
     body:
-      name:
+      label:
         type: string
         required: true
     bodyType: json
     note: writes real account state, deliberately no test_request
-  untestable: writes real account state (creates a custom attribute); deliberately not probed blind. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: writes real account state (creates a custom attribute); deliberately not probed blind.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.custom-attributes-update
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: PUT
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Rename a custom lead attribute
   summary: Update the name of an existing custom lead attribute
   input:
@@ -729,20 +723,20 @@ endpoints:
         type: string
         required: true
     body:
-      name:
+      label:
         type: string
         required: false
     bodyType: json
-  untestable: requires a real custom-attribute id; mutating. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: requires a real custom-attribute id; mutating.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.custom-attributes-delete
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: DELETE
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Delete a custom lead attribute
   summary: Remove a custom lead attribute definition
   input:
@@ -750,9 +744,9 @@ endpoints:
       id:
         type: string
         required: true
-  untestable: destructive; requires a real custom-attribute id. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: destructive; requires a real custom-attribute id.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
+  docs_url: https://hunter.io/api-documentation/v2
 - id: hunter.campaigns-list
   people_data: false
   kind: account

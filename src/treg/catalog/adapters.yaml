@@ -2458,13 +2458,6 @@ adapters:
     const: {queryParams.cursor: "0"}
     out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
     paging: {cursor: queryParams.cursor}
-  # Out of routing: TikHub answers its generic 400 "Request failed" to every keyword on this row.
-  tikhub.tiktok-web-fetch-search-user:
-    route: false
-    accepts: [[q]]
-    in:  {q: queryParams.keyword}
-    out: {users: data.user_list, next_cursor: data.cursor, has_more: data.has_more}
-    paging: {cursor: queryParams.cursor}
 
   justoneapi.tiktok.search.videos:
     accepts: [[q]]
@@ -3049,13 +3042,6 @@ adapters:
     in_expr: {queryParams.perPage: limit}
     const: {queryParams.page: "1"}
     out: {reactions: results, count: totalResults}
-  # Not a router candidate: the provider answers these requests with an error body.
-  justoneapi.linkedin-get-post-reactions-v1:
-    route: false
-    accepts: [[post_id]]
-    in:  {post_id: queryParams.postId}
-    const: {queryParams.page: "1", queryParams.type: all}
-    out: {reactions: data.data, count: data.total}
 
   aviato.linkedin.post.comments:
     accepts: [[post_urn]]
@@ -3063,11 +3049,6 @@ adapters:
     in_expr: {queryParams.perPage: limit}
     const: {queryParams.page: "1"}
     out: {comments: results, count: totalResults}
-  justoneapi.linkedin-get-post-comments-v1:
-    accepts: [[post_id]]
-    in:  {post_id: queryParams.postId}
-    const: {queryParams.page: "1", queryParams.sortOrder: relevance, queryParams.postType: activity}
-    out: {comments: data.data, count: data.total}
 
   dataforseo.web.anchors.list:
     accepts: [[target]]
