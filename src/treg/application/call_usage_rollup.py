@@ -20,8 +20,9 @@ the counts move together, which is what lets a reader add the rows after `cursor
 counting any row twice. The lock is a no-op UPDATE, as in `identity.lock_user`: SQLite ignores
 SELECT FOR UPDATE, and two overlapping runs there would fold the same rows twice.
 
-A new cursor starts a new history: the day rows of an earlier one are deleted in the same
-transaction. So deleting the cursor (the fallback to the live aggregate) and running the cron
+A new cursor starts a new history: the rows of the days it counts are deleted in the same
+transaction. Rows of days before it stay: `callrecord` may no longer have what they say, that a
+member was active then, and no report counts a day before `history_from`. So deleting the cursor (the fallback to the live aggregate) and running the cron
 again rebuilds the rollup instead of adding a second copy of it.
 
 This module is the only writer of `callusageday` and `callusagecursor` (team deletion clears a
@@ -102,8 +103,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
     while consumed < max_rows and not caught_up:
         async with session_factory() as db:
             state = await _lock_cursor(db)
+            new_history = state is None
             if state is None:
-                await db.execute(delete(CallUsageDay))
                 start = _midnight(at) - timedelta(days=HISTORY_DAYS - 1)
                 state = CallUsageCursor(id=CURSOR_ID, cursor_id=await _first_id_at(db, start) - 1,
                                         history_from=_day(start))
@@ -117,6 +118,8 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
             if state.caught_up_at is None:      # the first build: days it can no longer read are not in it
                 since = max(since, await whole_from(db) or since)
                 state.history_from = _day(since)
+            if new_history:
+                await db.execute(delete(CallUsageDay).where(CallUsageDay.day >= state.history_from))
             buckets: dict[Bucket, list] = {}
             last: tuple[int, datetime] | None = None
             deferred = False

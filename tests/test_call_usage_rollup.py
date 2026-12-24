@@ -168,6 +168,24 @@ async def test_a_new_cursor_starts_a_new_history_instead_of_adding_to_the_old_on
     assert await _folded() == await _in_history()
 
 
+async def test_a_new_history_keeps_who_was_active_before_it(clients, monkeypatch):
+    """Those call records may be gone. The days it does count are counted once."""
+    org_id, _ = await _team(clients)
+
+    async def whole_from(db):
+        return datetime(2026, 10, 7)
+    monkeypatch.setattr(rollup, "whole_from", whole_from)
+    await _add(_call(org_id, "a@example.test", "t", datetime(2026, 10, 7, 12)),
+               *(CallUsageDay(org_id=org_id, day=f"2026-10-0{day}", user_email="a@example.test", kind="call",
+                              tool_name="t", client="claude-code", calls=1, last_at=datetime(2026, 10, day, 12))
+                 for day in (6, 7)))
+    await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 12))
+    async with session_maker() as db:
+        kept = (await db.execute(select(CallUsageDay.day, CallUsageDay.calls).where(
+            CallUsageDay.org_id == org_id).order_by(CallUsageDay.day))).tuples().all()
+    assert kept == [("2026-10-06", 1), ("2026-10-07", 1)]
+
+
 async def test_overlapping_runs_never_fold_the_same_rows_twice(clients):
     org_id, _ = await _team(clients)
     await rollup.refresh()                 # the cursor exists; the race is over the next rows

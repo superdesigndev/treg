@@ -380,6 +380,7 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
 `EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
