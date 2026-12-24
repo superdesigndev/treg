@@ -96,7 +96,7 @@ CASES = [
      {"dataforseo.serp-google-maps-live-advanced", "serpapi.google-maps",
       "dataforseo.business-data-business-listings-search-live", "serpapi.google-local"}),
     ("sentence", "list the employees of a company on linkedin",
-     {"justoneapi.linkedin-get-company-employees-v1"}),
+     {"anyapi.linkedin.company.people", "crawl4ai.linkedin.company.people"}),
     ("sentence", "amazon product details by asin number",
      {"dataforseo.merchant-amazon-asin-live-advanced", "brightdata.amazon-products",
       "justoneapi.amazon-get-product-detail-v1"}),

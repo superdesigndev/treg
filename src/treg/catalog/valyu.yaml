@@ -994,6 +994,8 @@ endpoints:
   example_response: examples/valyu.web.contents.json
   docs_url: https://docs.valyu.ai/api-reference/endpoint/contents
 - id: valyu.web.answer
+  status: retired
+  status_note: "Valyu shut down its Answer API on 2026-12-17."
   added: '2026-09-29'
   platform: web
   domain: answer
