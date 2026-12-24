@@ -94,7 +94,7 @@ from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
 from ..identity.access import lock_user, membership_by_token, org_by_slug, require_no_memberships, resolve_org
-from ..identity.emails import PAYER_DOMAIN
+from ..identity.emails import AGENT_DOMAIN, PAYER_DOMAIN
 
 
 MAX_OWNED_TEAMS = 10
@@ -261,6 +261,53 @@ async def make_org_membership(
         scope=sess.TEAM_SCOPE,
     )
     return org, token
+
+
+class AgentConflict(Exception):
+    """A roster name cannot safely identify one agent in this team."""
+
+
+def agent_name(org: Org, email: str) -> str:
+    """The roster shows the full local part once the original slug is no longer an alias."""
+    local = email.split("@", 1)[0]
+    for slug in (org.slug, org.previous_slug):
+        prefix = f"agent-{slug}-"
+        if slug and local.startswith(prefix):
+            return local[len(prefix):]
+    return local
+
+
+async def agent_membership(
+    db: AsyncSession, org: Org, shown: str, *, created_by: str,
+) -> tuple[User, Membership, bool]:
+    """Resolve a roster name in this team or create a new identity. Caller commits."""
+    target = f"agent-{org.slug}-{shown}@{AGENT_DOMAIN}"
+    candidates = {target, f"{shown}@{AGENT_DOMAIN}"}
+    if org.previous_slug:
+        candidates.add(f"agent-{org.previous_slug}-{shown}@{AGENT_DOMAIN}")
+    rows = await db.execute(
+        select(User, Membership).join(Membership, Membership.user_id == User.id)
+        .where(Membership.org_id == org.id, User.email.in_(candidates))
+    )
+    matches = [(user, member) for user, member in rows if agent_name(org, user.email) == shown]
+    if len(matches) > 1:
+        raise AgentConflict("multiple agents have this name. Rotate by exact key ID")
+    if matches:
+        user, member = matches[0]
+        shared = select(Membership.id).where(Membership.user_id == user.id, Membership.org_id != org.id)
+        if await db.scalar(select(shared.exists())):
+            raise AgentConflict("this agent identity is shared across teams. Rotate by exact key ID")
+        return user, member, False
+
+    if await db.scalar(select(User.id).where(User.email == target)) is not None:
+        raise AgentConflict("agent name conflicts with an existing identity. Please choose another name")
+    user = User(email=target)
+    db.add(user)
+    await db.flush()
+    member = Membership(user_id=user.id, org_id=org.id, token_hash="", created_by=created_by)
+    db.add(member)
+    await db.flush()
+    return user, member, True
 
 
 async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
