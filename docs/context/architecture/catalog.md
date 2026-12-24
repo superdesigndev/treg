@@ -262,6 +262,10 @@ iterates each row once, so search and browse show ids only.
   same kind of map; a comparison with the caller's text, or a lookup in any other map keyed by id (a
   quota, a setting), misses an alias.
 - A team's own tool named like an alias still wins on `/call/`.
+- **A tool that repeats another is folded, not retired**: when both send the same request on the same
+  account at the same price, the row goes and its id becomes an alias of the one that stays. Its
+  callers keep the same answer, where `status: retired` would give them a 410. Its past calls count
+  in the remaining tool's numbers.
 - **Ship an alias before the rename that needs it.** During a rolling deploy an instance without it
   answers 404 to the id another instance just showed.
 - **Rows already stored keep the id they were written with; the reader joins them.** Ask for
