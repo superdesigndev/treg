@@ -1,0 +1,127 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2518,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-pull-requests: cli/cli · all · 50 read"
+      ]
+    },
+    "recipe": "github-pull-requests",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AWiHfIkyCYuLqfyG1IIBrUG2HEMKCw1DzywoiBMU4DUrVXuoZZotAFUsutNhakfmPqmaFSGDZ3oF6U4ysqtqQso16O-8wX_tu1cRVuHzrMzDfEIsaQxkjUdIfqp-NTri6maHc3iv6UzNOLghGTmU1yoa5Ad8qwYUupLisuPk4-JOj35r3hboi6PahP5srRW2XBGUfGOWNZFesbrRx337zdb374Da",
+  "request_id": "req_ca8c217a5e37b412",
+  "rows": [
+    {
+      "number": 15432,
+      "title": "Fix nested directory exclusions in gh pr diff",
+      "url": "https://github.com/cli/cli/pull/15432",
+      "state": "open",
+      "is_draft": true,
+      "is_merged": false,
+      "author": "tidy-dev",
+      "author_association": "CONTRIBUTOR",
+      "text": "<!--\nThank you for contributing to GitHub CLI!\n\nIf you are proposing a fix for a security issue, STOP and follow .github/SECURITY.md instead.\n\nKeep the entire pull request self-contained, reviewer-facing, and diegetic: describe the\nchange, rationale, and evidence within the context of the repository and pull request. Do not\nnarrate how the pull request was produced or refer to private conversations, prior agent work,\nor other behind-the-scenes context. Omit those details unless they materially a… [4519 chars total]",
+      "labels": [
+        "auto-bugfix-origin"
+      ],
+      "assignees": [
+        "tidy-dev",
+        "Copilot"
+      ],
+      "reviewers": [],
+      "milestone": null,
+      "base_branch": "trunk",
+      "head_branch": "copilot/task-59704711-212613049-a8224001-2c92-5928-9f21-8b0d89056165",
+      "head_repository": "cli/cli",
+      "head_sha": "3fa5abb4297a0f135e63a3ea42da94d90a15d2ca",
+      "merge_commit": null,
+      "created": "2026-12-23T17:26:53Z",
+      "updated": "2026-12-23T17:33:45Z",
+      "closed": null,
+      "merged": null,
+      "merged_by": null,
+      "comments": null,
+      "review_comments": null,
+      "commits": null,
+      "additions": null,
+      "deletions": null,
+      "changed_files": null,
+      "files": null
+    },
+    {
+      "number": 15431,
+      "title": "Require explanations for bug bounty non-participation",
+      "url": "https://github.com/cli/cli/pull/15431",
+      "state": "closed",
+      "is_draft": false,
+      "is_merged": true,
+      "author": "BagToad",
+      "author_association": "MEMBER",
+      "text": "<!--\nThank you for contributing to GitHub CLI!\n\nIf you are proposing a fix for a security issue, STOP and follow .github/SECURITY.md instead.\n\nKeep the entire pull request self-contained, reviewer-facing, and diegetic: describe the\nchange, rationale, and evidence within the context of the repository and pull request. Do not\nnarrate how the pull request was produced or refer to private conversations, prior agent work,\nor other behind-the-scenes context. Omit those details unless they materially a… [4095 chars total]",
+      "labels": [],
+      "assignees": [],
+      "reviewers": [
+        "niik"
+      ],
+      "milestone": null,
+      "base_branch": "trunk",
+      "head_branch": "bagtoad/ghsa-intake-form",
+      "head_repository": "cli/cli",
+      "head_sha": "1c6afc4a111b89f7fcabe979f7dcd523fa615105",
+      "merge_commit": "fd25ccd29659dc33f971e9639dcc8e169af533e2",
+      "created": "2026-12-23T17:12:21Z",
+      "updated": "2026-12-23T17:24:34Z",
+      "closed": "2026-12-23T17:24:31Z",
+      "merged": "2026-12-23T17:24:31Z",
+      "merged_by": null,
+      "comments": null,
+      "review_comments": null,
+      "commits": null,
+      "additions": null,
+      "deletions": null,
+      "changed_files": null,
+      "files": null
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2520,
+  "tool": "github-pull-requests",
+  "usage": {
+    "credits": 0.99
+  }
+}

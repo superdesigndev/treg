@@ -1,0 +1,141 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3054,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: europepmc-search: 100 of 56701 papers read"
+      ]
+    },
+    "recipe": "europepmc-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://www.ebi.ac.uk/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AVDaUr38uJNqr7B2kLkBcUcv0ZJBKzHjdnZwUlbXLJanbzT7bmOW1eOgFYYthUNzdb84ZwOhsfngNBUuNKSs8tN_jDP6wMyut5UI0OraKJcEfVBEeTo_jv0Yff3ThuYZXrYQRhvk_SZE9930eLhafZWXK8jroiiuBFMje2gKF0e0A8lUNmNT-T9xTE__WJd38jNaX_d1QciLIvuYOVAa_aUXnxg4A5tYe4az4JMhhTylKNJ6rUnJIkokTxA2",
+  "request_id": "req_b1943ea911b72879",
+  "rows": [
+    {
+      "id": "MED/42878939",
+      "source": "medline",
+      "pmid": "42878939",
+      "pmcid": "PMC13672524",
+      "doi": "10.1007/s11883-026-01470-8",
+      "title": "In-vivo CRISPR/Base-Editing \"One-Shot\" Therapies Targeting PCSK9.",
+      "authors": [
+        "Benjamin Nelson",
+        "Amit Khera"
+      ],
+      "journal": "Current atherosclerosis reports",
+      "publisher": null,
+      "publication_date": "2026-10-15",
+      "publication_types": [
+        "review-article",
+        "Review",
+        "… 1 more item(s) truncated"
+      ],
+      "abstract": "Purpose of review\nTo assess and present the current state of gene editing for reduction of atherosclerotic cardiovascular disease (ASCVD) with emphasis on technology and ongoing trials for genetic editing of protein convertase subtilisin/kexin type 9 (PCSK9).\nRecent findings\nThere are two ongoing clinical trials in humans to edit PCSK9 using CRISPR-Cas9 base editing technology packaged within lipid nanoparticles (LNPs). Preliminary interim and preclinical data suggest that this strategy is effec… [1398 chars total]",
+      "cited_by_count": 1,
+      "is_open_access": true,
+      "license": "cc by-nc-nd",
+      "pdf_url": "https://europepmc.org/articles/PMC13672524?pdf=render",
+      "full_text_urls": [
+        {
+          "access": "Subscription required",
+          "type": "doi",
+          "url": "https://doi.org/10.1007/s11883-026-01470-8"
+        },
+        {
+          "access": "Open access",
+          "type": "html",
+          "url": "https://europepmc.org/articles/PMC13672524"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "keywords": [
+        "Gene Editing",
+        "Low-density Lipoprotein Cholesterol (Ldl-c)",
+        "… 3 more item(s) truncated"
+      ],
+      "mesh_terms": [
+        "Animals",
+        "Humans",
+        "… 7 more item(s) truncated"
+      ],
+      "language": "eng",
+      "url": "https://europepmc.org/article/MED/42878939"
+    },
+    {
+      "id": "MED/42994815",
+      "source": "medline",
+      "pmid": "42994815",
+      "pmcid": null,
+      "doi": "10.1038/s41586-026-11233-9",
+      "title": "In vivo CRISPR base editing of ANGPTL3 for durable lipid lowering.",
+      "authors": [
+        "Taiji Mizoguchi",
+        "Jamie E DeNizio",
+        "… 37 more item(s) truncated"
+      ],
+      "journal": "Nature",
+      "publisher": null,
+      "publication_date": "2026-11-06",
+      "publication_types": [
+        "Journal Article"
+      ],
+      "abstract": "Circulating concentrations of low-density lipoprotein cholesterol (LDL-C) and triglyceride-rich lipoproteins are leading risk factors for atherosclerotic cardiovascular disease1. Despite several approved lipid-lowering medications, most patients do not achieve target lipid levels under the chronic care treatment model2,3. Here we describe a potential single-course treatment in which an infusion of guide RNA and mRNA encoding a CRISPR adenine base editor-encapsulated within lipid nanoparticles co… [1509 chars total]",
+      "cited_by_count": 1,
+      "is_open_access": false,
+      "license": "cc by",
+      "pdf_url": null,
+      "full_text_urls": [
+        {
+          "access": "Subscription required",
+          "type": "doi",
+          "url": "https://doi.org/10.1038/s41586-026-11233-9"
+        }
+      ],
+      "keywords": [],
+      "mesh_terms": [],
+      "language": "eng",
+      "url": "https://europepmc.org/article/MED/42994815"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 3056,
+  "tool": "europepmc-search",
+  "usage": {
+    "credits": 0.15
+  }
+}
