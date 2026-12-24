@@ -1,0 +1,87 @@
+{
+  "data": [
+    {
+      "id": "DeK3BTDSn6h",
+      "platform": "instagram",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "coffee",
+        "cafe",
+        "… 1 more item(s) truncated"
+      ],
+      "published_at": "2026-10-06T22:30:11.000Z",
+      "duration_seconds": null,
+      "thumbnail_url": "https://scontent-sea5-1.cdninstagram.com/v/t51.82787-15/837715188_18025270898869915_1566222999399636104_n.jpg?stp=dst-jpg_e15_tt6&_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=NDAwMjI1MzIwMDYwNjAwMjg0OTE4MDI1MjcwODk1ODY5OTE1.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNMSVBTLnhwaWRyLjEyMDYuc2RyLnZpZGVvX3VzZXJfc2VsZWN0ZWRfdGh1bWJuYWlsLkMzLiFBYkNRcEFOV2ZvVyJ9&_nc_ohc=88Avd7cKtK4Q7kNvwHPyrbP&_nc_oc=AdrwiCAbNxUpes3gbOIi9QB_ld2tZ58LYdDQg5moZONAJ_LHlNIvVEAfFrVN-69mO0s&_nc_zt=23&_nc_… [675 chars total]",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      },
+      "stats": {
+        "views": null,
+        "likes": 88,
+        "comments": 0,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "38908492238796151",
+        "title": "Original audio",
+        "artist": "bedfordstudionyc"
+      },
+      "platform_data": {
+        "media_id": "4002253200606002849",
+        "product_type": "clips",
+        "is_paid_partnership": false,
+        "likes_hidden": false
+      }
+    },
+    {
+      "id": "De3qJvRR6Uj",
+      "platform": "instagram",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "coffee",
+        "coffeeshop",
+        "… 3 more item(s) truncated"
+      ],
+      "published_at": "2026-10-24T08:04:12.000Z",
+      "duration_seconds": 7,
+      "thumbnail_url": "https://scontent-sea5-2.cdninstagram.com/v/t51.82787-15/861668559_17912973564488368_3145659174297968611_n.jpg?stp=dst-jpg_e15_tt6&_nc_cat=109&_nc_map=urlgen_bucketless&ig_cache_key=NDAxNDg2Mjk4MDAwODYxNzI1MTE3OTEyOTczNTYxNDg4MzY4.3-ccb7-5&ccb=7-5&_nc_sid=58cdad&efg=eyJ2ZW5jb2RlX3RhZyI6IkNMSVBTLnhwaWRyLjcyMC5zZHIudmlkZW9fdXNlcl9zZWxlY3RlZF90aHVtYm5haWwuQzMuIUFiQ1F0N2tIWG9XIn0%3D&_nc_ohc=cmNLGGPzScIQ7kNvwEiLI_a&_nc_oc=AdpYDHjjoJx7EZIvDcZMzcY8WLCz_ODerblW8wVA-DZ0hx3BS7vneEu6fCgY0YxotuY&_nc_zt=23&_n… [677 chars total]",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false
+      },
+      "stats": {
+        "views": 936,
+        "likes": 47,
+        "comments": 1,
+        "shares": null,
+        "saves": null
+      },
+      "sound": {
+        "id": "28558510373830921",
+        "title": "Original audio",
+        "artist": "rokcoffeehouse"
+      },
+      "platform_data": {
+        "media_id": "4014862980008617251",
+        "product_type": "clips",
+        "is_paid_partnership": false,
+        "likes_hidden": false
+      }
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "xTUALq0ymuHv27p_qjvzViyQLPUSpUfJnGy9PAuCARWxStNKQJqu8kU3pxg8876qozz6JuhP3jSHdRguOnOux1hLcasPbiI_-8ivvOPv4kl8lddqUEYHSAPpZ5wSZP7KV329ggAsD2gpt1EWgWSi0d-E4KJfd4MRDd2glFN-41-iH9KJdl5XuIl8",
+    "has_more": true
+  }
+}

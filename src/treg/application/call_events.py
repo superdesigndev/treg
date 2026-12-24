@@ -43,9 +43,14 @@ from .. import call_events as sink
 from ..config import get_settings
 from ..domain.arena import safe_output
 from ..domain.catalog import store as catalog_store
+from ..domain.catalog.params import list_only, types_of
 from ..domain.catalog.routing import paths as P
 from ..domain.catalog.routing.contracts import Adapter, Contract, canonical_identity
+from ..domain.catalog.routing import segment_lookup as lookup_tables
 from ..domain.catalog.routing.segments import SEGMENTERS
+from ..free_mail import free_mail
+from ..phones import calling_code
+from .call import segment_lookup
 
 SCHEMA_VERSION = 1
 ANALYTICS_MODES = ("key", "value", "skip")
@@ -61,7 +66,7 @@ COLUMNS = (
     "answer_values", "answer_flags",
 )
 
-_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v|u|p\d+|s\d+(?:\.\d+)?)$")
+_STEP = re.compile(r"^(?P<parent>.+):(?P<step>r(?P<n>\d+)|v\d*|n|u|p\d+|s\d+(?:\.\d+)?)$")
 _DOMAIN_KEYS = ("domain", "company_domain", "website")
 _ROLE_LOCALS = frozenset({
     "admin", "billing", "careers", "contact", "enquiries", "hello", "help", "hr", "info",
@@ -72,7 +77,7 @@ _VALUE_MAX = 256
 # `limit` or `country_code(country)`: an `in_expr` a filter's value can be read back through.
 _field_paths: dict[int, tuple[Adapter, Contract, tuple]] = {}
 _NAME_HALF = re.compile(r"split_(first|last)\(\s*([a-z_][a-z0-9_]*)\s*\)")
-_SCALAR_TYPES = {"bool": bool, "int": (int,), "float": (int, float)}
+_SCALAR_TYPES = {"boolean": bool, "integer": (int,), "number": (int, float)}
 _fingerprints: dict[int, tuple[Adapter, str]] = {}
 
 
@@ -114,7 +119,7 @@ def normalize(field: str, value: Any) -> str | None:
 
 def domain_class(domain: str) -> str:
     labels = domain.lower().split(".")
-    if P.free_mail(domain):
+    if free_mail(domain):
         return "webmail"
     tail = labels[-2:]
     if "edu" in tail or (len(labels) > 2 and labels[-2] == "ac"):
@@ -135,7 +140,8 @@ def _stringify(value: Any) -> str | None:
 
 
 def ref_parts(call_ref: str | None) -> tuple[str | None, str | None, int | None]:
-    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None); `X:s1.4` (a `for_each` item) ->
+    """`X:r2` -> (`X`, `r2`, 2); `X:v` -> (`X`, `v`, None) (a later check is `v2`); `X:n` (a name lookup) ->
+    (`X`, `n`, None); `X:s1.4` (a `for_each` item) ->
     (`X`, `s1.4`, None); a root ref -> (None, None, None)."""
     m = _STEP.match(call_ref or "")
     if m is None:
@@ -191,22 +197,21 @@ def field_paths(adapter: Adapter, contract: Contract) -> tuple[tuple[str, str, t
     cached = _field_paths.get(id(adapter))
     if cached is not None and cached[0] is adapter and cached[1] is contract:
         return cached[2]
-    fields = [*contract.identity_types, *(contract.filters or {})]
-    kinds = {k: str(((contract.filters or {}).get(k) or {}).get("type") or contract.identity_types.get(k, "str"))
-             for k in fields}
+    fields = [*contract.identity_specs, *(contract.filters or {})]
+    kinds = {k: types_of((contract.filters or {}).get(k) or contract.identity_specs.get(k)) for k in fields}
     # Several upper-case words: case and country transforms pass a placeholder through whole,
     # while a lossy one (`split_first(full_name)`) returns part of it, which is never found.
     marks: dict[str, Any] = {}
     for i, k in enumerate(fields):
         text = "ZQX%d QZX%d WXQ%d" % (i, i, i)
-        marks[k] = 900 + i if kinds[k] == "int" else [text] if kinds[k] == "list" else text
+        marks[k] = 900 + i if "integer" in kinds[k] else [text] if kinds[k] == ("array",) else text
     out = []
     for field_name in fields:
-        if kinds[field_name] == "bool":
+        if "boolean" in kinds[field_name]:
             continue
         # A number is tried at sizes on both sides of the usual page-size clamps
         # (`at_most(limit, 10)`, `at_least(limit, 10)`), so one of them passes through untouched.
-        tries = (7, 37, 900) if kinds[field_name] == "int" else (marks[field_name],)
+        tries = (7, 37, 900) if "integer" in kinds[field_name] else (marks[field_name],)
         others = {(m[0] if isinstance(m, list) else m) for k, m in marks.items() if k != field_name}
         for target, expr in (adapter.in_expr or {}).items():
             if not isinstance(expr, str):
@@ -343,16 +348,16 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
     given: dict = {}
     for field_name, target in adapter.in_map.items():
         v = P.get_path(doc, target)
-        if isinstance(v, list) and len(v) == 1 and contract.identity_types.get(field_name, "str") != "list":
+        if isinstance(v, list) and len(v) == 1 and not list_only(contract.identity_specs.get(field_name)):
             v = v[0]
-        if isinstance(v, dict) and contract.identity_types.get(field_name) != "object":
+        if isinstance(v, dict) and "object" not in types_of(contract.identity_specs.get(field_name)):
             continue  # the field sits inside this object (`{v: title, s: i}`): read by its path below
         if v not in (None, ""):
             given[field_name] = v
     # An expression that is just an identity field (`body.url: linkedin_url`, used where the
     # body is an array) reads back like a plain `in` entry; computed ones cannot be inverted.
     for target, expr in (adapter.in_expr or {}).items():
-        if isinstance(expr, str) and expr in contract.identity_types and expr not in given:
+        if isinstance(expr, str) and expr in contract.identity_specs and expr not in given:
             v = P.get_path(doc, target)
             if isinstance(v, (str, int)) and not isinstance(v, bool) and v != "":
                 given[expr] = v
@@ -372,14 +377,14 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
             halves.setdefault(m.group(2), {})[m.group(1)] = P.get_path(doc, target)
     for field_name, got in halves.items():
         first, last = got.get("first"), got.get("last")
-        if field_name in contract.identity_types and field_name not in given \
+        if field_name in contract.identity_specs and field_name not in given \
                 and isinstance(first, str) and first.strip():
             given[field_name] = f"{first.strip()} {last.strip()}" if isinstance(last, str) and last.strip() \
                 else first.strip()
-    readable = {**contract.identity_types, **(contract.filters or {})}
+    readable = {**contract.identity_specs, **(contract.filters or {})}
     # A field the provider takes reshaped is read back by the adapter's own `in_read` rule.
     for field_name, expr in (adapter.in_read or {}).items():
-        if field_name in contract.identity_types:
+        if field_name in readable:
             try:
                 v = P.evaluate(expr, doc)
             except (TypeError, ValueError, AttributeError, IndexError):
@@ -402,26 +407,36 @@ def vendor_identity(adapter: Adapter, contract: Contract, query_items: Iterable[
 def _listed(contract: Contract, field: str) -> bool:
     """A `list` identity field of an admission-only contract (a count over several companies). A
     routed contract's list fields stay unrecorded: its published route rules match the segments
-    its calls were recorded in."""
-    return not contract.routed and contract.identity_types.get(field) == "list"
+    its calls were recorded in. The one exception is a `split` field (`segment`)."""
+    return not contract.routed and (contract.identity_specs.get(field) or {}).get("type") == "array"
 
 
 def _normalize_field(contract: Contract, field: str, value: Any) -> str | None:
     """`normalize`, except that a listed field is its values' set: each normalized, sorted and
-    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another."""
-    if not _listed(contract, field):
+    joined, so `[b.com, a.com]` and `[A.com, b.com]` are one question and `[a.com]` another. So is a
+    list in a `split` field, which `segment` reads only when no other identity field is sent."""
+    if not _listed(contract, field) and not (field in contract.split and isinstance(value, list)):
         return normalize(field, value)
     items = value if isinstance(value, list) else [value]
     parts = sorted({n for v in items if (n := normalize(field, v)) is not None})
     return "\x1e".join(parts) or None
 
 
+# Every field a segment lookup table can add; a routed parent keeps the ones its router saw.
+LOOKUP_KEYS = frozenset(name for fields in lookup_tables.KINDS.values() for name in fields)
+
+
 def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str], dict]:
     """(`input_type`, `input_meta`, the normalized identity): the segment a call is in, with no
     hashing, so published route rules match calls exactly as their events record them."""
     identity, supplied = canonical_identity(contract, given or {})
-    norm = {k: n for k in contract.identity_types
-            if (n := _normalize_field(contract, k, identity.get(k))) is not None}
+    # A list in a `split` field (`title: ["CTO"]`) names the question only when the caller sent no
+    # other identity field, even one that cannot be read here (a list of company domains): it would
+    # be recorded, and routed, as the title alone.
+    beside = any(identity.get(k) is not None for k in contract.identity_specs if k not in contract.split)
+    norm = {k: n for k in contract.identity_specs
+            if not (beside and k in contract.split and isinstance(identity.get(k), list))
+            and (n := _normalize_field(contract, k, identity.get(k))) is not None}
     variant = next((v for v in contract.identity if all(k in norm for k in v)), None)
     meta: dict[str, str] = {}
     domain = next((norm[k] for k in _DOMAIN_KEYS if k in norm and not _listed(contract, k)), None)
@@ -432,7 +447,11 @@ def segment(contract: Contract, given: dict) -> tuple[str | None, dict[str, str]
     if domain and "." in domain:
         meta["domain_class"] = domain_class(domain)
         meta["tld"] = domain.rsplit(".", 1)[1]
-    if (code := P.calling_code(identity.get("phone"))) is not None:
+        if meta["domain_class"] == "company" and segment_lookup.loaded("company_domain"):
+            # The company's fields from its segment lookup table (country, industry, size);
+            # `unknown` for a company it lacks. Category words only, never the domain.
+            meta.update(segment_lookup.lookup("company_domain", keyed(domain)) or {})
+    if (code := calling_code(identity.get("phone"))) is not None:
         meta["calling_code"] = code
     for k, spec in (contract.filters or {}).items():
         if (spec or {}).get("analytics") == "value" and (s := _stringify(identity.get(k))) is not None:
@@ -453,11 +472,11 @@ _SAMPLE = {"linkedin_url": "https://www.linkedin.com/in/example-person", "email"
            "domain": "example.com", "company_domain": "example.com", "website": "https://example.com",
            "url": "https://example.com", "phone": "+14155550100", "full_name": "Ann Lee",
            "first_name": "Ann", "last_name": "Lee"}
-_SAMPLE_BY_TYPE = {"bool": True, "list": ["example"], "object": {"type": "object"}}
+_SAMPLE_BY_TYPE = {"boolean": True, "array": ["example"], "object": {"type": "object"}}
 
 
 def _sample(contract: Contract, key: str):
-    return _SAMPLE.get(key, _SAMPLE_BY_TYPE.get(str(contract.identity_types.get(key)), "example"))
+    return _SAMPLE.get(key, _SAMPLE_BY_TYPE.get(str((contract.identity_specs.get(key) or {}).get("type")), "example"))
 
 
 def recorded_variants(contract: Contract) -> dict[str, dict]:
@@ -470,7 +489,7 @@ def recorded_variants(contract: Contract) -> dict[str, dict]:
         fields = {k: _sample(contract, k) for k in variant}
         if segment(contract, fields)[0] != name:
             continue
-        for key in contract.identity_types:
+        for key in contract.identity_specs:
             if key not in fields and segment(contract, {**fields, key: _sample(contract, key)})[0] == name:
                 fields[key] = _sample(contract, key)
         out[name] = fields
@@ -492,10 +511,11 @@ def segment_checks(contract: Contract) -> dict:
     """Every key `segment` can produce for this contract's calls, each with a test of a value it
     can record: a recorded variant for `input_type`, a lower-cased label for `tld`."""
     checks: dict = {"input_type": recorded_variants(contract).__contains__}
-    if any(k in contract.identity_types for k in (*_DOMAIN_KEYS, "email")):
+    if any(k in contract.identity_specs for k in (*_DOMAIN_KEYS, "email")):
         checks["tld"] = _tld
         checks["domain_class"] = _DOMAIN_CLASSES.__contains__
-    if "phone" in contract.identity_types:
+        checks.update(lookup_tables.checks("company_domain"))
+    if "phone" in contract.identity_specs:
         checks["calling_code"] = _calling_code
     for k, spec in (contract.filters or {}).items():
         if (spec or {}).get("analytics") == "value":
@@ -578,13 +598,13 @@ def answer_columns(contract: Contract, output: dict, input_norm: dict | None = N
             if field_name == "phone" or field_name.endswith("_phone"):
                 # The country a number dials into: no person in it, and the segment country
                 # analysis needs when the provider names none.
-                if (code := P.calling_code(f"+{n}")) is not None:
+                if (code := calling_code(f"+{n}")) is not None:
                     values[f"{field_name}_calling_code"] = code
             if "@" in n:
                 local, dom = n.rsplit("@", 1)
                 p = "" if field_name == "email" else f"{field_name}_"
                 flags[f"{p}is_role"] = local in _ROLE_LOCALS
-                flags[f"{p}free_mail"] = P.free_mail(dom)
+                flags[f"{p}free_mail"] = free_mail(dom)
                 if input_domain:
                     flags[f"{p}domain_match"] = dom == input_domain
         elif mode == "value" and (s := _stringify(v)) is not None:
@@ -605,7 +625,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
          request_body: bytes | None = None, identity: dict | None = None,
          answer_status: int | None = None, answer_body: bytes | None = None,
          output: dict | None = None, answers_allowed: bool = True, retained_extra: int = 0,
-         route_rule: dict[str, str] | None = None, **columns: Any) -> None:
+         route_rule: dict[str, str] | None = None, input_meta: dict[str, str] | None = None,
+         **columns: Any) -> None:
     """Queue one event. Cheap and never raising: the bodies are read later, in the flusher.
 
     `identity` (a routed parent's caller fields) or `query_items` + `request_body` (a direct
@@ -615,7 +636,8 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
     `retained_extra` (the serialized size of `identity` and `output`, which the caller knows).
     `route_rule` (a routed parent's ordering: `route_order`, which of header, rule, quality or
     default decided it, plus `route_rules_version` and `route_rule` when published rules are on)
-    joins `input_meta`, so analysis can split a segment by the rules it ran under."""
+    joins `input_meta`, so analysis can split a segment by the rules it ran under; so does
+    `input_meta` (a sponsored call's `funding` and `key_slot`)."""
     try:
         if not sink.enabled():
             return
@@ -637,8 +659,13 @@ def emit(kind: str, *, org_id: int | None, endpoint_id: str | None, call_ref: st
         def build() -> dict:
             out = _derived(endpoint_id, capability, query, request_body, identity,
                            answer_status, answer_body, output, answers_allowed)
-            if route_rule:
-                out["input_meta"] = {**(out.get("input_meta") or {}), **route_rule}
+            if route_rule and "route_rules_version" in route_rule and out.get("input_meta"):
+                # The router decided on its own lookup (route_rule carries its lookup fields, or
+                # none on a cold worker): never mix in a newer table's answer.
+                out["input_meta"] = {k: v for k, v in out["input_meta"].items() if k not in LOOKUP_KEYS}
+            if route_rule or input_meta:
+                out["input_meta"] = {**(out.get("input_meta") or {}), **(route_rule or {}),
+                                     **(input_meta or {})}
             return out
 
         sink.emit(event, build, retained_bytes=retained)

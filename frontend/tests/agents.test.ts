@@ -30,7 +30,7 @@ const cleanup: (() => void)[] = []
 
 function dashboard() {
   const vm: any = reactive({
-    ...agents, ...keys, ...tickets, ...credentialIssues, switchOrg: session.switchOrg,
+    ...agents, ...keys, ...tickets, ...credentialIssues, switchOrg: session.switchOrg, resetEndUsers: () => {},
     reportApi: session.reportApi,
     elements: markRaw({}), credentialIssues: {}, activeSlug: 'team', sessionMode: true,
     view: 'orgs', canAdmin: true, orgTab: 'members',

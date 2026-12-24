@@ -16,8 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ... import crypto
 from ...models import Secret
 
-_DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
+DEFAULT_TOKEN_URI = "https://oauth2.googleapis.com/token"
 _SKEW = 60.0  # refresh this many seconds before actual expiry
+# Instagram renews only a token that still works, for 60 days at a time:
+# https://developers.facebook.com/docs/instagram-platform/reference/refresh_access_token
+_RENEW_EARLY = {"ig_refresh_token": 30 * 86400.0}
+_EARLY_RETRY = 3600.0  # wait after an early renewal failed, while the stored token still works
+_early_retry_at: dict[int, float] = {}
 _locks: dict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
@@ -30,7 +35,7 @@ class CredentialPort(Protocol):
     def seal(self, plaintext: str, org_id: int | None) -> Awaitable[str]: ...
 
 
-def _expires_at(blob: dict) -> float | None:
+def blob_expires_at(blob: dict) -> float | None:
     if "expires_at" in blob:
         try:
             return float(blob["expires_at"])
@@ -54,10 +59,18 @@ def is_refreshable(blob: dict) -> bool:
 
 
 def is_stale(blob: dict, skew: float = _SKEW) -> bool:
-    exp = _expires_at(blob)
+    exp = blob_expires_at(blob)
     if exp is None:
         return True  # unknown expiry -> refresh to be safe
     return time.time() > exp - skew
+
+
+def _due(secret_id: int, blob: dict) -> bool:
+    """Whether to renew now: at expiry, or weeks before it where the platform needs a live token."""
+    if is_stale(blob):
+        return True
+    early = _RENEW_EARLY.get(blob.get("refresh_grant_type") or "")
+    return early is not None and is_stale(blob, early) and time.time() >= _early_retry_at.get(secret_id, 0)
 
 
 # health_status answers "does this credential work". Expiry answers "how long will it keep
@@ -70,7 +83,7 @@ EXPIRING_SOON_DAYS = 7
 
 def expiry_of(blob: dict) -> datetime | None:
     """The token's absolute expiry as a UTC-naive datetime (matching how treg stores timestamps)."""
-    ts = _expires_at(blob)
+    ts = blob_expires_at(blob)
     if ts is None:
         return None
     return datetime.fromtimestamp(ts, tz=timezone.utc).replace(tzinfo=None)
@@ -171,7 +184,7 @@ async def ensure_fresh(
     blob = json.loads(await credentials.open(secret))
     if not is_refreshable(blob):
         return  # MANUAL mode — inject the uploaded token as-is (user manages freshness)
-    if not is_stale(blob):
+    if not _due(secret.id, blob):
         return
     if len(_locks) > 512:  # bounded: drop idle (unheld) locks so the map can't grow without limit — a
         for k in [k for k, lk in list(_locks.items()) if not lk.locked()]:  # fresh lock is made on next need
@@ -183,7 +196,7 @@ async def ensure_fresh(
         # transaction first so neither occupies a shared pool slot.
         await db.commit()
         blob = json.loads(await credentials.open(secret))
-        if not is_stale(blob):
+        if not _due(secret.id, blob):
             return
         outgoing = platform(secret.provider, secret.authorization_method, blob) if platform else None
         try:
@@ -191,6 +204,9 @@ async def ensure_fresh(
             if outgoing is not None:
                 fresh = _restore(fresh, blob, ("client_secret", "token_uri"))
         except Exception as exc:
+            if not is_stale(blob):
+                _early_retry_at[secret.id] = time.time() + _EARLY_RETRY
+                return
             # Record WHY renewal failed. Without this a revoked refresh_token just 401s on every
             # call forever with nothing on the connection explaining it.
             await db.execute(

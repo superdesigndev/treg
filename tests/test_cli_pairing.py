@@ -139,6 +139,23 @@ async def test_independent_workers_preserve_contract_and_encrypt_storage(workers
         await _approve(b, workers, started, workers.org)
 
 
+async def test_disabled_default_preserves_pending_row_and_expiry_across_workers(workers):
+    a, b, c = workers.modules
+    async with database.session_maker() as db:
+        membership = (await db.execute(select(Membership).where(Membership.user_id == workers.user_id))).scalar_one()
+        user = await db.get(User, workers.user_id)
+        key = await auth.managed_keys.ensure_default_key(db, membership, user)
+        key.state = auth.managed_keys.DISABLED
+        await db.commit()
+    started = await a.start_cli_login()
+    before = await _row(started)
+    with pytest.raises(b.CliPairingError, match="default_key_disabled"):
+        await _approve(b, workers, started, workers.org)
+    assert await c.poll_cli_login(started["login_id"]) == {"status": "pending"}
+    after = await _row(started)
+    assert after.v == before.v and after.expires_at == before.expires_at
+
+
 async def test_concurrent_approvals_and_polls_have_one_winner(workers):
     a, b, c = workers.modules
     started = await a.start_cli_login()

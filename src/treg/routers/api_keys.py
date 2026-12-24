@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +14,8 @@ from ..application import key_spend
 from ..domain.governance import teams
 from ..domain.identity import api_keys as managed
 from ..domain.identity import session as identity_session
-from ..domain.identity.access import Caller, _role_at_least, require_member
+from ..domain.identity.access import Caller, role_at_least, require_member, resolve_member
+from ..domain.identity.emails import is_agent_email, is_machine_email
 from ..infra.db import get_session
 from ..models import ApiKey, ApiKeyEvent, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive
@@ -35,7 +38,7 @@ def _name(value: str) -> str:
 
 
 def _admin(caller: Caller) -> bool:
-    return _role_at_least(caller.role, "admin")
+    return role_at_least(caller.role, "admin")
 
 
 def _assigned(caller: Caller, key: ApiKey) -> bool:
@@ -90,10 +93,12 @@ def _view(
         "replacement_key_id": key.replacement_key_id,
         "can_rename": own or agent_admin,
         "can_disable": admin and key.state == managed.ACTIVE,
-        "can_enable": admin and key.state == managed.DISABLED,
+        "can_enable": admin and key.state == managed.DISABLED and (
+            key.kind != managed.DEFAULT_KIND or caller.is_person
+        ),
         "can_revoke": key.kind != managed.DEFAULT_KIND and admin and key.state != managed.REVOKED,
         "can_rotate": (
-            (key.kind == managed.DEFAULT_KIND and own and key.state == managed.ACTIVE)
+            (key.kind == managed.DEFAULT_KIND and caller.is_person and own and key.state == managed.ACTIVE)
             or (key.kind == managed.ADDITIONAL_KIND and own and key.state != managed.REVOKED)
             or (key.kind == managed.AGENT_KIND and admin and key.state != managed.REVOKED)
         ),
@@ -118,7 +123,7 @@ async def _ensure_team_records(org_id: int, db: AsyncSession) -> None:
             continue
         await managed.ensure_default_key(db, membership, user)
         if membership.token_hash and membership.token_hash not in known_hashes:
-            agent = managed.is_agent_email(user.email)
+            agent = is_agent_email(user.email)
             db.add(ApiKey(
                 org_id=org_id,
                 membership_id=membership.id,
@@ -226,7 +231,7 @@ async def create_api_key(
         raise HTTPException(status_code=403, detail="use this team's credential")
     if caller.role == "viewer":
         raise HTTPException(status_code=403, detail="viewers cannot create additional keys")
-    if managed.is_machine_email(caller.email):
+    if is_machine_email(caller.email):
         raise HTTPException(status_code=403, detail="machine identities cannot create human keys")
     enterprise = await db.get(EnterpriseSSO, org_id)
     secret, prefix, key_hash = managed.mint_secret()
@@ -278,14 +283,14 @@ async def _set_state(
     if target == managed.DISABLED:
         if row.state != managed.ACTIVE:
             raise HTTPException(status_code=409, detail="only an active key can be disabled")
-        row.state = target
-        row.disabled_at = now
+        moved = {"disabled_at": now}
         action = "default_key_disabled" if row.kind == managed.DEFAULT_KIND else "disabled"
     elif target == managed.ACTIVE:
+        if row.kind == managed.DEFAULT_KIND and not caller.is_person:
+            raise HTTPException(403, "sign in to enable a Default key")
         if row.state != managed.DISABLED:
             raise HTTPException(status_code=409, detail="only a disabled key can be enabled")
-        row.state = target
-        row.disabled_at = None
+        moved = {"disabled_at": None}
         action = "default_key_enabled" if row.kind == managed.DEFAULT_KIND else "enabled"
     else:
         if row.kind == managed.DEFAULT_KIND:
@@ -306,9 +311,14 @@ async def _set_state(
                 await db.delete(user)
             await db.commit()
             return {"id": row.id, "state": managed.REVOKED, "agent_revoked": True}
-        row.state = managed.REVOKED
-        row.revoked_at = now
+        moved = {"revoked_at": now}
         action = "default_key_revoked" if row.kind == managed.DEFAULT_KIND else "revoked"
+    try:
+        await managed.move_state(db, row, target, **moved)
+    except managed.StateConflict as exc:
+        await db.rollback()
+        raise HTTPException(
+            status_code=409, detail="this key was just changed; reload and try again") from exc
     managed.audit_event(db, row, caller.email, action)
     await db.commit()
     return _view(row, caller)
@@ -324,9 +334,18 @@ async def disable_api_key(
     )
 
 
+async def _key_operator(
+    caller: Caller = Depends(resolve_member), db: AsyncSession = Depends(get_session),
+) -> AsyncIterator[Caller]:
+    """Record usage only after the requested key operation is authorized."""
+    await db.commit()
+    yield caller
+    managed.touch(caller.api_key)
+
+
 @router.post("/orgs/{org_id}/api-keys/{key_id}/enable")
 async def enable_api_key(
-    org_id: int, key_id: int, caller: Caller = Depends(require_member),
+    org_id: int, key_id: int, caller: Caller = Depends(_key_operator),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     return await _set_state(
@@ -347,14 +366,14 @@ async def revoke_api_key(
 @router.post("/orgs/{org_id}/api-keys/{key_id}/rotate")
 async def rotate_api_key(
     org_id: int, key_id: int, response: Response,
-    caller: Caller = Depends(require_member),
+    caller: Caller = Depends(_key_operator),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     old = await _key(org_id, key_id, db, caller)
     enterprise = await db.get(EnterpriseSSO, org_id)
     sso_org_id = org_id if enterprise is not None and enterprise.enforced else None
     if old.kind == managed.DEFAULT_KIND:
-        if not _assigned(caller, old):
+        if not caller.is_person or not _assigned(caller, old):
             raise HTTPException(status_code=403, detail="only the assigned human can rotate this key")
         if old.state != managed.ACTIVE:
             raise HTTPException(status_code=409, detail="only an active Default key can be rotated")

@@ -136,6 +136,31 @@ async def test_fully_consumed_relay_closes_the_upstream_response_once(clients: A
         await tracked.aclose()
 
 
+@pytest.mark.parametrize("value", [
+    'OAuth "Facebook Platform" "invalid_token" "La sesión caducó’"'.encode(),
+    b'Bearer error="invalid_token", error_description="d\xe9j\xe0 expir\xe9"',
+])
+async def test_non_ascii_upstream_header_is_relayed_byte_for_byte(clients: AsyncClient, value: bytes):
+    def answer(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(401, headers=[(b"WWW-Authenticate", value),
+                                            (b"Content-Type", b"application/json")],
+                              stream=_CloseTrackingStream(chunks=1), request=request)
+
+    upstream = AsyncClient(transport=httpx.MockTransport(answer), base_url="http://utf8-upstream")
+    original = app.state.http
+    app.state.http = upstream
+    try:
+        await _register(clients, "utf8-upstream", "http://utf8-upstream")
+        r = await clients.get("/call/utf8-upstream/me")
+
+        assert r.status_code == 401, r.text
+        assert r.content == b"chunk"
+        assert [v for k, v in r.headers.raw if k.lower() == b"www-authenticate"] == [value]
+    finally:
+        app.state.http = original
+        await upstream.aclose()
+
+
 async def test_interrupted_relay_closes_the_upstream_response_once(clients: AsyncClient):
     class InterruptedStream(_CloseTrackingStream):
         async def __aiter__(self):
@@ -176,7 +201,29 @@ async def test_control_infra_headers_and_treg_cookie_stripped(clients: AsyncClie
         assert leak not in h, f"{leak} leaked upstream"
     assert "x-treg-token" not in h     # our control header never leaks upstream
     assert h["x-keep"] == "yes"        # unrelated caller header preserved
-    assert h["cookie"] == "keep=1"     # treg's own cookies scrubbed, other cookies kept
+    assert "cookie" not in h           # a jar holding treg's cookies is the browser's, none of it upstream's
+
+
+_POSTHOG_COOKIE = ("ph_phc_x_posthog=%7B%22distinct_id%22%3A%22someone%40example.com%22%7D; "
+                   "intercom-id-abc=4edbf8a0; intercom-device-id-abc=866a1acb")
+
+
+@pytest.mark.parametrize(("cookie", "browser"), [
+    (f"treg_entry_surface=app; {_POSTHOG_COOKIE}; treg_session=SECRET", {}),
+    (_POSTHOG_COOKIE, {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors"}),
+    (_POSTHOG_COOKIE, {"Sec-Fetch-Mode": "navigate"}),
+])
+async def test_a_browsers_cookies_never_reach_the_upstream(clients: AsyncClient, cookie, browser):
+    await _register(clients, "sec", "https://api.sec.com")
+    r = await clients.get("/call/https://api.sec.com/echo", headers={"Cookie": cookie, **browser})
+    assert r.status_code == 200, r.text
+    assert "cookie" not in r.json()["headers"]
+
+
+async def test_a_cookie_an_agent_writes_is_relayed(clients: AsyncClient):
+    await _register(clients, "sec", "https://api.sec.com")
+    r = await clients.get("/call/https://api.sec.com/echo", headers={"Cookie": "sid=abc; theme=dark"})
+    assert r.json()["headers"]["cookie"] == "sid=abc; theme=dark"
 
 
 async def test_longest_prefix_wins(clients: AsyncClient):

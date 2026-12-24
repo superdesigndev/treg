@@ -39,4 +39,8 @@ func TestCatalogArgsReadNewAsArgparseDid(t *testing.T) {
 	if _, _, err = parseCatalogArgs([]string{"search", "--new", "phone"}); err == nil {
 		t.Fatal("--new phone is a mistake, not a search for phone")
 	}
+	a, _, err = parseCatalogArgs([]string{"search", "serp", "--free"})
+	if err != nil || !a.free || len(a.rest) != 1 || a.rest[0] != "serp" {
+		t.Fatalf("--free is a flag and takes no value: got %+v, %v", a, err)
+	}
 }

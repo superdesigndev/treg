@@ -9,7 +9,6 @@ limits: "Authenticated search and fetch share an organization-wide 10 requests/s
 endpoints:
   - id: keenable.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -33,17 +32,23 @@ endpoints:
       note: "Results include title, URL, description, snippet, and optional published/acquired timestamps. Unknown body fields are refused locally on the shared key."
     test_request:
       body: {query: "Keenable API documentation", mode: pro, max_results: 2, snippet_max_length: 180}
-    cost: &request_cost
-      type: per_call
-      value: 0.004
+    price:
+      value: '0.004'
       currency: USD
       per: 1
       unit: call
+      note: The configured purchased package costs $4 per 1,000 requests. Keenable documents one credit per authenticated search or fetch, including both search modes and indexed/live fetch; no evidence says rejected requests are free, so platform calls are metered per request. BYOK calls are unmetered by treg.
+    provenance:
       source: observed
       source_url: https://app.keenable.ai/console
       checked: '2026-09-23'
       confidence: verified
-      note: "The configured purchased package costs $4 per 1,000 requests. Keenable documents one credit per authenticated search or fetch, including both search modes and indexed/live fetch; no evidence says rejected requests are free, so platform calls are metered per request. BYOK calls are unmetered by treg."
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
     verified: '2026-09-23'
     added: '2026-09-23'
     docs_url: https://docs.keenable.ai/api-reference/search
@@ -51,7 +56,6 @@ endpoints:
 
   - id: keenable.web.fetch
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: GET
@@ -61,15 +65,30 @@ endpoints:
     summary: Fetch an indexed or live webpage as Markdown, optionally reduced by an extraction instruction.
     input:
       queryParams:
-        url: {type: string, required: true, format: uri, example: "https://docs.keenable.ai/"}
+        url: {type: string, required: true, format: url, example: "https://docs.keenable.ai/"}
         max_chars: {type: integer, required: false, default: 50000, min: 1, example: 5000, note: "Longer content is truncated and a notice is appended after the cut."}
         live: {type: boolean, required: false, default: false, note: "Fetch directly from the source instead of using the indexed copy; also supports URLs absent from the index."}
         prompt: {type: string, required: false, maxLength: 2000, example: "List the API endpoints.", note: "Return only the extraction requested here instead of the full page."}
       note: "The live response returned published_at as a Unix timestamp even though the OpenAPI schema says string; treg relays the provider value unchanged."
     test_request:
       queryParams: {url: "https://docs.keenable.ai/", max_chars: 500, live: false}
-    cost:
-      <<: *request_cost
+    price:
+      value: '0.004'
+      currency: USD
+      per: 1
+      unit: call
+      note: The configured purchased package costs $4 per 1,000 requests. Keenable documents one credit per authenticated search or fetch, including both search modes and indexed/live fetch; no evidence says rejected requests are free, so platform calls are metered per request. BYOK calls are unmetered by treg.
+    provenance:
+      source: observed
+      source_url: https://app.keenable.ai/console
+      checked: '2026-09-23'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.content, op: absent}, {path: response.content, op: empty}]}
+    miss: {plugin: keenable.no_page}
     verified: '2026-09-23'
     added: '2026-09-23'
     docs_url: https://docs.keenable.ai/api-reference/fetch

@@ -10,9 +10,9 @@ provider: openrouter
 source:
   spec_urls:
   - https://openrouter.ai/api/v1/videos/models
-  ingested: '2026-09-02'
+  ingested: '2026-12-21'
 endpoints:
-- id: openrouter.x.alibaba-happyhorse-1-0
+- id: openrouter.alibaba-happyhorse-1-0
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -56,26 +56,50 @@ endpoints:
         - '3:4'
         - '21:9'
         - '9:21'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
     bodyType: json
+  docs_url: https://openrouter.ai/alibaba/happyhorse-1.0
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: alibaba/happyhorse-1.0}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.1694'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: alibaba/happyhorse-1.0}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.0988'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happyhorse-1.0
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.1694'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happyhorse-1.0
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.0988'
+      times: body.duration
     fallback:
       value: '2.541000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/alibaba/happyhorse-1.0
-- id: openrouter.x.alibaba-happyhorse-1-1
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-happyhorse-1-1
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -119,104 +143,65 @@ endpoints:
         - '3:4'
         - '21:9'
         - '9:21'
-    bodyType: json
-  price:
-    table:
-      - when:
-          - {path: body.model, op: equals, value: alibaba/happyhorse-1.1}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.1278'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: alibaba/happyhorse-1.1}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.0988'
-        times: body.duration
-    fallback:
-      value: '1.917000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
-    currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/alibaba/happyhorse-1.1
-- id: openrouter.x.alibaba-wan-2-6
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Alibaba: Wan 2.6'
-  summary: Alibaba's most advanced video generation model, supporting over 10 visual creation capabilities in a unified system. Wan 2.6 generates 1080p video at 24fps from text, images, reference videos, or audio,...
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - alibaba/wan-2.6
-        example: alibaba/wan-2.6
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 5
-        max: 10
-      resolution:
+      previous_job_id:
         type: string
         required: false
-        default: 720p
-        enum:
-        - 720p
-        - 1080p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '9:16'
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
       generate_audio:
         type: boolean
         required: false
         default: true
     bodyType: json
+  docs_url: https://openrouter.ai/alibaba/happyhorse-1.1
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: alibaba/wan-2.6}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.15'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: alibaba/wan-2.6}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.1'
-        times: body.duration
-      - {when: [{path: body.model, op: equals, value: alibaba/wan-2.6}], value: '0.04', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happyhorse-1.1
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.1278'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happyhorse-1.1
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.0988'
+      times: body.duration
     fallback:
-      value: '1.500000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      value: '1.917000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/alibaba/wan-2.6
-- id: openrouter.x.alibaba-wan-2-7
-  added: '2026-09-04'
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-happywan
+  added: '2026-12-21'
   platform: video-gen
   domain: models
   method: POST
   path: /videos
-  name: 'Alibaba: Wan 2.7'
-  summary: Wan 2.7 is a video generation model from Alibaba. It supports text-to-video, image-to-video with first and last frame control, and reference-to-video, where multiple reference images guide the style and content...
+  name: 'Alibaba: HappyWan'
+  summary: HappyWan is an all-in-one video generation model from Alibaba. It covers text-to-video, image-to-video from a first frame, a last frame, or both, and reference-to-video generation guided by up to 50...
   input:
     body:
       model:
         type: string
         required: true
         enum:
-        - alibaba/wan-2.7
-        example: alibaba/wan-2.7
+        - alibaba/happywan
+        example: alibaba/happywan
       prompt:
         type: string
         required: true
@@ -225,12 +210,13 @@ endpoints:
         type: integer
         required: false
         default: 2
-        max: 10
+        max: 45
       resolution:
         type: string
         required: false
-        default: 720p
+        default: 480p
         enum:
+        - 480p
         - 720p
         - 1080p
       aspect_ratio:
@@ -239,25 +225,170 @@ endpoints:
         default: '16:9'
         enum:
         - '16:9'
-        - '9:16'
-        - '1:1'
         - '4:3'
+        - '1:1'
         - '3:4'
+        - '9:16'
+        - '21:9'
       generate_audio:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/alibaba/happywan
   price:
     table:
-      - {when: [{path: body.model, op: equals, value: alibaba/wan-2.7}], value: '0.1', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.2'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.1'
+      times: body.duration
     fallback:
-      value: '1.000000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      value: '9.000000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/alibaba/wan-2.7
-- id: openrouter.x.alibaba-wan-3-0-prime
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-happywan-prime
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Alibaba: HappyWan Prime'
+  summary: HappyWan Prime is the fast version of [HappyWan](https://openrouter.ai/alibaba/happywan) from Alibaba. It has the same capabilities and finishes generation tasks faster.
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - alibaba/happywan-prime
+        example: alibaba/happywan-prime
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 2
+        max: 45
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 720p
+        - 1080p
+        - 4K
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '4:3'
+        - '1:1'
+        - '3:4'
+        - '9:16'
+        - '21:9'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/alibaba/happywan-prime
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan-prime
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.28'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan-prime
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.068'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan-prime
+      - path: body.resolution
+        op: equals
+        value: 4K
+      value: '0.59'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/happywan-prime
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.14'
+      times: body.duration
+    fallback:
+      value: '26.550000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-wan-3-0-prime
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -300,35 +431,168 @@ endpoints:
         - '1:1'
         - '3:4'
         - '9:16'
+        - '21:9'
       generate_audio:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/alibaba/wan-3.0-prime
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: alibaba/wan-3.0-prime}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.28'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: alibaba/wan-3.0-prime}
-          - {path: body.resolution, op: equals, value: 480p}
-        value: '0.068'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: alibaba/wan-3.0-prime}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.14'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-3.0-prime
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.28'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-3.0-prime
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.068'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-3.0-prime
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.14'
+      times: body.duration
     fallback:
       value: '8.400000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/alibaba/wan-3.0-prime
-- id: openrouter.x.black-forest-labs-flux-3-video
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.black-forest-labs-flux-3-1-video
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Black Forest Labs: FLUX 3.1 Video'
+  summary: FLUX 3.1 Video is Black Forest Labs' video generation model. It supports text-to-video, image-to-video from a first frame, and multimodal generation from up to 8 mixed image, video and audio...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - black-forest-labs/flux-3-1-video
+        example: black-forest-labs/flux-3-1-video
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 20
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+        - 2K
+        - 4K
+      aspect_ratio:
+        type: string
+        required: false
+        default: '21:9'
+        enum:
+        - '21:9'
+        - '16:9'
+        - '4:3'
+        - '1:1'
+        - '3:4'
+        - '9:16'
+        - '2:1'
+        - '9:21'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/black-forest-labs/flux-3-1-video
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-1-video
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.23'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-1-video
+      - path: body.resolution
+        op: equals
+        value: 2K
+      value: '0.3'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-1-video
+      - path: body.resolution
+        op: equals
+        value: 4K
+      value: '0.44'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-1-video
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.13'
+      times: body.duration
+    fallback:
+      value: '8.800000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.black-forest-labs-flux-3-video
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -360,6 +624,8 @@ endpoints:
         enum:
         - 720p
         - 1080p
+        - 2K
+        - 4K
       aspect_ratio:
         type: string
         required: false
@@ -371,33 +637,132 @@ endpoints:
         - '1:1'
         - '3:4'
         - '9:16'
+        - '2:1'
+        - '9:21'
       generate_audio:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/black-forest-labs/flux-3-video
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: black-forest-labs/flux-3-video}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.53'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: black-forest-labs/flux-3-video}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.41'
-        times: body.duration
-      - when: [{path: body.model, op: equals, value: black-forest-labs/flux-3-video}]
-        value: '0.17'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-video
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.27'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-video
+      - path: body.resolution
+        op: equals
+        value: 2K
+      value: '0.31'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-video
+      - path: body.resolution
+        op: equals
+        value: 4K
+      value: '0.45'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-video
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.21'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-3-video
+      value: '0.15'
+      times: body.duration
     fallback:
-      value: '10.600000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      value: '9.000000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/black-forest-labs/flux-3-video
-- id: openrouter.x.black-forest-labs-flux-video-upscale
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.black-forest-labs-flux-video-edit
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Black Forest Labs: FLUX Video Edit'
+  summary: FLUX Video Edit [fast] takes a source video and an edit prompt and returns a precisely edited video. Add, remove, or replace objects and characters, rebuild the setting, edit on-screen...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - black-forest-labs/flux-video-edit
+        example: black-forest-labs/flux-video-edit
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 30
+      generate_audio:
+        type: boolean
+        required: false
+        default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/black-forest-labs/flux-video-edit
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: black-forest-labs/flux-video-edit
+      value: '0.03'
+      times: body.duration
+    fallback:
+      value: '0.900000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.black-forest-labs-flux-video-upscale
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -426,78 +791,25 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
-  price:
-    value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
-  provenance:
-    source: rate_card_api
-    source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
-    confidence: unknown
-  settle: null
   docs_url: https://openrouter.ai/black-forest-labs/flux-video-upscale
-- id: openrouter.x.bytedance-seedance-1-5-pro
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'ByteDance: Seedance 1.5 Pro'
-  summary: ByteDance's next-generation audio-visual generation model with a 4.5B parameter Dual-Branch Diffusion Transformer architecture. Seedance 1.5 Pro generates video and audio simultaneously in a single unified pass - eliminating the timing...
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - bytedance/seedance-1-5-pro
-        example: bytedance/seedance-1-5-pro
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 4
-        max: 12
-      resolution:
-        type: string
-        required: false
-        default: 480p
-        enum:
-        - 480p
-        - 720p
-        - 1080p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '1:1'
-        enum:
-        - '1:1'
-        - '3:4'
-        - '9:16'
-        - '9:21'
-        - '4:3'
-        - '16:9'
-        - '21:9'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-    bodyType: json
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/bytedance/seedance-1-5-pro
-- id: openrouter.x.bytedance-seedance-2-0
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.bytedance-seedance-2-0
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -547,18 +859,25 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/bytedance/seedance-2.0
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/bytedance/seedance-2.0
-- id: openrouter.x.bytedance-seedance-2-0-fast
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.bytedance-seedance-2-0-fast
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -606,18 +925,25 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/bytedance/seedance-2.0-fast
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/bytedance/seedance-2.0-fast
-- id: openrouter.x.bytedance-seedance-2-0-mini
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.bytedance-seedance-2-0-mini
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -665,18 +991,312 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/bytedance/seedance-2.0-mini
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/bytedance/seedance-2.0-mini
-- id: openrouter.x.google-veo-3-1
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.bytedance-seedance-2-5-flash
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'ByteDance: Seedance 2.5 Flash'
+  summary: Seedance 2.5 Flash is a video generation model from ByteDance, the faster and lower-cost tier of Seedance 2.5. It supports text-to-video, image-to-video with first-frame and first-and-last-frame control, multimodal reference-to-video, video...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - bytedance/seedance-2.5-flash
+        example: bytedance/seedance-2.5-flash
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: -1
+        max: 30
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 720p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '4:3'
+        - '1:1'
+        - '3:4'
+        - '9:16'
+        - '21:9'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/bytedance/seedance-2.5-flash
+  price:
+    value: null
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: unknown
+  settle: null
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.google-gemini-omni-1-1-flash
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Google: Gemini Omni 1.1 Flash'
+  summary: Gemini Omni 1.1 Flash is Google's native multimodal video generation and editing model, the generally available successor to Gemini Omni Flash Preview. It is suited for text-to-video, image-to-video, first and...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - google/gemini-omni-1.1-flash
+        example: google/gemini-omni-1.1-flash
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 3
+        max: 10
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+        - 4K
+        - 360p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/google/gemini-omni-1.1-flash
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.1-flash
+      - path: body.resolution
+        op: equals
+        value: 360p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.023172'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.1-flash
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.208512'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.1-flash
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.069504'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.1-flash
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.104256'
+      times: body.duration
+    fallback:
+      value: '2.085120001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.google-gemini-omni-1-2-flash
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Google: Gemini Omni 1.2 Flash'
+  summary: Gemini Omni 1.2 Flash is Google's native multimodal video generation and editing model, the successor to Gemini Omni 1.1 Flash. It generates clips up to 15 seconds long with native...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - google/gemini-omni-1.2-flash
+        example: google/gemini-omni-1.2-flash
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 3
+        max: 15
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+        - 4K
+        - 360p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/google/gemini-omni-1.2-flash
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.2-flash
+      - path: body.resolution
+        op: equals
+        value: 360p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.023172'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.2-flash
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.208512'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.2-flash
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.069504'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/gemini-omni-1.2-flash
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.104256'
+      times: body.duration
+    fallback:
+      value: '3.127680001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.google-veo-3-1
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -720,38 +1340,70 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/google/veo-3.1
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1}
-          - {path: body.resolution, op: equals, value: 4K}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.4'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1}
-          - {path: body.resolution, op: equals, value: 4K}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.6'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.2'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.4'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.4'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.6'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.2'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.4'
+      times: body.duration
     fallback:
       value: '4.800000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/google/veo-3.1
-- id: openrouter.x.google-veo-3-1-fast
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.google-veo-3-1-fast
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -795,50 +1447,94 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/google/veo-3.1-fast
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.resolution, op: equals, value: 4K}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.25'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.resolution, op: equals, value: 720p}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.08'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.resolution, op: equals, value: 4K}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.3'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.resolution, op: equals, value: 720p}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.1'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.1'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-fast}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.12'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.25'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.08'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.resolution
+        op: equals
+        value: 4K
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.3'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.1'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.1'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-fast
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.12'
+      times: body.duration
     fallback:
       value: '2.400000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/google/veo-3.1-fast
-- id: openrouter.x.google-veo-3-1-lite
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.google-veo-3-1-lite
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -881,38 +1577,70 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/google/veo-3.1-lite
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-lite}
-          - {path: body.resolution, op: equals, value: 720p}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.03'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-lite}
-          - {path: body.resolution, op: equals, value: 720p}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.05'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-lite}
-          - {path: body.generate_audio, op: equals, value: false}
-        value: '0.05'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: google/veo-3.1-lite}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.08'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-lite
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.03'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-lite
+      - path: body.resolution
+        op: equals
+        value: 720p
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-lite
+      - path: body.generate_audio
+        op: equals
+        value: false
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: google/veo-3.1-lite
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.08'
+      times: body.duration
     fallback:
       value: '0.640000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/google/veo-3.1-lite
-- id: openrouter.x.heygen-avatar-iv
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.heygen-avatar-iv
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -960,6 +1688,8 @@ endpoints:
         note: 'The live rate card marks generate_audio: false for this model. Speech comes from the prompt script (TTS) or an audio input_references item, not this flag.'
       input_references:
         type: array
+        items:
+          type: object
         required: true
         note: 'Avatar IV needs a photo. The live rate card has supported_frame_images: null, so use input_references, not frame_images. Send one OpenRouter image object ({type: image_url, image_url: {url}}) and optionally one audio object ({type: audio_url, audio_url: {url}}) to lip-sync a supplied track.'
         example:
@@ -1020,167 +1750,49 @@ endpoints:
                       title:
                         type: string
                         required: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/heygen/avatar-iv
   price:
     table:
-      - {when: [{path: body.model, op: equals, value: heygen/avatar-iv}], value: '0.05', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/avatar-iv
+      value: '0.05'
+      times: body.duration
     fallback:
       value: '1.500000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-18'
+    checked: '2026-12-21'
     confidence: documented
-  docs_url: https://openrouter.ai/heygen/avatar-iv
-- id: openrouter.x.kwaivgi-kling-v3-0-pro
-  added: '2026-09-04'
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.heygen-heygen-avatar-6
+  added: '2026-12-21'
   platform: video-gen
   domain: models
   method: POST
   path: /videos
-  name: 'Kling: Video v3.0 Pro'
-  summary: Kling v3.0 Pro is Kuaishou's premium video generation model, offering higher visual quality than the Standard tier. It supports text-to-video and image-to-video workflows, with first-frame and last-frame control for precise...
+  name: 'HeyGen: Avatar 6'
+  summary: 'HeyGen: Avatar 6 is HeyGen''s avatar video model for turning a single photo, a short reference video, or both into an expressive, lip-synced talking video driven by a supplied audio...'
   input:
     body:
       model:
         type: string
         required: true
         enum:
-        - kwaivgi/kling-v3.0-pro
-        example: kwaivgi/kling-v3.0-pro
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 3
-        max: 15
-      resolution:
-        type: string
-        required: false
-        default: 720p
-        enum:
-        - 720p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '9:16'
-        - '1:1'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-    bodyType: json
-  price:
-    table:
-      - when:
-          - {path: body.model, op: equals, value: kwaivgi/kling-v3.0-pro}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.168'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: kwaivgi/kling-v3.0-pro}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.112'
-        times: body.duration
-      - when: [{path: body.model, op: equals, value: kwaivgi/kling-v3.0-pro}]
-        value: '0.112'
-        times: body.duration
-    fallback:
-      value: '2.520000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
-    currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-pro
-- id: openrouter.x.kwaivgi-kling-v3-0-std
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Kling: Video v3.0 Standard'
-  summary: Kling v3.0 Standard is a video generation model from Kuaishou. It supports text-to-video and image-to-video workflows, with first-frame and last-frame control for guided scene composition. Clips range from 3 to...
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - kwaivgi/kling-v3.0-std
-        example: kwaivgi/kling-v3.0-std
-      prompt:
-        type: string
-        required: true
-        example: A paper boat crosses a quiet pond at sunrise.
-      duration:
-        type: integer
-        required: false
-        default: 3
-        max: 15
-      resolution:
-        type: string
-        required: false
-        default: 720p
-        enum:
-        - 720p
-      aspect_ratio:
-        type: string
-        required: false
-        default: '16:9'
-        enum:
-        - '16:9'
-        - '9:16'
-        - '1:1'
-      generate_audio:
-        type: boolean
-        required: false
-        default: true
-    bodyType: json
-  price:
-    table:
-      - when:
-          - {path: body.model, op: equals, value: kwaivgi/kling-v3.0-std}
-          - {path: body.generate_audio, op: equals, value: true}
-        value: '0.126'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: kwaivgi/kling-v3.0-std}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.084'
-        times: body.duration
-      - when: [{path: body.model, op: equals, value: kwaivgi/kling-v3.0-std}]
-        value: '0.084'
-        times: body.duration
-    fallback:
-      value: '1.890000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
-    currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-std
-- id: openrouter.x.kwaivgi-kling-video-o1
-  added: '2026-09-04'
-  platform: video-gen
-  domain: models
-  method: POST
-  path: /videos
-  name: 'Kling: Video O1'
-  summary: Kling Video O1 is a video generation model from Kuaishou. It supports text and image inputs with video output, enabling text-to-video and image-to-video workflows. It is suited for cinematic content...
-  input:
-    body:
-      model:
-        type: string
-        required: true
-        enum:
-        - kwaivgi/kling-video-o1
-        example: kwaivgi/kling-video-o1
+        - heygen/heygen-avatar-6
+        example: heygen/heygen-avatar-6
       prompt:
         type: string
         required: true
@@ -1189,38 +1801,245 @@ endpoints:
         type: integer
         required: false
         default: 5
-        max: 10
+        max: 30
       resolution:
         type: string
         required: false
-        default: 720p
+        default: 1080p
         enum:
-        - 720p
+        - 1080p
+        - 2K
+      generate_audio:
+        type: boolean
+        required: false
+        default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/heygen/heygen-avatar-6
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-avatar-6
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.1'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-avatar-6
+      - path: body.resolution
+        op: equals
+        value: 2K
+      value: '0.145'
+      times: body.duration
+    fallback:
+      value: '4.350000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.heygen-heygen-avatar-6-turbo
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'HeyGen: Avatar 6 Turbo'
+  summary: 'HeyGen: Avatar 6 Turbo is the faster, lower-cost variant of HeyGen''s Avatar 6 avatar video model. It turns a single photo, a short reference video, or both into a lip-synced...'
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - heygen/heygen-avatar-6-turbo
+        example: heygen/heygen-avatar-6-turbo
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 30
+      resolution:
+        type: string
+        required: false
+        default: 1080p
+        enum:
+        - 1080p
+        - 2K
+      generate_audio:
+        type: boolean
+        required: false
+        default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/heygen/heygen-avatar-6-turbo
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-avatar-6-turbo
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-avatar-6-turbo
+      - path: body.resolution
+        op: equals
+        value: 2K
+      value: '0.0875'
+      times: body.duration
+    fallback:
+      value: '2.625000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.heygen-heygen-video-1
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'HeyGen: HeyGen Video'
+  summary: HeyGen Video is a general-purpose video generation model from HeyGen. It renders short clips with synthesized audio (dialogue, ambience, and sound effects) in a single call, working from a text...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - heygen/heygen-video-1
+        example: heygen/heygen-video-1
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 30
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 768p
+        - 1080p
+        - 2K
       aspect_ratio:
         type: string
         required: false
-        default: '16:9'
+        default: '21:9'
         enum:
+        - '21:9'
         - '16:9'
-        - '9:16'
+        - '4:3'
         - '1:1'
+        - '3:4'
+        - '9:16'
       generate_audio:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/heygen/heygen-video-1
   price:
     table:
-      - when: [{path: body.model, op: equals, value: kwaivgi/kling-video-o1}]
-        value: '0.112'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-video-1
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.08'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-video-1
+      - path: body.resolution
+        op: equals
+        value: 2K
+      value: '0.095'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-video-1
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.025'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-video-1
+      - path: body.resolution
+        op: equals
+        value: 768p
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: heygen/heygen-video-1
+      value: '0.04'
+      times: body.duration
     fallback:
-      value: '1.120000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      value: '2.850000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/kwaivgi/kling-video-o1
-- id: openrouter.x.minimax-hailuo-2-3
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.minimax-hailuo-2-3
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -1261,19 +2080,34 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/minimax/hailuo-2.3
   price:
     table:
-      - when: [{path: body.model, op: equals, value: minimax/hailuo-2.3}]
-        value: '0.0817'
-        times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: minimax/hailuo-2.3
+      value: '0.0817'
+      times: body.duration
     fallback:
       value: '0.817000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/minimax/hailuo-2.3
-- id: openrouter.x.minimax-hailuo-3
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.minimax-hailuo-3
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -1319,33 +2153,40 @@ endpoints:
         type: boolean
         required: false
         default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/minimax/hailuo-3
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/minimax/hailuo-3
-- id: openrouter.x.openai-sora-2-pro
-  added: '2026-09-04'
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.minimax-hailuo-3-max
+  added: '2026-12-21'
   platform: video-gen
   domain: models
   method: POST
   path: /videos
-  name: 'OpenAI: Sora 2 Pro'
-  summary: OpenAI's flagship video generation model, delivering production-quality video with physics-accurate motion, synchronized audio, and world-state persistence across shots. Sora 2 Pro follows intricate multi-shot instructions while maintaining consistent spatial relationships...
+  name: 'MiniMax: H3 Max'
+  summary: MiniMax H3 Max is a video-generation model from MiniMax, jointly released with fal.ai. Derived through additional training from MiniMax H3, it is designed for faster text-to-video and image-to-video generation with...
   input:
     body:
       model:
         type: string
         required: true
         enum:
-        - openai/sora-2-pro
-        example: openai/sora-2-pro
+        - minimax/hailuo-3-max
+        example: minimax/hailuo-3-max
       prompt:
         type: string
         required: true
@@ -1353,47 +2194,76 @@ endpoints:
       duration:
         type: integer
         required: false
-        default: 4
-        max: 20
+        default: 5
+        max: 15
       resolution:
         type: string
         required: false
-        default: 720p
+        default: 768p
         enum:
-        - 720p
-        - 1080p
+        - 768p
+        - 480p
       aspect_ratio:
         type: string
         required: false
-        default: '16:9'
+        default: '21:9'
         enum:
+        - '21:9'
         - '16:9'
+        - '4:3'
+        - '1:1'
+        - '3:4'
         - '9:16'
       generate_audio:
         type: boolean
         required: false
-        default: true
+        default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/minimax/hailuo-3-max
   price:
     table:
-      - when:
-          - {path: body.model, op: equals, value: openai/sora-2-pro}
-          - {path: body.resolution, op: equals, value: 1080p}
-        value: '0.5'
-        times: body.duration
-      - when:
-          - {path: body.model, op: equals, value: openai/sora-2-pro}
-          - {path: body.resolution, op: equals, value: 720p}
-        value: '0.3'
-        times: body.duration
-      - {when: [{path: body.model, op: equals, value: openai/sora-2-pro}], value: '0.5', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: minimax/hailuo-3-max
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.05'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: minimax/hailuo-3-max
+      - path: body.resolution
+        op: equals
+        value: 768p
+      value: '0.08'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: minimax/hailuo-3-max
+      value: '0.08'
+      times: body.duration
     fallback:
-      value: '10.000000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      value: '1.200000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/openai/sora-2-pro
-- id: openrouter.x.runway-aleph-2
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.runway-aleph-2
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -1435,17 +2305,34 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/runway/aleph-2
   price:
     table:
-      - {when: [{path: body.model, op: equals, value: runway/aleph-2}], value: '0.28', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: runway/aleph-2
+      value: '0.28'
+      times: body.duration
     fallback:
       value: '8.400000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/runway/aleph-2
-- id: openrouter.x.runway-gen-4-5
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.runway-gen-4-5
   added: '2026-09-04'
   platform: video-gen
   domain: models
@@ -1487,24 +2374,122 @@ endpoints:
         type: boolean
         required: false
         default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
+  docs_url: https://openrouter.ai/runway/gen-4.5
   price:
     table:
-      - {when: [{path: body.model, op: equals, value: runway/gen-4.5}], value: '0.12', times: body.duration}
+    - when:
+      - path: body.model
+        op: equals
+        value: runway/gen-4.5
+      value: '0.12'
+      times: body.duration
     fallback:
       value: '1.200000001'
-      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+      note: A request no row prices reserves the model's longest clip at its highest rate.
     currency: USD
-    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
-  docs_url: https://openrouter.ai/runway/gen-4.5
-- id: openrouter.x.x-ai-grok-imagine-video
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.tbc-mischief-1
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'TBC: mischief 1'
+  summary: TBC mischief 1 is the world's first neuron-derived video model from The Biological Computing Co. It supports image to video and is a fast and affordable way to bring ideas...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - tbc/mischief-1
+        example: tbc/mischief-1
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 3
+        max: 5
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 720p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+      generate_audio:
+        type: boolean
+        required: false
+        default: false
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/tbc/mischief-1
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: tbc/mischief-1
+      - path: body.resolution
+        op: equals
+        value: 480p
+      value: '0.005'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: tbc/mischief-1
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.01'
+      times: body.duration
+    fallback:
+      value: '0.050000001'
+      note: A request no row prices reserves the model's longest clip at its highest rate.
+    currency: USD
+    note: Rows quote the provider's rate card; where several of its prices share one request shape, the row holds the highest. The matched row is reserved and the terminal usage.cost settles, including any minimum or fee the rate card leaves out.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: documented
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.x-ai-grok-imagine-video
   added: '2026-09-04'
   platform: video-gen
   domain: models
   method: POST
   path: /videos
   name: 'SpaceXAI: Grok Imagine Video'
-  summary: Grok Imagine Video is SpaceXAI's fast, text-, image-, and reference-conditioned video generation model. It produces short videos (1–15 seconds, 24 fps) at 480p or 720p across seven aspect ratios -...
+  summary: Grok Imagine Video is SpaceXSI's fast, text-, image-, and reference-conditioned video generation model. It produces short videos (1–15 seconds, 24 fps) at 480p or 720p across seven aspect ratios -...
   input:
     body:
       model:
@@ -1541,25 +2526,38 @@ endpoints:
         - '3:4'
         - '3:2'
         - '2:3'
+        - '21:9'
+        - '5:2'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
     bodyType: json
+  docs_url: https://openrouter.ai/x-ai/grok-imagine-video
   price:
     value: null
-    note: The live rate card includes a token, image-input, reference-image, or megapixel-second dimension that the request schema cannot bound with one declarative times field; this row remains BYOK-only.
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
   provenance:
     source: rate_card_api
     source_url: https://openrouter.ai/api/v1/videos/models
-    checked: '2026-09-02'
+    checked: '2026-12-21'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/x-ai/grok-imagine-video
-- id: openrouter.x.x-ai-grok-imagine-video-1-5
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.x-ai-grok-imagine-video-1-5
   added: '2026-09-04'
   platform: video-gen
   domain: models
   method: POST
   path: /videos
   name: 'SpaceXAI: Grok Imagine Video 1.5'
-  summary: Grok Imagine Video 1.5 is a video generation model from SpaceXAI. It creates videos from text prompts, with an optional starting image to guide the scene. It can direct subject...
+  summary: Grok Imagine Video 1.5 is a video generation model from SpaceXSI. It creates videos from text prompts, with an optional starting image to guide the scene. It can direct subject...
   input:
     body:
       model:
@@ -1597,6 +2595,309 @@ endpoints:
         - '3:4'
         - '3:2'
         - '2:3'
+        - '21:9'
+        - '5:2'
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+    bodyType: json
+  docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5
+  price:
+    value: null
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: unknown
+  settle: null
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.x-ai-grok-imagine-video-1-5-lite
+  added: '2026-12-21'
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'SpaceXSI: Grok Imagine Video 1.5 Lite'
+  summary: Grok Imagine Video 1.5 Lite is a faster, lower-cost video generation model from SpaceXSI, distilled from [Grok Imagine Video 1.5](/x-ai/grok-imagine-video-1.5). It supports text-to-video and image-to-video, trading some quality for speed...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - x-ai/grok-imagine-video-1.5-lite
+        example: x-ai/grok-imagine-video-1.5-lite
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 1
+        max: 15
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 720p
+        - 1080p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+        - '3:2'
+        - '2:3'
+        - '21:9'
+        - '5:2'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5-lite
+  price:
+    value: null
+    note: The rate card bills a token, image-input, reference-image or megapixel-second meter the request cannot bound, so treg's key does not serve this tool; a team's own OpenRouter key does.
+  provenance:
+    source: rate_card_api
+    source_url: https://openrouter.ai/api/v1/videos/models
+    checked: '2026-12-21'
+    confidence: unknown
+  settle: null
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-wan-2-6
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Alibaba: Wan 2.6'
+  summary: Alibaba's most advanced video generation model, supporting over 10 visual creation capabilities in a unified system. Wan 2.6 generates 1080p video at 24fps from text, images, reference videos, or audio,...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - alibaba/wan-2.6
+        example: alibaba/wan-2.6
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 10
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-2.6
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.15'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-2.6
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.1'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-2.6
+      value: '0.04'
+      times: body.duration
+    fallback:
+      value: '1.500000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/alibaba/wan-2.6
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.alibaba-wan-2-7
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Alibaba: Wan 2.7'
+  summary: Wan 2.7 is a video generation model from Alibaba. It supports text-to-video, image-to-video with first and last frame control, and reference-to-video, where multiple reference images guide the style and content...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - alibaba/wan-2.7
+        example: alibaba/wan-2.7
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 2
+        max: 10
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+        - '4:3'
+        - '3:4'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: alibaba/wan-2.7
+      value: '0.1'
+      times: body.duration
+    fallback:
+      value: '1.000000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/alibaba/wan-2.7
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.bytedance-seedance-1-5-pro
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'ByteDance: Seedance 1.5 Pro'
+  summary: ByteDance's next-generation audio-visual generation model with a 4.5B parameter Dual-Branch Diffusion Transformer architecture. Seedance 1.5 Pro generates video and audio simultaneously in a single unified pass - eliminating the timing...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - bytedance/seedance-1-5-pro
+        example: bytedance/seedance-1-5-pro
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 4
+        max: 12
+      resolution:
+        type: string
+        required: false
+        default: 480p
+        enum:
+        - 480p
+        - 720p
+        - 1080p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '1:1'
+        enum:
+        - '1:1'
+        - '3:4'
+        - '9:16'
+        - '9:21'
+        - '4:3'
+        - '16:9'
+        - '21:9'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
     bodyType: json
   price:
     value: null
@@ -1607,4 +2908,329 @@ endpoints:
     checked: '2026-09-02'
     confidence: unknown
   settle: null
-  docs_url: https://openrouter.ai/x-ai/grok-imagine-video-1.5
+  docs_url: https://openrouter.ai/bytedance/seedance-1-5-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.kwaivgi-kling-v3-0-pro
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Kling: Video v3.0 Pro'
+  summary: Kling v3.0 Pro is Kuaishou's premium video generation model, offering higher visual quality than the Standard tier. It supports text-to-video and image-to-video workflows, with first-frame and last-frame control for precise...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - kwaivgi/kling-v3.0-pro
+        example: kwaivgi/kling-v3.0-pro
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 3
+        max: 15
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-pro
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.168'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-pro
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.112'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-pro
+      value: '0.112'
+      times: body.duration
+    fallback:
+      value: '2.520000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.kwaivgi-kling-v3-0-std
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Kling: Video v3.0 Standard'
+  summary: Kling v3.0 Standard is a video generation model from Kuaishou. It supports text-to-video and image-to-video workflows, with first-frame and last-frame control for guided scene composition. Clips range from 3 to...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - kwaivgi/kling-v3.0-std
+        example: kwaivgi/kling-v3.0-std
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 3
+        max: 15
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-std
+      - path: body.generate_audio
+        op: equals
+        value: true
+      value: '0.126'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-std
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.084'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-v3.0-std
+      value: '0.084'
+      times: body.duration
+    fallback:
+      value: '1.890000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/kwaivgi/kling-v3.0-std
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.kwaivgi-kling-video-o1
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'Kling: Video O1'
+  summary: Kling Video O1 is a video generation model from Kuaishou. It supports text and image inputs with video output, enabling text-to-video and image-to-video workflows. It is suited for cinematic content...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - kwaivgi/kling-video-o1
+        example: kwaivgi/kling-video-o1
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 5
+        max: 10
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+        - '1:1'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: kwaivgi/kling-video-o1
+      value: '0.112'
+      times: body.duration
+    fallback:
+      value: '1.120000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/kwaivgi/kling-video-o1
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null
+- id: openrouter.openai-sora-2-pro
+  added: '2026-09-04'
+  status: retired
+  status_note: OpenRouter no longer serves this model; a call answers 404 No endpoints found.
+  platform: video-gen
+  domain: models
+  method: POST
+  path: /videos
+  name: 'OpenAI: Sora 2 Pro'
+  summary: OpenAI's flagship video generation model, delivering production-quality video with physics-accurate motion, synchronized audio, and world-state persistence across shots. Sora 2 Pro follows intricate multi-shot instructions while maintaining consistent spatial relationships...
+  input:
+    body:
+      model:
+        type: string
+        required: true
+        enum:
+        - openai/sora-2-pro
+        example: openai/sora-2-pro
+      prompt:
+        type: string
+        required: true
+        example: A paper boat crosses a quiet pond at sunrise.
+      duration:
+        type: integer
+        required: false
+        default: 4
+        max: 20
+      resolution:
+        type: string
+        required: false
+        default: 720p
+        enum:
+        - 720p
+        - 1080p
+      aspect_ratio:
+        type: string
+        required: false
+        default: '16:9'
+        enum:
+        - '16:9'
+        - '9:16'
+      generate_audio:
+        type: boolean
+        required: false
+        default: true
+      previous_job_id:
+        type: string
+        required: false
+        note: Continues a completed job of the same account; refused on treg's key, where the account is shared.
+    bodyType: json
+  price:
+    table:
+    - when:
+      - path: body.model
+        op: equals
+        value: openai/sora-2-pro
+      - path: body.resolution
+        op: equals
+        value: 1080p
+      value: '0.5'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: openai/sora-2-pro
+      - path: body.resolution
+        op: equals
+        value: 720p
+      value: '0.3'
+      times: body.duration
+    - when:
+      - path: body.model
+        op: equals
+        value: openai/sora-2-pro
+      value: '0.5'
+      times: body.duration
+    fallback:
+      value: '10.000000001'
+      note: The highest live SKU multiplied by the model's maximum duration is the global usage-settlement reservation ceiling.
+    currency: USD
+    note: Table rows quote the live rate card. Indistinguishable mode-specific SKUs collapse to the highest rate. The matched row is reserved and the terminal usage.cost settles; observed charges can include a minimum or fee absent from pricing_skus, so a settle may exceed its reserve (reconcile lists overruns).
+  docs_url: https://openrouter.ai/openai/sora-2-pro
+  platform_request:
+    headers.x-api-key: null
+    body.previous_job_id: null

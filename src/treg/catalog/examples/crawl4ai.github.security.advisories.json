@@ -1,0 +1,137 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1689,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-security-advisories: advisories of the GitHub Advisory Database for the npm package next; a project can publish one that is not in it (ask with repo)"
+      ]
+    },
+    "recipe": "github-security-advisories",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AbNPAm_BGHLAGipfnvjYWKISIkKkMMD4kjBLQkXuayr6lVEoEPIG7UyU_tl05RkIdZrZDcKd-DHsaWa563iGqhAsBNHFOmLlDHT3yDrykEhQI24Mrhr8axQWmo1M28FDVPZx0G3SLU-wp9Jj6HDvZQlkoCxRiKHNvNzeN7jz3QxhPlKmAUd2OapP45xWDbD6FAl4kfIcuxv3yDrwUnjyRDZj32CM44XI8Q",
+  "request_id": "req_ed5905bb866881c7",
+  "rows": [
+    {
+      "ghsa_id": "GHSA-f3mh-rxg3-f5g2",
+      "cve_id": "CVE-2026-119346",
+      "url": "https://github.com/advisories/GHSA-f3mh-rxg3-f5g2",
+      "source": "github_advisory_database",
+      "type": "reviewed",
+      "summary": "Next.js: HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes",
+      "description": "Next.js applications that set cookies through `NextResponse` on Edge runtime routes — App Router route handlers and Pages Router Edge API routes — send an internal `x-middleware-set-cookie` header in the public response, duplicating the cookie value and its attributes. This makes HttpOnly cookies, such as session tokens, readable by JavaScript running on the same origin when an application sets a sensitive cookie on an affected response.",
+      "severity": "medium",
+      "cvss_score": 6.0,
+      "cvss_vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "cvss_v4_score": 6.0,
+      "cvss_v4_vector": "CVSS:4.0/AV:N/AC:H/AT:N/PR:N/UI:P/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "cwe_ids": [
+        "CWE-200",
+        "CWE-201"
+      ],
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "first_patched": "15.5.29",
+          "name": "next",
+          "vulnerable_range": ">= 15.0.0, <= 15.5.28"
+        },
+        {
+          "ecosystem": "npm",
+          "first_patched": "16.4.5",
+          "name": "next",
+          "vulnerable_range": ">= 16.0.0, <= 16.4.4"
+        }
+      ],
+      "repository": "https://github.com/vercel/next.js",
+      "references": [
+        "https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2",
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-119346",
+        "… 6 more item(s) truncated"
+      ],
+      "published": "2026-11-19T22:23:21Z",
+      "updated": "2026-11-19T22:23:37Z",
+      "withdrawn": null
+    },
+    {
+      "ghsa_id": "GHSA-7qx7-33qx-rqx2",
+      "cve_id": "CVE-2026-119347",
+      "url": "https://github.com/advisories/GHSA-7qx7-33qx-rqx2",
+      "source": "github_advisory_database",
+      "type": "reviewed",
+      "summary": "Next.js: SVG rejection bypass in the image optimization",
+      "description": "On self-hosted deployments, the Next.js image optimizer (`/_next/image`) can be made to process an attacker-supplied SVG even when SVG support is disabled with `dangerouslyAllowSVG: false` (the default). This reaches an SVG parser the application intended to keep disabled, increasing exposure to denial of service and SVG decoder vulnerabilities.",
+      "severity": "medium",
+      "cvss_score": 6.9,
+      "cvss_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "cvss_v4_score": 6.9,
+      "cvss_v4_vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "cwe_ids": [
+        "CWE-1287"
+      ],
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "first_patched": "15.5.29",
+          "name": "next",
+          "vulnerable_range": ">= 15.0.0, <= 15.5.28"
+        },
+        {
+          "ecosystem": "npm",
+          "first_patched": "16.4.5",
+          "name": "next",
+          "vulnerable_range": ">= 16.0.0, <= 16.4.4"
+        }
+      ],
+      "repository": "https://github.com/vercel/next.js",
+      "references": [
+        "https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2",
+        "https://nvd.nist.gov/vuln/detail/CVE-2026-119347",
+        "… 6 more item(s) truncated"
+      ],
+      "published": "2026-11-19T22:23:06Z",
+      "updated": "2026-11-19T22:23:37Z",
+      "withdrawn": null
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1691,
+  "tool": "github-security-advisories",
+  "usage": {
+    "credits": 0.99
+  }
+}

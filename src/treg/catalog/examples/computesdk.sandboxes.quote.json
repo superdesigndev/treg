@@ -1,0 +1,56 @@
+{
+  "quote": {
+    "ok": true,
+    "providerOrder": [
+      "managed/lithosbox",
+      "managed/amber",
+      "… 33 more item(s) truncated"
+    ],
+    "orderType": "limit",
+    "placement": {
+      "source": "house",
+      "provider": "lithosbox",
+      "region": null,
+      "size": "small",
+      "box": {
+        "provider": "lithosbox",
+        "sizeName": "small"
+      }
+    },
+    "rate": {
+      "usd": 0.0828,
+      "per": "hour"
+    },
+    "rateUsd": {
+      "perSecond": 2.3e-05,
+      "perMinute": 0.00138,
+      "perHour": 0.0828
+    },
+    "estimatedCostUsd": 0.0138,
+    "requiredHoldUsd": 0.0138,
+    "houseSpread": {
+      "strategy": "auto",
+      "accounts": [
+        {
+          "provider": "lithosbox",
+          "region": null,
+          "rate": {
+            "usd": 0.0828,
+            "per": "hour"
+          },
+          "share": 0.389
+        },
+        {
+          "provider": "amber",
+          "region": null,
+          "rate": {
+            "usd": 0.03,
+            "per": "hour"
+          },
+          "share": 0.195
+        },
+        "… 6 more item(s) truncated"
+      ]
+    }
+  }
+}

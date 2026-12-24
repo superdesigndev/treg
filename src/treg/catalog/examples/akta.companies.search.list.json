@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "uuid": "000026e",
+      "name": "Microsoft",
+      "website": "microsoft.com",
+      "product_category": "Cloud Computing & Productivity Software",
+      "company_type": {
+        "code": "public",
+        "label": "Public"
+      }
+    },
+    {
+      "uuid": "00000by",
+      "name": "Goldman Sachs",
+      "website": "goldmansachs.com",
+      "product_category": "Investment Banking & Global Financial Services",
+      "company_type": {
+        "code": "public",
+        "label": "Public"
+      }
+    }
+  ],
+  "filters": {
+    "location.hq.country": [
+      "USA"
+    ]
+  },
+  "sort_by": null,
+  "sort_order": null,
+  "limit": 2,
+  "warnings": [],
+  "skipped_sections": [],
+  "count": 2,
+  "total_count": 1000,
+  "offset": 0,
+  "query_translated": false,
+  "credits_consumed": 0.12
+}

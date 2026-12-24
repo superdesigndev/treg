@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from conftest import make_upstream, verified_signup
+from conftest import make_upstream, verified_signup, seed_teams
 
 from treg import reconcile
 from treg.api import app
@@ -48,6 +48,7 @@ async def c(monkeypatch):
 
 async def _calls(rows: list[dict]) -> None:
     """Seed marketplace telemetry rows. Defaults are a platform-tier dataforseo call."""
+    await seed_teams(*{r.get("org_id", 1) for r in rows})
     async with session_maker() as db:
         for i, r in enumerate(rows):
             db.add(CallRecord(
@@ -64,6 +65,7 @@ async def _calls(rows: list[dict]) -> None:
 
 async def _settles(rows: list[dict]) -> None:
     """Seed settle ledger entries. `amount` is the POSITIVE charge; the column is signed negative."""
+    await seed_teams(*{r.get("org_id", 1) for r in rows})
     async with session_maker() as db:
         for i, r in enumerate(rows):
             db.add(LedgerEntry(
@@ -174,6 +176,16 @@ async def test_spend_backs_the_margin_out_of_the_charge(c: AsyncClient, monkeypa
     async with session_maker() as db:
         out = await reconcile.provider_spend(db, _since())
     assert out["margin"] == 0.25
+    assert out["providers"][0]["provider_cost_est_micro"] == 1000
+    get_settings.cache_clear()
+
+
+async def test_spend_backs_a_tenth_margin_out_to_the_micro(c: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.1")
+    get_settings.cache_clear()
+    await _settles([{"amount": 1100}])
+    async with session_maker() as db:
+        out = await reconcile.provider_spend(db, _since())
     assert out["providers"][0]["provider_cost_est_micro"] == 1000
     get_settings.cache_clear()
 

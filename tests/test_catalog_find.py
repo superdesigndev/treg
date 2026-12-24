@@ -67,6 +67,9 @@ async def test_streams_candidates_then_the_judged_rows(clients, monkeypatch):
     top = second["rows"][0]
     assert top["p"] == 0.91 and top["platform"] and top["capability"] and top["provider_display"]
     assert top["cost"]["type"]
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    assert all(row["platform_eligible"] is cat.platform_eligible(cat.by_id[row["id"]]) for row in second["rows"])
 
     await audit.drain()
     async with session_maker() as s:
@@ -347,6 +350,8 @@ async def test_v2_streams_units_and_the_answer_and_logs_its_readings(clients, mo
     (_, views, kw), = seen
     assert kw["job_criteria"] == F.JOB_CRITERIA and set(kw["extra"]) == {"name", "plat"}
     assert any(v.get("job") for v in views) and [v["id"] for v in views] == [u["id"] for u in first["units"]]
+    options = kw["extra"]["plat"]["criteria"]
+    assert set(options) == {*catalog_store.load().platforms, "none"} and [k for k, v in options.items() if v] == ["none"]
 
     assert second["verdict"] == "strong" and second["engine"] == "v2" and second["reason"] == ""
     assert second["platform"] == {"choice": "people", "confidence": 0.9}

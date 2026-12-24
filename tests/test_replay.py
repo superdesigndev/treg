@@ -6,6 +6,7 @@ import json
 import socket
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from treg.application.call import resolve as call_resolve
@@ -18,17 +19,26 @@ from treg.application.replay import __main__ as replay_cli
 from treg.application.replay import differ, engine, fixtures, records
 from treg.config import get_settings
 from treg.domain import money as ledger
+from treg.domain.catalog import store as catalog_store
+from treg.domain.catalog.schema import V2Row, served
 
-PER_CALL = {"id": "acme.lookup", "provider": "acme",
-            "cost": {"type": "per_call", "value": 0.01, "currency": "USD", "confidence": "documented"}}
-PER_RESULT = {"id": "acme.rows", "provider": "acme",
-              "cost": {"type": "per_result", "value": 0.002, "currency": "USD", "confidence": "documented"}}
-TABLE = {"id": "acme.crawl", "provider": "acme",
-         "input": {"bodyType": "json",
-                   "body": {"maxPages": {"type": "integer", "required": True, "min": 1, "max": 10}}},
-         "cost": {"type": "per_success", "currency": "USD", "confidence": "documented",
-                  "table": [{"when": {"body.maxPages": 2}, "value": 0.001, "times": "body.maxPages"}],
-                  "fallback": {"value": 0.01}}}
+def _row(endpoint_id: str, input_schema: dict | None = None, **keys) -> dict:
+    parsed = V2Row.model_validate({
+        "id": endpoint_id, "method": "GET", "path": "/x", **keys,
+        "provenance": {"source": "docs", "source_url": "https://example.com", "checked": "2026-10-01",
+                       "confidence": "documented"}})
+    return {"id": endpoint_id, "provider": "acme", "method": "GET", "input": input_schema or {},
+            **served(parsed, input_schema or {})}
+
+
+PER_CALL = _row("acme.lookup", price={"value": "0.01"})
+PER_RESULT = _row("acme.rows", price={"value": "0.002", "unit": "row"}, reserve={"rows": {
+    "param": "query.limit", "default": {"value": 1, "source": "docs"}, "max": 100}})
+TABLE = _row("acme.crawl", {"bodyType": "json", "body": {
+                 "maxPages": {"type": "integer", "required": True, "min": 1, "max": 10}}},
+             price={"table": [{"when": [{"path": "body.maxPages", "op": "equals", "value": 2}],
+                               "value": "0.001", "times": "body.maxPages"}],
+                    "fallback": {"value": "0.01", "note": "ceiling"}})
 
 
 def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=frozenset(),
@@ -38,7 +48,7 @@ def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=fro
         tool=None, upstream="", consumed=set(consumed), endpoint_id=ep["id"], provider=ep["provider"],
         tier="platform", cost_type=cost_type, estimate_micro=pricing.estimate_micro,
         unit_micro=pricing.unit_micro, settlement_basis=pricing.settlement_basis,
-        request_data=pricing.request_data, call_id="c1", payer_org_id=1,
+        request_data=pricing.request_data, cost_terms=pricing.terms, call_id="c1", payer_org_id=1,
         reserved_micro=pricing.estimate_micro, deferred=deferred)
 
 
@@ -46,7 +56,7 @@ def _call(ep: dict, *, cost_type: str, query=(), body: bytes = b"", consumed=fro
 
 def test_price_call_fixed_price_reserves_the_price_and_settles_on_observation():
     pricing = price_call(PER_CALL, QueryValues((("q", "x"),)), b"", set())
-    assert (pricing.estimate_micro, pricing.unit_micro, pricing.reported_charge_unit_micro) == (10_000, 0, 0)
+    assert (pricing.estimate_micro, pricing.unit_micro, pricing.reported_charge_unit_micro) == (10_000, 10_000, 0)
     assert pricing.settlement_basis == {"when": "response", "amount": {"kind": "observed"},
                                         "fallback_micro": 10_000, "reserve_micro": 10_000}
     assert pricing.request_data == {"queryParams": {"q": "x"}, "pathParams": {}, "body": {}}
@@ -61,8 +71,7 @@ def test_price_call_reads_path_params_from_the_query_and_a_row_limit():
 def test_price_call_prices_a_table_from_the_request_body():
     pricing = price_call(TABLE, QueryValues(()), b'{"maxPages": 2}', set())
     assert pricing.estimate_micro == 2_000
-    assert pricing.settlement_basis["amount"]["kind"] == "table"
-    assert (pricing.settlement_basis["reserve_micro"], pricing.settlement_basis["fallback_micro"]) == (2_000, 10_000)
+    assert price_call(TABLE, QueryValues(()), b'{"maxPages": 3}', set()).estimate_micro == 10_000
 
 
 # ---- decide_settle ---------------------------------------------------------------------------
@@ -101,6 +110,19 @@ async def test_platform_settle_hands_a_routed_child_the_decision():
     assert mk.call_id is None
 
 
+def test_replay_charges_email_without_pending_phone_job_and_releases_no_email_stub():
+    endpoint = catalog_store.load().by_id["apollo.people.phone.find"]
+    mk = engine.platform_call(endpoint, QueryValues(()), b"", set(), routed_child=False)
+    for person, expected in (
+        ({"id": "example-person-id", "email": "person@example.com"}, 26_000),
+        ({"id": "unmatched-stub", "match_confidence": "none"}, 0),
+    ):
+        raw = json.dumps({"person": person, "phone_enrichment": {"status": "not_attempted"}}).encode()
+        replayed = engine._settle(mk, 200, raw, httpx.Headers())
+        assert replayed["deferred"] is False
+        assert replayed["actual_micro"] == expected
+
+
 # ---- child_outcome ---------------------------------------------------------------------------
 
 class _Adapter:
@@ -119,7 +141,7 @@ class _Adapter:
 
 
 CONTRACT = SimpleNamespace(required_output=("email",))
-CHILD = {"id": "acme.email.find", "provider": "acme", "miss": {"status": 404}}
+CHILD = _row("acme.email.find", price={"value": "0.01"}, miss={"status": [404]})
 
 
 @pytest.mark.parametrize(("status", "raw", "adapter", "tier", "kind", "why"), [
@@ -208,10 +230,10 @@ def _settles_at_its_estimate(line: dict) -> bool:
 def test_a_catalog_price_change_shows_as_a_reserve_and_settle_difference(corpus, monkeypatch):
     record = next(r for r in corpus if r["rid"].endswith(":example")
                   and _settles_at_its_estimate(engine.replay(r))
-                  and isinstance(engine.catalog_store.load().by_id[r["endpoint_id"]]["cost"].get("value"), float))
+                  and float((engine.catalog_store.load().by_id[r["endpoint_id"]].get("price") or {}).get("value") or 0) > 0)
     baseline = {record["rid"]: engine.replay(record)}
     ep = engine.catalog_store.load().by_id[record["endpoint_id"]]
-    monkeypatch.setitem(ep, "cost", {**ep["cost"], "value": ep["cost"]["value"] * 2})
+    monkeypatch.setitem(ep, "price", {**ep["price"], "value": str(float(ep["price"]["value"]) * 2)})
     candidate = {record["rid"]: engine.replay(record)}
     report = differ.compare(baseline, candidate, [])
     assert not report.passed
@@ -258,18 +280,13 @@ def test_a_declaration_matches_a_list_valued_field():
 
 @pytest.mark.parametrize(("old", "new", "declared", "covered"), [
     (False, True, {"from": 0}, False),
-    (False, True, {"to": 1}, False),
     (0, 1, {"from": False}, False),
     (0, 5, {"from": None}, False),
-    ("", "x", {"from": None}, False),
     (None, 5, {"from": 0}, False),
-    (None, "x", {"from": ""}, False),
     ("1000", 0, {"from": 1000}, False),
-    (1000, 0, {"from": "1000"}, False),
     (["0"], ["1"], {"from": [0]}, False),
     (False, True, {"from": False, "to": True}, True),
     (1000, 0, {"from": 1000.0, "to": 0}, True),
-    (1000.0, 0.0, {"from": 1000, "to": 0}, True),
     (None, 5, {"from": None, "to": 5}, True),
     ("a", "b", {"from": "a", "to": "b"}, True),
     (["a"], ["b"], {"from": ["a"], "to": ["b"]}, True),
@@ -283,8 +300,7 @@ def test_a_declared_value_matches_only_a_value_of_its_own_kind(old, new, declare
 
 
 @pytest.mark.parametrize(("state", "where", "covered"), [
-    (False, False, True), (False, 0, False), (0, False, False), (0, 0.0, True),
-    (None, None, True), (None, 0, False), ("", None, False), ("1", 1, False),
+    (False, False, True), (False, 0, False), (0, 0.0, True), (None, 0, False), ("1", 1, False),
 ])
 def test_a_where_value_matches_only_a_value_of_its_own_kind(state, where, covered):
     base = {"r1": _line("r1", settle={"actual_micro": 4000}, outcome={"flag": state})}

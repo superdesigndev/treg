@@ -36,12 +36,12 @@ def _now() -> datetime:
 
 async def _record(endpoint_id: str | None, status: int, ms: int | None = 100, *, ago: timedelta,
                   refused_by: str | None = None, hit: bool | None = None, cost: int | None = None,
-                  verdict: str | None = None) -> int:
+                  verdict: str | None = None, outcome: str | None = None) -> int:
     async with session_maker() as db:
         row = CallRecord(org_id=1, user_email="a@b.c", tool_name=endpoint_id or "plain", method="GET",
                          path="/x", status_code=status, endpoint_id=endpoint_id, duration_ms=ms,
                          refused_by=refused_by, hit=hit, cost_observed_micro=cost, verdict=verdict,
-                         created_at=_now() - ago)
+                         outcome=outcome, created_at=_now() - ago)
         db.add(row)
         await db.commit()
         return row.id
@@ -488,6 +488,145 @@ async def test_an_empty_answer_counts_against_a_strict_capability_on_both_paths(
     assert folded[plain]["ok_rate"] == live[plain]["ok_rate"] == 1.0
 
 
+async def test_a_rows_own_outcome_decides_before_its_status_on_both_paths(clients):
+    """A v2 row's `outcome` is read before the status: a 4xx it declares a miss is judged as a
+    miss, and a 2xx it declares an error is no success but, like a 4xx, is not held against the
+    provider; `not_found` decides nothing. Rows without it keep the status rule, so the fold and
+    the live query agree on a window that mixes both."""
+    from treg.domain.catalog import store as catalog_store
+    strict, plain = "branddev.web.scrape", EP
+    assert catalog_store.empty_is_failure(strict) and not catalog_store.empty_is_failure(plain)
+    old = timedelta(days=2)
+    for _ in range(3):
+        await _record(strict, 200, 100, ago=old, hit=True, outcome="hit")
+    await _record(strict, 200, 100, ago=old, hit=False, outcome="miss")       # blocked: fails here
+    await _record(strict, 200, 100, ago=old, hit=False, outcome="not_found")  # the target's 404
+    await _record(strict, 200, 100, ago=old, outcome="error")                 # maybe the caller's
+    await _record(strict, 200, 100, ago=old, hit=False, outcome="error")      # and found nothing
+    await _record(strict, 400, 100, ago=old, hit=False, outcome="miss")       # a declared 4xx miss
+    await _record(strict, 200, 100, ago=old, hit=False)                       # before the column
+    await _record(strict, 429, 100, ago=old)                                  # undecided status
+    for _ in range(4):
+        await _record(plain, 200, 100, ago=old, hit=True, outcome="hit")
+    await _record(plain, 404, 100, ago=old, hit=False, outcome="miss")        # nothing found: answered
+    await _record(plain, 200, 100, ago=old, outcome="error")
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([strict, plain])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([strict, plain])
+    assert folded == live
+    assert live[strict]["samples"] == 10 and live[strict]["decided"] == 7
+    assert live[strict]["ok_rate"] == round(3 / 7, 4)
+    assert live[plain]["samples"] == 6 and live[plain]["decided"] == 5
+    assert live[plain]["ok_rate"] == 1.0
+
+
+async def test_a_failed_outcome_counts_against_the_endpoint_on_both_paths(clients):
+    """`failed` is the provider's own failure under a 4xx (its declared failure body, or treg's own
+    key refused): held against the endpoint whatever the status, while the same status without it
+    stays the caller's. The fold and the live query agree."""
+    old = timedelta(days=2)
+    for _ in range(6):
+        await _record(EP, 200, 100, ago=old)
+    for _ in range(2):
+        await _record(EP, 400, 100, ago=old, outcome="failed")
+    await _record(EP, 403, 100, ago=old, outcome="failed")
+    await _record(EP, 400, 100, ago=old)
+    await _record(EP, 403, 100, ago=old)
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([EP])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([EP])
+    assert folded == live
+    assert live[EP]["samples"] == 11 and live[EP]["decided"] == 9
+    assert live[EP]["ok_rate"] == round(6 / 9, 4)
+    from treg.domain.catalog.stats import decided
+    assert decided(400, None, "failed", False) == decided(403, None, "failed", True) == (False, True)
+
+
+async def test_a_tool_whose_misses_alone_get_a_hit_is_rated_by_its_own_outcome(clients):
+    """No adapter and an error status for a miss: the misses carry `hit=False`, the finds nothing.
+    The row's `outcome` decides both where it can tell an empty 2xx, a miss stored without one is
+    left out with the finds beside it, and a tool that cannot tell has no rate instead of 0%."""
+    from treg.domain.catalog.results import hit_source
+    judged, untold, adapted = "getxapi.x.post.detail", "lever.postings.get", EP2
+    assert [hit_source(e) for e in (judged, untold, adapted)] == ["outcome", "none", "adapter"]
+    old = timedelta(days=2)
+    for ep in (judged, untold, adapted):
+        for _ in range(18):
+            await _record(ep, 200, 100, ago=old, hit=True if ep == adapted else None, outcome="hit")
+        for _ in range(5):
+            await _record(ep, 404, 100, ago=old, hit=False, outcome="miss")
+        await _record(ep, 200, 100, ago=old, hit=False if ep == adapted else None, outcome="miss")
+        for _ in range(4):
+            await _record(ep, 404, 100, ago=old, hit=False)     # before the column
+        for _ in range(3):
+            await _record(ep, 200, 100, ago=old)                # a team's own key: nothing judged
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([judged, untold, adapted])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([judged, untold, adapted])
+    assert folded == live
+    assert (live[judged]["hit_rate"], live[judged]["hit_samples"]) == (0.75, 24)
+    assert (live[untold]["hit_rate"], live[untold]["hit_samples"]) == (None, 0)
+    assert (live[adapted]["hit_rate"], live[adapted]["hit_samples"]) == (round(18 / 28, 4), 28)
+    assert {live[e]["ok_rate"] for e in live} == {1.0}, "only the hit rate reads it"
+
+
+async def test_a_day_repair_reads_the_same_hit_source_as_the_fold(clients):
+    ep, at = "getxapi.x.post.detail", _now()
+    for outcome, hit in [("hit", None)] * 3 + [("miss", False)]:
+        await _record(ep, 200 if hit is None else 404, 100, ago=timedelta(days=2), hit=hit, outcome=outcome)
+    await catalog_stats.refresh(session_maker, now=at)
+    day = (at - timedelta(days=2)).strftime("%Y-%m-%d")
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        bucket.hits = bucket.hit_decided = 0
+        await mark_dirty(db, [(ep, day)], now=at)
+        await db.commit()
+    assert (await catalog_stats.refresh(session_maker, now=at))["repaired"] == 1
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        assert (bucket.hits, bucket.hit_decided) == (3, 4)
+
+
+def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
+    from treg.domain.catalog.results import judged_outcome
+    retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
+    child = {"routed_child": True}
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry, **child) == "failed"
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, b'{"detail":{"message":"bad uniqueId"}}', **child) is None
+    assert judged_outcome("tikhub.twitter-web-fetch-search-timeline", 400, retry, **child) == "failed"
+    assert judged_outcome("greenhouse.companies.jobs", 400, retry, **child) is None     # another provider's row
+    # a direct call: the caller's own request can draw this answer, so it is stored as any 4xx is
+    assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) is None
+
+
+def test_a_declaration_judges_only_what_it_decides():
+    """`judged_outcome` speaks for the row's declaration: a status it does not name stays with the
+    status rule."""
+    import json
+
+    from treg.domain.catalog.results import judged_outcome
+    scrape = "branddev.web.scrape"
+
+    def answer(fmt: str, **part) -> bytes:
+        empty = {"requested": False, "success": None, "data": None}
+        doc = {f: dict(empty) for f in ("markdown", "html", "images", "screenshot")}
+        doc[fmt] = {"requested": True, **part}
+        return json.dumps(doc).encode()
+
+    assert judged_outcome(scrape, 200, answer("markdown", success=True, data="# page")) == "hit"
+    assert judged_outcome(scrape, 200, answer("screenshot", success=True, data="data:image/png;base64,AA")) == "hit"
+    assert judged_outcome(scrape, 200, answer("html", success=False, error_code="NOT_FOUND")) == "not_found"
+    assert judged_outcome(scrape, 200, answer("markdown", success=False, error_code="WEBSITE_NOT_FOUND")) == "not_found"
+    assert judged_outcome(scrape, 200, answer("markdown", success=False, error_code="WEBSITE_BLOCKED")) == "miss"
+    assert judged_outcome(scrape, 200, b'{"error": "bad key"}') == "error"
+    assert judged_outcome(scrape, 429, b'{"message": "slow down"}') is None
+    assert judged_outcome("greenhouse.companies.jobs", 404, b'{"status": 404}') == "miss"   # declared
+    assert judged_outcome("greenhouse.companies.jobs", 500, b'{}') is None
+
+
 def test_an_error_named_inside_a_200_is_a_miss_for_the_hit_verdict():
     from treg.domain.catalog.results import Result, classify
     assert Result("error", "provider_error", empty=True).hit is False   # an error and nothing found
@@ -495,7 +634,7 @@ def test_an_error_named_inside_a_200_is_a_miss_for_the_hit_verdict():
     page = b'{"results":[{"url":"https://x.test/a","text":"' + b"word " * 50 + b'"}],"errors":[{"url":"https://x.test/b","error":"page_not_found"}]}'
     gone = b'{"results":[],"errors":[{"url":"https://x.test/b","error":"page_not_found","status":404}]}'
     assert classify("tinyfish.web.fetch", 200, gone).hit is False
-    assert classify("tinyfish.web.fetch", 200, page).hit is None
+    assert classify("tinyfish.web.fetch", 200, page).hit is True, "a failed URL beside a page is still a page found"
     assert Result("error", "http_error").hit is None           # a failed call has no verdict
     assert Result("found", "adapter_hit").hit is True and Result("empty", "adapter_miss").hit is False
 

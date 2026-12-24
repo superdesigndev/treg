@@ -2,16 +2,19 @@
 
 import logging
 import re
+import secrets
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, exists, func, update
+from sqlalchemy import delete, exists, func, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlmodel import select
 
-from ...infra import kv
+from ... import ratestore
+from ...infra import kv, team_guard
 from ...models import (
     AgentPayer,
     AgentPayment,
@@ -22,10 +25,12 @@ from ...models import (
     ShowcaseVote,
     ShowcaseWeek,
     AdConversion,
+    AffiliateBonus, AffiliateLead,
     ApiKey,
     ApiKeyEvent,
     ApiKeySpendDay,
     CallUsageDay,
+    RoutedCostDay,
     ArchiveEndpointStat,
     ArchiveKey,
     ArchiveKeyOrg,
@@ -37,6 +42,8 @@ from ...models import (
     Bundle,
     CallRecord,
     CallTask,
+    EndUser,
+    EndUserJob,
     CapabilityPin,
     CreditBlock,
     DenyRule,
@@ -47,6 +54,7 @@ from ...models import (
     EnterpriseSSOIdentity,
     Feedback,
     CallCharge,
+    CallComparison,
     CallMark,
     CallReview,
     Media,
@@ -69,19 +77,24 @@ from ...models import (
     ProviderResource,
     Referral,
     RunRecord,
+    SearchLog,
     Secret,
     TagBudget,
     TagSpend,
+    TagSpendDay,
     TableDoc,
     TeamDatabase,
     Tool,
     ToolRequest,
+    TrialUsage,
     User,
     WebArenaRun,
 )
+from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
-from ..identity.access import PAYER_DOMAIN, _membership_by_token, _resolve_org, lock_user
+from ..identity.access import lock_user, membership_by_token, org_by_slug, require_no_memberships, resolve_org
+from ..identity.emails import AGENT_DOMAIN, PAYER_DOMAIN
 
 
 MAX_OWNED_TEAMS = 10
@@ -101,8 +114,21 @@ async def require_owned_team_slot(db: AsyncSession, user_id: int) -> None:
         raise OwnedTeamLimitReached
 
 
-def _slugify(text: str) -> str:
+def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "org"
+
+
+INVITE_NS = "invite_send"
+MAX_INVITES_PER_DAY = 20
+
+
+async def take_invite_slot(db: AsyncSession, org_id: int, user_id: int) -> bool:
+    """Count one invite against the team's and the inviting account's daily limit, or return False
+    with nothing counted. The slot is taken when the caller commits."""
+    await ratestore.sweep(db, INVITE_NS)
+    return await ratestore.rate_check(
+        db, INVITE_NS, [(f"org:{org_id}", MAX_INVITES_PER_DAY), (f"u:{user_id}", MAX_INVITES_PER_DAY)],
+        86400, atomic=True)
 
 
 async def _slug_taken(slug: str, db: AsyncSession) -> bool:
@@ -111,11 +137,27 @@ async def _slug_taken(slug: str, db: AsyncSession) -> bool:
         (Org.slug == slug) | (Org.previous_slug == slug)).limit(1))).first() is not None
 
 
-async def _unique_slug(base: str, db: AsyncSession) -> str:
-    slug, i = base, 2
-    while await _slug_taken(slug, db):
-        slug, i = f"{base}-{i}", i + 1
-    return slug
+SLUG_NUMBERED_TRIES = 9
+_SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789"
+
+
+def _random_slug(base: str) -> str:
+    suffix = "".join(secrets.choice(_SLUG_ALPHABET) for _ in range(6))
+    return f"{base[:SLUG_LEN[1] - len(suffix) - 1].rstrip('-')}-{suffix}"
+
+
+async def unique_slug(base: str, db: AsyncSession) -> str:
+    """A free slug in two queries: the base, then base-2 .. base-9, else a random suffix.
+
+    A popular name never costs one query per team that already took it. A slug claimed between
+    this check and the insert fails on the unique index, and the caller retries."""
+    candidates = [base] + [f"{base}-{i}" for i in range(2, SLUG_NUMBERED_TRIES + 1)]
+    taken = set((await db.execute(select(Org.slug).where(Org.slug.in_(candidates)))).scalars()) | set(
+        (await db.execute(select(Org.previous_slug).where(Org.previous_slug.in_(candidates)))).scalars())
+    for slug in candidates:
+        if slug not in taken:
+            return slug
+    return _random_slug(base)
 
 
 MAX_ORG_NAME = 80
@@ -178,18 +220,19 @@ async def rename_org(db: AsyncSession, org: Org, *, name: str | None = None, slu
             raise ValueError("name must not be empty")
         org.name = name[:MAX_ORG_NAME]
     if slug is not None and slug != org.slug:
-        if slug != _slugify(slug) or not SLUG_LEN[0] <= len(slug) <= SLUG_LEN[1]:
+        if slug != slugify(slug) or not SLUG_LEN[0] <= len(slug) <= SLUG_LEN[1]:
             raise ValueError(
                 f"slug must be {SLUG_LEN[0]}-{SLUG_LEN[1]} lowercase letters, digits or hyphens")
-        if slug.startswith("sbx-"):  # the sandbox-team shape (onboard/sandbox.py) is privilege-shaped
+        if slug.startswith("sbx-"):  # the removed landing sandbox's team shape; its rows may remain
             raise ValueError("slug prefix 'sbx-' is reserved")
         if slug != org.previous_slug and await _slug_taken(slug, db):
             raise ValueError("slug is taken")
         org.previous_slug, org.slug = org.slug, slug
 
 
-async def _make_org_membership(
-    db: AsyncSession, user: User, name: str, slug_base: str, role: str, webhook_url: str | None = None
+async def make_org_membership(
+    db: AsyncSession, user: User, name: str, slug_base: str, role: str, webhook_url: str | None = None,
+    *, first_team_only: bool = False,
 ) -> tuple[Org, str]:
     """Create an Org + human Membership with only its signed default credential.
 
@@ -197,9 +240,12 @@ async def _make_org_membership(
     identity token preserves the existing create-org response contract without manufacturing a
     second, hash-backed ``legacy_human`` key for a brand-new membership. Caller commits.
     """
+    slug = await unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
-    org = Org(name=name, slug=await _unique_slug(slug_base, db))
+        if first_team_only:
+            await require_no_memberships(db, user.id)
+    org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
     membership = Membership(
@@ -217,6 +263,53 @@ async def _make_org_membership(
     return org, token
 
 
+class AgentConflict(Exception):
+    """A roster name cannot safely identify one agent in this team."""
+
+
+def agent_name(org: Org, email: str) -> str:
+    """The roster shows the full local part once the original slug is no longer an alias."""
+    local = email.split("@", 1)[0]
+    for slug in (org.slug, org.previous_slug):
+        prefix = f"agent-{slug}-"
+        if slug and local.startswith(prefix):
+            return local[len(prefix):]
+    return local
+
+
+async def agent_membership(
+    db: AsyncSession, org: Org, shown: str, *, created_by: str,
+) -> tuple[User, Membership, bool]:
+    """Resolve a roster name in this team or create a new identity. Caller commits."""
+    target = f"agent-{org.slug}-{shown}@{AGENT_DOMAIN}"
+    candidates = {target, f"{shown}@{AGENT_DOMAIN}"}
+    if org.previous_slug:
+        candidates.add(f"agent-{org.previous_slug}-{shown}@{AGENT_DOMAIN}")
+    rows = await db.execute(
+        select(User, Membership).join(Membership, Membership.user_id == User.id)
+        .where(Membership.org_id == org.id, User.email.in_(candidates))
+    )
+    matches = [(user, member) for user, member in rows if agent_name(org, user.email) == shown]
+    if len(matches) > 1:
+        raise AgentConflict("multiple agents have this name. Rotate by exact key ID")
+    if matches:
+        user, member = matches[0]
+        shared = select(Membership.id).where(Membership.user_id == user.id, Membership.org_id != org.id)
+        if await db.scalar(select(shared.exists())):
+            raise AgentConflict("this agent identity is shared across teams. Rotate by exact key ID")
+        return user, member, False
+
+    if await db.scalar(select(User.id).where(User.email == target)) is not None:
+        raise AgentConflict("agent name conflicts with an existing identity. Please choose another name")
+    user = User(email=target)
+    db.add(user)
+    await db.flush()
+    member = Membership(user_id=user.id, org_id=org.id, token_hash="", created_by=created_by)
+    db.add(member)
+    await db.flush()
+    return user, member, True
+
+
 async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
     """Stage the team of one agent payer wallet on one network
     (docs/context/architecture/agent-payments.md): a machine user on the unroutable payer domain, a
@@ -229,7 +322,7 @@ async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
         user = User(email=email, onboarded=True)
         db.add(user)
         await db.flush()
-    org = Org(name=f"Payer {address[:10]}", slug=await _unique_slug(f"payer-{address[2:12]}", db))
+    org = Org(name=f"Payer {address[:10]}", slug=await unique_slug(f"payer-{address[2:12]}", db))
     db.add(org)
     await db.flush()
     db.add(Membership(user_id=user.id, org_id=org.id, role="member", token_hash=""))
@@ -238,24 +331,35 @@ async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
     return org
 
 
+async def visible_orgs(user_id: int, x_treg_token: str, x_treg_org: str, treg_session: str,
+                       db: AsyncSession) -> list[dict]:
+    """The caller's memberships, narrowed to its one team when it signed in through that team's SSO."""
+    orgs = await list_user_orgs(user_id=user_id, x_treg_token=x_treg_token, x_treg_org=x_treg_org, db=db)
+    sso_org_id = ((sess.read_identity_claims(x_treg_token) or {}).get("sso_org_id")
+                  if x_treg_token else (sess.read_session_claims(treg_session) or {}).get("sso_org_id"))
+    return orgs if sso_org_id is None else [org for org in orgs if org["org_id"] == sso_org_id]
+
+
 async def list_user_orgs(
     *, user_id: int, x_treg_token: str, x_treg_org: str, db: AsyncSession,
 ) -> list[dict]:
     # Active means the membership token's org, or the browser/identity token's selected org.
-    current: int | None = None
-    if x_treg_token and (membership := await _membership_by_token(x_treg_token, db)):
+    claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
+    if x_treg_token and claims is None:
+        membership = await membership_by_token(x_treg_token, db)
+        if membership is None or membership.user_id != user_id:
+            return []
         current = membership.org_id
+        memberships = [membership]
     else:
-        claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
-        # A newly typed Default key is authoritative for its team. Legacy unmarked identity tokens
-        # keep header-first selection during the migration window.
-        ref = ((claims or {}).get("org", "") if (claims or {}).get("scope") == sess.TEAM_SCOPE
-               else x_treg_org or (claims or {}).get("org", ""))
-        org = await _resolve_org(ref, db)
+        if sess.is_default_key(claims) and (claims.get("scope") == sess.TEAM_SCOPE or not x_treg_org):
+            org = await org_by_slug(claims["org"], db)
+        else:
+            org = await resolve_org(x_treg_org, db)
         current = org.id if org else None
-    memberships = (
-        await db.execute(select(Membership).where(Membership.user_id == user_id))
-    ).scalars().all()
+        memberships = (
+            await db.execute(select(Membership).where(Membership.user_id == user_id))
+        ).scalars().all()
     org_ids = [membership.org_id for membership in memberships]
     # Batch org and tool-count reads for the org switcher; per-membership queries make this N+1.
     orgs = {
@@ -276,10 +380,12 @@ async def list_user_orgs(
         out.append({
             "org_id": org.id,
             "slug": org.slug,
+            "previous_slug": org.previous_slug,
             "name": org.name,
             "role": membership.role,
             "active": org.id == current,
             "demo": org.demo,
+            "end_users_enabled": org.end_users_enabled,
             "tool_count": tool_counts.get(org.id, 0),
             "avatar_key": org.avatar_key,
         })
@@ -291,32 +397,57 @@ async def list_user_orgs(
 ORG_SCOPED_MODELS = (
     ArenaEvaluation, ArenaRun, WebArenaRun,
     TableDoc, TeamDatabase,
-    Tool, Secret, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
+    Tool, Secret, EndUserJob, EndUser, Bundle, PendingOAuth, CallRecord, RunRecord, Invite, DenyRule, Project,
     ApiKeyEvent, ApiKey,
     ApiKeySpendDay,  # the spend rollup: a deleted team's history goes with it
     CallUsageDay,  # the call usage rollup, likewise
+    RoutedCostDay,  # the routed cost fold, likewise
     ShowcaseWeek, ShowcaseCursor,  # the /showcase activity rows: a deleted team's go with it
     CapabilityPin,
     OrgFlowControlVersion,  # configuration history belongs to the deleted team
     TagBudget,
     MemberSpend,  # likewise: its rows reference a Hold
     TagSpend,  # before the money tables it attributes: its rows reference a Hold that is about to go
+    TagSpendDay,  # the tag spend rollup: a deleted team's history goes with it
     CallCharge,  # calls not yet applied to the blocks that are about to go
     CallTask, AsyncResourceRecord, ProviderResource, AsyncTaskRecord, LedgerEntry, Hold, CreditBlock,
     OAuthCode, OAuthRefresh,   # grants naming a team that no longer exists
     IdempotentCall,            # a remembered answer belongs to the team that paid for it
     ToolRequest,  # attribution rows go with the team; anonymous filings carry no org_id and stay
     Feedback,
+    SearchLog,
     HubListing,   # a tool's search listing goes with the team that asked for it
     HubTool,      # a maker's published tools go with the team that owned them
     CallReview,
+    CallComparison,  # historical comparisons
     CallMark,
     Media,        # hosted reference files expire on their own; a deleted team's go now
     AdConversion,  # pending Google Ads conversions belong to the team they'd be attributed to
+    AffiliateLead,  # the team's affiliate attribution goes with it
+    AffiliateBonus,  # and the partner offer's decisions on its payments
     EnterpriseSSOIdentity, EnterpriseSSOBlock, EnterpriseDirectoryUser, EnterpriseSSOAudit, EnterpriseSSO,
     AgentPayment, AgentPayer,  # an agent payer's proofs and its address binding
     Membership,   # last: it is what makes the caller a member of the org being deleted
 )
+
+
+# Tables that name their team with no foreign key (data-model.md, "Call-path tables have no
+# foreign key to `org`"). `cascade_delete_org` deletes them through ORG_SCOPED_MODELS and once
+# more after the team row is gone, for the rows a call committed while the deletion waited.
+ORG_ROWS_WITHOUT_FOREIGN_KEY = (Hold, IdempotentCall, TagSpend, TagSpendDay, LedgerEntry, CallRecord,
+                                CallComparison, TrialUsage, RoutedCostDay)
+# Of those, the tables deleted ONLY in that last pass, under the team's guard: their writers take
+# the guard shared before they lock a row, so deleting their rows in the walk, before the guard,
+# would take the two locks in the opposite order and could deadlock with them.
+ORG_ROWS_AFTER_GUARD_ONLY = (TrialUsage,)
+# Tables with copies of `callrecord` rows while its partitioned replacement is prepared and just
+# after it took the name (`application/call_record_partitions.py`). They have no model.
+CALL_RECORD_COPIES = ("callrecord_partitioned", "callrecord_legacy")
+# A team deletion holds this transaction advisory lock shared from before its last delete of call
+# records to its commit; a copy batch holds it exclusive. So a batch commits before those deletes
+# read the copies, or reads the call records after the deletion committed. A constant no other
+# advisory lock uses.
+CALL_RECORD_COPY_LOCK_KEY = 0x63726564
 
 
 ARCHIVE_PRIVATE_SCOPES = ("org", "conn")
@@ -342,7 +473,8 @@ async def private_archive_key_ids(db: AsyncSession, org_id: int, *, limit: int |
 async def archive_mark_hashes(db: AsyncSession, org_id: int, *, limit: int,
                               after: str = "") -> list[str]:
     """The question hashes the team's `ArchiveKeyOrg` marks name, ascending from `after`: one
-    page of `uq_archive_key_org`, so a large team's marks are read in bounded statements."""
+    page of the table's (org, key_hash) primary key, so a large team's marks are read in bounded
+    statements."""
     rows = await db.execute(
         select(ArchiveKeyOrg.key_hash)
         .where(ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash > after)
@@ -381,6 +513,45 @@ async def still_sole_public(db: AsyncSession, org_id: int, key_ids: list[int]) -
     return [int(r[0]) for r in rows]
 
 
+async def archive_keys_of_questions(db: AsyncSession, org_id: int,
+                                    key_hashes: list[str]) -> tuple[list[int], list[str]]:
+    """Of the questions `key_hashes` name, (the keys no other team has paid for, the hashes
+    another team's `ArchiveKeyOrg` mark still holds). A private key is never marked by another
+    team, so it is always in the first list; a public one another team also paid for stays, as
+    in `sole_public_archive_key_ids`. Ascending."""
+    if not key_hashes:
+        return [], []
+    other = aliased(ArchiveKeyOrg)
+    asked_by_another = exists().where(other.key_hash == ArchiveKey.key_hash, other.org_id != org_id)
+    rows = (await db.execute(
+        select(ArchiveKey.id, ArchiveKey.key_hash, asked_by_another.label("shared"))
+        .where(ArchiveKey.key_hash.in_(key_hashes)).order_by(ArchiveKey.id))).all()
+    return ([int(r.id) for r in rows if not r.shared],
+            sorted(str(r.key_hash) for r in rows if r.shared))
+
+
+async def still_unshared(db: AsyncSession, org_id: int, key_ids: list[int]) -> list[int]:
+    """The `key_ids` no other team has paid for since they were found, public or private."""
+    if not key_ids:
+        return []
+    other = aliased(ArchiveKeyOrg)
+    asked_by_another = exists().where(other.key_hash == ArchiveKey.key_hash, other.org_id != org_id)
+    rows = await db.execute(
+        select(ArchiveKey.id).where(ArchiveKey.id.in_(key_ids), ~asked_by_another)
+        .order_by(ArchiveKey.id))
+    return [int(r[0]) for r in rows]
+
+
+async def erase_org_archive_marks_on(db: AsyncSession, org_id: int, key_hashes: list[str]) -> int:
+    """Delete the team's own `ArchiveKeyOrg` marks on the given questions in `db` (no commit)
+    -> marks deleted. Other teams' marks are untouched."""
+    if not key_hashes:
+        return 0
+    result = await db.execute(delete(ArchiveKeyOrg).where(
+        ArchiveKeyOrg.org_id == org_id, ArchiveKeyOrg.key_hash.in_(key_hashes)))
+    return int(result.rowcount or 0)
+
+
 async def archive_snapshots_under(db: AsyncSession, key_ids: list[int]) -> dict[str, int]:
     """content hash -> how many snapshots under `key_ids` carry it. Read-only: what an erasure
     of those keys would remove, for a dry run."""
@@ -415,7 +586,19 @@ async def archive_bodies_only_under(db: AsyncSession, key_ids: list[int]) -> set
     return set(rows.scalars().all())
 
 
-async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] | None = None) -> int:
+@dataclass
+class ErasedArchive:
+    """What a transaction's archive deletes still owe, for `finish_archive_erasure`."""
+    # Every object-stored body the deleted snapshots named. One left because another key had it may
+    # lose that key at the same moment, its deleter still seeing these rows; one already deleted
+    # may have been uploaded again for a snapshot that went here.
+    objects: set[str] = field(default_factory=set)
+    # endpoint -> snapshots, kept bodies, kept bytes, keys to subtract
+    totals: dict[str, list[int]] = field(default_factory=dict)
+
+
+async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] | None = None, *,
+                             erased: ErasedArchive | None = None) -> int:
     """Delete the team's archive rows in `db` (no commit) -> keys deleted.
 
     The `ArchiveKeyOrg` marks tying the team to questions it paid for go in one idempotent
@@ -426,23 +609,61 @@ async def erase_archive_rows(db: AsyncSession, org_id: int, key_ids: list[int] |
     rolling deploy) would otherwise both subtract, and only one of them deleted. The bytes an
     object store holds for those snapshots are the application's to remove BEFORE this
     (application/archive_erasure.py): a row that outlives a failed object delete is what lets the
-    next pass retry, a deleted row would leave the object behind for good."""
+    next pass retry, a deleted row would leave the object behind for good. `erased`: as in
+    `erase_archive_keys`."""
     await db.execute(delete(ArchiveKeyOrg).where(ArchiveKeyOrg.org_id == org_id))
     if key_ids is None:
         key_ids = await private_archive_key_ids(db, org_id)
-    return await erase_archive_keys(db, key_ids)
+    return await erase_archive_keys(db, key_ids, erased=erased)
 
 
-async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
-    """Delete the given keys with their snapshots in `db` (no commit), moving the endpoint
-    running totals by what the statements returned -> keys deleted. Marks are untouched."""
+# Marks per locking read and delete in `erase_archive_marks`.
+MARK_CHUNK = 500
+
+
+async def erase_archive_marks(db: AsyncSession, key_hashes: list[str], *,
+                              unpaid_since: datetime) -> int:
+    """Delete every team's `ArchiveKeyOrg` mark on the given questions not paid for since
+    `unpaid_since`, in `db` (no commit) -> marks deleted. Only for keys deleted in the same
+    transaction (archive row retention): a mark outliving its key would price a re-recorded
+    question as a repeat, except a mark a team paid for meanwhile, which that team did pay for.
+
+    Marks are locked `FOR UPDATE SKIP LOCKED` in (org_id, key_hash) order, the order settles lock
+    them in, `MARK_CHUNK` at a time, and only those are deleted: a mark a settle holds is left to
+    that settle instead of waited for."""
+    deleted = 0
+    for start in range(0, len(key_hashes), MARK_CHUNK):
+        chunk = key_hashes[start:start + MARK_CHUNK]
+        while True:
+            pairs = (await db.execute(
+                select(ArchiveKeyOrg.org_id, ArchiveKeyOrg.key_hash)
+                .where(ArchiveKeyOrg.key_hash.in_(chunk), ArchiveKeyOrg.last_call_at < unpaid_since)
+                .order_by(ArchiveKeyOrg.org_id, ArchiveKeyOrg.key_hash)
+                .limit(MARK_CHUNK)
+                .with_for_update(skip_locked=True))).all()
+            if not pairs:
+                break
+            result = await db.execute(delete(ArchiveKeyOrg).where(
+                tuple_(ArchiveKeyOrg.org_id, ArchiveKeyOrg.key_hash).in_([tuple(p) for p in pairs])))
+            deleted += int(result.rowcount or 0)
+            if len(pairs) < MARK_CHUNK:
+                break
+    return deleted
+
+
+async def erase_archive_keys(db: AsyncSession, key_ids: list[int], *,
+                             erased: ErasedArchive | None = None) -> int:
+    """Delete the given keys with their snapshots in `db` (no commit) -> keys deleted. Marks are
+    untouched. The endpoint running totals move by what the statements returned: here, or, given
+    `erased`, when the caller finishes it (`finish_archive_erasure`)."""
     if not key_ids:
         return 0
     # Snapshots first (they reference the key and, through `body_of`, each other within a key).
     gone = (await db.execute(
         delete(ArchiveSnapshot).where(ArchiveSnapshot.key_id.in_(key_ids))
         .returning(ArchiveSnapshot.key_id, ArchiveSnapshot.body_storage,
-                   ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.size_bytes))).all()
+                   ArchiveSnapshot.body.is_not(None), ArchiveSnapshot.size_bytes,
+                   ArchiveSnapshot.content_hash))).all()
     keys_gone = (await db.execute(
         delete(ArchiveKey).where(ArchiveKey.id.in_(key_ids))
         .returning(ArchiveKey.id, ArchiveKey.endpoint_id))).all()
@@ -451,7 +672,7 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
     per_endpoint: dict[str, list[int]] = {}
     for endpoint_id in endpoint_of.values():
         per_endpoint.setdefault(endpoint_id, [0, 0, 0, 0])[3] += 1
-    for key_id, storage, has_body, size in gone:
+    for key_id, storage, has_body, size, _ in gone:
         endpoint_id = endpoint_of.get(int(key_id))
         if endpoint_id is None:          # its key went in another eraser's statement
             continue
@@ -460,30 +681,49 @@ async def erase_archive_keys(db: AsyncSession, key_ids: list[int]) -> int:
         if storage is not None or bool(has_body):
             acc[1] += 1
             acc[2] += int(size or 0)
+    if erased is None:
+        await _subtract_archive_totals(db, per_endpoint)
+    else:
+        erased.objects |= {r.content_hash for r in gone if r.body_storage in ("r2", "both")}
+        for endpoint_id, moved in per_endpoint.items():
+            before = erased.totals.get(endpoint_id, (0, 0, 0, 0))
+            erased.totals[endpoint_id] = [a + b for a, b in zip(before, moved, strict=True)]
+    return len(keys_gone)
+
+
+async def _subtract_archive_totals(db: AsyncSession, totals: dict[str, list[int]]) -> None:
     # In endpoint order, as `archive.flush_stats` takes the same rows, so the two cannot deadlock.
-    for endpoint_id, (n_snaps, n_bodies, n_bytes, n_keys) in sorted(per_endpoint.items()):
+    for endpoint_id, (n_snaps, n_bodies, n_bytes, n_keys) in sorted(totals.items()):
         await db.execute(
             update(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == endpoint_id)
             .values(snapshots=ArchiveEndpointStat.snapshots - n_snaps,
                     bodies_kept=ArchiveEndpointStat.bodies_kept - n_bodies,
                     kept_bytes=ArchiveEndpointStat.kept_bytes - n_bytes,
                     keys=ArchiveEndpointStat.keys - n_keys))
-    return len(keys_gone)
+
+
+async def finish_archive_erasure(db: AsyncSession, erased: ErasedArchive) -> None:
+    """Move the running totals and record the objects, in `db` (no commit). Call it once, after
+    the transaction's last archive row is deleted: both take rows that other writers hold or wait
+    for while they hold archive rows, so a transaction that still needs one could deadlock."""
+    await _subtract_archive_totals(db, erased.totals)
+    await archive_objects.record(db, erased.objects)
 
 
 async def lock_allowance_holds(db: AsyncSession, org_ids: Sequence[int]) -> dict:
-    """Lock the allowance holds of teams about to be deleted, before any of their queued call
-    charges is deleted: the order the charge writer uses. Deleting a charge first, a writer that
-    holds the hold and is writing that charge again would wait on the delete while the deletion
-    waits on the hold.
+    """Take the hold guards of teams about to be deleted exclusive, then lock their allowance
+    holds, before any of their queued call charges is deleted: the guard is the first thing the
+    charge writer takes. Deleting a charge first, a writer that holds the guard and is writing
+    that charge again would wait on the delete while the deletion waits on the guard.
 
-    One statement, in the order of the holds' ids, which is the writer's order too. A caller
-    that deletes several teams in one transaction calls this once for all of them, first:
-    locking team by team could take two holds in the opposite order to a writer's batch.
+    Guards in the order of the teams' ids, then one statement in the order of the holds' ids.
+    A caller that deletes several teams in one transaction calls this once for all of them,
+    first: another deletion of several teams takes them in the same orders.
     Returns each locked hold's `created_at` by team."""
     ids = sorted({f"allowance:{org_id}" for org_id in org_ids})
     if not ids:
         return {}
+    await team_guard.exclusive_all(db, org_ids, guard=team_guard.HOLD_GUARD)
     return {org_id: created_at for org_id, created_at in (await db.execute(
         select(Hold.org_id, Hold.created_at).where(Hold.id.in_(ids)).order_by(Hold.id)
         .with_for_update())).all()}
@@ -503,12 +743,19 @@ async def _retire_allowance_counter(org_id: int, hold_created_at) -> None:
             "allowance counter of deleted org %s was not retired: the store did not answer", org_id)
 
 
-async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
+async def cascade_delete_org(org: Org, db: AsyncSession, *, erased: ErasedArchive | None = None) -> None:
     """Delete every org-scoped row, then the org. Does not commit.
 
-    THE one way a team leaves the database - owner delete, admin force-delete, the landing-sandbox
-    reaper and the onboarding demo reset all come through here. Do not grow a private copy of this
+    What its archive rows still owe is settled at the end. A caller that deletes several teams in
+    one transaction passes one `erased` for all of them and finishes it itself, after the last
+    (`finish_archive_erasure`).
+
+    THE one way a team leaves the database - owner delete, admin force-delete and the onboarding
+    demo reset all come through here. Do not grow a private copy of this
     list."""
+    # Before any row of the walk is locked: a `callrecord` writer holding this guard commits
+    # first, and the walk and the last pass take its rows; a later one leaves them out.
+    await team_guard.exclusive(db, org.id, guard=team_guard.AUDIT_GUARD)
     # OAuthGrant names its mutable team `current_org_id` to distinguish family authority from the
     # immutable `OAuthRefresh.org_id` provenance. A family can name this team on EITHER side: after
     # a move, only a retired provenance row still names the former team. Deleting just that row
@@ -556,14 +803,42 @@ async def cascade_delete_org(org: Org, db: AsyncSession) -> None:
     if org.id in held:
         await _retire_allowance_counter(org.id, held[org.id])
     for model in ORG_SCOPED_MODELS:
-        for r in (await db.execute(select(model).where(model.org_id == org.id))).scalars().all():
-            await db.delete(r)
-        await db.flush()   # honour the ordering above rather than leaving it to the unit of work
+        await db.execute(delete(model).where(model.org_id == org.id))
     # The archive keys no foreign key at the team (an own answer's reach is its KEY's scope), so
     # the FK walk in the guard test never sees these rows; they are the team's all the same. A
     # deletion that should also clear the object store runs `archive_erasure.erase_org` first.
-    await erase_archive_rows(db, org.id)
+    owed = ErasedArchive() if erased is None else erased
+    await erase_archive_rows(db, org.id, erased=owed)
+    # Waits for every fold past its team check and keeps new ones out, so the last pass below
+    # takes what they wrote.
+    await team_guard.exclusive(db, org.id)
     await db.delete(org)
+    await db.flush()
+    # PostgreSQL's DELETE of the team row waits for every transaction that updated it (a reserve,
+    # a refill) and lets nothing update it after; the walk's deletes of holds and queued charges
+    # waited likewise for every settle or fold that had claimed one. A row such a transaction
+    # wrote after the walk read its table committed before this point, and none can come after
+    # it, so one more pass leaves nothing of the team behind.
+    copies = []
+    if db.get_bind().dialect.name == "postgresql":
+        copies = [name for name in CALL_RECORD_COPIES if (await db.execute(
+            text("SELECT to_regclass(:name)"), {"name": name})).scalar() is not None]
+    if copies:
+        # Before the last delete of call records, whichever table a batch copies into. Waits for the
+        # batch in flight, whose rows the deletes below then see; until this transaction ends
+        # another batch only tries the lock and lets go of everything it holds, so no cycle.
+        await db.execute(text("SELECT pg_advisory_xact_lock_shared(:key)"),
+                         {"key": CALL_RECORD_COPY_LOCK_KEY})
+    for model in ORG_ROWS_WITHOUT_FOREIGN_KEY:
+        await db.execute(delete(model).where(model.org_id == org.id))
+    # While they exist, the partitioned table the backfill fills (alembic 0165) and the plain table
+    # it replaces hold copies of the team's calls, and nothing else removes them. Here, after the
+    # guard, with the call records they copy.
+    for name in copies:
+        await db.execute(text(f"DELETE FROM {name} WHERE org_id = :org_id"), {"org_id": org.id})
+    await call_removals.record_team(db, org.id)
+    if erased is None:
+        await finish_archive_erasure(db, owed)
 
 
 async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | None = None) -> int:

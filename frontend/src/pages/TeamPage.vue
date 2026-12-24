@@ -1,11 +1,14 @@
 <script>
 import { useDashboard } from '../state/context'
 import InfoTip from '../components/ui/InfoTip.vue'
+import { resetNote } from '../resetNote'
 import Money from '../components/ui/Money.vue'
 import Avatar from '../components/ui/Avatar.vue'
 import TeamShowcase from './team/TeamShowcase.vue'
+import ManagedAuth from './team/ManagedAuth.vue'
 import TeamAvatar from './team/TeamAvatar.vue'
 import EnterpriseSSO from '../components/EnterpriseSSO.vue'
+import { DataTable } from '../components/ui/table'
 import { NO_KEY } from '../state/constants.js'
 import stripeSlate from '../assets/stripe-wordmark-slate.svg'
 import stripeWhite from '../assets/stripe-wordmark-white.svg'
@@ -18,17 +21,16 @@ const TIPS = {
   tools: 'Which tools this member may call or run. The owner always has all of them.',
   local: 'Whether this member may run CLIs on their own machine. Off = server only.',
 }
+const CREDIT_COLUMNS = [
+  { key: 'date', header: 'Date' },
+  { key: 'amount', header: 'Amount' },
+  { key: 'note', header: 'Reason', wrap: true, width: '100%', mobile: 'wide' },
+]
 export default {
-  components: { InfoTip, Money, Avatar, TeamShowcase, TeamAvatar, EnterpriseSSO },
-  data: () => ({ NO_KEY, TIPS, stripeSlate, stripeWhite, memberSsoReady: false, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
+  components: { DataTable, InfoTip, Money, Avatar, TeamShowcase, ManagedAuth, TeamAvatar, EnterpriseSSO },
+  data: () => ({ NO_KEY, TIPS, CREDIT_COLUMNS, stripeSlate, stripeWhite, memberSsoReady: false, capDraft: {}, spendCustom: {}, spendDraft: {}, spendToast: null, memberMenu: null, memberConfirm: null }),
   computed: {
-    // Every daily limit resets at 00:00 UTC; the viewer also sees that moment in their own time.
-    resetNote() {
-      const now = new Date()
-      const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1))
-      if (now.getTimezoneOffset() === 0) return 'Resets at 00:00 UTC.'
-      return 'Resets at 00:00 UTC (' + next.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' your time).'
-    },
+    resetNote: () => resetNote(),
     teamBalanceMicro() { return this.billing && this.billing.balance_micro != null ? this.billing.balance_micro : null },
     // What really bounds a day's spend: the team's daily limit when it is set and smaller than the
     // balance, else the balance. The warnings compare with this and name which one it is.
@@ -111,6 +113,14 @@ export default {
       // "No limit" with no team amount stores "follow the team", so a later team amount applies.
       const err = await this.setSpendCap(m, mode === 'none' && this.spendFollowsTeam(m) ? 'none' : '')
       this.toastSpend(m, err)
+    },
+    capShown(m) {
+      return m.user_id in this.capDraft ? this.capDraft[m.user_id] : this.capField(m.daily_call_cap)
+    },
+    async saveCallCap(m, value) {
+      await this.setCap(m, value)
+      const { [m.user_id]: _, ...rest } = this.capDraft
+      this.capDraft = rest
     },
     spendAmount(m) {
       const cap = m.daily_spend_cap_micro
@@ -228,10 +238,12 @@ export default {
               <button v-if="canAdmin" :class="{active:orgTab==='policy'}" @click="orgTab='policy'">Policy</button>
               <button v-if="canAdmin" :class="{active:orgTab==='billing'}" @click="orgTab='billing'">Billing</button>
               <button v-if="canAdmin" :class="{active:orgTab==='showcase'}" @click="orgTab='showcase'">Showcase</button>
+              <!-- treg turns it on per team. Off, its address still opens, to remove connections. -->
+              <button v-if="endUsersOn || orgTab==='auth'" :class="{active:orgTab==='auth'}" @click="orgTab='auth'">Managed Auth</button>
               <button v-if="activeRole==='owner' || memberSsoReady" :class="{active:orgTab==='sso'}" @click="orgTab='sso'">SSO</button>
               <button :class="{active:orgTab==='danger'}" @click="orgTab='danger'; resetRenameForm()">Team settings</button>
             </div>
-            <p v-if="!canAdmin && !['keys','danger','sso'].includes(orgTab)" class="sub" style="margin-bottom:12px">Members, projects and policy are visible to admins.</p>
+            <p v-if="!canAdmin && !['keys','auth','danger','sso'].includes(orgTab)" class="sub" style="margin-bottom:12px">Members, projects and policy are visible to admins.</p>
             <div v-if="memberFunds && !canAdmin" class="tut-notice" role="status" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:12px;align-items:flex-start">
               <span>If your team is out of credit, ask an admin to add funds<template v-if="teamAdmins && teamAdmins.length">: <b>{{teamAdmins.map(a=>a.email).join(', ')}}</b></template>. Only admins can see Billing.</span>
               <button class="btn sm ico" @click="memberFunds=false" aria-label="Dismiss">✕</button>
@@ -346,7 +358,7 @@ export default {
                     <span v-else class="role" :class="m.role">{{m.role}}</span>
                   </td>
                   <td style="text-align:right" class="muted">{{m.used_today}}</td>
-                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capField(m.daily_call_cap)" placeholder="No limit" @change="setCap(m,$event.target.value)" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
+                  <td><input class="msel" type="number" min="0" step="1" style="width:78px" :value="capShown(m)" placeholder="No limit" @input="capDraft = { ...capDraft, [m.user_id]: $event.target.value }" @blur="saveCallCap(m,$event.target.value)" @keyup.enter="$event.target.blur()" :aria-label="'Calls per day for '+(m.email||m.name)" title="Calls + runs per day. Empty = no limit."/></td>
                   <td><div class="spend-pick">
                       <select class="msel" :value="spendMode(m)" @change="pickSpendMode(m,$event.target.value)" :aria-label="'Daily spend limit for '+(m.email||m.name)">
                         <option v-if="spendFollowsTeam(m)" value="team">{{spendDefaultLabel(m)}}</option>
@@ -600,7 +612,9 @@ export default {
                         <button class="btn primary" style="margin-left:10px" :disabled="billingBusy" @click="openTopup()">Make a manual top-up</button>
                       </template>
                       <template v-else>
-                        Auto top-up switched itself off ({{billing.autotopup.disabled_reason}}). Once the balance runs out, calls will fail until it's funded.
+                        {{billing.autotopup.disabled_message||'Auto top-up was switched off after a payment problem.'}} Once the balance runs out, calls will fail until it's funded.
+                        <button v-if="billing.portal" class="btn primary" style="margin-left:10px" :disabled="billingBusy" @click="openPortal()">Update card</button>
+                        <button class="btn" style="margin-left:10px" :disabled="billingBusy" @click="openTopup()">Make a manual top-up</button>
                       </template>
                     </div>
                     <div v-else-if="billing.autotopup.enabled&&billing.autotopup.cap_reached" class="banner" style="margin:14px 0 0">
@@ -619,8 +633,8 @@ export default {
                         </span>
                       </label>
                       <p class="sub" style="margin:8px 0 0">
-                        <template v-if="billing.autotopup.enabled">On - we add {{money(billing.autotopup.amount_micro)}}<span v-if="tierBonus(billing.autotopup.amount_micro/1e6)" style="color:var(--green)"> + {{money(tierBonus(billing.autotopup.amount_micro/1e6))}} bonus</span> whenever the balance drops below {{money(billing.autotopup.threshold_micro)}}, up to {{billing.autotopup.per_hour}} times per hour. This month: {{money(billing.autotopup.month_spend_micro)}} of the {{money(billing.autotopup.monthly_cap_micro)}} monthly limit.
-                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false">{{autoOpen?'Cancel':'Edit'}}</a></template>
+                        <template v-if="billing.autotopup.enabled">On - we add {{money(billing.autotopup.amount_micro)}}<span v-if="tierBonus(billing.autotopup.amount_micro/1e6)" style="color:var(--green)"> + {{money(tierBonus(billing.autotopup.amount_micro/1e6))}} bonus</span> whenever the balance drops below {{money(billing.autotopup.threshold_micro)}}, up to {{billing.autotopup.per_hour}} times per hour. This month: {{money(billing.autotopup.month_spend_micro)}}<template v-if="billing.autotopup.monthly_cap_micro"> of the {{money(billing.autotopup.monthly_cap_micro)}} monthly limit</template><template v-else>, no monthly limit</template>.
+                          <a href="#" @click.prevent="autoOpen=!autoOpen;autoConsent=false;autoErr=''">{{autoOpen?'Cancel':'Edit'}}</a></template>
                         <template v-else>Keep agents running without watching the balance. We charge your saved card only when it dips below your threshold.<template v-if="maxBonusPct"> Bigger refills earn bonus credit, up to +{{maxBonusPct}}% on every refill.</template></template>
                       </p>
                       <p v-if="billing.autotopup.enabled&&!autoOpen&&nextBonusTier(billing.autotopup.amount_micro/1e6)" class="sub" style="margin:4px 0 0">
@@ -632,17 +646,18 @@ export default {
                       <div v-if="autoOpen" style="margin-top:12px;background:var(--panel2);border:1px solid var(--line);border-radius:var(--rb);padding:12px 14px;max-width:560px">
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
                           <span class="sub" style="margin:0">Add $</span>
-                          <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoAmount"/>
+                          <input class="msel" style="width:70px" type="number" :min="billing.topup.min_usd" v-model.number="autoAmount" :aria-invalid="!!autoAmountErr"/>
                           <span class="sub" style="margin:0">when the balance drops below $</span>
                           <input class="msel" style="width:70px" type="number" min="5" v-model.number="autoThreshold"/>
                           <span class="sub" style="margin:0">, up to</span>
                           <input class="msel" style="width:56px" type="number" min="1" max="60" v-model.number="autoPerHour"/>
                           <span class="sub" style="margin:0">times per hour</span>
                         </div>
+                        <p v-if="autoAmountErr||autoErr" class="sub" role="alert" style="color:var(--red);margin:6px 0 0">{{autoAmountErr||autoErr}}</p>
                         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
                           <span class="sub" style="margin:0">Monthly limit: $</span>
-                          <input class="msel" style="width:90px" type="number" min="0" v-model.number="autoMonthlyCap" placeholder="2000"/>
-                          <span class="sub" style="margin:0;color:var(--muted)">(0 = default ${{billing.topup.max_usd}})</span>
+                          <input class="msel" style="width:90px" type="number" min="0" v-model.number="autoMonthlyCap" placeholder="none"/>
+                          <span class="sub" style="margin:0;color:var(--muted)">(optional; empty or 0 = no limit)</span>
                         </div>
                         <p class="sub" style="margin:8px 0 0">
                           <template v-if="tierBonus(autoAmount)">Each refill adds <b>{{money(autoAmount*1e6+tierBonus(autoAmount))}}</b> ({{money(autoAmount*1e6)}} + <span style="color:var(--green)">{{money(tierBonus(autoAmount))}} bonus</span>).</template>
@@ -655,11 +670,23 @@ export default {
                           <span class="sub" style="margin:0">I authorize treg to charge my saved card ${{autoAmount}} automatically whenever my balance drops below ${{autoThreshold}}, up to {{autoPerHour}} times per hour. Cancel any time.</span>
                         </label>
                         <div style="margin-top:12px">
-                          <button class="btn primary" :disabled="!autoConsent||billingBusy" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
+                          <button class="btn primary" :disabled="!autoConsent||billingBusy||!!autoAmountErr" @click="setAuto(true)">{{billingBusy?'…':(billing.autotopup.enabled?'Save':'Turn on auto top-up')}}</button>
                         </div>
                       </div>
                     </div>
+                  </template>
 
+                  <!-- From our own ledger, so it shows without Stripe too. -->
+                  <div v-if="bhist.credits.length" style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
+                    <div class="lbl">Credits from treg</div>
+                    <DataTable :columns="CREDIT_COLUMNS" :rows="bhist.credits" :row-key="c => String(c.id)" style="max-width:760px;margin-top:4px">
+                      <template #cell-date="{ row: c }">{{bhistDate(c.created_at)}}</template>
+                      <template #cell-amount="{ row: c }"><span class="mono" style="color:var(--green)">+{{money(c.amount_micro)}}</span></template>
+                      <template #cell-note="{ row: c }"><span class="muted">{{c.note}}</span></template>
+                    </DataTable>
+                  </div>
+
+                  <template v-if="billing.configured">
                     <div style="margin-top:16px;border-top:1px solid var(--line);padding-top:14px">
                       <div class="lbl">Payment history</div>
                       <p class="sub" style="margin:8px 0 0">Top-ups add to your tool balance. SSO subscriptions are billed separately.</p>
@@ -814,6 +841,9 @@ export default {
             <!-- SHOWCASE: the team's apps on the public showcase (apply, edit, withdraw) -->
             <TeamShowcase v-if="canAdmin && orgTab==='showcase'" />
 
+            <!-- MANAGED AUTH: the end users' own accounts, and the team's rules for them -->
+            <ManagedAuth v-if="orgTab==='auth'" />
+
             <!-- TEAM SETTINGS: just the danger zone (new/join/switch team live in the sidebar
                  picker). Visible to every role — leaving a team is self-service, not admin. -->
             <template v-if="orgTab==='danger'">
@@ -834,7 +864,7 @@ export default {
                     <a href="#" @click.prevent="orgTab='members'">Members</a> tab.
                   </p>
                   <div class="field" style="max-width:560px">
-                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px"/>
+                    <input v-model="capUsd" type="number" min="0" step="0.5" placeholder="no limit" style="max-width:140px" aria-label="Team daily spend limit in USD"/>
                     <button class="btn primary" :disabled="capBusy" @click="saveCap">{{capBusy?'…':'Save'}}</button>
                     <span class="sub" style="margin:0">
                       USD/day · now {{capCfg.daily_cap_micro ? money(capCfg.daily_cap_micro) : 'no limit'}}<template v-if="!capCfg.daily_cap_set_by_team"> (our default)</template>
@@ -869,16 +899,16 @@ export default {
                   <p v-if="archiveErr" class="banner" style="margin:10px 0 0">{{archiveErr}}</p>
                 </div>
 
-                <!-- PER-TAG BUDGETS. What a team reselling treg sets on ITS OWN customers. Only
+                <!-- PER-TAG BUDGETS. What a team reselling treg sets on its end users. Only
                      DECLARED dimensions are enforced on the call path, so the key is a picker over
                      those rather than a free-text box — the API refuses a limit on anything else
                      precisely because a stored-but-unenforced budget looks like protection and isn't. -->
                 <div v-if="capCfg" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">
-                  <span class="lbl" style="margin:0">Per-customer limits</span>
+                  <span class="lbl" style="margin:0">Limits by tag</span>
                   <p class="sub" style="margin:4px 0 8px;font-size:12px">
-                    Cap or block one of your own customers by the tags your calls carry
+                    Cap or block one of your end users by the tags your calls carry
                     (<code>X-Treg-Meta</code>). Limits <b>stack</b> — a workspace ceiling and a
-                    per-customer ceiling both apply, and a refusal names which one hit. They are
+                    ceiling for one person both apply, and a refusal names which one hit. They are
                     <b>advisory</b>: concurrent calls can overshoot slightly, and your balance is the
                     hard limit.
                   </p>

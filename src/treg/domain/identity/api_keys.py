@@ -8,15 +8,18 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections import OrderedDict
 from datetime import datetime, timedelta
 
 from sqlalchemy import or_, update
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
+from . import session as identity_session
+from .emails import is_agent_email, is_machine_email
 from ...infra.db import background_session_maker
 from ...models import ApiKey, ApiKeyEvent, Membership, User
 from ...timeutil import utcnow_naive
@@ -44,20 +47,38 @@ class RotationConflict(Exception):
     """Another request already claimed the key that this request tried to rotate."""
 
 
-def is_agent_email(email: str) -> bool:
-    return email.strip().lower().endswith("@agents.treg.local")
+class StateConflict(Exception):
+    """The key left the state a change was decided from before the change was written."""
 
 
-def is_machine_email(email: str) -> bool:
-    normalized = email.strip().lower()
-    return is_agent_email(normalized) or normalized.endswith(
-        ("@public-demo.treg.local", "@payers.treg.local"))
+MANAGED_PREFIX = "treg_"
+SAFE_PREFIX_LEN = 12
+UNRECOGNIZED_LABEL = "unrecognized"
 
 
 def mint_secret() -> tuple[str, str, str]:
     """Return plaintext, safe prefix, and SHA-256 hash for a new managed credential."""
-    secret = f"treg_{crypto.new_token()}"
-    return secret, secret[:12], crypto.hash_token(secret)
+    secret = f"{MANAGED_PREFIX}{crypto.new_token()}"
+    return secret, secret[:SAFE_PREFIX_LEN], crypto.hash_token(secret)
+
+
+def refused_credential_label(token: str) -> str | None:
+    """What a refused bearer credential may leave on its call row: the `safe_prefix` a managed
+    key already shows, or `uid:<id>` (plus its pinned team) for an identity token whose signature
+    verifies. Nothing else of a string treg did not issue is kept, so a provider key sent by
+    mistake leaves only `unrecognized`; no token leaves None."""
+    token = (token or "").strip()
+    if not token:
+        return None
+    if token.startswith(MANAGED_PREFIX) and len(token) > SAFE_PREFIX_LEN:
+        return token[:SAFE_PREFIX_LEN]
+    claims = identity_session.signed_claims(token)
+    if claims is None:
+        return UNRECOGNIZED_LABEL
+    label = f"uid:{claims['uid']}"
+    if org := claims.get("org"):
+        label += f" org:{org[:64]}"
+    return label
 
 
 def audit_event(db: AsyncSession, key: ApiKey, actor_email: str, action: str) -> None:
@@ -80,10 +101,11 @@ async def ensure_default_key(
     """Create the stable signed-key control for a real human membership if it is absent."""
     if user.demo or is_machine_email(user.email):
         return None
-    row = (await db.execute(select(ApiKey).where(
+    existing = select(ApiKey).where(
         ApiKey.membership_id == membership.id,
         ApiKey.kind == DEFAULT_KIND,
-    ))).scalar_one_or_none()
+    )
+    row = (await db.execute(existing)).scalar_one_or_none()
     if row is not None:
         return row
     row = ApiKey(
@@ -92,12 +114,23 @@ async def ensure_default_key(
         identity_label=user.email,
         kind=DEFAULT_KIND,
         name="Default key",
+        default_generation=1 + secrets.randbelow((1 << 30) - 1),
         state=ACTIVE,
         created_by=created_by or user.email,
         created_at=membership.created_at,
     )
-    db.add(row)
-    await db.flush()
+    # Held open until the caller's commit, as in money.topup: releasing a savepoint that is the
+    # transaction's first write commits it on SQLite (the driver defers BEGIN).
+    nested = await db.begin_nested()
+    try:
+        db.add(row)
+        await db.flush()
+    except IntegrityError:
+        await nested.rollback()
+        winner = (await db.execute(existing)).scalar_one_or_none()
+        if winner is None:
+            raise
+        return winner
     return row
 
 
@@ -109,9 +142,11 @@ async def register_membership_token(
     *,
     created_by: str | None = None,
     name: str | None = None,
+    provision_default: bool = True,
 ) -> ApiKey:
     """Record a plaintext membership token in the managed table without retaining the secret."""
-    await ensure_default_key(db, membership, user, created_by=created_by)
+    if provision_default:
+        await ensure_default_key(db, membership, user, created_by=created_by)
     key_hash = crypto.hash_token(token)
     existing = (await db.execute(select(ApiKey).where(ApiKey.key_hash == key_hash))).scalar_one_or_none()
     if existing is not None:
@@ -139,6 +174,15 @@ async def active_agent_key(db: AsyncSession, membership_id: int) -> ApiKey | Non
         ApiKey.kind == AGENT_KIND,
         ApiKey.state.in_((ACTIVE, DISABLED)),
     ))).scalar_one_or_none()
+
+
+async def move_state(db: AsyncSession, key: ApiKey, state: str, **times: datetime | None) -> None:
+    """Write a state decided from `key` only while the row is still in the state `key` shows, so a
+    revoke or rotation committed since it was read is never written over."""
+    moved = await db.execute(update(ApiKey).where(ApiKey.id == key.id, ApiKey.state == key.state)
+                             .values(state=state, **times))
+    if moved.rowcount != 1:
+        raise StateConflict
 
 
 async def _claim_rotation(db: AsyncSession, old: ApiKey, now: datetime) -> None:

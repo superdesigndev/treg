@@ -1,0 +1,38 @@
+{
+  "data": [
+    {
+      "id": "deepseek-flash",
+      "provider_id": "deepseek",
+      "model_id": "deepseek-flash",
+      "name": "DeepSeek V4.1 Flash 1214",
+      "description": "December 14 update of DeepSeek V4.1 Flash with improved long-horizon agentic tasks, computer use, and project building",
+      "context_length": 1048576,
+      "max_input_tokens": null,
+      "max_output_tokens": 393216,
+      "modality": "text+image->text",
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "output_modalities": [
+        "text"
+      ],
+      "family": "deepseek-flash",
+      "knowledge_cutoff": "2025-05",
+      "release_date": "2026-12-14",
+      "is_open_weights": true,
+      "supports_tool_call": true,
+      "supports_reasoning": true,
+      "supports_structured_output": true,
+      "supports_attachment": true,
+      "quantization": null,
+      "supported_parameters": []
+    }
+  ],
+  "meta": {
+    "page": 1,
+    "page_size": 1,
+    "total": 3,
+    "total_pages": 3
+  }
+}

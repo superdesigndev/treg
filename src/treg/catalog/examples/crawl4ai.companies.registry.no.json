@@ -1,0 +1,102 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2396,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 3,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "norway-company",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://data.brreg.no/…"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "units": 4
+    },
+    "version": 1
+  },
+  "next_cursor": null,
+  "request_id": "req_fa8462389bee52f6",
+  "rows": [
+    {
+      "company_number": "923609016",
+      "name": "EQUINOR ASA",
+      "legal_form": "Allmennaksjeselskap",
+      "status": "active",
+      "registered": "1995-03-12",
+      "closed": null,
+      "address": "Forusbeen 50",
+      "city": "STAVANGER",
+      "postal_code": "4035",
+      "country": "NO",
+      "industry_code": "06.100",
+      "industry": "Utvinning av råolje",
+      "employees": 21160,
+      "officers": [
+        {
+          "name": "Example Officer 1",
+          "role": "Daglig leder",
+          "since": null
+        },
+        {
+          "name": "Example Officer 2",
+          "role": "Styrets leder",
+          "since": null
+        },
+        "… 12 more item(s) truncated"
+      ],
+      "accounts": [
+        {
+          "currency": "USD",
+          "net_result": 5731000000,
+          "revenue": 67956000000,
+          "scope": "company",
+          "year": 2025
+        },
+        {
+          "currency": "USD",
+          "net_result": 5058000000,
+          "revenue": 106462000000,
+          "scope": "group",
+          "year": 2025
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "insolvency": [],
+      "website": "www.equinor.com",
+      "url": "https://virksomhet.brreg.no/nb/oppslag/enheter/923609016"
+    }
+  ],
+  "took_ms": 2398,
+  "tool": "norway-company",
+  "usage": {
+    "credits": 0.64
+  }
+}

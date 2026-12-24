@@ -1,0 +1,49 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "partnership": [
+      {
+        "name": "YouTube",
+        "type": {
+          "code": "technology_integration",
+          "label": "Technology or Integration"
+        },
+        "uuid": "0000lgz",
+        "source": [
+          "https://www.storyboard18.com/digital/canva-partners-with-youtube-shorts-lets-creators-edit-templates-and-publish-directly-116867.htm",
+          "https://www.adgully.com/post/25114/canva-teams-up-with-youtube-shorts-to-bring-templates-and-direct-publishing-tools-to-creators",
+          "… 1 more item(s) truncated"
+        ],
+        "description": "Canva video templates and direct editing and publishing tools for eligible YouTube Shorts.",
+        "announced_on": {
+          "day": 16,
+          "year": 2026,
+          "month": 12
+        },
+        "strategic_tier": "Core"
+      },
+      {
+        "name": "Constellation Data Labs",
+        "type": {
+          "code": "technology_integration",
+          "label": "Technology or Integration"
+        },
+        "uuid": "02m9nuf",
+        "source": [
+          "https://www.einpresswire.com/article/957756480/constellation-data-labs-partners-with-canva",
+          "https://www.einnews.com/pr_news/957756480/constellation-data-labs-partners-with-canva",
+          "… 1 more item(s) truncated"
+        ],
+        "description": "Constellation Data Labs will manage MLS listing-data infrastructure, licensing and compliance for Canva enterprise clients, enabling access to active listing feeds for real estate marketing.",
+        "announced_on": {
+          "day": 19,
+          "year": 2026,
+          "month": 11
+        },
+        "strategic_tier": "Core"
+      },
+      "… 18 more item(s) truncated"
+    ]
+  },
+  "credits_consumed": 0.5
+}

@@ -1,5 +1,5 @@
 """The base every catalog schema model shares: strict parsing, unknown keys rejected, and a kind on
-every field (`x-kind`, and `x-gated` on credential placement) in the exported JSON Schema."""
+every field (`x-kind`) in the exported JSON Schema."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ COST_UNITS = ("call", "result", "row", "record", "keyword", "page", "character",
               "section", "employee", "GB", "ad", "month", "line", "target", "domain", "item",
               "post", "user",
               "api_unit", "analysis_unit", "retrieval_unit", "index_item_unit", "quota_row",
-              "verifier_credit", "step", "credit")
+              "verifier_credit", "step", "credit", "lookup_credit")
 
 KINDS = {
     "P": "provider fact",
@@ -42,12 +42,10 @@ class Model(BaseModel):
     x_kind: ClassVar[str] = "P"
 
 
-def field(default: Any = None, *, kind: str | None = None, gated: bool = False, **kw: Any) -> Any:
+def field(default: Any = None, *, kind: str | None = None, **kw: Any) -> Any:
     extra: dict[str, Any] = {}
     if kind:
         extra["x-kind"] = kind
-    if gated:
-        extra["x-gated"] = True
     if "default_factory" in kw:
         return Field(json_schema_extra=extra or None, **kw)
     return Field(default, json_schema_extra=extra or None, **kw)

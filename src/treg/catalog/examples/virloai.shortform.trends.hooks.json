@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "hook_text": "Is this the place we used to love? Is this the place that I've been",
+      "hook_type": null,
+      "visual_hook_type": "shocking_image",
+      "content_type": "video",
+      "platform": "instagram",
+      "category": "entertainment",
+      "language": "en",
+      "brand_safety_tier": "safe",
+      "outlier_ratio": 536.37,
+      "weighted_score": 72.83,
+      "usage_count": 8,
+      "video": {
+        "video_id": "f39b56af-ea31-4422-9169-7e3360ae6b6d",
+        "url": "REDACTED",
+        "thumbnail_url": "https://media.virlo.ai/thumbnails/d6ac93b2bff45c2f0df5ff6d5aead59002aa81758182416f782a99b642ca3121.jpg",
+        "views": 57870910,
+        "likes": 1825482,
+        "comments": 11556,
+        "shares": 0,
+        "duration": 31,
+        "publish_date": "2026-12-19T17:00:52+00:00",
+        "author_handle": "REDACTED",
+        "author_followers": 107893,
+        "is_paid": false
+      }
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": null,
+    "total_pages": null,
+    "has_next_page": true,
+    "has_prev_page": false
+  }
+}

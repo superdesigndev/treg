@@ -1,6 +1,5 @@
 {
   "request_id": "sanitized-request-id",
   "success": true,
-  "error": false,
-  "credits_left": 3999
+  "error": false
 }

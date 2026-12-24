@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="150" height="150" viewBox="0 0 150 150">
+  <defs>
+    <linearGradient id="virloai-pink" gradientUnits="userSpaceOnUse" x1="0" y1="25" x2="0" y2="430">
+      <stop offset="0" stop-color="#ff73a2"/>
+      <stop offset="1" stop-color="#ea3c89"/>
+    </linearGradient>
+    <filter id="virloai-shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#2a1028" flood-opacity="0.18"/>
+    </filter>
+    <clipPath id="virloai-round">
+      <rect width="150" height="150" rx="24" ry="24"/>
+    </clipPath>
+  </defs>
+
+  <!-- 150 x 150 tile with 24px corner radius -->
+  <rect width="150" height="150" rx="24" ry="24" fill="#ffffff"/>
+
+  <!-- mark, traced on the original 512 x 481 pixel grid and scaled to fit -->
+  <g clip-path="url(#virloai-round)">
+    <g transform="translate(18.9 25) scale(0.22)" fill="url(#virloai-pink)" filter="url(#virloai-shadow)">
+      <path d="M38 25H185.5L346.7 303L273 430Z"/>
+      <path d="M361 25H427A45 45 0 0 1 466 92.5L421 175H274.5Z"/>
+    </g>
+  </g>
+</svg>

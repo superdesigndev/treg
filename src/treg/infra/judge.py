@@ -2,7 +2,7 @@
 
 Infra: this module knows the wire format and nothing about search. It returns probabilities in
 candidate order or a reason it could not, and it never raises — a judge that is down is a judge
-that abstains, and the caller (`application.search_experiment`) serves the baseline. The single
+that abstains, and the caller serves its keyword page. The single
 request carries every candidate as one `state` and one Noul question per row; the API scores
 them in parallel, so the page costs one round trip regardless of `len(candidates)`.
 
@@ -11,9 +11,9 @@ recall); each gets its own question wording. Extra questions about the same stat
 request: a Noul answers with a probability, a Choice with the option picked, its confidence and
 every option's probability.
 
-Answers are cached in-process by (model, query, candidate ids, questions): an agent that repeats a
-query — or several agents asking the same thing — pays the judge once. Bounded and TTL'd because the
-catalog changes and the process is long-lived.
+Answers are cached in-process by the request itself (model, state, questions): an agent that repeats
+a query, or several agents asking the same thing, pays the judge once. Bounded and TTL'd because
+the catalog changes and the process is long-lived.
 """
 from __future__ import annotations
 
@@ -85,24 +85,37 @@ def job_view(job: str, description: str, platform: str, providers: int, examples
 
 
 _QUESTIONS = {
-    "endpoint": "Calling the API endpoint `candidates[{i}]` would directly accomplish, or be a necessary "
+    "endpoint": "Calling the API endpoint `{name}` would directly accomplish, or be a necessary "
                 "step of, the task described in `task`, on the platform or data source the task implies.",
-    "job": "Tools that do the job `candidates[{i}]` would directly accomplish, or be a necessary step "
+    "job": "Tools that do the job `{name}` would directly accomplish, or be a necessary step "
            "of, the task described in `task`.",
 }
 
 
-def _question(i: int, criteria: dict | None = None, kind: str = "endpoint") -> dict:
-    q = {"type": "noul", "instructions": _QUESTIONS[kind].format(i=i)}
-    if criteria:
-        q["criteria"] = criteria
-    return q
+def request(query: str, candidates: list[dict], criteria: dict | None = None,
+            extra: dict[str, dict] | None = None, job_criteria: dict | None = None) -> tuple[dict, dict]:
+    """The `state` and `questions` of one judge request.
+
+    A question names its candidate by kind and id, the key it has in the state. Pointed at by
+    position (`candidates[24]`), Jev can answer about a neighbour of a long list. The kind is part
+    of the name because an endpoint may share its job's id."""
+    state: dict = {"task": query, "candidates": {}}
+    questions: dict[str, dict] = {}
+    for i, c in enumerate(candidates):
+        kind = "job" if "job" in c else "endpoint"
+        name = f"{kind} {c['id']}"
+        state["candidates"][name] = {k: v for k, v in c.items() if k != "id"}
+        questions[f"c{i}"] = {"type": "noul", "instructions": _QUESTIONS[kind].format(name=name)}
+        fits = job_criteria if kind == "job" else criteria
+        if fits:
+            questions[f"c{i}"]["criteria"] = fits
+    questions.update({f"x_{k}": q for k, q in (extra or {}).items()})
+    return state, questions
 
 
-def _cache_key(model: str, query: str, ids: list[str], criteria: dict | None, extra: dict | None,
-               job_criteria: dict | None, kinds: list[str]) -> str:
-    return hashlib.sha256(json.dumps([model, query.strip().lower(), ids, criteria, extra, job_criteria, kinds],
-                                     sort_keys=True).encode()).hexdigest()
+def _cache_key(model: str, state: dict, questions: dict) -> str:
+    same_task = {**state, "task": state["task"].strip().lower()}
+    return hashlib.sha256(json.dumps([model, same_task, questions]).encode()).hexdigest()
 
 
 def _extra_answer(answer: dict) -> float | dict:
@@ -150,39 +163,54 @@ async def judge(query: str, candidates: list[dict], *, api_key: str, model: str,
     sends."""
     if not candidates and not extra:
         return Judgement(probs=[], ms=0, extra={})
-    ids = [c["id"] for c in candidates]
-    kinds = ["job" if "job" in c else "endpoint" for c in candidates]
-    key = _cache_key(model, query, ids, criteria, extra, job_criteria, kinds)
+    state, questions = request(query, candidates, criteria, extra, job_criteria)
+    key = _cache_key(model, state, questions)
     cached = _cache_get(key)
     if cached is not None:
         return Judgement(probs=cached[0], ms=0, cached=True, extra=cached[1])
-    questions = {f"c{i}": _question(i, job_criteria if kind == "job" else criteria, kind)
-                 for i, kind in enumerate(kinds)}
-    questions.update({f"x_{k}": q for k, q in (extra or {}).items()})
-    body = {
-        "state": {"task": query, "candidates": [{"i": i, **c} for i, c in enumerate(candidates)]},
-        "model": model,
-        "questions": questions,
-    }
+    reply = await ask(state, questions, api_key=api_key, model=model, url=url,
+                      timeout_s=timeout_s, transport=transport)
+    if reply.answers is None:
+        return Judgement(probs=None, ms=reply.ms, error=reply.error)
+    try:
+        probs = [float(reply.answers[f"c{i}"]["noul"]) for i in range(len(candidates))]
+        extras = {k: _extra_answer(reply.answers[f"x_{k}"]) for k in (extra or {})}
+    except Exception as exc:  # noqa: BLE001 — an abstaining judge, never a failed search
+        log.warning("relevance judge failed: %s", exc)
+        return Judgement(probs=None, ms=reply.ms, error=type(exc).__name__)
+    _cache_put(key, (probs, extras))
+    return Judgement(probs=probs, ms=reply.ms, tokens_in=reply.tokens_in, tokens_out=reply.tokens_out,
+                     extra=extras)
+
+
+@dataclass(frozen=True)
+class Reply:
+    answers: dict | None            # question id -> the API's answer object; None = no answer
+    ms: int
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    error: str | None = None        # timeout | http_<status> | <ExceptionType>; None when answered
+
+
+async def ask(state: dict, questions: dict[str, dict], *, api_key: str, model: str, url: str,
+              timeout_s: float, transport: httpx.AsyncBaseTransport | None = None) -> Reply:
+    """One System One request: any `state`, any questions about it. Never raises; uncached.
+    The caller reads and validates each answer it asked for."""
     t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=timeout_s, transport=transport) as client:
-            r = await client.post(url, json=body, headers={"Authorization": f"Bearer {api_key}"})
+            r = await client.post(url, json={"state": state, "model": model, "questions": questions},
+                                  headers={"Authorization": f"Bearer {api_key}"})
         ms = int((time.perf_counter() - t0) * 1000)
         if r.status_code != 200:
             _note_outage(r.status_code)
-            return Judgement(probs=None, ms=ms, error=f"http_{r.status_code}")
+            return Reply(answers=None, ms=ms, error=f"http_{r.status_code}")
         data = r.json()
-        answers = data.get("answers") or {}
-        probs = [float(answers[f"c{i}"]["noul"]) for i in range(len(candidates))]
-        extras = {k: _extra_answer(answers[f"x_{k}"]) for k in (extra or {})}
         usage = data.get("usage") or {}
-        _cache_put(key, (probs, extras))
-        return Judgement(probs=probs, ms=ms, tokens_in=usage.get("input_tokens"),
-                         tokens_out=usage.get("output_tokens"), extra=extras)
+        return Reply(answers=data.get("answers") or {}, ms=ms, tokens_in=usage.get("input_tokens"),
+                     tokens_out=usage.get("output_tokens"))
     except httpx.TimeoutException:
-        return Judgement(probs=None, ms=int((time.perf_counter() - t0) * 1000), error="timeout")
-    except Exception as exc:  # noqa: BLE001 — an abstaining judge, never a failed search
-        log.warning("relevance judge failed: %s", exc)
-        return Judgement(probs=None, ms=int((time.perf_counter() - t0) * 1000),
-                         error=type(exc).__name__)
+        return Reply(answers=None, ms=int((time.perf_counter() - t0) * 1000), error="timeout")
+    except Exception as exc:  # noqa: BLE001 — an abstaining judge
+        log.warning("judge request failed: %s", exc)
+        return Reply(answers=None, ms=int((time.perf_counter() - t0) * 1000), error=type(exc).__name__)

@@ -8,14 +8,17 @@ from __future__ import annotations
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, text, update
 
 from conftest import verified_signup, accept_with_code
 from treg import archive, archive_bodies, audit, bootstrap
 from treg.application import archive_erasure
 from treg.application.call import service as call_service
+from treg.domain.governance import archive_objects, teams
 from treg.infra.db import session_maker
-from treg.models import ArchiveEndpointStat, ArchiveKeyOrg, ArchiveSnapshot, Org
+from treg.models import (
+    ArchiveEndpointStat, ArchiveKeyOrg, ArchiveObjectPending, ArchiveSnapshot, CallComparison, Org,
+)
 from tests.fake_object_store import MemoryObjectStore
 from tests.test_archive import (  # noqa: F401 - fixtures
     EP, OWN, PLAT, _own_key, _rows, _spend_entries, _vendor_says, own_key_serve, platform_on, serve,
@@ -50,6 +53,108 @@ async def _record_own_answer(org_id: int, body: bytes, question: str = "aweme_id
         url=f"https://api.tikhub.io/x?{question}", caller_body=b"", headers={},
         status_code=200, media_type="application/json", body=body,
         origin_org_id=org_id, scope=f"org:{org_id}")
+
+
+async def test_deleting_several_teams_records_their_objects_after_the_last_archive_row(clients, monkeypatch):
+    """A recorder locks its key, then reads the pending rows. A transaction that held one of those
+    while it still needed the next team's keys could deadlock with it."""
+    first = await _org_id(clients)
+    second = (await clients.post("/orgs", json={"name": "Second team"})).json()["org_id"]
+    for org_id in (first, second):
+        await _record_own_answer(org_id, b"same answer")
+    async with session_maker() as db:
+        await db.execute(update(ArchiveSnapshot).values(body_storage="r2"))
+        await db.commit()
+    real, rows_left = archive_objects.record, []
+
+    async def record(db, hashes):
+        rows_left.append(len((await db.execute(select(ArchiveSnapshot.id))).all()))
+        await real(db, hashes)
+    monkeypatch.setattr(archive_objects, "record", record)
+    async with session_maker() as db:
+        erased = teams.ErasedArchive()
+        for org_id in (first, second):
+            await teams.cascade_delete_org(await db.get(Org, org_id), db, erased=erased)
+        await teams.finish_archive_erasure(db, erased)
+        await db.commit()
+    assert rows_left == [0]
+    async with session_maker() as db:
+        assert len((await db.execute(select(ArchiveObjectPending))).scalars().all()) == 1
+
+
+async def test_deleting_several_teams_takes_no_totals_row_before_the_last_archive_row(clients):
+    """Both teams' answers share an endpoint. A deletion that held its totals row after the first
+    team, while another erasure held the second team's rows and waited for it, was a deadlock."""
+    first = await _org_id(clients)
+    second = (await clients.post("/orgs", json={"name": "Second team"})).json()["org_id"]
+    for org_id in (first, second):
+        await _record_own_answer(org_id, b"answer")
+    await archive.flush_stats()
+    if session_maker.kw["bind"].dialect.name != "postgresql":
+        pytest.skip("row locks: Postgres only")
+    async with session_maker() as deletion, session_maker() as erasure:
+        erased = teams.ErasedArchive()
+        await teams.cascade_delete_org(await deletion.get(Org, first), deletion, erased=erased)
+        await erasure.execute(text("SET LOCAL lock_timeout = '3s'"))
+        assert await teams.erase_archive_rows(erasure, second) == 1      # moves the totals row
+        await erasure.commit()
+        await teams.cascade_delete_org(await deletion.get(Org, second), deletion, erased=erased)
+        await teams.finish_archive_erasure(deletion, erased)
+        await deletion.commit()
+    async with session_maker() as db:
+        stat = (await db.execute(select(ArchiveEndpointStat).where(
+            ArchiveEndpointStat.endpoint_id == EP))).scalar_one()
+        assert (stat.keys, stat.snapshots, stat.kept_bytes) == (0, 0, 0)
+
+
+async def test_an_erasure_without_an_object_store_records_the_objects_it_could_not_delete(
+        clients, monkeypatch):
+    """The team's answers were stored while a store was configured; none is now."""
+    org_id = await _org_id(clients)
+    await _record_own_answer(org_id, b"stored long ago")
+    async with session_maker() as db:
+        await db.execute(update(ArchiveSnapshot).values(body_storage="both"))
+        stored = (await db.execute(select(ArchiveSnapshot.content_hash))).scalar_one()
+        await db.commit()
+    await _opt_out(clients, org_id)
+    monkeypatch.setattr(archive_bodies, "_store", None)
+    result = await archive_erasure.erase_org(org_id)
+    assert (result["keys"], result["objects"]) == (1, 0)
+    assert await _pending_objects() == [stored]
+
+
+async def _pending_objects() -> list[str]:
+    async with session_maker() as db:
+        return list((await db.execute(select(ArchiveObjectPending.content_hash))).scalars().all())
+
+
+@pytest.mark.parametrize("delete_team", [False, True], ids=["archive", "team"])
+async def test_erasure_removes_only_the_teams_historical_comparisons(clients, delete_team):
+    org_id = await _org_id(clients)
+    other = await clients.post("/orgs", json={"name": "Other comparison team"})
+    assert other.status_code == 200, other.text
+    other_id = other.json()["org_id"]
+    pairs = [(org_id, status) for status in ("pending", "ready", "failed", "decided")]
+    pairs.append((other_id, "ready"))
+    async with session_maker() as db:
+        db.add_all([
+            CallComparison(
+                org_id=team, user_email="reviewer@example.test", call_ref=f"{team}-{status}",
+                capability="web.search", a_endpoint="vendor-a.web.search", a_provider="vendor-a",
+                b_provider="vendor-b", status=status,
+            ) for team, status in pairs
+        ])
+        await db.commit()
+    if delete_team:
+        async with session_maker() as db:
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            await db.commit()
+    else:
+        await _opt_out(clients, org_id)
+        await archive_erasure.erase_org(org_id)
+    async with session_maker() as db:
+        assert (await db.get(Org, org_id) is None) is delete_team
+        assert (await db.execute(select(CallComparison.org_id))).scalars().all() == [other_id]
 
 
 # ---------------------------------------------------------------------------------------------
@@ -353,13 +458,6 @@ async def test_the_worker_command_erases_one_opted_out_team(clients: AsyncClient
     await archive.drain()
     org_id = await _org_id(clients)
     monkeypatch.setattr(worker, "_need_server", lambda: None)
-    # The command's startup check refuses a Postgres database without TREG_SECRET_KEY, which the
-    # CI Postgres job does not set; the check is the server's, not this command's, to test.
-    import treg.infra.db as infra_db
-
-    async def verified():
-        return None
-    monkeypatch.setattr(infra_db, "verify_db", verified)
     import argparse
     assert await worker._admin_erase_archive(argparse.Namespace(org=org_id)) == 1   # still in
     assert "still in the archive" in capsys.readouterr().out
@@ -395,11 +493,6 @@ async def test_a_dry_run_counts_what_would_go_and_deletes_nothing(
     from treg import worker
     import argparse
     import json
-    import treg.infra.db as infra_db
-
-    async def verified():
-        return None
-    monkeypatch.setattr(infra_db, "verify_db", verified)
     assert await worker._admin_erase_archive(argparse.Namespace(org=org_id, dry_run=True)) == 0
     assert json.loads(capsys.readouterr().out) == expected
     keys, _ = await _rows()
@@ -482,6 +575,38 @@ async def test_sole_public_answers_go_on_request_and_shared_ones_stay(
         assert (stat.keys, stat.snapshots) == (1, 1)
         # B is still served the shared answer.
         assert (await clients.get(f"/call/{EP}?aweme_id=8", headers=hb)).headers["X-Treg-Cache"] == "hit"
+    finally:
+        await archive.drain()
+        bootstrap.configure_archive_object_store(None)
+
+
+async def test_an_object_uploaded_again_during_the_erasure_is_recorded(clients: AsyncClient, serve, monkeypatch):
+    """Another recording of the same public answer uploads the body again after the erasure deleted
+    it; its new snapshot goes with the key, so the object must be recorded or it stays for good."""
+    store = MemoryObjectStore()
+    bootstrap.configure_archive_object_store(store)
+    monkeypatch.setattr(archive.get_settings(), "archive_body_write", "both")
+    try:
+        org_id = await _org_id(clients)
+        _vendor_says(monkeypatch, b'{"q": 7}')
+        await clients.get(f"/call/{EP}?aweme_id=7")
+        await archive.drain()
+        await _opt_out(clients, org_id)
+        real = archive_erasure._delete_objects
+
+        async def then_uploaded_again(hashes):
+            deleted = await real(hashes)
+            async with session_maker() as s:
+                old = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+                await store.put(b'{"q": 7}')
+                s.add(ArchiveSnapshot(key_id=old.key_id, version=old.version + 1, status_code=200,
+                                      content_hash=old.content_hash, size_bytes=8, body_storage="r2"))
+                await s.commit()
+            return deleted
+        monkeypatch.setattr(archive_erasure, "_delete_objects", then_uploaded_again)
+        assert (await archive_erasure.erase_org(org_id, include_sole_public=True))["public_keys"] == 1
+        assert (await _rows()) == ([], [])
+        assert await _pending_objects() == list(store.objects) and len(store.objects) == 1
     finally:
         await archive.drain()
         bootstrap.configure_archive_object_store(None)

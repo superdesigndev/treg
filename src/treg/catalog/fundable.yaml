@@ -15,6 +15,12 @@ proposed_capabilities:
   companies.investors.deals: "List an investor's investments"
   people.investment_deals: "List funding rounds involving an individual investor"
   companies.location.resolve: "Map location names to filter values"
+proposed_people_data:
+  people.investment_deals: true
+  companies.funding: false
+  companies.investors.search: false
+  companies.investors.enrich: false
+  companies.investors.deals: false
 
 defaults:
   expect: {path: response.success, op: equals, value: true}
@@ -27,7 +33,6 @@ defaults:
 endpoints:
   - id: fundable.deals.search
     capability: companies.funding.feed
-    platform: companies
     domain: funding
     scope: any_account
     method: POST
@@ -57,7 +62,6 @@ endpoints:
 
   - id: fundable.deals.get
     capability: companies.funding.detail
-    platform: companies
     domain: funding
     scope: any_account
     method: GET
@@ -80,7 +84,7 @@ endpoints:
 
   - id: fundable.deals.investors
     capability: companies.funding_round.investors
-    platform: companies
+    people_data: true
     domain: funding
     scope: any_account
     method: GET
@@ -103,7 +107,6 @@ endpoints:
 
   - id: fundable.companies.search
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
@@ -133,7 +136,6 @@ endpoints:
 
   - id: fundable.companies.get
     capability: companies.enrich
-    platform: companies
     domain: companies
     scope: any_account
     method: GET
@@ -160,7 +162,6 @@ endpoints:
 
   - id: fundable.companies.deals
     capability: companies.funding
-    platform: companies
     domain: funding
     scope: any_account
     method: GET
@@ -186,7 +187,6 @@ endpoints:
 
   - id: fundable.companies.resolve
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: GET
@@ -211,7 +211,6 @@ endpoints:
 
   - id: fundable.investors.search
     capability: companies.investors.search
-    platform: companies
     domain: investors
     scope: any_account
     method: POST
@@ -240,7 +239,6 @@ endpoints:
 
   - id: fundable.investors.get
     capability: companies.investors.enrich
-    platform: companies
     domain: investors
     scope: any_account
     method: GET
@@ -267,7 +265,6 @@ endpoints:
 
   - id: fundable.investors.deals
     capability: companies.investors.deals
-    platform: companies
     domain: funding
     scope: any_account
     method: GET
@@ -293,7 +290,6 @@ endpoints:
 
   - id: fundable.investors.resolve
     capability: companies.investors.search
-    platform: companies
     domain: investors
     scope: any_account
     method: GET
@@ -318,7 +314,6 @@ endpoints:
 
   - id: fundable.people.search
     capability: people.search
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -349,7 +344,6 @@ endpoints:
 
   - id: fundable.people.get
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -376,7 +370,6 @@ endpoints:
 
   - id: fundable.people.deals
     capability: people.investment_deals
-    platform: people
     domain: funding
     scope: any_account
     method: GET
@@ -402,7 +395,6 @@ endpoints:
 
   - id: fundable.people.resolve
     capability: people.search
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -429,7 +421,6 @@ endpoints:
 
   - id: fundable.industries.resolve
     capability: companies.industry.resolve
-    platform: companies
     domain: companies
     scope: any_account
     method: GET
@@ -450,7 +441,6 @@ endpoints:
 
   - id: fundable.locations.resolve
     capability: companies.location.resolve
-    platform: companies
     domain: companies
     scope: any_account
     method: GET

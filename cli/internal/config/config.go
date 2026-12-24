@@ -14,12 +14,11 @@ const ProductionBaseURL = "https://treg.to"
 
 // Config is one machine's CLI state. Empty strings are written as JSON null.
 type Config struct {
-	BaseURL    string
-	Token      string
-	Email      string
-	ActiveOrg  string
-	Identity   bool
-	AdminToken string
+	BaseURL   string
+	Token     string
+	Email     string
+	ActiveOrg string
+	Identity  bool
 	// Channel is the release channel this binary follows: "stable" (empty) or "beta".
 	Channel string
 	// NoAutoUpdate turns off background updates for this machine.
@@ -84,7 +83,6 @@ func Load() *Config {
 	}
 	cfg.Email = file.String("email")
 	cfg.ActiveOrg = file.String("active_org")
-	cfg.AdminToken = file.String("admin_token")
 	cfg.Channel = file.String("channel")
 	cfg.NoAutoUpdate = file.Value("auto_update") == false
 	if orgs, ok := file.Value("orgs").(*ojson.Object); ok {
@@ -123,7 +121,7 @@ func (c *Config) Save() error {
 	file.Set("email", nullable(c.Email))
 	file.Set("active_org", nullable(active))
 	file.Set("identity", c.Identity)
-	file.Set("admin_token", nullable(c.AdminToken))
+	file.Delete("admin_token")
 	file.Delete("channel")
 	if c.Channel != "" {
 		file.Set("channel", c.Channel)

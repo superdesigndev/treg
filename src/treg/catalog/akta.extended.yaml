@@ -6,10 +6,9 @@ source:
   - https://docs.akta.pro/openapi.json
   - https://docs.akta.pro/llms-full.txt
 endpoints:
-- id: akta.x.product-reviews
+- id: akta.product-reviews
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/product-reviews/
@@ -24,6 +23,7 @@ endpoints:
         example: canva.com
       products:
         type: array
+        items: {type: string}
         required: false
         note: product_id values to fetch reviews for (repeat the param per id); omitted → returns the free product list only, no reviews
       limit:
@@ -35,28 +35,31 @@ endpoints:
         type: integer
         required: false
         note: reviews to skip before returning records, default 0
-    note: 'two-step API: call without `products` first — free, returns the product catalog and its ids; call again with `products` to bill for reviews. 1.5 credits per 50 reviews returned.'
+    note: 'two-step API: call without `products` first — 0.5 credits, returns the product catalog and its ids; call again with `products` to bill for reviews. 1.5 credits per 50 reviews returned.'
   test_request:
     queryParams:
       company: canva.com
-  cost:
-    type: per_result
-    value: 1.5
+  price:
+    value: '1.5'
     currency: credit
     per: 50
+    round: up
     unit: review
-    source: docs
+    note: the product-list-only call (no `products` param) costs 0.5 credits; 1.5 credits per 50 reviews returned once `products` is passed — value here is the per-50-reviews rate
+  provenance:
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 0.0 credits for the product-list-only call (no `products` param); 1.5 credits per 50 reviews returned once `products` is passed — value here is the marginal per-50-reviews rate that applies once billed
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+  reserve: {plugin: akta.product_reviews_held, max: '1.5'}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/product-reviews
-  skipped: not called — $1.5000 would exceed this run's $0.12 budget
-- id: akta.x.jobs
+  verified: '2026-12-22'
+  example_response: examples/akta.product-reviews.json
+
+- id: akta.jobs
   added: '2026-07-28'
   domain: companies
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/jobs/
@@ -83,24 +86,27 @@ endpoints:
     queryParams:
       company: canva.com
       limit: 1
-  cost:
-    type: per_result
-    value: 4
+  price:
+    value: '4'
     currency: credit
     per: 10
+    round: up
     unit: item
-    source: docs
+    note: 4 Akta credits per started block of 10 job listings; limit=1 costs the full 4
+  provenance:
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 4 Akta credits per 10 job listings returned (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+  reserve: {plugin: akta.listings_held, max: '40'}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/job-posts
-  skipped: not called — $4.0000 would exceed this run's $0.12 budget
-- id: akta.x.social-posts
+  verified: '2026-12-22'
+  example_response: examples/akta.jobs.json
+
+- id: akta.social-posts
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/posts/
@@ -127,24 +133,27 @@ endpoints:
     queryParams:
       company: canva.com
       limit: 1
-  cost:
-    type: per_result
-    value: 1
+  price:
+    value: '1'
     currency: credit
     per: 10
+    round: up
     unit: item
-    source: docs
+    note: 1 Akta credit per started block of 10 posts
+  provenance:
+    source: observed
     source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: 1 Akta credit per 10 posts returned (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+    checked: '2026-12-22'
+    confidence: verified
+  reserve: {plugin: akta.listings_held, max: '10'}
+  bill: {miss: charged, error: charged}
   docs_url: https://docs.akta.pro/api-reference/alternative-data/social-posts
-  skipped: not called — $1.0000 would exceed this run's $0.12 budget
-- id: akta.x.website-traffic
+  verified: '2026-12-22'
+  example_response: examples/akta.social-posts.json
+
+- id: akta.website-traffic
   added: '2026-07-28'
   domain: other
-  tier: extended
   platform: companies
   method: GET
   path: /v1/company/website-traffic/
@@ -161,24 +170,24 @@ endpoints:
   test_request:
     queryParams:
       company: canva.com
-  cost:
-    type: per_success
-    value: 1.5
+  price:
+    value: '1.5'
     currency: credit
     per: 1
     unit: call
-    source: docs
-    source_url: https://docs.akta.pro/getting-started/pricing
-    checked: '2026-07-28'
-    confidence: documented
     note: 1.5 Akta credits per request (llms-full.txt sample response)
-  platform_blocked: "upstream 403 'Your current subscription does not include access to this endpoint' on treg's shared Akta key (alternative-data tier; re-probed 2026-07-31). Works with your own Akta key on a plan that includes Alternative Signals."
+  provenance:
+    source: observed
+    source_url: https://docs.akta.pro/getting-started/pricing
+    checked: '2026-12-22'
+    confidence: verified
   docs_url: https://docs.akta.pro/api-reference/alternative-data/website-traffic
-  skipped: not called — $1.5000 would exceed this run's $0.12 budget
-- id: akta.x.company-addition
+  verified: '2026-12-22'
+  example_response: examples/akta.website-traffic.json
+
+- id: akta.company-addition
   added: '2026-07-28'
   kind: account
-  tier: extended
   platform: companies
   method: POST
   path: /v1/company/addition-requests/
@@ -199,18 +208,14 @@ endpoints:
     bodyType: json
     note: if the company already exists, no request is created and the existing company's details are returned directly instead of a request_id
   untestable: writes a real addition request against Akta's database with no safe/no-op input — a live call would create persistent state on their side, not just spend credits
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    unit: call
-    note: documented free — does not consume credits
+  price: {value: '0', currency: USD, unit: call, note: documented free — does not consume credits}
+  settle: null
   docs_url: https://docs.akta.pro/api-reference/supporting-apis/company-addition-api
-- id: akta.x.request-status
+- id: akta.request-status
   added: '2026-07-28'
   platform_blocked: "Shared-key request ownership is unavailable; connect your own Akta key."
+  scope: own_account
   kind: utility
-  tier: extended
   platform: companies
   method: GET
   path: /v1/status/{request_id}/
@@ -224,11 +229,6 @@ endpoints:
         note: the request id returned when the original (e.g. company-addition) request was submitted
         example: 2db01b38-5c81-4b3f-b76d-8b36aeed603b
   untestable: requires a real request_id minted by a prior company-addition call, which no example value can substitute for
-  cost:
-    type: free
-    value: 0
-    currency: USD
-    unit: call
-    confidence: documented
-    note: documented free — does not consume credits
+  price: {value: '0', currency: USD, unit: call, note: documented free — does not consume credits}
+  settle: null
   docs_url: https://docs.akta.pro/api-reference/supporting-apis/request-status

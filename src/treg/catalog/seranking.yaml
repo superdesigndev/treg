@@ -6,8 +6,8 @@ source:
 
 # VERIFIED 2026-07-31 — all 11 endpoints below were live-called against a real Data API key and
 # returned 2xx with real data. Paths and parameters were transcribed from SE Ranking's official
-# Data API docs 2026-07-28 and are now confirmed; the two prices marked `source: observed` were
-# measured, and one of them was WRONG in the docs (see seranking.web.url.metrics).
+# Data API docs 2026-07-28 and are now confirmed; the price marked `source: observed` was
+# measured.
 #
 # THE METER IS LAGGED — read this before trying to price an endpoint here. `units_left` on
 # /v1/account/subscription does NOT move when the call returns; it settles 20-60s later, in
@@ -18,8 +18,7 @@ source:
 # same-run delta is worse than no measurement because it looks like an answer.
 #
 # The sweep's arithmetic, for reference: 625 credits observed against 540 predicted from the
-# per-endpoint values below. 5 of the gap is url.metrics (corrected below); the remaining ~85 is
-# unattributed and is why the nine endpoints that were not isolated stay `confidence: documented`.
+# values catalogued then. The gap is unattributed and is why the nine endpoints that were not isolated stay `confidence: documented`.
 #
 # House rules for this provider (they apply to EVERY endpoint below, so they are stated once):
 #
@@ -65,7 +64,6 @@ endpoints:
   - id: seranking.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/account/subscription
@@ -76,9 +74,8 @@ endpoints:
         output: {type: string, required: false, note: "json (default) | xml"}
       note: "returns subscription_info: status (active|inactive|expired|disabled), start_date, expiration_date, units_limit, units_left. Any captured example should have the account's real balances masked before commit."
     test_request: {queryParams: {}}
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
       note: 0 credits per request and 0 per record — the docs list it explicitly as free. Correct liveness probe for an SE Ranking Data API key, and what treg's registry already probes.
@@ -90,7 +87,6 @@ endpoints:
   # --- Keyword research -------------------------------------------------------------------------
   - id: seranking.google.keywords.volume
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /v1/keywords/export
@@ -101,7 +97,7 @@ endpoints:
       queryParams:
         source: {type: string, required: true, note: "regional database code — selects which country's index answers", example: "us"}
       body:
-        keywords: {type: "array[string]", required: true, note: "1 to 5,000 keywords", example: ["seo platform"]}
+        keywords: {type: [array, string], items: {type: string}, required: true, note: "1 to 5,000 keywords", example: ["seo platform"]}
         sort: {type: string, required: false, note: "volume | cpc | difficulty | competition"}
         sort_order: {type: string, required: false, note: "asc | desc"}
         history_from: {type: string, required: false, note: "first month of volume history, YYYY-MM-DD"}
@@ -110,18 +106,24 @@ endpoints:
     test_request:
       queryParams: {source: us}
       body: {keywords: ["seo platform"]}
-    cost:
-      type: per_result
-      value: 10
+    price:
+      value: '100'
       currency: credit
       per: 1
-      unit: keyword
-      bills_miss: true
+      unit: call
+      note: '100 credits per REQUEST, however many keywords it sends or finds. Batch up to 5,000 keywords into one call rather than sending them one by one.'
+    provenance:
       source: docs
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-28'
+      source_url: https://seranking.com/api/data/keyword-research/#export
+      checked: '2026-12-23'
       confidence: documented
-      note: 10 credits per keyword RETURNED, 0 per request. Batching 5,000 keywords into one call costs the same as 5,000 single-keyword calls (50,000 credits) but saves the round trips — batch for latency, not for price.
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.0, op: absent}, {path: response.0, op: empty}]}
+    miss: {plugin: seranking.no_keyword_data}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.keywords.volume.json
@@ -129,7 +131,6 @@ endpoints:
 
   - id: seranking.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: GET
     path: /v1/keywords/related
@@ -153,19 +154,22 @@ endpoints:
         with no metrics.
     test_request:
       queryParams: {source: us, keyword: avocado, limit: 10}
-    cost:
-      type: per_result
-      value: 10
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: keyword
-      reserve: {rows: {param: queryParams.limit, default: {value: 100, source: docs}, max: 1000}}
-      settle: {count: {path: keywords}}
+      note: 10 credits per keyword RETURNED, 0 per request — so `limit` is the entire cost. The default limit of 100 spends 1,000 credits; always set it explicitly. The docs state no maximum `limit`; the hold caps it at 1,000.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-10-28'
       confidence: documented
-      note: 10 credits per keyword RETURNED, 0 per request — so `limit` is the entire cost. The default limit of 100 spends 1,000 credits; always set it explicitly. The docs state no maximum `limit`; the hold caps it at 1,000.
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 1000}}
+    settle: {count: {path: response.keywords}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.keywords, op: present}, {path: response.keywords, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.keywords.ideas.json
@@ -174,7 +178,6 @@ endpoints:
   # --- Domain analysis (flat per-request pricing — a large `limit` is free at the margin) --------
   - id: seranking.google.domain.overview
     capability: google.domain.overview
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/overview/db
@@ -189,17 +192,18 @@ endpoints:
       note: "returns an `organic` and an `adv` block. /v1/domain/overview/worldwide is the same job aggregated across every country at the same price, and /v1/domain/overview/history returns the traffic/keyword trend."
     test_request:
       queryParams: {source: us, domain: seranking.com}
-    cost:
-      type: per_call
-      value: 100
+    price:
+      value: '100'
       currency: credit
       per: 1
       unit: call
+      note: 100 credits per REQUEST, 0 per record — the charge does not scale with the response, so there is no cost reason to narrow this call. OBSERVED 2026-07-31 — one isolated call on a fresh domain moved units_left by exactly 100, confirming the flat model; the response carried 115,761 ranked keywords and cost the same as one carrying none.
+    provenance:
       source: observed
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-31'
       confidence: verified
-      note: 100 credits per REQUEST, 0 per record — the charge does not scale with the response, so there is no cost reason to narrow this call. OBSERVED 2026-07-31 — one isolated call on a fresh domain moved units_left by exactly 100, confirming the flat model; the response carried 115,761 ranked keywords and cost the same as one carrying none.
+    bill: {miss: charged, error: charged}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.domain.overview.json
@@ -207,7 +211,6 @@ endpoints:
 
   - id: seranking.google.domain.ranked_keywords
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/keywords
@@ -219,28 +222,33 @@ endpoints:
         domain: {type: string, required: false, note: "the domain to analyse — supply either domain or url", example: "seranking.com"}
         url: {type: string, required: false, note: "analyse one page instead of the whole domain"}
         type: {type: string, required: false, note: "organic (default) | adv — `adv` returns the paid keywords instead"}
-        with_subdomains: {type: boolean, required: false, note: "default true"}
+        with_subdomains: {type: [boolean, integer], required: false, note: "default true"}
         page: {type: integer, required: false, note: "1-based page number; default 1"}
-        limit: {type: integer, required: false, note: "1 to 1,000, default 100. Pricing is flat per request, so a LARGE limit is the cheap choice here", example: 100}
+        limit: {type: integer, required: false, note: "1 to 1,000, default 100. The current snapshot is flat per request, so a LARGE limit is the cheap choice there; a historical one bills each keyword returned", example: 100}
         order_field: {type: string, required: false, note: "column to sort by"}
         order_type: {type: string, required: false, note: "asc | desc (default desc)"}
         cols: {type: string, required: false, note: "comma-separated column selection"}
-        year: {type: integer, required: false, note: "with `month`, returns a historical snapshot"}
+        year: {type: integer, required: false, note: "with `month`, returns a historical snapshot at 5 credits per keyword returned"}
         month: {type: integer, required: false, note: "1-12"}
       note: "one of `domain` or `url` is required. Set `type=adv` to get the domain's paid keywords from the same endpoint."
     test_request:
       queryParams: {source: us, domain: seranking.com, limit: 10}
-    cost:
-      type: per_call
-      value: 100
+    price:
+      rates: {request: '100', keyword: '5'}
       currency: credit
       per: 1
       unit: call
+      display: {unit: call, value: '100'}
+      note: '100 credits per REQUEST for the current snapshot, however many rows it returns, so pull `limit: 1000` per page rather than paging in small chunks. With both `year` and `month` it is 5 credits per keyword RETURNED instead, up to 5,000 credits at `limit: 1000`.'
+    provenance:
       source: docs
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-28'
+      source_url: https://seranking.com/api/data/domain-analysis/#domain-keywords
+      checked: '2026-12-23'
       confidence: documented
-      note: '100 credits per REQUEST, 0 per record. Because rows are free, pull `limit: 1000` per page rather than paging in small chunks — small pages multiply the per-request charge.'
+    reserve: {plugin: seranking.ranked_keywords_held, max: '5000'}
+    settle: {plugin: seranking.ranked_keywords_found}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.domain.ranked_keywords.json
@@ -248,7 +256,6 @@ endpoints:
 
   - id: seranking.google.domain.competitors
     capability: google.domain.competitors
-    platform: google
     scope: any_account
     method: GET
     path: /v1/domain/competitors
@@ -265,17 +272,18 @@ endpoints:
       note: "the competitor set is derived from keyword overlap in the chosen `source` database, so a domain's competitors differ per country."
     test_request:
       queryParams: {source: us, domain: seranking.com, limit: 10}
-    cost:
-      type: per_call
-      value: 100
+    price:
+      value: '100'
       currency: credit
       per: 1
       unit: call
+      note: 100 credits per REQUEST, 0 per record.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 100 credits per REQUEST, 0 per record.
+    bill: {miss: charged, error: charged}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.google.domain.competitors.json
@@ -284,7 +292,6 @@ endpoints:
   # --- Backlinks (per-ROW pricing — `limit` is the entire cost) ----------------------------------
   - id: seranking.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/summary
@@ -297,18 +304,25 @@ endpoints:
       note: "returns a `summary` object. This is the most expensive per-target backlinks call in the file, so read it once per domain rather than per page."
     test_request:
       queryParams: {target: seranking.com, mode: domain}
-    cost:
-      type: per_result
-      value: 100
+    price:
+      value: '100'
       currency: credit
       per: 1
       unit: target
-      bills_miss: true
+      note: 100 credits per TARGET, 0 per request. Ten times the price of /v1/backlinks/metrics (10 credits), which returns the headline counts without the full breakdown — use metrics when you only need totals.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 100 credits per TARGET, 0 per request. Ten times the price of /v1/backlinks/metrics (10 credits), which returns the headline counts without the full breakdown — use metrics when you only need totals.
+    reserve: {entities: {from: query.target}}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.summary, op: absent}, {path: response.summary, op: empty}]}
+    miss: {when: [{path: response.summary, op: present}, {path: response.summary, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.backlinks.summary.json
@@ -316,7 +330,6 @@ endpoints:
 
   - id: seranking.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/all
@@ -331,18 +344,22 @@ endpoints:
       note: "returns a `backlinks` array. For bulk extraction use /v1/backlinks/raw instead — same 1-credit-per-row price but a cursor (`next`) and a 100,000 ceiling per page."
     test_request:
       queryParams: {target: seranking.com, mode: domain, limit: 5}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: row
-      bills_miss: true
+      note: 1 credit per BACKLINK returned, 0 per request — `limit` is the entire cost. Pulling a 10,000-link profile costs 10,000 credits.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per BACKLINK returned, 0 per request — `limit` is the entire cost. Pulling a 10,000-link profile costs 10,000 credits.
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 10000}}
+    settle: {count: {path: response.backlinks}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.backlinks, op: present}, {path: response.backlinks, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.backlinks.list.json
@@ -350,7 +367,6 @@ endpoints:
 
   - id: seranking.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/refdomains
@@ -365,19 +381,20 @@ endpoints:
       note: "returns a `refdomains` array. /v1/backlinks/refdomains/count is the 2-credit way to get just the total when you do not need the list."
     test_request:
       queryParams: {target: seranking.com, mode: domain, limit: 5}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: domain
-      reserve: {rows: {param: queryParams.limit, default: {value: 100, source: docs}, max: 10000}}
-      settle: {count: {path: refdomains}}
+      note: 1 credit per REFERRING DOMAIN returned, 0 per request — `limit` is the entire cost.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-10-28'
       confidence: documented
-      note: 1 credit per REFERRING DOMAIN returned, 0 per request — `limit` is the entire cost.
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 10000}}
+    settle: {count: {path: response.refdomains}}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.linking_domains.list.json
@@ -385,7 +402,6 @@ endpoints:
 
   - id: seranking.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/anchors
@@ -400,18 +416,22 @@ endpoints:
       note: "returns an `anchors` array."
     test_request:
       queryParams: {target: seranking.com, mode: domain, limit: 5}
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: row
-      bills_miss: true
+      note: 1 credit per ANCHOR returned, 0 per request — `limit` is the entire cost.
+    provenance:
       source: docs
       source_url: https://seranking.com/pricing.html
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per ANCHOR returned, 0 per request — `limit` is the entire cost.
+    reserve: {rows: {param: query.limit, default: {value: 100, source: docs}, max: 10000}}
+    settle: {count: {path: response.anchors}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.anchors, op: present}, {path: response.anchors, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.anchors.list.json
@@ -419,7 +439,6 @@ endpoints:
 
   - id: seranking.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: GET
     path: /v1/backlinks/authority
@@ -431,22 +450,25 @@ endpoints:
       note: "returns a `pages` array carrying the authority scores — SE Ranking's answer to Moz's Domain Authority and Majestic's Trust Flow, and the join point for cross-provider authority comparison. /v1/backlinks/authority/page and /v1/backlinks/authority/domain are the cheaper 5-credit variants when you only need one side."
     test_request:
       queryParams: {target: seranking.com}
-    cost:
-      type: per_result
-      value: 15
+    price:
+      value: '10'
       currency: credit
       per: 1
       unit: target
-      bills_miss: true
-      source: observed
-      source_url: https://seranking.com/pricing.html
-      checked: '2026-07-31'
-      confidence: verified
-      note: '15 credits per TARGET, 0 per request. OBSERVED 2026-07-31 — one isolated call on a
-        fresh target moved units_left by exactly 15, twice-settled. The docs list 10, and the 10 is
-        the DOMAIN half alone: /v1/backlinks/authority/domain is 10 and /v1/backlinks/authority/page
-        is 5, and this combined route returns both and charges their sum. Ask for the half you need
-        if you only need one side — the combined call is 50% more than the domain score by itself.'
+      note: '10 credits per TARGET, 0 per request: 5 for the page half and 5 for the domain half. /v1/backlinks/authority/domain and /v1/backlinks/authority/page answer one half each at 5 credits.'
+    provenance:
+      source: docs
+      source_url: https://seranking.com/api/data/backlinks/
+      checked: '2026-12-23'
+      confidence: documented
+    reserve: {entities: {from: query.target}}
+    bill: {miss: charged, error: charged}
+    bills_miss: true
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.pages, op: absent}, {path: response.pages, op: empty}]}
+    miss: {when: [{path: response.pages, op: present}, {path: response.pages, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/seranking.web.url.metrics.json

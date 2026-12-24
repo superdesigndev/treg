@@ -11,6 +11,8 @@ pricing_url: https://www.hirebase.org/pricing
 # fails). An empty page bills nothing. Every metered answer carries running totals in Hirebase-Usage-*
 # headers (Included-Used, Total-Used); they are period totals, not this call's charge, so job and company
 # rows settle by counting the records returned, which is exactly how the meter moves.
+# The Tech Stack API bills the companies meter: one per company matched by /technologies/lookup (the
+# answer's `matched`), nothing for a company it cannot find; searching technology names is free.
 # Probe: GET /v2/billing/usage/summary is free; a bad key answers 401 {"detail": "Invalid API key"}.
 limits: "100 requests per 60 s per key (429 with Retry-After); task reads have their own 600 per 60 s. At most 100 jobs per page. A spent monthly allowance on a capped plan answers 429 with X-Billing-Code: limit_exceeded."
 proposed_capabilities:
@@ -18,7 +20,7 @@ proposed_capabilities:
   companies.jobs.expired: "List job postings that closed since a date"
   jobs.task.status: "Read an asynchronous job-data task's state and result"
 defaults:
-  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-11-14', confidence: verified}
+  provenance: {source: docs, source_url: 'https://www.hirebase.org/docs/api-reference/billing/usage-headers.md', checked: '2026-12-23', confidence: verified}
 
 endpoints:
   # --- Jobs ---------------------------------------------------------------------------------
@@ -27,39 +29,40 @@ endpoints:
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.search.json
     capability: companies.jobs.search
-    platform: companies
     domain: jobs
     scope: any_account
     method: POST
     path: /jobs/search
     name: Search job postings
-    summary: "Search open jobs read from employers' own career pages by title, keyword, place, remote, salary, experience, company, funding or posted date. Each job has its description, posted pay, locations, skills, apply link and a company profile."
+    summary: "Search open jobs read from employers' own career pages by title, keyword, technology, place, remote, salary, experience, company, funding or posted date. Each job has its description, posted pay, locations, skills, detected technologies, apply link and a company profile."
     input:
       bodyType: json
       body:
-        job_titles: {type: "array[string]", required: false, note: "OR'd. An unquoted entry needs every word in the title, in any order; wrap it in quotes for the exact phrase; prefix - to exclude", example: ["software engineer"]}
-        keywords: {type: "array[string]", required: false, note: "ranked against description, skills and technologies; prefix - to exclude", example: ["kubernetes"]}
-        geo_locations: {type: "array[object]", required: false, note: "[{city, region, country}], any subset; each is geocoded, so a free-text place works in city alone ({city: 'New York, NY'}, {city: 'Texas'}). A city matches its metro area; a place that cannot be found, \"Remote\" included, is not filtered on: use location_types for remote", example: [{country: "United States"}]}
-        location_types: {type: "array[string]", required: false, note: "Remote, Hybrid or In-Person", example: ["Remote"]}
-        experience: {type: "array[string]", required: false, note: "years-of-experience bands, not seniority: Entry, Junior, Mid, Senior or Executive (Executive is 10+ years, mostly senior and staff roles). For the level a job is labelled with, use experience_levels"}
-        experience_levels: {type: "array[string]", required: false, note: "the job's experience_level label: Entry-Level, Junior / Associate, Mid-Level, Senior, Principal / Staff / Lead or Executive. total_count ignores it and counts as if it were absent", example: ["Executive"]}
-        job_types: {type: "array[string]", required: false, note: "Full Time, Part Time, Contract or Internship"}
+        job_titles: {type: array, items: {type: string}, required: false, note: "OR'd. An unquoted entry needs every word in the title, in any order; wrap it in quotes for the exact phrase; prefix - to exclude", example: ["software engineer"]}
+        keywords: {type: array, items: {type: string}, required: false, note: "ranked against description, skills and technologies; prefix - to exclude", example: ["kubernetes"]}
+        technology_slugs: {type: array, items: {type: string}, required: false, note: "jobs that mention any of these technologies, matched as the exact technology and not as a word (java never finds JavaScript); prefix - to exclude. Resolve a slug with hirebase.technologies.search: an unknown slug matches no jobs", example: ["apache-kafka"]}
+        geo_locations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}], any subset; each is geocoded, so a free-text place works in city alone ({city: 'New York, NY'}, {city: 'Texas'}). A city matches its metro area; a place that cannot be found, \"Remote\" included, is not filtered on: use location_types for remote", example: [{country: "United States"}]}
+        location_types: {type: array, items: {type: string}, required: false, note: "Remote, Hybrid or In-Person", example: ["Remote"]}
+        experience: {type: array, items: {type: string}, required: false, note: "years-of-experience bands, not seniority: Entry, Junior, Mid, Senior or Executive (Executive is 10+ years, mostly senior and staff roles). For the level a job is labelled with, use experience_levels"}
+        experience_levels: {type: array, items: {type: string}, required: false, note: "the job's experience_level label: Entry-Level, Junior / Associate, Mid-Level, Senior, Principal / Staff / Lead or Executive. total_count ignores it and counts as if it were absent", example: ["Executive"]}
+        job_types: {type: array, items: {type: string}, required: false, note: "Full Time, Part Time, Contract or Internship"}
         salary: {type: object, required: false, note: "{min, max} in currency"}
         currency: {type: string, required: false, example: "USD"}
         company_name: {type: string, required: false, note: "one company's name, case ignored; a known variant finds it ('Ford Motor Company' finds Ford), but 'Ramp' never finds LiveRamp or Kramp", example: "Ramp"}
         company_domain: {type: string, required: false, note: "one company's website, without scheme", example: "ford.com"}
-        company_domains: {type: "array[string]", required: false, note: "several companies' websites, OR'd", example: ["ford.com", "ramp.com"]}
-        company_slug: {type: "array[string]", required: false, note: "Hirebase company slugs; resolve one with hirebase.companies.search", example: ["palantir-technologies"]}
-        funding_types: {type: "array[string]", required: false, example: ["Series A"]}
+        company_domains: {type: array, items: {type: string}, required: false, note: "several companies' websites, OR'd", example: ["ford.com", "ramp.com"]}
+        company_slug: {type: array, items: {type: string}, required: false, note: "Hirebase company slugs; resolve one with hirebase.companies.search", example: ["palantir-technologies"]}
+        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"], note: "Case-insensitive. Pre seed, Seed, Angel, Convertible note, Equity crowdfunding, Series unknown, Series A, Series B, Series C, Series D, Series E, Series F, Series G, Series H, Corporate round, Private equity, Debt financing, Secondary market, Grant, Non equity assistance, Undisclosed, Post IPO equity, Post IPO debt, Post IPO secondary."}
         days_ago: {type: integer, required: false, example: 7}
         ingested_after: {type: string, required: false, note: "ISO-8601; only jobs Hirebase first saw at or after this time. For polling new jobs, with sort_by first_ingested"}
-        job_board: {type: "array[string]", required: false, example: ["greenhouse"]}
-        exclude_job_board: {type: "array[string]", required: false, note: "[\"linkedin\"] keeps only jobs read from career pages"}
+        job_board: {type: array, items: {type: string}, required: false, example: ["greenhouse"]}
+        exclude_job_board: {type: array, items: {type: string}, required: false, note: "[\"linkedin\"] keeps only jobs read from career pages"}
         return_raw_description: {type: string, required: false, enum: ["true", "false"], note: "\"true\" adds description_raw, the full HTML from the job system"}
         sort_by: {type: string, required: false, enum: [relevance, date_posted, first_ingested, salary, yoe]}
         sort_order: {type: string, required: false, enum: [desc, asc], default: desc}
         page: {type: integer, required: false, default: 1, min: 1}
         limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "jobs per page, and the price: each job returned is charged", example: 1}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page; send it with the same body, without page. Later pages leave out jobs first saved after the first page was read, so new postings don't shift them"}
       note: "Unknown fields answer 422. A multi-location posting comes back as one row per location."
     test_request: {body: {company_domain: "ramp.com", limit: 1}}
     price: {value: '1', currency: credit, unit: record, note: "One credit per job returned; an empty page is free. treg holds limit jobs (10 when omitted)."}
@@ -68,13 +71,43 @@ endpoints:
     miss: {when: {path: response.jobs, op: empty}}
     docs_url: https://www.hirebase.org/docs/api-reference/jobs/search-post
 
+  - id: hirebase.jobs.new
+    added: '2026-12-17'
+    capability: companies.jobs.new
+    domain: jobs
+    scope: any_account
+    method: POST
+    path: /jobs/search
+    name: New job postings since the last check
+    summary: "Poll a saved job search for jobs Hirebase first saw in a time window, so each new job comes back once. The next poll starts where this one's window ended."
+    input:
+      bodyType: json
+      body:
+        ingested_after: {type: string, required: true, note: "ISO-8601; where the previous poll's window ended (its ingested_before). First poll: when the saved search started, or a few days back", example: "2026-12-15T00:00:00Z"}
+        ingested_before: {type: string, required: false, note: "ISO-8601; end the window 2 hours ago (now minus 2 h) and save it as the next poll's ingested_after. first_ingested is the scrape time and a job can take up to 90 minutes to become searchable, so a window that ended 2 hours ago is complete, and back-to-back windows return and bill each job once", example: "2026-12-15T01:00:00Z"}
+        sort_by: {type: string, required: false, enum: [relevance, date_posted, first_ingested, salary, yoe], note: "send first_ingested, with sort_order asc"}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, note: "send asc"}
+        job_titles: {type: array, items: {type: string}, required: false, note: "send the same filters on every poll of a saved search; every hirebase.jobs.search filter is accepted", example: ["data engineer"]}
+        keywords: {type: array, items: {type: string}, required: false}
+        geo_locations: {type: array, items: {type: object}, required: false, example: [{country: "United States"}]}
+        location_types: {type: array, items: {type: string}, required: false, note: "Remote, Hybrid or In-Person"}
+        company_domains: {type: array, items: {type: string}, required: false}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "jobs per page, and the price: each job returned is charged", example: 1}
+        cursor: {type: string, required: false, note: "next_cursor from the previous page of this poll; send it with the same body. The poll is done when next_cursor is null"}
+      note: "The same endpoint as hirebase.jobs.search, read as a feed: jobs first saved in [ingested_after, ingested_before). Upsert by _id. A job that briefly drops off its board and comes back keeps its _id and is not returned again; one that fully closed and is posted again gets a new _id. Closed jobs: hirebase.jobs.expired."
+    test_request: {body: {ingested_after: "2026-12-15T00:00:00Z", ingested_before: "2026-12-15T01:00:00Z", sort_by: first_ingested, sort_order: asc, limit: 1}}
+    price: {value: '1', currency: credit, unit: record, note: "One credit per job returned; a poll with nothing new is free. treg holds limit jobs (10 when omitted)."}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {count: {path: response.jobs}}
+    miss: {when: {path: response.jobs, op: empty}}
+    docs_url: https://www.hirebase.org/docs/guides/keep-a-copy-in-sync
+
   - id: hirebase.jobs.search.count
     added: '2026-11-14'
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.search.count.json
     kind: utility
     capability: companies.jobs.search.count
-    platform: companies
     domain: jobs
     scope: any_account
     method: POST
@@ -84,11 +117,11 @@ endpoints:
     input:
       bodyType: json
       body:
-        job_titles: {type: "array[string]", required: false, example: ["software engineer"]}
-        keywords: {type: "array[string]", required: false}
-        geo_locations: {type: "array[object]", required: false, example: [{country: "United States"}]}
-        location_types: {type: "array[string]", required: false}
-        company_slug: {type: "array[string]", required: false, example: ["palantir-technologies"]}
+        job_titles: {type: array, items: {type: string}, required: false, example: ["software engineer"]}
+        keywords: {type: array, items: {type: string}, required: false}
+        geo_locations: {type: array, items: {type: object}, required: false, example: [{country: "United States"}]}
+        location_types: {type: array, items: {type: string}, required: false}
+        company_slug: {type: array, items: {type: string}, required: false, example: ["palantir-technologies"]}
         days_ago: {type: integer, required: false, example: 7}
         limit: {type: integer, required: false, default: 10, min: 0, note: "0 returns the total match count"}
       note: "Takes every hirebase.jobs.search field."
@@ -101,7 +134,6 @@ endpoints:
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.match.json
     capability: jobs.match
-    platform: jobs
     domain: jobs
     scope: any_account
     method: POST
@@ -124,11 +156,11 @@ endpoints:
     docs_url: https://www.hirebase.org/docs/api-reference/jobs/neural-search-post
 
   - id: hirebase.jobs.get
+    people_data: true
     added: '2026-11-14'
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.get.json
     capability: companies.jobs.detail
-    platform: companies
     domain: jobs
     scope: any_account
     method: GET
@@ -147,7 +179,6 @@ endpoints:
     added: '2026-11-14'
     example_response: examples/hirebase.jobs.expired.json
     capability: companies.jobs.expired
-    platform: companies
     domain: jobs
     scope: any_account
     method: GET
@@ -169,13 +200,12 @@ endpoints:
     verified: '2026-11-14'
     example_response: examples/hirebase.companies.search.json
     capability: companies.search
-    platform: companies
     domain: companies
     scope: any_account
     method: POST
     path: /hirebase/companies/search
     name: Search companies and resolve a company slug
-    summary: "Find companies by name, text, industry, size, headquarters or funding, with each company's Hirebase slug, website, LinkedIn page, size, industries and description. The slug is what hirebase.companies.jobs takes."
+    summary: "Find companies by name, text, industry, size, headquarters, funding or the technologies they use, with each company's Hirebase slug, website, LinkedIn page, size, industries and description. The slug is what hirebase.companies.jobs takes."
     input:
       bodyType: json
       body:
@@ -183,14 +213,22 @@ endpoints:
         query: {type: string, required: false, note: "free text over name, description and services"}
         company_link: {type: string, required: false, note: "website domain, e.g. palantir.com"}
         linkedin_link: {type: string, required: false}
-        industries: {type: "array[string]", required: false}
-        company_types: {type: "array[string]", required: false, note: "headcount buckets: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10000+"}
-        hq_geolocations: {type: "array[object]", required: false, note: "[{city, region, country}]"}
-        funding_types: {type: "array[string]", required: false}
-        sort_by: {type: string, required: false, enum: [hottest, size, newest], default: hottest}
+        industries: {type: array, items: {type: string}, required: false, example: ["Tech, Software & IT Services"]}
+        subindustries: {type: array, items: {type: string}, required: false, example: ["Fintech"]}
+        company_types: {type: array, items: {type: string}, required: false, note: "headcount buckets, not company kinds: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10000+; several are OR'd. Judge it by each row's size_range: total_count stops at 1001", example: ["51-200", "201-500"]}
+        types: {type: array, items: {type: string}, required: false, note: "the kind of company: Startup, Enterprise, Mid-Size, Small Business, Non-Profit, Government, Franchise, Academic or Other", example: ["Startup"]}
+        hq_geolocations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}] with full names (California, not CA); entries are OR'd", example: [{country: "United States"}]}
+        funding_types: {type: array, items: {type: string}, required: false, example: ["Series A"], note: "Case-insensitive. Pre seed, Seed, Angel, Convertible note, Equity crowdfunding, Series unknown, Series A, Series B, Series C, Series D, Series E, Series F, Series G, Series H, Corporate round, Private equity, Debt financing, Secondary market, Grant, Non equity assistance, Undisclosed, Post IPO equity, Post IPO debt, Post IPO secondary."}
+        technology_slugs: {type: array, items: {type: string}, required: false, note: "companies using any of these technologies, from their job posts in the last 18 months; prefix - to exclude one. Resolve a slug with hirebase.technologies.search; an unknown slug answers 422", example: ["snowflake", "bigquery", "-amazon-redshift"]}
+        technology_categories: {type: array, items: {type: string}, required: false, note: "companies using any technology in these categories; prefix - to exclude", example: ["ent.crm"]}
+        technology_min_match: {type: integer, required: false, default: 1, min: 1, note: "how many of technology_slugs a company must use; the number of slugs means all of them"}
+        include: {type: array, items: {type: string}, required: false, note: "[\"technologies\"] adds each company's evidence for the technologies filtered on, or its top 10 without a filter, at no extra cost", example: ["technologies"]}
+        hide_recruiter_agencies: {type: boolean, required: false, default: true, note: "false also returns recruiting and staffing agencies"}
+        sort_by: {type: string, required: false, enum: [hottest, relevance, clout, rated, size, newest], default: hottest}
+        sort_order: {type: string, required: false, enum: [desc, asc], default: desc, note: "for size, newest, clout and rated; asc puts companies with no value first"}
         page: {type: integer, required: false, default: 1, min: 1}
         limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "each company returned is charged", example: 3}
-      note: "Name search is fuzzy and returns the best matches, never an empty list: check company_link before using a slug."
+      note: "Name search is fuzzy and returns the best matches, never an empty list: check company_link before using a slug. Unknown fields answer 422."
     test_request: {body: {company_name: "Palantir", limit: 3}}
     price: {value: '0.005', currency: USD, unit: record, note: "Per company returned; an empty page is free. treg holds limit companies (10 when omitted)."}
     reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
@@ -203,7 +241,6 @@ endpoints:
     verified: '2026-11-14'
     example_response: examples/hirebase.companies.jobs.json
     capability: companies.jobs
-    platform: companies
     domain: jobs
     scope: any_account
     method: GET
@@ -225,13 +262,57 @@ endpoints:
     miss: {when: {path: response.jobs, op: empty}}
     docs_url: https://www.hirebase.org/docs/api-reference/companies/get-company-jobs
 
+  # --- Tech stack ---------------------------------------------------------------------------
+  - id: hirebase.companies.tech_stack
+    added: '2026-12-17'
+    capability: companies.tech_stack
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /technologies/lookup
+    name: "A company's tech stack by domain, with job-post evidence"
+    summary: "List the technologies up to 100 companies use, matched by website domain, LinkedIn page or Hirebase slug. Each technology has an evidence tier, first and last seen dates, the teams using it, a trend and example job posts."
+    input:
+      bodyType: json
+      body:
+        companies: {type: array, items: {type: object}, required: true, note: "1 to 100 of {domain}, {linkedin_url} or {company_slug}; a full URL works as domain. Each company matched is charged", example: [{domain: "ramp.com"}]}
+        technologies: {type: array, items: {type: string}, required: false, note: "only these technology slugs; resolve one with hirebase.technologies.search", example: ["snowflake", "bigquery"]}
+        categories: {type: array, items: {type: string}, required: false, note: "only these category slugs; a group slug such as db covers every category in it", example: ["db.warehouse"]}
+        min_tier: {type: string, required: false, enum: [high, medium, low], default: medium, note: "low adds one-off mentions"}
+      note: "Results keep the order sent; an unmatched company has company_slug null. Without technologies or categories a large employer returns over a thousand records: filter when a few tools are enough. A company that posts few jobs has a thin stack: read coverage.postings_analyzed before taking a missing technology as unused."
+    test_request: {body: {companies: [{domain: "ramp.com"}], categories: ["db.warehouse"]}}
+    price: {value: '0.005', currency: USD, unit: record, note: "Per company matched; a company that is not found is free. treg holds one company per entry sent."}
+    reserve: {entities: {from: body.companies.*, max: 100}}
+    settle: {reported: {path: response.matched, unit: usd, scale: 0.005}}
+    miss: {when: {path: response.matched, op: equals, value: 0}}
+    docs_url: https://www.hirebase.org/docs/api-reference/technologies/lookup
+
+  - id: hirebase.technologies.search
+    added: '2026-12-17'
+    kind: utility
+    capability: companies.tech_stack.taxonomy
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /technologies/search
+    name: Look up a technology's slug (free)
+    summary: "Turn a technology name or nickname (sfdc, k8s) into the slug Hirebase's technology filters take, with its vendor, category and how many companies use it. Free."
+    input:
+      queryParams:
+        q: {type: string, required: true, note: "a name, nickname or the start of one; at least 2 characters", example: "snowfl"}
+        category: {type: string, required: false, note: "only this category or group, e.g. db.warehouse or db; an unknown one answers 422"}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 50, example: 3}
+      note: "Exact matches come first, then by how many companies use each. The slug goes in technology_slugs on hirebase.companies.search and hirebase.jobs.search, and in technologies on hirebase.companies.tech_stack."
+    test_request: {queryParams: {q: "snowfl", limit: 3}}
+    price: {value: '0', currency: USD, unit: call, note: "Free, also once a monthly allowance is spent."}
+    docs_url: https://www.hirebase.org/docs/api-reference/technologies/search-technologies
+
   # --- Salary -------------------------------------------------------------------------------
   - id: hirebase.jobs.salary.insights
     added: '2026-11-14'
     verified: '2026-11-14'
     example_response: examples/hirebase.jobs.salary.insights.json
     capability: jobs.salary.benchmark
-    platform: jobs
     domain: jobs
     scope: any_account
     method: POST
@@ -241,14 +322,14 @@ endpoints:
     input:
       bodyType: json
       body:
-        job_titles: {type: "array[string]", required: false, example: ["software engineer"]}
-        geo_locations: {type: "array[object]", required: false, note: "[{city, region, country}] with full names", example: [{city: "San Francisco", region: "California", country: "United States"}]}
-        location_types: {type: "array[string]", required: false}
-        experience: {type: "array[string]", required: false, note: "years-of-experience bands; experience_levels filters on the labelled level"}
-        experience_levels: {type: "array[string]", required: false, note: "Entry-Level, Junior / Associate, Mid-Level, Senior, Principal / Staff / Lead or Executive"}
-        keywords: {type: "array[string]", required: false}
-        company_slug: {type: "array[string]", required: false}
-        industry: {type: "array[string]", required: false}
+        job_titles: {type: array, items: {type: string}, required: false, example: ["software engineer"]}
+        geo_locations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}] with full names", example: [{city: "San Francisco", region: "California", country: "United States"}]}
+        location_types: {type: array, items: {type: string}, required: false}
+        experience: {type: array, items: {type: string}, required: false, note: "years-of-experience bands; experience_levels filters on the labelled level"}
+        experience_levels: {type: array, items: {type: string}, required: false, note: "Entry-Level, Junior / Associate, Mid-Level, Senior, Principal / Staff / Lead or Executive"}
+        keywords: {type: array, items: {type: string}, required: false}
+        company_slug: {type: array, items: {type: string}, required: false}
+        industry: {type: array, items: {type: string}, required: false}
         days_ago: {type: integer, required: false, example: 90}
         top_companies_limit: {type: integer, required: false, default: 10, min: 1, max: 50}
       note: "Takes every hirebase.jobs.search filter. Statistics come from at most 500 matching jobs (headline.sample_size), and only jobs that post pay count toward salary (salary.count)."
@@ -264,7 +345,6 @@ endpoints:
     example_response: examples/hirebase.jobs.salary.benchmark.json
     terminal_example_response: examples/hirebase.tasks.get.json
     capability: jobs.salary.benchmark
-    platform: jobs
     domain: jobs
     scope: any_account
     method: POST
@@ -276,11 +356,11 @@ endpoints:
       body:
         job_title: {type: string, required: false, note: "required unless public_url is given", example: "Software Engineer"}
         public_url: {type: string, required: false, note: "a job posting URL; its title and place are read from the posting and win over the other fields"}
-        geo_locations: {type: "array[object]", required: false, example: [{city: "San Francisco", region: "California", country: "United States"}]}
+        geo_locations: {type: array, items: {type: object}, required: false, example: [{city: "San Francisco", region: "California", country: "United States"}]}
         yoe_range: {type: object, required: false, note: "{min, max} years of experience"}
         salary_range: {type: object, required: false, note: "{min, max, currency, period}: the range to rank against the market", example: {min: 160000, max: 200000, currency: USD, period: yearly}}
-        location_types: {type: "array[string]", required: false}
-        industry: {type: "array[string]", required: false}
+        location_types: {type: array, items: {type: string}, required: false}
+        industry: {type: array, items: {type: string}, required: false}
         days_ago: {type: integer, required: false, default: 90, min: 1, max: 365}
         include_expired: {type: boolean, required: false, default: true}
       note: "Answers with a task; the report is in the finished task's result after about 1-2 minutes. Follow it with hirebase.tasks.get. The market's salary percentiles (p5-p95, histogram) are at result.market.salary; by place at result.salary_by_location."
@@ -309,7 +389,6 @@ endpoints:
     example_response: examples/hirebase.tasks.get.json
     kind: utility
     capability: jobs.task.status
-    platform: jobs
     domain: jobs
     scope: any_account
     method: GET

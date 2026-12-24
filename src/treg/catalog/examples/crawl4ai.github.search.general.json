@@ -1,0 +1,128 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2373,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-search: repositories · 15636 matches · 50 read"
+      ]
+    },
+    "recipe": "github-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.ATfsasfkDnDCo4cx_6ljLrziPGyqwrevVc_AL21-m5_lBqbTJH5NS4_HCAgjt9U9wCT3IX_MWN1ivoI7jmbi5tRHMlKQ2qPAscFIFHEpRYYwExRxRl84llWwteFdCupbaUjguSkc3rSuFjKiquYivaZRII_og3BlMB0-a2AxEEL5Phw6EbszVfkgbG-Ld02AAhAlMROEleb1sgyAG5GOBDrmKG5URVgkD9Eye0e33tVK",
+  "request_id": "req_9771d7f7192cbc38",
+  "rows": [
+    {
+      "type": "repositories",
+      "url": "https://github.com/D4Vinci/Scrapling",
+      "name": "D4Vinci/Scrapling",
+      "title": null,
+      "text": "🕷️ The BEST Web Scraping framework that handles everything from a single request to a full-scale crawl! Don't be shy, join here: https://discord.gg/EMgGbDceNQ and follow here for daily tips and tricks: https://x.com/Scrapling_dev",
+      "author": "D4Vinci",
+      "repository": null,
+      "number": null,
+      "state": null,
+      "is_draft": null,
+      "is_merged": null,
+      "labels": null,
+      "comments": null,
+      "sha": null,
+      "stars": 110384,
+      "forks": 11659,
+      "open_issues": 17,
+      "language": "Python",
+      "topics": [
+        "ai",
+        "ai-scraping",
+        "… 18 more item(s) truncated"
+      ],
+      "license": "BSD-3-Clause",
+      "homepage": "https://scrapling.readthedocs.io/en/latest/",
+      "is_fork": false,
+      "is_archived": false,
+      "followers": null,
+      "public_repos": null,
+      "location": null,
+      "created": "2024-10-13T20:29:53Z",
+      "updated": "2026-12-23T22:39:53Z",
+      "pushed": "2026-12-23T12:00:57Z",
+      "closed": null
+    },
+    {
+      "type": "repositories",
+      "url": "https://github.com/unclecode/crawl4ai",
+      "name": "unclecode/crawl4ai",
+      "title": null,
+      "text": "Official Crawl4AI Cloud: a hosted web scraping, extraction, and search API for AI agents. Free API key, 1,000 credits a month, no card. Fully open source: this repo is the Apache-2.0 crawler that powers it, and you can self-host it.",
+      "author": "unclecode",
+      "repository": null,
+      "number": null,
+      "state": null,
+      "is_draft": null,
+      "is_merged": null,
+      "labels": null,
+      "comments": null,
+      "sha": null,
+      "stars": 89357,
+      "forks": 9373,
+      "open_issues": 451,
+      "language": "Python",
+      "topics": [
+        "ai",
+        "ai-agents",
+        "… 14 more item(s) truncated"
+      ],
+      "license": "Apache-2.0",
+      "homepage": "https://crawl4ai.com/signin/?ref=github-about",
+      "is_fork": false,
+      "is_archived": false,
+      "followers": null,
+      "public_repos": null,
+      "location": null,
+      "created": "2024-05-09T09:48:50Z",
+      "updated": "2026-12-23T22:04:15Z",
+      "pushed": "2026-12-23T16:56:48Z",
+      "closed": null
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2375,
+  "tool": "github-search",
+  "usage": {
+    "credits": 1.65
+  }
+}

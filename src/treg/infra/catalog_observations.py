@@ -9,14 +9,15 @@ immediately and owns one process-level refresh task for every concurrent caller.
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
-from collections.abc import Callable, Collection
+from collections.abc import Awaitable, Callable, Collection
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import Text, cast, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..domain.catalog import stats
@@ -45,7 +46,7 @@ class EndpointObservationCacheCounts:
 
 @dataclass(frozen=True)
 class _Entry:
-    value: stats.EndpointObservation | None   # None: read, and nothing to publish (never called)
+    value: dict | None   # None: read, and nothing to publish (never called)
     stored_at: float
 
 
@@ -78,7 +79,7 @@ class PostgresEndpointObservationReader:
         if not ids:
             return {}
         from ..domain.catalog import store as catalog_store  # the per-success set is a catalog fact, read at query time
-        from ..models import EndpointDayStat, EndpointStatCursor, EndpointStatDirty
+        from ..models import EndpointDayStat, EndpointStatDirty
         from ..timeutil import utcnow_naive
         cat = catalog_store.load()
         async_ids = {i for i in ids if (cat.by_id.get(i) or {}).get("async")}
@@ -99,40 +100,102 @@ class PostgresEndpointObservationReader:
                 await db.connection(execution_options={
                     "isolation_level": "REPEATABLE READ", "postgresql_readonly": True,
                 })
-            cursor = await db.get(EndpointStatCursor, "callrecord")
-            if (cursor is None or cursor.caught_up_at is None
-                    or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
-                raise EndpointObservationUnavailable()
+            await _require_current_fold(db, cutoff)
+            # Cast in SQL: asyncpg decodes a json column on the event loop, before SQLAlchemy.
             rows = (await db.execute(
-                select(EndpointDayStat).where(EndpointDayStat.endpoint_id.in_(ids),
-                                              EndpointDayStat.day >= window))).scalars().all()
+                select(EndpointDayStat.endpoint_id, EndpointDayStat.day, EndpointDayStat.n,
+                       EndpointDayStat.ok, EndpointDayStat.bad, EndpointDayStat.last_ok_at,
+                       EndpointDayStat.hits, EndpointDayStat.hit_decided, EndpointDayStat.paid_hits,
+                       EndpointDayStat.free_misses, EndpointDayStat.latency_seen,
+                       EndpointDayStat.terminal_reconciled,
+                       cast(EndpointDayStat.latency_sample, Text).label("latency_sample"))
+                .where(EndpointDayStat.endpoint_id.in_(cat.recorded_as(ids)), EndpointDayStat.day >= window))).all()
             overdue = (await db.execute(
                 select(EndpointStatDirty.endpoint_id, EndpointStatDirty.day).where(
-                    EndpointStatDirty.endpoint_id.in_(mutable_async_ids),
+                    EndpointStatDirty.endpoint_id.in_(cat.recorded_as(mutable_async_ids)),
                     EndpointStatDirty.day >= window, EndpointStatDirty.queued_at < cutoff)
             )).all() if mutable_async_ids else []
         # `observed_from` on an entry drops the days before it: the provider replaced the service,
         # and those calls measured the old one.
-        rows = [row for row in rows if row.day >= since.get(row.endpoint_id, "")]
-        unavailable = {row.endpoint_id for row in rows
-                       if row.endpoint_id in mutable_async_ids and not row.terminal_reconciled}
-        unavailable.update(endpoint_id for endpoint_id, day in overdue if day >= since[endpoint_id])
-        rows = [row for row in rows if row.endpoint_id not in unavailable]
-        tallies = stats.merged((row.endpoint_id, stats.Tally(
-            n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
-            hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
-            latency_seen=row.latency_seen, latencies=list(row.latency_sample or []),
-        )) for row in rows)
-        completed = stats.publish([i for i in ids if i not in unavailable], tallies, per_success=per_success)
+        folded = [(cat.id_of(row.endpoint_id), row) for row in rows]
+        folded = [(endpoint_id, row) for endpoint_id, row in folded if row.day >= since.get(endpoint_id, "")]
+        unavailable = {endpoint_id for endpoint_id, row in folded
+                       if endpoint_id in mutable_async_ids and not row.terminal_reconciled}
+        late = [(cat.id_of(recorded), day) for recorded, day in overdue]
+        unavailable.update(endpoint_id for endpoint_id, day in late if day >= since[endpoint_id])
+        folded = [(endpoint_id, row) for endpoint_id, row in folded if endpoint_id not in unavailable]
+        # A full window is millions of samples: on the loop it stalls every request in the process.
+        completed = await asyncio.to_thread(
+            _publish, [i for i in ids if i not in unavailable], folded, per_success)
         if unavailable:
             raise EndpointObservationUnavailable(completed)
         return completed
 
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        return {}
+
     def pending(self, endpoint_ids: Collection[str]) -> bool:
         return False   # every read waits on the database, so nothing is ever still on its way
 
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> stats.RoutedCostSnapshot:
+        ids = list(dict.fromkeys(endpoint_ids))
+        if not ids:
+            return {}
+        from ..models import RoutedCostDay
+        from ..timeutil import utcnow_naive
+        cutoff = utcnow_naive() - timedelta(seconds=STALE_AFTER_S)
+        async with self._session_factory() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                await db.connection(execution_options={
+                    "isolation_level": "REPEATABLE READ", "postgresql_readonly": True,
+                })
+            await _require_current_fold(db, cutoff)
+            rows = (await db.execute(
+                select(RoutedCostDay.endpoint_id, RoutedCostDay.day, RoutedCostDay.org_id,
+                       RoutedCostDay.calls, RoutedCostDay.hits, RoutedCostDay.charged_micro)
+                .where(RoutedCostDay.endpoint_id.in_(ids),
+                       RoutedCostDay.day >= stats.window_days(days=max(stats.COST_WINDOWS))))).all()
+        return stats.routed_costs(stats.CostDay(*row) for row in rows)
 
-class CachedEndpointObservationReader:
+
+async def _require_current_fold(db: AsyncSession, cutoff) -> None:
+    """Raise `EndpointObservationUnavailable` unless the worker's fold caught up recently."""
+    from ..models import EndpointStatCursor
+    # Only the two times it judges: behind a transaction pooler the server keeps one prepared
+    # statement per query text, and a column whose type changes under it (`cursor_id`, widened by
+    # alembic 0164) would fail every later read.
+    cursor = (await db.execute(
+        select(EndpointStatCursor.caught_up_at, EndpointStatCursor.updated_at)
+        .where(EndpointStatCursor.id == "callrecord"))).one_or_none()
+    if (cursor is None or cursor.caught_up_at is None
+            or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
+        raise EndpointObservationUnavailable()
+
+
+def _publish(ids: list[str], folded: list[tuple], per_success: set[str]) -> stats.ObservationSnapshot:
+    """One endpoint at a time, so only that endpoint's samples are decoded at once."""
+    from ..timeutil import utcnow_naive
+    days: dict[str, list] = {}
+    for endpoint_id, row in folded:
+        days.setdefault(endpoint_id, []).append(row)
+    now = utcnow_naive()
+    out: stats.ObservationSnapshot = {}
+    for endpoint_id in ids:
+        out.update(stats.publish([endpoint_id], stats.merged((endpoint_id, stats.Tally(
+            n=row.n, ok=row.ok, bad=row.bad, last_ok=row.last_ok_at, hits=row.hits,
+            hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
+            latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
+        )) for row in days.get(endpoint_id, ())), per_success=per_success, now=now))
+    return out
+
+
+def _samples(value) -> list[int]:
+    if isinstance(value, (str, bytes)):
+        value = json.loads(value)
+    return list(value or [])
+
+
+class _SnapshotCache:
     """Endpoint-level stale-while-revalidate cache with process-level singleflight.
 
     Reads never await the source. A fresh entry is at most five minutes old; an entry between five
@@ -143,8 +206,9 @@ class CachedEndpointObservationReader:
 
     def __init__(
         self,
-        source: stats.EndpointObservationReader,
+        fetch: Callable[[tuple[str, ...]], Awaitable[dict]],
         *,
+        name: str,
         clock: Callable[[], float] = time.monotonic,
         fresh_ttl_s: float = FRESH_TTL_S,
         stale_ttl_s: float = STALE_TTL_S,
@@ -152,7 +216,8 @@ class CachedEndpointObservationReader:
     ) -> None:
         if fresh_ttl_s < 0 or stale_ttl_s < fresh_ttl_s:
             raise ValueError("cache TTLs must satisfy 0 <= fresh <= stale")
-        self._source = source
+        self._fetch = fetch
+        self._name = name
         self._clock = clock
         self._fresh_ttl_s = fresh_ttl_s
         self._stale_ttl_s = stale_ttl_s
@@ -179,6 +244,15 @@ class CachedEndpointObservationReader:
             refresh=self._refresh,
             refresh_failure=self._refresh_failure,
         )
+
+    def peek_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
+        now = self._clock()
+        return {
+            endpoint_id: entry.value
+            for endpoint_id in endpoint_ids
+            if (entry := self._entries.get(endpoint_id)) is not None
+            and entry.value is not None and now - entry.stored_at <= self._stale_ttl_s
+        }
 
     async def get_many(self, endpoint_ids: Collection[str]) -> stats.ObservationSnapshot:
         ids = [endpoint_id for endpoint_id in dict.fromkeys(endpoint_ids) if endpoint_id]
@@ -216,7 +290,7 @@ class CachedEndpointObservationReader:
         if (self._task is None and self._pending and now >= self._retry_not_before
                 and not self._closed):
             self._task = asyncio.create_task(
-                self._refresh_loop(), name="catalog-endpoint-observations-refresh"
+                self._refresh_loop(), name=self._name
             )
 
     async def _refresh_loop(self) -> None:
@@ -234,7 +308,7 @@ class CachedEndpointObservationReader:
                 try:
                     failed = False
                     try:
-                        refreshed = await self._source.get_many(endpoint_ids)
+                        refreshed = await self._fetch(endpoint_ids)
                     except asyncio.CancelledError:
                         raise
                     except EndpointObservationUnavailable as exc:
@@ -303,3 +377,28 @@ class CachedEndpointObservationReader:
         if task is not None:
             with suppress(asyncio.CancelledError):
                 await task
+
+
+class CachedEndpointObservationReader(_SnapshotCache):
+    """The observations cache, and beside it one for routed costs with the same lifetimes."""
+
+    def __init__(self, source: stats.EndpointObservationReader, **options) -> None:
+        super().__init__(lambda ids: source.get_many(ids), name="catalog-endpoint-observations-refresh", **options)
+        self._source = source
+        self._costs = _SnapshotCache(lambda ids: source.routed_costs(ids),
+                                     name="catalog-routed-costs-refresh", **options)
+
+    async def routed_costs(self, endpoint_ids: Collection[str]) -> stats.RoutedCostSnapshot:
+        return await self._costs.get_many(endpoint_ids)
+
+    async def wait_for_idle(self) -> None:
+        await super().wait_for_idle()
+        await self._costs.wait_for_idle()
+
+    async def reset(self) -> None:
+        await super().reset()
+        await self._costs.reset()
+
+    async def aclose(self) -> None:
+        await super().aclose()
+        await self._costs.aclose()

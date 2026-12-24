@@ -22,7 +22,8 @@ export default {
       const bodySec=secs.find(s=>s.key==='body');
       this.epTryBodyType=(bodySec&&bodySec.type)||'json'; this.epTryMultipart=[]; this.epTryFiles={};
       if(this.epTryBodyType==='multipart' && bodySec){
-        this.epTryMultipart=bodySec.rows.map(p=>({name:p.name,type:p.type||'string',required:!!p.required,
+        // A file part is one the verified request sent as a file (`test_request.files`).
+        this.epTryMultipart=bodySec.rows.map(p=>({name:p.name,type:p.type||'string',required:!!p.required,file:!!(tr.files||{})[p.name],
           value:tr.body&&tr.body[p.name]!=null?this.fmtExample(tr.body[p.name]):(p.example!=null?this.fmtExample(p.example):'')}));
       }
       let body='';
@@ -72,7 +73,7 @@ loadEpTryAccess(){
       }).catch(()=>{});
     },
 async runEpTry(){
-      const e=this.epTry; if(!e) return; this.epTryBusy=true; const t0=performance.now();
+      const e=this.epTry, first=this.epTryFirst; if(!e) return; this.epTryBusy=true; this.epTryEmpty=false; const t0=performance.now();
       try{
         if(this.epTryAudioUrl) URL.revokeObjectURL(this.epTryAudioUrl);
         this.epTryAudioUrl='';
@@ -96,7 +97,7 @@ async runEpTry(){
         if(this.epTryBodyType==='multipart'){
           const form=new FormData();
           for(const p of this.epTryMultipart){
-            if(String(p.type).includes('file')) for(const file of (this.epTryFiles[p.name]||[])) form.append(p.name,file,file.name);
+            if(p.file) for(const file of (this.epTryFiles[p.name]||[])) form.append(p.name,file,file.name);
             else if(String(p.value)!=='') form.append(p.name,String(p.value));
           }
           opts.body=form;
@@ -113,6 +114,8 @@ async runEpTry(){
           if(!txt){ this.epTryResp='(empty response body - status '+r.status+')'; }
           else{ try{ const parsed=JSON.parse(txt); this.epTryResp=JSON.stringify(parsed,null,2).slice(0,20000); }catch(_){ this.epTryResp=txt.slice(0,8000); } }
         }
+        this.epTryEmpty=r.headers.get('X-Treg-Result-State')==='empty';
+        if(first && r.ok && !this.startWatching) this.pollFirstCall();
         // The charge, read back from the same telemetry Activity renders. The audit writer is
         // fire-and-forget, so give it a beat; also refresh the balance pill.
         setTimeout(async()=>{ try{
@@ -122,7 +125,7 @@ async runEpTry(){
           this.loadBilling();
         }catch(_){}} , 900);
       }catch(err){ this.epTryResp='Request failed: '+err; this.epTryStatus=0; this.epTryMs=Math.round(performance.now()-t0); }
-      finally{ this.epTryBusy=false; }
+      finally{ this.epTryBusy=false; if(first) this.track('onboarding_first_call_run',{status:this.epTryStatus}); }
     },
 async runTry(){ this.trying=true; const t0=performance.now();
       try{ const opts={method:this.tryMethod, credentials:'include', headers:{...this.headers()}};

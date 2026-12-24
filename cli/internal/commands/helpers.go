@@ -54,12 +54,17 @@ type orgRow struct {
 
 // orgRows is your memberships from /orgs, or nil when it will not answer: an agent key is refused
 // there on purpose.
-func (e *Env) orgRows(c *api.Client) ([]orgRow, error) {
+func (e *Env) orgRows(c *api.Client, strict bool) ([]orgRow, error) {
 	r, err := e.do(c, api.Request{Path: "/orgs"})
 	if err != nil {
 		return nil, err
 	}
 	if r.Status != 200 {
+		if strict {
+			if refusal := tokenRefused(r); refusal != nil {
+				return nil, refusal.activeKeyError("")
+			}
+		}
 		return nil, nil
 	}
 	var raw []map[string]any

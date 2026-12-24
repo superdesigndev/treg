@@ -1,0 +1,88 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: openalex-authors: 6 authors have that name"
+      ]
+    },
+    "recipe": "openalex-authors",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AXTgRloTMxrz6snAD7JKS2McOr0H9Cy6hdhY9wKQHDHwZearh14kRZSBSO1aQteO6KQhgzs6wDNIayIg6c5LmpFkOLJQ9XiyC07lsyTku3cinjQgEz5RTwA7TeiqGAsqq50tMVhO9F1OdopwmFMJLKOcYnjV84YuBBCN5Rznr80htY8JLObN4XSTP0lNkb2ltQ",
+  "request_id": "req_105cb36d64dcac94",
+  "rows": [
+    {
+      "id": "https://openalex.org/A5153609875",
+      "orcid": null,
+      "name": "Geoffrey Hinton",
+      "institutions": [
+        "University of Toronto"
+      ],
+      "works_count": 3,
+      "cited_by_count": 2,
+      "h_index": 1,
+      "i10_index": 0,
+      "topics": [
+        "Information and Cyber Security",
+        "Cybersecurity and Cyber Warfare Studies",
+        "… 3 more item(s) truncated"
+      ],
+      "affiliations": [
+        {
+          "country": "CA",
+          "first_year": 2019,
+          "institution": "University of Toronto",
+          "last_year": 2020
+        }
+      ]
+    },
+    {
+      "id": "https://openalex.org/A5160214549",
+      "orcid": null,
+      "name": "Geoffrey Hinton",
+      "institutions": null,
+      "works_count": 1,
+      "cited_by_count": 0,
+      "h_index": 0,
+      "i10_index": 0,
+      "topics": [
+        "Multimodal Machine Learning Applications",
+        "Data Quality and Management",
+        "… 1 more item(s) truncated"
+      ],
+      "affiliations": []
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1,
+  "tool": "openalex-authors",
+  "usage": {
+    "credits": 0.15
+  }
+}

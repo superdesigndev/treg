@@ -28,12 +28,14 @@ from ..application.auth import (
 from ..config import get_settings
 from ..domain.identity import mcp_oauth
 from ..domain.identity import session as sess
-from ..domain.identity.access import require_identity, require_person
+from ..domain.identity.access import require_person
 from ..models import User
 from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
-from .signup_cookies import REFERRAL_COOKIE
+from .signup_cookies import (
+    REFERRAL_COOKIE, _client_country, _forget_affiliate, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+)
 
 app = APIRouter()
 email_router = app
@@ -58,6 +60,7 @@ class EmailVerifyIn(BaseModel):
 
 
 _EMAIL_HTTP_ERRORS = {
+    "invalid_email": (400, "Use a plain email address, like name@example.com."),
     "demo_address": (400, "that's a demo address — pick a real email"),
     "machine_identity": (403, "this address cannot be used to sign in"),
     # Same words as machine_identity on purpose: the caller learns neither that a list exists nor
@@ -217,7 +220,7 @@ _AUTH_HEAD = (
     "transition:opacity .18s var(--ease),transform .12s var(--ease-out)}"
     ".pbtn:hover{opacity:.88}.pbtn:active{transform:scale(.98)}"
     "@media (prefers-reduced-motion:reduce){*{transition:none!important}}"
-    '</style><script src="/adtrack.js" defer></script></head>'
+    '</style><script src="/click-id.js" defer></script></head>'
 )
 
 # Same geometry as src/treg/web/favicon.svg and the dashboard's BrandMark.vue.
@@ -306,6 +309,7 @@ def _arena_return_target(target: str) -> str:
         return ""
     if url.scheme or url.netloc or url.fragment or url.path not in {
         "/enrich-arena", "/enrich-arena/leaderboard", "/enrich-arena/people-search-bench", "/web-arena",
+        "/follower-analysis",
     }:
         return ""
     params = parse_qsl(url.query, keep_blank_values=True)
@@ -509,6 +513,67 @@ async def auth_cli_poll(response: Response, login_id: str = "") -> dict:
         raise _cli_http_error(exc) from exc
 
 
+class GitHubDeviceStartIn(BaseModel):
+    source: str | None = None  # the tool that started the sign-in (`last30days`), for attribution
+
+
+class GitHubDevicePollIn(BaseModel):
+    login_id: str
+
+
+_DEVICE_HTTP_ERRORS = {
+    "github_not_configured": (503, "GitHub login not configured"),
+    "rate_limited": (429, "too many sign-ins from this address — try again later"),
+    "callback_failed": (502, "GitHub did not answer — try again"),
+    "device_expired": (400, "this login has expired — run `treg login --github` again"),
+    "device_denied": (403, "the sign-in was cancelled on GitHub"),
+    "github_no_verified_email": (400, "no verified email on your GitHub account"),
+    "machine_identity": (403, "this address cannot be used to sign in"),
+    "blocked_domain": (403, "this address cannot be used to sign in"),
+    "suspended": (403, "this account has been suspended"),
+}
+
+
+def _device_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, auth_use_cases.CliPairingError):
+        return _cli_http_error(exc)
+    status_code, detail = _DEVICE_HTTP_ERRORS.get(exc.kind, (502, "sign-in failed — try again"))
+    return HTTPException(status_code=status_code, detail=detail, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/auth/github/device/start")
+async def auth_github_device_start(request: Request, response: Response,
+                                   body: GitHubDeviceStartIn | None = None) -> dict:
+    """`treg login --github` calls this first: GitHub's device flow, signed in from the terminal with
+    no treg web page. Returns the code the person types at github.com/login/device and an opaque
+    login_id to poll with; the GitHub device code never leaves the server."""
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return await auth_use_cases.start_github_device_login(
+            lambda: request.app.state.http, _client_ip(request), (body.source if body else "") or "")
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+
+
+@app.post("/auth/github/device/poll")
+async def auth_github_device_poll(request: Request, response: Response, body: GitHubDevicePollIn) -> dict:
+    """Pending until the person approves on GitHub, then the identity token and a session cookie,
+    exactly once. The cookie is what lets the CLI fetch an existing team's key, as after
+    /auth/email/verify; a bootstrap token alone cannot."""
+    response.headers["Cache-Control"] = "no-store"
+    if not _LOGIN_ID_RE.fullmatch(body.login_id or ""):
+        raise _device_http_error(auth_use_cases.SocialLoginError("device_expired"))
+    try:
+        result = await auth_use_cases.poll_github_device_login(lambda: request.app.state.http, body.login_id)
+    except (auth_use_cases.CliPairingError, auth_use_cases.SocialLoginError) as exc:
+        raise _device_http_error(exc) from exc
+    session_cookie = result.pop("session_cookie", "")
+    if session_cookie:
+        response.set_cookie(sess.COOKIE, session_cookie, httponly=True, samesite="lax",
+                            secure=_is_https(request), max_age=sess.TTL_SECONDS)
+    return result
+
+
 # `treg login` mints the login_id with token_urlsafe(18) (24 chars); anything outside this shape is
 # not one of ours. It's echoed into the /login page's JS, so the whitelist is also the XSS guard.
 _LOGIN_ID_RE = re.compile(r"[A-Za-z0-9_-]{8,128}")
@@ -534,6 +599,11 @@ _CLI_HTTP_ERRORS = {
     "wrong_code": (400, "that code doesn't match the one in your terminal"),
     "not_member": (403, "not a member of that team"),
     "sign_in_through_sso": (403, "sign in through this team's SSO"),
+    "org_suspended": (403, "this team is suspended - pick another team"),
+    "default_key_disabled": (
+        409, "Your Default key for this team is disabled. A team admin can enable it in Team > API Keys; "
+        "then pick the team again, or pick another one.",
+    ),
     "unavailable": (503, "login storage unavailable — please try again"),
 }
 
@@ -569,12 +639,14 @@ async def auth_cli_approve(
 
 
 @app.get("/login", include_in_schema=False)
-async def login_page(request: Request, cli: str = "", ad: str = "", treg_session: str = Cookie(default="")):
+async def login_page(request: Request, cli: str = "", ad: str = "", ref: str = "",
+                     treg_session: str = Cookie(default="")):
     """The universal sign-in page `treg login` opens: reuses an existing dashboard session with one
     click ("Continue as …"), else offers every configured door — GitHub, Google, email one-time code.
     The email door is always present, so login works even with no OAuth app configured.
 
-    `ad` is the short install link's code (`architecture/ads-conversions.md`, "Capture")."""
+    `ad` is the short install link's code (`architecture/ads-conversions.md`, "Capture"). `ref` is
+    the partner code from `treg login --ref`, parked so the team made from this sign-in carries it."""
     if not cli:
         resp = RedirectResponse("/app" + ("?" + request.url.query if request.url.query else ""),
                                 status_code=302)  # preserve incoming attribution for the SPA
@@ -586,6 +658,7 @@ async def login_page(request: Request, cli: str = "", ad: str = "", treg_session
         resp = HTMLResponse(_login_page_html(
             cli, session_email=session_email,
             github=bool(s.github_client_id), google=bool(s.google_client_id)))
+    _remember_partner_code(resp, request, ref)
     restored, max_age = await signup.redeem_ad_link(ad)
     if restored and not request.cookies.get("treg_ad"):
         resp.set_cookie("treg_ad", restored, max_age=max_age, path="/", samesite="lax",
@@ -689,6 +762,7 @@ _LOGIN_CSS = (
     ".team{justify-content:space-between;gap:12px;min-height:56px;padding:9px 18px;border-radius:14px;"
     "text-align:left}"
     ".team .tn{display:flex;flex-direction:column;gap:1px;min-width:0}"
+    ".team:disabled{cursor:not-allowed}"
     ".team .tnm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".team .tm{font-size:12px;font-weight:400;color:var(--muted)}"
     ".team.primary .tm{color:var(--inverse-ink);opacity:.7}"
@@ -713,7 +787,7 @@ function toggleDoors(){const d=document.getElementById('doors');if(!d)return;
 const err=m=>{document.getElementById('err').textContent=m||''};
 async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  let d={};try{d=await r.json()}catch(e){}
- if(!r.ok)throw new Error(d.detail||('error '+r.status));return d}
+ if(!r.ok){const e=new Error(d.detail||('error '+r.status));e.status=r.status;throw e}return d}
 function done(email){const c=document.getElementById('card');const brand=c.querySelector('.brand');c.innerHTML='';
  const mk=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt)e.textContent=txt;c.appendChild(e);return e};
  if(brand)c.appendChild(brand);
@@ -738,7 +812,12 @@ function done(email){const c=document.getElementById('card');const brand=c.query
 async function approve(org){err('');
  const pc=pairCode();
  if(!pc.trim()){err('Enter the code shown in your terminal to continue.');const el=document.getElementById('paircode');if(el)el.focus();return}
- try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}catch(e){err(e.message)}}
+ try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}
+ catch(e){err(e.message);
+  if(e.status===409){
+   const a=document.createElement('a');a.href='/app#orgs/keys';a.target='_blank';a.rel='noopener';a.textContent='Open API Keys ↗';
+   a.onclick=()=>{if(org)try{localStorage.setItem('treg-active',org)}catch{}};
+   document.getElementById('err').append(' ',a)}}}
 let CREATED_ORG=null;  // remember a just-created team so a retry (e.g. after a wrong code) reuses it, never makes a 2nd
 async function createTeam(){err('');
  const pc=pairCode();
@@ -755,15 +834,17 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   const inp=document.createElement('input');inp.id='newteam';inp.placeholder='Team name, e.g. Superdesign';inp.autocomplete='off';box.appendChild(inp);
   const b=document.createElement('button');b.className='btn primary';b.textContent='Create team \\u2192';b.onclick=createTeam;box.appendChild(b);
   inp.addEventListener('keyup',e=>{if(e.key==='Enter')createTeam()});inp.focus();return}
- if(orgs.length>1){const l=document.createElement('div');l.className='pick';l.textContent='Signed in as '+d.email+'. Pick a team';box.appendChild(l)}
- orgs.forEach((o,i)=>{const b=document.createElement('button');b.className='btn team'+((i===0&&orgs.length>1)?' primary':'');b.onclick=()=>approve(o.slug);
+ const first=orgs.find(o=>!o.suspended);
+ if(!first||orgs.length>1){const l=document.createElement('div');l.className='pick';
+  l.textContent='Signed in as '+d.email+'. '+(first?'Pick a team':'No active team available. All your teams are suspended.');box.appendChild(l)}
+ orgs.forEach(o=>{const b=document.createElement('button');b.className='btn team'+(o===first?' primary':'');
+  if(o.suspended)b.disabled=true;else b.onclick=()=>approve(o.slug);
   const tn=document.createElement('div');tn.className='tn';
   const nm=document.createElement('div');nm.className='tnm';nm.textContent=o.name+(o.personal?' (personal)':'');
-  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
+  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.suspended?'Suspended':o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
-  if(orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
-  box.appendChild(b)});
- if(orgs.length===1){box.firstChild.classList.add('primary')}}
+  if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
+  box.appendChild(b)})}
 async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
@@ -813,11 +894,13 @@ async def auth_me(
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
-    out = {"email": identity.email, "is_superadmin": identity.is_superadmin, "onboarded": identity.onboarded,
+    out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
            "uploads": images.enabled()}
-    if (ich := _intercom_user_hash(identity.email)):
+    if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
+    if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):
+        out["signup_credit"] = signup_credit
     if identity.org_id is not None:
         out |= {"org_id": identity.org_id, "org": identity.org, "role": identity.role}
     return out
@@ -829,6 +912,7 @@ async def auth_logout(request: Request) -> JSONResponse:
     # request). Bind it to same-origin: reject a request whose Origin isn't treg's own.
     if not _same_origin(request):
         raise HTTPException(status_code=403, detail="cross-origin logout rejected")
+    await auth_use_cases.end_session(request.cookies.get(sess.COOKIE, ""))
     resp = JSONResponse({"ok": True})
     resp.delete_cookie(sess.COOKIE)
     return resp
@@ -997,6 +1081,9 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
                   '<input type="hidden" name="org_id" value="0"/>')
     who = _h.escape(client_name or "An application")
     where = (f' <span class="who">({_h.escape(client_uri)})</span>' if client_uri else "")
+    back_to = urlsplit(str(hidden.get("redirect_uri") or "")).hostname or ""
+    destination = (f'<p class="who">Allowing sends you back to <b>{_h.escape(back_to)}</b></p>'
+                   if back_to else "")
     warn = ("" if not unverified else
             '<p class="fine"><b>This application registered itself.</b> treg has not reviewed it — '
             'only continue if you recognise it and started this yourself.</p>')
@@ -1007,6 +1094,7 @@ def _consent_page(*, client_name: str, client_uri: str, user_email: str, teams: 
         f"<h1>{who} wants to use treg</h1>{where}"
         f'<p class="who">Signed in as {_h.escape(user_email)}</p>'
         f'<ul class="grants">{grants}</ul>'
+        f"{destination}"
         f'<form method="post" action="/oauth/authorize">{fields}'
         f"{picker}"
         f'<div class="row">'
@@ -1047,8 +1135,38 @@ def _sheets_consent_page(*, user_email: str, teams: list, hidden: dict) -> HTMLR
         f"</div></div></body></html>")
 
 
+def _vendor_console_consent_page(*, user_email: str, teams: list, new_team: str,
+                                 hidden: dict) -> HTMLResponse:
+    """The consent page of the vendor console. No team picker: it reads who signed in and which
+    teams they belong to, and the vendor picks the team inside the console."""
+    import html as _h
+    fields = "".join(
+        f'<input type="hidden" name="{_h.escape(k)}" value="{_h.escape(str(v))}"/>'
+        for k, v in hidden.items())
+    teams_line = (f"Your teams: {', '.join(_h.escape(t['slug']) for t in teams)}." if teams else
+                  f"Continuing creates your team, <b>{_h.escape(new_team)}</b>. "
+                  "You can rename it in the dashboard.")
+    return HTMLResponse(
+        f"{_AUTH_HEAD.replace('</style>', _CONSENT_CSS + '</style>')}"
+        f'<body><div class="wrap"><div class="card consent">'
+        f'{_BRAND}'
+        f"<h1>Sign in to the treg vendor console</h1>"
+        f'<p class="who">Signed in as {_h.escape(user_email)}</p>'
+        f'<ul class="grants">'
+        f"<li>See your email address</li>"
+        f"<li>See your teams and your role in each (so you can apply for one of them)</li>"
+        f"</ul>"
+        f'<form method="post" action="/oauth/authorize">{fields}'
+        f'<input type="hidden" name="org_id" value="0"/>'
+        f'<div class="row">'
+        f'<button type="submit" name="decision" value="deny">Cancel</button>'
+        f'<button type="submit" name="decision" value="allow" class="primary">Continue</button>'
+        f"</div></form>"
+        f'<p class="fine">It cannot call tools, spend a balance or see your keys. {teams_line}</p>'
+        f"</div></div></body></html>")
+
+
 _wrong_resource = auth_use_cases._wrong_resource
-_effective_mcp_resource = auth_use_cases._effective_mcp_resource
 _same_mcp_resource = auth_use_cases._same_mcp_resource
 
 
@@ -1134,6 +1252,9 @@ async def oauth_authorize(
         }
     if view.client_id == mcp_oauth.SHEETS_CLIENT_ID:
         return _sheets_consent_page(user_email=view.user_email, teams=view.teams, hidden=hidden)
+    if view.client_id == mcp_oauth.VENDOR_CONSOLE_CLIENT_ID:
+        return _vendor_console_consent_page(user_email=view.user_email, teams=view.teams,
+                                            new_team=view.new_team, hidden=hidden)
     return _consent_page(client_name=view.client_name, client_uri=view.client_uri,
                          user_email=view.user_email, teams=view.teams, hidden=hidden,
                          unverified=(view.client_kind == "dcr"), scope=view.scope,
@@ -1163,7 +1284,7 @@ async def oauth_authorize_approve(
             f"Sec-Fetch-Site: {request.headers.get('sec-fetch-site') or 'none'})"))
 
     try:
-        code = await auth_use_cases.approve_oauth_authorization(
+        approved = await auth_use_cases.approve_oauth_authorization(
             decision=decision,
             client_id=client_id,
             redirect_uri=redirect_uri,
@@ -1177,17 +1298,24 @@ async def oauth_authorize_approve(
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
+            affiliate_cookie=_take_affiliate_click(request),
+            ref_code=_take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except auth_use_cases.OAuthServerError as exc:
         return _oauth_server_failure(exc, redirect_uri, state)
 
     from urllib.parse import urlencode
 
-    q = {"code": code}
+    q = {"code": approved.code}
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
-    return RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    if approved.created_team:
+        _forget_affiliate(resp)
+    _forget_promo(resp)
+    return resp
 
 
 _refresh_grant = auth_use_cases._refresh_grant
@@ -1222,7 +1350,7 @@ def _basic_client_credentials(authorization: str) -> tuple[str, str] | None:
 async def oauth_token(
     grant_type: str = Form(default=""), code: str = Form(default=""),
     redirect_uri: str = Form(default=""), client_id: str = Form(default=""),
-    code_verifier: str = Form(default=""), resource: str = Form(default=""),
+    code_verifier: str = Form(default=""), resource: str = Form(default=""), scope: str = Form(default=""),
     refresh_token: str = Form(default=""), client_secret: str = Form(default=""),
     authorization: str = Header(default=""),
 ):
@@ -1245,6 +1373,7 @@ async def oauth_token(
             client_id=client_id,
             code_verifier=code_verifier,
             resource=resource,
+            scope=scope,
             refresh_token=refresh_token,
             client_secret=client_secret,
         )
@@ -1256,6 +1385,8 @@ async def oauth_token(
     return JSONResponse(token, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
+@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
+@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp/", include_in_schema=False)
@@ -1268,16 +1399,6 @@ async def oauth_protected_resource():
     served directly because some clients do not follow a redirect during discovery.
     """
     return JSONResponse(mcp_oauth.protected_resource_metadata(),
-                        headers={"Cache-Control": "public, max-age=3600"})
-
-
-@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
-@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
-async def oauth_protected_resource_v2():
-    """Protected-resource metadata for the catalog-only connector."""
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    return JSONResponse(mcp_oauth.protected_resource_metadata("v2"),
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -1314,7 +1435,7 @@ class GrantTeamIn(BaseModel):
 
 
 @app.get("/oauth/grants", include_in_schema=False)
-async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
+async def oauth_grants(user: User = Depends(require_person)) -> list[dict]:
     """The MCP connections this account has granted, and which team each one spends from.
 
     The team on a grant was chosen once, on a consent screen, and after that it was invisible from
@@ -1327,7 +1448,7 @@ async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
 
 @app.post("/oauth/grants/{family_id}/team", include_in_schema=False)
 async def oauth_grant_set_team(family_id: str, body: GrantTeamIn,
-                               user: User = Depends(require_identity)) -> dict:
+                               user: User = Depends(require_person)) -> dict:
     """Re-point a live grant at another of the user's teams — without re-doing the OAuth dance.
 
     The team is stored on the refresh family rather than only inside the issued access token, so
@@ -1347,6 +1468,18 @@ async def oauth_grant_set_team(family_id: str, body: GrantTeamIn,
         raise HTTPException(status_code=404, detail=exc.detail) from exc
 
 
+@app.get("/vendor-console/me", include_in_schema=False)
+async def vendor_console_me(authorization: str = Header(default="")) -> JSONResponse:
+    """Who signed in to the vendor console, and their teams. Only a vendor console token works
+    here, and it works nowhere else."""
+    bearer = authorization[7:].strip() if authorization[:7].lower() == "bearer " else ""
+    identity = await auth_use_cases.vendor_console_identity(bearer)
+    if identity is None:
+        raise HTTPException(status_code=401, detail="invalid or expired access token",
+                            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'})
+    return JSONResponse(identity, headers={"Cache-Control": "no-store"})
+
+
 app = APIRouter()
 token_router = app
 
@@ -1357,10 +1490,8 @@ async def auth_cli_token(
     request: Request,
     user: User = Depends(require_person),
     x_treg_org: str = Header(default=""),
-    x_treg_token: str = Header(default=""),
-    treg_session: str = Cookie(default=""),
 ) -> dict:
-    """Mint a fresh CLI/bearer token for the authenticated caller (session cookie OR token). Identity
+    """Mint a CLI token from a session, live Default key or legacy org-less identity. Identity
     tokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets
     the dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human
     doesn't have to hunt for it in `~/.treg/config.json`.
@@ -1373,10 +1504,6 @@ async def auth_cli_token(
     cannot access team resources or use itself to mint a Default key. The response also identifies
     the selected Default control and its active/disabled state so Getting Started never reveals a
     disabled token."""
-    claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
-    if (claims or {}).get("scope") == sess.BOOTSTRAP_SCOPE:
-        raise HTTPException(status_code=403, detail=(
-            "complete team selection in the browser — a bootstrap token cannot mint a Default key"))
     try:
         result = await auth_use_cases.issue_cli_token(
             user_id=user.id, email=user.email, token_version=user.token_version,
@@ -1384,7 +1511,7 @@ async def auth_cli_token(
             sso_org_id=getattr(request.state, "sso_org_id", None),
         )
     except auth_use_cases.IdentityLookupError as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     response.headers["Cache-Control"] = "no-store"
     return result
 
@@ -1392,17 +1519,18 @@ async def auth_cli_token(
 @app.post("/auth/revoke-tokens")
 async def auth_revoke_tokens(
     request: Request,
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> JSONResponse:
-    """Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND
-    every browser session this user holds, in one step. Bumping user.token_version makes all previously
-    minted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this
-    keeps the user active; unlike rotating TREG_SESSION_SECRET it affects ONLY this user. We then re-issue
-    a fresh session cookie + token for the caller, so the device that pressed the button stays signed in
-    while every other device is signed out. (Org membership tokens from accept-invite are a separate token
-    type and are unaffected — those are revoked by removing the membership.)"""
-    revoked = await auth_use_cases.revoke_identity_tokens(
-        user.id, sso_org_id=getattr(request.state, "sso_org_id", None))
+    """Invalidate this user's signed identity tokens and browser sessions.
+
+    A browser session, live Default key or legacy org-less identity can request this change.
+    The caller receives a fresh session and bootstrap token with the same SSO scope.
+    Hash-backed team keys have their own lifecycle."""
+    try:
+        revoked = await auth_use_cases.revoke_identity_tokens(
+            user.id, expected_tv=user.token_version, sso_org_id=getattr(request.state, "sso_org_id", None))
+    except auth_use_cases.IdentityLookupError as exc:
+        raise HTTPException(status_code=401, detail="not signed in") from exc
     resp = JSONResponse({"token": revoked.token, "email": revoked.email, "revoked": True})
     resp.headers["Cache-Control"] = "no-store"
     resp.set_cookie(sess.COOKIE, revoked.session_cookie, httponly=True,
