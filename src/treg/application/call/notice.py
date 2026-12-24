@@ -6,7 +6,6 @@ from ...client_identity import mcp_host_of
 from ...infra import kv
 from .types import CallContext
 
-ACCEPTS = "notice"
 SHOWN_TTL_S = 90 * 86_400
 
 
