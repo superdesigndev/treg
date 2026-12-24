@@ -380,8 +380,7 @@ epTryCurl(){ if(!this.epTry) return '';
       }else if(method!=='GET' && this.epTryBody.trim()) s+=` \\\n  -H "Content-Type: application/json" \\\n  --data ${this.epTryShellBody}`;
       if(this.epTry.id==='fishaudio.tts.s2-1-pro') s+=' \\\n  --output speech.mp3';
       return s; },
-// token + team embedded HERE ONLY (a copy-and-run-now context) — the setup line elsewhere stays clean
-    epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
+epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
       return `set up treg — ${this.proxy}/llms.txt with team ${S} token: ${T}`; },
 epTryAgentUse(){ if(!this.epTry) return '';
       if(this.epTry.id==='fishaudio.voices.list') return 'Use treg resources_list with provider=fishaudio and kind=voice. It returns the connected Fish account when BYOK exists, otherwise this team’s platform-created voices.';

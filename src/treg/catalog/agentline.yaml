@@ -50,16 +50,16 @@ proposed_capabilities:
   telephony.webhooks.test: "Send a test event to an AI phone agent's webhook"
 
 defaults:
-  platform: telephony
   scope: any_account
   provenance: {source: docs, source_url: 'https://agentline.cloud/pricing', checked: '2026-12-21', confidence: documented}
 
 endpoints:
   - id: agentline.voices.list
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.voices.list.json
     kind: utility
     capability: voice-gen.voices.list
-    platform: voice-gen
     method: GET
     path: /v1/voices
     name: "List AI phone agent voices and languages"
@@ -108,6 +108,8 @@ endpoints:
 
   - id: agentline.agents.list
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.agents.list.json
     capability: telephony.agents.list
     method: GET
     path: /v1/agents
@@ -322,6 +324,8 @@ endpoints:
 
   - id: agentline.numbers.list
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.numbers.list.json
     capability: telephony.numbers.list
     method: GET
     path: /v1/numbers
@@ -517,6 +521,8 @@ endpoints:
 
   - id: agentline.calls.list
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.calls.list.json
     capability: telephony.calls.list
     method: GET
     path: /v1/calls
@@ -597,6 +603,8 @@ endpoints:
 
   - id: agentline.messages.list
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.messages.list.json
     capability: telephony.sms.list
     method: GET
     path: /v1/messages
@@ -736,6 +744,8 @@ endpoints:
 
   - id: agentline.webhooks.get
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.webhooks.get.json
     capability: telephony.webhooks.get
     method: GET
     path: /v1/webhooks
@@ -805,9 +815,10 @@ endpoints:
 
   - id: agentline.account.balance
     added: '2026-12-21'
+    verified: '2026-12-23'
+    example_response: examples/agentline.account.balance.json
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/billing/balance

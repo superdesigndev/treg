@@ -141,12 +141,13 @@ async saveMemberCap(){ this.memberCapErr='';
       }catch(e){ this.memberCapErr=this._errMsg(e, 'could not save that limit');
       }finally{ this.memberCapBusy=false; } },
 // Top-ups use our credit ledger; subscription invoices come from Stripe and never change balance.
-    async loadBillingHistory(){ if(!this.canAdmin || !this.billing || !this.billing.configured){ this.bhist={items:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
+    async loadBillingHistory(){ if(!this.canAdmin || !this.billing){ this.bhist={items:[],credits:[],loading:false,ok:true,invoicesOk:true,nextCursor:null,error:false}; return; }
       this.bhist={...this.bhist,loading:true,error:false}; const live=this.ticket('billingHistory');
       const cursor=this.bhistCursors[this.bhistPage]||'';
       const query=new URLSearchParams({kind:this.bhistFilter,limit:'20',cursor});
       const out=await this.api('/billing/history?'+query).catch(()=>null);
-      if(live()) this.bhist={items:(out&&out.items)||[],loading:false,ok:!out||out.stripe_ok!==false,
+      const credits=cursor?this.bhist.credits:(out&&out.credits)||[];
+      if(live()) this.bhist={items:(out&&out.items)||[],credits,loading:false,ok:!out||out.stripe_ok!==false,
         invoicesOk:!out||out.subscription_invoices_ok!==false,nextCursor:out?.next_cursor||null,error:!out}; },
     setBillingHistoryFilter(kind){ if(this.bhistFilter===kind)return;
       this.bhistFilter=kind; this.bhistPage=0; this.bhistCursors=['']; this.loadBillingHistory(); },

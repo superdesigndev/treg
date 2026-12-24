@@ -16,7 +16,7 @@
 # Every entry WITHOUT a `host:` is callable through the provisioned google-analytics tool.
 # 
 # treg requests analytics.readonly only. Every Admin write method (create/update/delete/
-# archive) therefore carries `scope_gap:` naming analytics.edit — that list is the answer to
+# archive) needs analytics.edit, which the ingest prints as a scope gap — the answer to
 # 'which scope would make GA4 writable'.
 
 provider: google-analytics
@@ -29,7 +29,6 @@ source:
 endpoints:
 - id: google-analytics.analyticsadmin-accountsummaries-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/accountSummaries
   name: "List your GA4 account and property summaries"
@@ -55,7 +54,6 @@ endpoints:
   capability: google-analytics.account.summaries
 - id: google-analytics.analyticsadmin-accounts-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/accounts
   name: "List your GA4 accounts"
@@ -86,7 +84,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-accounts-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/accounts/{accountsId}
   name: "Soft-delete a GA4 account by account id"
@@ -99,7 +96,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -109,7 +105,6 @@ endpoints:
   capability: google-analytics.account.delete
 - id: google-analytics.analyticsadmin-accounts-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/accounts/{accountsId}
   name: "GA4 account details by account id"
@@ -132,7 +127,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-accounts-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/accounts/{accountsId}
   name: "Update a GA4 account's settings"
@@ -145,7 +139,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -165,7 +158,6 @@ endpoints:
   capability: google-analytics.account.update
 - id: google-analytics.analyticsadmin-accounts-getdatasharingsettings
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/accounts/{accountsId}/dataSharingSettings
   name: "GA4 account data sharing settings by account id"
@@ -187,7 +179,6 @@ endpoints:
   capability: google-analytics.account.data_sharing_settings
 - id: google-analytics.analyticsadmin-accounts-runaccessreport
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/accounts/{accountsId}:runAccessReport
   name: "Run a GA4 data access report for your account"
@@ -214,7 +205,6 @@ endpoints:
   capability: google-analytics.account.access_report
 - id: google-analytics.analyticsadmin-accounts-searchchangehistoryevents
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/accounts/{accountsId}:searchChangeHistoryEvents
   name: "Search your GA4 account's change history"
@@ -227,7 +217,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       account:
@@ -256,7 +245,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     bodyType: json
     body:
@@ -265,7 +253,6 @@ endpoints:
       note: JSON body — the GoogleAnalyticsAdminV1betaProvisionAccountTicketRequest resource; see the method's API reference for its fields
 - id: google-analytics.analyticsadmin-properties-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties
   name: "List GA4 properties under your account"
@@ -300,7 +287,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties
   name: "Create a GA4 property"
@@ -313,7 +299,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     bodyType: json
     body:
@@ -324,7 +309,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}
   name: "Soft-delete a GA4 property by property id"
@@ -337,7 +321,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -347,7 +330,6 @@ endpoints:
   capability: google-analytics.property.delete
 - id: google-analytics.analyticsadmin-properties-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}
   name: "GA4 property details by property id"
@@ -370,7 +352,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}
   name: "Update a GA4 property's settings"
@@ -383,7 +364,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -403,7 +383,6 @@ endpoints:
   capability: google-analytics.property.update
 - id: google-analytics.analyticsdata-properties-audienceexports-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/audienceExports
   name: "List audience exports on your GA4 property"
@@ -434,7 +413,6 @@ endpoints:
 - id: google-analytics.analyticsdata-properties-audienceexports-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/audienceExports
   name: "Create an audience export on your GA4 property"
@@ -460,7 +438,6 @@ endpoints:
   capability: google-analytics.audience_export.create
 - id: google-analytics.analyticsdata-properties-audienceexports-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/audienceExports/{audienceExportsId}
   name: "GA4 audience export metadata by export id"
@@ -481,7 +458,6 @@ endpoints:
   capability: google-analytics.audience_export.get
 - id: google-analytics.analyticsdata-properties-audienceexports-query
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/audienceExports/{audienceExportsId}:query
   name: "List users in a GA4 audience export"
@@ -507,7 +483,6 @@ endpoints:
   capability: google-analytics.audience_export.query
 - id: google-analytics.analyticsadmin-properties-conversionevents-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/conversionEvents
   name: "List GA4 conversion events (deprecated)"
@@ -539,7 +514,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-conversionevents-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/conversionEvents
   name: "Create a GA4 conversion event (deprecated)"
@@ -552,7 +526,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -568,7 +541,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-conversionevents-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/conversionEvents/{conversionEventsId}
   name: "Delete a GA4 conversion event (deprecated)"
@@ -581,7 +553,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -591,7 +562,6 @@ endpoints:
   capability: google-analytics.key_event.delete
 - id: google-analytics.analyticsadmin-properties-conversionevents-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/conversionEvents/{conversionEventsId}
   name: "GA4 conversion event details (deprecated)"
@@ -614,7 +584,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-conversionevents-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/conversionEvents/{conversionEventsId}
   name: "Update a GA4 conversion event (deprecated)"
@@ -627,7 +596,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -647,7 +615,6 @@ endpoints:
   capability: google-analytics.key_event.update
 - id: google-analytics.analyticsadmin-properties-customdimensions-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/customDimensions
   name: "List custom dimensions on your GA4 property"
@@ -679,7 +646,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-customdimensions-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/customDimensions
   name: "Create a custom dimension on your GA4 property"
@@ -692,7 +658,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -707,7 +672,6 @@ endpoints:
   capability: google-analytics.custom_dimension.create
 - id: google-analytics.analyticsadmin-properties-customdimensions-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/customDimensions/{customDimensionsId}
   name: "GA4 custom dimension details by dimension id"
@@ -730,7 +694,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-customdimensions-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/customDimensions/{customDimensionsId}
   name: "Update a custom dimension on your GA4 property"
@@ -743,7 +706,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -764,7 +726,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-customdimensions-archive
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/customDimensions/{customDimensionsId}:archive
   name: "Archive a custom dimension on your GA4 property"
@@ -777,7 +738,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -792,7 +752,6 @@ endpoints:
   capability: google-analytics.custom_dimension.archive
 - id: google-analytics.analyticsadmin-properties-custommetrics-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/customMetrics
   name: "List custom metrics on your GA4 property"
@@ -824,7 +783,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-custommetrics-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/customMetrics
   name: "Create a custom metric on your GA4 property"
@@ -837,7 +795,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -852,7 +809,6 @@ endpoints:
   capability: google-analytics.custom_metric.create
 - id: google-analytics.analyticsadmin-properties-custommetrics-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/customMetrics/{customMetricsId}
   name: "GA4 custom metric details by metric id"
@@ -875,7 +831,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-custommetrics-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/customMetrics/{customMetricsId}
   name: "Update a custom metric on your GA4 property"
@@ -888,7 +843,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -909,7 +863,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-custommetrics-archive
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/customMetrics/{customMetricsId}:archive
   name: "Archive a custom metric on your GA4 property"
@@ -922,7 +875,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -937,7 +889,6 @@ endpoints:
   capability: google-analytics.custom_metric.archive
 - id: google-analytics.analyticsadmin-properties-getdataretentionsettings
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/dataRetentionSettings
   name: "GA4 property data retention settings"
@@ -960,7 +911,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-updatedataretentionsettings
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/dataRetentionSettings
   name: "Update your GA4 property's data retention settings"
@@ -973,7 +923,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -993,7 +942,6 @@ endpoints:
   capability: google-analytics.data_retention.update
 - id: google-analytics.analyticsadmin-properties-datastreams-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/dataStreams
   name: "List data streams on your GA4 property"
@@ -1025,7 +973,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/dataStreams
   name: "Create a data stream on your GA4 property"
@@ -1038,7 +985,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -1054,7 +1000,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}
   name: "Delete a data stream from your GA4 property"
@@ -1067,7 +1012,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1077,7 +1021,6 @@ endpoints:
   capability: google-analytics.data_stream.delete
 - id: google-analytics.analyticsadmin-properties-datastreams-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}
   name: "GA4 data stream details by stream id"
@@ -1100,7 +1043,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}
   name: "Update a data stream on your GA4 property"
@@ -1113,7 +1055,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1133,7 +1074,6 @@ endpoints:
   capability: google-analytics.data_stream.update
 - id: google-analytics.analyticsadmin-properties-datastreams-measurementprotocolsecrets-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}/measurementProtocolSecrets
   name: "List Measurement Protocol secrets on a GA4 stream"
@@ -1165,7 +1105,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-measurementprotocolsecrets-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}/measurementProtocolSecrets
   name: "Create a Measurement Protocol secret on a GA4 stream"
@@ -1178,7 +1117,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -1194,7 +1132,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-measurementprotocolsecrets-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}/measurementProtocolSecrets/{measurementProtocolSecretsId}
   name: "Delete a Measurement Protocol secret from a GA4 stream"
@@ -1207,7 +1144,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1217,7 +1153,6 @@ endpoints:
   capability: google-analytics.measurement_protocol_secret.delete
 - id: google-analytics.analyticsadmin-properties-datastreams-measurementprotocolsecrets-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}/measurementProtocolSecrets/{measurementProtocolSecretsId}
   name: "GA4 Measurement Protocol secret by secret id"
@@ -1240,7 +1175,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-datastreams-measurementprotocolsecrets-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/dataStreams/{dataStreamsId}/measurementProtocolSecrets/{measurementProtocolSecretsId}
   name: "Update a Measurement Protocol secret on a GA4 stream"
@@ -1253,7 +1187,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1273,7 +1206,6 @@ endpoints:
   capability: google-analytics.measurement_protocol_secret.update
 - id: google-analytics.analyticsadmin-properties-firebaselinks-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/firebaseLinks
   name: "List Firebase links on your GA4 property"
@@ -1305,7 +1237,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-firebaselinks-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/firebaseLinks
   name: "Link Firebase to your GA4 property"
@@ -1318,7 +1249,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -1334,7 +1264,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-firebaselinks-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/firebaseLinks/{firebaseLinksId}
   name: "Delete a Firebase link from your GA4 property"
@@ -1347,7 +1276,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1357,7 +1285,6 @@ endpoints:
   capability: google-analytics.firebase_link.delete
 - id: google-analytics.analyticsadmin-properties-googleadslinks-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/googleAdsLinks
   name: "List Google Ads links on your GA4 property"
@@ -1389,7 +1316,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-googleadslinks-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/googleAdsLinks
   name: "Link Google Ads to your GA4 property"
@@ -1402,7 +1328,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -1418,7 +1343,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-googleadslinks-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/googleAdsLinks/{googleAdsLinksId}
   name: "Delete a Google Ads link from your GA4 property"
@@ -1431,7 +1355,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1442,7 +1365,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-googleadslinks-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/googleAdsLinks/{googleAdsLinksId}
   name: "Update a Google Ads link on your GA4 property"
@@ -1455,7 +1377,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1475,7 +1396,6 @@ endpoints:
   capability: google-analytics.google_ads_link.update
 - id: google-analytics.analyticsadmin-properties-keyevents-list
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/keyEvents
   name: "List key events on your GA4 property"
@@ -1507,7 +1427,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-keyevents-create
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}/keyEvents
   name: "Create a key event on your GA4 property"
@@ -1520,7 +1439,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       parent:
@@ -1536,7 +1454,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-keyevents-delete
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: DELETE
   path: /v1beta/properties/{propertiesId}/keyEvents/{keyEventsId}
   name: "Delete a key event from your GA4 property"
@@ -1549,7 +1466,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1559,7 +1475,6 @@ endpoints:
   capability: google-analytics.key_event.delete
 - id: google-analytics.analyticsadmin-properties-keyevents-get
   added: '2026-07-28'
-  platform: google-analytics
   method: GET
   path: /v1beta/properties/{propertiesId}/keyEvents/{keyEventsId}
   name: "GA4 key event details by key event id"
@@ -1582,7 +1497,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-keyevents-patch
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: PATCH
   path: /v1beta/properties/{propertiesId}/keyEvents/{keyEventsId}
   name: "Update a key event on your GA4 property"
@@ -1595,7 +1509,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       name:
@@ -1616,7 +1529,6 @@ endpoints:
 - id: google-analytics.analyticsadmin-properties-acknowledgeuserdatacollection
   added: '2026-07-28'
   kind: account
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:acknowledgeUserDataCollection
   name: "Acknowledge GA4 user data collection terms"
@@ -1629,7 +1541,6 @@ endpoints:
     unit: call
     note: no per-call charge; billed against the API's daily quota
   docs_url: https://developers.google.com/analytics/devguides/config/admin/v1
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: analytics.edit'
   input:
     pathParams:
       property:
@@ -1644,7 +1555,6 @@ endpoints:
   capability: google-analytics.property.acknowledge_data_collection
 - id: google-analytics.analyticsdata-properties-batchrunpivotreports
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:batchRunPivotReports
   name: "Run several GA4 pivot reports in one batch"
@@ -1670,7 +1580,6 @@ endpoints:
   capability: google-analytics.pivot_report.batch
 - id: google-analytics.analyticsdata-properties-batchrunreports
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:batchRunReports
   name: "Run several GA4 reports in one batch"
@@ -1697,7 +1606,6 @@ endpoints:
 - id: google-analytics.analyticsdata-properties-checkcompatibility
   added: '2026-07-28'
   kind: utility
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:checkCompatibility
   name: "Check GA4 dimension and metric compatibility"
@@ -1723,7 +1631,6 @@ endpoints:
   capability: google-analytics.report.check_compatibility
 - id: google-analytics.analyticsadmin-properties-runaccessreport
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:runAccessReport
   name: "Run a GA4 data access report for your property"
@@ -1750,7 +1657,6 @@ endpoints:
   capability: google-analytics.property.access_report
 - id: google-analytics.analyticsdata-properties-runpivotreport
   added: '2026-07-28'
-  platform: google-analytics
   method: POST
   path: /v1beta/properties/{propertiesId}:runPivotReport
   name: "Run a GA4 pivot report by property id"

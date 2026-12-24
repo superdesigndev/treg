@@ -41,11 +41,12 @@ RECHECK_DAYS = 2
 log = logging.getLogger("treg.ledger")
 # Transactions of other client sessions of this database that began before :t0. PostgreSQL shows a
 # session of another role to a role without pg_read_all_stats with every column but its ids NULL,
-# backend_type included: such a session counts, since nothing shows its transaction has ended.
+# backend_type included: such a session counts, since nothing shows its transaction has ended. So does
+# one with `track_activities` off, whose transaction start is NULL while it is open.
 _OPEN_BEFORE = text(
     "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
     "AND pid <> pg_backend_pid() AND (backend_type IS NULL OR "
-    "(backend_type = 'client backend' AND xact_start < :t0))")
+    "(backend_type = 'client backend' AND (xact_start < :t0 OR state = 'disabled')))")
 
 
 async def database_now(session_factory) -> datetime:

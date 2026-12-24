@@ -16,7 +16,6 @@ proposed_capabilities:
 endpoints:
   - id: fishaudio.tts.s2-1-pro
     capability: voice-gen.fishaudio.s2-1-pro.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
@@ -85,7 +84,6 @@ endpoints:
 
   - id: fishaudio.voices.create
     capability: voice-gen.private-voices.create
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account
@@ -128,7 +126,6 @@ endpoints:
   - id: fishaudio.voices.list
     added: '2026-09-22'
     capability: voice-gen.private-voices.list
-    platform: voice-gen
     domain: models
     kind: account
     scope: own_account
@@ -148,7 +145,6 @@ endpoints:
   - id: fishaudio.voices.discover
     kind: utility
     capability: voice-gen.voices.list
-    platform: voice-gen
     domain: models
     scope: any_account
     method: GET
@@ -180,7 +176,6 @@ endpoints:
   - id: fishaudio.voices.update
     added: '2026-09-22'
     capability: voice-gen.private-voices.update
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account
@@ -208,7 +203,6 @@ endpoints:
   - id: fishaudio.voices.delete
     added: '2026-09-22'
     capability: voice-gen.private-voices.delete
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account

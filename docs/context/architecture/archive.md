@@ -37,6 +37,7 @@ sources:
   - src/treg/alembic/versions/0067_org_archive_opt_out.py
   - tests/test_archive_opt_out.py
   - tests/test_call_data_erasure.py
+  - tests/test_call_data_erasure_old_calls.py
   - src/treg/application/archive_retention.py
   - src/treg/domain/governance/archive_objects.py
   - src/treg/alembic/versions/0122_archive_retention_cursor.py
@@ -211,8 +212,10 @@ the processing record a data-protection request asks for. It rides the call runt
 The gate is a full bypass on every tier: no lookup and no recording, so no key hash reaches the
 settle and no `ArchiveKeyOrg` mark is written. The team is not served public answers either: a
 hit touches demand and marks the team against the question, and the promise is "we do not record
-what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch may still
-land a recording; erasure removes the rest.
+what you asked". `cache_outcome` reads `org_opt_out`. A call in flight at the switch, or
+made within a minute of it in another process ([the caller
+cache](multi-tenancy.md#the-caller-cache)), may still land a recording; an erasure run after that
+removes it.
 
 A call on an end user's connection takes the same bypass (`cache_outcome` `end_user`): see
 [end-user-connections](end-user-connections.md).
@@ -308,7 +311,7 @@ shape (`ArchiveKey.req_url`, `req_body`), error evidence, comparison input or as
 text that holds a backslash is also read with its JSON string escapes decoded (`\uXXXX`, surrogate
 pairs, `\/`), so a name an ASCII-only encoder wrote is found, and a comparison input is also
 searched for the values as such an encoder writes them. Read-only: it
-starts at the window's first call, reads pages of capped statements with a pause between them, and
+walks the window by time, reads pages of capped statements with a pause between them, and
 the values never reach the command line or the output: only call refs and where each matched.
 
 **Erase.** `treg-worker admin erase-call-data --org <id> --call <ref>... [--review <id>] [--mark <id>]`
@@ -318,8 +321,11 @@ is a dry run that prints what would go and a fingerprint; the same command with
 is a row with no `call_ref` (a local run), which the empty ref cannot single out. An async call
 whose audit row was shed under back-pressure is named by its `AsyncTaskRecord`, which then gives
 the team and the endpoint. A named call brings its own descendants (`<ref>:…`: routed attempts,
-hub steps, polls, checks), read within the time bound `audit.child_rows_since` uses, since a
-prefix match cannot use the `call_ref` index. A named child call brings the calls it was made for
+hub steps, polls, checks, the own-key fallback), read from an hour before to an hour after the call
+(`audit.CHILD_ROWS_MAX`), since a prefix match cannot use the `call_ref` index. After it too, because a
+fallback and the polls of an async submission are sent once the call's own row is written. A
+descendant whose own row was shed is found by its `AsyncTaskRecord`; one that has neither is unknown to
+the plan. The other children of a parent whose row was shed are looked for around the named child. A named child call brings the calls it was made for
 (`a` for `a:r0`) only for what wraps its answer: their replays and error evidence, and, where the
 parent's `served_call_ref` is the named call or one of its descendants, the parent's archive link
 and archive key. A parent's request, its async task and its other children stay: each of those is
@@ -358,6 +364,53 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
   never an empty success or the erased archive answer;
 - the team's reviews and marks on the calls, comparisons with the calls on either side, and any
   `--review`/`--mark` named go.
+
+**Old calls.** Where old call records are read from ClickHouse ([old-calls](old-calls.md)), the plan
+asks there too, by the same line, before it opens its own session: for the named calls, the calls
+they were made for and the children of both. It adds what it finds to the rows here, whatever their
+age: until they are dropped, only these hold error evidence, and a call that one side lacks is still
+found on the other. ClickHouse is not asked about a call that is here and was made an hour or more
+after the line, since its whole run is here too. treg never writes there: the execute lists each call in
+`callrecordremoval`, with or without a row here, in the transaction that erases the rest, and every
+reader applies that table to what it reads, so the call reads as erased before the operator's own
+job has applied it.
+
+The search asks there as well, first. It walks the team's old calls in the order they are stored,
+one page and one query at a time, with a pause at least as long as the query took, so it holds at
+most one of the few places at ClickHouse and half of the time none. A read that fails, of a page here or of the
+plan above, is asked again twice, some seconds apart, and what was read before it is kept; then the command ends
+with the error and no list. Error evidence is
+not kept there. While `callrecord_legacy` exists ([data-model](data-model.md)) it still has the evidence of rows that
+`callrecord` no longer has, so the search reads its evidence too and the plan counts it; the erasure blanks it with the
+other copies. Once the row is dropped from every table here, there is nothing of it to find.
+
+What the operator sees:
+
+- Run `find-call-data` and `erase-call-data` with the `TREG_OLD_CALLS_*` settings of the web service. Without them
+  they read `callrecord` alone. They refuse, erase nothing and name the settings while `callrecord_legacy`, the table
+  that the partitioned one replaced ([data-model](data-model.md)), has a lower id than `callrecord`: those calls would
+  be missed. A legacy table whose rows are all in `callrecord` is no obstacle. A registry without ClickHouse
+  can run them again once it has dropped the legacy table, which it does when it no longer needs it, also when it
+  is retention that took those rows from `callrecord`.
+- Calls that `TREG_CALLRECORD_RETENTION_DAYS` dropped, with no legacy table and no ClickHouse, are gone: they are not
+  found, and the commands do not say that there were any. Nor do they when an operator's ClickHouse has them
+  and only the settings are missing.
+- When ClickHouse is down, slow, busy or answers in part, the output has the one error "the older
+  call records in ClickHouse could not be read", no fingerprint, no list of calls and exit status 1. Nothing was erased,
+  no object either: run the same command again. The execute reads ClickHouse for its own plan and
+  deletes only after that.
+- `old_calls_scanned` in the search counts the rows read from ClickHouse, `calls_scanned` those of this
+  database. While both have a call, both count it.
+- `old_call_refs` in the dry run names the calls that lose what is stored of them and that ClickHouse has;
+  `old_calls_listed` in the result counts them. `calls_scrubbed`, `calls_unlinked` and `calls_trimmed` count
+  rows of this database, so for a call that only ClickHouse has they are 0.
+- A dry run's fingerprint does not depend on which side has a call, so it stays valid over midnight.
+  It changes when error evidence goes with the rows that are dropped here: run the dry run again.
+- Where `TREG_CALLRECORD_RETENTION_DAYS` equals `TREG_OLD_CALLS_AFTER_DAYS`, run `find-call-data` again if it
+  ran over 00:00 UTC, on any day: a week dropped here meanwhile can take a day that the search left to this
+  database.
+- Another team's old call is "not found", not "belongs to another team": a read there is bound to
+  the team. So is a call from before the team was made (`Scope.team_since`).
 
 Accepted limits: the archive is not opted out meanwhile, so a new call asking the same question
 records it again; a question another team also paid for keeps its answer, since that answer is
@@ -399,7 +452,7 @@ margin. `tool_called` carries `cache_price` (`full` | `repeat` | `free`). 100 re
 bills like a live call"; 0 makes repeats free.
 
 A hit is settled from the stored answer. A `settle.reported` path reads the stored body as it
-would live. The body carries no provider header, so for a v2 row whose `settle.reported` reads a
+would live. The body carries no provider header, so for a row whose `settle.reported` reads a
 header, `record()` keeps that one header's raw value on the snapshot (`reported_headers`,
 `{name: value}`, the value null when the provider sent none; NULL for a row that reads no header),
 and `lookup` hands it to the settle with the served
@@ -459,12 +512,12 @@ branch, and a fault anywhere in lookup degrades to a live call.
 `domain.catalog.results.classify` reads the buffered bytes, never rewriting them, into `found`,
 `empty`, `error` or `unknown` with bounded reason codes. Result-aware behavior applies only to
 endpoints with a verified adapter and a nonempty hit/miss expression (`has_result_rules`), reusing
-`Adapter.is_miss`, and to a v2 row with a verified adapter that declares a `miss` rule (for a 2xx or
+`Adapter.is_miss`, and to a row with a verified adapter that declares a `miss` rule (for a 2xx or
 a 4xx status), judged by its outcome declaration ([catalog-schema](catalog-schema.md)); a capability that must never be routed can opt in through a
 `routed: false` contract ([catalog](catalog.md)). A 2xx failing the `expect` success rule is `error` /
 `expect_failed` before any adapter reads it, but a value listed in the rule's `misses` is judged by
-the adapter. Strict per-endpoint validators live in `results.py` for rows in today's spelling; a v2
-row that needs one names an `error` plugin, so an answer the plugin rejects is `error`, which the
+the adapter. A
+row that needs a strict check of its own names an `error` plugin, so an answer the plugin rejects is `error`, which the
 archive treats as it treats `unknown`.
 
 `ArchiveKey.result_state` / `result_snapshot_id` track the last decisive found or empty
@@ -519,7 +572,7 @@ body), and failures logged at ERROR so a lost recording clears `FaultCaptureHand
 before `analytics.drain()` and removes the tasks it gathered itself (the busy-spin this avoids is
 pinned in `tests/test_audit.py`). A recorder crash cannot fail a call.
 
-Every write (`_store_locked`, `_touch_write`, `prune_once`) uses
+Every write (`_store_first`, `_store_locked`, `_touch_write`, `prune_once`) uses
 `background_session_maker` (`tests/test_db_pool_isolation.py`). At most two recordings touch the
 database at once (`_MAX_CONCURRENT_WRITES`, paid per process); the 30 s bound covers wait plus
 write so a stuck queue sheds rather than wedges. A recording or touch waits for its locks and slot
@@ -535,9 +588,16 @@ semaphore so duplicates do not consume both slots. Once admitted, the writer loc
 the `ArchiveKey` row before reading the newest snapshot and allocating version N+1 (the refresh
 matters because the earlier unlocked lookup filled the identity map); the row lock serializes
 processes on Postgres, and version conflicts go to the bounded retry for SQLite and first-key
-races. A question's first answer has no row to lock: the key and version 1 are inserted in one
+races. A question's first answer has no row to lock. On Postgres `_store_first` writes a caller's
+first answer to a public question as one statement, its own transaction: key, version 1 and the
+pointer between them. It writes nothing when the question is on file, or when the row would name an
+object that row retention has any mark on, and `_store_locked` then records the answer; so does every recording
+that is private, a task's terminal answer, or the process's first for its endpoint (whose
+statistics row must exist first). `_store_locked` inserts a new key and version 1 in one
 transaction, without a second read when the comparison just found no key, and a process that loses
-the race for the key hash retries as a later answer. A caller's recording, a touch and a running-total flush commit without waiting for the
+the race for the key hash retries as a later answer. Both paths take their columns from
+`_new_key_fields` and `_snapshot_fields`. The one statement must not lock a retention mark: it
+would take it before the key, `_store_locked` takes it after, and the two could deadlock. A caller's recording, a touch and a running-total flush commit without waiting for the
 WAL flush ([data-model](data-model.md), "Commits that do not wait for the WAL"); a task's
 terminal answer, a private
 recording whose body went to object storage (erasure finds the object only through its row), row
@@ -578,6 +638,11 @@ With `strip_reported_charge` on, the read removes the provider's reported charge
 answer unless the request keeps it
 ([proxy-model](proxy-model.md), "The provider's reported charge"); the snapshot itself keeps the
 provider's bytes, which repeat hits settle from.
+
+A direct platform call without readable archive bytes can recover an unexpired
+[private answer copy](media.md#private-answer-copies) in the same scope. The list views include
+these copies in `has_result` using one token lookup per page. Call and team erasure revoke the
+links in the erasure transaction.
 
 A routed parent's result keeps its `children` and reads the one whose ref exactly matches
 `served_call_ref` in that same team, pin and end-user scope. The child list runs from the first

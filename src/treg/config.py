@@ -575,6 +575,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -733,6 +736,7 @@ class Settings(BaseSettings):
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
     platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
+    platform_key_tastelabs: str = ""  # X-API-Key taste_ key; plan credits, free balance on /v2/account
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
     platform_key_serpapi: str = ""
@@ -837,10 +841,12 @@ class Settings(BaseSettings):
     # The secret AgentLine returned when its billing webhook was set to /team-accounts/agentline/events;
     # empty: the route answers 404.
     agentline_events_secret: str = ""
+    platform_key_computesdk: str = ""  # Bearer organization key; prepaid USD credit, free balance on /api/v1/billing/balance
     platform_key_parallel: str = ""   # x-api-key; USD balance, Search/Extract settle from usage SKUs
     platform_key_you: str = ""        # X-API-Key; prepaid USD balance across You.com web APIs
     platform_key_valyu: str = ""      # X-API-Key; subscription credits shared across Valyu APIs
     platform_key_serper: str = ""     # X-API-KEY; prepaid Google search credits, exact charge in response.credits
+    platform_key_searchapi: str = ""  # Bearer; monthly plan searches, one credit a call, free GET /me balance
     platform_key_bravesearch: str = ""  # X-Subscription-Token; prepaid Search requests
     platform_key_litescrape: str = ""  # Bearer; prepaid calls, free key status endpoint
     platform_key_localfalcon: str = ""  # Bearer; On-Demand subscription, $0.0032 per request (scan per grid point), no usage meter
@@ -1142,6 +1148,9 @@ class Settings(BaseSettings):
     archive_r2_read_timeout_s: float = Field(default=2.0, gt=0, le=120)
     archive_r2_terminal_attempts: int = Field(default=3, ge=1, le=5)
 
+    # Private answer links are off at zero. Set 86400 for one day.
+    answer_copy_ttl_s: int = Field(default=0, ge=0)
+
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
     # it while that bucket is not configured. Reads follow each row's own `object_key`, so a switch
@@ -1211,7 +1220,8 @@ class Settings(BaseSettings):
     archive_retention_object_grace_s: int = 900
 
     # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
-    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week.
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
     callrecord_retention_days: int = 0
 
     # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
@@ -2041,6 +2051,10 @@ class Settings(BaseSettings):
     lifecycle_email_from: str = ""
     lifecycle_email_reply_to: str = ""
     updates_resend_api_key: str = ""
+    # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
+    lifecycle_balance_refused_enabled: bool = False
+    # The dashboard banner for the same teams, apart from the email.
+    balance_refused_banner_enabled: bool = False
 
 
 @lru_cache

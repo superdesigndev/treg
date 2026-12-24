@@ -26,7 +26,6 @@ endpoints:
   - id: theirstack.jobs.search
     domain: companies
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/jobs/search
@@ -62,7 +61,6 @@ endpoints:
   - id: theirstack.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/companies/search
@@ -96,7 +94,6 @@ endpoints:
   - id: theirstack.companies.technologies
     domain: companies
     capability: companies.technologies
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/companies/technologies
@@ -127,7 +124,6 @@ endpoints:
   - id: theirstack.companies.buying_intents
     domain: companies
     capability: companies.buying_intents
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/companies/buying_intents
@@ -158,7 +154,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.keywords
-    platform: companies
     scope: any_account
     method: GET
     path: /v0/catalog/keywords
@@ -182,7 +177,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.keyword_categories
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/catalog/keywords/categories
@@ -202,7 +196,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.keyword_subcategories
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/catalog/keywords/subcategories
@@ -224,7 +217,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.industries
-    platform: companies
     scope: any_account
     method: GET
     path: /v0/catalog/industries
@@ -246,7 +238,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.locations
-    platform: companies
     scope: any_account
     method: GET
     path: /v0/catalog/locations
@@ -270,7 +261,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.job_countries
-    platform: companies
     scope: any_account
     method: GET
     path: /v0/catalog/jobs_companies_per_job_country_code
@@ -292,7 +282,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.search.company_countries
-    platform: companies
     scope: any_account
     method: GET
     path: /v0/catalog/companies_per_company_country_code
@@ -314,7 +303,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v0/billing/credit-balance
@@ -332,7 +320,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v0/teams/credits_consumption

@@ -7,7 +7,7 @@ from typing import Literal
 from .. import plugins
 from . import outcome
 from .routing import health
-from .schema.v2 import is_v2
+from .routing.synthetic import ROUTED_KIND
 
 
 @dataclass(frozen=True)
@@ -29,17 +29,33 @@ class Result:
 
 
 def has_result_rules(endpoint_id: str) -> bool:
-    """Only verified, configured hit/miss adapters opt into result-aware cache behavior; on a v2
-    row the miss is the row's own rule, for a 2xx or a 4xx status, beside a verified adapter."""
+    """Only verified, configured hit/miss adapters opt into result-aware cache behavior: the
+    miss is the row's own rule, for a 2xx or a 4xx status, beside a verified adapter."""
     from .store import load
 
     adapter = load().adapters.get(endpoint_id)
     if adapter is None or not adapter.verified:
         return False
-    endpoint = load().by_id.get(endpoint_id)
-    if endpoint is not None and is_v2(endpoint):
-        return isinstance(endpoint.get("miss"), dict)
-    return bool(adapter.miss.strip())
+    return isinstance((load().by_id.get(endpoint_id) or {}).get("miss"), dict)
+
+
+def hit_source(endpoint_id: str) -> Literal["adapter", "outcome", "none"]:
+    """What decides this endpoint's hit rate, answer by answer.
+
+    `adapter`: the recorded `hit`, with a per-success provider's reported charge behind it.
+    A row whose miss is an error status, with neither of those, has a `hit` on its misses only: read
+    alone they publish 0% for a tool that works. There the row's own declaration decides
+    (`outcome`), if its `hit` means something was found: the row says what an empty 2xx looks like,
+    or its price already counts every 2xx as a find. Else `none`: no rate rather than a guess."""
+    from .store import load
+
+    row = load().by_id.get(endpoint_id) or {}
+    miss, per_success = row.get("miss"), (row.get("cost") or {}).get("type") == "per_success"
+    if (row.get("kind") == ROUTED_KIND or row.get("async") or has_result_rules(endpoint_id)
+            or not isinstance(miss, dict) or not miss.get("status")
+            or (per_success and row.get("settle"))):
+        return "adapter"
+    return "outcome" if per_success or outcome.declares_miss(row) else "none"
 
 
 def verdict(endpoint_id: str, status: int, body: bytes) -> str | None:
@@ -69,36 +85,10 @@ def verdict(endpoint_id: str, status: int, body: bytes) -> str | None:
     return word
 
 
-def _dotted(document: object, dotted: str) -> object:
-    """The `expect` rule's path reader, the same reading settle and the async rules give it:
-    `tasks.0.status_code` walks dict keys and list indexes; anything absent is None."""
-    current = document
-    for part in dotted.split("."):
-        if isinstance(current, dict):
-            current = current.get(part)
-        elif isinstance(current, list) and part.isdigit() and int(part) < len(current):
-            current = current[int(part)]
-        else:
-            return None
-    return current
-
-
 def _expect_failure(endpoint_id: str, doc: object) -> str | None:
     from .store import load
 
-    endpoint = load().by_id.get(endpoint_id) or {}
-    if is_v2(endpoint):
-        return outcome.expect_failure(endpoint, doc)
-    rule = endpoint.get("expect")
-    if not isinstance(rule, dict) or not rule.get("json_path"):
-        return None
-    path = str(rule["json_path"])
-    actual = _dotted(doc, path)
-    # `misses` lists the values that mean "looked, found nothing": an answer for the adapter to
-    # judge, not a failure that leaves the hit verdict undecided.
-    if actual == rule.get("equals") or actual in (rule.get("misses") or ()):
-        return None
-    return f"{path}={json.dumps(actual, ensure_ascii=True, default=str)[:80]}"
+    return outcome.expect_failure(load().by_id.get(endpoint_id) or {}, doc)
 
 
 def fails_expect(endpoint_id: str, body: bytes) -> str | None:
@@ -130,7 +120,7 @@ def _declared_miss(endpoint_id: str, status: int, body: bytes) -> bool:
 
 
 def _judged(endpoint: dict, status: int, body: bytes, doc: object) -> Result:
-    """A v2 row's 2xx answer through its one outcome declaration, in the result vocabulary."""
+    """A row's 2xx answer through its one outcome declaration, in the result vocabulary."""
     answer = plugins.Answer(status=status, headers={}, raw=body, body=doc)
     judged = outcome.judge(endpoint, status, doc, answer=answer)
     if judged.cause == "expect":
@@ -146,21 +136,18 @@ FAILED = "failed"   # `CallRecord.outcome`: the provider's own failure under a s
 
 
 def judged_outcome(endpoint_id: str, status: int, body: bytes, *, routed_child: bool = False) -> str | None:
-    """What a v2 row's own declaration says of one answer, for reliability: `not_found` when its
+    """What a row's own declaration says of one answer, for reliability: `not_found` when its
     `not_found` rule holds, else `outcome.judge`'s `hit`, `miss` or `error`, a non-2xx its `miss`
     rule lists included. `failed` for the provider's declared own-failure answer
-    (`routing.health.failure_body`), on a row in either spelling, where no declaration decides and
-    only for a routed job's child (`routed_child`): a direct caller's own request can draw it.
-    None for any other answer of a row in today's spelling and for a non-2xx the declaration does
-    not decide, which keep the status rule. Needs no adapter: the row's declaration is the whole judgement."""
+    (`routing.health.failure_body`), where no declaration decides and only for a routed job's child (`routed_child`): a direct caller's own request can draw it.
+    None for a routed call's own answer, which its children decide. Needs no adapter: the row's
+    declaration is the whole judgement."""
     from .store import load
 
     endpoint = load().by_id.get(endpoint_id)
-    if endpoint is None:
+    if endpoint is None or endpoint["kind"] == ROUTED_KIND:
         return None
     failed = FAILED if routed_child and health.failure_body(endpoint.get("provider"), status, body) else None
-    if not is_v2(endpoint):
-        return failed
     try:
         doc = json.loads(body) if body else None
     except (ValueError, RecursionError, UnicodeDecodeError, TypeError):
@@ -175,9 +162,8 @@ def judged_outcome(endpoint_id: str, status: int, body: bytes, *, routed_child: 
     return failed if judged.state == "error" and judged.cause == "status" else judged.state
 
 
-def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = False) -> Result:
-    """`terminal`: the body is an async task's terminal poll answer, which the row's `expect`
-    (a rule about the submission) does not describe. `endpoint_id` may be a stored row's, so a
+def classify(endpoint_id: str, status: int, body: bytes) -> Result:
+    """`endpoint_id` may be a stored row's, so a
     tool's former id is judged by the rules written for the tool."""
     from .store import load
 
@@ -194,23 +180,4 @@ def classify(endpoint_id: str, status: int, body: bytes, *, terminal: bool = Fal
         doc = json.loads(body)
     except (ValueError, RecursionError):
         return Result("unknown", "invalid_json")
-    endpoint = load().by_id.get(endpoint_id) or {}
-    if is_v2(endpoint):
-        return _judged(endpoint, status, body, doc)
-    if not terminal and _expect_failure(endpoint_id, doc) is not None:
-        # The provider's own success rule failed: whatever the adapter reads off the remains, this
-        # is not an answer to the question, found or empty. Neither cached nor counted.
-        return Result("error", "expect_failed")
-    if isinstance(doc, dict) and (doc.get("error") or doc.get("errors")):
-        try:
-            empty = bool(load().adapters[endpoint_id].is_miss(doc))
-        except Exception:  # noqa: BLE001 - a predicate failure is no verdict
-            empty = False
-        return Result("error", "provider_error", empty=empty)
-    if not isinstance(doc, (dict, list)):
-        return Result("unknown", "invalid_shape")
-    try:
-        miss = load().adapters[endpoint_id].is_miss(doc)
-    except Exception:  # noqa: BLE001 - a predicate failure is not evidence of a business change
-        return Result("unknown", "predicate_error")
-    return Result("empty", "adapter_miss") if miss else Result("found", "adapter_hit")
+    return _judged(load().by_id.get(endpoint_id) or {}, status, body, doc)

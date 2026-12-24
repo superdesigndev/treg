@@ -36,7 +36,6 @@ endpoints:
     test_request: {"queryParams": {"email": "patrick@stripe.com"}}
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/match
@@ -82,7 +81,6 @@ endpoints:
     added: '2026-11-20'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /people/match
@@ -157,7 +155,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /webhook_result/{request_id}
@@ -185,7 +182,6 @@ endpoints:
     added: '2026-11-20'
     domain: contacts
     capability: people.phone.verify
-    platform: people
     scope: any_account
     method: POST
     path: /enrich
@@ -251,7 +247,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.phone.verify
-    platform: people
     scope: any_account
     method: GET
     path: /webhook_result/{request_id}
@@ -284,7 +279,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /mixed_people/api_search
@@ -319,7 +313,6 @@ endpoints:
     test_request: {"queryParams": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /organizations/enrich
@@ -352,7 +345,6 @@ endpoints:
     test_request: {"queryParams": {"q_organization_domains_list[]": "stripe.com", "per_page": 1}}
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /mixed_companies/search
@@ -389,7 +381,6 @@ endpoints:
   - id: apollo.companies.jobs
     domain: companies
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: GET
     path: /organizations/{organization_id}/job_postings
@@ -425,7 +416,6 @@ endpoints:
   - id: apollo.companies.news
     domain: companies
     capability: companies.news
-    platform: companies
     scope: any_account
     method: POST
     path: /news_articles/search
@@ -463,7 +453,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/bulk_match
@@ -494,7 +483,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /auth/health

@@ -1,0 +1,147 @@
+{
+  "id": "b56dfb93-3295-46cf-9f3d-68ad7d182a87",
+  "kind": "website",
+  "sections": [
+    "colors"
+  ],
+  "status": "completed",
+  "url": "https://linear.app",
+  "updated_at": "2026-12-23T16:15:35.188147Z",
+  "credits_charged": 20,
+  "api_key_name": null,
+  "is_public": false,
+  "created_at": "2026-12-23T16:15:35.188147Z",
+  "completed_at": "2026-12-20T16:23:37.611403Z",
+  "error": null,
+  "result_updated_at": "2026-12-20T16:23:48.374714Z",
+  "result": {
+    "kind": "website",
+    "colors": {
+      "baseline": [
+        {
+          "name": "Foreground White",
+          "type": "Light",
+          "rules": {
+            "description": "The primary high-contrast color used for core readable text, active icons, and light-themed surfaces.",
+            "when_to_use": [
+              "Active tab icons and primary heading text",
+              "Primary CTA button backgrounds (as a slightly dimmed tint)",
+              "… 1 more item(s) truncated"
+            ]
+          },
+          "hex": "#F7F8F8",
+          "shades": [
+            {
+              "hex": "#FFFFFF"
+            },
+            {
+              "hex": "#E3E4E6"
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "score": 1.0534999999999999
+        },
+        {
+          "name": "Canvas Black",
+          "type": "Dark",
+          "rules": {
+            "description": "The foundational dark shade serving as the spatial canvas for the dark UI, and reversing to act as text on light components.",
+            "when_to_use": [
+              "Main marketing section and footer backgrounds",
+              "App window frames and internal panel surfaces",
+              "… 1 more item(s) truncated"
+            ]
+          },
+          "hex": "#08090A",
+          "shades": [
+            {
+              "hex": "#0F1011"
+            },
+            {
+              "hex": "#1B1C1D"
+            },
+            "… 9 more item(s) truncated"
+          ],
+          "score": 0.08629999999999999
+        }
+      ],
+      "secondary": [
+        {
+          "name": "Secondary Gray",
+          "type": "Cool Color",
+          "rules": {
+            "description": "A mid-tone gray used to de-emphasize secondary text and inactive interface elements.",
+            "when_to_use": [
+              "Navigation links and inactive sidebar tabs",
+              "Metadata in issue rows (timestamps, status text)",
+              "… 1 more item(s) truncated"
+            ]
+          },
+          "hex": "#8A8F98",
+          "shades": [
+            {
+              "hex": "#959597"
+            },
+            {
+              "hex": "#9C9DA1"
+            },
+            "… 3 more item(s) truncated"
+          ],
+          "score": 0.08
+        },
+        {
+          "name": "Tertiary Slate",
+          "type": "Neutral",
+          "rules": {
+            "description": "A deeper gray for structural connector lines, muted icons, and tertiary information.",
+            "when_to_use": [
+              "Timeline connectors and workflow stage arrows",
+              "Tertiary UI icons and empty state illustrations",
+              "… 1 more item(s) truncated"
+            ]
+          },
+          "hex": "#62666D",
+          "shades": [
+            {
+              "hex": "#6F6E77"
+            },
+            {
+              "hex": "#525254"
+            },
+            "… 2 more item(s) truncated"
+          ],
+          "score": 0.025300000000000003
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "insights": [
+        "The design employs a highly disciplined, monochromatic dark theme, relying on an extensive ramp of neutral grays to establish depth and hierarchy without relying on color.",
+        "Contrast is precisely managed: the palette's extremes (#F7F8F8 and #08090A) neatly swap roles between backgrounds and text depending on whether a component is rendered in light or dark mode.",
+        "… 1 more item(s) truncated"
+      ]
+    }
+  },
+  "artifacts": {
+    "html": {
+      "path": "b42aa355-71b7-4d12-a7c8-f7af95192d65/crawl/source.html",
+      "url": "https://example.com/signed-link",
+      "content_type": "text/html"
+    },
+    "css": {
+      "path": "b42aa355-71b7-4d12-a7c8-f7af95192d65/crawl/styles.css",
+      "url": "https://example.com/signed-link",
+      "content_type": "text/css"
+    },
+    "screenshot": {
+      "path": "b42aa355-71b7-4d12-a7c8-f7af95192d65/crawl/viewport.jpg",
+      "url": "https://example.com/signed-link",
+      "content_type": "image/jpeg"
+    },
+    "full_page_screenshot": {
+      "path": "b42aa355-71b7-4d12-a7c8-f7af95192d65/crawl/full.jpg",
+      "url": "https://example.com/signed-link",
+      "content_type": "image/jpeg"
+    },
+    "element_layout": null
+  }
+}

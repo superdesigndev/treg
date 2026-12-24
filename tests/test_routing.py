@@ -21,7 +21,6 @@ from sqlmodel import select
 
 from treg import audit, page_text
 from treg.domain import money as ledger
-from treg.domain.catalog.schema import is_v2
 from treg.application.call import overflow as call_overflow
 from treg.application.call import resolve as call_resolve
 from treg.application.call import cost as call_cost
@@ -2228,6 +2227,8 @@ async def test_treg_accounts_used_up_allowance_is_skipped_not_the_routes_error(
                     if cat.by_id.get(e, {}).get("capability") == "people.search"})
     for p in provs:
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p.upper().replace('-', '_')}", "PLATFORM-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_ACCOUNTS", json.dumps({
+        "datalegion": {"person-base-contact": {"platform_key_datalegion": "PLATFORM-KEY"}}}))
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", ",".join(provs))
     get_settings.cache_clear()
     pace = (429, {"success": False, "error": {"message": "Fair-use pace reached — this account has received "
@@ -2483,21 +2484,6 @@ async def test_a_400_after_another_provider_answered_is_that_providers_own_rejec
     assert before - await _balance(clients) == 8_900 == int(r.headers["X-Treg-Cost-Micro"])
 
 
-def test_a_per_success_miss_settles_at_zero_when_the_adapter_can_tell():
-    """Live 2026-08-28: the first waterfall charged tomba, findymail and leadsforge for misses the
-    catalog calls free. The adapter's `miss` predicate is the missing knowledge."""
-    from test_marketplace_call import _mk
-    from treg.application.call import settle as A
-    miss_tomba = b'{"data": {"email": null, "score": null, "first_name": "Z", "verification": {"status": null}}}'
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.people.email.find", cost_type="per_success"), miss_tomba) == 0
-    hit_tomba = b'{"data": {"email": "z@x.io", "score": 90}}'
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.people.email.find", cost_type="per_success"), hit_tomba) is None, "a hit still settles at the estimate"
-    assert A._observed_cost_micro(_mk("findymail", endpoint_id="findymail.search.name", cost_type="per_success"), b'{"contact": {"email": null}}') == 0
-    assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_success"), b'{"email": null, "status": "failed"}') == 0
-    assert A._observed_cost_micro(_mk("leadsforge", endpoint_id="leadsforge.people.email.find", cost_type="per_call"), b'{"email": null}') is None, "per_call bills the call"
-    assert A._observed_cost_micro(_mk("tomba", endpoint_id="tomba.companies.emails.count", cost_type="per_success"), b'{"data": {}}') is None, "no adapter → no opinion"
-
-
 def test_an_overflow_answer_is_not_judged_a_tenant():
     """An overflow child settles before the route classifies its answer, so a tenant miss would
     leave the caller paying for it even when the route then fails: the rule is skipped there."""
@@ -2527,19 +2513,6 @@ def test_a_child_looked_up_by_linkedin_alone_is_not_judged_by_its_website():
     outcome = call_route.child_outcome(ep, cat.contracts["companies.enrich"], adapter, 200, raw,
                                        tier="platform", identity=identity)
     assert outcome.kind == "hit", outcome
-
-
-def test_a_direct_getleadsio_name_lookup_of_a_hosted_company_still_bills():
-    """The tenant rule is the router's, which sees the question: a direct call that finds a company
-    whose website is a page on a hosting domain is a found answer, settled at the estimate."""
-    from test_marketplace_call import _mk
-    from treg.application.call import settle as A
-    body = json.dumps({"ok": True, "found": True, "company": {
-        "org_domain": "hosting.example", "co_name": "Example Club",
-        "co_website": "hosting.example/example-club-1ed8b"}}).encode()
-    rec = _mk("getleadsio", endpoint_id="getleadsio.companies.enrich", cost_type="per_success")
-    assert A._observed_cost_micro(rec, body) is None
-    assert A._observed_cost_micro(rec, b'{"ok": true, "found": false}') == 0
 
 
 async def test_discovery_puts_the_routed_parent_first_and_its_children_under_it(clients: AsyncClient):
@@ -4141,22 +4114,6 @@ async def test_a_declared_miss_status_is_a_miss_not_a_caller_fault(clients: Asyn
     assert r.json()["output"]["phone"] is None
 
 
-def test_every_declared_miss_status_names_its_meaning():
-    """`miss: {status, means}` is agent-facing (`endpoint_view`) and router-facing: both halves
-    are required. The router honours a 4xx only — a `status: 200` block is documentation for the
-    agent (tikhub answers 200 with a null body for an unknown id) and the adapter's own predicate
-    decides that case, so `_miss_status` must never turn a success into a miss."""
-    cat = catalog_store.load()
-    declared = {e["id"]: e["miss"] for e in cat.by_id.values() if e.get("miss") and not is_v2(e)}
-    assert declared
-    for eid, m in declared.items():
-        assert isinstance(m, dict) and m.get("status") is not None and m.get("means"), eid
-        assert int(m["status"]) < 500, f"{eid}: a 5xx is never 'asked and answered'"
-    assert call_route._miss_status(cat.by_id["aviato.people.phone.find"]) == 404
-    assert call_route._miss_status(cat.by_id["tikhub.reddit-app-fetch-post-comments"]) is None
-    assert call_route._miss_status({"id": "x"}) is None
-
-
 async def test_capped_signal_when_max_cost_truncates_waterfall(clients: AsyncClient, enrichment_with_quickenrich_on, monkeypatch):
     """Feedback #131: When max-cost stops the waterfall early, the result should indicate that more
     expensive providers were skipped (capped=true). This lets callers distinguish an exhaustive miss
@@ -4218,25 +4175,6 @@ def test_adapter_unit_quote_requires_nonnegative_integer(expression, expected):
     from dataclasses import replace
     ad = replace(catalog_store.load().adapters['quickenrich.people.search.domain'], cost_units=expression)
     assert cost_at({'usd': 0.004834}, {}, ad) == expected
-
-
-@pytest.mark.parametrize('endpoint,given,expected', [
-    ('people.email.find', {'first_name': 'Example', 'last_name': 'Person', 'domain': 'example.com'}, 4834),
-    ('people.search', {'company_domain': 'example.com', 'limit': 10}, 0),
-    ('people.search.domain', {'company_domain': 'example.com', 'title': 'CEO', 'limit': 1}, 96680),
-    ('companies.search', {'domain': 'example.com', 'limit': 100}, 483400),
-])
-def test_enrichment_route_quote_matches_direct_reservation(endpoint, given, expected):
-    from treg.application.call.resolve import _marketplace_pricing
-    from treg.domain.catalog.routing.contracts import adapter_accepts
-    cat = catalog_store.load()
-    ep = cat.by_id['quickenrich.' + endpoint]
-    ad = cat.adapters[ep['id']]
-    ident, _ = canonical_identity(cat.contracts[ep['capability']], given)
-    query, body = ad.to_upstream(ident, adapter_accepts(ad, ident))
-    cost = cat.cost_view(ep['cost'], ep['provider'])
-    direct, _ = _marketplace_pricing(ep['provider'], ep['id'], cost, query, json.dumps(body).encode())
-    assert direct == cost_at(cost, ident, ad) == expected
 
 
 @pytest.mark.parametrize('value,expected', [
@@ -4434,13 +4372,14 @@ async def test_prospeo_no_match_400_is_treated_as_miss_not_error(
 
 def test_declared_miss_honours_when_predicate_and_never_crashes():
     from treg.application.call import route as call_route
-    ep = {"id": "x", "miss": {"status": 400, "when": "error_code == 'NO_MATCH'", "means": "no match"}}
+    ep = {"id": "x", "miss": {"status": [400], "means": "no match",
+                             "when": {"path": "response.error_code", "op": "equals", "value": "NO_MATCH"}}}
     assert call_route._declared_miss(ep, 400, b'{"error":true,"error_code":"NO_MATCH"}')
     assert not call_route._declared_miss(ep, 400, b'{"error":true,"error_code":"INVALID_DATAPOINTS"}')
     assert not call_route._declared_miss(ep, 404, b'{"error":true,"error_code":"NO_MATCH"}')
     assert not call_route._declared_miss(ep, 400, b'["NO_MATCH"]')      # array body: no crash, not a miss
     assert not call_route._declared_miss(ep, 400, b'not json')
-    plain = {"id": "y", "miss": {"status": 404, "means": "gone"}}
+    plain = {"id": "y", "miss": {"status": [404], "means": "gone"}}
     assert call_route._declared_miss(plain, 404, b'Not Found')
     assert not call_route._declared_miss(plain, 400, b'')
     cat = catalog_store.load()
@@ -6466,11 +6405,9 @@ async def test_an_unenabled_routed_keyless_child_answers_503_capacity(
         oauth_providers.REGISTRY["financialdatasets"], auth_kind="public"))
     cat = catalog_store.load()
     route_ep = cat.by_id["treg.stocks.quote.live"]
-    for e in cat.endpoints:  # only the keyless child answers this capability
-        if e.get("capability") == route_ep["capability"] and e["id"] not in (
-                route_ep["id"], "financialdatasets.prices.snapshot"):
-            monkeypatch.setitem(e, "capability", "test.elsewhere")
     row = cat.by_id["financialdatasets.prices.snapshot"]
+    # only the keyless child answers this capability
+    monkeypatch.setattr(catalog_store.Catalog, "for_capability", lambda self, capability: [row, route_ep])
     monkeypatch.setitem(row, "platform_auth", "anonymous")
     monkeypatch.setitem(row, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
     monkeypatch.setattr(get_settings(), "platform_providers", "")

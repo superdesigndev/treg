@@ -90,7 +90,7 @@ domain edges. This fragment records only what the contracts and tests cannot say
 
 ## The layers contract
 
-`routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an adapter
+`routers`, `mcp`, `mcp_calls` and `mcp_files` are one layer joined by `:`, not `|`: the MCP server is an adapter
 like the routes and shares their views and translation, so they may import each other. What the
 contract forbids is `application` or `domain` importing any of them.
 

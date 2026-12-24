@@ -51,6 +51,7 @@ platforms:
   snapchat: {label: "Snapchat", category: "Social", summary: "Public profiles, Spotlight videos and comments from Snapchat."}
   twitch: {label: "Twitch", category: "Social", summary: "Streamer profiles, videos, clips and schedules from Twitch."}
   bluesky: {label: "Bluesky", category: "Social", summary: "Public profiles and posts from Bluesky."}
+  mastodon: {label: "Mastodon", category: "Social", summary: "Public profiles, posts and hashtags from Mastodon servers."}
   truthsocial: {label: "Truth Social", category: "Social", summary: "Public profiles and posts from Truth Social."}
   rumble: {label: "Rumble", category: "Social", summary: "Videos, channels, comments and transcripts from Rumble."}
   kick: {label: "Kick", category: "Social", summary: "Clips and streamer content from Kick."}
@@ -140,9 +141,11 @@ platforms:
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
   places: {label: "Places (local search)", category: "Reviews & Apps", summary: "Restaurants, cafes and other local places: search, details and review-based scores."}
+  nextdoor: {label: "Nextdoor", category: "Reviews & Apps", summary: "Local businesses and US city and neighborhood facts from Nextdoor."}
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------
   airbnb: {label: "Airbnb", category: "Reviews & Apps", summary: "Listings, prices and ratings from Airbnb."}
   booking: {label: "Booking.com", category: "Reviews & Apps", summary: "Hotels, prices and ratings from Booking.com."}
+  travel: {label: "Travel", category: "Reviews & Apps", summary: "Trip planning: flights with fares, and hotels and vacation rentals with nightly prices."}
   glassdoor: {label: "Glassdoor", category: "Reviews & Apps", summary: "Job listings and company reviews from Glassdoor."}
   zillow: {label: "Zillow", category: "E-commerce", summary: "Homes, prices and listing facts from Zillow."}
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
@@ -156,6 +159,8 @@ platforms:
   producthunt: {label: "Product Hunt", category: "Community", summary: "Products and daily launches from Product Hunt."}
   stackoverflow: {label: "Stack Overflow", category: "Developer", summary: "Questions by tag from Stack Overflow."}
   packages: {label: "Package registries", category: "Developer", summary: "Package facts from npm, PyPI and crates.io."}
+  domains: {label: "Domains & DNS", category: "Developer", summary: "DNS records, mail security, registration records and availability of domain names."}
+  sandboxes: {label: "Cloud sandboxes", category: "Developer", summary: "Give an AI agent its own computer in the cloud: start one, run commands, move files in and out, open what it serves, and shut it down."}
   ai-models: {label: "AI model pricing and metadata", category: "Developer", summary: "Compare AI model prices across providers and look up model and provider metadata."}
   medium: {label: "Medium", category: "Research & public data", summary: "Posts of a Medium tag, author or publication."}
   substack: {label: "Substack", category: "Research & public data", summary: "Latest posts of a Substack publication."}
@@ -168,6 +173,8 @@ platforms:
   stocks: {label: "Stock Market Data", category: "Market data", featured: 2, summary: "End-of-day and intraday stock prices, tickers, splits and dividends across global exchanges."}
   markets: {label: "Other market data", category: "Market data", summary: "Foreign exchange, commodities, movers and prediction markets."}
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
+  procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
+  trademarks: {label: "Trademarks", category: "Research & public data", summary: "Official trademark records: status, owners, dates and classes."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 
@@ -247,6 +254,8 @@ capabilities:
   web.crawl.results: "List the pages produced by a website crawl"
   web.search.news: "Search recent news articles by topic"
   web.search.publications: "Search research papers and publications"
+  web.search.images: "Find images across the web"
+  web.places.search: "Find geographic places by query and location"
   web.answer: "Answer a question from live web research, with cited sources"
   web.answer.research: "Research a question across multiple web sources"
   web.answer.status: "Check a web research task"
@@ -400,6 +409,7 @@ capabilities:
   jobs.salary.benchmark: "Salary range for a job title in a place, from posted pay"
   companies.news: "Recent news & signals about a company"
   companies.reviews: "Read employee reviews of a company"
+  companies.brand.styleguide: "Extract a site's design system — colors, type scale, spacing, components"
   google-play.search.apps: "Search apps by keyword"
   google.domain.ad_history: "Ads a domain has run over time"
   google.domain.competitors: "Find a domain's keyword competitors"

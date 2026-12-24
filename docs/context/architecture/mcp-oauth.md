@@ -5,6 +5,7 @@ sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
   - src/treg/mcp_calls.py
+  - src/treg/mcp_files.py
   - src/treg/application/catalog_reader.py
   - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
@@ -18,6 +19,7 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_answer_downloads.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
@@ -88,11 +90,25 @@ Empty-result guidance precedes any invitation in `hint`. The call receipt, attri
 recovery guidance appear before `body` in the text and structured replies so clients can read
 them when a long reply is truncated.
 
-`_body` parses JSON first and keeps text and empty responses intact. For binary
-media and files such as PDFs and octet streams it returns `binary: true`, `content_type` and
-`bytes` in `body`. Only team `call` adds `body.hint` for successful raw audio. A new call can
-incur another charge. `call_media` delivers successful `audio/*` responses as native MCP
-`AudioContent` and uses the same fallback for other responses.
+`call` drains binary media, PDFs and octet streams, returning `binary: true`, `content_type`
+and `bytes` in `body`. Invalid UTF-8 also gets a binary receipt. A free streamed result
+above 64 MiB stops uncharged with CLI and HTTP guidance. POST-only `call_media` returns
+a text and structured receipt for audio plus native `AudioContent` up to 3 MiB
+(128 KiB on hosted chat). A [private answer copy](media.md#private-answer-copies)
+can supply `downloads` before the body, including for a large JSON or text answer.
+Each entry has `url`, `mime_type`, `bytes` and `expires_at`. Anyone with the URL can
+read it until expiry. A 20-second wait for a copy can time out without cancelling it.
+`call_result` includes a file result's link or, when available, the complete answer's
+link on the first page of a paged result.
+
+With `mcp_media_lift=lift`, Claude Code, Codex, Cursor, Claude.ai and ChatGPT can receive
+up to ten files from an eligible JSON answer. Each successfully stored base64 value
+becomes a marker referencing its entry in `downloads`, with the original JSON `path` on
+that entry. Detection checks decoded signatures from 4 KiB up. Bare MP3 frame sync
+also needs a sibling audio MIME type. Other clients and the default arm keep base64.
+The original answer stays intact for storage and replay. Without a field selection,
+`call` keeps the full text or JSON. Above 40,000 characters on Codex or 100,000 on hosted
+chat it adds a hint for recovering a reply cut by the client.
 
 When a direct catalog call misses or fails and names a `routed_tool`, team `call` can return a
 `call_template` with arguments for that routed endpoint. It reads the caller's query and structured
@@ -723,7 +739,8 @@ Lifecycle rules:
   `OAuthRefresh.org_id` never changes, so a retired-token replay is audited against the team that
   token named. `OAuthGrant.granted_at` is the consent time, so rotation never makes an old
   authorization look new. A refresh racing a move cannot revert it.
-- **Live means non-retired and non-expired** (`refresh_is_live`) for refresh, listing and moves.
+- **Live means non-retired and non-expired** (`refresh_is_live`). Listing and team moves also
+  exclude retired connector resources (`grant_is_manageable`) before repairing missing family rows.
   Getting started's `has_live_grant` applies the same test in SQL to the user's refresh tokens
   for the current MCP audience or a configured alias, including older spellings without the
   trailing slash. Sheets and retired connector grants do not count.
@@ -741,21 +758,28 @@ Lifecycle rules:
 
 ## Codes and refresh
 
-Authorization codes are single-use and deleted before validation, not flagged: holding one while
-checking leaves a window where two redemptions both read it. Let the database arbitrate.
+Consent, code exchange, refresh and `POST /auth/revoke-tokens` take the same user lock through
+commit. Approval checks the browser session and team access under that lock. Only the exchange
+that deletes the code can issue tokens. The deletion commits with issuance on success and still
+commits if validation refuses the exchange.
 
-Refresh tokens rotate, and the retired row is kept so a replay is recognizable: a deleted token looks
-merely unknown, a retired one proves a spent credential was reused. A retrying client and a thief are
-then indistinguishable, so the whole `family_id` is revoked. Being wrong that way costs one sign-in;
-the other way costs somebody's balance.
+Account revocation increments `token_version`, deletes the user's pending codes and retires their
+remaining refresh tokens across all teams and resources in one transaction. It preserves
+`OAuthGrant` and prior retirement reasons. Refresh reads the token again under the lock. Reusing
+a token retired by rotation ends the remaining family and records `oauth.refresh_reuse` against
+the token's original team. An explicitly revoked token or an already closed family gets
+`invalid_grant` without a reuse event.
 
 ## Tokens are exchanged, not forwarded
 
 `_grant` validates an OAuth access token and presents it onward as a short-lived, typed
 `aud=identity` token for its user, pinned to the grant's org, with its explicit expiry enforced. That
 keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token type, and means
-`_resolve_org` must honour the pinned team. For a native identity bearer, `_grant` surfaces
+`_resolve_org` must honour the pinned team. The grant's check and the member it resolves to are kept
+a minute ([the caller cache](multi-tenancy.md#the-caller-cache)). For a native identity bearer, `_grant` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
+If member lookup fails, a pin must match exactly one visible team's current or previous slug.
+Only an unpinned identity can fall back to the active team.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 
 ## Sign-in mid-authorization
@@ -818,8 +842,9 @@ are reported with the exact manual step, never written.
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while
   `headers.Authorization` is set. `--oauth` needs no valid token: it rewrites every managed entry to
   the URL only (Claude without `--header`, JSON without `headers`, Codex without `http_headers`) and
-  says how each client authorizes. `_resolve_org` names this repair on the unpinned 401 and on a
-  pinned `/orgs` 401; a 200 that does not list the team keeps the "no longer available" wording.
+  says how each client authorizes. MCP recommends this repair for a revoked or invalid key.
+  A disabled key needs a team admin to enable it in Team > API Keys. Signing in again leaves
+  that key disabled.
 
 A builder proxying MCP sets `X-Treg-Meta` once per session on their own HTTP client; the model never
 sees it.

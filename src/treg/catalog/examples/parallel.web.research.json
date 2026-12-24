@@ -1,0 +1,10 @@
+{
+  "run_id": "trun_c4efadd1420748dcb783fbf3e23eee3c",
+  "interaction_id": "trun_c4efadd1420748dcb783fbf3e23eee3c",
+  "status": "queued",
+  "is_active": true,
+  "processor": "lite",
+  "metadata": {},
+  "created_at": "2026-12-23T17:47:34.865564Z",
+  "modified_at": "2026-12-23T17:47:34.871930Z"
+}

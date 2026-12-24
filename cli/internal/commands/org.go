@@ -16,7 +16,6 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/prompt"
 	"github.com/superdesigndev/treg/cli/internal/providers"
-	"github.com/superdesigndev/treg/cli/internal/term"
 )
 
 func orgCmd(env *Env) *cobra.Command {
@@ -194,11 +193,12 @@ func orgAgentNewCmd(env *Env) *cobra.Command {
 		"cap, tool access and audit trail (admin+).",
 		"treg org agent-new ci-bot", "treg org agent-new ci-bot --tools stripe,gh --cap 500",
 		"treg org agent-new ci-bot   # run again to rotate: the old token dies")
+	cmd.Long += "\nOmitted flags use the defaults for a new agent and keep existing settings when rotating its token."
 	cmd.Args = cobra.ExactArgs(1)
 	fl := cmd.Flags()
-	fl.StringVar(&f.role, "role", "member", "role to grant (default: member; an agent can never be an owner)")
-	fl.StringVar(&f.cap, "cap", "-1", "daily call cap (-1 = unlimited, the default)")
-	fl.StringVar(&f.tools, "tools", "", "comma-separated tool names this agent may use (default: prompt / all)")
+	fl.StringVar(&f.role, "role", "", "role to grant (viewer|member|admin, member for a new agent)")
+	fl.StringVar(&f.cap, "cap", "", "daily call cap (-1 = unlimited, the default for a new agent)")
+	fl.StringVar(&f.tools, "tools", "", "comma-separated tool names this agent may use (prompts at a terminal if omitted)")
 	fl.BoolVar(&f.allTools, "all-tools", false, "allow every tool")
 	fl.StringVar(&f.localRun, "local-run", "", "allow local CLI runs (on|off)")
 	fl.StringVar(&f.projects, "projects", "", "comma-separated project slugs/ids this agent is scoped to")
@@ -206,26 +206,40 @@ func orgAgentNewCmd(env *Env) *cobra.Command {
 	fl.StringArrayVar(&f.pins, "pin", nil, "pin this token to a caller tag (repeatable), e.g. --pin customer=cust_A. "+
 		"The pin beats whatever X-Treg-Meta the holder sends, so a token handed to one customer cannot bill another.")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if err := choice("--role", f.role, "viewer", "member", "admin"); err != nil {
-			return err
+		if f.allTools && fl.Changed("tools") {
+			return fmt.Errorf("--tools and --all-tools are mutually exclusive")
 		}
-		dailyCap, err := intArg("--cap", f.cap)
-		if err != nil {
-			return err
+		if f.allProjects && fl.Changed("projects") {
+			return fmt.Errorf("--projects and --all-projects are mutually exclusive")
 		}
-		if cmd.Flags().Changed("local-run") {
+		b := ojson.Ordered("name", args[0])
+		if fl.Changed("role") {
+			if err := choice("--role", f.role, "viewer", "member", "admin"); err != nil {
+				return err
+			}
+			b.Set("role", f.role)
+		}
+		if fl.Changed("cap") {
+			dailyCap, err := intArg("--cap", f.cap)
+			if err != nil {
+				return err
+			}
+			b.Set("daily_call_cap", dailyCap)
+		}
+		if fl.Changed("local-run") {
 			if err := choice("--local-run", f.localRun, "on", "off"); err != nil {
 				return err
 			}
+			b.Set("local_run_enabled", f.localRun == "on")
 		}
 		return env.inActiveOrg("no active org", func(c *api.Client, orgID int64) (api.Request, error) {
-			access, err := env.resolveToolAccess(c, f.allTools, f.tools)
+			access, supplied, err := env.resolveToolAccess(c, cmd, f)
 			if err != nil {
 				return api.Request{}, err
 			}
-			b := ojson.Ordered("name", args[0], "role", f.role, "daily_call_cap", dailyCap,
-				"tool_access", access, "local_run_enabled", f.localRun != "off")
-			// Scope is sent only when asked for, so a rotate never widens it or unpins the token.
+			if supplied {
+				b.Set("tool_access", access)
+			}
 			if f.allProjects {
 				b.Set("project_access", nil)
 			} else if f.projects != "" {
@@ -259,57 +273,75 @@ func splitList(s string) []any {
 	return out
 }
 
-// resolveToolAccess turns the access flags into the API's tool_access: nil for every tool, else
-// the names allowed. Without a flag a person at a terminal is asked; anything else gets every tool.
-func (e *Env) resolveToolAccess(c *api.Client, allTools bool, tools string) (any, error) {
-	if allTools {
-		return nil, nil
+// An omitted tool_access preserves the agent's access on rotation. JSON null grants every tool.
+func (e *Env) resolveToolAccess(c *api.Client, cmd *cobra.Command, f agentFlags) (value any, supplied bool, err error) {
+	if f.allTools {
+		return nil, true, nil
 	}
-	if tools != "" {
-		return splitList(tools), nil
+	if cmd.Flags().Changed("tools") {
+		return splitList(f.tools), true, nil
 	}
-	if !term.IsTerminal(os.Stdin) {
-		return nil, nil
+	if cmd.Flags().Changed("all-tools") || !prompt.StdinIsTerminal() {
+		return nil, false, nil
 	}
-	var names []string
-	if r, err := e.do(c, api.Request{Path: "/tools"}); err != nil {
-		return nil, err
-	} else if r.Status == 200 {
-		for _, t := range responseList(r) {
-			row, _ := t.(*ojson.Object)
-			names = append(names, ojson.Text(row.Value("name")))
-		}
-		slices.Sort(names)
-	}
-	if len(names) == 0 {
-		return nil, nil
-	}
-	answer, err := prompt.Line(fmt.Sprintf("Give access to all %d tools? [Y/n]: ", len(names)))
+	r, err := e.do(c, api.Request{Path: "/tools"})
 	if err != nil {
-		return nil, &output.Exit{Code: 1}
+		return nil, false, err
+	}
+	if r.Status != 200 {
+		return nil, false, output.Fail("could not list tools (HTTP %d)", r.Status)
+	}
+	var tools []struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(r.Body, &tools) != nil || tools == nil {
+		return nil, false, output.Fail("invalid tool list")
+	}
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		if tool.Name == "" {
+			return nil, false, output.Fail("invalid tool list")
+		}
+		names[i] = tool.Name
+	}
+	slices.Sort(names)
+	return promptToolAccess(names, prompt.Line, prompt.Checkbox)
+}
+
+func promptToolAccess(names []string, line func(string) (string, error),
+	checkbox func(string, []prompt.Choice) ([]int, bool)) (any, bool, error) {
+	if len(names) == 0 {
+		return nil, false, nil
+	}
+	answer, err := line("Press Enter to keep current access (all tools for a new agent).\nAllow all tools? [y = all, n = choose] ")
+	if err != nil {
+		return nil, false, &output.Exit{Code: 1}
 	}
 	switch strings.ToLower(providers.Strip(answer)) {
-	case "", "y", "yes":
-		return nil, nil
+	case "":
+		return nil, false, nil
+	case "y", "yes":
+		return nil, true, nil
+	case "n", "no":
+	default:
+		return nil, false, output.Fail("expected y, n or Enter")
 	}
 	choices := make([]prompt.Choice, len(names))
 	for i, n := range names {
 		choices[i] = prompt.Choice{Title: n, Checked: true}
 	}
-	picked, ok := prompt.Checkbox("Tools this member may use", choices)
-	if !ok || len(picked) == len(names) {
-		return nil, nil
+	picked, ok := checkbox("Tools this member may use", choices)
+	if !ok {
+		return nil, false, &output.Exit{Code: 1}
 	}
-	chosen := make([]string, len(picked))
+	if len(picked) == len(names) {
+		return nil, true, nil
+	}
+	chosen := make([]any, len(picked))
 	for i, n := range picked {
 		chosen[i] = names[n]
 	}
-	slices.Sort(chosen)
-	out := make([]any, len(chosen))
-	for i, n := range chosen {
-		out[i] = n
-	}
-	return out, nil
+	return chosen, true, nil
 }
 
 // activeOrg is the membership this CLI acts in, from /orgs. An agent key is refused there on

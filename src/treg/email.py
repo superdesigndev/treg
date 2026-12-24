@@ -208,7 +208,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         "stripe_unconfirmed": "we could not confirm whether Stripe collected the payment",
         "no_card": "Stripe can no longer charge the saved card",
         "payment_refunded": "a top-up payment was refunded and its unspent credit removed",
-    }.get(reason.split(":")[0], f"of a payment problem ({_esc(reason)})")
+    }.get(reason.split(":")[0], "of a payment problem")
     if reason == "authentication_required" and not recovery_pi:
         fix = ("The attempted auto top-up was cancelled. Make a manual top-up in the dashboard "
                "to verify with your bank. Auto top-up will turn back on after that payment succeeds.")
@@ -233,7 +233,7 @@ async def send_autotopup_disabled(email: str, org_name: str, reason: str,
         'calls will start failing until it\'s funded.</p>'
         f'<p style="{_P};margin:0">{fix}</p>'
     )
-    text = (f"Auto top-up for {org_name} is off because {reason}. Once the balance runs out, calls "
+    text = (f"Auto top-up for {org_name} is off because {why}. Once the balance runs out, calls "
             f"will fail until it's funded. {fix}")
     return await _send(email, f"Action needed: auto top-up is off for {org_name}",
                        _wrap(body), text)
@@ -286,6 +286,14 @@ def _off_reason(reason: str) -> tuple[str, str]:
     if reason.startswith("max_attempts:"):
         return _OFF_REASONS["max_attempts"]
     return "auto top-up was switched off after a payment problem", "check your card and switch auto top-up back on"
+
+
+def autotopup_declined_text(reason: str | None) -> str:
+    """The plain sentences for a team whose card declines switched auto top-up off, else ""."""
+    if not (reason or "").startswith("max_attempts"):
+        return ""
+    detail, fix = _off_reason(reason)
+    return f"{detail[0].upper()}{detail[1:]}. {fix[0].upper()}{fix[1:]}."
 
 
 async def send_autotopup_blocked(email: str, org_name: str, limit: str, detail: str,
@@ -448,6 +456,40 @@ async def send_free_credit_used_up(email: str, org_name: str, use: FreeCreditUse
     headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
     return await _deliver(email, subject, _wrap(body, footer), text, sender=sender, reply_to=reply_to,
                           api_key=api_key, headers=headers, idempotency_key=idempotency_key)
+
+
+async def send_balance_refused(email: str, org_name: str, *, unsubscribe_url: str,
+                               sender: str, reply_to: str = "", api_key: str = "",
+                               idempotency_key: str = "") -> str | None:
+    """A paying team's calls are refused for balance while its saved card sits idle, because auto
+    top-up is off. Says so and where to change it; it asks for nothing and starts no charge. It names no
+    figure: Resend refuses an `Idempotency-Key` whose body changed, so a retry must send the same one.
+    Returns Resend's id, or None when the email was not accepted."""
+    url = f"{get_settings().public_url.rstrip('/')}/app#billing"
+    headline = "Calls are being refused because the balance is too low"
+    lead = "treg refused calls from {} because the balance was too low to pay for them."
+    state = ("This team has a saved card, but auto top-up is off, so treg does not charge the card and "
+             "does not add credit by itself.")
+    choice = ("In Billing you can top up once, or turn on auto top-up. Both are your choice: treg "
+              "charges nothing unless you do one of them.")
+    fine = ("If you already added credit, you can ignore this email. We send it at most once every two "
+            "days. Questions? Reply to this email.")
+    why = "You get this because you own a team on treg whose calls were refused."
+    body = (
+        f'<p style="{_H}">{headline}</p>'
+        f'<p style="{_P}">{lead.format(_who(org_name))}</p>'
+        f'<p style="{_P}">{state}</p>'
+        f'<p style="{_P}">{choice}</p>'
+        + _button(url, "Open Billing →") +
+        f'<p style="{_FINE}">{fine}</p>'
+    )
+    footer = f'{why} <a href="{_esc(unsubscribe_url)}" style="color:#6e6e6e">Unsubscribe</a>'
+    text = (f"{headline}.\n\n{lead.format(org_name)}\n\n{state}\n\n{choice}\n\n"
+            f"Open Billing: {url}\n\n{fine}\n\n{why}\nUnsubscribe: {unsubscribe_url}")
+    headers = {"List-Unsubscribe": f"<{unsubscribe_url}>", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click"}
+    return await _deliver(email, f"Calls on {org_name} are being refused: the balance is too low",
+                          _wrap(body, footer), text, sender=sender, reply_to=reply_to, api_key=api_key,
+                          headers=headers, idempotency_key=idempotency_key)
 
 
 def _money(amount_micro: int) -> str:

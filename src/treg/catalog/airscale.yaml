@@ -9,7 +9,6 @@ endpoints:
   added: '2026-11-28'
   example_response: examples/airscale.people.email.find.json
   capability: people.email.find
-  platform: people
   domain: contacts
   scope: any_account
   method: POST
@@ -71,7 +70,6 @@ endpoints:
   added: '2026-11-28'
   example_response: examples/airscale.people.email.find.personal.json
   capability: people.email.find.personal
-  platform: people
   domain: contacts
   scope: any_account
   method: POST
@@ -120,7 +118,6 @@ endpoints:
   added: '2026-11-28'
   example_response: examples/airscale.people.phone.find.json
   capability: people.phone.find
-  platform: people
   domain: contacts
   scope: any_account
   method: POST

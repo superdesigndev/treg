@@ -59,7 +59,6 @@ defaults:
 endpoints:
   - id: acmeseo.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: GET
     path: /backlinks/summary
@@ -79,7 +78,6 @@ endpoints:
 
   - id: acmeseo.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: GET
     path: /backlinks

@@ -73,6 +73,7 @@ sources:
   - src/treg/alembic/versions/0164_call_record_id_references_bigint.py
   - src/treg/alembic/versions/0165_call_record_partitioned_table.py
   - src/treg/alembic/versions/0167_call_record_removal.py
+  - src/treg/alembic/versions/0168_provider_resource_facts.py
   - src/treg/application/call_record_partitions.py
   - src/treg/domain/governance/call_removals.py
   - tests/test_call_removals.py
@@ -194,6 +195,8 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`PendingOAuth`** carries every per-provider quirk through the redirect so the callback
   exchanges the code exactly as the consent URL was built.
 - **`ProviderResource`** deletes tombstone the row, preserving retry authorization and audit.
+  `expires_at` and `details` are set only on a kind that ends by itself
+  ([team-accounts](team-accounts.md), "A resource that ends by itself").
   `key_slot` on it, `AsyncTaskRecord` and `AsyncResourceRecord` names the treg-owned account the
   object lives on; NULL means the primary ([proxy-model](proxy-model.md), "Several treg-owned
   accounts").
@@ -377,11 +380,17 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
 `EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
 so (`ready: false`) instead of guessing. Team deletion clears a team's rollup rows.
+`treg-worker usage keep-last-seen` adds the last activity of each member and team idle since before
+`history_from`, as a day row from before it: no count reads that day, but "ever connected" and "last
+active" can once `callrecord` lets the old rows go. Run it before those rows are gone from both
+`callrecord` and `callrecord_legacy`. It reads the replica and refuses without one, unless told
+`--on-primary`, and writes a team's rows under its audit guard, so a deletion takes them too.
 
 **Columns that carry contracts:**
 
@@ -544,9 +553,12 @@ the plain `callrecord`; this section is the preparation only.
    id when it started; run again, it resumes, and first copies what was written since.
    An id is handed out before its row commits, so after reading that highest id a run waits, at
    most `WRITERS_WAIT_SECONDS`, until every transaction that began before then has ended
-   (`tag_spend_rollup.open_writers`; a session the run's role cannot see counts as open, so the
-   role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
-   not `done`; a row committing below the copied ids would otherwise be missed for good. The
+   (`tag_spend_rollup.open_writers`; a session that the run's role cannot see, or that has
+   `track_activities` off, counts as open, so the role needs `pg_read_all_stats`). Past the limit it copies nothing and reports `waiting` and
+   not `done`; a row committing below the copied ids would otherwise be missed for good. Each batch
+   notes the id up to which every row is copied (`NOTE_COPIED_UPTO`, in a JSON comment on the table),
+   and the next run starts there, never at the highest copied id: an upgrade that stopped may have
+   copied past an open writer. The
    proof needs a sequence with `CACHE 1`, and a run refuses another. Each batch creates the week partitions its
    rows need and reads the column list again, so a column added meanwhile is copied from the next
    batch on. By default a batch is 5,000 rows followed by a 0.5 s pause (`--batch-rows`,
@@ -563,23 +575,20 @@ the plain `callrecord`; this section is the preparation only.
      (`delete_rows_of_deleted_teams`: the distinct teams walked through the `(org_id, id)` index,
      each kept only `NOT EXISTS` in `org`, deleted in committed batches with the same pause and
      replica brake between them): what a deletion outside `cascade_delete_org` left.
-   - Each run last resyncs late `hit`/`verdict`/`cost_charged_micro` values (an async call's settled charge lands late too) (`_resync_late_verdicts`): a row copied
-     before its verdict landed is stale, and a verdict lands at most a day after its row (an async
-     task's answer is kept 24 h). A pass covers the rows created from `RESYNC_LOOK_BACK` (25 hours)
-     before the previous pass began (before the first run began, while no pass has completed) up
-     to the top copied id, then
-     one short pass up to the top id copied meanwhile. It writes its cursor (`resync_pass`) to the
-     note after each batch, so a stopped run resumes, and on completion `resynced_upto` and
-     `resynced_at` (when the pass began), which the swap reads. A resumed pass is followed by one
-     from 25 hours before it began, for the values that landed behind its cursor while it was
-     stopped; `resync_pass` stays until that one is through.
+   - Each run last takes the late `hit`/`verdict`/`cost_charged_micro` values: a row copied before
+     its async task ended is stale. `AsyncTaskRecord.completed_at` says when a task ended, so a run
+     looks up the calls of the tasks that ended since the first run began, or since the moment the
+     last one noted (`NOTE_LATE_VALUES_UPTO`), less `LATE_VALUE_LAG` for the audit queue. The age of
+     the call does not matter: a task can wait for a worker for days. A pass that a time budget stops goes
+     on where it stopped (`NOTE_LATE_VALUES_PASS`). `done` means that every task which ended before the run
+     began was looked at, so the last run before the swap needs a budget that is long enough, or none.
 
 **Columns and indexes move together.** The copy names the live table's columns and the swap
 gives the staged table the live table's index names, so until the swap any migration that adds a
 column or an index to `callrecord` must add it to `callrecord_partitioned` too, in the same
 revision (on the partitioned table an index is created `ON ONLY` the parent, then built
 concurrently per partition and attached). `test_the_staged_table_has_the_live_tables_columns` and
-`test_the_staged_table_has_the_live_tables_indexes` fail until it does They build their database with every revision (`upgrade head`), so a later revision
+`test_the_staged_table_has_the_live_tables_indexes` fail until it does. They build their database with every revision (`upgrade head`), so a later revision
 that changes `callrecord` alone fails them; they skip once `callrecord` is partitioned.
 
 While `callrecord_partitioned` exists, team deletion also deletes the team's rows from it
@@ -620,14 +629,32 @@ and refuses every later run. The audit writer returns no id for that reason ("Au
 
 **Partition upkeep** (`application/call_record_partitions.py`, the only writer of partitions):
 `maintain()` creates the current week and the next `WEEKS_AHEAD` of a partitioned
-`callrecord`, and with `TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week)
-detaches and drops the weeks whose rows are all older than that. Neither touches the partitions of
+`callrecord`. `drop_expired` detaches and drops the weeks whose rows are all older than
+`TREG_CALLRECORD_RETENTION_DAYS` (0 by default, keeping every week), but `maintain()` refuses that setting
+on a partitioned `callrecord` until a dropped week moves `whole_from` too. Neither touches the partitions of
 `callrecord_partitioned`, which only the backfill creates. It runs at every release (`maintenance.RELEASE_TASKS`), in the
 `treg-worker usage rollup` cron and as `treg-worker admin callrecord-partitions`, and is a no-op
 while `callrecord` is the plain table, as it is on SQLite. A partition is created as a plain table
 and attached, which takes SHARE UPDATE EXCLUSIVE on its parent, so inserts and reads do not wait;
 `CREATE TABLE ... PARTITION OF` would take ACCESS EXCLUSIVE. There is no default partition: every
 attach would lock and scan it, and `DETACH ... CONCURRENTLY` refuses to run beside one.
+
+**`callrecord` can begin later than the registry did**, once the swap has left older calls out.
+`call_record_partitions.whole_from` says from which UTC day on it holds every call, or None when no
+call was ever left out, as in a plain table. The swap notes the day in the table's comment, in its own
+transaction. It is never guessed from the lowest row: a young database begins late too, and its days
+are whole. What replaces or starts a stored count asks, because a wrong one would stay. It asks in the
+transaction that writes, after it read the calls: asked before, the table could be replaced in between.
+
+- A catalog day repair leaves the counts of a day before that alone, and so does the daily recount of
+  the spend: what was counted then is right.
+- A usage or spend history that is still being built begins there. The spend history and its recount
+  begin a day later still, since a call can settle a day after it was made and a charge whose call
+  record is gone is "not attributed" for good.
+
+Some readers only see less for a while: an Arena or Web Arena cursor that starts over (30 days) and the
+weeks of a newly approved Showcase app (4) are short until that many days have passed. A new reader of a
+long window belongs on a rollup.
 
 Why a copy and not a view or two reads: a view over both tables must cast the plain table's
 `integer` id to `bigint`, and a cast column cannot use its indexes, so every read by id would scan
@@ -656,8 +683,10 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   (`idempotency_response_lost` with the charge when the ledger shows one, else
   `idempotency_outcome_unknown`). The key never runs again: a lapsed lease does not prove its
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
-- An answer over `archive_max_body_bytes` is not stored; a terminal 410
-  `idempotency_response_too_large` is kept instead.
+- A completed 2xx with NULL `response_body` and no archive pointer looks up its
+  [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
+  zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
+  as does an answer over `archive_max_body_bytes` with no copy.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then
@@ -762,7 +791,9 @@ transaction, committed by the server before it answers. Use it for one condition
 row many concurrent requests update, where the row lock would otherwise last until this process
 sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
 per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
-for the WAL flush.
+for the WAL flush. `background=True` takes the connection from the background pool; the archive's
+first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
+wait off for itself.
 
 ### Commits that do not wait for the WAL
 
@@ -772,6 +803,8 @@ The commit is still atomic and visible at once; a primary crash can take back on
 WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
 its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
 plainly.
+
+A single autocommit statement gets the same with `set_config('synchronous_commit', 'off', true)`.
 
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
@@ -950,6 +983,8 @@ one flat `exp_<factor>` property per applicable factor.
 On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
+in place of embedded media in a JSON answer.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
 including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
 factors.

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import gzip
+import io
 from urllib.parse import urlsplit
 
 from fastapi import Request
@@ -223,19 +224,36 @@ class _DevTitleMiddleware:
 
 
 _BODY_ENC_HEADER = b"x-treg-body-encoding"
+_GUNZIPPED_BODY_MAX = 32 * 1024 * 1024
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+def _gunzip(raw: bytes) -> bytes:
+    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+        out = f.read(_GUNZIPPED_BODY_MAX + 1)
+    if len(out) > _GUNZIPPED_BODY_MAX:
+        raise _BodyTooLarge
+    return out
 
 
 def _decode_request_body(raw: bytes, enc: str) -> bytes:
     """Undo the transforms named in `enc` (left to right; `+`/`,`-separated). Supports `base64` and
     `gzip`, combinable (e.g. `base64+gzip` = base64-decode then gunzip). This lets a client smuggle a
     body whose plaintext (SQL, HTML) would otherwise trip an upstream WAF that inspects request bodies
-    -- the edge sees only opaque base64, the server restores the real bytes before any route reads them."""
+    -- the edge sees only opaque base64, the server restores the real bytes before any route reads them.
+    `gzip` may appear once, and its output is limited to `_GUNZIPPED_BODY_MAX`."""
     out = raw
-    for step in (s.strip().lower() for s in enc.replace(",", "+").split("+") if s.strip()):
+    steps = [s.strip().lower() for s in enc.replace(",", "+").split("+") if s.strip()]
+    if steps.count("gzip") > 1:
+        raise ValueError("gzip may be applied only once")
+    for step in steps:
         if step == "base64":
             out = base64.b64decode(out)
         elif step == "gzip":
-            out = gzip.decompress(out)
+            out = _gunzip(out)
         else:
             raise ValueError(f"unsupported body encoding: {step}")
     return out
@@ -281,6 +299,8 @@ class _BodyDecodeMiddleware:
         raw = b"".join(chunks)
         try:
             decoded = _decode_request_body(raw, enc)
+        except _BodyTooLarge:
+            return await JSONResponse({"detail": "request body too large"}, status_code=413)(scope, receive, send)
         except Exception:  # noqa: BLE001 -- a malformed encoded body is a client error, not a 500
             return await JSONResponse({"detail": "invalid X-Treg-Body-Encoding body"}, status_code=400)(scope, receive, send)
         # Strip the marker, drop content-encoding, and fix content-length to the decoded size.

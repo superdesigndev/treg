@@ -16,7 +16,6 @@ endpoints:
   - id: datagma.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v8/findEmail
@@ -55,7 +54,6 @@ endpoints:
   - id: datagma.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v2/full
@@ -99,7 +97,6 @@ endpoints:
   - id: datagma.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /api/ingress/v2/full
@@ -149,7 +146,6 @@ endpoints:
   - id: datagma.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v1/search
@@ -182,7 +178,6 @@ endpoints:
   - id: datagma.people.job-change.detect
     domain: contacts
     capability: people.signals
-    platform: people
     scope: any_account
     method: GET
     path: /api/ingress/v4/update

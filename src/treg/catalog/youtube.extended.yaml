@@ -1526,7 +1526,6 @@ endpoints:
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
   docs_url: https://developers.google.com/youtube/v3/docs
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: youtube.channel-memberships.creator'
   input:
     queryParams:
       filterByMemberChannelId:
@@ -1571,7 +1570,6 @@ endpoints:
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
   docs_url: https://developers.google.com/youtube/v3/docs
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: youtube.channel-memberships.creator'
   input:
     queryParams:
       part:

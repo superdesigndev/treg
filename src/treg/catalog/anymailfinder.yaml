@@ -20,7 +20,6 @@ endpoints:
   - id: anymailfinder.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /v5.1/find-email/person
@@ -60,7 +59,6 @@ endpoints:
   - id: anymailfinder.people.decision_makers
     domain: contacts
     capability: people.decision_makers
-    platform: people
     scope: any_account
     method: POST
     path: /v5.1/find-email/decision-maker
@@ -97,7 +95,6 @@ endpoints:
   - id: anymailfinder.companies.emails.list
     domain: contacts
     capability: companies.emails.list
-    platform: companies
     scope: any_account
     method: POST
     path: /v5.1/find-email/company
@@ -134,7 +131,6 @@ endpoints:
   - id: anymailfinder.people.email.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /v5.1/verify-email
@@ -167,9 +163,10 @@ endpoints:
     example_response: examples/anymailfinder.people.email.verify.json
 
   - id: anymailfinder.companies.emails.count
+    status: retired
+    status_note: "Anymail Finder removed this route; its API has no email count (OpenAPI document fetched 2026-12-24)."
     domain: companies
     capability: companies.emails.count
-    platform: companies
     scope: any_account
     method: GET
     path: /v5.1/domain/{domain}/email
@@ -197,7 +194,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v5.1/account
@@ -222,7 +218,6 @@ endpoints:
   - id: anymailfinder.report.bad-email
     domain: contacts
     capability: people.email.report_bad
-    platform: people
     scope: own_account
     method: POST
     path: /v5.1/report/bad-email

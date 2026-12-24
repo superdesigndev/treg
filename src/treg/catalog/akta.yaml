@@ -54,7 +54,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/
@@ -86,7 +85,6 @@ endpoints:
   - id: akta.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/search/
@@ -114,7 +112,6 @@ endpoints:
   - id: akta.companies.news
     domain: other
     capability: companies.news
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/news/
@@ -167,7 +164,6 @@ endpoints:
     added: '2026-07-28'
     domain: other
     capability: companies.headcount_trend
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/headcount-trends/
@@ -193,7 +189,6 @@ endpoints:
     added: '2026-07-28'
     domain: other
     capability: companies.reviews
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/employee-reviews/
@@ -228,7 +223,6 @@ endpoints:
   - id: akta.companies.industry.resolve
     kind: utility
     capability: companies.industry.resolve
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/industry/search/
@@ -255,7 +249,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/list/generate/companies/
@@ -285,7 +278,6 @@ endpoints:
     added: '2026-12-22'
     kind: utility
     capability: companies.search.filters
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/filters/list/
@@ -303,7 +295,6 @@ endpoints:
     added: '2026-12-22'
     kind: utility
     capability: companies.search.filters
-    platform: companies
     scope: any_account
     method: POST
     path: /v1/filters/options/
@@ -328,7 +319,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/concise/
@@ -352,7 +342,6 @@ endpoints:
     people_data: true
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/markdown/
@@ -376,7 +365,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/peers/{company}/
@@ -399,7 +387,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.swot
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/swot/{company}/
@@ -422,7 +409,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.partnerships
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/partnerships/{company}/
@@ -445,7 +431,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.funding_rounds
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/funding_detail/{company}/
@@ -468,7 +453,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.acquisitions
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/mna_and_investment/{company}/
@@ -491,7 +475,6 @@ endpoints:
     added: '2026-12-22'
     domain: companies
     capability: companies.brand.assets
-    platform: companies
     scope: any_account
     method: GET
     path: /v1/company/enrichment/logo/{company}/

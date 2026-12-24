@@ -481,6 +481,8 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
+    "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
     "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
     "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
@@ -520,6 +522,7 @@ _UNRECORDED_SIGNATURE = {
     "google-ai",  # postpaid Cloud project: 429 RESOURCE_EXHAUSTED is a tier rate/spend cap, not a wallet
     "piapi",  # prepaid wallet exhaustion not observed ($50 funded 2026-09-14); no overflow route
     "serper",  # funded credits remain; no provider-specific empty-balance response was forced
+    "searchapi",  # plan searches remain; no empty-balance response was forced
     "litescrape",  # funded call balance remains; no empty-balance response was forced
     "tinyfish",  # funded wallet remains; no provider-specific empty-wallet response was forced
     "spidercloud",  # funded dollar balance remains; no empty-balance response was forced

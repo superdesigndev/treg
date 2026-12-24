@@ -103,6 +103,18 @@ class EndpointIndex(dict):
         return row if row is not None else super().get(self._aliases.get(key), default)
 
 
+def _by_capability(endpoints: Iterable[dict], adapters: dict) -> dict[str, list[dict]]:
+    """capability -> the rows that serve it, in catalog order: a row's own capability, and any other
+    its adapter was verified for."""
+    serving: dict[str, list[dict]] = {}
+    for e in endpoints:
+        adapter = adapters.get(e["id"])
+        for capability in {e["capability"], *(adapter.verified_capabilities if adapter else ())}:
+            if capability:
+                serving.setdefault(capability, []).append(e)
+    return serving
+
+
 @dataclass(frozen=True)
 class Catalog:
     fx: dict[str, float] = field(default_factory=dict)           # currency -> USD rate (fx.yaml)
@@ -148,6 +160,7 @@ class Catalog:
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
     _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
     _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
+    _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -177,10 +190,9 @@ class Catalog:
         return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
 
     def for_capability(self, capability: str) -> list[dict]:
-        return [e for e in self.endpoints if capability and (
-            e["capability"] == capability or
-            (e["id"] in self.adapters and capability in self.adapters[e["id"]].verified_capabilities)
-        )]
+        if self._capability_rows is None:
+            object.__setattr__(self, "_capability_rows", _by_capability(self.endpoints, self.adapters))
+        return list(self._capability_rows.get(capability, ()))
 
     def for_platform(self, slug: str) -> list[dict]:
         return [e for e in self.endpoints if e["platform"] == slug]
@@ -431,22 +443,6 @@ def _with_query_params(input_schema: object, shared: dict) -> dict:
     return inp
 
 
-def effective_async_descriptor(default: object, override: object = None) -> object:
-    """The descriptor an endpoint actually follows: its own block, else the provider file's default.
-
-    An endpoint block REPLACES the provider default wholesale - a descriptor is one protocol, and
-    a protocol that differs in one axis (MiniMax v2 versus v1) differs in its poll target, status
-    vocabulary and result location together, so a field-wise merge only ever produced descriptors
-    nobody had written down. ``false`` is the explicit opt-out for utility and synchronous rows
-    sharing a file with async submissions; absence means inherit. Non-mapping values pass through
-    for the validator to reject."""
-    if override is False:
-        return None
-    if override is None:
-        return default
-    return override
-
-
 def _table_floor(cost: object, input_schema: object) -> float | None:
     """The cheapest price a `cost.table` can produce, in the table's own currency: the smallest
     row value, a `times` row taken at its field's declared minimum (or 1). Display only - reserve
@@ -566,8 +562,7 @@ def configure_table_price(price: Callable[[dict, dict], object]) -> None:
 
 
 def _table_default(ep: dict) -> float | None:
-    table = (ep.get("price") or {}).get("table") if schema.v2.is_v2(ep) else (ep.get("cost") or {}).get("table")
-    if not isinstance(table, list):
+    if (ep.get("price") or {}).get("table") is None:
         return None
     value = _table_price(ep, default_request(ep))
     return None if value is None else float(value)
@@ -654,46 +649,20 @@ def _parse(directory: Path) -> Catalog:
         for raw in doc["endpoints"]:
             raw = schema.merge(raw, defaults.get(provider))
             row = schema.parse_row(raw, path.name)
-            v2 = isinstance(row, schema.V2Row)
             if "cache" not in raw and meta.get("cache") is not None:
                 raw = {**raw, "cache": meta["cache"]}
             if "response_retention" not in raw and doc.get("response_retention") is not None:
                 raw = {**raw, "response_retention": doc["response_retention"]}
-            # Same inheritance for the provider's SUCCESS rule. A vendor's "HTTP 200 always, read
-            # `code`" convention is one fact about the whole provider, and stating it per endpoint
-            # means an ingest that adds routes silently ships them without one, and settle.py bills
-            # the estimate when it cannot tell a failure from a hit.
-            if "expect" not in raw and doc.get("expect") is not None:
-                if v2:
-                    raise schema.CatalogSchemaError(
-                        f"{path.name}:{raw['id']}: a v2 row cannot inherit the header's expect in "
-                        "today's spelling; declare its own or move the header's into defaults")
-                raw = {**raw, "expect": doc["expect"]}
             if provider in provider_query_params:
                 raw = {**raw, "input": _with_query_params(raw.get("input"), provider_query_params[provider])}
-            effective_async = effective_async_descriptor(
-                doc.get("async"), False if v2 and "async" in raw and raw["async"] is None else raw.get("async"))
-            if effective_async is not None:
-                raw = {**raw, "async": effective_async}
+            ep = {**_normalize(raw, provider, directory), "tier": doc_tier[path]}
+            ep.update(schema.served(row, ep["input"]))
             # A price table's floor rides with the cost so every price surface can show the honest
             # range instead of the fallback ceiling alone (cost_view derives `usd_min` from it).
-            floor = _table_floor(raw.get("cost"), raw.get("input"))
-            if floor is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_min": floor}}
-            span = _table_rate(raw.get("cost"))
-            if span is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_rate": list(span[:2]),
-                                        "table_rate_unit": span[2]}}
-            if v2:
-                kept = {k: v for k, v in raw.items() if k not in schema.v2.RESOLVED_KEYS}
-                ep = {**_normalize(kept, provider, directory), "tier": doc_tier[path]}
-                ep.update(schema.served(row, ep["input"]))
-                if (floor := _table_floor(schema.v2.floor_rows(ep["price"], ep["input"]), ep["input"])) is not None:
-                    ep["cost"]["table_min"] = floor
-                if (span := _table_rate(ep["cost"])) is not None:
-                    ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
-            else:
-                ep = _normalize(raw, provider, directory)
+            if (floor := _table_floor(schema.v2.floor_rows(ep["price"], ep["input"]), ep["input"])) is not None:
+                ep["cost"]["table_min"] = floor
+            if (span := _table_rate(ep["cost"])) is not None:
+                ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
             if (quoted := _table_default(ep)) is not None:
                 ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
@@ -767,10 +736,11 @@ def _parse(directory: Path) -> Catalog:
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
+    serving = _by_capability(endpoints, adapters)
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
             continue
-        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view, _table_price)
+        row = routed_endpoint(contract, serving.get(cap, []), adapters, cat.cost_view, _table_price)
         if row is not None and row["id"] not in by_id:
             _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
@@ -894,35 +864,6 @@ def _domain(raw: dict, capability: str, platform: str) -> str:
     return candidates[0] if len(candidates) > 1 else DOMAIN_OTHER
 
 
-def _effective_cost(raw: dict):
-    """The price to display: the declared cost block, else the price the verifier OBSERVED.
-
-    Providers that price per API family (DataForSEO) ship no per-route cost block, which left every
-    row reading "—" even after live verification had recorded the provider's own stated charge.
-    An observed price is real money that was actually billed — better display data than silence.
-    Zero observed cost means the call was genuinely free (some routes bill nothing).
-
-    An observed price is also the STRONGEST provenance the catalog has: the figure is what the
-    provider itself reported charging for that exact call, on the date in `verified`. So the
-    synthesized block carries `source: observed, confidence: verified` and needs no `source_url` —
-    its evidence is the captured example response, not a page that might have moved since. Without
-    a `verified` date there is no date to stand behind, and the price stays unprovenanced."""
-    cost = raw.get("cost")
-    if isinstance(cost, dict) and (cost.get("value") is not None or cost.get("table") is not None
-                                   or cost.get("type") == "free"):
-        return cost
-    oc = raw.get("observed_cost")
-    if oc is None:
-        return cost or None
-    when = str(raw.get("verified") or "")
-    seen = {"source": "observed", "confidence": "verified", "checked": when} if when else {}
-    if oc == 0:
-        return {"type": "free", "value": 0, "currency": "USD", "per": 1, "unit": "call", **seen,
-                "note": "no charge observed at verification"}
-    return {"type": "per_call", "value": oc, "currency": "USD", "per": 1, "unit": "call", **seen,
-            "note": "price observed at live verification (provider-reported charge)"}
-
-
 _IGNORE_PATH = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_-]*|\[\*\])(?:\[\*\])*(?:\.[A-Za-z0-9_][A-Za-z0-9_-]*(?:\[\*\])*)*")
 
 
@@ -944,12 +885,19 @@ def _validate_cache(cache, *, header: bool = False, scope: str = "") -> None:
         raise ValueError("cache.ignore_paths must be a list of dot paths with optional [*] array wildcards")
 
 
+GENERATED_MEDIA_PLATFORMS = frozenset({"image-gen", "video-gen", "voice-gen", "music-gen"})
+
+
 def _normalize(raw: dict, provider: str, directory: Path) -> dict:
     _validate_cache(raw.get("cache"), scope=str(raw.get("scope") or ""))
     capability = raw.get("capability") or ""
-    platform = raw.get("platform") or (capability.split(".")[0] if capability else "other")
+    platform = capability.split(".")[0] if capability else raw.get("platform") or "other"
+    methods = list(raw.get("authorization_methods") or [])
     verified = raw.get("verified")
     keeps_nothing = provider.lower() in _no_cache_providers()
+    generated = platform in GENERATED_MEDIA_PLATFORMS
+    cache = raw.get("cache")
+    declared = cache.get("mode") if isinstance(cache, dict) else cache
     return {
         "id": str(raw["id"]),
         "provider": provider,
@@ -967,18 +915,14 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "summary": raw.get("summary") or "",
         **({"note": note} if (note := str(raw.get("note") or "").strip()) else {}),
         "input": raw.get("input") or {},
-        "authorization_method": str(raw.get("authorization_method") or ""),
-        "authorization_methods": list(raw.get("authorization_methods") or []),
+        "authorization_method": methods[0] if methods else "",
+        "authorization_methods": methods,
         "authorization_paths": dict(raw.get("authorization_paths") or {}),
         "required_scopes": list(raw.get("required_scopes") or []),
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
         **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
-        # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
-        # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
-        # failure from a hit.
-        "expect": raw.get("expect") or None,
         "async": raw.get("async") or None,
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
@@ -996,6 +940,7 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "echoes_credential": raw.get("echoes_credential") is True,
         **({"provider_cost": raw["provider_cost"]} if raw.get("provider_cost") else {}),
         "platform_request": raw.get("platform_request") or None,
+        **({"own_key_fallback": False} if raw.get("own_key_fallback") is False else {}),
         **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
         **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
         # Request fields that must carry the calling team's own label on treg's shared key, so
@@ -1015,29 +960,20 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "strict_query": raw.get("strict_query") is True,
         "strict_body": raw.get("strict_body") is True,
         "body_allowlist": raw.get("body_allowlist") is True,
-        "cost": _effective_cost(raw),
-        # Absent `tier` means core: the curated first wave predates the split, and treating an
-        # unmarked endpoint as extended would hide it from the platform view entirely.
-        "tier": raw.get("tier") or "core",
         # The archive's per-endpoint cache policy (absent ⇒ forbidden — see archive.policy);
         # inherited from the file header unless the endpoint declares its own.
         # Generated media and its task/result utilities must never replay shared-account ids.
         # Enforce this for core and generated extended rows without changing their public kind.
         # A deployment's no-cache providers (TREG_NO_CACHE_PROVIDERS) keep nothing either.
-        "cache": "forbidden" if keeps_nothing or platform in {"image-gen", "video-gen", "voice-gen", "music-gen"} else raw.get("cache"),
+        "cache": "forbidden" if keeps_nothing or generated else cache,
+        # Preserve an explicit licence ban that the generated-media cache default would hide.
+        **({"storage_forbidden": True} if generated and declared == "forbidden" else {}),
         "response_retention": "forbidden" if keeps_nothing else raw.get("response_retention"),
         "verified": str(verified) if verified else None,
         "added": str(raw.get("added") or "") or None,
         # The first UTC day whose observations describe the service as it is now; ranking and the
         # published call figures drop the days before it (the provider replaced the service).
         "observed_from": str(raw.get("observed_from") or "") or None,
-        # {status, means} — a status the provider uses for "asked and answered: no result" (PDL
-        # 404s a person it has no record of). Only endpoints with evidenced miss semantics carry
-        # it; for everything else an error status means what it says.
-        "miss": raw.get("miss") or None,
-        # {status, when?, means} — the provider's answer for "the target itself does not exist" (a
-        # scraped site's own 404): a routed call ends with it instead of asking the next provider.
-        "not_found": raw.get("not_found") or None,
         # A provider can retire/move a route after an agent has cached its id. Keep that id in
         # `by_id`, but remove it from discovery and return the migration story on direct lookup.
         "status": str(raw.get("status") or "").strip().lower(),

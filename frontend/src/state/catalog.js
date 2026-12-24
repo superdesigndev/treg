@@ -423,6 +423,7 @@ tryKeyless(ep, access){
 // Why "Try it" cannot run a tool for this team: the server's own words first, a keyless public row's
 // refusal never reads as needing a key.
 tryUnavailableMessage(ep, access){
+      if(access && access.tier==='restricted' && access.detail) return access.detail;
       if(access && access.missing_message) return access.missing_message;
       if(ep.platform_auth==='anonymous') return (access && access.detail) || 'This free public API is not served here.';
       return this.mkOauth(ep.provider) ? 'Can\'t run this here yet — connect '+(ep.provider_display||ep.provider)+' first, then Run.'

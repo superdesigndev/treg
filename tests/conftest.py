@@ -167,7 +167,7 @@ from treg import archive  # noqa: E402
 from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
-from treg.application import media as media_app  # noqa: E402
+from treg.application import callers, media as media_app  # noqa: E402
 
 
 # The OTP-start and other throttles (and the OTP codes) now live in the DB's `ephemeral` table, not in
@@ -574,7 +574,7 @@ async def email_code(client, email):
     return started.json().get("dev_code") or delivered[started.json()["email"]]
 
 
-async def verified_identity(client, email):
+async def _verified_login(client, email):
     """Real OTP proof, on any database."""
     import httpx
 
@@ -583,9 +583,19 @@ async def verified_identity(client, email):
         code = await email_code(client, email)
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
-        return proof.json()["token"]
+        return proof
     finally:
         client.cookies = previous_cookies
+
+
+async def verified_identity(client, email):
+    return (await _verified_login(client, email)).json()["token"]
+
+
+async def verified_session(client, email):
+    """Browser credentials for an account action, overriding the client's default bearer."""
+    proof = await _verified_login(client, email)
+    return {"X-Treg-Token": "", "Cookie": f"treg_session={proof.cookies['treg_session']}"}
 
 
 # The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
@@ -625,9 +635,8 @@ async def delete_account(client, user_id, headers):
 
 async def accept_with_code(client, *, json, headers=None):
     """Redeem an invite code the way an invitee does: prove the invited email, then accept."""
-    token = await verified_identity(client, json["email"])
-    return await client.post("/invites/accept", json=json,
-                             headers={**(headers or {}), "X-Treg-Token": token})
+    session = await verified_session(client, json["email"])
+    return await client.post("/invites/accept", json=json, headers={**(headers or {}), **session})
 
 
 async def unproven_member(client, email):
@@ -722,6 +731,8 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And the caller cache's reads, which go on when the request that asked is cancelled.
+    await callers.drain()
     # And overflow's budget corrections: one still being retried belongs to the test that made it.
     from treg.application.call import overflow_budget
     await overflow_budget.drain()
@@ -851,6 +862,8 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
+        # Who a token is, for the call road: ids and tokens repeat across resets.
+        callers.clear()
         # The catalog's agent verdicts: a cached fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
@@ -998,7 +1011,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+    async def run(token, grant, request, *, client_name, invites=False, variant=None, audio_limit=0):
         seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)

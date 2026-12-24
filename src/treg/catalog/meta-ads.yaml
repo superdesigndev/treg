@@ -26,7 +26,6 @@ defaults:
 endpoints:
   - id: meta-ads.accounts
     capability: meta-ads.accounts
-    platform: meta-ads
     scope: own_account
     method: GET
     path: /me/adaccounts
@@ -51,7 +50,6 @@ endpoints:
 
   - id: meta-ads.campaigns
     capability: meta-ads.campaigns
-    platform: meta-ads
     scope: own_account
     method: GET
     path: /{ad_account_id}/campaigns
@@ -81,7 +79,6 @@ endpoints:
 
   - id: meta-ads.insights
     capability: meta-ads.insights
-    platform: meta-ads
     scope: own_account
     method: GET
     path: /{object_id}/insights

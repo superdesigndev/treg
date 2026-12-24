@@ -91,7 +91,8 @@ async def test_a_wall_page_context_dev_billed_is_charged_when_the_route_answers(
         "firecrawl": [(200, {"success": True, "data": {"markdown": page, "metadata": {"statusCode": 200}}})],
     }, seen))
     before = await _balance(clients)
-    r = await clients.post("/call/treg.web.extract", json={"url": "https://x.test/walled"})
+    r = await clients.post("/call/treg.web.extract", json={"url": "https://x.test/walled"},
+                         headers={"X-Treg-Route-Prefer": "branddev"})
     assert r.status_code == 200, r.text
     assert [s[0] for s in seen] == ["context.dev", "firecrawl"]
     tried = {t["endpoint_id"]: t for t in r.json()["_treg"]["tried"]}

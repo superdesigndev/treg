@@ -32,6 +32,8 @@ pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to
   `gzip` or `base64+gzip`). The CLI does this by itself.
 - A tool marked `strict_query: true` accepts only its declared query parameters, once each, with
   required fields and allowed values enforced, and no body. Rejected input is not forwarded.
+- A query parameter marked `fixed: true` (SerpApi's `engine`) takes only its one listed value. For
+  another value, call the tool that lists it.
 - Send each declared parameter within its declared type (a whole number for `integer`,
   `true`/`false` for `boolean`), allowed values and range, each single-valued one once, and a row
   count such as `limit` as a whole number within its stated maximum: a tool that enforces this

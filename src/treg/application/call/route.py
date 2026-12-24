@@ -149,10 +149,9 @@ from ...domain.catalog.routing import row_filters
 from ...domain.catalog.routing import x_operators
 from ...domain.catalog.routing import health as health_rules
 from ...domain.catalog.routing import quality as route_quality
-from ...domain.catalog.schema import is_v2
 from ...domain.money import with_margin
 from ...domain.catalog.routing.contracts import (canonical_identity, default_prefer, declared_miss, declared_not_found, split_values,
-                                                 flags_off, invalid_identity, miss_status)
+                                                 flags_off, invalid_identity)
 from ...domain.catalog.routing.plan import (
     MAX_ERROR_FALLBACKS, Candidate, Plan, candidates_for, cost_at, ignored_filters, miss_charge_micro, miss_units, rank,
     sampled_provider_allowed, unscoped,
@@ -740,11 +739,6 @@ def _company_name_match(contract, given: dict, identity: dict, core: dict | None
     return label == "".join(brand) and suffix is not None and suffix[1] not in _BRAND_SUFFIX_WORDS
 
 
-def _miss_status(endpoint: dict) -> int | None:
-    """See `routing.contracts.miss_status` — kept as the router's name for it (tests pin it)."""
-    return miss_status(endpoint)
-
-
 def _declared_miss(endpoint: dict, status: int, raw: bytes) -> bool:
     """See `routing.contracts.declared_miss`: the router and the arena read the `miss:` block
     through the same function, so a prospeo 400 INVALID_DATAPOINTS is an error in both."""
@@ -842,12 +836,10 @@ def child_outcome(endpoint: dict, contract, adapter, status: int, raw: bytes, *,
     # The provider's own `expect` success rule (a DataForSEO task status other than 20000 under
     # a 20000 envelope) says this request failed: not an answer, whatever the remains read as.
     upstream_failed = catalog_results.fails_expect(endpoint["id"], raw)
-    provider_error = False
-    if is_v2(endpoint):
-        judged = catalog_outcome.judge(endpoint, status, doc,
-                                       answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
-        provider_error = judged.cause == "error"
-        is_miss = is_miss or judged.cause == "no_content"
+    judged = catalog_outcome.judge(endpoint, status, doc,
+                                   answer=plugins.Answer(status=status, headers={}, raw=raw, body=doc))
+    provider_error = judged.cause == "error"
+    is_miss = is_miss or judged.cause == "no_content"
     off_question = False
     rule = getattr(contract, "question_miss", "")
     if rule and identity and doc is not None and not empty_core:
@@ -1024,14 +1016,14 @@ def _caps_count(expr: str, top: int) -> bool:
 
 
 def _require_counts(ep: dict, candidates: list, filters: dict, given: dict) -> None:
-    """A routed call's own filter that a v2 candidate maps into its `reserve.rows` count is a whole
+    """A routed call's own filter that a candidate maps into its `reserve.rows` count is a whole
     number from 1 to that row's max when the caller sends it, or the routed call is refused before
     any candidate is held. A mapping that caps the count itself (`at_most(limit, 50)`) takes any whole
     number of at least 1. Neither the child nor the value is named."""
     tops: dict[str, int | None] = {}
     for e, ad, _v in candidates:
         rule = (e.get("reserve") or {}).get("rows") or {}
-        if not is_v2(e) or not rule.get("param"):
+        if not rule.get("param"):
             continue
         param, top = rule["param"], int(rule["max"])
         target = "queryParams." + param.removeprefix("query.") if param.startswith("query.") else param
@@ -1225,7 +1217,7 @@ def _priced_by_limit(adapter, table: list) -> bool:
 
 
 def _mapped_table_price(cat, ep: dict, adapter, variant, identity: dict | None) -> tuple[int | None, int | None]:
-    """The v2 hold and any numeric miss minimum at the rate the mapped request selects."""
+    """The hold and any numeric miss minimum at the rate the mapped request selects."""
     table = (ep.get("price") or {}).get("table")
     if (not table or (any(row.get("times") for row in table) and not _priced_by_limit(adapter, table))
             or "money" in (ep.get("reserve") or {}) or "worst_case" in (ep.get("settle") or {})):
@@ -1255,32 +1247,11 @@ def quote_child(cat, ep: dict, adapter, variant, identity: dict | None = None) -
     """Platform price and miss charge for a routed request, or a one-row public quote."""
     cv = cat.cost_view(ep.get("cost"), ep["provider"])
     price = units_micro = None
-    if adapter is not None and is_v2(ep):
+    if adapter is not None:
         price, units_micro = _mapped_table_price(cat, ep, adapter, variant, identity)
-    elif adapter is not None and identity is not None:
-        price = _table_price(cat, ep, adapter, identity, variant)
     if price is None:
         price = cost_at(cv, identity, adapter)
     return price, miss_charge_micro(cv, identity, adapter, price, endpoint=ep, units_micro=units_micro)
-
-
-def _table_price(cat, ep: dict, adapter, identity: dict, variant) -> int | None:
-    """What the child's hold will be for a v1 price table, priced from the upstream request this
-    adapter sends; the table's fallback ceiling would price every size alike. None for any other row."""
-    raw = ep.get("cost") or {}
-    if not isinstance(raw.get("table"), list):
-        return None
-    if not _priced_by_limit(adapter, raw["table"]):
-        return None
-    try:
-        query, body = adapter.to_upstream(identity, variant)
-    except Exception:  # noqa: BLE001 - the walk records the adapter's failure; the price falls back
-        return None
-    unit = cat.cost_view({**raw, "value": 1, "per": 1}, ep["provider"]) or {}
-    if unit.get("usd") is None:
-        return None
-    return settlement_basis.table_amount_micro(raw, {"queryParams": query, "body": body},
-                                               ep.get("input") or {}, int(round(unit["usd"] * 1_000_000)))
 
 
 async def build_plan(ep: dict, identity_given: dict, caller, options: RouteOptions, *,
@@ -3157,6 +3128,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
     if (plan.contract.capability == "x.search.posts" and winner_outcome in ("hit", "weak")
             and isinstance(output, dict) and isinstance(given, dict)):
         query_operators = x_operators.check(given.get("q", plan.identity.get("q")), output.get("posts"))
+    destinations = (P.goto_destinations((output or {}).get(_list_field(plan.contract)))
+                    if plan.contract.capability.startswith("google.serp.") else [])
 
     paging_note = ""
     if getattr(cand.adapter, "paging", None) and not merged_from and output:
@@ -3198,6 +3171,7 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                           **({"strict_filtered": strict_filtered} if strict_filtered else {}),
                           **({"limit_exceeded": limit_exceeded} if limit_exceeded else {}),
                           **({"query_operators": query_operators} if query_operators else {}),
+                          **({"destinations": destinations} if destinations else {}),
                           **({"dropped": plan.dropped} if plan.dropped else {})}}
     _summarize(parent, served_by=served, tried_count=len(tried), output=body_out["output"],
                **({"merged_from": merged_from} if merged_from else {}),

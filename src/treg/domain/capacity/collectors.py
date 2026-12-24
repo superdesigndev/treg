@@ -113,6 +113,16 @@ async def _agentline(c, key):
             "note": "prepaid wallet of the main account, which pays for every team sub-account"}
 
 
+async def _computesdk(c, key):
+    d = await _get(c, "https://platform.computesdk.com/api/v1/billing/balance",
+                   headers={"Authorization": f"Bearer {key}"})
+    balance, held = (d.get(name) if isinstance(d, dict) else None for name in ("balanceMicroUsd", "heldMicroUsd"))
+    if any(isinstance(raw, bool) or not isinstance(raw, (int, float)) for raw in (balance, held)):
+        raise ValueError("ComputeSDK returned no valid balance")
+    return {"value": balance / 1_000_000, "unit": "USD",
+            "note": f"prepaid credit; ${held / 1_000_000:.2f} of it held for running sandboxes"}
+
+
 async def _fishaudio(c, key, cred):
     workspace_id = cred("platform_fishaudio_workspace_id").strip()
     if not workspace_id:
@@ -199,6 +209,16 @@ async def _serper(c, key):
                  and math.isfinite(float(rate)) and rate >= 0
                  else "account rate limit unavailable")
     return {"value": float(balance), "unit": "credits", "note": rate_note}
+
+
+async def _searchapi(c, key):
+    d = await _get(c, "https://www.searchapi.io/api/v1/me",
+                   headers={"Authorization": f"Bearer {key}"})
+    account = d.get("account") if isinstance(d, dict) else None
+    raw = account.get("remaining_credits") if isinstance(account, dict) else None
+    if type(raw) is not int or raw < 0:
+        raise ValueError("SearchApi account returned an invalid remaining_credits")
+    return {"value": raw, "unit": "credits", "note": "monthly plan searches left"}
 
 
 async def _litescrape(c, key):
@@ -311,6 +331,15 @@ async def _virloai(c, key):
     if credits is None or credits < 0:
         raise ValueError("Virlo returned no valid credit balance")
     return {"value": credits, "unit": "credits", "note": "prepaid credits, shared with the Virlo app"}
+
+
+async def _tastelabs(c, key):
+    d = await _get(c, "https://api.tastelabs.com/v2/account", headers={"X-API-Key": key})
+    body = d.get("credits") if isinstance(d, dict) else None
+    credits = _finite(body.get("balance")) if isinstance(body, dict) else None
+    if credits is None or credits < 0:
+        raise ValueError("Taste Labs returned no valid credit balance")
+    return {"value": credits, "unit": "credits", "note": ""}
 
 
 async def _serpapi(c, key):
@@ -1299,12 +1328,14 @@ BALANCE_ROUTES = {
     "tikhub": _tikhub,
     "tinyfish": _tinyfish,
     "agentline": _agentline,
+    "computesdk": _computesdk,
     "fishaudio": _fishaudio,
     "tavily": _tavily,
     "search1api": _search1api,
     "linkup": _linkup,
     "you": _you,
     "serper": _serper,
+    "searchapi": _searchapi,
     "litescrape": _litescrape,
     "olostep": _olostep,
     "firecrawl": _firecrawl,
@@ -1312,6 +1343,7 @@ BALANCE_ROUTES = {
     "scrapegraphai": _scrapegraphai,
     "scrapecreators": _scrapecreators,
     "virloai": _virloai,
+    "tastelabs": _tastelabs,
     "serpapi": _serpapi,
     "moz": _moz,
     "seranking": _seranking,

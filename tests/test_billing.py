@@ -37,7 +37,7 @@ from sqlmodel import select
 from conftest import make_upstream, verified_signup, accept_with_code
 
 from treg import adsconv
-from treg.application import billing
+from treg.application import billing, callers
 from treg.domain import money as ledger
 from treg.api import app
 from treg.config import get_settings
@@ -395,6 +395,20 @@ async def test_history_excludes_the_signup_promo(c: AsyncClient, monkeypatch):
     assert (await c.get("/billing/history", headers=_h(owner))).json()["items"] == []
 
 
+async def test_history_names_a_credit_only_when_it_has_a_note_for_the_team(c: AsyncClient, monkeypatch):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(get_settings(), "admin_token", "ENV-ADMIN-SECRET")
+    admin = {"X-Treg-Token": "ENV-ADMIN-SECRET"}
+    for body in ({"amount_usd": "5", "ref": "ops-1", "reason": "internal words"},
+                 {"amount_usd": "0.22", "ref": "ops-2", "reason": "internal words",
+                  "customer_note": "Lookups that found nothing were charged by mistake."}):
+        assert (await c.post(f"/admin/orgs/{org_id}/credit", headers=admin, json=body)).status_code == 200
+    page = await c.get("/billing/history", headers=_h(owner))
+    [credit] = page.json()["credits"]
+    assert (credit["amount_micro"], credit["note"]) == (220_000, "Lookups that found nothing were charged by mistake.")
+    assert page.json()["items"] == [] and "internal words" not in page.text
+
+
 async def test_history_survives_a_stripe_outage(c: AsyncClient, monkeypatch):
     """A Stripe hiccup should cost the payer their download button, not their payment history."""
     org_id, owner = await _org(c)
@@ -682,6 +696,21 @@ async def test_disabling_autotopup_clears_the_failure_banner(c: AsyncClient, mon
     assert r.status_code == 200
     assert r.json()["autotopup"]["enabled"] is False
     assert r.json()["autotopup"]["disabled_reason"] is None
+
+
+@pytest.mark.parametrize("reason,message", [
+    ("max_attempts:card_declined", "Your card was declined, so auto top-up was switched off. "
+                                   "Update your card and switch auto top-up back on."),
+    ("max_attempts:expired_card", "Your card charge failed several times, so auto top-up was switched off. "
+                                  "Update your card and switch auto top-up back on."),
+    ("no_card", None), (None, None)])
+async def test_billing_says_in_words_that_declines_switched_auto_topup_off(
+        c: AsyncClient, monkeypatch, reason, message):
+    org_id, owner = await _org(c)
+    monkeypatch.setattr(billing, "_sdk", _no_sdk)
+    await _set_org(org_id, autotopup_disabled_reason=reason)
+    auto = (await c.get("/billing", headers=_h(owner))).json()["autotopup"]
+    assert auto["disabled_message"] == message and auto["disabled_reason"] == reason
 
 
 async def test_setup_checkout_sends_valid_stripe_params(c: AsyncClient, monkeypatch):
@@ -2860,10 +2889,12 @@ async def test_a_refund_revokes_only_that_payments_credit_and_stops_auto_topup(c
                    stripe_default_pm="pm_card_visa")
     async with session_maker() as db:
         before = await ledger.balance_of(db, org_id)
+    assert (await callers.member(owner, "")).org.autotopup_enabled is True
 
     r = await _deliver(c, _refund_event("pi_extra", 2_000))
     assert r.status_code == 200, r.text
     assert r.json()["revoked_micro"] == 20_000_000 and r.json()["shortfall_micro"] == 0
+    assert (await callers.member(owner, "")).org.autotopup_enabled is False, "the call road forgot it"
     async with session_maker() as db:
         assert await ledger.balance_of(db, org_id) == before - 20_000_000
         org = await db.get(Org, org_id)

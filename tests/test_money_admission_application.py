@@ -138,6 +138,7 @@ def _call(org_id: int, call_id: str, reserved: int = 100) -> MarketplaceCall:
         provider="test", tier="platform", cost_type="per_call", estimate_micro=reserved,
         call_id=call_id, payer_org_id=org_id, reserved_micro=reserved,
         settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": reserved},
+        cost_terms={"provider": "test", "method": "GET"},
     )
 
 
@@ -200,7 +201,8 @@ async def _paid_case(kind: str, org_id: int):
     row = AsyncTaskRecord(
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=now, next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 70},
+        settlement_basis={"amount": {"kind": "observed"}, "reserve_micro": 70,
+                          "terms": {"provider": "test", "method": "GET"}},
     )
     async with session_maker() as db:
         db.add(row)
@@ -236,14 +238,11 @@ async def test_paid_entry_waits_before_checkout_and_releases_after_session_clean
         assert [entry.amount_micro for entry in entries] == [-70]
 
 
-@pytest.mark.parametrize("status,actual", [(503, None), (200, 0), (200, -1)])
+@pytest.mark.parametrize("status,actual", [(503, None), (200, 0)])
 async def test_release_and_zero_settlement_wait_before_checkout(money_db, monkeypatch, status, actual):
     org_id = await _fund("release")
     await _reserve(org_id, "release")
     mk = _call(org_id, "release")
-    if actual == -1:
-        # The provider's observed-cost parser rejects negatives; exercise the raw settlement seam.
-        monkeypatch.setattr(call_settle.settlement_basis, "settle", lambda *_args: -1)
     probe = AdmissionProbe(monkeypatch)
     task = asyncio.create_task(call_settle._platform_settle(mk, status, observed_override=actual))
     try:
@@ -372,8 +371,8 @@ async def test_real_call_carries_reserved_payer_to_admission(clients, platform_o
 async def test_deferred_child_keeps_payer_until_parent_closes(money_db, monkeypatch):
     org_id = await _fund("deferred-child")
     await _reserve(org_id, "child")
-    mk = _call(org_id, "child")
-    mk.settlement_basis["fallback_micro"] = 70
+    mk = _call(org_id, "child", 70)
+    mk.reserved_micro = 100
     mk.deferred = []
     probe = AdmissionProbe(monkeypatch)
     probe.allow.set()
@@ -398,7 +397,7 @@ async def test_async_usage_wait_skips_admission_until_the_balance_row(money_db, 
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=now, next_check_at=now,
         settlement_basis={"amount": {"kind": "usage", "path": "usage.cost", "unit": "usd"},
-                          "reserve_micro": 100},
+                          "reserve_micro": 100, "terms": {"provider": "test", "method": "GET"}},
     )
     async with session_maker() as db:
         db.add(row)
@@ -422,7 +421,7 @@ def _usage_task(org_id: int, call_id: str, created) -> AsyncTaskRecord:
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=created, next_check_at=created,
         settlement_basis={"amount": {"kind": "usage", "path": "usage.cost", "unit": "usd"},
-                          "reserve_micro": 100},
+                          "reserve_micro": 100, "terms": {"provider": "test", "method": "GET"}},
     )
 
 
@@ -445,7 +444,8 @@ async def test_an_async_release_is_admitted_before_checkout(
     row = _usage_task(org_id, call_id, created) if needs_usage else AsyncTaskRecord(
         call_id=call_id, org_id=org_id, provider="test", endpoint_id="test.admission",
         reserved_micro=100, created_at=created, next_check_at=now,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": 100})
+        settlement_basis={"amount": {"kind": "observed"}, "reserve_micro": 100,
+                          "terms": {"provider": "test", "method": "GET"}})
     async with session_maker() as db:
         db.add(row)
         await db.commit()

@@ -36,7 +36,7 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, request_cpu, turnstile
+from .infra import kv, money_timing, org_traffic, process_memory, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
@@ -958,6 +958,9 @@ def _lifespan(role: AppRole):
                 else None
             )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            from .infra.db import trim_idle_connections
+            trim_task = asyncio.create_task(trim_idle_connections())
+            memory_task = asyncio.create_task(process_memory.report())
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
             segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
@@ -1016,7 +1019,7 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
+                        gauge_task, trim_task, memory_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
                         allowance_task, suppression_task, segment_lookup_task,
                     ) if task is not None]
                     for task in workers:
@@ -1033,6 +1036,7 @@ def _lifespan(role: AppRole):
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
                     await audit.drain()
+                    await media.drain()
                     await archive.drain()
                     await call_events.drain()
                     if gauge_task is not None:

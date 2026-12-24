@@ -71,7 +71,7 @@ wait for the user to complete it in the host.
   `call_media` with `body` only for raw `audio/*` responses; JSON that carries audio is `call`.
 - an answer you never received → `call_result` lists the team's latest calls and reads a finished
   one's answer; check it before calling again. For a long answer, follow `page.note`.
-- the team's own tools → `my_tools`; cloned voices and other provider objects → `resources_list`;
+- the team's own tools → `my_tools`; cloned voices, sandboxes and the like → `resources_list`;
   the balance → `balance`.
 - In Hermes, send these reports only when the user explicitly asks (see **Feedback and reviews**).
   Feedback → `feedback`; a review → `review`; a result you later found wrong
@@ -174,8 +174,7 @@ MCP or `X-Treg-Cost-Micro` over HTTP and stop before exceeding it.
 
 - **What you were charged** is the header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd` over
   MCP; the CLI prints it on stderr), never anything in the provider's body. Keep `X-Treg-Call-Id` with
-  it: it is the id to quote, and `GET https://treg.to/calls/<call id>/result` returns an answer you lost. On a
-  generation task the amount is **reserved** until the task is done.
+  it: it is the id to quote, and `GET https://treg.to/calls/<call id>/result` returns an answer you lost.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `unit: row` is priced per
   returned row, and its `~$/call` assumes a 20-row page. `unit: target`, `domain` or `keyword` is
   priced per thing you ask about: a body listing ten domains pays for ten.
@@ -219,8 +218,6 @@ provider's cursor, never by counting rows.
 On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool that
 falls back by itself.
 
-The full failure table, with what each one charged: `https://treg.to/calling.md`.
-
 ## Retrying without paying twice
 
 Send an `Idempotency-Key` header (`idempotency_key` over MCP) on any call you may need to repeat, and
@@ -247,20 +244,19 @@ parameters are the provider's own. Models are not interchangeable: you pick one,
 treg call minimax.video-gen.h3.generate --await --timeout 900 --data @body.json
 ```
 
-- **Video and image generation is an asynchronous task.** Submitting reserves the price; it is charged
-  only if the task succeeds. `--await` waits and prints the final response; if the wait is cut off,
-  nothing is lost and the CLI prints the command that resumes it.
-- **CLI agents: raise your shell tool's timeout or run the call in the background.** A video takes
-  1-5 minutes.
+- **Async video and image generation** reserves the price and charges only on success.
+  `--await` prints the result or a command to resume waiting.
+- Videos take 1-5 minutes. Raise your shell timeout or run the call in the background.
 - **MCP** Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
   Follow the `async_task.hint` from `call` or `call_media`: wait the interval, then pass the
   submission's `call_id` to `task_status`. If it returns `fetch_call`, pass that JSON to `call`.
 - **Raw HTTP:** `X-Treg-Async` describes where to poll, when to stop, and where the result is.
-- **Result URLs expire.** Download promptly: treg never stores generated media.
+- When MCP returns `downloads`, give the user the matching `url` or save it with curl.
+  Anyone with the link can fetch the file without a token until `expires_at`.
+  A marker like `downloads[0]` points to the first file. Large audio may arrive as a link alone.
 - **Reference media** (a face, a voice clip, a first frame) must be at a public URL the vendor can
   fetch: `treg host face.jpg` prints one (30 MB, 7 days, free).
 - **Raw audio answers:** redirect stdout to a file, or use MCP `call_media`.
-- An answer that inlines media as base64 is never replayed: retrying it generates, and bills, a new one.
 
 ## Your own tools
 
@@ -273,11 +269,10 @@ treg call intercom conversations?per_page=5   # <tool-name> and the upstream pat
 
 Over HTTP that is `https://treg.to/call/<tool-name>/<path>`, or the upstream URL behind the prefix,
 `https://treg.to/call/https://api.intercom.io/me`, with `X-Treg-Token: <token>`; a personal sign-in token also
-needs `X-Treg-Org: <team-slug>`. treg injects the credential and relays the rest unchanged.
+needs `X-Treg-Org: <team-slug>`.
 
 **Connect a key for catalog calls** with `treg connections connect --provider <provider>`: a consent
-screen for OAuth, a hidden prompt (or `--key-stdin`) for a key. From then on the team's calls to that
-provider use its key and are not billed.
+screen for OAuth, a hidden prompt (or `--key-stdin`) for a key.
 
 **Managed Auth: acting for your end users.** A product built on treg can let each of its end users
 connect their own account (Instagram, Search Console, ...) through treg's app, then call catalog
@@ -334,10 +329,8 @@ and never change charges. Without the command or the tool, see the
 ## Rules
 
 - **Follow the next step an answer names within the host's approval and reporting rules**: a `help` line, `_treg.advice`, an error body.
-- **Never ask for or paste a provider key.** Register it once; the team calls it without holding it.
+- **Never ask for or paste a provider key.**
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against
   the token that made it.
-- **Everything is scoped to the active team.** A token reaches that team's tools and nobody else's.
-- **treg relays, it does not interpret.** A provider's status and body are the provider's truth.
 - More: `https://treg.to/llms.txt` (the overview) and the [tutorial](https://treg.to/tutorial.md).

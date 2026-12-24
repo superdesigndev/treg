@@ -62,7 +62,6 @@ endpoints:
   - id: meta-ad-library.meta-ads.library.search
     added: '2026-07-28'
     capability: meta-ads.library.search
-    platform: meta-ads
     scope: any_account
     method: GET
     path: /ads_archive
@@ -96,7 +95,6 @@ endpoints:
   - id: meta-ad-library.meta-ads.library.advertiser
     added: '2026-07-28'
     capability: meta-ads.library.advertiser
-    platform: meta-ads
     scope: any_account
     method: GET
     path: /ads_archive
@@ -123,7 +121,6 @@ endpoints:
   - id: meta-ad-library.meta-ads.library.political
     added: '2026-07-28'
     capability: meta-ads.library.political
-    platform: meta-ads
     scope: any_account
     method: GET
     path: /ads_archive
@@ -151,7 +148,6 @@ endpoints:
   - id: meta-ad-library.meta-ads.library.eu_reach
     added: '2026-07-28'
     capability: meta-ads.library.eu_reach
-    platform: meta-ads
     scope: any_account
     method: GET
     path: /ads_archive

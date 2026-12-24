@@ -24,7 +24,7 @@ from ...ids import new_id, new_sponsored_call_id
 from ...domain.catalog import outcome as catalog_outcome
 from ...domain.catalog import reported_charge
 from ...domain.catalog import results as catalog_results
-from ...domain.catalog import schema, store as catalog_store
+from ...domain.catalog import store as catalog_store
 from ...domain.money import with_margin
 from ...domain import provider_resources
 from ...infra import credential_cipher, money_admission, org_endpoint_quota, own_key_credit
@@ -45,9 +45,10 @@ from ...infra.upstream import relay as relay_module
 from ...infra import org_traffic
 from .. import asynctasks as async_task_app
 from .. import call_events as call_event_app
+from .. import media as media_app
 from .. import team_accounts as team_accounts_app
 from ...domain import asynctasks as asynctasks_rules
-from . import admission, call_errors, keyslots, suppression, suppression_observe, suppression_rehearse, trial
+from . import admission, call_errors, keyslots, resource_facts, suppression, suppression_observe, suppression_rehearse, trial
 from . import suppression_answer, suppression_paid
 from . import controls
 from . import sponsored as sponsored_call
@@ -72,7 +73,9 @@ from .evidence import (
     platform_answer_mask,
     redact_error_response,
 )
-from .idempotency import IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent
+from .idempotency import (
+    IDEMPOTENCY_HEADER, _hold_claim_lease, _store_idempotent, lost_replay, open_answer_replay,
+)
 from .intake import _parse_call_meta, _tag_telemetry, for_end_user, prepare_call_intake
 from .reserve import (
     LIMIT_CHECK_UNAVAILABLE,
@@ -101,7 +104,6 @@ from .resolve import (
 )
 from . import overflow as overflow_cycle
 from . import route as routed
-from .settle import _dig
 from .settle import (
     _finish_cancelled_call as finish_cancelled_call,
     _note_capacity_recovery,
@@ -114,6 +116,8 @@ from .settle import (
     _read_whole_if_small,
     _record_first_call,
     _read_evidence,
+    _copy_stream,
+    _mask_spool,
     _PLATFORM_BODY_MAX,
 )
 from .types import (
@@ -468,10 +472,7 @@ def _ceiling_rule(endpoint_id: str, provider: str | None) -> dict | None:
     """The `ceiling_param` rule of an endpoint: its row's, else its provider file's."""
     cat = catalog_store.load()
     ep = cat.by_id.get(endpoint_id) or {}
-    cost = ep.get("cost") if isinstance(ep.get("cost"), dict) else {}
-    rule = cost.get("ceiling_param")
-    if not isinstance(rule, dict):
-        rule = ep.get("ceiling_param")  # a row in the v2 spelling
+    rule = ep.get("ceiling_param")
     if not isinstance(rule, dict):
         rule = cat.ceiling_params.get(str(ep.get("provider") or provider or ""))
     name = rule.get("name") if isinstance(rule, dict) else None
@@ -775,7 +776,7 @@ def _with_body(response: UpstreamResponse, body: bytes) -> UpstreamResponse:
     headers = tuple((k, v) for k, v in response.raw_headers
                     if k.lower() not in (b"content-length", b"content-encoding"))
     return UpstreamResponse(response.status, headers + ((b"content-length", str(len(body)).encode()),),
-                            _one_chunk(body), response.close)
+                            _one_chunk(body), response.close, truncated=response.truncated)
 
 
 KEEP_REPORTED_CHARGE_HEADER = "x-treg-keep-reported-charge"
@@ -1059,18 +1060,22 @@ def _bytes_response(
 
 
 async def _compensate_managed_create(
-    mk: MarketplaceCall, upstream_id: str, secrets: dict, upstream_client,
+    mk: MarketplaceCall, upstream_id: str, org_id: int, secrets: dict, upstream_client,
 ) -> bool:
     """Best-effort delete after the provider accepted a create treg could not assign."""
     cleanup_id = str((mk.managed_resource or {}).get("cleanup_endpoint") or "")
-    cleanup = catalog_store.load().by_id.get(cleanup_id)
+    catalog = catalog_store.load()
+    cleanup = catalog.by_id.get(cleanup_id)
     provider = oauth_providers.get(mk.provider)
     if not cleanup or provider is None:
         return False
     url = provider.base_url.rstrip("/") + "/" + str(cleanup["path"]).lstrip("/")
     url = url.replace("{id}", quote(upstream_id, safe=""))
+    raw_headers = tag_shared_client(
+        (), catalog.client_headers.get(mk.provider), mk.provider, org_id,
+    ) if mk.tier == "platform" else ()
     request = UpstreamRequest(
-        method="DELETE", raw_headers=(), query_items=(), body_stream=_empty_body,
+        method="DELETE", raw_headers=raw_headers, query_items=(), body_stream=_empty_body,
         has_body=False,
     )
     try:
@@ -1122,6 +1127,8 @@ async def _apply_managed_resource_result(
                     resource_kind=str(rule.get("kind") or ""), upstream_id=upstream_id,
                     display_name=display_name, created_by=caller.email,
                     source_call_id=call_ref, key_slot=mk.key_slot,
+                    facts=resource_facts.read(
+                        mk.provider, str(rule.get("kind") or ""), upstream_id, document),
                 )
                 await resource_db.commit()
         except provider_resources.ResourceCollision as exc:
@@ -1135,7 +1142,7 @@ async def _apply_managed_resource_result(
             ) from exc
         except Exception as exc:
             cleaned = await _compensate_managed_create(
-                mk, upstream_id, secrets, upstream_client)
+                mk, upstream_id, caller.org_id, secrets, upstream_client)
             logging.getLogger("treg.provider_resources").error(
                 "PLATFORM RESOURCE NOT RECORDED: %s %s; compensation_deleted=%s",
                 mk.provider, upstream_id, cleaned, exc_info=True,
@@ -1150,6 +1157,14 @@ async def _apply_managed_resource_result(
         return
     ids = _managed_values(endpoint, rule, query, request_body, request_headers)
     public_ids = set(mk.public_resource_ids)
+    kind = str(rule.get("kind") or "")
+    # Only an answer about the resource itself is read for facts, never one that relays its content.
+    answered = None
+    if operation in ("read", "update") and resource_facts.reads(mk.provider, kind):
+        try:
+            answered = json.loads(response_body)
+        except (ValueError, UnicodeDecodeError, RecursionError):
+            answered = None
     try:
         async with session_maker() as resource_db:
             for upstream_id in ids:
@@ -1172,6 +1187,10 @@ async def _apply_managed_resource_result(
                         name = _document_value(document, str(name_rule.get("path") or ""))
                         if isinstance(name, str) and name.strip():
                             provider_resources.rename(row, name)
+                facts = (resource_facts.read(mk.provider, kind, upstream_id, answered)
+                         if answered is not None else None)
+                if facts is not None:
+                    provider_resources.learn(row, facts, paid_by=call_ref if operation == "update" else "")
             await resource_db.commit()
     except Exception as exc:
         raise GatewayFailed(
@@ -1279,6 +1298,114 @@ async def _admit_org_endpoint(request: _ApplicationRequest, endpoint_id: str) ->
     })
 
 
+def answer_copy_forbidden(ep: dict | None) -> bool:
+    """Catalog restrictions apply both when saving a copy and when looking it up again."""
+    if not ep:
+        return False
+    cache = ep.get("cache")
+    return bool(ep.get("people_data") or ep.get("storage_forbidden") or ep.get("platform_auth") == "anonymous"
+                or ep.get("response_retention") == "forbidden"
+                or (isinstance(cache, dict) and cache.get("mode") == "forbidden")
+                or (cache == "forbidden" and ep.get("platform") not in catalog_store.GENERATED_MEDIA_PLATFORMS))
+
+
+def _keeps_answer(ep: dict | None, *, tier: str, status: int, charged: int, size: int,
+                  content_type: str, client_name: str, keyed: bool, opted_out: bool,
+                  end_user: bool, end_user_connection: bool, sponsored: bool, failed: bool) -> bool:
+    """A caller's expiring copy has no cache sharing or cache admission path."""
+    settings = get_settings()
+    if (settings.answer_copy_ttl_s <= 0 or not ep or tier != "platform"
+            or not 200 <= status < 300 or status == 206 or not 0 < size <= media_app.ANSWER_MAX_BYTES
+            or failed or opted_out or end_user or end_user_connection or sponsored or answer_copy_forbidden(ep)
+            or (ep.get("provider") or "").lower() in settings.no_cache_providers_set):
+        return False
+    generated = ep.get("platform") in catalog_store.GENERATED_MEDIA_PLATFORMS
+    if ep.get("spooled_response"):
+        return charged > 0
+    if charged > 0 and generated and not ep.get("async"):
+        return True
+    mime = content_type.partition(";")[0].strip().lower()
+    large = size > settings.archive_max_body_bytes
+    if mime.startswith(("audio/", "video/", "image/")) or mime in {"application/pdf", "application/octet-stream"}:
+        return client_name == "mcp" or large
+    text = mime.startswith("text/") or mime == "application/json" or mime.endswith("+json")
+    return text and large and (client_name == "mcp" or keyed)
+
+
+async def _offer_answer_copy(context: CallContext, mk: MarketplaceCall, response: UpstreamResponse,
+                             body: bytes, size: int, *, charged: int, keyed: bool,
+                             end_user_connection: bool, streaming: bool, failed: bool) -> bool:
+    """Start a private recovery copy and return whether it matches the delivered bytes for replay."""
+    context.streaming_free_result = streaming
+    ttl = get_settings().answer_copy_ttl_s
+    if ttl <= 0 or getattr(mk, "team_account", "") or response.truncated or not _identity_encoded(response):
+        return False
+    ep = _catalog_endpoint_for(mk.endpoint_id)
+    ctype = _response_header(response, "content-type")
+    if streaming and context.input.client.name == "mcp" and not ctype:
+        ctype = "application/octet-stream"
+    caller = context.input.caller
+
+    def eligible(length, mime=ctype):
+        return _keeps_answer(
+            ep, tier=mk.tier, status=response.status, charged=charged, size=length,
+            content_type=mime, client_name=context.input.client.name, keyed=keyed,
+            opted_out=caller.org.archive_opt_out_at is not None, end_user=context.input.options.end_user is not None,
+            end_user_connection=end_user_connection, sponsored=context.input.sponsored is not None, failed=failed)
+
+    def keep(spool):
+        length = spool.claimed if streaming else size
+        if not eligible(length):
+            return False
+        mask = platform_answer_mask(mk.provider)
+        if spool is None:
+            copy_body = mask.answer(body) if mask else body
+            context.answer_copy = media_app.start_answer_copy(
+                org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
+                size=len(copy_body), body=copy_body, ttl_s=ttl)
+            return context.answer_copy is not None and copy_body is body
+        context.answer_copy = media_app.start_answer_copy(
+            org_id=caller.org_id, call_id=context.call_ref, content_type=ctype, size=length,
+            body=None if mask else spool.chunks(),
+            open_body=(lambda: _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)) if mask else None,
+            release=spool.acquire(), ttl_s=ttl)
+        return context.answer_copy is not None
+
+    if streaming:
+        declared = _response_header(response, "content-length")
+        if eligible(int(declared) if declared.isascii() and declared.isdigit() and len(declared) <= 20
+                    else media_app.ANSWER_MAX_BYTES):
+            _copy_stream(response, media_app.ANSWER_MAX_BYTES, keep)
+        return False
+    if context.input.client.name == "mcp":
+        context.answer_files_allowed = eligible(size, "application/octet-stream")
+    spool = response.spool
+    if spool is not None and keyed:
+        if not eligible(size):
+            return False
+        mask = platform_answer_mask(mk.provider)
+        if not mask:
+            return keep(spool)
+        rel = spool.acquire()
+        try:
+            upload_size, upload_body, masked_rel = await _mask_spool(spool, mask, media_app.ANSWER_MAX_BYTES)
+        except Exception as exc:  # noqa: BLE001 - best effort, never fail the paid call
+            rel()
+            logging.getLogger("treg.media").warning("answer copy failed reason=%s", type(exc).__name__)
+            return False
+        except BaseException:
+            rel()
+            raise
+        if masked_rel is not None:
+            rel()
+            rel = masked_rel
+        context.answer_copy = media_app.start_answer_copy(
+            org_id=caller.org_id, call_id=context.call_ref, content_type=ctype,
+            size=upload_size, body=upload_body, release=rel, ttl_s=ttl)
+        return context.answer_copy is not None and upload_size == size
+    return keep(spool)
+
+
 async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.AsyncClient) -> UpstreamResponse:
     caller = request.caller
     rest = request.raw_rest
@@ -1330,9 +1457,16 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     if intake.replay is not None:
         replayed = intake.replay
         request.context.replay_of = replayed.call_ref or None
-        replay_ep = _replay_endpoint(rest, request) if suppression.enabled() else None
+        replay_ep = _replay_endpoint(rest, request) if suppression.enabled() or replayed.answer_copy else None
         if suppression.watches(replay_ep):
             await _check_suppression(request, replay_ep, await _scan_read(request))
+        stream = None
+        if replayed.answer_copy:
+            if (end_user_ref is None and caller.org.archive_opt_out_at is None
+                    and not answer_copy_forbidden(replay_ep)):
+                stream = await open_answer_replay(replayed, caller.org_id)
+            if stream is None:
+                replayed = lost_replay(replayed, idem_key)
         replay_body, removed = replayed.body, 0
         if suppression_answer.enforcing(replay_ep) and 200 <= replayed.status_code < 300 and replay_body:
             # The list changes: a stored answer is checked again each time it is served.
@@ -1342,7 +1476,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                 own_key=False)
             replay_body = checked.body
             removed = checked.removed + await suppression_answer.removed_before(replayed.call_ref)
-        return _bytes_response(
+        replay_response = _bytes_response(
             replay_body,
             status_code=replayed.status_code,
             media_type=replayed.media_type,
@@ -1360,6 +1494,12 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                      **({"X-Treg-Route-Variant": replayed.route_variant} if replayed.route_variant else {}),
                      **({"X-Treg-Call-Id": replayed.call_ref} if replayed.call_ref else {})},
         )
+        if stream is not None:
+            size, chunks = stream
+            _set_response_header(replay_response, "Content-Length", str(size))
+            replay_response.body_stream = chunks
+            replay_response.close = chunks.aclose
+        return replay_response
     # Park it so a failure anywhere below can give the label back. Set AFTER the claim succeeds,
     # so losing the race above never releases the winner's row.
     request.state.idem_claim = intake.claim
@@ -1373,7 +1513,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     drop_params: set[str] = set()
     streaming_free_result = False
     # Size of a metered 2xx relayed from disk (`spooled_response`); None when the body was read
-    # into memory. A spooled body is settled from its usage evidence and never retained.
+    # into memory. Its usage evidence alone is never a replayable answer.
     spooled_bytes: int | None = None
     served_hit = False  # a cached hit — set where the archive answers instead of the vendor
     served_headers = None  # the reported-charge headers stored with the hit's answer, if any
@@ -2769,6 +2909,9 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         except asyncio.CancelledError:
             await _finish_cancelled_call(request, mk, call_ref, response)
             raise
+        if spooled_bytes is not None and charged > 0:
+            # Cancellation can no longer release this label: a charge has already committed.
+            request.state.idem_claim = None
         capacity_signal = None
         if response.status >= 400 or account_out_2xx:
             # Did the provider just say OUR account is out? Mark it for the next caller. After the
@@ -2919,22 +3062,32 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         upstream_failed = (catalog_results.fails_expect(mk.endpoint_id, answer)
                            if (not served_via and 200 <= response.status < 300
                                and spooled_bytes is None and not deferred) else None)
+        size = spooled_bytes if spooled_bytes is not None else len(body)
+        exact_copy = await _offer_answer_copy(
+            request.context, mk, response, body, size, charged=charged, keyed=bool(idem_key),
+            end_user_connection=on_end_user, streaming=streaming_free_result,
+            failed=bool(deferred or rejected or served_via or account_out_2xx or upstream_failed
+                        or (not streaming_free_result and result and result.state == "error")
+                        or (spooled_bytes is not None and (not body or mk.echoes_credential))))
         if idem_key:
             # Here, and not earlier: this is the first point where BOTH the response and what it
             # actually cost are known, and a replay has to hand back the real charge rather than the
             # estimate that was reserved.
             try:
-                await _store_idempotent(idem_key, caller, status_code=response.status, body=body,
-                                        media_type=_response_header(response, "content-type"),
-                                        charged_micro=charged,
-                                        # A streamed or spooled body is not kept for replay. A
-                                        # forbidden-retention response keeps a 410 receipt instead.
-                                        metered=(not streaming_free_result and not mk.streamable_free_result
-                                                 and spooled_bytes is None),
-                                        call_ref=call_ref,
-                                        response_retention_forbidden=_retention_forbidden(),
-                                        free_failure=_settled_free_failure(
-                                            request.context, upstream_failed, charged))
+                paid_spool = spooled_bytes is not None and charged > 0
+                has_copy = exact_copy
+                receipt = _store_idempotent(
+                    idem_key, caller, status_code=response.status, body=body,
+                    media_type=_response_header(response, "content-type"), charged_micro=charged,
+                    metered=(not streaming_free_result and not mk.streamable_free_result
+                             and (spooled_bytes is None or paid_spool)),
+                    answer_copy=has_copy and (paid_spool or size > get_settings().archive_max_body_bytes),
+                    call_ref=call_ref, response_retention_forbidden=_retention_forbidden() or (paid_spool and not has_copy),
+                    free_failure=_settled_free_failure(request.context, upstream_failed, charged))
+                if paid_spool:
+                    await _compensate(receipt)
+                else:
+                    await receipt
             except asyncio.CancelledError:
                 await _finish_cancelled_call(request, mk, call_ref, response)
                 raise
@@ -3265,16 +3418,8 @@ def _submission_rejected(mk, body: bytes) -> str:
         # No job started and the answer says so: a finished answer, not a rejected submission.
         return ""
     endpoint = catalog_store.load().by_id.get(mk.endpoint_id) or {}
-    rule = endpoint.get("expect")
-    if schema.is_v2(endpoint):
-        if catalog_outcome.expect_failure(endpoint, document) is not None:
-            return "submission_expect_failed"
-    elif rule:
-        try:
-            if _dig(document, rule["json_path"]) != rule.get("equals"):
-                return "submission_expect_failed"
-        except (KeyError, TypeError):
-            pass
+    if catalog_outcome.expect_failure(endpoint, document) is not None:
+        return "submission_expect_failed"
     try:
         asynctasks_rules.extract_submission(mk.async_descriptor or {}, document)
     except asynctasks_rules.ExtractionError:

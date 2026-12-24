@@ -60,7 +60,7 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
             empty_fails: bool) -> tuple[bool, bool]:
     """(success, failure) of one row the endpoint answered; neither = not decided.
 
-    A row carrying `outcome` (a v2 row's own declaration, `results.judged_outcome`) is judged by
+    A row carrying `outcome` (the row's own declaration, `results.judged_outcome`) is judged by
     it whatever its status: `hit` succeeds, `miss` fails only where the capability counts an empty
     answer as a failure (`empty_fails`, the contract's `empty_is_failure`), and `not_found` (the
     target itself does not exist) decides nothing. An error a row declares inside a 2xx mixes the
@@ -81,6 +81,15 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
     empty = empty_fails and status_code < 300 and hit is False
     return (status_code < 300 and not empty,
             empty or status_code >= 500 or status_code == 405)
+
+
+def found(hit: bool | None, outcome: str | None, hit_from: str) -> bool | None:
+    """Whether one answered row found something, for the hit rate; None = not decided. `hit_from`
+    is the endpoint's `results.hit_source`. Under `outcome` a miss recorded without one is left out
+    too, because the finds beside it were never recorded. `observed` spells the same rule in SQL."""
+    if hit_from == "adapter":
+        return hit
+    return {"hit": True, "miss": False}.get(outcome) if hit_from == "outcome" else None
 
 
 @dataclass
@@ -125,7 +134,8 @@ class Tally:
     def fold(self, *, status_code: int, created_at: datetime, duration_ms: int | None,
              hit: bool | None, cost_observed_micro: int | None, refused_by: str | None,
              verdict: str | None = None, rng: random.Random | None = None,
-             empty_fails: bool = False, outcome: str | None = None) -> bool:
+             empty_fails: bool = False, outcome: str | None = None,
+             hit_from: str = "adapter") -> bool:
         """Fold one audit row in. Returns False when the row is not evidence about the endpoint.
 
         Mirrors the predicates in `observed()` exactly; see its docstring for why each one is
@@ -141,6 +151,7 @@ class Tally:
             self.ok += 1
             if self.last_ok is None or created_at > self.last_ok:
                 self.last_ok = created_at
+        hit = found(hit, outcome, hit_from)
         if hit is not None:
             self.hit_decided += 1
             if hit:
@@ -413,18 +424,26 @@ async def observed(
     405 coming back from the provider says the recorded method is wrong — a stale catalog contract,
     not a bad query — and it is counted as decided against the endpoint.
 
-    **A row's own `outcome` comes before all of that** (`decided`): a v2 row says what its answers
+    **A row's own `outcome` comes before all of that** (`decided`): a row says what its answers
     mean, so a 2xx it declares an error is no success, a 4xx it declares a miss is judged as one,
     and neither an error nor an answer it declares `not_found` is held against it. `failed` is the
-    one outcome a row in either spelling can carry: the provider's declared own-failure answer, or
+    one outcome not judged by its rules: the provider's declared own-failure answer, or
     a 401 or a declared 403 that refused treg's own key, counted against the endpoint.
     """
     ids = [e for e in dict.fromkeys(endpoint_ids) if e]
     if not ids:
         return {}
     since = _now() - timedelta(days=days)
+    from .results import hit_source
     from .store import empty_is_failure
     strict = [e for e in ids if empty_is_failure(e)]
+    # `found`, in SQL: the adapter's `hit`, the row's own `outcome`, or nothing.
+    sources = {e: hit_source(e) for e in ids}
+    by_adapter = CallRecord.endpoint_id.in_([e for e in ids if sources[e] == "adapter"])
+    by_outcome = CallRecord.endpoint_id.in_([e for e in ids if sources[e] == "outcome"])
+    is_hit = or_(by_adapter & CallRecord.hit.is_(True), by_outcome & (CallRecord.outcome == "hit"))
+    is_miss = or_(by_adapter & CallRecord.hit.is_(False), by_outcome & (CallRecord.outcome == "miss"))
+    undecided = case((or_(is_hit, is_miss), 0), else_=1) == 1      # NULL-safe `not`
     # `decided`, in SQL: a row's own `outcome` first, else the status rule with `empty_fails`.
     in_strict = CallRecord.endpoint_id.in_(strict) if strict else false()
     legacy = CallRecord.outcome.is_(None)
@@ -446,14 +465,14 @@ async def observed(
             func.sum(case((bad, 1), else_=0)).label("bad"),
             # LAST OK means last SUCCESS, not the last call.
             func.max(case((good, CallRecord.created_at))).label("last_ok"),
-            # HIT RATE: the adapter's verdict (`hit`), plus — for per-success endpoints, which bill
-            # only when they found something — the provider's own zero-cost signal on rows written
-            # before the column existed. `per_success` says which endpoints the fallback applies to.
-            func.sum(case((CallRecord.hit.is_(True), 1), else_=0)).label("hits"),
-            func.sum(case((CallRecord.hit.is_not(None), 1), else_=0)).label("hit_decided"),
-            func.sum(case(((CallRecord.hit.is_(None)) & good
+            # HIT RATE: `found`, plus — for per-success endpoints, which bill only when they found
+            # something — the provider's own zero-cost signal on rows it leaves undecided.
+            # `per_success` says which endpoints the fallback applies to.
+            func.sum(case((is_hit, 1), else_=0)).label("hits"),
+            func.sum(case((or_(is_hit, is_miss), 1), else_=0)).label("hit_decided"),
+            func.sum(case((undecided & good
                            & (CallRecord.cost_observed_micro > 0), 1), else_=0)).label("paid_hits"),
-            func.sum(case(((CallRecord.hit.is_(None)) & good
+            func.sum(case((undecided & good
                            & (CallRecord.cost_observed_micro == 0), 1), else_=0)).label("free_misses"),
         )
         .where(CallRecord.endpoint_id.in_(ids), CallRecord.created_at >= since,

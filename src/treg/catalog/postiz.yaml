@@ -41,7 +41,6 @@ endpoints:
   - id: postiz.postiz.workspace.detail
     added: '2026-12-01'
     capability: postiz.workspace.detail
-    platform: postiz
     scope: own_account
     method: GET
     path: /me
@@ -53,7 +52,6 @@ endpoints:
   - id: postiz.postiz.channels.list
     added: '2026-12-01'
     capability: postiz.channels.list
-    platform: postiz
     scope: own_account
     method: GET
     path: /integrations
@@ -69,7 +67,6 @@ endpoints:
   - id: postiz.postiz.groups.list
     added: '2026-12-01'
     capability: postiz.groups.list
-    platform: postiz
     scope: own_account
     method: GET
     path: /groups
@@ -82,7 +79,6 @@ endpoints:
     added: '2026-12-01'
     kind: account
     capability: postiz.channel.settings
-    platform: postiz
     scope: own_account
     method: GET
     path: /integration-settings/{id}
@@ -99,7 +95,6 @@ endpoints:
     added: '2026-12-01'
     kind: utility
     capability: postiz.channel.tool.run
-    platform: postiz
     scope: own_account
     method: POST
     path: /integration-trigger/{id}
@@ -118,7 +113,6 @@ endpoints:
     added: '2026-12-01'
     kind: action
     capability: postiz.channel.connect
-    platform: postiz
     scope: own_account
     method: POST
     path: /integrations/connect
@@ -135,7 +129,6 @@ endpoints:
   - id: postiz.postiz.slot.find
     added: '2026-12-01'
     capability: postiz.slot.find
-    platform: postiz
     scope: own_account
     method: GET
     path: /find-slot/{id}
@@ -150,7 +143,6 @@ endpoints:
   - id: postiz.postiz.posts.list
     added: '2026-12-01'
     capability: postiz.posts.list
-    platform: postiz
     scope: own_account
     method: GET
     path: /posts
@@ -169,7 +161,6 @@ endpoints:
     added: '2026-12-01'
     kind: action
     capability: postiz.post.create
-    platform: postiz
     scope: own_account
     method: POST
     path: /posts
@@ -196,7 +187,6 @@ endpoints:
     added: '2026-12-01'
     kind: action
     capability: postiz.post.delete
-    platform: postiz
     scope: own_account
     method: DELETE
     path: /posts/{id}
@@ -211,7 +201,6 @@ endpoints:
   - id: postiz.postiz.channel.insights
     added: '2026-12-01'
     capability: postiz.channel.insights
-    platform: postiz
     scope: own_account
     method: GET
     path: /analytics/{integration}
@@ -228,7 +217,6 @@ endpoints:
   - id: postiz.postiz.post.insights
     added: '2026-12-01'
     capability: postiz.post.insights
-    platform: postiz
     scope: own_account
     method: GET
     path: /analytics/post/{postId}
@@ -246,7 +234,6 @@ endpoints:
     added: '2026-12-01'
     kind: action
     capability: postiz.media.upload
-    platform: postiz
     scope: own_account
     method: POST
     path: /upload-from-url
@@ -262,7 +249,6 @@ endpoints:
   - id: postiz.postiz.media.list
     added: '2026-12-01'
     capability: postiz.media.list
-    platform: postiz
     scope: own_account
     method: GET
     path: /media

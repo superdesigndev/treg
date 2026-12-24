@@ -11,20 +11,22 @@ endpoint is admin-only.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, update
 from sqlmodel import select
 
 from conftest import make_upstream
 
 from treg import audit, crypto
 from treg.api import app
+from treg.application import call_record_partitions
 from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import _engine as engine, reset_db, session_maker
-from treg.models import ApiKey, CallRecord, Membership, Org, User
+from treg.models import ApiKey, CallRecord, CallUsageDay, Membership, Org, User
 
 
 def _h(t: str, client: str | None = None) -> dict:
@@ -345,6 +347,35 @@ async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     assert (await env.c.post("/agents/checkin", headers=_h(new["token"]))).status_code == 200
     assert (await env.c.get(_connection_path(env, new), headers=_h(env.owner))).json() == {"connected": True}
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
+
+
+async def test_a_key_whose_check_in_left_the_call_records_stays_connected(env, monkeypatch):
+    """The usage history still has when its agent was active. What came before the key was an earlier one's,
+    and a day `callrecord` holds whole is answered by `callrecord`: a call of the earlier key can end later."""
+    whole = [None]
+
+    async def whole_from(db):
+        return whole[0]
+    monkeypatch.setattr(call_record_partitions, "whole_from", whole_from)
+    agent = await _agent(env)
+    path = _connection_path(env, agent)
+    made = datetime(2026, 1, 2, 12)
+
+    async def active(at):
+        async with session_maker() as db:
+            await db.execute(update(ApiKey).where(ApiKey.id == agent["api_key_id"]).values(created_at=made))
+            db.add(CallUsageDay(org_id=env.org_id, day=f"{at:%Y-%m-%d}", user_email=agent["email"], kind="checkin",
+                                tool_name=f"{at}", client="", calls=1, last_at=at))
+            await db.commit()
+        return (await env.c.get(path, headers=_h(env.owner))).json()["connected"]
+    assert (await env.c.get("/tools", headers=_h(agent["token"]))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert await active(made - timedelta(hours=1)) is False
+    assert await active(made + timedelta(hours=1)) is False, "callrecord still has every call"
+    whole[0] = datetime(2026, 1, 2)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": False}
+    whole[0] = datetime(2026, 1, 3)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": True}
 
 
 async def test_first_call_reports_check_in_then_the_first_tool(env):

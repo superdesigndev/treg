@@ -1,0 +1,79 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1691,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: capterra-search: Capterra counts 132 products"
+      ]
+    },
+    "recipe": "capterra-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "private",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.capterra.co.uk/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.ATfHz6ckvbeJ76bqx9GBvFnE-y7XPZuajLv2uLk_Yc-fuJ1P0itFWKww6P3wwk3yJt-ZGdZlY1iSI39wFsOqkdMh6ALthdpmMs2Gw3EY4Zw5SQJLfZzBBgmaMafwbNFXD04IrniJrsTjvH3U-30wRA0Sya3B-pkjaC8lRem2j4wzQb1FiH70FYE",
+  "request_id": "req_a1d6808996ab99b1",
+  "rows": [
+    {
+      "description": "Cloud-based messaging platform that helps businesses manage customer communication via workflow automation and multi-channel outreach.",
+      "image": "https://images.g2crowd.com/uploads/vendor/image/1175829/e41855e6e5eafdeaf78b76f6fb8708ec.jpg",
+      "name": "HubSpot",
+      "position": 1,
+      "product_id": 1323509,
+      "rating": null,
+      "review_count": 0,
+      "slug": "HubSpot",
+      "url": "https://www.capterra.co.uk/software/1323509/HubSpot",
+      "vendor": "Integrate IQ"
+    },
+    {
+      "description": "HubSpot Smart CRM keeps your records current automatically, so your team can spend more time with buyers and less time on data entry.",
+      "image": "https://gdm-catalog-fmapi-prod.imgix.net/ProductLogo/f94dcf3a-e9ef-4673-80a0-d25bd50a393d.png",
+      "name": "HubSpot CRM",
+      "position": 2,
+      "product_id": 152373,
+      "rating": 4.5,
+      "review_count": 4489,
+      "slug": "hubspot-crm",
+      "url": "https://www.capterra.co.uk/software/152373/hubspot-crm",
+      "vendor": "HubSpot"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1692,
+  "tool": "capterra-search",
+  "usage": {
+    "credits": 0.64
+  }
+}

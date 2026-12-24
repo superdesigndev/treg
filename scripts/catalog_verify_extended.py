@@ -142,12 +142,12 @@ def render_example(doc) -> str:
 def cost_of(ep: dict) -> float:
     """What the next call to this endpoint should be budgeted at.
 
-    The rate card (`cost`, or a v2 row's `price`). Several providers publish prices per API family
+    The rate card (the row's `price`). Several providers publish prices per API family
     rather than per route, so a DataForSEO entry is priced by what the provider charged when it was
     last verified (`observed_price`): measured rather than transcribed, and it makes the cap bind
     from the second run on. A missing price reads as free, which a balance readback still catches.
     """
-    c = ep.get("cost") or ep.get("price") or {}
+    c = ep.get("price") or {}
     try:
         return float(c.get("value") or 0.0)
     except (TypeError, ValueError):
@@ -331,15 +331,12 @@ def call(client: httpx.Client, base: str, ep: dict, test: dict, headers: dict, q
         form = {**query, **form}
         params = {k: v for k, v in params.items() if k not in query}
     throttle.wait()
-    started = time.monotonic()
     try:
         resp = client.request(ep["method"], join(base, path), params=params, headers=headers,
                               data=form, json=body if body is not None and form is None else None,
                               timeout=CALL_TIMEOUT)
     except httpx.HTTPError as exc:
         return False, f"transport {type(exc).__name__}", None, None
-    finally:
-        LAST_ELAPSED.seconds = round(time.monotonic() - started, 2)
     doc = None
     try:
         doc = resp.json()
@@ -371,22 +368,7 @@ def save(path: Path, data: dict, header: str) -> None:
 
 
 RESULT_FIELDS = ("verified", "unverified", "skipped", "example_response", "test_request",
-                 "price", "provenance", "observed_time")
-
-
-class _Elapsed(threading.local):
-    """Per-thread stopwatch for the last request, so `call` keeps its return signature."""
-    seconds = None
-
-
-LAST_ELAPSED = _Elapsed()
-# `observed_time` is OUR wall-clock around the request, not a number read out of the response.
-# Only DataForSEO reports its own duration, and TikHub's `time` field is a TIMESTAMP
-# ("YYYY-MM-DD hh:mm:ss") - an extractor that trusted the field name would write a date string
-# into a numeric column. Client-side is also the number that matters here: CALL_TIMEOUT applies to
-# our client, so what tells us a route is near the ceiling is how long WE waited. Recorded because
-# a timeout is written down as the endpoint's verdict, and one route's duration can vary 2x
-# between identical calls.
+                 "price", "provenance")
 
 # service -> how to read what the provider says THIS call cost, from its own response.
 # A rate card is what the price list claims, entered by hand and liable to age. An observed price
@@ -539,6 +521,10 @@ def merge_results(service: str, paths: list[Path]) -> int:
     return 0
 
 
+def platform_of(ep: dict) -> str:
+    return ep["capability"].split(".")[0] if ep.get("capability") else ep["platform"]
+
+
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -581,12 +567,12 @@ def main(argv: list[str]) -> int:
 
     todo = [e for e in eps if e.get("test_request") is not None]
     if args.platform:
-        todo = [e for e in todo if e["platform"] in set(args.platform)]
+        todo = [e for e in todo if platform_of(e) in set(args.platform)]
     if not args.refresh:
         todo = [e for e in todo if not e.get("verified")]
     if args.max_cost is not None:
         todo = [e for e in todo if cost_of(e) <= args.max_cost]
-    todo.sort(key=lambda e: (cost_of(e), e["platform"], e["path"]))
+    todo.sort(key=lambda e: (cost_of(e), platform_of(e), e["path"]))
 
     print(f"{len(eps)} endpoint(s); {sum(1 for e in eps if e.get('test_request') is not None)} testable; "
           f"{len(todo)} queued this run")
@@ -668,8 +654,6 @@ def main(argv: list[str]) -> int:
                     if observed_price(ep, observed, ep["verified"]):
                         with lock:
                             repriced[ep["id"]] = before
-                if isinstance(LAST_ELAPSED.seconds, (int, float)):
-                    ep["observed_time"] = LAST_ELAPSED.seconds
                 ep.pop("unverified", None)
                 ep.pop("skipped", None)
                 with lock:
@@ -709,7 +693,7 @@ def main(argv: list[str]) -> int:
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(
             {"service": args.service, "generated": date.today().isoformat(),
-             "platforms": sorted({e["platform"] for e in todo}), "results": results},
+             "platforms": sorted({platform_of(e) for e in todo}), "results": results},
             indent=2, ensure_ascii=False) + "\n")
     else:
         save(file, data, header)

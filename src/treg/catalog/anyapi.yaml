@@ -92,7 +92,6 @@ defaults:
 endpoints:
 - id: anyapi.x.search.posts
   capability: x.search.posts
-  platform: x
   scope: any_account
   kind: data
   method: POST
@@ -164,7 +163,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/twitter/search
 - id: anyapi.x.user.profile
   capability: x.user.profile
-  platform: x
   scope: any_account
   kind: data
   method: POST
@@ -208,7 +206,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/twitter/profile
 - id: anyapi.instagram.search.reels
   capability: instagram.search.reels
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -261,7 +258,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/instagram/reels-search
 - id: anyapi.google.serp.organic
   capability: google.serp.organic
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -367,7 +363,6 @@ endpoints:
   note: "When an organic item's link is a google.com/goto URL, the token is not the destination, and the row has no other URL field. Title and snippet still describe the page."
 - id: anyapi.linkedin.search.posts
   capability: linkedin.search.posts
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -422,7 +417,6 @@ endpoints:
     record for each hit.
 - id: anyapi.x.user.posts
   capability: x.user.posts
-  platform: x
   scope: any_account
   kind: data
   method: POST
@@ -484,7 +478,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/twitter/user-tweets
 - id: anyapi.linkedin.search.jobs
   capability: linkedin.search.jobs
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -586,7 +579,6 @@ endpoints:
     returns the full posting.'
 - id: anyapi.tiktok.user.profile
   capability: tiktok.user.profile
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -630,7 +622,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/profile
 - id: anyapi.linkedin.user.profile
   capability: linkedin.user.profile
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -676,7 +667,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/linkedin/profile-thin
 - id: anyapi.google.serp.maps
   capability: google.serp.maps
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -763,7 +753,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/maps/search
 - id: anyapi.linkedin.search.posts.full
   capability: linkedin.search.posts
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -875,7 +864,6 @@ endpoints:
     compare the two output schemas before the prices.'
 - id: anyapi.instagram.post.detail
   capability: instagram.post.detail
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -928,7 +916,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/instagram/post
 - id: anyapi.instagram.user.reels
   capability: instagram.user.reels
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -982,7 +969,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/instagram/user-reels
 - id: anyapi.instagram.user.posts
   capability: instagram.user.posts
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -1032,7 +1018,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/instagram/user-posts
 - id: anyapi.linkedin.user.profile.full
   capability: linkedin.user.profile
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -1079,7 +1064,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/linkedin/profile
 - id: anyapi.x.user.posts.timeline
   capability: x.user.posts
-  platform: x
   scope: any_account
   kind: data
   method: POST
@@ -1132,7 +1116,6 @@ endpoints:
     authored posts and replies, newest first.
 - id: anyapi.instagram.hashtag.posts
   capability: instagram.hashtag.posts
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -1209,7 +1192,6 @@ endpoints:
     it filter by date.
 - id: anyapi.tiktok.user.videos
   capability: tiktok.user.videos
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -1248,7 +1230,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/profile-videos
 - id: anyapi.instagram.post.comments
   capability: instagram.post.comments
-  platform: instagram
   scope: any_account
   kind: data
   method: POST
@@ -1300,7 +1281,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/instagram/post-comments
 - id: anyapi.tiktok.search.general
   capability: tiktok.search.general
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -1352,7 +1332,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/search-top
 - id: anyapi.tiktok.video.comments
   capability: tiktok.video.comments
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -1404,7 +1383,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/video-comments
 - id: anyapi.facebook.group.posts
   capability: facebook.group.posts
-  platform: facebook
   scope: any_account
   kind: data
   method: POST
@@ -1453,7 +1431,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/facebook/group-posts
 - id: anyapi.facebook.user.posts
   capability: facebook.user.posts
-  platform: facebook
   scope: any_account
   kind: data
   method: POST
@@ -1507,7 +1484,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/facebook/profile-posts
 - id: anyapi.facebook.post.detail
   capability: facebook.post.detail
-  platform: facebook
   scope: any_account
   kind: data
   method: POST
@@ -1543,7 +1519,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/facebook/post
 - id: anyapi.tiktok.search.videos
   capability: tiktok.search.videos
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -1615,7 +1590,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/search-keyword
 - id: anyapi.tiktok.video.captions
   capability: tiktok.video.captions
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -1650,7 +1624,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/video-transcript
 - id: anyapi.google.serp.news
   capability: google.serp.news
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -1729,7 +1702,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/google/news
 - id: anyapi.x.post.comments
   capability: x.post.comments
-  platform: x
   scope: any_account
   kind: data
   method: POST
@@ -1789,7 +1761,6 @@ endpoints:
     job (`x.user.replies`), which AnyAPI does not serve.
 - id: anyapi.linkedin.company.people
   capability: linkedin.company.people
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -1839,7 +1810,6 @@ endpoints:
 - id: anyapi.linkedin.email.work.find
   added: '2026-09-19'
   capability: people.email.find
-  platform: people
   scope: any_account
   kind: data
   method: POST
@@ -1875,7 +1845,6 @@ endpoints:
     example under the catalog PII rule. Price observed once on 2026-09-19 (costUsd 0.011, exact).
 - id: anyapi.google.serp.ai_overview
   capability: google.serp.ai_overview
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -1915,7 +1884,6 @@ endpoints:
     can take over 90 seconds; set a client timeout above two minutes.'
 - id: anyapi.linkedin.search.jobs.full
   capability: linkedin.search.jobs
-  platform: linkedin
   scope: any_account
   kind: data
   method: POST
@@ -2046,7 +2014,6 @@ endpoints:
     detail; `anyapi.linkedin.search.jobs` returns listing fields only.'
 - id: anyapi.tiktok.search.users
   capability: tiktok.search.users
-  platform: tiktok
   scope: any_account
   kind: data
   method: POST
@@ -2095,7 +2062,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/tiktok/search-users
 - id: anyapi.google.maps.reviews
   capability: google.maps.reviews
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -2174,7 +2140,6 @@ endpoints:
   docs_url: https://getanyapi.com/api/maps/reviews
 - id: anyapi.google.serp.maps.place
   capability: google.serp.maps
-  platform: google
   scope: any_account
   kind: data
   method: POST
@@ -2267,7 +2232,6 @@ endpoints:
     up to 20 matches for a keyword and location.
 - id: anyapi.google.keywords.ideas
   capability: google.keywords.ideas
-  platform: google
   scope: any_account
   kind: data
   method: POST

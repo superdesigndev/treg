@@ -544,6 +544,52 @@ async def test_a_failed_outcome_counts_against_the_endpoint_on_both_paths(client
     assert decided(400, None, "failed", False) == decided(403, None, "failed", True) == (False, True)
 
 
+async def test_a_tool_whose_misses_alone_get_a_hit_is_rated_by_its_own_outcome(clients):
+    """No adapter and an error status for a miss: the misses carry `hit=False`, the finds nothing.
+    The row's `outcome` decides both where it can tell an empty 2xx, a miss stored without one is
+    left out with the finds beside it, and a tool that cannot tell has no rate instead of 0%."""
+    from treg.domain.catalog.results import hit_source
+    judged, untold, adapted = "getxapi.x.post.detail", "lever.postings.get", EP2
+    assert [hit_source(e) for e in (judged, untold, adapted)] == ["outcome", "none", "adapter"]
+    old = timedelta(days=2)
+    for ep in (judged, untold, adapted):
+        for _ in range(18):
+            await _record(ep, 200, 100, ago=old, hit=True if ep == adapted else None, outcome="hit")
+        for _ in range(5):
+            await _record(ep, 404, 100, ago=old, hit=False, outcome="miss")
+        await _record(ep, 200, 100, ago=old, hit=False if ep == adapted else None, outcome="miss")
+        for _ in range(4):
+            await _record(ep, 404, 100, ago=old, hit=False)     # before the column
+        for _ in range(3):
+            await _record(ep, 200, 100, ago=old)                # a team's own key: nothing judged
+    assert (await catalog_stats.refresh(session_maker, now=_now()))["caught_up"]
+
+    live = await _live([judged, untold, adapted])
+    folded = await PostgresEndpointObservationReader(session_maker).get_many([judged, untold, adapted])
+    assert folded == live
+    assert (live[judged]["hit_rate"], live[judged]["hit_samples"]) == (0.75, 24)
+    assert (live[untold]["hit_rate"], live[untold]["hit_samples"]) == (None, 0)
+    assert (live[adapted]["hit_rate"], live[adapted]["hit_samples"]) == (round(18 / 28, 4), 28)
+    assert {live[e]["ok_rate"] for e in live} == {1.0}, "only the hit rate reads it"
+
+
+async def test_a_day_repair_reads_the_same_hit_source_as_the_fold(clients):
+    ep, at = "getxapi.x.post.detail", _now()
+    for outcome, hit in [("hit", None)] * 3 + [("miss", False)]:
+        await _record(ep, 200 if hit is None else 404, 100, ago=timedelta(days=2), hit=hit, outcome=outcome)
+    await catalog_stats.refresh(session_maker, now=at)
+    day = (at - timedelta(days=2)).strftime("%Y-%m-%d")
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        bucket.hits = bucket.hit_decided = 0
+        await mark_dirty(db, [(ep, day)], now=at)
+        await db.commit()
+    assert (await catalog_stats.refresh(session_maker, now=at))["repaired"] == 1
+    async with session_maker() as db:
+        bucket = await db.get(EndpointDayStat, (ep, day))
+        assert (bucket.hits, bucket.hit_decided) == (3, 4)
+
+
 def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     from treg.domain.catalog.results import judged_outcome
     retry = b'{"detail":{"code":400,"message":"Request failed. Please retry. Check the docs below"}}'
@@ -556,12 +602,11 @@ def test_a_declared_failure_body_is_judged_failed_for_a_routed_child_only():
     assert judged_outcome("tikhub.tiktok.user.profile", 400, retry) is None
 
 
-def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides(monkeypatch):
-    """`judged_outcome` speaks for a v2 row's declaration and for nothing else: a row in today's
-    spelling and a status the declaration does not name stay with the status rule."""
+def test_a_declaration_judges_only_what_it_decides():
+    """`judged_outcome` speaks for the row's declaration: a status it does not name stays with the
+    status rule."""
     import json
 
-    from treg.domain.catalog import store
     from treg.domain.catalog.results import judged_outcome
     scrape = "branddev.web.scrape"
 
@@ -580,8 +625,6 @@ def test_a_declaration_judges_only_v2_rows_and_only_what_it_decides(monkeypatch)
     assert judged_outcome(scrape, 429, b'{"message": "slow down"}') is None
     assert judged_outcome("greenhouse.companies.jobs", 404, b'{"status": 404}') == "miss"   # declared
     assert judged_outcome("greenhouse.companies.jobs", 500, b'{}') is None
-    monkeypatch.delitem(store.load().by_id["tinyfish.web.fetch"], "bill")
-    assert judged_outcome("tinyfish.web.fetch", 200, b'{"results": []}') is None
 
 
 def test_an_error_named_inside_a_200_is_a_miss_for_the_hit_verdict():

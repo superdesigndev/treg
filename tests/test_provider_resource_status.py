@@ -213,10 +213,12 @@ async def test_another_teams_statuses_are_refused(clients: AsyncClient):
     assert r.status_code in (403, 404)
 
 
-def test_status_reads_cover_only_team_account_providers():
+def test_a_status_read_uses_the_teams_account_unless_the_provider_is_named_as_shared():
+    """Treg's own key is used only where it is named, for ids `providerresource` ties to the team."""
     from treg import oauth_providers
-    for provider, _ in resources_app._STATUS_READERS:
-        assert oauth_providers.get(provider).team_accounts, provider
+    shared = {provider for provider, _ in resources_app._STATUS_READERS
+              if not oauth_providers.get(provider).team_accounts}
+    assert shared == resources_app._ON_TREGS_ACCOUNT == {"computesdk"}
 
 
 # ---- AgentLine's number read ----------------------------------------------------------------------

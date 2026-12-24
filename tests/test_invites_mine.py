@@ -317,8 +317,8 @@ async def test_a_team_sends_at_most_20_invites_a_day(client, sent_invites, monke
 
 
 async def test_an_account_shares_its_daily_invites_across_its_teams(client, sent_invites):
-    tok = await _otp(client, "tom@sd.io")
-    first, second = [(await client.post("/orgs", json={"name": n}, headers=_h(tok))).json()
+    await _otp(client, "tom@sd.io")
+    first, second = [(await client.post("/orgs", json={"name": n})).json()
                      for n in ("First", "Second")]
     for i in range(20):
         assert (await _invite(client, first if i % 2 else second, f"p{i}@x.io")).status_code == 200

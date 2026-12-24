@@ -19,7 +19,6 @@ endpoints:
   - id: trestleiq.people.phone.verify
     domain: contacts
     capability: people.phone.verify
-    platform: people
     scope: any_account
     method: GET
     path: /3.0/phone_intel
@@ -54,7 +53,6 @@ endpoints:
   - id: trestleiq.people.contact.verify
     domain: contacts
     capability: people.contact.verify
-    platform: people
     scope: any_account
     method: GET
     path: /2.0/real_contact
@@ -106,7 +104,6 @@ endpoints:
   - id: trestleiq.people.address.verify
     domain: contacts
     capability: people.address.verify
-    platform: people
     scope: any_account
     method: GET
     path: /3.0/location_intel

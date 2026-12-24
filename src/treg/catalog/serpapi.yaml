@@ -21,7 +21,8 @@ source:
 #
 #  1. ONE PATH, MANY ENGINES. Every data call is `GET /search` and the target site is chosen by the
 #     `engine` query param. So every entry below shares `path: /search` and differs only in
-#     `engine`. (`/search.json` is the same route; `output=json` is already the default.)
+#     `engine`. (`/search.json` is the same route; `output=json` is already the default.) Every
+#     `engine` is `fixed: true`: another value would run another entry's tool.
 #  2. THE SEARCH TERM IS NOT ALWAYS `q`. Each engine names its query parameter differently —
 #     `q` on google, `search_query` on youtube, `term` on apple_app_store, `text` on the ads
 #     transparency center. Reusing `q` across engines is the most common way to get an empty
@@ -54,7 +55,6 @@ defaults:
 endpoints:
   - id: serpapi.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -62,7 +62,7 @@ endpoints:
     summary: "Live Google organic results for a keyword — position, title, URL, snippet, by location"
     input:
       queryParams:
-        engine: {type: string, required: true, note: "the engine selector — must be this literal string", example: "google"}
+        engine: {type: string, required: true, enum: [google], fixed: true, note: "the engine selector — must be this literal string", example: "google"}
         q: {type: string, required: true, note: "the search query; Google search operators work here", example: "coffee"}
         location: {type: string, required: false, note: "city-level origin of the search, e.g. \"Austin, Texas, United States\". Mutually exclusive with uule and with lat/lon"}
         uule: {type: string, required: false, note: "Google's encoded location, as an alternative to `location`"}
@@ -104,7 +104,6 @@ endpoints:
 
   - id: serpapi.google.ads.transparency
     capability: google.ads.transparency
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -114,7 +113,7 @@ endpoints:
       # SerpApi takes advertiser_id as one comma-separated value; a list a caller passes is sent that way.
       queryArrayEncoding: comma
       queryParams:
-        engine: {type: string, required: true, example: "google_ads_transparency_center"}
+        engine: {type: string, required: true, enum: [google_ads_transparency_center], fixed: true, example: "google_ads_transparency_center"}
         text: {type: string, required: false, note: "free-text advertiser or domain to search for. Supply either this OR advertiser_id — neither is individually mandatory but one is needed", example: "coffee"}
         advertiser_id: {type: array, items: {type: string}, required: false, note: "a specific advertiser id, or several comma-separated"}
         region: {type: string, required: false, note: "geographic region the search originates from. REQUIRED when political_ads is true"}
@@ -141,7 +140,6 @@ endpoints:
 
   - id: serpapi.youtube.search.videos
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /search
@@ -149,7 +147,7 @@ endpoints:
     summary: "Search YouTube videos by keyword and get titles, channels, view counts and links"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "youtube"}
+        engine: {type: string, required: true, enum: [youtube], fixed: true, example: "youtube"}
         search_query: {type: string, required: true, note: "THE QUERY PARAM IS `search_query`, NOT `q` — sending `q` to this engine returns nothing", example: "coffee"}
         gl: {type: string, required: false, note: "country code, e.g. us", example: "us"}
         hl: {type: string, required: false, note: "interface language code, e.g. en", example: "en"}
@@ -172,7 +170,6 @@ endpoints:
 
   - id: serpapi.app-store.search.apps
     capability: app-store.search.apps
-    platform: app-store
     scope: any_account
     method: GET
     path: /search
@@ -180,7 +177,7 @@ endpoints:
     summary: "Search App Store apps by keyword — titles, developers, ratings and prices"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "apple_app_store"}
+        engine: {type: string, required: true, enum: [apple_app_store], fixed: true, example: "apple_app_store"}
         term: {type: string, required: true, note: "THE QUERY PARAM IS `term`, NOT `q`", example: "coffee"}
         country: {type: string, required: false, note: "two-letter store country; default us", example: "us"}
         lang: {type: string, required: false, note: "four-letter locale; default en-us", example: "en-us"}
@@ -209,7 +206,6 @@ endpoints:
 
   - id: serpapi.google-play.search.apps
     capability: google-play.search.apps
-    platform: google-play
     scope: any_account
     method: GET
     path: /search
@@ -217,7 +213,7 @@ endpoints:
     summary: "Search apps on Google Play by keyword, or pull a store chart without a keyword"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "google_play"}
+        engine: {type: string, required: true, enum: [google_play], fixed: true, example: "google_play"}
         q: {type: string, required: false, note: "the search term. OPTIONAL on this engine — omit it and supply `chart` to browse top-charts instead of searching", example: "coffee"}
         gl: {type: string, required: false, note: "country code, e.g. us", example: "us"}
         hl: {type: string, required: false, note: "interface language code", example: "en"}
@@ -249,7 +245,6 @@ endpoints:
 
   - id: serpapi.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -257,7 +252,7 @@ endpoints:
     summary: "Get the keyword suggestions Google autocompletes for a seed term, with relevance scores"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "google_autocomplete"}
+        engine: {type: string, required: true, enum: [google_autocomplete], fixed: true, example: "google_autocomplete"}
         q: {type: string, required: true, note: "the seed keyword", example: "coffee"}
         gl: {type: string, required: false, note: "country code", example: "us"}
         hl: {type: string, required: false, note: "interface language code", example: "en"}
@@ -289,7 +284,6 @@ endpoints:
   - id: serpapi.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /account.json

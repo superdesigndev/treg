@@ -1,4 +1,4 @@
-"""The outcome of one answer to a v2 row: hit, miss or error, judged from the row's one outcome
+"""The outcome of one answer to a row: hit, miss or error, judged from the row's one outcome
 declaration (`expect`, `error`, `miss`). Billing, routing and stats all read it here."""
 
 from __future__ import annotations

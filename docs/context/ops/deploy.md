@@ -262,12 +262,20 @@ Every process opens its own pools. Compute the connection peak from pool capacit
 and the maximum overlap during a rolling deploy, and keep it below the database ceiling with
 headroom. The two halves of a capacity cost differently. A pool opens connections lazily, not
 at startup, and keeps up to `pool_size` of them open after they are returned: once a process has
-used that many at once, it holds them while idle, and old processes still hold theirs during a
-rolling deploy. Overflow connections close when returned, so they cost only while busy, at the
-price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
+used that many at once, it holds them while idle. Overflow connections close when returned, so
+they cost only while busy, at the price of a new connection per burst. Moving capacity from `pool_size` to `max_overflow` lowers
 what stays open after traffic subsides; the full-load peak is still `pool_size + max_overflow`
 per pool. `connection_budget()` reports both, per process and per instance
 (`per_instance`, `retained_per_instance`).
+
+`trim_idle_connections` closes what a direct primary pool has not needed for `TREG_DB_POOL_IDLE_S`
+(15 by default, 0 turns it off): every third of that time it closes the idle connections beyond the
+most that were in use at once in the last three passes, and always keeps one. It is for the rolling
+deploy: an old process stops getting requests well before it exits, and gives its connections back
+while the new ones fill their pools. SQLAlchemy does not do this: `pool_recycle` acts only on a
+checkout. Too short a time makes a busy pool reconnect after every pause, which costs the database
+more than an idle connection does, so watch the rate of new connections after changing it. Pools
+behind PgBouncer are left alone.
 
 During a rolling deploy both generations hold connections, each with its own specs. Budget the
 overlap as a sum, not a doubling: `old per-process figure x old process count + new per-process
@@ -482,7 +490,8 @@ secret stable: changing it breaks every join across the change.
 **Provider client codes.** A provider file's `client_header` is filled only once
 `TREG_CLIENT_ID_SECRET` is set on the processes that relay calls. Turn it on after the provider is
 ready to read the header, and keep the secret stable: changing it gives every team a new code at
-every provider.
+every provider. ComputeSDK uses the header once Customer IDs is set to Record or Require on the API
+key; under Require a sandbox is reachable only with the code it was made with.
 
 **Provider partner names.** A provider file's `partner_header` is filled only once
 `TREG_PLATFORM_PARTNERS`, a JSON object of provider to name, holds the name that provider issued
@@ -809,6 +818,10 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   `TREG_LIFECYCLE_EMAIL_FROM`, `TREG_LIFECYCLE_EMAIL_REPLY_TO` and `TREG_UPDATES_RESEND_API_KEY`
   set. A run reads the replica when the read database URL is set and prints one JSON line of counts
   per step.
+- **`lifecycle balance-refused`** emails the owners of paying teams refused for balance with a saved
+  card and auto top-up off (same document); run it hourly with the same settings and
+  `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED=true`. `--dry-run` prints the counts and sends nothing.
+  `TREG_BALANCE_REFUSED_BANNER_ENABLED=true` on the web service shows the matching dashboard banner.
 - **`db long-queries`** prints one JSON line: `longest_s` and the client statements running longer
   than `--min-seconds`, and `oldest_xact_s` and the client transactions open longer than that,
   idle ones included (each 0 when none). Run it every minute against the primary and alert on both:

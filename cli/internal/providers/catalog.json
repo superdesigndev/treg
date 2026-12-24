@@ -1,5 +1,5 @@
 {
- "version": 29,
+ "version": 30,
  "providers": [
   {
    "provider": "Google Ads",
@@ -678,6 +678,30 @@
    "probe": "account/balance"
   },
   {
+   "provider": "Taste Labs",
+   "tokens": [
+    "TASTELABS",
+    "TASTE"
+   ],
+   "base_url": "https://api.tastelabs.com/v2",
+   "auth": {
+    "shape": "api_key_header",
+    "header": "X-API-Key"
+   },
+   "probe": "account"
+  },
+  {
+   "provider": "ComputeSDK",
+   "tokens": [
+    "COMPUTESDK"
+   ],
+   "base_url": "https://platform.computesdk.com",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "api/v1/billing/balance"
+  },
+  {
    "provider": "Fetchin",
    "tokens": [
     "FETCHINIO"
@@ -1222,6 +1246,17 @@
     "shape": "api_key_header",
     "header": "X-API-KEY"
    }
+  },
+  {
+   "provider": "SearchApi",
+   "tokens": [
+    "SEARCHAPI"
+   ],
+   "base_url": "https://www.searchapi.io/api/v1",
+   "auth": {
+    "shape": "bearer"
+   },
+   "probe": "me"
   },
   {
    "provider": "SerpAPI",

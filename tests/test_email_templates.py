@@ -50,3 +50,22 @@ async def test_the_white_button_label_sits_on_a_cell_that_keeps_its_fill(sent):
     cell = re.search(r'<td bgcolor="(#[0-9a-f]{6})" style="background-color:(#[0-9a-f]{6})[^"]*">'
                      r'<a [^>]*background-color:(#[0-9a-f]{6})[^>]*color:#ffffff[^>]*>Sign in', html)
     assert cell and set(cell.groups()) == {email._INK}
+
+
+@pytest.mark.parametrize("reason,says", [
+    ("max_attempts:card_declined", "the card was declined too many times in a row"),
+    ("authentication_required", "your bank asked for verification"),
+    ("some_new_code", "of a payment problem"),
+])
+async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch, reason, says):
+    parts: list[str] = []
+
+    async def capture(to, subject, html, text, **kw):
+        parts.extend((html, text))
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    await email.send_autotopup_disabled("a@example.com", "Team", reason)
+    assert len(parts) == 2
+    for part in parts:
+        assert says in part and reason not in part

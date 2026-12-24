@@ -19,7 +19,6 @@ endpoints:
   - id: getvideoframes.video-understand.frames.at_times
     added: '2026-12-23'
     capability: video-understand.frames.at_times
-    platform: video-understand
     scope: any_account
     method: POST
     path: /jobs
@@ -57,7 +56,6 @@ endpoints:
   - id: getvideoframes.video-understand.frames.sample
     added: '2026-12-23'
     capability: video-understand.frames.sample
-    platform: video-understand
     scope: any_account
     method: POST
     path: /jobs
@@ -97,7 +95,6 @@ endpoints:
   - id: getvideoframes.video-understand.frames.sample.interval
     added: '2026-12-23'
     capability: video-understand.frames.sample
-    platform: video-understand
     scope: any_account
     method: POST
     path: /jobs
@@ -138,7 +135,6 @@ endpoints:
     added: '2026-12-23'
     kind: utility
     capability: video-understand.frames.status
-    platform: video-understand
     scope: any_account
     method: GET
     path: /jobs/{id}

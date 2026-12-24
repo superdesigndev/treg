@@ -17,7 +17,6 @@ proposed_capabilities:
 endpoints:
   - id: serper.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -69,7 +68,6 @@ endpoints:
 
   - id: serper.google.serp.images
     capability: google.serp.images
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -114,7 +112,6 @@ endpoints:
 
   - id: serper.google.serp.videos
     capability: google.serp.videos
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -154,7 +151,6 @@ endpoints:
 
   - id: serper.google.serp.places
     capability: google.serp.local
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -193,7 +189,6 @@ endpoints:
 
   - id: serper.google.serp.news
     capability: google.serp.news
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -236,7 +231,6 @@ endpoints:
 
   - id: serper.google.serp.shopping
     capability: google.serp.shopping
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -277,7 +271,6 @@ endpoints:
 
   - id: serper.google.serp.scholar
     capability: google.serp.scholar
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -318,7 +311,6 @@ endpoints:
 
   - id: serper.google.serp.patents
     capability: google.serp.patents
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -354,7 +346,6 @@ endpoints:
 
   - id: serper.google.serp.autocomplete
     capability: google.serp.autocomplete
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -391,7 +382,6 @@ endpoints:
 
   - id: serper.google.serp.maps
     capability: google.serp.maps
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -430,7 +420,6 @@ endpoints:
 
   - id: serper.google.serp.reviews
     capability: google.serp.reviews
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -471,7 +460,6 @@ endpoints:
 
   - id: serper.google.serp.lens
     capability: google.serp.lens
-    platform: google
     domain: search
     scope: any_account
     method: POST
@@ -509,7 +497,6 @@ endpoints:
 
   - id: serper.web.extract
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
