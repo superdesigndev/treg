@@ -262,7 +262,7 @@ async def test_the_same_bearer_gets_the_same_list_and_refusal_arms(monkeypatch, 
 
 @pytest.mark.parametrize("source", ["mcp", "claude-connector", "cli"])
 def test_discovery_only_attributes_the_tool_list_to_team_mcp(source):
-    arms = {"aa": "a", "mcp_schema_titles": "strip"}
+    arms = {"aa": "a", "mcp_schema_titles": "strip", "mcp_get_siblings": "cap_10", "mcp_media_lift": "lift"}
     asker = discovery_events.Asker(source, "token", None, arms=arms)
     assert {k: v for k, v in asker.properties().items() if k.startswith("exp_")} == (
         output_experiments.properties(arms) if source == "mcp" else {"exp_aa": "a"})

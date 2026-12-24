@@ -76,9 +76,10 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.datastructures import Headers
 from starlette.responses import JSONResponse
 
-from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_skills, oauth_providers
+from . import analytics, call_variant, client_ip, hints, jsonshape, jsontext, mcp_calls, mcp_files, mcp_skills, oauth_providers
 from .application import catalog_find as find_app
 from .application import callers, daily_free
+from .application import media as media_app
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
 from .application import discovery_events, old_calls, output_experiments
@@ -87,7 +88,8 @@ from . import user_notice
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
 from .application.call import route_rules as route_rules_app
-from .application.call import suppression_answer
+from .application.call.evidence import platform_answer_mask
+from .application.call.service import answer_copy_forbidden
 from .application.call.run import CallCrashed, CallSaturated
 from .application.call.types import CallOptions, ClientInfo, Origin
 from .application.catalog_reader import CatalogReader
@@ -108,6 +110,7 @@ from .capacity_notice import is_admission_refusal, is_balance_refusal
 from .client_identity import _norm_client, printable_ascii
 from .config import PRIMARY_SLOT, Settings, get_settings, platform_setting_name
 from .ids import is_sponsored_call_id
+from .mcp_files import DownloadOut
 from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
@@ -145,6 +148,11 @@ _BALANCE_HINT = ("Do not retry paid catalog calls until a team admin adds funds 
                  "in the treg dashboard. The team's prepaid balance is not enough for this call. "
                  "Switching to another paid catalog provider will also fail. Free tools, available "
                  ":free variants and tools marked own_key: true can still run.")
+
+_BALANCE_AUTOTOPUP_HINT = (
+    "the team's prepaid balance is not enough for this call. Auto top-up is enabled, so wait for "
+    "`retry_after` before retrying paid catalog calls or ask a team admin to check Team → Billing in the "
+    "treg dashboard. Free tools, available :free variants and tools marked own_key: true can still run.")
 
 _TEAM_CALL_TOOLS = {"call": "call", "call_media": "call_media"}
 _EMAIL_DEADLINE_ENDPOINT = "treg.people.email.find"
@@ -434,11 +442,17 @@ class _CallBodyLast:
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and (ctx.params or {}).get("name") in _TEAM_CALL_TOOLS:
+        name = (ctx.params or {}).get("name") if ctx.method == "tools/call" else None
+        if name in _TEAM_CALL_TOOLS or name == "call_result":
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if isinstance(content, dict) and "body" in content:
-                content["body"] = content.pop("body")
+            if isinstance(content, dict):
+                if content.get("downloads") is None:
+                    content.pop("downloads", None)
+                    if name == "call_result" and content.get("hint") is None:
+                        content.pop("hint", None)
+                if "body" in content:
+                    content["body"] = content.pop("body")
         return result
 
 
@@ -980,12 +994,14 @@ class ReviewOut(TypedDict, total=False):
     status: str | None
     mark_id: int | None
     detail: Any
+    hint: str | None
 
 
 class MarkOut(TypedDict, total=False):
     mark_id: int | None
     status: str | None
     detail: Any
+    hint: str | None
 
 
 class MarkItemIn(BaseModel):
@@ -1047,6 +1063,7 @@ class FeedbackOut(TypedDict, total=False):
     status: str | None
     error: str | None
     detail: Any
+    hint: str | None
 
 
 class HubPublishOut(TypedDict, total=False):
@@ -1101,6 +1118,7 @@ class CallOut(TypedDict, total=False):
     retry_after: str | None         # HTTP Retry-After, preserved where MCP cannot send that header
     endpoint_id: str | None
     replayed: bool | None           # answered from an earlier call with the same idempotency_key
+    downloads: list[DownloadOut] | None
     body: Any                       # provider JSON or text, or metadata for binary content
     cost_usd: float | None
     served_via: str | None          # "overflow:<aggregator>" when a treg-owned relay account served
@@ -1144,6 +1162,8 @@ class ResourcesOut(TypedDict, total=False):
 
 class CallResultOut(TypedDict, total=False):
     team: str | None
+    downloads: list[DownloadOut] | None
+    hint: str | None
     # Before `result`, so a client that cuts a long reply still shows how to narrow or page it.
     page: dict[str, Any] | None
     outline: dict[str, Any] | None
@@ -1296,6 +1316,12 @@ def _balance_autotopup_on(body: Any) -> bool:
     return isinstance(detail, dict) and detail.get("autotopup_enabled") is True
 
 
+def _retry_can_pass(detail: dict) -> bool:
+    """Whether waiting may help a call auto top-up is on for: a refill may come, or calls now
+    running may give back enough."""
+    return not detail.get("autotopup_held") or detail.get("retry_can_pass") is True
+
+
 def _refusal_code(body: Any) -> str | None:
     if not isinstance(body, dict):
         return None
@@ -1306,6 +1332,42 @@ def _refusal_code(body: Any) -> str | None:
     return code if isinstance(code, str) else None
 
 
+def _usd_exact(micro: int) -> str:
+    return f"${micro / 1_000_000:.6f}".rstrip("0").rstrip(".")
+
+
+def _balance_hint(detail: dict) -> str:
+    """What to do after a refusal for the team's balance, from the refusal's own figures: a call
+    larger than what is left does not stop the calls the balance still covers."""
+    need = detail.get("estimated_cost_micro") or detail.get("price_micro")
+    have = detail.get("balance_micro")
+    left = type(need) is int and type(have) is int and 0 < have < need
+    autotopup = detail.get("autotopup_enabled") is True
+    held = detail.get("autotopup_held") if autotopup else None
+    if not left and not held:
+        return _BALANCE_AUTOTOPUP_HINT if autotopup else _BALANCE_HINT
+    if held:
+        why = ("no automatic refill will come: the balance is not below the team's refill threshold"
+               if held == "above_threshold" else "the next automatic refill cannot start yet")
+        by_hand = ("add funds by hand or raise that threshold" if held == "above_threshold"
+                   else "add funds by hand")
+        fix = (f"Auto top-up is on, but {why}. This call can pass once calls now running finish, or after a "
+               "manual top-up: wait for `retry_after` before retrying it." if _retry_can_pass(detail) else
+               f"Do not retry this call: auto top-up is on, but {why}.")
+        fix += f" A team admin can {by_hand} under Team → Billing in the treg dashboard."
+    elif autotopup:
+        fix = ("Auto top-up is enabled, so wait for `retry_after` before retrying this call or ask a team "
+               "admin to check Team → Billing in the treg dashboard.")
+    else:
+        fix = "Do not retry this call until a team admin adds funds under Team → Billing in the treg dashboard."
+    if not left:
+        return ("The team's prepaid balance is not enough for this call. "
+                f"{fix} Free tools, available :free variants and tools marked own_key: true can still run.")
+    return (f"This call needs about {_usd_exact(need)} and the team's prepaid balance is {_usd_exact(have)}. "
+            f"{fix} Paid tools that need no more than the balance still run, and so do free tools, "
+            "available :free variants and tools marked own_key: true.")
+
+
 def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tuple[Any, str | None]:
     admitted_no = status == 403 and is_admission_refusal(headers, body)
     if status != 402 and not admitted_no:
@@ -1313,12 +1375,7 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tupl
     # The MCP surface cannot link to purchases of digital goods.
     body = _without_purchase_pointers(body)
     if is_balance_refusal(headers, body):
-        if _balance_autotopup_on(body):
-            return body, ("the team's prepaid balance is not enough for this call. Auto top-up is enabled, "
-                          "so wait for `retry_after` before retrying paid catalog calls or ask a team admin "
-                          "to check Team → Billing in the treg dashboard. Free tools, available :free variants "
-                          "and tools marked own_key: true can still run.")
-        return body, _BALANCE_HINT
+        return body, _balance_hint(body["detail"])
     if (status == 402 and headers.get("X-Treg-Error")
             and not headers.get("X-Treg-Idempotent-Replay") and _refusal_code(body) == "own_key_out_of_credit"):
         return body, ("Do not retry with this team key. The team's own provider account is out of credit. "
@@ -1359,7 +1416,7 @@ async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapp
         logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
         return
     if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
-                                       opening="Your team is out of treg credit.",
+                                       opening=user_notice.refusal_opening(out["body"]["detail"]),
                                        call_ref=out.get("call_id"))) is not None:
         # The SDK writes the text block in `out`'s order, not the schema's.
         notice, out["referral"] = offer
@@ -1772,8 +1829,13 @@ async def _teams(grant: _Grant) -> list[dict]:
 
 
 def _refusal(exc: HTTPException) -> dict:
-    """The body an HTTP route answers `exc` with."""
-    return token_refusal(exc.detail) or {"detail": exc.detail}
+    """Keep the member refusal and explain how to repair this MCP connection."""
+    if exc.detail in ("revoked key", "invalid token"):
+        return {"detail": exc.detail, "hint": _dead_mcp_key_problem()["hint"]}
+    refusal = token_refusal(exc.detail) or {"detail": str(exc.detail)}
+    if exc.detail == "disabled key":
+        refusal["hint"] = "To switch teams in MCP, replace the saved key or reconnect with OAuth. " + refusal["hint"]
+    return refusal
 
 
 def _db_tool(tool, *, status_key="status"):
@@ -1854,13 +1916,13 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *,
         return {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
     if problem:
         refused("org_lookup_failed", org_problem=problem)
-        return _team_org_problem(problem)
+        return problem
     return replace(grant, team=slug or grant.team)
 
 
 async def _run_call(token: str, grant: _Grant, request: httpx.Request, *,
                     client_name: str, invites: bool = False, variant: str | None = None,
-                    routed_async_wait_budget_s: float | None = None) -> mcp_calls.Reply:
+                    audio_limit: int = 0, routed_async_wait_budget_s: float | None = None) -> mcp_calls.Reply:
     """A call tool's `request` on the call road, as the member `grant` proves, with
     MCP's attribution and from the address of the MCP request: never as the request's own headers
     say."""
@@ -1868,7 +1930,7 @@ async def _run_call(token: str, grant: _Grant, request: httpx.Request, *,
         request, credential=grant.credential, org=grant.team,
         client=_client_info(token, client_name=client_name, invites=invites), end_user=_caller_end_user.get(),
         origin=Origin(ip=_caller_ip.get(), asn=_caller_asn.get()), app=_app(),
-        variant=variant, routed_async_wait_budget_s=routed_async_wait_budget_s)
+        variant=variant, audio_limit=audio_limit, routed_async_wait_budget_s=routed_async_wait_budget_s)
 
 
 _UNSAFE_SEGMENTS = frozenset({".", ".."})
@@ -1938,21 +2000,26 @@ def _response_mime(r: httpx.Response) -> str:
     return r.headers.get("content-type", "").partition(";")[0].strip().lower()
 
 
-def _body(r: httpx.Response, *, audio_hint: bool = False) -> Any:
+class _Binary(dict):
+    """Distinguish our receipt from a provider's JSON object with the same keys."""
+
+
+def _body(r: httpx.Response, *, binary_size: int | None = None) -> Any:
+    mime = _response_mime(r)
+    if binary_size is not None:
+        return _Binary(binary=True, content_type=mime[:255] or "application/octet-stream", bytes=binary_size)
     try:
         body = r.json()
     except (ValueError, RecursionError):
-        mime = _response_mime(r)
-        if not r.content or mime.endswith(("+json", "+xml")):
-            return r.text
-        if suppression_answer.media(mime) or mime in {"application/octet-stream", "application/pdf",
-                                                       "application/zip", "application/gzip"}:
-            summary = {"binary": True, "content_type": mime[:255], "bytes": len(r.content)}
-            if audio_hint and r.is_success and mime.startswith("audio/"):
-                summary["hint"] = ("For native MCP audio, use call_media(endpoint_id=..., body=...) with the "
-                                   "same headers. A new call may incur another charge.")
-            return summary
-        return r.text
+        if not r.content:
+            return ""
+        if not mcp_calls.binary_mime(mime):
+            try:
+                text = r.content.decode("utf-8")
+                return text if r.encoding == "utf-8" else r.text
+            except UnicodeDecodeError:
+                pass
+        return _Binary(binary=True, content_type=mime[:255] or "application/octet-stream", bytes=len(r.content))
     # A lone surrogate parsed out of an upstream's JSON makes the SDK's pydantic dump raise, and the
     # agent gets "Error serializing to JSON" with no body, call_id or cost for a call it paid for.
     # pydantic cannot write the escape, so the surrogate becomes U+FFFD (treg/jsontext.py).
@@ -1960,6 +2027,7 @@ def _body(r: httpx.Response, *, audio_hint: bool = False) -> Any:
 
 
 _DEAD_KEY_ERROR = "not signed in, or this token is invalid or expired"
+_DISABLED_KEY_ERROR = "not signed in because this MCP key is disabled"
 _PINNED_TEAM_ERROR_PREFIX = "the team named in this grant ("
 _NO_TEAMS_ERROR = "this account is not a member of any team"
 _AMBIGUOUS_TEAM_ERROR = "this account belongs to several teams and none is marked active"
@@ -1967,7 +2035,7 @@ _AMBIGUOUS_TEAM_ERROR = "this account belongs to several teams and none is marke
 
 def _org_failure_kind(problem: dict) -> str:
     error = problem.get("error")
-    if error == _DEAD_KEY_ERROR:
+    if error in (_DEAD_KEY_ERROR, _DISABLED_KEY_ERROR):
         return "dead_key"
     if isinstance(error, str) and error.startswith(_PINNED_TEAM_ERROR_PREFIX):
         return "team_unavailable"
@@ -1978,14 +2046,12 @@ def _org_failure_kind(problem: dict) -> str:
     return "org_lookup_failed"
 
 
-def _team_org_problem(problem: dict) -> dict:
-    if _org_failure_kind(problem) != "dead_key":
-        return problem
-    return {**problem, "hint": (
-        "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
-        "connection. Ask the user to re-authenticate and restart the MCP client. "
-        + problem["hint"]
-    )}
+def _key_problem(exc: HTTPException) -> dict:
+    refusal = _refusal(exc)
+    if "hint" not in refusal:
+        return _dead_mcp_key_problem()
+    error = _DISABLED_KEY_ERROR if exc.detail == "disabled key" else _DEAD_KEY_ERROR
+    return {"error": error, **refusal}
 
 
 def _compact_team_tool(*, description: str, annotations: ToolAnnotations):
@@ -2020,7 +2086,7 @@ def _read_tool_with_org_hint(*, description: str):
         @wraps(tool)
         async def invoke(*args, **kwargs):
             out = await tool(*args, **kwargs)
-            if isinstance(out, dict) and out.get("error") == _DEAD_KEY_ERROR:
+            if isinstance(out, dict) and out.get("error") and out.get("hint"):
                 return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
                                       structured_content=out)
             return out
@@ -2043,6 +2109,8 @@ def _dead_mcp_key_problem() -> dict:
     return {
         "error": _DEAD_KEY_ERROR,
         "hint": (
+            "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
+            "connection. Ask the user to re-authenticate and restart the MCP client. "
             "This MCP server holds its own saved key, separate from the CLI login, and that key is "
             "no longer valid. Run `treg update`, then `treg mcp install --oauth` (needs no login), "
             "restart the agent, then authorize treg in the client (Claude Code: `/mcp`, then "
@@ -2067,43 +2135,23 @@ async def _known_team(grant: _Grant) -> tuple[int, str] | None:
 
 
 async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | None]:
-    """Which team is this caller acting for? Returns `(org_id, slug, problem)`.
-
-    There are two kinds of token and they answer differently — a distinction that cost a production
-    bug here. A PER-ORG token (what `treg org agent-new` mints) has its org baked in and `/auth/me`
-    reports it. An IDENTITY token (what `treg login` gives, which is what most people actually hold)
-    belongs to a person who may be in several teams, so `/auth/me` reports no org at all and every
-    `/orgs/{id}/…` route needs to be told which one.
-
-    So: ask `/auth/me` first, then fall back to `/orgs` and take the active team — the same order
-    `cli._active_org_id` uses. When a person is in several teams and none is marked active, say so
-    and NAME them rather than silently picking one: reading the wrong team's balance is a confusing
-    answer, and spending from it would be worse.
-    """
+    """Return (org_id, current slug, problem). Only unpinned identities may use the active team."""
     if (known := await _known_team(grant)) is not None:
         return *known, None
-    # An OAuth grant already names its team — the human chose it at the consent screen. Re-deriving
-    # it here would ignore that decision and, for a person in several teams, ask a question that has
-    # already been answered.
     pinned = grant.team
     if pinned:
         try:
             orgs = await _teams(grant)
         except HTTPException as exc:
             if exc.status_code == 401:
-                # Dead team-pinned key (revoke-tokens / Default-key rotation / bad signature still
-                # carrying an org claim). The old answer said the TEAM was gone; the key is what died.
-                return None, None, _dead_mcp_key_problem()
+                return None, None, _key_problem(exc)
             orgs = []
-        for o in orgs:
-            if o.get("slug") == pinned:
-                return int(o["org_id"]), pinned, None
-            if o.get("active"):
-                # A Default key can still name the team's previous slug.
-                from .domain.identity import session
-
-                if (session.read_identity_claims(grant.credential) or {}).get("org") == pinned:
-                    return int(o["org_id"]), o["slug"], None
+        exact = [o for o in orgs if o.get("slug") == pinned]
+        if len(exact) == 1:
+            return int(exact[0]["org_id"]), exact[0]["slug"], None
+        prev = [o for o in orgs if o.get("previous_slug") == pinned]
+        if len(prev) == 1:
+            return int(prev[0]["org_id"]), prev[0]["slug"], None
         return None, None, {"error": f"{_PINNED_TEAM_ERROR_PREFIX}{pinned}) is no longer available"}
 
     try:
@@ -2114,12 +2162,14 @@ async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | No
         return int(me.org_id), me.org, None
 
     try:
-        orgs, status = await _teams(grant), 200
+        orgs = await _teams(grant)
     except HTTPException as exc:
-        orgs, status = [], exc.status_code
-    if status == 401 or (me is None and not refused):
+        if exc.status_code == 401:
+            return None, None, _key_problem(exc)
+        orgs = None
+    if me is None and not refused:
         return None, None, _dead_mcp_key_problem()
-    if status != 200:
+    if orgs is None:
         return None, None, {"error": "could not read the teams for this token"}
     if not orgs:
         return None, None, {"error": _NO_TEAMS_ERROR}
@@ -3967,7 +4017,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             "route_outcome": route_outcome if route_outcome in ("hit", "weak", "miss", "pending", "error") else None,
             "hit": outcome.get("routed_hit"),
         }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
-    out["body"] = _body(r, audio_hint=True)
+    out["body"] = _body(r, binary_size=reply.binary_size)
     if out.get("replayed"):
         out["hint"] = ("this is the stored answer from the earlier call with the same "
                        "idempotency_key — nothing was charged for it")
@@ -4071,10 +4121,18 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             and not (headers or authorization_method or "content" in kw or "files" in kw)):
         _call_routed_guidance(out, r, cat, query_pairs, kw.get("json"), max_cost_usd=max_cost_usd)
     _call_alternatives_guidance(out, r, ep, outcome=outcome, token=token, slug=slug, ctx=ctx)
+    if r.is_success:
+        await _answer_files(out, reply, ctx=ctx, token=token)
+        if (isinstance(out["body"], _Binary) and _response_mime(r).startswith("audio/")
+                and not out.get("downloads") and reply.answer_copy is None):
+            out["body"]["hint"] = ("For native MCP audio, use call_media(endpoint_id=..., body=...) with the "
+                                    "same headers. A new call may incur another charge.")
     if (response_fields or (
             get_settings().mcp_call_projection_rate > 0 and r.is_success and len(r.content) >= 32 * 1024)):
         await _finish_call_projection(out, r, response_fields, ep, token=token, slug=slug, method=method,
                                       query=query_pairs, body=(form, uploads) if "files" in kw else the_body)
+    if r.is_success and not isinstance(out["body"], _Binary):
+        _large_answer_hint(out, r, ctx)
     # Clients that truncate the reply still see the receipt and recovery guidance.
     out["body"] = out.pop("body")
     return out
@@ -4090,7 +4148,7 @@ def _projection_skip_reason(out: dict, r: httpx.Response) -> str | None:
         return "async_pending"
     if out.get("result_state") == "empty" or route_outcome == "miss":
         return "empty"
-    if not isinstance(out["body"], (dict, list)):
+    if isinstance(out["body"], _Binary) or not isinstance(out["body"], (dict, list)):
         return "not_json"
     if len(r.content) > 8 * 1024 * 1024:
         return "too_large"
@@ -4562,7 +4620,8 @@ def _call_refusal_guidance(out: dict[str, Any], reply: mcp_calls.Reply, ep: dict
         if hint:
             out["hint"] = hint
         if (r.status_code == 402
-                and is_balance_refusal(r.headers, out["body"]) and not _balance_autotopup_on(out["body"])):
+                and is_balance_refusal(r.headers, out["body"]) and not (
+                    _balance_autotopup_on(out["body"]) and _retry_can_pass(out["body"]["detail"]))):
             out.pop("retry_after", None)
     if (r.status_code == 404 and out.get("whose_error") == "treg"
             and r.headers.get("X-Treg-Error-Code") == "credential_missing"):
@@ -5142,8 +5201,9 @@ async def _call_media_impl(
     except httpx.InvalidURL:
         refused("invalid_url", team_slug=grant.team)
         raise
+    audio_limit = 128 * 1024 if _is_hosted_chat_client(ctx.headers, _client_name(ctx)) else 3 * 1024 * 1024
     reply = await _run_call(token, grant, mcp_calls.REQUESTS.build_request("POST", url, **kw),
-                            client_name="mcp", variant=variant)
+                            client_name="mcp", variant=variant, audio_limit=audio_limit)
     if forward_refusal := reply.outcome.get("forward_refusal"):
         refused(forward_refusal, team_slug=grant.team)
     response = reply.response
@@ -5153,16 +5213,19 @@ async def _call_media_impl(
     ep = cat.by_id.get(endpoint_id)
     _call_result_guidance(metadata, response, ep)
     mime = _response_mime(response)
-    if 200 <= response.status_code < 300 and mime.startswith("audio/"):
-        return CallToolResult(
-            content=[AudioContent(type="audio", data=base64.b64encode(response.content).decode(),
-                                  mimeType=mime)],
-            structuredContent=metadata,
-        )
-    document = _body(response)
+    if response.is_success and mime.startswith("audio/"):
+        await _answer_files(metadata, reply, audio=True)
+        content = [TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False))]
+        if response.content and len(response.content) <= audio_limit:
+            content.insert(0, AudioContent(type="audio", data=base64.b64encode(response.content).decode(),
+                                           mimeType=mime))
+        return CallToolResult(content=content, structuredContent=metadata)
+    document = _body(response, binary_size=reply.binary_size)
     _apply_async_receipt(metadata, response, document, cat, ep)
     _apply_opted_out_receipt(metadata, response)
     metadata["body"] = document
+    if response.is_success:
+        await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
     await _attach_referral_offer(metadata, response.status_code, response.headers, grant, ctx,
                                  token=token, tool="call_media")
@@ -5210,13 +5273,13 @@ async def _resources_list_impl(
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             listed = await provider_resource_app.list_for_caller(
                 await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
                 upstream_client=app.state.http, client_ip=_caller_ip.get() or "?", client_name="mcp")
         except HTTPException as exc:
-            return {"error": "could not list provider resources", "detail": _refusal(exc)}
+            return {"error": "could not list provider resources", **_refusal(exc)}
         except provider_resource_app.ResourceListFailed as exc:
             return {"error": "could not list provider resources", "detail": {"detail": exc.detail}}
         count = len(listed.resources)
@@ -5258,8 +5321,94 @@ def _is_hosted_chat_client(headers: Any, client_name: str = "") -> bool:
     headers = headers or {}
     ua = next((str(v) for k, v in headers.items() if k.lower() == "user-agent"), "").strip().lower()
     origin = next((str(v) for k, v in headers.items() if k.lower() == "origin"), "").strip().lower()
+    if client_name.strip().lower() in {"claude.ai", "chatgpt"} or ua.partition("/")[0] in {"claude-ai", "claude.ai", "chatgpt"}:
+        return True
     return (ua.startswith("openai-mcp/") or ua == "claude-user" or "claude-user/" in ua
             or origin == "https://claude.ai" or client_name.strip().lower() in ("claude-ai", "openai-mcp"))
+
+
+def _interactive_host(ctx: Context | None) -> str:
+    if ctx is None:
+        return ""
+    name, ua = _host_of(ctx, ctx.headers or {})
+    if _is_hosted_chat_client(ctx.headers, name):
+        return "chat"
+    for label in (name, ua):
+        agent = label.strip().lower().partition("/")[0]
+        if agent in {"codex", "codex-mcp-client", "codex_cli_rs"}:
+            return "codex"
+        if agent in {"claude-code", "claude code", "cursor", "cursor-vscode"}:
+            return "editor"
+    return ""
+
+
+_DOWNLOAD_HINT = "Give the user downloads[0].url or save it with curl. No token needed until expires_at."
+
+
+def _add_hint(out: dict, hint: str) -> None:
+    out["hint"] = f"{out['hint']} {hint}" if out.get("hint") else hint
+
+
+async def _answer_files(out: dict, reply: mcp_calls.Reply, *, ctx: Context | None = None,
+                        token: str = "", audio: bool = False) -> None:
+    body, call_id = out.get("body"), out.get("call_id")
+    binary = audio or isinstance(body, _Binary)
+    r, org_id = reply.response, reply.files_org_id
+    copy = reply.answer_copy
+    if call_id and org_id is not None and reply.files_provider:
+        if binary and copy is None and reply.binary_size is None and r.content:
+            raw = platform_answer_mask(reply.files_provider).mask(r.content)
+            copy = media_app.start_answer_copy(
+                org_id=org_id, call_id=call_id, content_type="application/octet-stream",
+                size=len(raw), body=raw, ttl_s=get_settings().answer_copy_ttl_s)
+        elif (isinstance(body, (dict, list)) and not binary and _interactive_host(ctx)
+              and output_experiments.arms(token).get("mcp_media_lift") == "lift"):
+            files = await mcp_files.lift(body, org_id=org_id, call_id=call_id, provider=reply.files_provider)
+            if files:
+                out["downloads"] = files
+                _add_hint(out, "Give the user the file URLs in downloads or save them with curl before expires_at.")
+                return
+    if not binary and len(r.content) <= get_settings().archive_max_body_bytes:
+        return
+    if call_id and reply.replay_org_id is not None:
+        ep = catalog_store.load().by_id.get(out["endpoint_id"].partition("?")[0])
+        if ep and not answer_copy_forbidden(ep):
+            copy = media_app.find_answer(call_id, org_id=reply.replay_org_id)
+    if copy is not None:
+        try:
+            row = await asyncio.wait_for(asyncio.shield(copy), timeout=mcp_files.COPY_WAIT_S)
+        except TimeoutError:
+            _add_hint(out, f"Still saving. Check call_result(call_id={call_id!r}) for the download link.")
+            return
+        except Exception:  # noqa: BLE001 - losing a download must not lose the paid answer
+            row = None
+        if row is not None:
+            out["downloads"] = [mcp_files.download(row)]
+            _add_hint(out, _DOWNLOAD_HINT)
+            return
+    if binary:
+        _add_hint(out, "Could not save the file. No download link was created." if copy is not None else
+                  "File storage is unavailable or disabled for this call. Use the CLI or HTTP for raw bytes.")
+
+
+def _large_answer_hint(out: dict, r: httpx.Response, ctx: Context | None) -> None:
+    if len(r.content) <= 40_000 or not (call_id := out.get("call_id")):
+        return
+    limit = {"chat": 100_000, "codex": 40_000}.get(_interactive_host(ctx))
+    if limit is None or len(r.content) <= limit:
+        return
+    body = out["body"]
+    if isinstance(body, str):
+        size = len(body)
+    elif out.get("projection", {}).get("applied") or any("path" in item for item in out.get("downloads", [])):
+        size = len(jsontext.dumps(body, separators=(",", ":")))
+    else:
+        size = len(r.content) if len(r.content) > 4 * limit else len(r.text)
+    if size > limit:
+        if isinstance(body, (dict, list)):
+            _add_hint(out, f"If cut off, use call_result(call_id={call_id!r}, fields=[...]) for selected JSON fields.")
+        else:
+            _add_hint(out, f"If cut off, use call_result(call_id={call_id!r}) and follow page.next_offset.")
 
 
 def _result_envelope_bytes(ctx: Context) -> int:
@@ -5356,7 +5505,10 @@ def _small_client_page_hint(out: CallResultOut, call_id: str, *, projected: bool
     metadata = dict(takewhile(lambda item: item[0] != "body_text", response.items()))
 
     def size(page: dict, outline: dict | None, text: str) -> int:
-        prefix = {"team": out["team"], "page": page}
+        prefix = {"team": out["team"]}
+        if out.get("downloads"):
+            prefix.update(downloads=out["downloads"], hint=out["hint"])
+        prefix["page"] = page
         if outline is not None:
             prefix["outline"] = outline
         prefix["result"] = {"response": {**metadata, "body_text": text}}
@@ -5494,7 +5646,7 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         if not token:
             outcome = "missing_token"
             return _need_token()
-        from .application.call_history import RESULT_PAGE_MAX_CHARS
+        from .application.call_history import RESULT_PAGE_MAX_CHARS, answer_copy
 
         if (fields is not None or max_items is not None) and not call_id:
             outcome = "invalid_params"
@@ -5516,12 +5668,12 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
             return {"error": "could not read the call" if call_id else "could not list recent calls",
-                    "detail": _refusal(exc)}
+                    **_refusal(exc)}
         end_user = _caller_end_user.get()
         if call_id:
             status, body = await _call_history(caller, end_user, call_id, offset=0 if projected else start,
@@ -5548,6 +5700,13 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                         body["note"] += f". Call task_status(call_id={candidate!r}) to check it."
             response = (body.get("response") or {}) if stored else {}
             text = response.get("body_text")
+            if stored and body.get("download_url") and end_user is None:
+                result = {"team": slug, "downloads": [{
+                    "url": body["download_url"], "mime_type": body["content_type"],
+                    "bytes": body["size_bytes"], "expires_at": body["expires_at"],
+                }], "hint": _DOWNLOAD_HINT, "result": _response_first(body)}
+                outcome = "ok"
+                return result
             if projected and stored:
                 if text is None:
                     outcome = "non_json"
@@ -5585,6 +5744,16 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                 _attach_projection_meta(page, missing, truncated)
             answer = _response_first(body)
             result = {"team": slug, "page": page, "result": answer}
+            if (page is not None and start == 0 and end_user is None
+                    and (page["next_offset"] is not None or _call_result_wire_bytes(result) > envelope_limit)):
+                try:
+                    async with asyncio.timeout(mcp_files.COPY_WAIT_S):
+                        copy = await answer_copy(caller, body)
+                except Exception:  # noqa: BLE001 - keep the authorized page on storage failure
+                    copy = None
+                if copy is not None:
+                    result = {"team": slug, "downloads": [mcp_files.download(copy)], "hint": _DOWNLOAD_HINT,
+                              "page": page, "result": answer}
             retry_hint = ""
             if page is not None:
                 retry_hint = _small_client_page_hint(result, call_id, projected=projected)
@@ -5611,7 +5780,8 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
                         pass
                     else:
                         page.update(_result_page(body, call_id, has_outline=True))
-                        result = {"team": slug, "page": page, "outline": outline, "result": answer}
+                        result["outline"] = outline
+                        result["result"] = result.pop("result")
                         retry_hint = _small_client_page_hint(result, call_id, projected=projected)
                         page["note"] += retry_hint
 
@@ -5751,7 +5921,7 @@ def _fit_task_status(out: TaskStatusOut, limit: int, *, stored_ref: str | None, 
 
 def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Mapping[str, str]) -> TaskStatusOut:
     errors = {
-        401: ("unauthorized", _team_org_problem(_dead_mcp_key_problem())["hint"]),
+        401: ("unauthorized", body.get("hint") or _dead_mcp_key_problem()["hint"]),
         403: ("forbidden", "Check that the credential can access the team that submitted the task."),
     }
     error, hint = errors.get(status, ("task_status_failed", "Check the task lookup error before retrying."))
@@ -5863,8 +6033,8 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
         grant = await _grant(token)
         _, slug, problem = await _resolve_org(grant)
         if problem:
-            problem = _team_org_problem(problem)
-            out.update(error=problem["error"], detail=_cap_task_detail(problem.get("teams") or problem["error"]),
+            detail = problem.get("detail") or problem.get("teams") or problem["error"]
+            out.update(error=problem["error"], detail=_cap_task_detail(detail),
                        hint=problem.get("hint", "Use a credential for the team that submitted the task."))
             outcome = "error:org_error"
             return out
@@ -5979,7 +6149,7 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
         if problem:
             usage.outcome = "org_error"
             usage.failure_kind = _org_failure_kind(problem)
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
@@ -5989,7 +6159,7 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
                 401: "member_unauthorized",
                 403: "member_forbidden",
             }.get(exc.status_code, "member_lookup_failed")
-            return {"error": "could not read the balance", "detail": _refusal(exc)}
+            return {"error": "could not read the balance", **_refusal(exc)}
         async with session_maker() as db:
             body = await billing.balance_of(db, caller)
         whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
@@ -6036,11 +6206,11 @@ async def my_tools(ctx: Context) -> MyToolsOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
-            return {"error": "could not list the team's tools", "detail": _refusal(exc)}
+            return {"error": "could not list the team's tools", **_refusal(exc)}
         async with session_maker() as db:
             tools = await access_policy.usable_tools_of(db, caller)
         whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)

@@ -22,7 +22,7 @@ from treg.application import evidence_retention, key_spend_rollup
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Org
+from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, Org, User
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -395,6 +395,24 @@ async def _swapped(whole_from: datetime, keep: str) -> None:
                 f"COMMENT ON TABLE callrecord IS '{json.dumps({partitions.NOTE_WHOLE_FROM: whole_from.isoformat()})}'"):
             await session.execute(text(statement))
         await session.commit()
+
+
+async def test_a_members_last_activity_is_kept_from_the_table_that_was_replaced(before_swap):
+    """`callrecord` no longer has it, and the member did nothing since the usage history began."""
+    from treg.application import call_usage_rollup
+    seen = utcnow_naive() - timedelta(days=90)
+    async with db.session_maker() as session:
+        session.add(user := User(email="idle@example.test"))
+        await session.flush()
+        session.add(Membership(user_id=user.id, org_id=before_swap, token_hash="idle", created_at=seen))
+        session.add(CallRecord(org_id=before_swap, user_email=user.email, tool_name="t", method="CHECKIN", path="/",
+                               status_code=200, kind="checkin", created_at=seen))
+        await session.commit()
+    await _swapped(utcnow_naive(), "false")
+    assert await _scalar("SELECT count(*) FROM callrecord WHERE kind = 'checkin'") == 0
+    await call_usage_rollup.refresh(db.session_maker)
+    assert (await call_usage_rollup.keep_last_seen(db.session_maker, db.session_maker, on_primary=True))["kept"] == 1
+    assert await _scalar("SELECT last_at FROM callusageday WHERE user_email = 'idle@example.test'") == seen
 
 
 async def test_a_recount_under_way_when_the_table_is_swapped_keeps_the_keys(before_swap, monkeypatch):

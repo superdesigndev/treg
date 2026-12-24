@@ -170,8 +170,9 @@ create that was paid for.
   latest 200 (the dashboard does, behind "Show ended"). Deleting one early moves `expires_at` to
   now. `view` adds `state`, `expires_at`, `seconds_left`, `details` and `paid_micro` to such a row
   only: every other resource keeps its shape.
-- **`paid_micro`** is the sum of `cost_charged_micro` over the calls that paid for it: its create and
-  each extension (`details.calls`, not shown). It is null when one of those records is missing.
+- **`paid_micro`** is what the ledger took for the calls that paid for it (`money.charged_micro`, a
+  charge still queued included): its create and each extension (`details.calls`, not shown). It is null
+  when one of them has no charge on record.
 - **The status read** uses the key of the treg account the row was made on (`key_slot`), not a team
   account, and keeps what it learns. Running out is what was paid for, so it warns of nothing.
 - **Every request about a sandbox carries the team's client code** (`client_header`,

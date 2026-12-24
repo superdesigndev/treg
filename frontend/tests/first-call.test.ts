@@ -2,6 +2,9 @@ import { afterAll, afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { markRaw, reactive } from 'vue'
 import tryItOut from '../src/agent-setup/TryItOut.vue?raw'
 import onboarding from '../src/state/onboarding.js'
+import tryTool from '../src/state/tryTool.js'
+import resources from '../src/state/resources.js'
+import catalog from '../src/state/catalog.js'
 import computed from '../src/state/onboardingComputed.js'
 
 vi.mock('../src/state/storage.js', () => ({ storageGet: vi.fn(), storageRemove: vi.fn() }))
@@ -162,4 +165,109 @@ test('a team switch clears the previous team’s block', async () => {
 test('Try it out gives instructions without a static connection status', () => {
   expect(tryItOut).not.toContain('Waiting for your agent')
   expect(tryItOut).toContain('Copy an example below and send it to your agent to get your first result.')
+})
+
+const example = { id: 'tikhub.tiktok.user.profile', provider: 'tikhub', method: 'GET', cost: { usd: 0.001 },
+  input: { queryParams: { uniqueId: { type: 'string', example: 'tiktok' } } }, test_request: { queryParams: { uniqueId: 'tiktok' } } }
+
+function browserCall(status: number, state: object = {}, answer: unknown = { user: 'tiktok' }, headers: object = {}) {
+  const api = vi.fn(async (path: string) => {
+    if (path === '/catalog/endpoints/tikhub.tiktok.user.profile') return { endpoint: example }
+    if (path.endsWith('/access')) return { tier: 'platform', estimated_cost_micro: 1000 }
+    if (path.endsWith('/first-call')) return { connected: true, first_call: { tool: example.id, at: '2026-12-01T00:00:00' } }
+    return []
+  })
+  const fetch = vi.fn(async (_url: string) => new Response(JSON.stringify(answer), { status, headers: { 'content-type': 'application/json', ...headers } }))
+  vi.stubGlobal('fetch', fetch)
+  const vm = page(api)
+  Object.assign(vm, resources, tryTool, { paramSections: catalog.paramSections, fmtExample: String, track: vi.fn(), headers: () => ({}),
+    loadBilling: vi.fn(), epTry: null, epTryFirst: false, epTryAuthMethods: [], firstCallBusy: false, firstCallErr: '', billing: null, ...state })
+  Object.defineProperties(vm, {
+    epTryVisibleParams: { get() { return this.epTryParams } },
+    firstCallRefusal: { get: computed.firstCallRefusal as any },
+    firstCallPriceMicro: { get: computed.firstCallPriceMicro as any }, firstCallShort: { get: computed.firstCallShort as any },
+  })
+  return { vm, api, fetch }
+}
+
+test('Run a first call here opens a priced example, calls nothing until Run, then shows the first call', async () => {
+  const { vm, fetch } = browserCall(200)
+  await vm.openFirstCall()
+  expect([vm.epTry.id, vm.epTryTab, vm.firstCallPriceMicro]).toEqual([example.id, 'manual', 1000])
+  expect(fetch).not.toHaveBeenCalled()
+  expect(vm.track.mock.calls).toEqual([['onboarding_first_call_opened', { from: 'start' }]])
+  await vm.runEpTry()
+  expect(vm.track.mock.calls.slice(1)).toEqual([['onboarding_first_call_run', { status: 200 }]])
+  expect(fetch.mock.calls[0]![0]).toBe('/call/tikhub.tiktok.user.profile?uniqueId=tiktok')
+  await vi.advanceTimersByTimeAsync(0)
+  expect(vm.startStage).toBe('first')
+})
+
+test('a refused browser call does not start the first-call watch', async () => {
+  const { vm, api } = browserCall(402)
+  await vm.openFirstCall()
+  await vm.runEpTry()
+  expect(vm.epTryStatus).toBe(402)
+  expect(api.mock.calls.some(([path]) => path.endsWith('/first-call'))).toBe(false)
+})
+
+test('the example says when the team cannot pay for it, and only then', async () => {
+  const billing = { org_id: 1, balance_micro: 0, autotopup: { enabled: false } }
+  const { vm } = browserCall(200, { billing })
+  await vm.openFirstCall()
+  await vi.advanceTimersByTimeAsync(0)
+  expect(vm.firstCallShort).toBe(true)
+  vm.billing = { ...billing, balance_micro: 1000 }
+  expect(vm.firstCallShort).toBe(false)
+  vm.billing = { ...billing, autotopup: { enabled: true } }
+  expect(vm.firstCallShort).toBe(false)
+  vm.billing = billing
+  vm.epTryAccess = { tier: 'credential' }   // the team's own key pays
+  expect([vm.firstCallPriceMicro, vm.firstCallShort]).toEqual([null, false])
+})
+
+test('an example that cannot be read says so, and a team switch while it loads opens nothing', async () => {
+  const { vm } = browserCall(200)
+  const read = vm.api
+  vm.api = vi.fn().mockRejectedValue({ status: 500 })
+  await vm.openFirstCall()
+  expect([vm.epTry, vm.firstCallErr, vm.firstCallBusy]).toEqual([null, 'The example could not be opened. Try again.', false])
+  vm.api = vi.fn().mockRejectedValue({ status: 404 })
+  await vm.openFirstCall()
+  expect(vm.firstCallErr).toBe('This server does not offer the example.')
+  vm.api = read
+  const opening = vm.openFirstCall()
+  vm.activeOrgId = 2
+  await opening
+  expect(vm.epTry).toBeNull()
+  expect(vm.track).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['a balance refusal', 402, { detail: { error: 'insufficient_balance', message: 'would cost more' } }, 'insufficient_balance', 'would cost more'],
+  ['a spend limit', 429, { detail: { error: 'member_spend_cap_reached', message: 'Ask a team admin.' } }, 'member_spend_cap_reached', 'Ask a team admin.'],
+  ['a policy rule', 403, { detail: 'blocked by a policy rule on you' }, '', 'blocked by a policy rule on you'],
+  ['a provider error', 500, { message: 'no' }, '', ''],
+])('%s keeps the server\'s own reason', async (_, status, answer, error, reason) => {
+  const { vm } = browserCall(status, {}, answer)
+  await vm.openFirstCall()
+  await vm.runEpTry()
+  expect(vm.firstCallRefusal).toEqual({ error, reason })
+  expect(vm.track).toHaveBeenLastCalledWith('onboarding_first_call_run', { status })
+})
+
+test('an answer with no match is marked, and the next run clears the mark', async () => {
+  const { vm } = browserCall(200, {}, {}, { 'X-Treg-Result-State': 'empty' })
+  await vm.openFirstCall()
+  await vm.runEpTry()
+  expect(vm.epTryEmpty).toBe(true)
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('offline')))
+  await vm.runEpTry()
+  expect(vm.epTryEmpty).toBe(false)
+  expect(vm.track).toHaveBeenLastCalledWith('onboarding_first_call_run', { status: 0 })
+})
+
+test('a member without access to the tool reads that, not a request for a key', () => {
+  const detail = 'a registered tool exists but your access is restricted — ask an admin'
+  expect(catalog.tryUnavailableMessage.call({ mkOauth: () => false } as any, example, { tier: 'restricted', detail })).toBe(detail)
 })

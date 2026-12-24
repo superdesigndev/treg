@@ -10144,8 +10144,8 @@ endpoints:
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.serp-google-events-live-advanced
-  status: broken
-  status_note: "DataForSEO's Google Events live function answers an internal error or 'This function temporarily unavailable' (50000/50304) on every task, so no call returns events. Use dataforseo.google.serp.organic or another events source until it is restored."
+  status: retired
+  status_note: "DataForSEO retired its Google Events API on 2026-09-15; no equivalent route remains."
   platform: google
   method: POST
   path: /serp/google/events/live/advanced
@@ -14755,6 +14755,8 @@ endpoints:
   provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-listings-api', checked: '2026-12-22', confidence: verified}
   reserve: {plugin: dataforseo.limit_held, max: '0.372'}
 - id: dataforseo.business-data-social-media-pinterest-live
+  status: retired
+  status_note: "DataForSEO ended its Pinterest API on 2026-09-16; no equivalent route remains."
   platform: pinterest
   method: POST
   path: /business_data/social_media/pinterest/live

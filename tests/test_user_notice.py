@@ -12,6 +12,8 @@ from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import Org
 
+from test_mcp import _call_tool, mcp_session
+
 ROOT = Path(__file__).resolve().parents[1]
 # Every skill built from skill.md; antigravity and treg-claude carry their own MCP-only skills.
 SKILLS = [ROOT / "src/treg/web/skill.md", ROOT / "skills/treg/SKILL.md", ROOT / "dsh/skills/treg/SKILL.md",
@@ -74,6 +76,24 @@ async def test_the_cli_402_opens_with_the_callers_referral_line(clients, broke, 
     assert detail["user_notice"].endswith(f"/?ref={code}&utm_source=cli")
     shown = [e["properties"] for e in await posthog_events("referral_offer_shown")]
     assert [(p["surface"], p["tool"]) for p in shown] == [("cli", "call")]
+
+
+@pytest.mark.parametrize("balance,opening", [
+    (0, "Your team is out of treg credit."),
+    (7, "Your team does not have enough treg credit for this call."),
+])
+async def test_the_line_opens_with_what_the_balance_is(clients, broke, balance, opening):
+    headers, org_id, _ = broke
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.balance_micro = balance
+        await db.commit()
+    cli = (await clients.get(f"/call/{EP}?aweme_id=7", headers={**headers, **CLI})).json()["detail"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": EP, "params": {"aweme_id": "7"}},
+                               token=headers["X-Treg-Token"])
+    assert cli["balance_micro"] == balance
+    assert cli["user_notice"].startswith(opening) and out["user_notice"].startswith(opening)
 
 
 @pytest.mark.parametrize("agent", ["python-httpx/0.28", "treg-sdk-python/0.4.0"])

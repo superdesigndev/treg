@@ -127,8 +127,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
     "application/key_spend_rollup.py": {API, "read_session_maker"},
-    # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
-    "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker usage rollup` and `usage keep-last-seen`; same reasoning as `worker.py`.
+    "application/call_usage_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
     "application/tag_spend_rollup.py": {API},
     "application/db_watch.py": {API},  # scheduled worker only
@@ -256,6 +256,7 @@ BACKGROUND_SITES = {
     "bootstrap.py:_lifespan.lifespan": "adsconv.worker",
     "bootstrap.py:create_app": "catalog observation refresh",
     "audit.py:_write_batch": "audit._flush",
+    "archive.py:_store_first": "archive._store/_touch",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
     "archive.py:_object_being_deleted": "archive._store/_touch",

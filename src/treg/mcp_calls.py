@@ -5,11 +5,14 @@ for it, with the attribution its entry gives it. The request's headers and body 
 and may ask for routing; they never speak for the caller or for treg, because nothing here reads
 identity, origin or attribution from them.
 
-The answer comes back as the `httpx.Response` `/call/` would have sent, which is what the tools
-render, with what the road learned about the call (`Reply.outcome`)."""
+The reply carries the HTTP status and headers, the body or drained file size, and what the
+road learned about the call (`Reply.outcome`)."""
 from __future__ import annotations
 
+import codecs
+from collections.abc import Awaitable
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Any
 from urllib.parse import parse_qsl, unquote
 
@@ -18,6 +21,8 @@ from fastapi import HTTPException
 
 from . import analytics, call_variant
 from .application import callers
+from .application import media as media_app
+from .application.call.settle import _buffer_limit, _truncated
 from .application.call.run import (
     CallCrashed,
     CallEnded,
@@ -36,6 +41,7 @@ from .application.call.types import (
     CallOptions,
     ClientInfo,
     FinalizationState,
+    GatewayFailed,
     Origin,
 )
 from .bootstrap_handlers import SATURATED, SATURATED_HEADERS, capture_call_intake_failure, token_refusal
@@ -43,6 +49,7 @@ from .domain.identity import api_keys as managed_keys
 from .ids import new_id
 from .infra import org_traffic
 from .infra.db import answers_db_busy
+from .models import Media
 from .routers import call_request, sponsored_forward
 from .routers.call import _translate_call_failure
 
@@ -65,6 +72,11 @@ class Reply:
     response: httpx.Response
     # What the road learned about the call that its answer does not say.
     outcome: dict[str, Any] = field(default_factory=dict)
+    binary_size: int | None = None
+    answer_copy: Awaitable[Media | None] | None = None
+    files_org_id: int | None = None
+    files_provider: str | None = None
+    replay_org_id: int | None = None
 
 
 class _Body:
@@ -84,7 +96,7 @@ class _Body:
 
 async def call(request: httpx.Request, *, credential: str, org: str, client: ClientInfo,
                end_user: str | None, origin: Origin, app: Any,
-               variant: str | None = None, routed_async_wait_budget_s: float | None = None) -> Reply:
+               audio_limit: int = 0, variant: str | None = None, routed_async_wait_budget_s: float | None = None) -> Reply:
     """Run `request`, a `/call/<rest>` request built by `REQUESTS`, on
     the running `app`, as the member `credential` and `org` resolve to. `client` and `end_user` are
     MCP's own: the request's headers never set them, past the user agent the provider receives.
@@ -95,10 +107,11 @@ async def call(request: httpx.Request, *, credential: str, org: str, client: Cli
         if variant is not None:
             reply = await _sponsored(call.method, call.rest, call.query, call.relayed, call.body,
                                      credential=credential, org=org, client=call.client, options=call.options,
-                                     origin=origin, app=app)
+                                     origin=origin, app=app, audio_limit=audio_limit)
             return reply, reply.outcome.get("forward_refusal")
         return await _member_call(call, credential=credential, org=org, origin=origin,
-                                  http=app.state.http, routed_async_wait_budget_s=routed_async_wait_budget_s)
+                                  http=app.state.http, audio_limit=audio_limit,
+                                  routed_async_wait_budget_s=routed_async_wait_budget_s)
     return await _run(request, run, client=client, end_user=end_user)
 
 
@@ -156,7 +169,8 @@ async def _run(request: httpx.Request, run, *, client: ClientInfo, end_user: str
 
 
 async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin,
-                       http: httpx.AsyncClient, routed_async_wait_budget_s: float | None = None) -> tuple[Reply, str | None]:
+                       http: httpx.AsyncClient, audio_limit: int,
+                       routed_async_wait_budget_s: float | None = None) -> tuple[Reply, str | None]:
     """A call as the member the credential proves, on the call road; with the failure kind its
     traffic log names. Raises `CallCrashed` for an exception treg did not expect."""
     path = call.path
@@ -172,7 +186,7 @@ async def _member_call(call: _Call, *, credential: str, org: str, origin: Origin
         return _intake_saturated(exc, call)
     if routed_async_wait_budget_s is not None:
         call = replace(call, options=replace(call.options, routed_async_wait_budget_s=routed_async_wait_budget_s))
-    return await _caller_call(call, caller, origin=origin, http=http)
+    return await _caller_call(call, caller, origin=origin, http=http, audio_limit=audio_limit)
 
 
 def _intake_saturated(exc: Exception, call: _Call) -> tuple[Reply, str]:
@@ -190,7 +204,7 @@ async def intake_saturated(request: httpx.Request, exc: Exception, *, client: Cl
 
 
 async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin,
-                       http: httpx.AsyncClient) -> tuple[Reply, str | None]:
+                       http: httpx.AsyncClient, audio_limit: int | None = None) -> tuple[Reply, str | None]:
     """A call as `caller`, on the call road; with the failure kind its traffic log names. Raises
     `CallCrashed` for an exception treg did not expect."""
     call_input = CallInput(
@@ -200,7 +214,7 @@ async def _caller_call(call: _Call, caller: CallerSnapshot, *, origin: Origin,
         origin=origin, client=call.client, options=call.options)
     try:
         return await run_call(call_input, http, exit_path=call.path, traffic=call.traffic,
-                              finish=_answered), None
+                              finish=partial(_answered, audio_limit=audio_limit)), None
     except (CallRefused, CallSaturated) as ended:
         return _ended(ended), ended.failure_kind
 
@@ -216,15 +230,55 @@ def _routed_outcome(context: CallContext | None) -> dict[str, int | bool | None]
     }
 
 
-async def _answered(result: CallResult) -> Reply:
-    answer = result.answer
+def binary_mime(mime: str) -> bool:
+    return (mime.startswith(("image/", "audio/", "video/")) and not mime.endswith(("+xml", "+json"))
+            or mime in {"application/octet-stream", "application/pdf", "application/zip", "application/gzip"})
+
+
+async def _read_content(stream, status: int, headers: httpx.Headers, audio_limit: int | None,
+                        *, free_stream: bool = False) -> tuple[bytes, int | None]:
+    mime = headers.get("content-type", "").partition(";")[0].strip().lower()
+    binary = audio_limit is not None and 200 <= status < 300 and binary_mime(mime)
+    limit = audio_limit if mime.startswith("audio/") else 0
+    decoder = codecs.getincrementaldecoder("utf-8")() if free_stream and not mime else None
+    size, chunks = 0, []
+    async for chunk in stream:
+        size += len(chunk)
+        if free_stream and size > media_app.ANSWER_MAX_BYTES:
+            raise _buffer_limit("File exceeds the MCP download limit. Fetch it with the CLI or HTTP")
+        if decoder and not binary:
+            try:
+                decoder.decode(chunk)
+            except UnicodeDecodeError:
+                binary = True
+        if binary and size > limit:
+            chunks.clear()
+        else:
+            chunks.append(chunk)
+    return (b"".join(chunks) if chunks else b""), size if binary and size else None
+
+
+async def _answered(result: CallResult, *, audio_limit: int | None = 0) -> Reply:
+    answer, context = result.answer, result.context
+    free_stream = audio_limit is not None and context.streaming_free_result
+    keep_buffer = context.answer_files_allowed and context.answer_copy is None and answer.spool is None
     try:
-        content = b"".join([chunk async for chunk in answer.body_stream])
+        content, binary_size = await _read_content(
+            answer.body_stream, answer.status, httpx.Headers(answer.raw_headers), None if keep_buffer else audio_limit,
+            free_stream=free_stream)
+        if (binary_size is not None or free_stream) and _truncated(answer, binary_size or len(content)):
+            raise GatewayFailed("stream_interrupted", status_code=502, detail="Incomplete file. Use the CLI or HTTP.")
+    except (httpx.TransportError, OSError) as exc:
+        raise GatewayFailed("stream_interrupted", status_code=502, detail="Incomplete response.") from exc
     finally:
         await answer.close()
-    context = result.context
     response = httpx.Response(answer.status, headers=list(await answer_headers(result)), content=content)
-    return Reply(response, _call_outcome(context))
+    caller = context.input.caller
+    replay = (context.replay_of and audio_limit is not None and context.input.options.end_user is None
+              and caller.org.archive_opt_out_at is None)
+    return Reply(response, _call_outcome(context), binary_size=binary_size, answer_copy=context.answer_copy,
+                 files_org_id=caller.org_id if context.answer_files_allowed else None,
+                 files_provider=context.provider, replay_org_id=caller.org_id if replay else None)
 
 
 def _call_outcome(context: CallContext) -> dict[str, Any]:
@@ -282,9 +336,9 @@ def _unstarted(status: int, detail: Any, *, method: str, path: str, rest: str, c
 
 
 async def _sponsored(method: str, endpoint_id: str, query: bytes, relayed, body: bytes, *, credential: str,
-                     org: str, client: ClientInfo, options, origin: Origin, app: Any) -> Reply:
+                     org: str, client: ClientInfo, options, origin: Origin, app: Any, audio_limit: int) -> Reply:
     """The answer to a sponsored call of `endpoint_id`, sent to the sponsored service through the
-    running `app`'s forward as `/call/` sends it and read whole."""
+    running `app`'s forward as `/call/` sends it."""
     auth = [(b"X-Treg-Token", credential.encode())] + ([(b"X-Treg-Org", org.encode())] if org else [])
     headers = [*relayed, *auth, *call_request.headers_of(client, options)]
     try:
@@ -293,7 +347,7 @@ async def _sponsored(method: str, endpoint_id: str, query: bytes, relayed, body:
     except sponsored_forward.Refused as refused:
         return _refused_forward(refused)
     try:
-        content = await answer.aread()
+        content, binary_size = await _read_content(answer.aiter_bytes(), answer.status_code, answer.headers, audio_limit)
     finally:
         await answer.aclose()
     kept = [(name, value) for name, value in answer.headers.raw if name.lower() not in _RELAYED_FROM_FORWARD]
@@ -305,7 +359,7 @@ async def _sponsored(method: str, endpoint_id: str, query: bytes, relayed, body:
         outcome = {"resolved_endpoint_id": endpoint_id, "reached_provider": signal.startswith("provider"),
                    "finalized": signal.endswith("-finalized"), "capability_pinned": False,
                    "own_tool_names": frozenset()}
-    return Reply(httpx.Response(answer.status_code, headers=kept, content=content), outcome)
+    return Reply(httpx.Response(answer.status_code, headers=kept, content=content), outcome, binary_size=binary_size)
 
 
 def _refused_forward(refused: sponsored_forward.Refused) -> Reply:

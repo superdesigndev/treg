@@ -15,7 +15,7 @@ from ..config import get_settings
 
 log = logging.getLogger("treg.clickhouse")
 
-TIMEOUT_S = 5       # one query, its wait for a slot included
+TIMEOUT_S = 5       # one query, every wait before it included
 _SLOTS = 4          # simultaneous queries of this process
 # Sent with every query, so that neither the server's nor the login's own settings can make an answer
 # shorter, take a value from a call's earlier copy, or change how an id or a time is written.
@@ -48,13 +48,14 @@ def _text(value: object) -> str:
     return text
 
 
-async def query(sql: str, params: dict[str, object], *, max_rows: int) -> list[list]:
-    """The rows of `sql`, whole or not at all. `{name:Type}` in it is filled from `params`."""
+async def query(sql: str, params: dict[str, object], *, max_rows: int, timeout_s: float) -> list[list]:
+    """The rows of `sql`, whole or not at all. `{name:Type}` in it is filled from `params`.
+    `timeout_s` is what is left of the read's `TIMEOUT_S`, the wait for a slot here included."""
     s = get_settings()
     form = {"query": (None, f"{sql} FORMAT JSONCompact"),
             **{f"param_{name}": (None, _text(value)) for name, value in params.items()}}
     try:
-        async with asyncio.timeout(TIMEOUT_S), _slots():
+        async with asyncio.timeout(timeout_s), _slots():
             async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
                 answer = await client.post(
                     s.old_calls_url, files=form,

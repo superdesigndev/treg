@@ -488,12 +488,13 @@ async def commit_loss_tolerant(session: AsyncSession) -> None:
 
 
 @asynccontextmanager
-async def autocommit_connection() -> AsyncIterator[AsyncConnection]:
-    """An API-pool connection on which each statement is its own transaction: the database commits
+async def autocommit_connection(*, background: bool = False) -> AsyncIterator[AsyncConnection]:
+    """An API-pool (or `background`-pool) connection on which each statement is its own transaction: the database commits
     it before it answers, so a row lock the statement takes is never held while this process gets
     back to the connection to send `COMMIT`. The pool restores the default isolation level on
     check-in."""
-    async with session_maker.kw["bind"].connect() as connection:
+    maker = background_session_maker if background else session_maker
+    async with maker.kw["bind"].connect() as connection:
         yield await connection.execution_options(isolation_level="AUTOCOMMIT")
 
 

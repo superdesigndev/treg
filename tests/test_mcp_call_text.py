@@ -99,7 +99,7 @@ async def test_only_compact_text_differs_from_the_plain_sdk_wire(clients, monkey
     assert pretty == to_json(out, indent=2, fallback=str).decode() and "\n  " in pretty
     result = compact.json()["result"]
     text = result["content"][0]["text"]
-    assert _check_compact(result, schema) == out
+    assert _check_compact(result, schema, omit_null=("downloads",)) == out
     assert "雪 café" in text
     assert len(text.encode()) < len(pretty.encode())
     assert compact.content == original.content.replace(to_json(pretty), to_json(text), 1)
@@ -130,7 +130,7 @@ async def test_call_text_preserves_nulls_errors_and_refusals(clients, monkeypatc
     if case == "hidden":
         assert "does not take 'response_fields'" in result["structuredContent"]["error"]
         return
-    out = _check_compact(result, schema)
+    out = _check_compact(result, schema, omit_null=("downloads",))
     if case == "null":
         assert out["body"] is None
     elif case == "payment":

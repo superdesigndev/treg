@@ -8512,6 +8512,9 @@ endpoints:
       kolId: '7048929565493690398'
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.douyin-xingtu-search-kol-v1
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24)."
+  superseded_by: tikhub.douyin-xingtu-search-kol-v2
   people_data: true
   added: '2026-07-28'
   platform: douyin
@@ -8949,6 +8952,9 @@ endpoints:
       range: 2
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.douyin-xingtu-v2-get-author-touch-distribution
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24)."
+  superseded_by: tikhub.douyin-xingtu-kol-touch-distribution-v1
   people_data: false
   added: '2026-07-28'
   platform: douyin
@@ -9010,6 +9016,8 @@ endpoints:
       order_by: platform_scores
   unverified: 'http 400: Request failed. Please retry. Check the docs below to verify your parameters, te'
 - id: tikhub.douyin-xingtu-v2-get-excellent-case-category-list
+  status: retired
+  status_note: "TikHub removed this route; no equivalent route remains (OpenAPI document fetched 2026-12-24)."
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -10218,6 +10226,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/tikhub.instagram-v1-fetch-cities.json
 - id: tikhub.instagram-v1-fetch-comment-replies
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24). The replacement takes `code_or_url`, not a media id."
+  superseded_by: tikhub.instagram-v2-fetch-comment-replies
   people_data: false
   added: '2026-07-28'
   platform: instagram
@@ -10463,6 +10474,9 @@ endpoints:
   example_response: examples/tikhub.instagram-v1-fetch-post-by-url-v2.json
   capability: instagram.post.detail
 - id: tikhub.instagram-v1-fetch-post-comments-v2
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24). The replacement takes `code_or_url`, not a media id."
+  superseded_by: tikhub.instagram-v2-fetch-post-comments
   people_data: false
   added: '2026-07-28'
   platform: instagram
@@ -10539,6 +10553,8 @@ endpoints:
   example_response: examples/tikhub.instagram-v1-fetch-search.json
   capability: instagram.search.general
 - id: tikhub.instagram-v1-fetch-section-posts
+  status: retired
+  status_note: "TikHub removed this route; no equivalent route remains (OpenAPI document fetched 2026-12-24)."
   platform: instagram
   method: GET
   path: /api/v1/instagram/v1/fetch_section_posts
@@ -20047,6 +20063,9 @@ endpoints:
   example_response: examples/tikhub.tiktok-web-fetch-explore-post.json
   capability: tiktok.feed.explore
 - id: tikhub.tiktok-web-fetch-general-search
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok-app-v3-fetch-general-search-result
   platform: tiktok
   method: GET
   path: /api/v1/tiktok/web/fetch_general_search
@@ -20426,6 +20445,9 @@ endpoints:
   example_response: examples/tikhub.tiktok-web-fetch-search-photo.json
   capability: tiktok.search.photos
 - id: tikhub.tiktok-web-fetch-search-user
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok-app-v3-fetch-user-search-result
   platform: tiktok
   method: GET
   path: /api/v1/tiktok/web/fetch_search_user
@@ -20462,6 +20484,9 @@ endpoints:
   example_response: examples/tikhub.tiktok-web-fetch-search-user.json
   capability: tiktok.search.users
 - id: tikhub.tiktok-web-fetch-search-video
+  status: retired
+  status_note: "TikHub removed this route (OpenAPI document fetched 2026-12-24)."
+  superseded_by: tikhub.tiktok.search.videos
   added: '2026-07-28'
   platform: tiktok
   method: GET

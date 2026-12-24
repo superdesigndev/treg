@@ -69,10 +69,18 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   half way, raise `OldCallsUnavailable`. The API answers it with 503 and `Retry-After`; nothing turns it
   into a shorter list or a 404.
 - **Bounded.** `infra/clickhouse.py` gives a query, its wait included, a few seconds, runs a few at a
-  time per process, and limits the rows. One team may hold only some of those places; a read over that
-  fails at once, as unavailable, and leaves the rest to other teams. The reads close their own
-  sessions first and their callers must hold no database connection and no report slot
-  (`infra.db.get_report_session`), so a slow ClickHouse delays only the requests that need it.
+  time per process, and limits the rows. One team may hold only some of those places.
+  A read over that waits for its turn, first come first served, for a fixed share of its time limit;
+  the query gets what is left. Past that share, or when too many of the team's reads wait already, it
+  fails as unavailable. So a client's parallel reads are answered, while one team neither takes every
+  place nor fills the process with waiting requests. The reads close their own sessions first and
+  their callers must hold no database connection and no report slot (`infra.db.get_report_session`),
+  so a slow ClickHouse, or the wait for a turn, delays only the requests that need old calls.
+- **Two log lines tell the two failures apart.** `ClickHouse query failed: <kind>` is ClickHouse (or its
+  places in this process), one line per query, and is what an operator should alert on.
+  `event=old_calls_team_limit reason=too_many_waiting|waited_too_long suppressed=<n>` is one team's own
+  limit: at most one a minute per process and reason, `suppressed` counting those not written since the
+  last. Neither names a team or a call.
 - **An erasure applies at once.** ClickHouse learns of a removal some minutes late, so each read looks
   its calls up in `callrecordremoval` and blanks the same columns. That table has no index on the
   team: it holds only erased calls and deleted teams, and is read only when old calls were returned.

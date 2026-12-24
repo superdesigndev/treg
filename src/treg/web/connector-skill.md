@@ -61,6 +61,10 @@ pass the decoded JSON as arguments to `call`. Follow the recovery hint for a sto
 which can name a routed child. For own-key tasks, use the result URL or the original
 `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
 
+When `downloads` is present, give the user the relevant `url` before `expires_at`.
+Anyone with the link can fetch it without a token. A marker in JSON names the file by
+its index in `downloads`. Large audio may arrive as a link alone.
+
 If a response timed out, dropped, or was truncated, check `call_result` first. Pass the `call_id`
 if you have it. Otherwise omit it to list recent calls and find the matching entry with
 `has_result`.

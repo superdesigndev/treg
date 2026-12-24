@@ -1,0 +1,121 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1922,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-releases: cli/cli · 20 releases read"
+      ]
+    },
+    "recipe": "github-releases",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AVXVLKbJ60OvJllVQzoeMj6kRd-bUYT6UZQ6FEEiCuIx_UlQKUltlHzz9H-G6Tsj_64QiR3TQZTDseYp6y70GqHf_aMj_Nt_nS4k3UPbAvZXn1nenLVI7RAPogfvNBeY2OfdAuIbVJ74doj94XwAL_CyDMIMldsZIGo3-TDTOPGl80jABg0SCOVJGBpEmxiZ-UR7",
+  "request_id": "req_a0601c150e0ecbd1",
+  "rows": [
+    {
+      "tag": "v2.108.0",
+      "name": "GitHub CLI 2.108.0",
+      "url": "https://github.com/cli/cli/releases/tag/v2.108.0",
+      "author": "github-actions[bot]",
+      "published": "2026-12-16T21:45:37Z",
+      "created": "2026-12-16T20:34:57Z",
+      "is_prerelease": false,
+      "target": "2f28d66fec4786d7e0fe6e549407932b73435b81",
+      "notes": "## Security\n\nTwo security vulnerabilities have been identified and fixed in this release. Users are advised to update `gh` to version `v2.108.0` as soon as possible.\n\n`gh codespace cp` could treat a local source filename beginning with `-` as an `scp` option instead of a path.\n\nSee https://github.com/cli/cli/security/advisories/GHSA-jxhj-jfw3-9f2v for more information.\n\nA committed manifest in a script extension could redirect `gh extension upgrade` into a different installed extension.\n\nSee htt… [4166 chars total]",
+      "downloads": 1152321,
+      "files": [
+        {
+          "content_type": "text/plain; charset=utf-8",
+          "digest": "sha256:4fd0bf8b248d6a2c9f8a2701af24241e577d0995c5bba6cdcc2e4cf81ed13cac",
+          "downloads": 123781,
+          "name": "gh_2.108.0_checksums.txt",
+          "size": 1971,
+          "updated": "2026-12-16T21:45:29Z",
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_checksums.txt"
+        },
+        {
+          "content_type": "application/x-debian-package",
+          "digest": "sha256:12bccbf21c9e85fc4a291a1cc701b875534f460433197ef4aa7924cfbe2d7554",
+          "downloads": 350,
+          "name": "gh_2.108.0_linux_386.deb",
+          "size": 14366756,
+          "updated": "2026-12-16T21:45:30Z",
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_386.deb"
+        },
+        "… 20 more item(s) truncated"
+      ]
+    },
+    {
+      "tag": "v2.107.0",
+      "name": "GitHub CLI 2.107.0",
+      "url": "https://github.com/cli/cli/releases/tag/v2.107.0",
+      "author": "github-actions[bot]",
+      "published": "2026-12-10T22:12:56Z",
+      "created": "2026-12-10T17:45:27Z",
+      "is_prerelease": false,
+      "target": "402901daf95f1035868ff9b3ca73ed4e5a9c9e5c",
+      "notes": "## Create SHA-256 repositories\n\nGitHub now supports SHA-256 Git repositories in [public preview](https://github.blog/changelog/2026-12-03-sha-256-git-repositories-are-now-in-public-preview/) on github.com and GHE.com. Use the new `--hash-algorithm` flag when creating a repository or extension:\n\n```shell\n# Create a repository that uses SHA-256 object IDs\ngh repo create my-project --private --hash-algorithm sha256\n\n# Create an extension repository that uses SHA-256 object IDs\ngh extension create -… [2880 chars total]",
+      "downloads": 950658,
+      "files": [
+        {
+          "content_type": "text/plain; charset=utf-8",
+          "digest": "sha256:2c8e0db538feb4f30477e1b160738de183f792a881cc646f07f2de64d1d244e7",
+          "downloads": 117147,
+          "name": "gh_2.107.0_checksums.txt",
+          "size": 1971,
+          "updated": "2026-12-10T22:12:50Z",
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_checksums.txt"
+        },
+        {
+          "content_type": "application/x-debian-package",
+          "digest": "sha256:ddc0f3b33470c8352d4b78494d928d48b8b49164c8bd23dac5ef3f73936e4194",
+          "downloads": 659,
+          "name": "gh_2.107.0_linux_386.deb",
+          "size": 14333798,
+          "updated": "2026-12-10T22:12:51Z",
+          "url": "https://github.com/cli/cli/releases/download/v2.107.0/gh_2.107.0_linux_386.deb"
+        },
+        "… 20 more item(s) truncated"
+      ]
+    }
+  ],
+  "took_ms": 1924,
+  "tool": "github-releases",
+  "usage": {
+    "credits": 0.99
+  }
+}

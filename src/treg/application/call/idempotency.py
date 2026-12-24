@@ -27,6 +27,7 @@ from ...infra.db import is_connection_lost, is_db_busy, is_recovery_conflict, re
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
 from ...timeutil import utcnow_naive
+from .. import media
 from .types import IdempotencyFailed, IdempotentReplay
 
 if TYPE_CHECKING:
@@ -271,6 +272,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
     trimmed = row.response_body is None and bool(row.archive_content_hash)
     return IdempotentReplay(
         body=row.response_body or b"",
+        answer_copy=row.response_body is None and not trimmed and 200 <= row.response_status < 300,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -508,6 +510,21 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
                                 charged_micro=replay.charged_micro, call_ref=replay.call_ref,
                                 route_variant=replay.route_variant)
+    return lost_replay(replay, key)
+
+
+async def open_answer_replay(replay: IdempotentReplay, org_id: int):
+    """Open the paid bytes only after intake has closed the claim session."""
+    try:
+        row = await media.find_answer(replay.call_ref, org_id=org_id)
+        if row is not None and (chunks := await media.open_body(row)) is not None:
+            return row.size, chunks
+    except Exception as exc:  # noqa: BLE001 - unreadable copies replay as 410
+        logging.getLogger("treg.idempotency").warning("answer copy unreadable: %s", type(exc).__name__)
+    return None
+
+
+def lost_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -603,7 +620,7 @@ def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, s
 
 async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body: bytes,
                             media_type: str, charged_micro: int, metered: bool,
-                            call_ref: str, terminal: bool = False,
+                            call_ref: str, terminal: bool = False, answer_copy: bool = False,
                             response_retention_forbidden: bool = False,
                             free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
@@ -630,6 +647,10 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)
+    elif keep and answer_copy:
+        # NULL without an archive pointer names the full answer by call_ref. A genuine
+        # empty upstream response is stored as b""; spool evidence is never an answer.
+        body = None
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 

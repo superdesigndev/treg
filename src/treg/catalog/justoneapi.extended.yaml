@@ -4099,6 +4099,9 @@ endpoints:
   example_response: examples/justoneapi.jd-get-item-detail-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
 - id: justoneapi.jd-get-item-detail-v2
+  status: retired
+  status_note: "Just One API offers this version only in its own dashboard, so an API call never returns a product."
+  superseded_by: justoneapi.jd-get-item-detail-v3
   provenance: null
   platform: jd
   method: GET
@@ -4438,6 +4441,8 @@ endpoints:
       shareUrl: https://p66-pro.a.yximgs.com/uhead/AB/2018/12/06/22/BMjAxODEyMDYyMjE2MjhfMTE1OTExMDU2NV8yX2hkNTI2XzE0OA==_s.jpg
   unverified: needs a real short share link ('https://v.kuaishou.com/'); no such link appears in any verified response, so it cannot be generated from catalog data
 - id: justoneapi.linkedin-get-company-employees-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.company.people
   platform: linkedin
   method: GET
@@ -4465,6 +4470,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.linkedin-get-company-employees-v1.json
 - id: justoneapi.linkedin-get-post-comments-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.post.comments
   platform: linkedin
   method: GET
@@ -4507,6 +4514,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.linkedin-get-post-comments-v1.json
 - id: justoneapi.linkedin-get-post-reactions-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.post.reactions
   platform: linkedin
   method: GET
@@ -4564,6 +4573,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.linkedin-get-user-detail-v1.json
 - id: justoneapi.linkedin-get-user-posts-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.user.posts
   platform: linkedin
   method: GET
@@ -4596,6 +4607,8 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/justoneapi.linkedin-get-user-posts-v1.json
 - id: justoneapi.linkedin-search-user-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   added: '2026-07-28'
   capability: linkedin.search.people
   platform: linkedin

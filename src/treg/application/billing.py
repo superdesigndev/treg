@@ -64,7 +64,7 @@ from ..infra.db import session_maker
 from ..domain.identity.access import Caller, role_at_least
 from ..domain.identity import promotions
 from .call import allowance as call_allowance
-from . import affiliate_bonus, affiliates, enterprise_sso
+from . import affiliate_bonus, affiliates, enterprise_sso, lifecycle_email
 
 
 
@@ -2231,6 +2231,9 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
         "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
+        # The dashboard's idle-card banner shows below this balance; 0 while it is off.
+        "refused_banner_below_micro": (lifecycle_email.EMPTY_BELOW_MICRO
+                                       if s.balance_refused_banner_enabled else 0),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
         # exists once someone has paid — so the button stays hidden rather than 422-ing a new team.
         "portal": configured() and bool(org.stripe_customer_id),
@@ -2253,6 +2256,7 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
             "month_spend_usd": ledger.usd(spent),
             "cap_reached": autotopup_cap_reached(prefs, spent),
             "disabled_reason": org.autotopup_disabled_reason,
+            "disabled_message": email_mod.autotopup_declined_text(org.autotopup_disabled_reason) or None,
             "failures": int(org.autotopup_failures or 0),
             "last_attempt_at": org.autotopup_last_attempt_at.isoformat() if org.autotopup_last_attempt_at else None,
             "recovery_payment_intent": org.autotopup_recovery_pi,

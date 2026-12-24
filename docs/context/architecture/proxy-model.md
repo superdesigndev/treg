@@ -1086,7 +1086,9 @@ archived under the submission's call id.
 zero estimate, a required fetch ownership rule and no submission, owned poll or produced-resource
 evidence, never on a row marked `echoes_credential` or one whose `provider_cost` names only `hide`. Their successful GETs bypass `_buffer_response` (ownership is still checked before relay)
 and stream in full with headers (including Range) through the router's close-once lifecycle. Audit
-size is unknown, not zero; nothing is archived or kept for replay, and the claim is released. In
+size stays unknown and the claim is released. Eligible streams can write a temporary
+[answer copy](media.md#private-answer-copies) as they pass. Only a complete stream publishes
+a copy. A partial download, a disconnect or exhausted disk budget leaves no copy. In
 the people opt-out's enforce mode a people row's is read whole and checked instead
 ([suppression](suppression.md#enforce-mode)).
 A free `kind: utility` row with no ownership rule or managed resource (a provider's reference
@@ -1120,8 +1122,9 @@ process. Such an endpoint declares `spooled_response: true`, and `_read_evidence
   classification and capacity signatures. A non-object body yields empty evidence; a `usage` basis
   then settles at its reserve.
 - Settlement runs before the response starts; the router relays the file in chunks with the
-  provider's headers and a recomputed `content-length`. Close returns the budget, and
-  `weakref.finalize` does so for a response dropped unclosed.
-- A spooled body is never archived or stored for replay; the audit row records the full size.
+  provider's headers and a recomputed `content-length`. Relay and background upload read at
+  independent offsets with `pread`. The last reader releases the file and its budget.
+- The audit row records the full size. A charged keyed call replays its private copy, or
+  answers 410 when unavailable. Settlement evidence alone cannot replay an answer.
   Non-2xx answers, own-key calls and routed children keep their existing paths.
   `tests/test_call_spool.py` covers the lifecycle.

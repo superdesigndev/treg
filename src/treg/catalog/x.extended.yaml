@@ -5104,6 +5104,8 @@ endpoints:
         note: A base32hex-encoded pagination token.
   capability: x.user.following
 - id: x.follow-user
+  status: retired
+  status_note: "X removed follows and likes from every self-serve API plan on 2026-04-20."
   added: '2026-07-28'
   kind: action
   platform: x
@@ -5176,6 +5178,8 @@ endpoints:
         note: A base32hex-encoded pagination token.
   capability: x.user.liked_posts
 - id: x.like-post
+  status: retired
+  status_note: "X removed follows and likes from every self-serve API plan on 2026-04-20."
   added: '2026-07-28'
   kind: action
   platform: x
@@ -5210,6 +5214,8 @@ endpoints:
       note: JSON body; see the operation's reference for its fields
   capability: x.post.like
 - id: x.unlike-post
+  status: retired
+  status_note: "X removed follows and likes from every self-serve API plan on 2026-04-20."
   added: '2026-07-28'
   kind: action
   platform: x
@@ -5715,6 +5721,8 @@ endpoints:
         required: false
   capability: x.user.timeline
 - id: x.unfollow-user
+  status: retired
+  status_note: "X removed follows and likes from every self-serve API plan on 2026-04-20."
   added: '2026-07-28'
   kind: action
   platform: x

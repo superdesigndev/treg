@@ -380,11 +380,17 @@ such scan queues every other query and the API pool empties into `503 treg_satur
 by primary key or a `(created_at, id)` watermark and move counts and cursor in one transaction. The
 cursor lock is a no-op UPDATE, because SQLite ignores `SELECT ... FOR UPDATE`. A new cursor deletes
 old day rows in the transaction that creates it, so a rebuild never adds to a previous history;
+`CallUsageDay` keeps the rows of days before the new history, which no count reads: they still say who was active then.
 `EndpointDayStat` is the exception, merged into instead, so delete its rows with its cursor. Call usage has no
 recount: audit is lossy by design. A report reads folded rows and the rows after the cursor in one
 statement, so both halves share a snapshot. With no cursor row (the worker never ran, as on a small
 self-hosted registry) reports aggregate `callrecord` live; with a cursor still catching up they say
 so (`ready: false`) instead of guessing. Team deletion clears a team's rollup rows.
+`treg-worker usage keep-last-seen` adds the last activity of each member and team idle since before
+`history_from`, as a day row from before it: no count reads that day, but "ever connected" and "last
+active" can once `callrecord` lets the old rows go. Run it before those rows are gone from both
+`callrecord` and `callrecord_legacy`. It reads the replica and refuses without one, unless told
+`--on-primary`, and writes a team's rows under its audit guard, so a deletion takes them too.
 
 **Columns that carry contracts:**
 
@@ -677,8 +683,10 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   (`idempotency_response_lost` with the charge when the ledger shows one, else
   `idempotency_outcome_unknown`). The key never runs again: a lapsed lease does not prove its
   owner stopped. Rows without a `call_ref` answer 409 until they expire.
-- An answer over `archive_max_body_bytes` is not stored; a terminal 410
-  `idempotency_response_too_large` is kept instead.
+- A completed 2xx with NULL `response_body` and no archive pointer looks up its
+  [answer copy](media.md#private-answer-copies) by `call_ref`. A real empty body is stored as
+  zero bytes. Missing copies return 410. A charged spool without a copy keeps a 410 receipt,
+  as does an answer over `archive_max_body_bytes` with no copy.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
 - `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then
@@ -783,7 +791,9 @@ transaction, committed by the server before it answers. Use it for one condition
 row many concurrent requests update, where the row lock would otherwise last until this process
 sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
 per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
-for the WAL flush.
+for the WAL flush. `background=True` takes the connection from the background pool; the archive's
+first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
+wait off for itself.
 
 ### Commits that do not wait for the WAL
 
@@ -793,6 +803,8 @@ The commit is still atomic and visible at once; a primary crash can take back on
 WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
 its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
 plainly.
+
+A single autocommit statement gets the same with `set_config('synchronous_commit', 'off', true)`.
 
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
@@ -971,6 +983,8 @@ one flat `exp_<factor>` property per applicable factor.
 On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
+With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
+in place of embedded media in a JSON answer.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
 including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
 factors.

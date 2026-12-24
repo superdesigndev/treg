@@ -14,13 +14,13 @@ import httpx
 from sqlmodel import select
 
 from ..config import PRIMARY_SLOT, get_settings, platform_setting_name
-from ..domain import provider_resources
+from ..domain import money, provider_resources
 from ..domain.catalog import store as catalog_store
 from ..domain.identity.access import Caller
 from ..infra import agentline_accounts, computesdk
 from ..infra.db import session_maker
 from ..infra.upstream.relay import tag_shared_client
-from ..models import CallRecord, ProviderResource
+from ..models import ProviderResource
 from ..timeutil import utcnow_naive
 from . import team_accounts
 from .call import resource_facts
@@ -195,19 +195,14 @@ async def list_for_caller(
 
 async def _paid(db, org_id: int, rows: list[ProviderResource]) -> dict[int, int]:
     """What the team paid for each resource with a lifetime: the calls that made and extended it.
-    One with a call whose record is missing is left out, never understated."""
+    From the ledger, which keeps every charge; `callrecord` can shed a row and lets old ones go.
+    One with a call that has no charge on record is left out, never understated."""
     calls = {row.id: refs for row in rows if (refs := provider_resources.paying_calls(row))}
     refs = sorted({ref for found in calls.values() for ref in found})
-    if not refs:
-        return {}
     charged: dict[str, int] = {}
     for start in range(0, len(refs), _PAID_REFS_PER_READ):
-        charged.update((await db.execute(
-            select(CallRecord.call_ref, CallRecord.cost_charged_micro).where(
-                CallRecord.org_id == org_id,
-                CallRecord.call_ref.in_(refs[start:start + _PAID_REFS_PER_READ]))
-        )).tuples().all())
-    return {row_id: sum(charged[ref] or 0 for ref in found) for row_id, found in calls.items()
+        charged |= await money.charged_micro(db, org_id, refs[start:start + _PAID_REFS_PER_READ])
+    return {row_id: sum(charged[ref] for ref in found) for row_id, found in calls.items()
             if all(ref in charged for ref in found)}
 
 

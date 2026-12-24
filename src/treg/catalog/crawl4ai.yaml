@@ -63,6 +63,24 @@ proposed_capabilities:
   web.monitor.budget.get: "Read the budget left for page monitors"
   web.monitor.version: "Read one version of a watched page"
   web.extract.estimate: Price a page scrape before running it
+  research.papers.citations: "List the papers that cite a paper, or the papers it cites"
+  research.search.authors: "Find researchers by name, with citations and h-index"
+  research.search.biomedical: "Search life-science papers (PubMed, PMC, preprints)"
+  hackernews.story.comments: "Get a Hacker News story with all its comments"
+  hackernews.user.profile: "Get a Hacker News account and its posts"
+  github.search.general: "Search GitHub repositories, users, issues, pull requests or commits"
+  github.repo.pull_requests: "List a repository's pull requests"
+  github.repo.commits: "List a repository's commits"
+  github.repo.contributors: "List a repository's contributors"
+  github.repo.releases: "List a repository's releases and their files"
+  bluesky.search.posts: "Search posts by keyword"
+  mastodon.hashtag.posts: "List public posts with a hashtag"
+  mastodon.user.profile: "Get an account's public profile and posts"
+  procurement.tenders.eu: "Search EU public tenders and contract awards (TED)"
+  procurement.tenders.nl: "Search Netherlands public tenders and contract awards (TenderNed)"
+  procurement.tenders.uk: "Search UK public contract notices and awards (Contracts Finder)"
+  procurement.tenders.fr: "Search France public tenders and contract awards (BOAMP)"
+  procurement.awards.us: "Search US federal contract awards (USAspending)"
 
 endpoints:
   # --- Account ------------------------------------------------------------------------------
@@ -5667,3 +5685,654 @@ endpoints:
     example_response: examples/crawl4ai.people.search.json
     added: '2026-10-31'
   # <<< lead
+  # --- Public data tools: papers, Hacker News, GitHub, Bluesky, Mastodon, Threads, tenders ----------
+  - id: crawl4ai.research.papers.citations
+    capability: research.papers.citations
+    platform: research
+    scope: any_account
+    method: POST
+    path: /tools/openalex-citations
+    name: Papers that cite a paper, or its references
+    summary: List the papers that cite a paper, or the papers it cites, from OpenAlex, with title, authors, journal,
+      date, citation count and an open access PDF link.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        work: {type: string, required: true, note: "the paper: a DOI, a doi.org link or an OpenAlex id (W3035965352); an unknown one answers 404", example: 10.1038/s41586-020-2649-2}
+        direction: {type: string, required: false, enum: [cited_by, references], note: "cited_by for the works that cite the paper, references for the works it cites; default cited_by", example: cited_by}
+        year_from: {type: string, required: false, note: "only works from this year or later, four digits; empty for no limit", example: '2024'}
+        year_to: {type: string, required: false, note: "only works from this year or earlier, four digits; empty for no limit", example: '2026'}
+        sort: {type: string, required: false, enum: [relevance, newest, most_cited], note: "relevance is most cited for their age first; default relevance", example: relevance}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "works in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours. Paging stops at OpenAlex's first 10,000 works: narrow the years to reach the others"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {work: 10.1038/s41586-020-2649-2, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.research.papers.citations.json
+  - id: crawl4ai.research.search.authors
+    capability: research.search.authors
+    platform: research
+    scope: any_account
+    method: POST
+    path: /tools/openalex-authors
+    name: Researchers by name, from OpenAlex
+    summary: Find researchers by name, ORCID or OpenAlex id, with institutions, works count, citations, h-index and
+      research topics.
+    note: "OpenAlex groups papers into authors by itself, so one person can have several records: compare institutions and topics before merging them."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "a person's name, or one exact id: an ORCID (0000-0002-1825-0097) or an OpenAlex author id (A5108093963); an unknown id answers 404", example: Geoffrey Hinton}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "researchers in one answer, best match first, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours; up to the first 10,000 authors"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: Geoffrey Hinton, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.research.search.authors.json
+  - id: crawl4ai.research.search.biomedical
+    capability: research.search.biomedical
+    platform: research
+    scope: any_account
+    method: POST
+    path: /tools/europepmc-search
+    name: Search life-science papers (Europe PMC, PubMed)
+    summary: Search life-science papers in Europe PMC (all of PubMed, PMC and preprints) with title, authors, journal,
+      date, abstract, citation count, MeSH terms and PDF link.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "words, \"quoted phrases\", AND, OR, NOT, or fields such as AUTH:\"Doudna J\"; a PMID, PMCID or DOI gives that one paper (404 when unknown) and the filters do not apply", example: crispr base editing}
+        source: {type: string, required: false, enum: [any, medline, preprint, pmc], note: "medline is PubMed; default any", example: medline}
+        year_from: {type: string, required: false, note: "only papers from this year or later, four digits; empty for no limit", example: '2024'}
+        year_to: {type: string, required: false, note: "only papers from this year or earlier, four digits; empty for no limit", example: '2026'}
+        open_access: {type: string, required: false, enum: ['true', 'false', any], note: "true for only open access papers, false for only the others; default any", example: 'true'}
+        sort: {type: string, required: false, enum: [relevance, newest, most_cited], note: "default relevance", example: relevance}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "papers in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: crispr base editing, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.research.search.biomedical.json
+  - id: crawl4ai.hackernews.story.comments
+    capability: hackernews.story.comments
+    platform: hackernews
+    scope: any_account
+    method: POST
+    path: /tools/hackernews-item
+    name: 'Hacker News: a story and all its comments'
+    summary: Get one Hacker News story with every public comment under it, the story first, then each comment with
+      author, whole text, parent, depth and reply count.
+    note: "The `top` order follows Hacker News' ranking, which moves with votes: read a thread in that order in one call, not across pages."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        item: {type: string, required: true, note: "a story or comment id, or its news.ycombinator.com/item link; a comment gives itself and the replies under it", example: '8863'}
+        sort: {type: string, required: false, enum: [thread, top, newest, oldest], note: "thread puts replies under their comment, oldest first; default thread", example: thread}
+        limit: {type: integer, required: false, min: 1, max: 1000, note: "rows in one answer, the story first, 1 to 1000; default 100", example: 20}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {item: '8863', limit: 5}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.hackernews.story.comments.json
+  - id: crawl4ai.hackernews.user.profile
+    capability: hackernews.user.profile
+    platform: hackernews
+    scope: any_account
+    method: POST
+    path: /tools/hackernews-user
+    name: 'Hacker News: an account and its posts'
+    summary: Get one Hacker News account (karma, about text, creation day) followed by its stories and comments, newest
+      first, with title, link, points and whole text.
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        username: {type: string, required: true, note: "the account name, upper and lower case as on the site, or its news.ycombinator.com/user link; an unknown one answers 404", example: pg}
+        posts: {type: string, required: false, enum: [all, stories, comments, none], note: "none gives the account row only; default all", example: all}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "rows in one answer, the account first, 1 to 100; default 30", example: 20}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {username: pg, limit: 5}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.hackernews.user.profile.json
+  - id: crawl4ai.github.search.general
+    capability: github.search.general
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-search
+    name: Search GitHub repositories, users, issues or commits
+    summary: Search GitHub for repositories, users, issues, pull requests or commits, one row per result in GitHub's
+      order, with stars, language, state, author and dates.
+    note: "GitHub stops at the first 1,000 results of a search: add qualifiers or a language to reach the others. Code search is not offered."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "words and GitHub's own qualifiers: stars:>100, user:unclecode, repo:cli/cli, location:berlin", example: web crawler}
+        type: {type: string, required: false, enum: [repositories, users, issues, pull_requests, commits], note: "what to search; default repositories", example: repositories}
+        language: {type: string, required: false, note: "only results in this programming language; empty for every language", example: Python}
+        sort: {type: string, required: false, enum: [best, stars, forks, updated, followers, repositories, joined, created, comments, author-date, committer-date], note: "best is GitHub's own order. Repositories: stars, forks, updated; users: followers, repositories, joined; issues and pull_requests: created, updated, comments; commits: author-date, committer-date; default best", example: stars}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "results in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '1.65', currency: credit, per: 1, unit: call, note: "treg's account price: 1.65 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: web crawler, language: Python, sort: stars, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.search.general.json
+  - id: crawl4ai.github.user.profile
+    capability: github.user.profile
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-user
+    name: A GitHub user or organisation profile
+    summary: Get one GitHub user's or organisation's public profile with name, bio, company, location, website,
+      followers, public repositories and its most starred repositories.
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        user: {type: string, required: true, note: "the login of a user or an organisation, or the profile URL; an unknown login answers not found", example: torvalds}
+        repositories: {type: integer, required: false, min: 0, max: 30, note: "how many of the most starred repositories to list, 0 to 30; 0 is faster; default 10", example: 5}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '1.65', currency: credit, per: 1, unit: call, note: "treg's account price: 1.65 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {user: torvalds, repositories: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.user.profile.json
+  - id: crawl4ai.github.repo.pull_requests
+    capability: github.repo.pull_requests
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-pull-requests
+    name: Pull requests of a GitHub repository
+    summary: List a GitHub repository's pull requests, newest first, with title, author, state, draft and merged marks,
+      branches, labels, reviewers, dates and whole text, or one pull request with its changed files.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name or the repository URL", example: cli/cli}
+        state: {type: string, required: false, enum: [open, closed, all], note: "closed includes merged ones; default open", example: open}
+        sort: {type: string, required: false, enum: [created, updated], note: "created for the newest first, updated for the last changed first; default created", example: created}
+        base: {type: string, required: false, note: "only pull requests into this branch; empty for every branch", example: trunk}
+        number: {type: string, required: false, note: "one pull request by its number, with its counts, who merged it and its changed files with patches (the first 300); an issue's number answers not found; empty or 0 for the list", example: '1'}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "pull requests in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, state: all, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.repo.pull_requests.json
+  - id: crawl4ai.github.repo.commits
+    capability: github.repo.commits
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-commits
+    name: Commits of a GitHub repository
+    summary: List a GitHub repository's commits, newest first, with sha, whole message, author, committer, dates, and
+      merge and signature marks, by branch, path, author or date range.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name or the repository URL", example: cli/cli}
+        branch: {type: string, required: false, note: "a branch, a tag or a commit to read from; empty for the main branch", example: trunk}
+        path: {type: string, required: false, note: "only commits that changed this file or folder; empty for the whole repository", example: README.md}
+        author: {type: string, required: false, note: "only commits of this GitHub login or app (dependabot[bot]); an unknown one answers not found; empty for everyone", example: mislav}
+        since: {type: string, required: false, format: date, note: "only commits from this day or later, YYYY-MM-DD (UTC); empty for no limit"}
+        until: {type: string, required: false, format: date, note: "only commits up to this day, the day counted, YYYY-MM-DD (UTC); empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "commits in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.repo.commits.json
+  - id: crawl4ai.github.repo.contributors
+    capability: github.repo.contributors
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-contributors
+    name: Contributors of a GitHub repository
+    summary: List the accounts that committed to a GitHub repository, most commits first, with login, commit count,
+      account type and picture.
+    note: "GitHub names about the first 500 contributors and leaves out commits whose email belongs to no account. For the largest projects (torvalds/linux) GitHub gives no list: the call says so within about 10 s, free."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name or the repository URL", example: cli/cli}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "accounts in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.repo.contributors.json
+  - id: crawl4ai.github.repo.releases
+    capability: github.repo.releases
+    platform: github
+    scope: any_account
+    method: POST
+    path: /tools/github-releases
+    name: Releases of a GitHub repository
+    summary: List a GitHub repository's releases, newest first, with tag, name, dates, author, whole notes and every
+      download file with its size, link and download count.
+    note: "A repository with tags but no release answers no rows."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name or the repository URL", example: cli/cli}
+        prereleases: {type: boolean, required: false, note: "false leaves out pre-releases, so a page can hold fewer rows than limit; default true", example: true}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "releases in one answer, 1 to 100; default 10", example: 5}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, limit: 2}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.github.repo.releases.json
+  - id: crawl4ai.bluesky.search.posts
+    capability: bluesky.search.posts
+    platform: bluesky
+    scope: any_account
+    method: POST
+    path: /tools/bluesky-search
+    name: Search Bluesky posts
+    summary: Search Bluesky posts by words, phrase, hashtag, author or site, with text, author, time, likes, reposts,
+      replies, quotes, links and media.
+    note: "Posts of accounts that ask not to be shown to logged-out visitors are left out."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "words, a \"quoted phrase\", #tag, from:handle, mentions:handle or domain:site; no until: in the text (use the until input)", example: open source}
+        sort: {type: string, required: false, enum: [latest, top], note: "latest is newest first; top is Bluesky's own order, its first 100 posts only; default latest", example: latest}
+        since: {type: string, required: false, note: "only posts from this date (YYYY-MM-DD, from 00:00 UTC) or a time with a zone; empty for no limit"}
+        until: {type: string, required: false, note: "only posts before this date (YYYY-MM-DD, 00:00 UTC) or a time with a zone; empty for no limit"}
+        author: {type: string, required: false, note: "only posts of this one handle; empty for everyone", example: bsky.app}
+        language: {type: string, required: false, note: "only posts in this language, a code such as en; empty for every language", example: en}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts in one answer, 1 to 100; default 25", example: 10}
+        cursor: {type: string, required: false, note: "the next page of older posts: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.65', currency: credit, per: 1, unit: call, note: "treg's account price: 0.65 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: open source, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.bluesky.search.posts.json
+  - id: crawl4ai.bluesky.user.profile
+    capability: bluesky.user.profile
+    platform: bluesky
+    scope: any_account
+    method: POST
+    path: /tools/bluesky-profile
+    name: A Bluesky account and its posts
+    summary: Get one Bluesky account (handle, name, bio, followers, following, post count, verified, joined) with its
+      posts, newest first, with text, time, likes, reposts, replies and media.
+    note: "The profile is repeated on every post row; an account with no post answers one row. An account that asks not to be shown to logged-out visitors answers not found."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        account: {type: string, required: true, note: "a full handle (bsky.app), a did: id or a bsky.app profile link", example: bsky.app}
+        include_replies: {type: boolean, required: false, note: "true also gives the account's replies to other people; default false", example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts in one answer, 1 to 100; default 25", example: 10}
+        cursor: {type: string, required: false, note: "the next page of older posts: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.45', currency: credit, per: 1, unit: call, note: "treg's account price: 0.45 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {account: bsky.app, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.bluesky.user.profile.json
+  - id: crawl4ai.bluesky.post.detail
+    capability: bluesky.post.detail
+    platform: bluesky
+    scope: any_account
+    method: POST
+    path: /tools/bluesky-post
+    name: A Bluesky post and its replies
+    summary: Get one Bluesky post and its reply thread, each reply right after the post it answers, with text, author,
+      time, likes, reposts, replies, quotes, links and media.
+    note: "Bluesky gives about the first 200 direct replies: past that the answer is marked `partial`. Replies of accounts that ask not to be shown to logged-out visitors are left out."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "the post's bsky.app link or its at:// address", example: https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l}
+        depth: {type: integer, required: false, min: 0, max: 100, note: "levels of replies to read: 0 for only the post, 1 for direct replies; default 6", example: 6}
+        limit: {type: integer, required: false, min: 1, max: 500, note: "rows in one answer, the post first, 1 to 500; default 100", example: 50}
+        cursor: {type: string, required: false, note: "the next page of the same thread: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.45', currency: credit, per: 1, unit: call, note: "treg's account price: 0.45 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {url: https://bsky.app/profile/bsky.app/post/3l6oveex3ii2l, depth: 1, limit: 5}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.bluesky.post.detail.json
+  - id: crawl4ai.mastodon.hashtag.posts
+    capability: mastodon.hashtag.posts
+    platform: mastodon
+    scope: any_account
+    method: POST
+    path: /tools/mastodon-hashtag
+    name: Mastodon posts with a hashtag
+    summary: List public Mastodon posts with one hashtag, newest first, with text, author, time, likes, reposts,
+      replies, language, hashtags, link, poll and media.
+    note: "A post has the same `id` on every server. When the server asked shows hashtags only to signed-in users, the answer says so."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        hashtag: {type: string, required: true, note: "one hashtag, with or without #", example: opensource}
+        server: {type: string, required: false, note: "the Mastodon server to ask; mastodon.social also lists posts from thousands of other servers; default mastodon.social", example: mastodon.social}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page of older posts: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.65', currency: credit, per: 1, unit: call, note: "treg's account price: 0.65 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {hashtag: opensource, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.mastodon.hashtag.posts.json
+  - id: crawl4ai.mastodon.user.profile
+    capability: mastodon.user.profile
+    platform: mastodon
+    scope: any_account
+    method: POST
+    path: /tools/mastodon-profile
+    name: A Mastodon account and its posts
+    summary: Get one Mastodon account (handle, name, bio, profile fields, followers, following, post count, joined)
+      with its posts, newest first, with text, time, likes, reposts and media.
+    note: "When the account's own server refuses visitors, the posts come from mastodon.social's copy: the answer is marked `partial` and `read_from` names the copy. The profile is repeated on every post row; an account with no post answers one row."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        account: {type: string, required: true, note: "the account as user@server (Mastodon@mastodon.social), or its profile link", example: Mastodon@mastodon.social}
+        include_replies: {type: boolean, required: false, note: "true also gives the account's replies to other people; default false", example: false}
+        include_reposts: {type: boolean, required: false, note: "true also gives the posts of others it reposted; default false", example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "posts in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page of older posts: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.45', currency: credit, per: 1, unit: call, note: "treg's account price: 0.45 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {account: Mastodon@mastodon.social, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.mastodon.user.profile.json
+  - id: crawl4ai.threads.post.detail
+    capability: threads.post.detail
+    platform: threads
+    scope: any_account
+    method: POST
+    path: /tools/threads-post
+    name: A Threads post and its first replies
+    summary: Get one Threads post, its author's follow-up posts and the first replies, with text, author, time, likes,
+      replies, reposts, quotes, link, pictures and videos.
+    note: "Threads shows a visitor about the first 20 replies and no next page: when replies are missing the answer is marked `partial`, and `replies` on the first row holds the full count."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        url: {type: string, required: true, note: "the post's link on threads.com or threads.net; a post that does not exist answers not found", example: https://www.threads.com/@zuck/post/DhD-7YKEjlC}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '1.65', currency: credit, per: 1, unit: call, note: "treg's account price: 1.65 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {url: https://www.threads.com/@zuck/post/DhD-7YKEjlC}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.threads.post.detail.json
+  - id: crawl4ai.procurement.tenders.eu
+    capability: procurement.tenders.eu
+    platform: procurement
+    scope: any_account
+    method: POST
+    path: /tools/ted-tenders
+    name: EU public tenders and awards (TED)
+    summary: Search public tenders and contract awards of the EU, EEA and Switzerland from TED, newest first, with
+      title, buyer, country, status, deadline, value, winners and CPV category.
+    note: "Title and description are in English when the notice has it, else in its official language; `language` says which."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "words that must all be in the title or the product name, in any EU language; empty for every notice", example: software}
+        country: {type: string, required: false, note: "the buyer's country as a two-letter code, or several with commas (NL,BE); empty for every country", example: 'NL,BE'}
+        status: {type: string, required: false, enum: [open, awarded, all], note: "open for notices that still take offers, awarded for contract awards; default open", example: open}
+        category_code: {type: string, required: false, note: "a CPV code (72000000) or its first digits (72 = IT services); empty for every kind", example: '72000000'}
+        min_value: {type: integer, required: false, min: 0, note: "only notices with a total value of at least this, in the notice's own currency; a notice with no total is left out; 0 for no limit", example: 100000}
+        published_from: {type: string, required: false, format: date, note: "only notices published on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only notices published on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "notices in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: software, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.procurement.tenders.eu.json
+  - id: crawl4ai.procurement.tenders.nl
+    capability: procurement.tenders.nl
+    platform: procurement
+    scope: any_account
+    method: POST
+    path: /tools/tenderned-tenders
+    name: Netherlands public tenders and awards (TenderNed)
+    summary: Search public tenders and contract awards of the Netherlands from TenderNed, newest first, with title,
+      buyer, status, deadline and CPV category, in the same columns as the other tender tools.
+    note: "TenderNed's list gives no value and no winner. A corrected notice is given once, the newest."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "words that must all be in the title; notices are nearly all in Dutch, so use Dutch words; empty for every notice", example: schoonmaak}
+        search_in: {type: string, required: false, enum: [title, text], note: "text also searches the description and the buyer's name; default title", example: title}
+        status: {type: string, required: false, enum: [open, awarded, all], note: "open for notices that still take offers, awarded for contract awards; default open", example: open}
+        category_code: {type: string, required: false, note: "a CPV code (72000000) or its first digits (72 = IT services); empty for every kind", example: '90900000'}
+        published_from: {type: string, required: false, format: date, note: "only notices published on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only notices published on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 50, note: "notices in one answer, 1 to 50; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: schoonmaak, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.procurement.tenders.nl.json
+  - id: crawl4ai.procurement.tenders.uk
+    capability: procurement.tenders.uk
+    platform: procurement
+    scope: any_account
+    method: POST
+    path: /tools/contracts-finder-tenders
+    name: UK public contracts and awards (Contracts Finder)
+    summary: Search public contract notices and awards in England from the UK government's Contracts Finder, last
+      updated first, with title, buyer, status, deadline, value in pounds, suppliers and CPV category.
+    note: "A call takes about 5 s; a very wide search (no query, no dates, search_in text) takes 20 to 45 s: narrow it, or send `timeout` below your client's limit."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "words that must all be in the title or the main category; empty for every notice", example: software}
+        search_in: {type: string, required: false, enum: [title, text], note: "text also searches the description, the buyer, all categories and the suppliers; default title", example: title}
+        status: {type: string, required: false, enum: [open, awarded, all], note: "open for notices that still take offers, awarded for contract awards; default open", example: open}
+        category_code: {type: string, required: false, note: "a CPV code (72000000) or its first digits (72 = IT services); empty for every kind", example: '72000000'}
+        min_value: {type: integer, required: false, min: 0, note: "only contracts of at least this value, in pounds; 0 for no limit", example: 100000}
+        published_from: {type: string, required: false, format: date, note: "only notices last published or updated on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only notices last published or updated on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "notices in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: software, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.procurement.tenders.uk.json
+  - id: crawl4ai.procurement.tenders.fr
+    capability: procurement.tenders.fr
+    platform: procurement
+    scope: any_account
+    method: POST
+    path: /tools/boamp-tenders
+    name: France public tenders and awards (BOAMP)
+    summary: Search public tenders and contract awards of France from BOAMP, the official bulletin, newest first,
+      EU-wide and smaller national notices, with title, buyer, department, status and deadline.
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "words that must all be in the title; notices are in French, so use French words (accents do not matter); empty for every notice", example: transport scolaire}
+        department: {type: string, required: false, note: "one French department number: 75, 2A or 974; empty for all of France", example: '75'}
+        status: {type: string, required: false, enum: [open, awarded, all], note: "open for notices that still take offers, awarded for contract awards; default open", example: open}
+        published_from: {type: string, required: false, format: date, note: "only notices published on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only notices published on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "notices in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: transport, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.procurement.tenders.fr.json
+  - id: crawl4ai.procurement.awards.us
+    capability: procurement.awards.us
+    platform: procurement
+    scope: any_account
+    method: POST
+    path: /tools/usaspending-awards
+    name: US federal contract awards (USAspending)
+    summary: Search contracts the US federal government awarded, from USAspending, last signed first, with title,
+      agency, recipient, value in dollars and NAICS category, in the same columns as the tender tools.
+    note: "Grants and loans are not included; awards are searchable from October 2007."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "a phrase in the award's text, category or recipient, the words in this order; empty for every award", example: cybersecurity}
+        agency: {type: string, required: false, note: "a department or agency by its full or short name (Department of Energy, NASA); empty for all", example: NASA}
+        recipient: {type: string, required: false, note: "the name of the company that got the award; empty for all", example: Accenture}
+        category_code: {type: string, required: false, note: "a NAICS code (541512) or its first digits (54); empty for every industry", example: '541512'}
+        min_value: {type: integer, required: false, min: 0, note: "only awards of at least this value, in dollars; 0 for no limit", example: 100000}
+        published_from: {type: string, required: false, format: date, note: "only awards signed on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only awards signed on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "awards in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-23', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: cybersecurity, limit: 3}}
+    verified: '2026-12-23'
+    added: '2026-12-23'
+    example_response: examples/crawl4ai.procurement.awards.us.json

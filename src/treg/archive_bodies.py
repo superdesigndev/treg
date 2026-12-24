@@ -98,7 +98,9 @@ class StorageReport:
             self.failure_phase = phase
             raise
         finally:
-            self.timings[phase] = (time.monotonic() - started) * 1000
+            # A phase entered twice (a recording that falls back) took both times.
+            self.timings[phase] = ((self.timings.get(phase) or 0.0)
+                                   + (time.monotonic() - started) * 1000)
 
     @asynccontextmanager
     async def wait(self, gate, phase):

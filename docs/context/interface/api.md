@@ -169,12 +169,14 @@ slug on start rides to the `signup_completed` event as `source`.
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
-After checking the code, membership and SSO, approval checks the selected team's live Default
-key state. A disabled key raises `default_key_disabled` internally. The response is 409 with
-`Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
+After checking the code, membership and SSO, approval refuses a suspended team with 403 and
+leaves the pairing pending. Both approval and `GET /auth/cli-token` check suspension before
+provisioning a Default key. A disabled key at approval raises `default_key_disabled` internally.
+The response is 409 with `Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
 still returns `pending`. The page links to Team > API Keys for that team and keeps
 the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
-teams without caching key availability in the picker.
+suspended teams last. The picker disables them without caching key availability and offers
+team creation only for an empty list.
 
 State lives in the database `Ephemeral` table so every worker and instance shares it. Approve
 locks the pairing row with a no-op update (works on PostgreSQL and SQLite), then commits the
@@ -205,10 +207,13 @@ an admin or owner enables it.
 has caught up once, and `charges` counts settle entries, not calls. A member sees only their own
 keys; the `unattributed` line is admin+.
 
-Agents (`POST /orgs/{id}/agents`): re-POSTing the same name rotates the token and leaves omitted
-fields as they are, so a rotation never changes limits. `connected` checks are one indexed
+Re-POSTing an agent's roster name to `POST /orgs/{id}/agents` rotates its token and preserves
+omitted settings. After a team rename, use the name shown by `GET /orgs/{id}/agents`. An
+ambiguous name or shared identity returns 409. Rotate by exact key ID in that case. If a new
+agent's address is already taken, choose another name. `connected` checks are one indexed
 existence query scoped to the live key, never a history scan; an old key's history cannot confirm
-a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
+a new key. For the days `callrecord` no longer holds whole (before `whole_from`), activity of its agent
+since the key was made, in `CallUsageDay`, answers instead: an agent has one live key at a time. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.
 
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
@@ -390,11 +395,11 @@ the provider.
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable`, `trial_allowance_unavailable` | A spend limit that applies to the call could not be read (the database pool timed out, a statement was cancelled, any other error): fail-closed, so no hold and no upstream request, and `Retry-After` jittered like `money_admission_timeout`. treg's own capacity, not the caller's limit: recorded `refused_by=capacity`, never `cap`, and logged once per call as `limit_check_unavailable check=<name> org_id=<id> cause=<db_busy|statement_timeout|error>`. A holdless $0 call is admitted instead (`limit_check_unavailable_admitted`). Not stored under `Idempotency-Key`. |
 | 499 `client_disconnected` | The caller closed its connection before treg read the request body; nothing held, nothing sent upstream. The answer reaches no one; it is logged as the caller-side `caller_disconnected` class, never as a 500. The same holds on the keyless payment road, before any payment is opened. A caller that hangs up while its body is already streaming to the provider is not this refusal. |
 | 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` (503) when the limit cannot be checked. |
-| 402 `insufficient_balance` | The team's balance cannot cover the reserve on treg's key; refused before any upstream request, nothing held, `Retry-After` set. `detail` carries `balance_micro` (the balance the dashboard and `GET /orgs/{id}/balance` show, the part in the team's allowance included), `estimated_cost_micro`, `topup_url`, `autotopup_enabled`, `provider`, `endpoint_id` and `recovery`. `recovery` is `{"action": "topup", "command": "treg topup"}`, or, for a team with a saved card and auto top-up off, `{"action": "enable_autotopup", "needs": "team_admin", "topup_url", "how"}`: information for a person, with no command, because turning it on takes a team admin and consent given in the dashboard or at a terminal. A hub tool's price refusal (`hub_price_unaffordable`) uses the same error with `tool_id`, `price_micro`, the same `balance_micro` and the same `recovery`, and no `Retry-After` ([money](../architecture/money.md) "The balance-empty mark"). |
+| 402 `insufficient_balance` | The team's balance cannot cover the reserve on treg's key; refused before any upstream request, nothing held, `Retry-After` set. `detail` carries `balance_micro` (the balance the dashboard and `GET /orgs/{id}/balance` show, the part in the team's allowance included), `estimated_cost_micro`, `topup_url`, `autotopup_enabled`, `autotopup_held` (only when auto top-up is on and no refill can follow: `above_threshold` or `waiting`), `retry_can_pass` (beside it: whether calls now running hold enough for this one to pass once they finish), `provider`, `endpoint_id` and `recovery`. `recovery` is `{"action": "topup", "command": "treg topup"}`, or, for a team with a saved card and auto top-up off, `{"action": "enable_autotopup", "needs": "team_admin", "topup_url", "how"}`: information for a person, with no command, because turning it on takes a team admin and consent given in the dashboard or at a terminal. A hub tool's price refusal (`hub_price_unaffordable`) uses the same error with `tool_id`, `price_micro`, the same `balance_micro` and the same `recovery`, and no `Retry-After` ([money](../architecture/money.md) "The balance-empty mark"). |
 | 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it, nor `campaign` credit unless its promo campaign allows video. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
 | 403 `funds_required`, `own_key_required` | An installed policy extension's `call_admission` point refused treg's money for this call ([policy extensions](../architecture/policy-extensions.md)); refused before any hold or provider request, never naming the rule. `funds_required` (a team that never bought credit) names `topup_url` and the own-key alternative, `own_key_required` only the own-key alternative. Not charged; `refused_by=policy`; MCP strips the top-up link. |
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
-| 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
+| 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. A charged spooled success replays from its answer copy or returns 410. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 | 400 `sponsored_not_offered`, `sponsored_unsupported`, `sponsored_over_cap`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, a request dearer than its pool covers per call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Every message but a short wait's names the paid call: the same id without the variant. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
@@ -407,6 +412,10 @@ The MCP call result mirrors these as fields (`result_state` and `call_template` 
 a routed call: `pro`, the default, or `flash` for the rules without a variant).
 An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
+Its `hint` stops every paid call only when nothing is left: with a positive `balance_micro` below what
+the call needs, it gives both figures and says the paid calls the balance covers still run
+(`_balance_hint`). With `autotopup_held` and `retry_can_pass` false it says not to retry and
+`retry_after` is left out.
 
 ### `Idempotency-Key` on `/call/`
 
@@ -485,6 +494,10 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
 see [suppression](../architecture/suppression.md#enforce-mode).
 
+A stored direct answer can return a temporary `download_url`, `content_type`, `size_bytes` and
+`expires_at` with `response: null`. Anyone with the link can read it. Keep it private and fetch
+it without a team token. Short JSON and text stay in `response.body_text`.
+
 For a routed call, pass the parent ID even if its own `has_result` is false. The result keeps the
 parent's identity and `children`. When `stored` is true, `response.body_text` holds the raw provider
 answer and `served_call_ref`, `served_endpoint_id` and `served_provider` name its source. Any
@@ -542,9 +555,10 @@ when it is not). See [agent payments](../architecture/agent-payments.md).
 **`X-Treg-Body-Encoding`** (`base64`, `gzip`, `base64+gzip`): CDN WAFs 403 bodies that match
 injection signatures, which skill recipes and proxied calls legitimately carry. The pure-ASGI
 `_BodyDecodeMiddleware` restores the bytes and fixes `content-length` before routing, so both
-Pydantic routes and the relay see plaintext; malformed is a clean 400. After delivering the
-decoded body it delegates later `receive()` calls to the original channel and forwards only a
-real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
+Pydantic routes and the relay see plaintext; malformed is a clean 400. It runs before
+authentication, so `gzip` may appear once and may expand to at most 32 MiB (413 past it). After
+delivering the decoded body it delegates later `receive()` calls to the original channel and
+forwards only a real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
 
 **Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD
 marketing pages to `public_url` only for anonymous visitors (`treg_session` is host-scoped). The

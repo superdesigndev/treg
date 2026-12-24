@@ -12,7 +12,7 @@ export default { components: { TikTokPostForm }, setup: useDashboard }
         <div class="bd" style="padding:16px 18px;overflow:auto">
           <template v-if="!isTikTokPost(epTry)">
           <p class="explain"><span class="mono">{{epTry.method||'GET'}} {{epTryDisplayPath}}</span><br>{{epTry.summary}}</p>
-          <p class="sub" v-if="epTryAccess" style="margin:0 0 12px">
+          <p class="sub" v-if="epTryAccess && firstCallPriceMicro==null" style="margin:0 0 12px">
             <template v-if="epTryAccess.tier==='anonymous'">◎ {{epTryAccess.detail||'No provider key needed — the verified public upstream route is free.'}}</template>
             <template v-else-if="epTryAccess.tier==='platform'">⚡ {{epTryAccess.detail||'No key needed — served on treg\'s key, billed to the team balance.'}}</template>
             <template v-else-if="epTryAccess.tier==='tool'||epTryAccess.tier==='credential'">🔑 Served with your team's own {{epTry.provider_display||epTry.provider}} credential — billed by the provider, not the team balance.</template>
@@ -78,7 +78,7 @@ treg login</pre></div>
             <div v-if="epTryAccess && !['anonymous','platform','tool','credential','routed'].includes(epTryAccess.tier)"
                  class="banner" style="margin:0">
               {{tryUnavailableMessage(epTry, epTryAccess)}}
-              <div style="margin-top:10px">
+              <div v-if="epTryAccess.tier!=='restricted'" style="margin-top:10px">
                 <button v-if="mkOauth(epTry.provider)" class="btn sm primary" @click="openProvider(epTry.provider); closeEpTry()">{{epTryAccess.action_label||endpointConnectLabel(epTry)}}</button>
                 <button v-else-if="mkKnown(epTry.provider)" class="btn sm primary" @click="goByok(epTry.provider)">🔑 Bring your own key</button>
               </div>
@@ -100,9 +100,21 @@ treg login</pre></div>
                 <label style="min-width:140px">Body (JSON)</label>
                 <textarea v-model="epTryBody" rows="6" style="width:100%;font-family:var(--mono);font-size:12px"></textarea>
               </div>
+              <p v-if="firstCallPriceMicro!=null" class="sub" style="margin:0 0 12px">Price: {{money(firstCallPriceMicro)}}, paid from your team's credit. A call the provider refuses is not charged.</p>
+              <div v-if="firstCallShort && !epTryResp" class="banner auth-warning" style="margin:0 0 12px">
+                <template v-if="signupCreditHeld">No signup credit was added to this account, so add credit before you run this. Write to dev@treg.to if you think this is a mistake.</template>
+                <template v-else>This team does not have enough credit for this call. Add credit before you run it.</template>
+                <div style="margin-top:10px"><button class="btn sm" @click="closeEpTry(); orgTab='billing'; go('orgs')">Add credit</button></div>
+              </div>
               <button class="btn primary" :disabled="epTryBusy" @click="runEpTry">{{epTryBusy?'Running…':'❯ Run'}}</button>
             </template>
             <div v-if="epTryResp" style="margin-top:14px">
+              <p v-if="epTryFirst && epTryStatus>=200 && epTryStatus<300" role="status" style="margin:0 0 12px">{{epTryEmpty ? 'The call ran, but the tool found no profile for this username.' : 'The call ran.'}} Below is the tool's real answer. Your agent can make the same call once it is set up.</p>
+              <div v-else-if="epTryFirst" class="banner auth-warning" role="alert" style="margin:0 0 12px">
+                <template v-if="epTryStatus===402 && firstCallRefusal.error==='insufficient_balance'">This team does not have enough credit for this call, so it did not run. <template v-if="!canAdmin">Ask a team admin to add credit.</template>
+                  <div v-if="canAdmin" style="margin-top:10px"><button class="btn sm" @click="closeEpTry(); orgTab='billing'; go('orgs')">Add credit</button></div></template>
+                <template v-else>The call did not work. {{firstCallRefusal.reason || 'See the details below.'}}</template>
+              </div>
               <div class="muted" style="font-size:12px;margin-bottom:6px">Result
                 <span class="badge" :class="epTryStatus>=200&&epTryStatus<300?'ok':'invalid'">{{epTryStatus}}</span>
                 · {{epTryMs}}ms<span v-if="epTryCost!=null"> · charged {{money(epTryCost)}}<span v-if="epTryCost===0 && epTryStatus>=200 && epTryStatus<300" :title="epTryAccess&&epTryAccess.tier==='anonymous'?'This verified public upstream route used no provider key and did not charge the team balance.':'The provider reported charging nothing for this call — usually its own cache serving a repeat lookup (look for cached: true in the response). You are billed exactly what the provider billed treg.'"> {{epTryAccess&&epTryAccess.tier==='anonymous'?'(free — no provider key ⓘ)':'(free — provider charged 0 ⓘ)'}}</span></span>
