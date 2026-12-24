@@ -852,7 +852,9 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
      put off days that this run then skips.
    - In a process of its own:
      `treg-worker catalog stats --bucket-timeout-seconds 180 --max-repair-seconds 3600 --max-dirty-buckets 200`.
-   - Look at the count again. If it is not 0, and `repair_failed` is not either, run it once more with a
+   - Look at the count again, and run it again until it is 0. A run that exits 0 with `repair_failed: 0`
+     can still leave old days: it takes no more than its number of days and its time, in the order they
+     fell due and not the oldest first. With `repair_failed` above 0 wait a minute and give the next run a
      longer bucket timeout. `repair_pending` counts later days too, which can still be repaired after the
      swap and get new markers all the time: only the count decides. Start the cron again only in step 17.
 
