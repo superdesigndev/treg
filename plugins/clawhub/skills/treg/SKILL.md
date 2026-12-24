@@ -39,10 +39,11 @@ or the CLI is enough.
 
    Never ask the human to paste a treg token into the chat or into a command.
 
-Everything runs in the **active team**: `treg org use <slug>` switches it, `treg invites` lists
-invitations and `treg accept <org-slug>` takes one. A new verified account gets $1.00 of credit once,
-on its first eligible team; aliases of one inbox share it. An account can be left without it:
-`treg balance` then says so, and calls need a top-up first.
+Everything runs in the **active team**, and a token reaches only that team's tools.
+`treg org use <slug>` switches it, `treg invites` lists invitations and `treg accept <org-slug>`
+takes one. A new verified account gets $1.00 of credit once, on its first eligible team; aliases of
+one inbox share it. An account can be left without it: `treg balance` then says so, and calls need a
+top-up first.
 
 **Over MCP** (`https://treg.to/mcp/`), tools replace the CLI:
 
@@ -141,7 +142,7 @@ billed; then a verified free public route; then treg's own account, billed to th
   `headers` on MCP `call`.
 - **Send each declared parameter in its declared type and range.** A refused one is a 400
   `catalog_parameter_invalid` naming it, not charged.
-- **Parallel calls are fine.** On a 429, send fewer at once.
+- **Parallel calls are fine.**
 
 Read `https://treg.to/calling.md` when you call over raw HTTP, point a client written for a provider's own API
 at treg, or meet an error or a charge this page does not explain.
@@ -156,8 +157,7 @@ batch loop. Report what each call cost and keep a running total within the agree
 
 - **What you were charged** is the header `X-Treg-Cost-Micro` (integer micro-USD; `cost_usd` over
   MCP; the CLI prints it on stderr), never anything in the provider's body. Keep `X-Treg-Call-Id` with
-  it: it is the id to quote, and `GET https://treg.to/calls/<call id>/result` returns an answer you lost. On a
-  generation task the amount is **reserved** until the task is done.
+  it: it is the id to quote, and `GET https://treg.to/calls/<call id>/result` returns an answer you lost.
 - **Read the `cost` block, not only the headline.** `per_call` is flat. `unit: row` is priced per
   returned row, and its `~$/call` assumes a 20-row page. `unit: target`, `domain` or `keyword` is
   priced per thing you ask about: a body listing ten domains pays for ten.
@@ -200,8 +200,6 @@ A list of people may come back without opted-out rows (`X-Treg-Opted-Out-Rows`),
 provider's cursor, never by counting rows.
 On a miss or provider failure, `X-Treg-Routed-Tool` (`routed_tool` over MCP) names a routed tool that
 falls back by itself.
-
-The full failure table, with what each one charged: `https://treg.to/calling.md`.
 
 ## Retrying without paying twice
 
@@ -258,8 +256,7 @@ Over HTTP that is `https://treg.to/call/<tool-name>/<path>`, or the upstream URL
 needs `X-Treg-Org: <team-slug>`. treg injects the credential and relays the rest unchanged.
 
 **Connect a key for catalog calls** with `treg connections connect --provider <provider>`: a consent
-screen for OAuth, a hidden prompt (or `--key-stdin`) for a key. From then on the team's calls to that
-provider use its key and are not billed.
+screen for OAuth, a hidden prompt (or `--key-stdin`) for a key.
 
 **Managed Auth: acting for your end users.** A product built on treg can let each of its end users
 connect their own account (Instagram, Search Console, ...) through treg's app, then call catalog
@@ -311,6 +308,4 @@ When the user asks:
 - **Keys are write-only.** No one can read a stored value back, you included. A tool may use a key a
   teammate shared with the team: you spend it without seeing it, and every call is logged against
   the token that made it.
-- **Everything is scoped to the active team.** A token reaches that team's tools and nobody else's.
-- **treg relays, it does not interpret.** A provider's status and body are the provider's truth.
 - More: `https://treg.to/llms.txt` (the overview) and the [tutorial](https://treg.to/tutorial.md).
