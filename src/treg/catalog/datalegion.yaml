@@ -79,49 +79,6 @@ endpoints:
     price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: every field. 1 credit for a match; a 404 not_found is free. Cheaper rows return fewer fields: .premium-no-contact, .base-contact and .base."}
     miss: {status: [404], means: "No person matches; free. About 1 s."}
 
-  - id: datalegion.people.email.find
-    added: '2026-12-05'
-    example_response: examples/datalegion.people.email.find.json
-    domain: contacts
-    capability: people.email.find
-    scope: any_account
-    people_data: true
-    method: POST
-    path: /person/enrich
-    name: Find a person's work email with their full record
-    summary: The full person record of someone who has a work email, from their LinkedIn URL, or their name and company; a person found without one is not billed. For the email alone, datalegion.people.email.find.work costs less.
-    input: &find_input
-      bodyType: json
-      body:
-        social_url: {type: string, required: false, note: "LinkedIn profile URL", example: "https://www.linkedin.com/in/satyanadella"}
-        email: {type: string, required: false}
-        first_name: {type: string, required: false}
-        last_name: {type: string, required: false}
-        full_name: {type: string, required: false, note: "matches with a company name; with a website, send first_name and last_name"}
-        company: {type: string, required: false, note: "company name, website or social URL"}
-        required_fields: {type: string, required: true, note: "work_email for this lookup; mobile_phone for a mobile. A match without it is dropped and not billed"}
-        include_fields: {type: string, required: false}
-      note: "The same lookup as datalegion.people.enrich; required_fields makes a person found without the field a free 404."
-    untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
-    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: 1 credit for a match that has the field; a 404 not_found is free."}
-    miss: {status: [404], means: "No person, or none with the asked-for field; free."}
-
-  - id: datalegion.people.phone.find
-    added: '2026-12-05'
-    example_response: examples/datalegion.people.phone.find.json
-    domain: contacts
-    capability: people.phone.find
-    scope: any_account
-    people_data: true
-    method: POST
-    path: /person/enrich
-    name: Find a person's mobile number with their full record
-    summary: The full person record of someone who has a mobile number, from their LinkedIn URL, email, or name and company; a person found without one is not billed. For the mobile alone, datalegion.people.phone.find.mobile costs less.
-    input: *find_input
-    untestable: "A real answer is a person's private email and phone; the example is Data Legion's sandbox record."
-    price: {value: '0.08', currency: USD, per: 1, unit: call, note: "Person Premium with contact data: 1 credit for a match that has the field; a 404 not_found is free."}
-    miss: {status: [404], means: "No person, or none with the asked-for field; free."}
-
   - id: datalegion.people.search
     added: '2026-12-05'
     verified: '2026-12-10'
