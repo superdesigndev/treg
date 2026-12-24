@@ -828,17 +828,39 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
 
 **Right before the release**, in a quiet hour
 
-7. The last `catalog stats` run printed `caught_up: true` and `repair_pending: 0`, the last
-   `spend rollup` and `usage rollup` printed `caught_up: true`, and none was held up by the replica. Both
-   of these are 0:
+7. The job that fills ClickHouse has read day S - 2 again since it ended, with the values that landed up
+   to a day after a call, and found it equal: from midnight until then ClickHouse shows them as they were.
+   The last `catalog stats`, `spend rollup` and `usage rollup` each printed `caught_up: true`, and none was
+   held up by the replica. This finds three rows, all true, and 0:
 
    ```sql
-   SELECT count(*) FROM apikeyspendcursor WHERE caught_up_at IS NULL;
+   SELECT 'spend', EXISTS (SELECT 1 FROM apikeyspendcursor WHERE id = 'ledger' AND caught_up_at IS NOT NULL)
+   UNION ALL SELECT 'usage', EXISTS (SELECT 1 FROM callusagecursor WHERE id = 'callrecord' AND caught_up_at IS NOT NULL)
+   UNION ALL SELECT 'catalog', EXISTS (SELECT 1 FROM endpointstatcursor WHERE id = 'callrecord' AND caught_up_at IS NOT NULL);
    SELECT count(*) FROM endpointstatdirty WHERE day < to_char(now() AT TIME ZONE 'UTC' - interval '2 days', 'YYYY-MM-DD');
    ```
 
    **Stop** if not: counts of days that are not copied whole can no longer be worked out. The upgrade
-   refuses while either is not 0. A later day can still be repaired after it. Never delete a cursor or a marker to get past it.
+   refuses while one of the four is not so. Never delete a cursor or a marker to get past it, nor add one.
+
+   That last count need not reach 0 by itself. `catalog stats` gives one endpoint and day 10 s, and a
+   large one fails every time. Then shortly before the release:
+   - Pause the `catalog stats` cron, let its run end, and wait a minute: a day that just failed is not
+     tried again sooner. A cron run beside this one would wait for its lock, count that as a failure, and
+     put off days that this run then skips.
+   - In a process of its own:
+     `treg-worker catalog stats --bucket-timeout-seconds 180 --max-repair-seconds 3600 --max-dirty-buckets 200`.
+   - Look at the count again. If it is not 0, and `repair_failed` is not either, run it once more with a
+     longer bucket timeout. `repair_pending` counts later days too, which can still be repaired after the
+     swap and get new markers all the time: only the count decides. Start the cron again only in step 17.
+
+   What that run holds up, for as long as it lasts: it locks the row of `endpointstatcursor` while it counts
+   one endpoint and day, so for up to the bucket timeout at a time. Only another `catalog stats` waits for
+   that row, without a limit; calls, audit rows and all readers of the catalog do not. An audit correction
+   of the very day it writes waits for that short write only. New calls are not folded meanwhile, and after
+   two hours without a fold the catalog shows reliability as unmeasured, so end it before then. Each count
+   is also one open transaction and a large read on the primary: vacuum cannot clean up behind it, and
+   the backfill, `tagspend rollup` and the upgrade wait for it. Let it end before step 11.
 8. If `TREG_API_DATABASE_URL` is set, first check the connection budget the processes log at startup
    against `max_connections`: the API pool needs direct connections for now. Then unset it and release
    that alone. **Stop** while a process with the old value still runs.
