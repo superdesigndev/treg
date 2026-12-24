@@ -83,6 +83,15 @@ def decided(status_code: int, hit: bool | None, outcome: str | None,
             empty or status_code >= 500 or status_code == 405)
 
 
+def found(hit: bool | None, outcome: str | None, hit_from: str) -> bool | None:
+    """Whether one answered row found something, for the hit rate; None = not decided. `hit_from`
+    is the endpoint's `results.hit_source`. Under `outcome` a miss recorded without one is left out
+    too, because the finds beside it were never recorded. `observed` spells the same rule in SQL."""
+    if hit_from == "adapter":
+        return hit
+    return {"hit": True, "miss": False}.get(outcome) if hit_from == "outcome" else None
+
+
 @dataclass
 class Tally:
     """The evidence about one endpoint, before any judgement is applied to it.
@@ -125,7 +134,8 @@ class Tally:
     def fold(self, *, status_code: int, created_at: datetime, duration_ms: int | None,
              hit: bool | None, cost_observed_micro: int | None, refused_by: str | None,
              verdict: str | None = None, rng: random.Random | None = None,
-             empty_fails: bool = False, outcome: str | None = None) -> bool:
+             empty_fails: bool = False, outcome: str | None = None,
+             hit_from: str = "adapter") -> bool:
         """Fold one audit row in. Returns False when the row is not evidence about the endpoint.
 
         Mirrors the predicates in `observed()` exactly; see its docstring for why each one is
@@ -141,6 +151,7 @@ class Tally:
             self.ok += 1
             if self.last_ok is None or created_at > self.last_ok:
                 self.last_ok = created_at
+        hit = found(hit, outcome, hit_from)
         if hit is not None:
             self.hit_decided += 1
             if hit:
@@ -423,8 +434,16 @@ async def observed(
     if not ids:
         return {}
     since = _now() - timedelta(days=days)
+    from .results import hit_source
     from .store import empty_is_failure
     strict = [e for e in ids if empty_is_failure(e)]
+    # `found`, in SQL: the adapter's `hit`, the row's own `outcome`, or nothing.
+    sources = {e: hit_source(e) for e in ids}
+    by_adapter = CallRecord.endpoint_id.in_([e for e in ids if sources[e] == "adapter"])
+    by_outcome = CallRecord.endpoint_id.in_([e for e in ids if sources[e] == "outcome"])
+    is_hit = or_(by_adapter & CallRecord.hit.is_(True), by_outcome & (CallRecord.outcome == "hit"))
+    is_miss = or_(by_adapter & CallRecord.hit.is_(False), by_outcome & (CallRecord.outcome == "miss"))
+    undecided = case((or_(is_hit, is_miss), 0), else_=1) == 1      # NULL-safe `not`
     # `decided`, in SQL: a row's own `outcome` first, else the status rule with `empty_fails`.
     in_strict = CallRecord.endpoint_id.in_(strict) if strict else false()
     legacy = CallRecord.outcome.is_(None)
@@ -446,14 +465,14 @@ async def observed(
             func.sum(case((bad, 1), else_=0)).label("bad"),
             # LAST OK means last SUCCESS, not the last call.
             func.max(case((good, CallRecord.created_at))).label("last_ok"),
-            # HIT RATE: the adapter's verdict (`hit`), plus — for per-success endpoints, which bill
-            # only when they found something — the provider's own zero-cost signal on rows written
-            # before the column existed. `per_success` says which endpoints the fallback applies to.
-            func.sum(case((CallRecord.hit.is_(True), 1), else_=0)).label("hits"),
-            func.sum(case((CallRecord.hit.is_not(None), 1), else_=0)).label("hit_decided"),
-            func.sum(case(((CallRecord.hit.is_(None)) & good
+            # HIT RATE: `found`, plus — for per-success endpoints, which bill only when they found
+            # something — the provider's own zero-cost signal on rows it leaves undecided.
+            # `per_success` says which endpoints the fallback applies to.
+            func.sum(case((is_hit, 1), else_=0)).label("hits"),
+            func.sum(case((or_(is_hit, is_miss), 1), else_=0)).label("hit_decided"),
+            func.sum(case((undecided & good
                            & (CallRecord.cost_observed_micro > 0), 1), else_=0)).label("paid_hits"),
-            func.sum(case(((CallRecord.hit.is_(None)) & good
+            func.sum(case((undecided & good
                            & (CallRecord.cost_observed_micro == 0), 1), else_=0)).label("free_misses"),
         )
         .where(CallRecord.endpoint_id.in_(ids), CallRecord.created_at >= since,

@@ -35,6 +35,7 @@ sources:
   - src/treg/mcp.py
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
+  - src/treg/alembic/versions/0169_one_sided_hit_evidence.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
@@ -986,7 +987,10 @@ team's own key are unaffected.
   enforces it.
 - **Hit rate** is the adapter's verdict on a completed result. Older synchronous per-success rows
   read a 2xx that cost nothing as a miss; async endpoints use only the terminal verdict, since a
-  found async result can cost zero credits.
+  found async result can cost zero credits. A tool whose miss is an error status, with no verified
+  adapter and no reported charge, has a `hit` on its misses only, so `results.hit_source` rates it by
+  its own `outcome`, or not at all when the row cannot tell an empty 2xx and its price does not
+  count every 2xx as a find. To give such a tool a rate, declare `miss.ok_when`.
 - **`miss` and `not_found` ride on the endpoint row**: a miss status means "asked and answered: no
   result"; `not_found` means the target does not exist, so every other provider can only find the
   same nothing and a routed call ends. Annotate only what the wire has demonstrated; `route.py`
