@@ -15,6 +15,19 @@ welcomeSetupFull(){ return TregAgentSetup.setupText(this.welcomeSetupCmd, this.w
 welcomeSetupMasked(){ return TregAgentSetup.setupText(this.welcomeSetupCmd, this.welcomeKey && this.activeSlugNow, this.welcomeKey, !this.startTokenShow); },
 welcomeSetupCopy(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.welcomeKey) : this.welcomeSetupFull; },
 welcomeSetupShown(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.welcomeKey, !this.startTokenShow) : this.welcomeSetupMasked; },
+// The example's price before it runs: the catalog's until this team's access answers, then the
+// server's own estimate. Null when treg's key does not serve it, so the team's credit is not spent.
+firstCallPriceMicro(){ if(!this.epTryFirst || !this.epTry) return null;
+      const access=this.epTryAccess, usd=(this.epTry.cost||{}).usd;
+      if(access) return access.tier==='platform' && access.estimated_cost_micro!=null ? access.estimated_cost_micro : null;
+      return usd==null ? null : Math.round(usd*1e6); },
+firstCallShort(){ const b=this.billing;
+      return this.firstCallPriceMicro!=null && !!b && b.org_id===this.activeOrgId
+        && !(b.autotopup&&b.autotopup.enabled) && b.balance_micro<this.firstCallPriceMicro; },
+// treg's own refusal of the example: its code and its words, empty for an answer that carries neither.
+firstCallRefusal(){ let d; try{ d=JSON.parse(this.epTryResp).detail; }catch(_){}
+      return typeof d==='string' ? {error:'', reason:d}
+        : {error:(d&&d.error)||'', reason:d&&typeof d.message==='string' ? d.message : ''}; },
 tryExamples(){ return TregAgentSetup.examples; },
 tryOauth(){ return TregAgentSetup.listedOauthGroups(this.providers); }
 }

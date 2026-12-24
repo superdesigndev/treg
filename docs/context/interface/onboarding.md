@@ -44,6 +44,12 @@ key, or this user has a live MCP OAuth grant for this team. That last signal sta
 exchange, so consent alone leaves the page waiting. "Connected" gives way to "First call made:
 <tool>" after the team's first successful call.
 
+Until the first call, "Run a first call here" (`openFirstCall`) opens the Try dialog on `FIRST_CALL_TOOL`,
+a flat-priced read with its request filled in, and shows its price; nothing is sent before Run. It is an
+ordinary `/call/` on the browser session, so it needs no key and is charged like any call. A refused one
+also counts as "Connected" (the server sees a call record with a caller), which is why that text does
+not say an agent did it. The example must stay cheap, flat-priced and served on treg's key.
+
 `pollFirstCall` reads on entry, then waits between reads for a bounded round. Leaving or switching
 teams cancels the round. Returning to a visible tab (`visibilitychange`) restarts an exhausted
 round without interrupting an active read. A 401, 403 or 404 blocks automatic retries for that

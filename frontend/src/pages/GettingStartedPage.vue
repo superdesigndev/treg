@@ -73,8 +73,15 @@ export default {
                 <section v-if="startStage" class="rd-setup-panel rd-agent-status" :class="'is-'+startStage" role="status" aria-live="polite">
                   <p class="rd-panel-label"><span class="rd-status-dot" aria-hidden="true"></span>{{startStage==='waiting' ? 'Waiting for your agent…' : startStage==='connected' ? 'Connected' : 'First call made' + (startProgress.first_call.tool ? ': ' + startProgress.first_call.tool : '')}}</p>
                   <p v-if="startStage==='waiting'" class="rd-token-help">{{startWatching ? 'Send the setup to your agent. This page updates by itself when your agent reaches treg.' : 'Nothing has reached treg yet.'}} <a v-if="!startWatching" href="#start" @click.prevent="pollFirstCall()">Check again</a></p>
-                  <p v-else-if="startStage==='connected'" class="rd-token-help">Your agent reached treg. Now send it an example from Try it out below.</p>
-                  <p v-else class="rd-token-help">Your agent is set up and working. See every call in <a href="#activity" @click.prevent="go('activity')">Activity</a>.</p>
+                  <p v-else-if="startStage==='connected'" class="rd-token-help">This team has reached treg. Next, send your agent an example from Try it out below.</p>
+                  <p v-else class="rd-token-help">See every call in <a href="#activity" @click.prevent="go('activity')">Activity</a>.</p>
+                </section>
+                <section v-if="startStage && startStage!=='first'" class="rd-setup-panel">
+                  <div class="rd-first-call">
+                    <p>No agent open right now? Try one tool in your browser. You see the price before you run it.</p>
+                    <button type="button" class="btn sm" :disabled="firstCallBusy" @click="openFirstCall">{{firstCallBusy?'Opening…':'Run a first call here'}}</button>
+                    <p v-if="firstCallErr" role="alert">{{firstCallErr}}</p>
+                  </div>
                 </section>
 
               </div>

@@ -99,7 +99,7 @@ async copyTeamResourceId(resource){
     },
 closeEpTry(){
       if(this.epTryAudioUrl) URL.revokeObjectURL(this.epTryAudioUrl);
-      this.epTryAudioUrl=''; this.epTry=null;
+      this.epTryAudioUrl=''; this.epTry=null; this.epTryFirst=false;
     },
 setEpTryFiles(name,event){ this.epTryFiles={...this.epTryFiles,[name]:Array.from(event.target.files||[])}; },
 fishVoiceRows(payload){
