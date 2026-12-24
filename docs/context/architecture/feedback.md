@@ -207,13 +207,13 @@ team MCP `call` renders it into its hint slot: `replay`, `overflow:*`, `upstream
 refusals (`>= 400`) suppress invitations, while a clean 2xx `X-Treg-Result-State: empty` keeps its
 no-match guidance ahead of the rendered invitation text.
 
-**User notices** (`application/call/notice.py`) are separate from invitations: one line for the person
+**User notices** (`application/call/notice.py`) are the `notice` kind: one line for the person
 behind one team, such as a refund. An operator leaves it with `PUT /admin/orgs/{org_id}/user-notice`
 ([super-admin](super-admin.md)); it waits in the key-value store (`user-notice:<org_id>`, one slot, the
 newest wins) until a 2xx answer that is not empty, pending, replayed or a provider failure goes to a client
 that lists `notice` in `X-Treg-Hints`, never on an end user's behalf. That read removes it, so MCP and the
-CLI together show it once, and nothing checks that anyone read it. The answer carries
-`X-Treg-User-Notice` and no invitation; the team MCP returns it as `user_notice` and the binary CLI prints
+CLI together show it once, and nothing checks that anyone read it. It is chosen before any
+invitation and sent as `X-Treg-Hint: notice` with `X-Treg-Hint-Audience: user`; the team MCP returns it as `user_notice` and the binary CLI prints
 `user_notice: ...` on stderr (`_treg.user_notice` under `--json`). `user_notice_sent` records the notice
 id, team, call and client.
 

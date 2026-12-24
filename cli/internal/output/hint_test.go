@@ -88,7 +88,9 @@ func TestUnknownInvitationIsIgnored(t *testing.T) {
 func TestAUserNoticeGoesBesideTheAnswerNeverIntoIt(t *testing.T) {
 	h := http.Header{}
 	h.Set("Content-Type", "application/json")
-	h.Set("X-Treg-User-Notice", "treg refunded $0.22 to your team's balance.")
+	h.Set("X-Treg-Hint", "notice")
+	h.Set("X-Treg-Hint-Audience", "user")
+	h.Set("X-Treg-Hint-Text", "treg refunded $0.22 to your team's balance.")
 	r := &api.Response{Status: 200, Header: h, Body: []byte(`{"people":[]}`)}
 	for _, body := range []string{"application/json", "image/png"} {
 		h.Set("Content-Type", body)

@@ -100,7 +100,6 @@ func (p *Printer) Show(r *api.Response) error {
 	if r.Status < 400 {
 		p.chargeLine(r)
 		p.hintLine(r)
-		p.noticeLine(r)
 		return nil
 	}
 	return p.refused(r)

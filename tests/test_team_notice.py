@@ -9,7 +9,8 @@ from treg.infra import kv
 ADMIN = {"X-Treg-Token": "ENV-ADMIN-SECRET"}
 CLI = {"X-Treg-Client": "claude-code", "X-Treg-Hints": "review,mark,feedback,notice"}
 TEXT = "treg refunded $0.22 to your team's balance. There is nothing you need to do."
-HEADER = "X-Treg-User-Notice"
+HEADER = "X-Treg-Hint-Text"
+NOTICE = {"X-Treg-Hint": "notice", "X-Treg-Hint-Audience": "user", HEADER: TEXT}
 
 
 @pytest.fixture
@@ -32,7 +33,7 @@ async def test_one_answer_carries_it_and_the_same_notice_cannot_be_left_again(
     _platform_call(monkeypatch)
     assert (await _leave(clients, team)).status_code == 200
     first, second = await _call(clients), await _call(clients)
-    assert first.headers[HEADER] == TEXT and first.content == b"{}"
+    assert NOTICE.items() <= {k: first.headers.get(k) for k in NOTICE}.items() and first.content == b"{}"
     assert HEADER not in second.headers
     [sent] = await posthog_events("user_notice_sent")
     assert (sent["properties"]["notice"], sent["properties"]["client"]) == ("refund-1", "claude-code")
@@ -46,7 +47,7 @@ async def test_the_answer_with_a_notice_carries_no_invitation(clients, team, mon
     monkeypatch.setattr(get_settings(), "feedback_hint_rate", 1)
     await _leave(clients, team)
     first, second = await _call(clients), await _call(clients)
-    assert HEADER in first.headers and "X-Treg-Hint" not in first.headers
+    assert first.headers["X-Treg-Hint"] == "notice"
     assert second.headers["X-Treg-Hint"] == "feedback"
 
 
@@ -69,11 +70,6 @@ async def test_an_answer_that_is_not_a_fresh_result_leaves_it_waiting(clients, t
     assert HEADER not in (await _call(clients)).headers
     _platform_call(monkeypatch)
     assert (await _call(clients)).headers[HEADER] == TEXT
-
-
-async def test_an_upstream_cannot_speak_as_the_notice(clients, monkeypatch):
-    _platform_call(monkeypatch, upstream_headers=((HEADER.encode(), b"UPSTREAM WORDS"),))
-    assert HEADER not in (await _call(clients)).headers
 
 
 async def test_another_team_never_reads_it(clients, team):
@@ -135,3 +131,22 @@ async def test_the_team_mcp_returns_it_as_user_notice_once(clients, team):
         second = await _call_tool(c, "call", args, token=token)
     assert first["status"] == 200 and first["user_notice"] == TEXT
     assert second["status"] == 200 and not second.get("user_notice")
+
+
+async def test_the_team_mcp_returns_it_when_the_hint_slot_is_taken(clients, team, monkeypatch):
+    from treg.application.call import run
+
+    await _own_tool(clients)
+    await _leave(clients, team)
+    execute = run.execute_call
+
+    async def relayed(context, client):
+        answer = await execute(context, client)
+        answer.raw_headers = (*answer.raw_headers, (b"x-treg-served-via", b"overflow:relay"))
+        return answer
+
+    monkeypatch.setattr(run, "execute_call", relayed)
+    token = clients.headers["X-Treg-Token"]
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "call", {"endpoint_id": "echo/hello", "params": {}}, token=token)
+    assert "overflow relay" in out["hint"] and out["user_notice"] == TEXT

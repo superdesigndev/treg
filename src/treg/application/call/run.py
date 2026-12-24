@@ -338,24 +338,20 @@ def async_descriptor(context: CallContext) -> bytes | None:
 
 
 _RESERVED = frozenset({b"x-treg-hint", b"x-treg-hint-text", b"x-treg-hint-audience", b"x-treg-review", b"x-treg-routed-tool",
-                       b"x-treg-user-notice",
                        call_variant.SPONSORED_OUTCOME.encode()})
 
 
 async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[tuple[bytes, bytes], ...]:
     """The answer's headers as an entry gives them to its caller. Invitations and routed guidance
     are treg's alone, even on a team's own tools, so an upstream's copies never pass; with
-    `guidance`, treg's own are added: the async descriptor, the team's waiting notice or else an
-    invitation, and the routed tool."""
+    `guidance`, treg's own are added: the async descriptor, the invitation and the routed tool."""
     headers = [(name, value) for name, value in result.answer.raw_headers if name.lower() not in _RESERVED]
     if not guidance:
         return tuple(headers)
     if (descriptor := async_descriptor(result.context)) is not None:
         headers = [(name, value) for name, value in headers if name.lower() != b"x-treg-async"]
         headers.append((b"x-treg-async", descriptor))
-    if (notice := await offer_notice(result)) is not None:
-        headers.append((b"x-treg-user-notice", notice.encode("ascii")))
-    elif (hint := await offer_hint(result)) is not None:
+    if (hint := await offer_notice(result) or await offer_hint(result)) is not None:
         headers.append((b"x-treg-hint", hint.kind.encode()))
         if hint.kind == "review":
             headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
@@ -416,8 +412,8 @@ def routed_alternative(context: CallContext, status: int, *, result_state: str |
     return route["id"]
 
 
-async def offer_notice(result: CallResult) -> str | None:
-    """The team's waiting notice, on a fresh answer to a client that shows one. A fault here can only
+async def offer_notice(result: CallResult) -> Hint | None:
+    """The team's waiting notice, ahead of any invitation, on a fresh answer to a client that shows one. A fault here can only
     lose the notice."""
     context, answer = result.context, result.answer
     client = context.input.client
@@ -430,7 +426,8 @@ async def offer_notice(result: CallResult) -> str | None:
             or _header(answer, "x-treg-result-state") == "empty"):
         return None
     try:
-        return await user_notice.take(context)
+        text = await user_notice.take(context)
+        return Hint("notice", text, for_user=True) if text else None
     except Exception:  # noqa: BLE001 - a fault here can only lose the notice
         return None
 

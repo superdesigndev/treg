@@ -4039,8 +4039,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
             out["hint"] = (f"served through the overflow relay ({served_via.removeprefix('overflow:')}) "
                            f"at its real price because treg's {provider} account is out; cost_usd is "
                            f"what the relay billed, not the catalog's direct price")
-    if notice := r.headers.get("X-Treg-User-Notice"):
-        out["user_notice"] = notice
     blocked_invite = bool(out.get("hint"))
     _call_result_guidance(out, r, ep)
     # A 2xx whose body fails the provider's own success rule (a DataForSEO task status other than
@@ -4055,7 +4053,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     if raw_kind := r.headers.get("X-Treg-Hint"):
         # /call/ decides whether to invite (application/call/invite.py) and records that it did;
         # this surface renders the header, appending after any 2xx empty-result guidance.
-        kind = raw_kind if raw_kind in (*_INVITATION_TOOLS, _CUSTOM_HINT) else "other"
+        kind = raw_kind if raw_kind in (*_INVITATION_TOOLS, _CUSTOM_HINT, _NOTICE) else "other"
         reason = None
         invite_hint = None
         rendered = False
@@ -4066,7 +4064,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 reason = "replayed"
             elif upstream_failed:
                 reason = "upstream_failed"
-            elif blocked_invite:
+            elif blocked_invite and kind != _NOTICE:
                 reason = "overflow" if served_via and served_via.startswith("overflow:") else "blocked_hint"
             elif _is_openai_client(ctx.headers if ctx else None, _client_name(ctx)):
                 reason = "openai_client"
@@ -4075,7 +4073,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     invite_hint = hints.review_hint(out["call_id"])
                 else:
                     reason = "missing_call_id"
-            elif kind in ("mark", _CUSTOM_HINT):
+            elif kind in ("mark", _CUSTOM_HINT, _NOTICE):
                 invite_hint = r.headers.get("X-Treg-Hint-Text")
                 if not invite_hint:
                     reason = "missing_hint_text"

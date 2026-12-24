@@ -20,7 +20,6 @@ import (
 const (
 	capacityHeader   = "X-Treg-Capacity"
 	exhausted        = "exhausted"
-	userNoticeHeader = "X-Treg-User-Notice"
 	largeAnswerBytes = 30_000
 )
 
@@ -52,7 +51,6 @@ func (p *Printer) ShowCall(r *api.Response) error {
 		}
 		p.chargeLine(r)
 		p.hintLine(r)
-		p.noticeLine(r)
 		return nil
 	}
 	return p.Show(r)
@@ -125,7 +123,7 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
-	if v := h.Get(userNoticeHeader); v != "" {
+	if v := userNotice(h); v != "" {
 		m.Set("user_notice", v)
 	}
 	if v := invitationKind(h); v != "" {
@@ -256,6 +254,14 @@ func invitationKind(h http.Header) string {
 	}
 }
 
+// userNotice is the hint text written for the person, whatever its kind.
+func userNotice(h http.Header) string {
+	if h.Get("X-Treg-Hint-Audience") != "user" {
+		return ""
+	}
+	return h.Get("X-Treg-Hint-Text")
+}
+
 // hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
 // 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
@@ -266,6 +272,10 @@ func (p *Printer) hintLine(r *api.Response) {
 		kind = "review"
 	}
 	p.callGuidance(r)
+	if text := userNotice(h); text != "" {
+		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
+		return
+	}
 	if id == "" {
 		return
 	}
@@ -284,13 +294,6 @@ func (p *Printer) hintLine(r *api.Response) {
 		fmt.Fprintf(p.Err, "treg: anything confusing or wrong about this call, even if it worked? "+
 			"treg feedback submit <quality|pricing|friction|other> \"what you saw\" "+
 			"--call-id %s; omit private data, then keep going with the task.\n", id)
-	}
-}
-
-// noticeLine prints the registry's word for the person, under the name the skill tells agents to pass on.
-func (p *Printer) noticeLine(r *api.Response) {
-	if text := r.Header.Get(userNoticeHeader); text != "" {
-		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
 	}
 }
 
