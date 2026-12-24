@@ -183,9 +183,9 @@ among them.
 
 1. Only a human identity can create or join a team. `require_team_joiner` rejects machine identities.
 2. An agent can never be an owner (`create_agent` and `set_member_role`), for the same exemption.
-3. The address is org-scoped (`agent-{org.slug}-{name}@...`) so two orgs' `deploy` agents never share
-   a `User`; agents are looked up by org and domain, and `_agent_name` strips the current or previous
-   slug so a rename orphans nothing.
+3. Resolve the roster name within the team. `teams.agent_name` strips the current or previous
+   slug and otherwise shows the full local part. Rotation keeps the original address. A new
+   `agent-{org.slug}-{name}@...` address must be unused because hyphens can occur in both parts.
 4. A rotate replaces the token, never the limits: `create_agent` writes only fields the caller sent
    (`model_fields_set`), because the dashboard's Rotate sends only name, role and cap.
 

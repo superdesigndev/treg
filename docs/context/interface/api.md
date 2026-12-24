@@ -205,8 +205,10 @@ an admin or owner enables it.
 has caught up once, and `charges` counts settle entries, not calls. A member sees only their own
 keys; the `unattributed` line is admin+.
 
-Agents (`POST /orgs/{id}/agents`): re-POSTing the same name rotates the token and leaves omitted
-fields as they are, so a rotation never changes limits. `connected` checks are one indexed
+Re-POSTing an agent's roster name to `POST /orgs/{id}/agents` rotates its token and preserves
+omitted settings. After a team rename, use the name shown by `GET /orgs/{id}/agents`. An
+ambiguous name or shared identity returns 409. Rotate by exact key ID in that case. If a new
+agent's address is already taken, choose another name. `connected` checks are one indexed
 existence query scoped to the live key, never a history scan; an old key's history cannot confirm
 a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.

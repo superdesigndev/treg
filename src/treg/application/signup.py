@@ -4,9 +4,11 @@ import logging
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import quote, unquote
 
+from pydantic import BaseModel
 from sqlalchemy import delete, inspect as sa_inspect, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -14,10 +16,13 @@ from sqlmodel import select
 
 from .. import adsconv, analytics, crypto, oauth_providers, policy, ratestore
 from . import affiliates
+from ..client_identity import _norm_client
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain import referrals
+from ..domain.governance import budgets, teams
 from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
+from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import email_domain, is_blocked_email
 from ..domain.identity.emails import is_machine_email, norm_email
 from ..domain.identity.promotions import (
@@ -30,7 +35,7 @@ from ..domain.identity.promotions import (
 )
 from ..infra import dub
 from ..infra.db import session_maker
-from ..models import AdClickStash, Membership, Org, User
+from ..models import AdClickStash, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 
 
@@ -496,3 +501,72 @@ async def create_org(
         if not affiliate:
             await _redeem_referral(db, referral_cookie, user, org)
         return response
+
+
+class AgentIn(BaseModel):
+    name: str
+    role: str = "member"
+    daily_call_cap: int = -1
+    daily_spend_cap_micro: int | None = None
+    tool_access: list[str] | None = None
+    project_access: list | None = None
+    local_run_enabled: bool = True
+    promoted_member: str | None = None
+    promoted_client: str | None = None
+    pinned_tags: dict | None = None
+
+
+@dataclass(frozen=True)
+class IssuedAgentKey:
+    org: Org
+    user: User
+    membership: Membership
+    token: str
+    key_id: int
+
+
+async def issue_agent_key(
+    db: AsyncSession, org_id: int, shown: str, body: AgentIn, *, actor_email: str,
+) -> IssuedAgentKey:
+    org = await db.get(Org, org_id, populate_existing=True)
+    if org is None:
+        raise teams.AgentConflict("team no longer exists")
+    try:
+        user, membership, is_new = await teams.agent_membership(db, org, shown, created_by=actor_email)
+        sent = body.model_fields_set
+
+        def _keep(field: str, current):
+            return getattr(body, field) if is_new or field in sent else current
+
+        membership.role = _keep("role", membership.role)
+        membership.daily_call_cap = _keep("daily_call_cap", membership.daily_call_cap)
+        membership.daily_spend_cap_micro = _keep("daily_spend_cap_micro", membership.daily_spend_cap_micro)
+        membership.tool_access = _keep("tool_access", membership.tool_access)
+        membership.project_access = _keep("project_access", membership.project_access)
+        membership.local_run_enabled = _keep("local_run_enabled", membership.local_run_enabled)
+        if is_new or "promoted_member" in sent or "promoted_client" in sent:
+            member = norm_email(body.promoted_member or "")
+            client = _norm_client(body.promoted_client or "")
+            membership.promoted_from = f"{member}|{client}" if member and client else ""
+        pins = _keep("pinned_tags", membership.pinned_tags)
+        if pins:
+            if len(pins) > budgets.META_MAX_KEYS:
+                raise budgets.BudgetPolicyError(422, f"a token may be pinned to at most {budgets.META_MAX_KEYS} tags")
+            pins = dict(budgets.validate_tag_pair(k, v) for k, v in pins.items())
+        membership.pinned_tags = pins or None
+        enterprise = await db.get(EnterpriseSSO, org_id)
+        token, key = await managed_keys.rotate_agent_key(
+            db, membership, user, actor_email=actor_email,
+            sso_org_id=org_id if enterprise is not None and enterprise.enforced else None,
+        )
+        await db.commit()
+    except budgets.BudgetPolicyError:
+        await db.rollback()
+        raise
+    except managed_keys.RotationConflict as exc:
+        await db.rollback()
+        raise teams.AgentConflict("another rotation already replaced this agent key") from exc
+    except IntegrityError as exc:
+        await db.rollback()
+        raise teams.AgentConflict("another request already created or rotated this agent") from exc
+    return IssuedAgentKey(org, user, membership, token, key.id)
