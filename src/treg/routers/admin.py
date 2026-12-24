@@ -966,6 +966,7 @@ class CreditIn(BaseModel):
     ref: str
     reason: str
     actor: str | None = None
+    customer_note: str | None = Field(default=None, min_length=1, max_length=300)
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -987,6 +988,8 @@ async def admin_credit_org(
     sequential-reuse guard as scripts/manual_grant.py. It is NOT concurrency-safe: two simultaneous
     requests with the same ref can both pass the scan. For an HTTP endpoint called by one ops person
     at a time, that is acceptable; if it ever stops being true, the fix is a unique column.
+
+    `reason` is the internal record; `customer_note` is shown to the team on its billing page.
 
     Returns the org_id, credited amount, new balance, block id, and ref — enough for ops to confirm.
     """
@@ -1016,7 +1019,8 @@ async def admin_credit_org(
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
         meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
-              "principal": staff_actor(body.actor) if body.actor else principal},
+              "principal": staff_actor(body.actor) if body.actor else principal,
+              **({"customer_note": body.customer_note} if body.customer_note else {})},
     )
     await db.commit()
 

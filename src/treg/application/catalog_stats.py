@@ -37,7 +37,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from . import call_events as call_events_app
-from ..domain.catalog import stats
+from ..domain.catalog import results, stats
 from ..domain.catalog import store as catalog_store
 from ..domain.money.tag_rollup import live_orgs
 from ..infra import catalog_stat_dirty
@@ -141,6 +141,7 @@ async def _repair_bucket(session_factory, endpoint_id: str, day: str, at: dateti
         start = datetime.fromisoformat(day)
         tally = stats.Tally()
         empty_fails = catalog_store.empty_is_failure(endpoint_id)
+        hit_from = results.hit_source(endpoint_id)
         # The endpoint/time pair bounds the existing index. Do not lock source rows: audit owns
         # their corrections and must not wait for this scan. Streaming bounds Python memory.
         # Bound retained correction age by this source snapshot, not the earlier pass timestamp.
@@ -160,7 +161,7 @@ async def _repair_bucket(session_factory, endpoint_id: str, day: str, at: dateti
                     tally.fold(status_code=status_code, created_at=created_at,
                                duration_ms=duration_ms, hit=hit, cost_observed_micro=cost,
                                refused_by=None, verdict=verdict, empty_fails=empty_fails,
-                               outcome=outcome)
+                               outcome=outcome, hit_from=hit_from)
                 # Buffered rows need no I/O await; let timeout/cancellation run between batches.
                 await asyncio.sleep(0)
         finally:
@@ -314,7 +315,7 @@ async def refresh(session_factory=session_maker, *, max_rows: int = 500_000,
                 if tally.fold(status_code=status_code, created_at=created_at, duration_ms=duration_ms,
                               hit=hit, cost_observed_micro=cost, refused_by=refused_by,
                               verdict=verdict, empty_fails=catalog_store.empty_is_failure(endpoint_id),
-                              outcome=outcome):
+                              outcome=outcome, hit_from=results.hit_source(endpoint_id)):
                     batch_touched.add(key)
             buckets_touched |= batch_touched
             for endpoint_id, day in sorted(batch_touched):
