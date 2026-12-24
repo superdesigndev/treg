@@ -8,10 +8,13 @@ they take a recent call."""
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import json
-from collections import Counter
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+import logging
+import time
+from collections.abc import AsyncIterator, Iterable, Iterator
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy import case, func
@@ -26,6 +29,8 @@ from ..infra.db import session_maker
 from ..domain.identity.access import Caller
 from ..models import CallRecord, CallRecordRemoval, LedgerEntry
 from . import end_users, evidence_retention
+
+log = logging.getLogger("treg.old_calls")
 
 UNAVAILABLE = "Older call records are temporarily unavailable. Try again in a moment."
 RETRY_AFTER_S = 5
@@ -52,11 +57,24 @@ _REFS = 200          # references that one query looks for
 _NEAR_LEDGER = timedelta(days=1)   # around a call's first ledger entry, where it is looked for first
 _NEAR_AT_ONCE = timedelta(days=14)   # days that one query for several references covers near their entries
 _PER_TEAM = 2   # simultaneous reads of one team in this process: fewer than all of ClickHouse's slots
-_reading: Counter[int] = Counter()
+_WAITING_PER_TEAM = 16   # reads of one team that wait for one of those places: past it the next fails at once
+_WAIT_SHARE = 0.4   # of a read's whole time that it may wait for its place, so that the query keeps the rest
 
 
 class OldCallsUnavailable(Exception):
     """The old part of an answer cannot be read now. Answered as 503, never as a shorter answer."""
+
+
+@dataclass
+class _Team:
+    """The reads of one team in this process, those that wait included."""
+    places: asyncio.Semaphore = field(default_factory=lambda: asyncio.Semaphore(_PER_TEAM))
+    reads: int = 0
+
+
+_teams: dict[int, _Team] = {}   # only teams with a read now
+_REFUSED_LOG_EVERY_S = 60
+_refused_logged: dict[str, tuple[float, int]] = {}   # reason: when it was last logged, refusals since
 
 
 @dataclass(frozen=True)
@@ -289,17 +307,48 @@ async def _select(scope: Scope, line: datetime, columns: list[str], where: list[
         values["api_key_id"] = api_key_id
     sql = (f"SELECT {', '.join(columns)} FROM callrecord FINAL "
            f"WHERE {' AND '.join(f'({part})' for part in [*scoped, *where])} {tail} LIMIT {limit:d}")
-    if _reading[scope.org_id] >= _PER_TEAM:
-        raise OldCallsUnavailable
-    _reading[scope.org_id] += 1
     try:
-        return await clickhouse.query(sql, values | params, max_rows=limit)
+        async with _place(scope.org_id) as left_s:
+            return await clickhouse.query(sql, values | params, max_rows=limit, timeout_s=left_s)
     except clickhouse.ClickHouseUnavailable:
         raise OldCallsUnavailable from None
+
+
+@contextlib.asynccontextmanager
+async def _place(org_id: int) -> AsyncIterator[float]:
+    """One of the team's places, given in the order they were asked for. Yields what the wait left of
+    the read's time."""
+    team = _teams.setdefault(org_id, _Team())
+    if team.reads >= _PER_TEAM + _WAITING_PER_TEAM:
+        raise _refused("too_many_waiting")
+    team.reads += 1
+    asked = time.monotonic()
+    try:
+        try:
+            async with asyncio.timeout(clickhouse.TIMEOUT_S * _WAIT_SHARE):
+                await team.places.acquire()
+        except TimeoutError:
+            raise _refused("waited_too_long") from None
+        try:
+            yield clickhouse.TIMEOUT_S - (time.monotonic() - asked)
+        finally:
+            team.places.release()
     finally:
-        _reading[scope.org_id] -= 1
-        if not _reading[scope.org_id]:
-            del _reading[scope.org_id]
+        team.reads -= 1
+        if not team.reads:
+            del _teams[org_id]
+
+
+def _refused(reason: str) -> OldCallsUnavailable:
+    """The team's limit, not ClickHouse, ended a read: its own log line, without the team."""
+    now = time.monotonic()
+    last, held = _refused_logged.get(reason, (None, 0))
+    if last is None or now - last >= _REFUSED_LOG_EVERY_S:
+        log.warning("event=old_calls_team_limit reason=%s suppressed=%d", reason, held)
+        _refused_logged[reason] = (now, 0)
+    else:
+        _refused_logged[reason] = (last, held + 1)
+    return OldCallsUnavailable()
 
 
 def _call(row: list, columns: tuple[str, ...]) -> CallRecord:

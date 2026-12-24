@@ -522,7 +522,7 @@ async def test_a_search_waits_out_a_busy_moment_and_yields_to_customers(clients,
     clock, asked = [0.0], []
     monkeypatch.setattr(call_data_erasure, "time", SimpleNamespace(monotonic=lambda: clock[0]))
 
-    async def answer(sql, params, *, max_rows):
+    async def answer(sql, params, **_limits):
         asked.append(params.get("after_id"))
         clock[0] += 3
         if len(asked) in (2, 3, 5):
