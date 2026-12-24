@@ -479,7 +479,8 @@ async def list_orgs(
     db: AsyncSession = Depends(get_session),
 ) -> list[dict]:
     orgs = await teams.visible_orgs(user.id, x_treg_token, x_treg_org, treg_session, db)
-    for o in orgs:  # the team's picture as a URL (None = initials); the key stays internal
+    for o in orgs:
+        o.pop("previous_slug", None)
         o["avatar_url"] = images.public_url(o.pop("avatar_key", None))
     return orgs
 

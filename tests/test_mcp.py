@@ -18,6 +18,7 @@ from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 import json
 import re
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -665,14 +666,79 @@ async def test_a_team_default_token_resolves_its_team(clients):
 
 
 
-async def test_a_default_key_follows_one_team_rename_in_mcp(clients):
-    token = clients.headers["X-Treg-Token"]
+@pytest.mark.parametrize("kind", ["default", "additional", "agent", "oauth"])
+async def test_a_key_follows_one_team_rename_in_mcp(clients, kind):
+    from treg import mcp
+    from treg.domain.identity import mcp_oauth, session
+
     org_id = (await clients.get("/auth/me")).json()["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    if kind == "additional":
+        token = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "worker"})).json()["secret"]
+    elif kind == "agent":
+        token = (await clients.post(f"/orgs/{org_id}/agents", json={"name": "worker"})).json()["token"]
+    elif kind == "oauth":
+        token = mcp_oauth.make_access_token(user_id=session.read_identity_claims(token)["uid"], org_id=org_id,
+                                            audience=mcp_oauth.mcp_resource_url(), scope="treg:read")
+    before = await mcp._resolve_org(await mcp._grant(token))
     response = await clients.patch(f"/orgs/{org_id}", json={"slug": "renamed"})
     assert response.status_code == 200
+    assert before == (org_id, response.json()["previous_slug"], None)
+    assert await mcp._resolve_org(await mcp._grant(token)) == (org_id, "renamed", None)
     async with mcp_session(clients) as c:
         out = await _call_tool(c, "balance", {}, token=token)
     assert out.get("team") == "renamed" and "balance_usd" in out, out
+
+
+@pytest.mark.parametrize("active", [True, False])
+async def test_pinned_team_lookup_follows_the_alias_regardless_of_activity(clients, monkeypatch, active):
+    from treg import mcp
+
+    team = (await clients.post("/orgs", json={"name": "Old Slug"})).json()
+    org_id, token = team["org_id"], team["token"]
+    renamed = await clients.patch(f"/orgs/{org_id}", headers={"X-Treg-Token": token}, json={"slug": "new-slug"})
+    assert renamed.status_code == 200
+    assert all("previous_slug" not in o for o in (await clients.get("/orgs")).json())
+    grant = await mcp._grant(token)
+    assert grant.team == "old-slug"
+    orgs = await mcp._teams(grant)
+    assert len(orgs) == 2
+    for org in orgs:
+        org["active"] = (org["org_id"] == org_id) == active
+
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    assert await mcp._resolve_org(grant) == (org_id, "new-slug", None)
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out["team"] == "new-slug" and "balance_usd" in out
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_missing_or_ambiguous_pin_never_selects_the_active_team(clients, monkeypatch, ambiguous):
+    from treg import mcp
+
+    grant = await mcp._grant(clients.headers["X-Treg-Token"])
+
+    alias = grant.team if ambiguous else None
+    orgs = [{"org_id": 1, "slug": "one", "previous_slug": alias, "active": True},
+            {"org_id": 2, "slug": "two", "previous_slug": alias, "active": False}]
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    org_id, slug, problem = await mcp._resolve_org(grant)
+    assert org_id is slug is None
+    assert "no longer available" in problem["error"]
+
+
+async def test_deleted_team_key_cannot_fall_back_to_the_remaining_team(clients):
+    team = (await clients.post("/orgs", json={"name": "Deleted"})).json()
+    deleted = await clients.delete(f"/orgs/{team['org_id']}", params={"confirm": team["org"]},
+                                   headers={"X-Treg-Token": team["token"]})
+    assert deleted.status_code == 200
+    assert len((await clients.get("/orgs")).json()) == 1
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=team["token"])
+    assert out["detail"] == "revoked key" and "balance_usd" not in out
 
 
 async def test_a_revoked_team_key_names_the_oauth_repair_not_a_missing_team(clients):

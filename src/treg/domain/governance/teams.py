@@ -333,6 +333,7 @@ async def list_user_orgs(
         out.append({
             "org_id": org.id,
             "slug": org.slug,
+            "previous_slug": org.previous_slug,
             "name": org.name,
             "role": membership.role,
             "active": org.id == current,

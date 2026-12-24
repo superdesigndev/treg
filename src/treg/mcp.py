@@ -985,12 +985,14 @@ class ReviewOut(TypedDict, total=False):
     status: str | None
     mark_id: int | None
     detail: Any
+    hint: str | None
 
 
 class MarkOut(TypedDict, total=False):
     mark_id: int | None
     status: str | None
     detail: Any
+    hint: str | None
 
 
 class MarkItemIn(BaseModel):
@@ -1052,6 +1054,7 @@ class FeedbackOut(TypedDict, total=False):
     status: str | None
     error: str | None
     detail: Any
+    hint: str | None
 
 
 class HubPublishOut(TypedDict, total=False):
@@ -1814,8 +1817,13 @@ async def _teams(grant: _Grant) -> list[dict]:
 
 
 def _refusal(exc: HTTPException) -> dict:
-    """The body an HTTP route answers `exc` with."""
-    return token_refusal(exc.detail) or {"detail": exc.detail}
+    """Keep the member refusal and explain how to repair this MCP connection."""
+    if exc.detail in ("revoked key", "invalid token"):
+        return {"detail": exc.detail, "hint": _dead_mcp_key_problem()["hint"]}
+    refusal = token_refusal(exc.detail) or {"detail": str(exc.detail)}
+    if exc.detail == "disabled key":
+        refusal["hint"] = "To switch teams in MCP, replace the saved key or reconnect with OAuth. " + refusal["hint"]
+    return refusal
 
 
 def _db_tool(tool, *, status_key="status"):
@@ -1896,7 +1904,7 @@ async def _call_grant(token: str, method: str, endpoint_id: str, *,
         return {**_call_receipt(endpoint_id, reply), "body": _body(reply.response)}
     if problem:
         refused("org_lookup_failed", org_problem=problem)
-        return _team_org_problem(problem)
+        return problem
     return replace(grant, team=slug or grant.team)
 
 
@@ -2002,6 +2010,7 @@ def _body(r: httpx.Response, *, audio_hint: bool = False) -> Any:
 
 
 _DEAD_KEY_ERROR = "not signed in, or this token is invalid or expired"
+_DISABLED_KEY_ERROR = "not signed in because this MCP key is disabled"
 _PINNED_TEAM_ERROR_PREFIX = "the team named in this grant ("
 _NO_TEAMS_ERROR = "this account is not a member of any team"
 _AMBIGUOUS_TEAM_ERROR = "this account belongs to several teams and none is marked active"
@@ -2009,7 +2018,7 @@ _AMBIGUOUS_TEAM_ERROR = "this account belongs to several teams and none is marke
 
 def _org_failure_kind(problem: dict) -> str:
     error = problem.get("error")
-    if error == _DEAD_KEY_ERROR:
+    if error in (_DEAD_KEY_ERROR, _DISABLED_KEY_ERROR):
         return "dead_key"
     if isinstance(error, str) and error.startswith(_PINNED_TEAM_ERROR_PREFIX):
         return "team_unavailable"
@@ -2020,14 +2029,12 @@ def _org_failure_kind(problem: dict) -> str:
     return "org_lookup_failed"
 
 
-def _team_org_problem(problem: dict) -> dict:
-    if _org_failure_kind(problem) != "dead_key":
-        return problem
-    return {**problem, "hint": (
-        "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
-        "connection. Ask the user to re-authenticate and restart the MCP client. "
-        + problem["hint"]
-    )}
+def _key_problem(exc: HTTPException) -> dict:
+    refusal = _refusal(exc)
+    if "hint" not in refusal:
+        return _dead_mcp_key_problem()
+    error = _DISABLED_KEY_ERROR if exc.detail == "disabled key" else _DEAD_KEY_ERROR
+    return {"error": error, **refusal}
 
 
 def _compact_team_tool(*, description: str, annotations: ToolAnnotations):
@@ -2062,7 +2069,7 @@ def _read_tool_with_org_hint(*, description: str):
         @wraps(tool)
         async def invoke(*args, **kwargs):
             out = await tool(*args, **kwargs)
-            if isinstance(out, dict) and out.get("error") == _DEAD_KEY_ERROR:
+            if isinstance(out, dict) and out.get("error") and out.get("hint"):
                 return CallToolResult(content=[TextContent(type="text", text=jsontext.dumps(out, indent=2))],
                                       structured_content=out)
             return out
@@ -2085,6 +2092,8 @@ def _dead_mcp_key_problem() -> dict:
     return {
         "error": _DEAD_KEY_ERROR,
         "hint": (
+            "Do not retry treg MCP tools in this session. CLI login cannot refresh this live "
+            "connection. Ask the user to re-authenticate and restart the MCP client. "
             "This MCP server holds its own saved key, separate from the CLI login, and that key is "
             "no longer valid. Run `treg update`, then `treg mcp install --oauth` (needs no login), "
             "restart the agent, then authorize treg in the client (Claude Code: `/mcp`, then "
@@ -2109,43 +2118,23 @@ async def _known_team(grant: _Grant) -> tuple[int, str] | None:
 
 
 async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | None]:
-    """Which team is this caller acting for? Returns `(org_id, slug, problem)`.
-
-    There are two kinds of token and they answer differently — a distinction that cost a production
-    bug here. A PER-ORG token (what `treg org agent-new` mints) has its org baked in and `/auth/me`
-    reports it. An IDENTITY token (what `treg login` gives, which is what most people actually hold)
-    belongs to a person who may be in several teams, so `/auth/me` reports no org at all and every
-    `/orgs/{id}/…` route needs to be told which one.
-
-    So: ask `/auth/me` first, then fall back to `/orgs` and take the active team — the same order
-    `cli._active_org_id` uses. When a person is in several teams and none is marked active, say so
-    and NAME them rather than silently picking one: reading the wrong team's balance is a confusing
-    answer, and spending from it would be worse.
-    """
+    """Return (org_id, current slug, problem). Only unpinned identities may use the active team."""
     if (known := await _known_team(grant)) is not None:
         return *known, None
-    # An OAuth grant already names its team — the human chose it at the consent screen. Re-deriving
-    # it here would ignore that decision and, for a person in several teams, ask a question that has
-    # already been answered.
     pinned = grant.team
     if pinned:
         try:
             orgs = await _teams(grant)
         except HTTPException as exc:
             if exc.status_code == 401:
-                # Dead team-pinned key (revoke-tokens / Default-key rotation / bad signature still
-                # carrying an org claim). The old answer said the TEAM was gone; the key is what died.
-                return None, None, _dead_mcp_key_problem()
+                return None, None, _key_problem(exc)
             orgs = []
-        for o in orgs:
-            if o.get("slug") == pinned:
-                return int(o["org_id"]), pinned, None
-            if o.get("active"):
-                # A Default key can still name the team's previous slug.
-                from .domain.identity import session
-
-                if (session.read_identity_claims(grant.credential) or {}).get("org") == pinned:
-                    return int(o["org_id"]), o["slug"], None
+        exact = [o for o in orgs if o.get("slug") == pinned]
+        if len(exact) == 1:
+            return int(exact[0]["org_id"]), exact[0]["slug"], None
+        prev = [o for o in orgs if o.get("previous_slug") == pinned]
+        if len(prev) == 1:
+            return int(prev[0]["org_id"]), prev[0]["slug"], None
         return None, None, {"error": f"{_PINNED_TEAM_ERROR_PREFIX}{pinned}) is no longer available"}
 
     try:
@@ -2156,12 +2145,14 @@ async def _resolve_org(grant: _Grant) -> tuple[int | None, str | None, dict | No
         return int(me.org_id), me.org, None
 
     try:
-        orgs, status = await _teams(grant), 200
+        orgs = await _teams(grant)
     except HTTPException as exc:
-        orgs, status = [], exc.status_code
-    if status == 401 or (me is None and not refused):
+        if exc.status_code == 401:
+            return None, None, _key_problem(exc)
+        orgs = None
+    if me is None and not refused:
         return None, None, _dead_mcp_key_problem()
-    if status != 200:
+    if orgs is None:
         return None, None, {"error": "could not read the teams for this token"}
     if not orgs:
         return None, None, {"error": _NO_TEAMS_ERROR}
@@ -5253,13 +5244,13 @@ async def _resources_list_impl(
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             listed = await provider_resource_app.list_for_caller(
                 await _member(grant, slug), provider=provider, kind=kind, include_deleted=False, source="auto",
                 upstream_client=app.state.http, client_ip=_caller_ip.get() or "?", client_name="mcp")
         except HTTPException as exc:
-            return {"error": "could not list provider resources", "detail": _refusal(exc)}
+            return {"error": "could not list provider resources", **_refusal(exc)}
         except provider_resource_app.ResourceListFailed as exc:
             return {"error": "could not list provider resources", "detail": {"detail": exc.detail}}
         count = len(listed.resources)
@@ -5559,12 +5550,12 @@ async def _call_result_impl(call_id: str, limit: int, ctx: Context, *, offset: i
         _, slug, problem = await _resolve_org(grant)
         if problem:
             outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
             return {"error": "could not read the call" if call_id else "could not list recent calls",
-                    "detail": _refusal(exc)}
+                    **_refusal(exc)}
         end_user = _caller_end_user.get()
         if call_id:
             status, body = await _call_history(caller, end_user, call_id, offset=0 if projected else start,
@@ -5794,7 +5785,7 @@ def _fit_task_status(out: TaskStatusOut, limit: int, *, stored_ref: str | None, 
 
 def _task_status_lookup_error(call_id: str, status: int, body: dict, headers: Mapping[str, str]) -> TaskStatusOut:
     errors = {
-        401: ("unauthorized", _team_org_problem(_dead_mcp_key_problem())["hint"]),
+        401: ("unauthorized", body.get("hint") or _dead_mcp_key_problem()["hint"]),
         403: ("forbidden", "Check that the credential can access the team that submitted the task."),
     }
     error, hint = errors.get(status, ("task_status_failed", "Check the task lookup error before retrying."))
@@ -5906,8 +5897,8 @@ async def _task_status_impl(call_id: str, ctx: Context) -> TaskStatusOut:
         grant = await _grant(token)
         _, slug, problem = await _resolve_org(grant)
         if problem:
-            problem = _team_org_problem(problem)
-            out.update(error=problem["error"], detail=_cap_task_detail(problem.get("teams") or problem["error"]),
+            detail = problem.get("detail") or problem.get("teams") or problem["error"]
+            out.update(error=problem["error"], detail=_cap_task_detail(detail),
                        hint=problem.get("hint", "Use a credential for the team that submitted the task."))
             outcome = "error:org_error"
             return out
@@ -6022,7 +6013,7 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
         if problem:
             usage.outcome = "org_error"
             usage.failure_kind = _org_failure_kind(problem)
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
@@ -6032,7 +6023,7 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
                 401: "member_unauthorized",
                 403: "member_forbidden",
             }.get(exc.status_code, "member_lookup_failed")
-            return {"error": "could not read the balance", "detail": _refusal(exc)}
+            return {"error": "could not read the balance", **_refusal(exc)}
         async with session_maker() as db:
             body = await billing.balance_of(db, caller)
         whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
@@ -6079,11 +6070,11 @@ async def my_tools(ctx: Context) -> MyToolsOut:
         usage.team_slug = slug
         if problem:
             usage.outcome = "org_error"
-            return _team_org_problem(problem)
+            return problem
         try:
             caller = await _member(grant, slug)
         except HTTPException as exc:
-            return {"error": "could not list the team's tools", "detail": _refusal(exc)}
+            return {"error": "could not list the team's tools", **_refusal(exc)}
         async with session_maker() as db:
             tools = await access_policy.usable_tools_of(db, caller)
         whose = await _whose_grant(grant, slug, oauth=_oauth_claims(token) is not None)
