@@ -774,6 +774,17 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
    SELECT seqcache FROM pg_sequence WHERE seqrelid = 'callrecord_id_seq'::regclass;
    ```
 
+   As the role that runs maintenance, which is the `usage rollup` cron and the release tasks: it makes a
+   table for each coming week and attaches it, so it needs more than to read and write. With
+   `callrecord_partitioned` for `T`, this must run without an error and leaves nothing behind:
+
+   ```sql
+   BEGIN; SET LOCAL lock_timeout = '3s';
+   CREATE TABLE callrecord_try (LIKE T INCLUDING DEFAULTS);
+   ALTER TABLE T ATTACH PARTITION callrecord_try FOR VALUES FROM ('2099-01-05') TO ('2099-01-12');
+   ROLLBACK;
+   ```
+
    As the role the servers and workers run as:
 
    ```sql
@@ -782,7 +793,9 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
    SELECT has_sequence_privilege('callrecord_id_seq', 'USAGE');
    ```
 
-   **Stop** unless the three have one owner, `seqcache` is 1 and everything else is true. After a change
+   **Stop** unless the three have one owner, `seqcache` is 1, everything else is true and the maintenance
+   role could attach a week: a first `usage rollup` passes without that, since the weeks are there, and
+   fails when the next one is due. After a change
    of `seqcache` every session that writes call records must reconnect.
 4. `\d+ callrecord` shows no trigger or publication of your own, and no view reads the table:
    `SELECT DISTINCT r.ev_class::regclass FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid WHERE d.refobjid = 'callrecord'::regclass`
@@ -896,7 +909,10 @@ day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Wh
     than an hour before. An id only in `callrecord` belongs to a write after the swap. A team or call erased
     since is gone from both. **Stop** at any other difference: keep `callrecord_legacy`, and never copy by hand.
 17. Start the crons. **Stop** if one runs a build without what step 1 asks for. The next `usage rollup`
-    exits 0 without "callrecord partition upkeep failed".
+    exits 0 without "callrecord partition upkeep failed". That is no proof that its role can add a week:
+    the next four are there. Run the statements of step 3 as that role, with `callrecord` for `T`; neither
+    a call nor a reader waits for them. **Stop** at an error and repair the role within four weeks, or
+    audit rows are refused.
 18. Only if step 8 unset it: make the pooler open new server connections, since it keeps prepared
     statements that PostgreSQL now refuses for good. On the PgBouncer admin console run
     `RECONNECT`, wait a minute, then `SHOW SERVERS`. **Stop** while a server of any pool of this database has
