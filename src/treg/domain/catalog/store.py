@@ -905,12 +905,18 @@ def _validate_cache(cache, *, header: bool = False, scope: str = "") -> None:
         raise ValueError("cache.ignore_paths must be a list of dot paths with optional [*] array wildcards")
 
 
+GENERATED_MEDIA_PLATFORMS = frozenset({"image-gen", "video-gen", "voice-gen", "music-gen"})
+
+
 def _normalize(raw: dict, provider: str, directory: Path) -> dict:
     _validate_cache(raw.get("cache"), scope=str(raw.get("scope") or ""))
     capability = raw.get("capability") or ""
     platform = raw.get("platform") or (capability.split(".")[0] if capability else "other")
     verified = raw.get("verified")
     keeps_nothing = provider.lower() in _no_cache_providers()
+    generated = platform in GENERATED_MEDIA_PLATFORMS
+    cache = raw.get("cache")
+    declared = cache.get("mode") if isinstance(cache, dict) else cache
     return {
         "id": str(raw["id"]),
         "provider": provider,
@@ -978,7 +984,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # Generated media and its task/result utilities must never replay shared-account ids.
         # Enforce this for core and generated extended rows without changing their public kind.
         # A deployment's no-cache providers (TREG_NO_CACHE_PROVIDERS) keep nothing either.
-        "cache": "forbidden" if keeps_nothing or platform in {"image-gen", "video-gen", "voice-gen", "music-gen"} else raw.get("cache"),
+        "cache": "forbidden" if keeps_nothing or generated else cache,
+        # Preserve an explicit licence ban that the generated-media cache default would hide.
+        **({"storage_forbidden": True} if generated and declared == "forbidden" else {}),
         "response_retention": "forbidden" if keeps_nothing else raw.get("response_retention"),
         "verified": str(verified) if verified else None,
         "added": str(raw.get("added") or "") or None,

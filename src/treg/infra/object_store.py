@@ -38,9 +38,15 @@ class NamedObjectStore(Protocol):
     async def get_named(self, name: str) -> bytes | None: ...
 
 
+_PART_BYTES = 8 * 1024 * 1024
+_RANGE_BYTES = 4 * 1024 * 1024
+
+
 class StreamedObjectStore(Protocol):
     """Named objects too large to buffer whole (`treg host` media): read as a stream, deleted by name."""
     async def put_named(self, name: str, body: bytes) -> None: ...
+    async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None: ...
+    async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None: ...
     async def open_named(self, name: str) -> tuple[int, AsyncIterator[bytes]] | None: ...
     async def delete_named(self, name: str) -> None: ...
 
@@ -170,6 +176,68 @@ class R2ObjectStore:
 
     async def get_named(self, name: str) -> bytes | None:
         return await self._get(_named_key(name))
+
+    async def put_named_stream(self, name: str, chunks: AsyncIterator[bytes], size: int) -> None:
+        """Upload one bounded part at a time. Never publish a successful prefix."""
+        key = _named_key(name)
+        if not 0 < size <= self._max_bytes:
+            raise ObjectStoreError("too_large")
+
+        async def checked():
+            total = 0
+            async for chunk in chunks:
+                total += len(chunk)
+                if total > size:
+                    raise ObjectStoreError("size_mismatch")
+                yield chunk
+            if total != size:
+                raise ObjectStoreError("size_mismatch")
+
+        if size <= _PART_BYTES:
+            await self._put(key, b"".join([chunk async for chunk in checked()]))
+            return
+        try:
+            await self._client.put_async(
+                key, checked(), attributes={"Content-Type": "application/octet-stream"},
+                use_multipart=True, chunk_size=_PART_BYTES, max_concurrency=1)
+        except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+            raise self._failure(exc) from None
+
+    async def open_named_range(self, name: str, start: int, end: int) -> tuple[int, AsyncIterator[bytes]] | None:
+        """Full object size and [start, end). Finish each GET before waiting on the downstream."""
+        key = _named_key(name)
+        if not 0 <= start < end <= self._max_bytes:
+            raise ValueError("invalid object range")
+
+        async def read(offset: int):
+            stop = min(offset + _RANGE_BYTES, end)
+            result = await self._client.get_async(key, options={"range": (offset, stop)})
+            size = int(result.meta["size"])
+            if size > self._max_bytes:
+                raise ObjectStoreError("too_large")
+            part = bytes(await result.bytes_async())
+            if len(part) != stop - offset:
+                raise ObjectStoreError("size_mismatch")
+            return size, part
+
+        try:
+            size, first = await read(start)
+        except FileNotFoundError:
+            return None
+        except ObjectStoreError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+            raise self._failure(exc) from None
+
+        async def chunks():
+            yield first
+            for offset in range(start + _RANGE_BYTES, end, _RANGE_BYTES):
+                try:
+                    _, part = await read(offset)
+                except Exception as exc:  # noqa: BLE001 - sanitize SDK errors
+                    raise self._failure(exc) from None
+                yield part
+        return size, chunks()
 
     async def open_named(self, name: str, *, chunk_size: int = 1024 * 1024) -> tuple[int, AsyncIterator[bytes]] | None:
         """The object's size and a stream of its bytes, or None when it is missing. A failure

@@ -11,7 +11,8 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...domain.governance.access import DenyRuleView
-    from ...models import Tool
+    from ...models import Media, Tool
+    from .settle import _SharedSpool
     from ...policy import CallAdmissionContext, SponsorGrant
 
 
@@ -501,6 +502,7 @@ class CallContext:
     call_ref: str
     meta: Any
     idempotency: tuple[int, str] | None = None
+    answer_copy: Awaitable[Media | None] | None = None
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
@@ -611,6 +613,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # A completed row without inline or archive bytes points to the copy by call_ref.
+    answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.
     route_variant: str | None = None
 
@@ -627,3 +631,5 @@ class UpstreamResponse:
     raw_headers: tuple[tuple[bytes, bytes], ...]
     body_stream: AsyncIterator[bytes]
     close: Callable[[], Awaitable[None]]
+    spool: _SharedSpool | None = None
+    truncated: bool = False

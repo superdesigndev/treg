@@ -1036,6 +1036,7 @@ def _lifespan(role: AppRole):
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
                     await audit.drain()
+                    await media.drain()
                     await archive.drain()
                     await call_events.drain()
                     if gauge_task is not None:

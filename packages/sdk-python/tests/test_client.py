@@ -332,3 +332,14 @@ async def test_catalog_pricing():
 
     assert _client(handler).catalog.pricing() == {"groups": []}
     assert await _client(handler, AsyncTreg).catalog.pricing() == {"groups": []}
+
+
+async def test_file_results_return_the_private_link_without_fetching_it():
+    saved = {"stored": True, "response": None, "download_url": "/m/file", "content_type": "image/png", "size_bytes": 42}
+
+    def handler(request):
+        assert request.url.path == "/calls/c/result"
+        return httpx.Response(200, json=saved)
+
+    assert _client(handler).calls.result("c") == saved
+    assert await _client(handler, AsyncTreg).calls.result("c") == saved
