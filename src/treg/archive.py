@@ -27,6 +27,7 @@ observations or learning evidence.
 from __future__ import annotations
 
 import asyncio
+import functools
 import hashlib
 import json
 import logging
@@ -36,7 +37,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontext
 from datetime import datetime, timedelta, timezone
 from typing import Any
 from collections import Counter
-from collections.abc import AsyncIterator, Iterable
+from collections.abc import AsyncIterator, Callable, Iterable
 from urllib.parse import parse_qsl
 
 from .config import get_settings
@@ -954,30 +955,42 @@ async def _store(
             observation.wait(_get_key_lock(kh), "record_key_wait"),
             observation.wait(_get_sem(), "record_sem_wait"),
         ):
-            if plan.storage is not None and origin == "caller":
-                with observation.measure("compare"):
-                    ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
-            # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
-            with observation.measure("record_db"):
-                # Postgres row locking handles other processes. A retry also covers the narrow
-                # first-key race, multi-process SQLite, where SELECT FOR UPDATE is ignored, and
-                # a key row retention deleted between the unlocked read and the lock.
-                for attempt in range(4):
-                    try:
-                        change = await _store_locked(
-                            method=method, endpoint_id=endpoint_id, provider=provider, url=url,
-                            caller_body=caller_body, headers=headers, status_code=status_code,
-                            media_type=media_type, body=body, origin=origin,
-                            key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
-                            key_absent=ignored_matches is None and attempt == 0,
-                            initial_results=initial_results, origin_org_id=origin_org_id, scope=scope,
-                            reported_headers=reported_headers)
-                        stored, reason, landed = plan.storage, plan.reason, True
-                        break
-                    except (IntegrityError, NoResultFound):
-                        if attempt == 3:
-                            raise
-                        await asyncio.sleep(0.01 * (attempt + 1))
+            change, answer = None, _Answer(endpoint_id, status_code, body)
+            if origin == "caller" and not scope and endpoint_id in _stat_rows:
+                with observation.measure("record_db"):
+                    landed = await _store_first(
+                        method=method, endpoint_id=endpoint_id, provider=provider, url=url,
+                        caller_body=caller_body, headers=headers, status_code=status_code,
+                        media_type=media_type, body=body, key_hash=kh, body_hash=ch, answer=answer, plan=plan,
+                        origin_org_id=origin_org_id, reported_headers=reported_headers)
+            if landed:
+                stored, reason = plan.storage, plan.reason
+            else:
+                if plan.storage is not None and origin == "caller":
+                    with observation.measure("compare"):
+                        ignored_matches = await _ignored_matches(kh, body, ignore_paths, initial_results)
+                # Wall time includes pool checkout, packing, SQL/commit and integrity retries.
+                with observation.measure("record_db"):
+                    # Postgres row locking handles other processes. A retry also covers the narrow
+                    # first-key race, multi-process SQLite, where SELECT FOR UPDATE is ignored, and
+                    # a key row retention deleted between the unlocked read and the lock.
+                    for attempt in range(4):
+                        try:
+                            change = await _store_locked(
+                                method=method, endpoint_id=endpoint_id, provider=provider, url=url,
+                                caller_body=caller_body, headers=headers, status_code=status_code,
+                                media_type=media_type, body=body, origin=origin,
+                                key_hash=kh, body_hash=ch, plan=plan, ignored_matches=ignored_matches,
+                                key_absent=ignored_matches is None and attempt == 0,
+                                initial_results=initial_results, answer=answer,
+                                origin_org_id=origin_org_id, scope=scope,
+                                reported_headers=reported_headers)
+                            stored, reason, landed = plan.storage, plan.reason, True
+                            break
+                        except (IntegrityError, NoResultFound):
+                            if attempt == 3:
+                                raise
+                            await asyncio.sleep(0.01 * (attempt + 1))
         if change is not None and get_settings().archive_change_observation_enabled:
             from . import analytics
 
@@ -1256,6 +1269,152 @@ async def _snapshot_body(session, snapshot):
     return body
 
 
+class _Answer:
+    """What a recording derives from the body, once for every attempt to write it."""
+
+    def __init__(self, endpoint_id: str, status_code: int, body: bytes):
+        self._args = endpoint_id, status_code, body
+
+    @functools.cached_property
+    def result(self):
+        """The answer by the endpoint's own result rules; None when it has none."""
+        from .domain.catalog.results import classify, has_result_rules
+        return classify(*self._args) if has_result_rules(self._args[0]) else None
+
+    @functools.cached_property
+    def packed(self) -> tuple[bytes, str | None]:
+        return _pack(self._args[2])
+
+
+def _new_key_fields(*, key_hash: str, endpoint_id: str, provider: str, entry, now, method: str,
+                    url: str, caller_body: bytes, headers: dict[str, str], origin: str, scope: str,
+                    result_state: str | None) -> dict[str, Any]:
+    """The columns of a question's new row. The request shape is stored WITH the key. It is the
+    pre-injection request: credentials cannot be in it (they are added inside the relay, after
+    this shape is fixed)."""
+    kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
+            if k.lower() in ("accept", "accept-language") and v.strip()}
+    return dict(key_hash=key_hash, endpoint_id=endpoint_id, provider=provider,
+                policy=policy(entry), fetched_at=now,
+                last_requested_at=now if origin == "caller" else None, ttl_s=ttl_for(entry),
+                req_method=method.upper(), req_url=url,
+                req_body=_request_body_to_keep(caller_body), req_headers=kept,
+                # "org" | "conn" for a private key; NULL = public (and every key from before
+                # the column).
+                scope=scope.split(":", 1)[0] if scope else None, result_state=result_state)
+
+
+def _snapshot_fields(*, version: int, status_code: int, media_type: str, body: bytes,
+                     answer: _Answer, body_hash: str, plan: archive_bodies.WritePlan, now, origin: str,
+                     origin_org_id: int | None, reported_headers: dict | None) -> dict[str, Any]:
+    stored, enc = answer.packed if plan.keep_db else (None, None)
+    return dict(version=version, status_code=status_code, media_type=media_type,
+                content_hash=body_hash, body=stored, enc=enc, size_bytes=len(body), fetched_at=now,
+                origin=origin, body_storage=plan.storage, origin_org_id=origin_org_id,
+                reported_headers=reported_headers)
+
+
+@functools.cache
+def _first_answer_sql() -> tuple[str, Callable[[dict, dict, bool, bool], tuple]]:
+    """The statement that writes a question and its first answer, and the function that orders its
+    arguments. Both are built from the models, so a new column needs no edit here.
+
+    It writes nothing when the question is on file, or when row retention has any mark on the
+    body's object: `_store_locked` locks that mark, after the key. This statement must not lock
+    it, since it would do so before the key and the two could deadlock."""
+    from sqlalchemy.dialects.postgresql import asyncpg
+
+    from .models import ArchiveKey, ArchiveSnapshot
+
+    dialect = asyncpg.dialect()
+    columns, readers = {}, []
+
+    def value(column, model, source):
+        """`$n` for this column, and how to read its argument from the row's fields."""
+        name, field = column.name, model.model_fields[column.name]
+        encode = column.type.dialect_impl(dialect).bind_processor(dialect)
+        default = field.get_default()
+        make = field.default_factory or (lambda: default)
+
+        def read(rows):
+            row = rows[source]
+            given = row[name] if name in row else make()
+            return encode(given) if encode else given
+
+        readers.append(read)
+        return f"${len(readers)}::{column.type.compile(dialect)}"
+
+    for source, model, ids in (
+            (0, ArchiveKey, {"id": "ids.key_id"}),
+            (1, ArchiveSnapshot, {"id": "ids.snapshot_id", "key_id": "ids.key_id"})):
+        names, values = [], []
+        for column in model.__table__.columns:
+            names.append(column.name)
+            values.append(ids.get(column.name) or value(column, model, source))
+        columns[source] = names, values
+    hash_at, body_at = (columns[0][1][columns[0][0].index("key_hash")],
+                        columns[1][1][columns[1][0].index("content_hash")])
+    pointer = columns[0][0].index("result_snapshot_id")
+    decisive, uploaded = f"${len(readers) + 1}::BOOLEAN", f"${len(readers) + 2}::BOOLEAN"
+    columns[0][1][pointer] = f"COALESCE({columns[0][1][pointer]}, CASE WHEN {decisive} THEN ids.snapshot_id END)"
+    sql = f"""
+WITH ids AS MATERIALIZED (
+  SELECT nextval('archivekey_id_seq') AS key_id, nextval('archivesnapshot_id_seq') AS snapshot_id
+  WHERE NOT EXISTS (SELECT 1 FROM archivekey WHERE key_hash = {hash_at})
+    AND NOT ({uploaded} AND EXISTS (
+      SELECT 1 FROM archiveobjectpending WHERE content_hash = {body_at}))
+), question AS (
+  INSERT INTO archivekey ({", ".join(columns[0][0])})
+  SELECT {", ".join(columns[0][1])} FROM ids
+  ON CONFLICT (key_hash) DO NOTHING RETURNING id
+), answer AS (
+  INSERT INTO archivesnapshot ({", ".join(columns[1][0])})
+  SELECT {", ".join(columns[1][1])} FROM ids JOIN question ON question.id = ids.key_id
+  RETURNING 1
+)
+SELECT set_config('synchronous_commit', 'off', true) FROM answer"""
+    return sql, lambda key, snapshot, state, on_r2: (
+        *(read((key, snapshot)) for read in readers), state, on_r2)
+
+
+async def _store_first(*, method: str, endpoint_id: str, provider: str, url: str,
+                       caller_body: bytes, headers: dict[str, str], status_code: int,
+                       media_type: str, body: bytes, key_hash: str, body_hash: str,
+                       answer: _Answer, plan: archive_bodies.WritePlan, origin_org_id: int | None,
+                       reported_headers: dict | None) -> bool:
+    """Record a caller's first answer to a public question in one statement -> whether it did.
+    False wrote nothing: the question is on file, the body's object may be going, or the database
+    is SQLite, and `_store_locked` records the answer. The rows are the ones it would write
+    (`tests/test_archive_first_answer.py`). The statement is its own transaction and its commit
+    does not wait for the WAL flush, as `commit_loss_tolerant`."""
+    from .domain.catalog import store as catalog_store
+    from .infra.db import autocommit_connection, background_session_maker
+
+    if background_session_maker.kw["bind"].dialect.name != "postgresql":
+        return False
+    entry, now = catalog_store.load().by_id.get(endpoint_id), _utcnow()
+    state = answer.result.state if answer.result is not None else None
+    decisive = state in ("found", "empty")
+    key = _new_key_fields(
+        key_hash=key_hash, endpoint_id=endpoint_id, provider=provider, entry=entry, now=now,
+        method=method, url=url, caller_body=caller_body, headers=headers, origin="caller", scope="",
+        result_state=state if decisive or state is None else "unknown")
+    key["result_observed_version"] = None if state is None else 1
+    snapshot = _snapshot_fields(
+        version=1, status_code=status_code, media_type=media_type, body=body, answer=answer,
+        body_hash=body_hash, plan=plan, now=now, origin="caller", origin_org_id=origin_org_id,
+        reported_headers=reported_headers)
+    sql, arguments = _first_answer_sql()
+    async with autocommit_connection(background=True) as connection:
+        written = (await connection.exec_driver_sql(
+            sql, arguments(key, snapshot, decisive, plan.storage in ("r2", "both")))).first()
+    if written is None:
+        return False
+    _count_stats(endpoint_id=endpoint_id, provider=provider, pol=key["policy"], new_key=True,
+                 stable_d=0, changed_d=0, kept=plan.storage is not None, size=len(body), now=now)
+    return True
+
+
 async def _store_locked(
     *,
     method: str,
@@ -1274,6 +1433,7 @@ async def _store_locked(
     ignored_matches: set[int] | None = None,
     key_absent: bool = False,
     initial_results: dict | None = None,
+    answer: _Answer | None = None,
     origin_org_id: int | None = None,
     scope: str = "",
     reported_headers: dict | None = None,
@@ -1281,15 +1441,16 @@ async def _store_locked(
     from sqlalchemy import select
 
     from .domain.catalog import store as catalog_store
-    from .domain.catalog.results import classify, has_result_rules
+    from .domain.catalog.results import classify
     from .infra.db import background_session_maker, commit_loss_tolerant
     from .models import ArchiveKey, ArchiveSnapshot
 
     # Only a caller's answer is a cache entry a later call can make again. A task's terminal answer
     # is the copy `GET /calls/{id}/result` serves after the poll.
     commit = commit_loss_tolerant if origin == "caller" else (lambda s: s.commit())
-    result_aware = has_result_rules(endpoint_id)
-    result = classify(endpoint_id, status_code, body) if result_aware else None
+    answer = answer or _Answer(endpoint_id, status_code, body)
+    result = answer.result
+    result_aware = result is not None
     entry = catalog_store.load().by_id.get(endpoint_id)
     pol = policy(entry)
     # `record()` hands both hashes in, computed once on the call path; the fallback keeps
@@ -1303,21 +1464,10 @@ async def _store_locked(
             select(ArchiveKey).where(ArchiveKey.key_hash == kh))).scalars().one_or_none()
         newest, newest_has_body = None, False
         if key is None:
-            # The request shape is stored WITH the key. It is the pre-injection request:
-            # credentials cannot be in it (they are added inside the relay, after this shape
-            # is fixed).
-            kept = {k.lower(): v.strip() for k, v in (headers or {}).items()
-                    if k.lower() in ("accept", "accept-language") and v.strip()}
-            key = ArchiveKey(key_hash=kh, endpoint_id=endpoint_id, provider=provider,
-                             policy=pol, fetched_at=now,
-                             last_requested_at=now if origin == "caller" else None,
-                             ttl_s=ttl_for(entry),
-                             req_method=method.upper(), req_url=url,
-                             req_body=_request_body_to_keep(caller_body), req_headers=kept,
-                             # "org" | "conn" for a private key; NULL = public (and every
-                             # key from before the column).
-                             scope=scope.split(":", 1)[0] if scope else None,
-                             result_state="unknown" if result_aware else None)
+            key = ArchiveKey(**_new_key_fields(
+                key_hash=kh, endpoint_id=endpoint_id, provider=provider, entry=entry, now=now,
+                method=method, url=url, caller_body=caller_body, headers=headers, origin=origin,
+                scope=scope, result_state="unknown" if result_aware else None))
             s.add(key)
             # The key and its first version commit together. Until then the unique key hash makes
             # another process's first call wait here; it then fails with an IntegrityError, and
@@ -1341,13 +1491,11 @@ async def _store_locked(
 
         if plan.storage in ("r2", "both") and await _object_may_be_gone(s, ch):
             plan = archive_bodies.WritePlan("db", reason="object_delete_pending")
-        stored, enc = _pack(body) if plan.keep_db else (None, None)
-        snap = ArchiveSnapshot(
-            key_id=key.id, version=1 if newest is None else newest.version + 1,
-            status_code=status_code, media_type=media_type, content_hash=ch,
-            body=stored, enc=enc, size_bytes=len(body),
-            fetched_at=now, origin=origin, body_storage=plan.storage,
-            origin_org_id=origin_org_id, reported_headers=reported_headers)
+        snap = ArchiveSnapshot(key_id=key.id, **_snapshot_fields(
+            version=1 if newest is None else newest.version + 1, status_code=status_code,
+            media_type=media_type, body=body, answer=answer, body_hash=ch, plan=plan, now=now,
+            origin=origin,
+            origin_org_id=origin_org_id, reported_headers=reported_headers))
         # Byte deduplication is independent of usefulness, including empty history.
         if newest is not None and newest.content_hash == ch:
             carrier = newest.body_of or (newest.id if newest_has_body else None)

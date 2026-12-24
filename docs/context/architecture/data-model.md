@@ -783,7 +783,9 @@ transaction, committed by the server before it answers. Use it for one condition
 row many concurrent requests update, where the row lock would otherwise last until this process
 sends `COMMIT`; under load that wait, not the statement, is what the next request queues on. The
 per-member daily call counter (`take_daily_slot` on `/call/`) is its user. The commit still waits
-for the WAL flush.
+for the WAL flush. `background=True` takes the connection from the background pool; the archive's
+first recording of a question uses it (`archive._store_first`), and that statement turns the WAL
+wait off for itself.
 
 ### Commits that do not wait for the WAL
 
@@ -793,6 +795,8 @@ The commit is still atomic and visible at once; a primary crash can take back on
 WAL-writer cycles of such commits, each whole. Any later synchronous commit flushes the WAL up to
 its own record, so a durable transaction that read one of these rows keeps it. SQLite commits
 plainly.
+
+A single autocommit statement gets the same with `set_config('synchronous_commit', 'off', true)`.
 
 It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings

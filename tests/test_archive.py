@@ -2381,10 +2381,16 @@ async def test_same_key_recordings_allocate_distinct_versions(clients: AsyncClie
     assert [snap.version for snap in snaps] == list(range(1, 13))
 
 
-async def test_a_first_answer_is_one_read_and_one_transaction(clients: AsyncClient, shadow):
+async def test_a_first_answer_is_one_read_and_one_transaction(clients: AsyncClient, shadow,
+                                                               monkeypatch):
+    """Where `_store_first` cannot write it (tests/test_archive_first_answer.py)."""
     from sqlalchemy import event
     from sqlalchemy.engine import Engine
 
+    async def declines(**_):
+        return False
+
+    monkeypatch.setattr(archive, "_store_first", declines)
     seen = []
 
     def statement(conn, cursor, sql, *_):
