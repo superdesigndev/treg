@@ -1,0 +1,77 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 587,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 8,
+      "partial": false,
+      "warnings": [
+        "module: domain-dns: github.com · 8 types · 42 records"
+      ]
+    },
+    "recipe": "domain-dns",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://dns.recipe-box.internal/…"
+        },
+        "… 7 more item(s) truncated"
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "request_id": "req_df6d86d73491e6b5",
+  "rows": [
+    {
+      "domain": "github.com",
+      "domain_unicode": "github.com",
+      "type": "A",
+      "name": "github.com",
+      "value": "20.6.7.17",
+      "priority": null,
+      "ttl": 60,
+      "dnssec": "none",
+      "checked_at": "2026-12-24T10:42:43Z"
+    },
+    {
+      "domain": "github.com",
+      "domain_unicode": "github.com",
+      "type": "MX",
+      "name": "github.com",
+      "value": "github-com.mail.protection.outlook.com",
+      "priority": 0,
+      "ttl": 300,
+      "dnssec": "none",
+      "checked_at": "2026-12-24T10:42:43Z"
+    },
+    "… 40 more item(s) truncated"
+  ],
+  "took_ms": 589,
+  "tool": "domain-dns",
+  "usage": {
+    "credits": 0.15
+  }
+}

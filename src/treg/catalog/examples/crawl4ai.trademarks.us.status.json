@@ -1,0 +1,92 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "trademark-us-status",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_ff0e6b0bc90ea13f",
+  "rows": [
+    {
+      "serial_number": "79200000",
+      "registration_number": "5298812",
+      "mark": "WESTHOLME",
+      "state": "live",
+      "stage": "registration",
+      "status": "A partial Section 71 declaration has been accepted.",
+      "status_date": "2024-11-20",
+      "filed_at": "2016-09-12",
+      "registered_at": "2017-10-03",
+      "mark_type": "Trademark, Service Mark",
+      "mark_format": "words and design",
+      "mark_description": "The mark consists of a purple square containing a bull's head outlined in white above the word \"WESTHOLME\" in white stylized font.",
+      "owners": [
+        {
+          "country": "AU",
+          "entity_type": "COMPANY",
+          "name": "AACo Innovation Pty Ltd"
+        }
+      ],
+      "classes": [
+        {
+          "class": "008",
+          "class_name": "Hand tools",
+          "goods": "[ Tableware, namely, knives, forks and spoons; household knives; meat tongs ]",
+          "status": "section 71 - cancelled",
+          "us_classes": [
+            "023",
+            "028",
+            "… 1 more item(s) truncated"
+          ]
+        },
+        {
+          "class": "018",
+          "class_name": "Leather goods",
+          "goods": "[ Handbags ]",
+          "status": "section 71 - cancelled",
+          "us_classes": [
+            "001",
+            "002",
+            "… 3 more item(s) truncated"
+          ]
+        },
+        "… 6 more item(s) truncated"
+      ],
+      "international_registration_number": "1327485",
+      "image_url": "https://tsdr.uspto.gov/img/79200000/large",
+      "url": "https://tsdr.uspto.gov/#caseNumber=79200000&caseType=SERIAL_NO&searchType=statusSearch"
+    }
+  ],
+  "took_ms": 1,
+  "tool": "trademark-us-status",
+  "usage": {
+    "credits": 0.64
+  }
+}

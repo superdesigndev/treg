@@ -81,6 +81,25 @@ proposed_capabilities:
   procurement.tenders.uk: "Search UK public contract notices and awards (Contracts Finder)"
   procurement.tenders.fr: "Search France public tenders and contract awards (BOAMP)"
   procurement.awards.us: "Search US federal contract awards (USAspending)"
+  procurement.tenders.us: "Search US federal tenders and award notices (SAM.gov)"
+  procurement.tenders.us_states: "Search open bids of US states and big cities"
+  companies.registry.uk: "Look up or search UK companies in Companies House"
+  companies.registry.fr: "Look up or search French companies (SIREN, SIRET)"
+  companies.registry.no: "Look up or search Norwegian companies (Brønnøysund)"
+  companies.registry.fi: "Look up or search Finnish companies (PRH Trade Register)"
+  domains.dns.records: "Read a domain's DNS records"
+  domains.mail.security: "Check a domain's mail security (SPF, DMARC, DKIM)"
+  domains.whois.lookup: "Get a domain's registration record (whois)"
+  domains.availability.check: "Check whether domain names are taken"
+  github.repo.forks: "List a repository's forks"
+  github.security.advisories: "List security advisories of a package or repository"
+  ebay.product.reviews: "List a product's reviews"
+  capterra.search.products: "Search software products by keyword"
+  capterra.category.products: "List the software products of a category"
+  nextdoor.business.profile: "Get a local business's public page"
+  nextdoor.place.profile: "Get the facts of a US city or neighborhood"
+  stocks.insider-trades.latest: "List the newest insider trades of all US companies"
+  trademarks.us.status: "Get a US trademark's record by number"
 
 endpoints:
   # --- Account ------------------------------------------------------------------------------
@@ -6182,3 +6201,506 @@ endpoints:
     verified: '2026-12-23'
     added: '2026-12-23'
     example_response: examples/crawl4ai.procurement.awards.us.json
+  # --- Public data tools: US tenders, company registers, domains, GitHub, reviews, Nextdoor, insider trades, trademarks ---
+  - id: crawl4ai.procurement.tenders.us
+    capability: procurement.tenders.us
+    scope: any_account
+    method: POST
+    path: /tools/sam-tenders
+    name: US federal tenders and award notices (SAM.gov)
+    summary: "Search US federal contract opportunities and award notices from SAM.gov, newest first, with title, buyer, place, status, deadline, set-aside and NAICS category, in the same columns as the other tender tools."
+    note: "The notices come from a copy of SAM.gov made once a day; `meta.data_as_of` says when. Attachments and contact persons are not included."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: false, note: "words that must all be in the title (or the description, with search_in text); a text in double quotes is matched word for word; empty for every notice", example: janitorial services}
+        search_in: {type: string, required: false, enum: [title, text], note: "title, or text for the title and the description; default title", example: title}
+        agency: {type: string, required: false, note: "words of the buying department, agency or office (forest service), or a short name (VA, DoD, NASA); empty for all", example: veterans affairs}
+        category_code: {type: string, required: false, note: "a NAICS code or its first digits, 2 to 6 digits (541512, or 54 for all professional services); empty for all", example: '561720'}
+        set_aside: {type: string, required: false, note: "SAM.gov's set-aside code (SBA, 8A, HZC, SDVOSBC, WOSB and others), NONE for notices not set aside; empty for all", example: SBA}
+        state: {type: string, required: false, note: "two letters of a US state or territory: the place of the work, or the office's state when the notice names no place; empty for all", example: TX}
+        status: {type: string, required: false, enum: [open, awarded, all], note: "open for notices whose deadline is ahead, awarded for award notices; default open", example: open}
+        published_from: {type: string, required: false, format: date, note: "only notices published on this day or later, YYYY-MM-DD; empty for no limit"}
+        published_to: {type: string, required: false, format: date, note: "only notices published on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        deadline_from: {type: string, required: false, format: date, note: "only notices with a deadline on this day or later, YYYY-MM-DD; empty for no limit"}
+        deadline_to: {type: string, required: false, format: date, note: "only notices with a deadline on this day or earlier, YYYY-MM-DD; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "notices in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: maintenance, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.procurement.tenders.us.json
+  - id: crawl4ai.procurement.tenders.us_states
+    capability: procurement.tenders.us_states
+    scope: any_account
+    method: POST
+    path: /tools/us-state-tenders
+    name: US state and city open bids
+    summary: "Search the open bids of US states and big cities (Illinois, New Jersey, Nevada, Texas, Delaware, New York City, Los Angeles), newest first, with title, buyer, status and deadline, in the same columns as the other tender tools."
+    note: "IL and NV give only title, buyer, deadline and status. Attachments and contact persons are not included."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        state: {type: string, required: true, note: "the place: IL, NJ, NV, TX, DE, NYC or Los Angeles; the full name of the state works too", example: TX}
+        query: {type: string, required: false, note: "words that must all be in the title, each also in its other endings; empty for every bid", example: maintenance}
+        agency: {type: string, required: false, note: "words of the buying agency, city, county or school (transportation); empty for all", example: transportation}
+        status: {type: string, required: false, enum: [open, all], note: "open for bids that still take offers; all adds the other bids in the place's open list (offers opened, awarded, intent to award); default open", example: open}
+        published_from: {type: string, required: false, format: date, note: "only bids published on this day or later, YYYY-MM-DD; works for NJ, TX, DE, NYC and Los Angeles, whose lists give the day"}
+        deadline_from: {type: string, required: false, format: date, note: "only bids with a deadline on this day or later, YYYY-MM-DD; empty for no limit"}
+        details: {type: boolean, required: false, note: "true also reads each bid's own record, for up to 20 bids: the description in TX, the clock time of the deadline in DE; no effect elsewhere; default false", example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "bids in one answer, 1 to 100 (1 to 20 with details); default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {state: TX, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.procurement.tenders.us_states.json
+  - id: crawl4ai.companies.registry.uk
+    capability: companies.registry.uk
+    scope: any_account
+    method: POST
+    path: /tools/uk-company
+    name: UK company register (Companies House)
+    summary: "Look up a UK company in Companies House by number, with status, dates, address, industries, earlier names, filing dates, insolvency, charges, officers and people with control, or search companies by name."
+    note: "Officers and people with control come with their names and roles only; persons cannot be searched. The money figures of accounts are not given."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company_number: {type: string, required: false, note: "one company by its Companies House number, 8 characters (00445790, SC083026); missing zeros are added. Give this or query", example: '00445790'}
+        query: {type: string, required: false, note: "whole words of a company name, now or earlier, in their order; the exact name comes first. In a list the detail columns are null: send the row's company_number to get them. Give this or company_number", example: tesco}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "companies in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {company_number: '00445790'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.companies.registry.uk.json
+  - id: crawl4ai.companies.registry.fr
+    capability: companies.registry.fr
+    scope: any_account
+    method: POST
+    path: /tools/france-company
+    name: France company register (Sirene, RNE, BODACC)
+    summary: "Look up a French company by SIREN or SIRET, with legal form, status, address, industry, staff range, directors, latest revenue and net result, and its court notices, or search companies by name."
+    note: "Directors come with their names and roles only; persons cannot be searched and birth dates are never given. A company with `marketing_opt_out: true` asked not to be contacted for marketing."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company_number: {type: string, required: false, note: "one company by its SIREN (9 digits) or SIRET (14 digits); sole traders are found only by number. Give this or query", example: '552032534'}
+        query: {type: string, required: false, note: "whole words of a company name; `partial` says when a list was cut. Give this or company_number", example: danone}
+        insolvency: {type: boolean, required: false, note: "true also gives the court notices (BODACC) of the company in company_number; default false", example: false}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "companies in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {company_number: '552032534'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.companies.registry.fr.json
+  - id: crawl4ai.companies.registry.no
+    capability: companies.registry.no
+    scope: any_account
+    method: POST
+    path: /tools/norway-company
+    name: Norway company register (Brønnøysund)
+    summary: "Look up a Norwegian company or organisation in the Br\u00f8nn\u00f8ysund register by organisation number, with legal form, status, address, industry, employees, officers, yearly accounts and insolvency, or search by name."
+    note: "Officers come with their names and roles only; persons cannot be searched. Texts are in Norwegian."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company_number: {type: string, required: false, note: "one company by its organisation number, 9 digits; sole proprietors are found only by number, with a few columns. Give this or query", example: '923609016'}
+        query: {type: string, required: false, note: "whole words of a company name, in their order (O.HANSEN is one word); the exact name first, then most employees first. In a list officers and accounts are null: send the row's company_number to get them. Give this or company_number", example: equinor}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "companies in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {company_number: '923609016'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.companies.registry.no.json
+  - id: crawl4ai.companies.registry.fi
+    capability: companies.registry.fi
+    scope: any_account
+    method: POST
+    path: /tools/finland-company
+    name: Finland company register (PRH Trade Register)
+    summary: "Look up a Finnish company in the Trade Register by business ID, with names, legal form, status, address, industry and bankruptcy, liquidation or restructuring, or search by name, earlier and trade names included."
+    note: "No money figures, officers or staff numbers; private traders are not in the register. Many calls at once can get a free try_again: send them a few at a time."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        company_number: {type: string, required: false, note: "one company by its business ID (Y-tunnus), like 0112038-9. Give this or query", example: '0112038-9'}
+        query: {type: string, required: false, note: "whole words of a company name, in their order, also of earlier and trade names; the exact name first. A very common name takes up to 12 s. Give this or company_number", example: fazer}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "companies in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {company_number: '0112038-9'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.companies.registry.fi.json
+  - id: crawl4ai.domains.dns.records
+    capability: domains.dns.records
+    scope: any_account
+    method: POST
+    path: /tools/domain-dns
+    name: DNS records of a domain
+    summary: "Read the DNS records of a domain or host name, one row a record, with type, value, TTL and DNSSEC state: A, AAAA, CNAME, MX, NS, TXT, SOA and CAA by default, and SRV, PTR, DS, DNSKEY, TLSA, HTTPS, SVCB or NAPTR on request."
+    note: "Addresses can differ by region: the answer is what the provider's DNS server sees. An address of a private network is not shown, and the answer is then marked `partial`."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, note: "a domain or host name (github.com, www.github.com), a URL or an email address; international names work; a name DNS does not have answers not found", example: github.com}
+        types: {type: string, required: false, note: "the record types to read, with commas; default A,AAAA,CNAME,MX,NS,TXT,SOA,CAA. A name with none of the asked types gives 0 rows", example: 'MX,TXT'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.15', currency: credit, per: 1, unit: call, note: "treg's account price: 0.15 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {domain: github.com}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.domains.dns.records.json
+  - id: crawl4ai.domains.mail.security
+    capability: domains.mail.security
+    scope: any_account
+    method: POST
+    path: /tools/domain-email-security
+    name: Mail security of a domain (SPF, DMARC, DKIM)
+    summary: "Check how well a domain's mail is protected, in one row: mail servers, SPF with its nested lookups counted against the limit of 10, DMARC (also from a parent domain), DKIM keys with their size, and the problems found in plain words."
+    note: "Only DNS is read; no mail is sent."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, note: "a domain name (github.com), a URL or an email address; a domain DNS does not have answers not found", example: github.com}
+        dkim_selectors: {type: string, required: false, note: "the DKIM keys to check, up to 10, with commas: the s= value of a DKIM-Signature mail header; empty to try 12 common names, as DNS cannot list them", example: 'google,selector1'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.45', currency: credit, per: 1, unit: call, note: "treg's account price: 0.45 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {domain: github.com}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.domains.mail.security.json
+  - id: crawl4ai.domains.whois.lookup
+    capability: domains.whois.lookup
+    scope: any_account
+    method: POST
+    path: /tools/domain-whois
+    name: Registration record of a domain (RDAP whois)
+    summary: "Get a domain's registration from its registry: registrar, creation, change and expiry dates, age, status, name servers, DNSSEC, and the owner's organisation where the registry shows it."
+    note: "Never a person's name, email or phone. Top-level domains with an open RDAP registry are covered (.com, .net, .org, .io, .ai, .de, .fr, .uk and many more); .shop, .it, .es, .eu, .jp, .cn and .ru are refused. Some registries (.uk, .fr, .nl, .au) answer few questions a day. `checked_at` says when the registry was asked, up to 3 days ago."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        domain: {type: string, required: true, note: "a domain name (github.com), a URL or an email address; an unregistered domain answers not found", example: github.com}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {domain: github.com}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.domains.whois.lookup.json
+  - id: crawl4ai.domains.availability.check
+    capability: domains.availability.check
+    scope: any_account
+    method: POST
+    path: /tools/domain-availability
+    name: Domain name availability check
+    summary: "Check up to 10 domain names a call: each one is taken, unregistered, reserved or unknown, from DNS first and the registry for the names DNS does not have; bare words are joined with every ending asked."
+    note: "The answer is never \"available\": unregistered means the registry said it has no such domain, and the name can still be held back or cost a premium price. A registry that did not confirm, or has no open service (.it, .eu, .jp), gives unknown."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        names: {type: string, required: true, note: "up to 10 names, with commas: whole domains (acme.dev), or bare words (acme) that are joined with every ending in tlds", example: 'acme, example.org'}
+        tlds: {type: string, required: false, note: "the endings for the bare words in names, with commas; default com", example: 'com,io'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {names: 'github.com, zz9qk7-test-name.org'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.domains.availability.check.json
+  - id: crawl4ai.github.repo.forks
+    capability: github.repo.forks
+    scope: any_account
+    method: POST
+    path: /tools/github-forks
+    name: Forks of a GitHub repository
+    summary: "List who forked a public GitHub repository, one row a fork, with the owner's login and profile, the fork's page, when it was made, its last push and stars."
+    note: "Direct forks only, not forks of forks. With sort stars on a repository of over 1,000 forks, only the top 100 come and the answer is marked `partial`. When GitHub gives no answer, as it does for some of the largest projects, the call says try again and is free."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name (cli/cli) or the repository URL", example: cli/cli}
+        sort: {type: string, required: false, enum: [newest, oldest, stars], note: "stars for the most starred first; default newest", example: newest}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "forks in one answer, 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.github.repo.forks.json
+  - id: crawl4ai.github.security.advisories
+    capability: github.security.advisories
+    scope: any_account
+    method: POST
+    path: /tools/github-security-advisories
+    name: Security advisories from GitHub
+    summary: "List published security advisories with GHSA and CVE ids, severity, CVSS scores, CWE ids, affected packages and versions, and references: a project's own advisories, a package's from the GitHub Advisory Database, or one advisory by id."
+    note: "A project's own advisories and the Advisory Database differ: each row names its own in `source`. 0 rows is no proof that a package is safe."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: false, note: "a project's own advisories, newest first, as owner/name (vercel/next.js) or its URL. Give this, package or id", example: vercel/next.js}
+        package: {type: string, required: false, note: "a package name, with ecosystem; name@1.2.3 keeps the advisories that hit that version; reviewed ones first, then malware", example: next}
+        ecosystem: {type: string, required: false, note: "where the package lives: npm, pip, maven, go and others; send it with package", example: npm}
+        id: {type: string, required: false, note: "one advisory by its GHSA id, CVE id or GitHub address", example: GHSA-f82v-jwr5-mffw}
+        severity: {type: string, required: false, enum: [low, medium, high, critical], note: "only this severity, for a list; empty for all", example: critical}
+        since: {type: string, required: false, format: date, note: "only advisories published on or after this day, YYYY-MM-DD, for a list; empty for no limit"}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "advisories in one answer; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {package: next, ecosystem: npm, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.github.security.advisories.json
+  - id: crawl4ai.ebay.product.reviews
+    capability: ebay.product.reviews
+    scope: any_account
+    method: POST
+    path: /tools/ebay-reviews
+    name: Product reviews on eBay
+    summary: "List an eBay product's reviews, one row a review, with stars, title, text, date, author, verified purchase, helpful votes, photos and the product's average rating."
+    note: "These are product reviews, not seller feedback; many listings have none. About 1 s from a product id, 2 to 10 s from a listing."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        item: {type: string, required: true, note: "an eBay item number (12 digits), a product id (ePID, up to 11 digits), or a link to a listing, a product (/p/) or its reviews; a listing gives the reviews of the product it sells, from every seller", example: '8040996571'}
+        sort: {type: string, required: false, enum: [relevant, newest, highest_rated, lowest_rated], note: "relevant is eBay's own order; default relevant", example: newest}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "reviews in one answer, 1 to 100; default 10", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {item: '8040996571', limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.ebay.product.reviews.json
+  - id: crawl4ai.capterra.search.products
+    capability: capterra.search.products
+    scope: any_account
+    method: POST
+    path: /tools/capterra-search
+    name: Search software on Capterra
+    summary: "Search Capterra's software by product, vendor or a few words, one row a product, with position, product id, slug, name, vendor, star rating, review count, short description and logo."
+    note: "The order is Capterra's own, names closest to the query first, not the best rated. `product_id` works in `crawl4ai.capterra.product.reviews`. A page that did not come is a free try_again."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {type: string, required: true, note: "a product, a vendor or a few words, 1 to 100 characters (hubspot, restaurant pos)", example: hubspot}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "products in one answer, in Capterra's order; 1 to 100; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {query: hubspot, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.capterra.search.products.json
+  - id: crawl4ai.capterra.category.products
+    capability: capterra.category.products
+    scope: any_account
+    method: POST
+    path: /tools/capterra-category
+    name: Software of a Capterra category
+    summary: "List the software of one Capterra category, one row a product, with position, product id, slug, name, star rating, review count, description, main features, the paid-place mark and logo."
+    note: "`product_id` works in `crawl4ai.capterra.product.reviews`. A page that did not come is a free try_again."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        category: {type: string, required: true, note: "the category's slug (customer-relationship-management), its id (2) or its Capterra URL; an unknown one answers not found, and the message names some that fit", example: customer-relationship-management}
+        order: {type: string, required: false, enum: [sponsored, highest_rated], note: "sponsored is Capterra's own order, vendors that pay for their place first (sponsored: true), then most reviews; highest_rated is Capterra's score of stars, review age and count; default sponsored", example: highest_rated}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "products in one answer, 1 to 100; default 25", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 24 hours"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {category: customer-relationship-management, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.capterra.category.products.json
+  - id: crawl4ai.nextdoor.business.profile
+    capability: nextdoor.business.profile
+    scope: any_account
+    method: POST
+    path: /tools/nextdoor-business
+    name: A local business on Nextdoor
+    summary: "Get one business's public Nextdoor page as one row: name, categories, phone, email, website, address, hours, faves, award years, Nextdoor's summary of what neighbors say and up to 3 recent recommendations."
+    note: "`faves` counts the neighbors who marked the business as a favorite; it is not a star rating. The people who recommend are never named, and names, phones, emails and streets in their texts are masked. US site only."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        business: {type: string, required: true, note: "the business's Nextdoor page address, or the name in it; `crawl4ai.nextdoor.place.profile` lists favorite businesses of a city", example: 'https://nextdoor.com/pages/round-rock-donuts/'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {business: 'https://nextdoor.com/pages/round-rock-donuts/'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.nextdoor.business.profile.json
+  - id: crawl4ai.nextdoor.place.profile
+    capability: nextdoor.place.profile
+    scope: any_account
+    method: POST
+    path: /tools/nextdoor-local
+    name: A US city or neighborhood on Nextdoor
+    summary: "Get the facts of one US city or neighborhood from its public Nextdoor page: residents, average age and income, home owners, scores, Nextdoor's summary, top interests, nearby neighborhoods and favorite businesses."
+    note: "No posts and no answers of neighbors: the row holds nothing a private person wrote. US only."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        place: {type: string, required: true, note: "a US city with its state (Austin, TX), a neighborhood with its city and state (Ashbury Heights, San Francisco, CA), or its Nextdoor page address; some neighborhoods open by address only, and the city's row lists them", example: 'Austin, TX'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {place: 'Austin, TX'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.nextdoor.place.profile.json
+  - id: crawl4ai.stocks.insider-trades.latest
+    capability: stocks.insider-trades.latest
+    scope: any_account
+    method: POST
+    path: /tools/sec-edgar-insider-latest
+    name: Latest insider trades of all US companies (SEC Form 4)
+    summary: "List the newest insider trades of all US companies from SEC Form 4 and 4/A filings, one row a transaction, newest filing day first, with issuer, ticker, owners and their roles, code, shares, price, value and holdings after."
+    note: "A call can take up to 15 s. A 4/A can repeat trades of its Form 4 (`original_filed`)."
+    people_data: true
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        filed_on: {type: string, required: false, format: date, note: "one filing day, YYYY-MM-DD: the day the SEC received the Form 4, not the day of the trade; weekends and US holidays give 0 rows; not with filed_since or filed_until"}
+        filed_since: {type: string, required: false, format: date, note: "the first filing day of a range, YYYY-MM-DD; empty for no limit"}
+        filed_until: {type: string, required: false, format: date, note: "the last filing day of a range, YYYY-MM-DD; empty for the newest filing"}
+        side: {type: string, required: false, enum: [buy, sell, all], note: "buy is code P and sell is code S (open-market or private trades); all adds grants, option exercises, tax withholding and gifts; default all", example: buy}
+        min_value: {type: integer, required: false, min: 0, note: "only trades worth this many USD or more, shares x price; a line with no price is left out; 0 for every trade", example: 100000}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "transaction rows, 1 to 100; default 10. One call reads at most 24 new filings, so a page can be shorter: next_cursor goes on", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone; valid for 7 days"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {filed_on: '2026-12-22', side: buy, limit: 3}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.stocks.insider-trades.latest.json
+  - id: crawl4ai.trademarks.us.status
+    capability: trademarks.us.status
+    scope: any_account
+    method: POST
+    path: /tools/trademark-us-status
+    name: US trademark record (USPTO)
+    summary: "Get one US trademark from the USPTO's public record by serial or registration number: the mark, its status, live or dead, dates, mark type, current owners with country, and its classes with goods and services."
+    note: "No search by name. The provider takes about 12 a minute per region and answers more with a free try_again: send calls one after another. A record lookup, not legal advice: a dead or missing mark is no proof that the name is free to use."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        serial_number: {type: string, required: false, note: "the application's serial number, 8 digits. Give this or registration_number", example: '79200000'}
+        registration_number: {type: string, required: false, note: "the registration's number. Give this or serial_number", example: '22406'}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.64', currency: credit, per: 1, unit: call, note: "treg's account price: 0.64 credits a call; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-24', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {serial_number: '79200000'}}
+    verified: '2026-12-24'
+    added: '2026-12-24'
+    example_response: examples/crawl4ai.trademarks.us.status.json
