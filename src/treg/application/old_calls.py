@@ -293,7 +293,7 @@ async def _select(scope: Scope, line: datetime, columns: list[str], where: list[
         raise OldCallsUnavailable
     _reading[scope.org_id] += 1
     try:
-        return await clickhouse.query(sql, values | params, max_rows=limit)
+        return await clickhouse.query(sql, values | params, max_rows=limit, timeout_s=clickhouse.TIMEOUT_S)
     except clickhouse.ClickHouseUnavailable:
         raise OldCallsUnavailable from None
     finally:

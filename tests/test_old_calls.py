@@ -373,10 +373,10 @@ async def test_only_references_missed_near_their_ledger_entry_are_looked_for_eve
     await copy(ch)
     asked, real = [], clickhouse.query
 
-    async def watch(sql, params, *, max_rows):
+    async def watch(sql, params, **limits):
         asked.append(({v for k, v in params.items() if k.startswith("ref")},
                       sum(k.startswith("until") for k in params), params["since"]))
-        return await real(sql, params, max_rows=max_rows)
+        return await real(sql, params, **limits)
 
     monkeypatch.setattr(clickhouse, "query", watch)
     found = await old_calls.by_refs(scope(), LINE, [*entries, "bare"])
