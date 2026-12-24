@@ -9,6 +9,7 @@ sources:
   - src/treg/worker.py
   - src/treg/infra/money_trace_runner.py
   - src/treg/infra/loop_stall.py
+  - src/treg/infra/process_memory.py
   - src/treg/infra/money_admission_reporting.py
   - src/treg/call_surface.py
   - src/treg/application/connect.py
@@ -90,6 +91,10 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   interpreter shutdown need. It does not use the process-wide faulthandler timer. A watcher that
   woke late (C code held the GIL) marks its stack `stack_reliable: false`. It never raises into
   startup or shutdown.
+- `infra.process_memory` writes one `process_memory` line per web worker and minute, on Linux only.
+  `rss_mb` rising with `malloc_used_mb` or `python_blocks` means the process still holds the memory;
+  rising with `malloc_free_mb` means it was freed and glibc kept it. Python's small objects have
+  their own allocator, so they show in `python_blocks`, not in the `malloc_*` fields.
 
 ## HTTP middleware
 
