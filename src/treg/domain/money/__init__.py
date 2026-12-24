@@ -1002,6 +1002,20 @@ async def holdless_calls(db: AsyncSession, org_id: int, call_ids: list[str],
     return {call_id for call_id, own in found.items() if wanted <= own.items()}
 
 
+async def charged_micro(db: AsyncSession, org_id: int, call_ids: Sequence[str]) -> dict[str, int]:
+    """What each of these calls cost the team: its `settle` entry, 0 once its hold was released, or
+    its charge while that waits to be applied. One with none of these is left out."""
+    # The queue first: a fold moves a charge into the ledger in one transaction, so a call is in the
+    # first read or the second, and the entry wins when it is in both.
+    queued = (await db.execute(select(CallCharge.call_id, CallCharge.amount_micro).where(
+        CallCharge.org_id == org_id, CallCharge.call_id.in_(call_ids)))).tuples().all()
+    settled = case((LedgerEntry.kind == "settle", -LedgerEntry.amount_micro), else_=0)
+    entries = (await db.execute(select(LedgerEntry.call_id, func.sum(settled)).where(
+        LedgerEntry.org_id == org_id, LedgerEntry.call_id.in_(call_ids),
+        LedgerEntry.kind.in_(("settle", "release"))).group_by(LedgerEntry.call_id))).tuples().all()
+    return {**dict(queued), **{call_id: int(amount) for call_id, amount in entries}}
+
+
 async def tag_calls_since(db: AsyncSession, org_id: int, dim: str, val: str, since: datetime) -> int:
     """How many billable calls one tag has made since `since`.
 
