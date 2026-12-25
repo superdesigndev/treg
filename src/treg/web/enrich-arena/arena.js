@@ -586,6 +586,7 @@
         if(!this.user)return false;
         await this.finishSignup();return true;
       },
+      async changeEmail(){this.emailStep='email';this.code='';this.devCode='';this.authError='';this.resendNote='';await this.$nextTick();this.$el.querySelector('dialog[open] input[type=email]')?.focus();},
       async resendCode(){await this.sendCode();if(this.authError)return;this.code='';this.resendNote='New code sent to '+this.email.trim()+'. Check spam too. Only the newest code works.';},
       resendCountdown(){const until=Date.now()+30000;clearInterval(this.resendTimer);const tick=()=>{this.resendWait=Math.max(0,Math.ceil((until-Date.now())/1000));if(!this.resendWait)clearInterval(this.resendTimer);};this.resendTimer=setInterval(tick,500);tick();},
       async sendCode(){this.authBusy=true;this.authError='';this.resendNote='';try{const captcha_token=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';const r=await this.api('/auth/email/start',{method:'POST',body:JSON.stringify({email:this.email,captcha_token})},'');this.emailStep='code';this.devCode=r.dev_code||'';this.resendCountdown();}catch(e){this.authError=e.message;}finally{this.authBusy=false;}},

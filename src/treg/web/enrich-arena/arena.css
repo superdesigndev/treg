@@ -236,6 +236,7 @@ dialog form>.primary { width:100%; margin-top:5px; }
 .auth-error { color:#9A5A43; font-size:12px; margin:12px 0; }
 .arena-login form>.primary { margin-top:4px; }
 .arena-login .arena-auth-options { margin-top:10px; }
+.arena-login .arena-change { border:0; padding:0; background:transparent; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
 .arena-login .arena-resend { width:100%; margin-top:10px; }
 .arena-login .arena-auth-options>button { width:100%; }
 .arena-login .arena-auth-divider { display:flex; align-items:center; gap:12px; margin:22px 0 14px; color:var(--muted); font-size:11px; white-space:nowrap; }

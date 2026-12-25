@@ -167,11 +167,39 @@ document.addEventListener('DOMContentLoaded', () => {
     ticking = setInterval(tick, 500);
     tick();
   };
-  // Each page shows this step itself once its first code is sent.
-  new MutationObserver((_, watch) => {
-    if (codeStep.style.display === 'none') return;
-    watch.disconnect();
-    countdown();
+  const sentTo = document.createElement('div');
+  sentTo.style.cssText = 'font-size:12px;line-height:1.5;margin:12px 0 8px;overflow-wrap:anywhere';
+  const sentAddress = document.createElement('b');
+  const change = document.createElement('button');
+  change.type = 'button';
+  change.textContent = 'change';
+  change.setAttribute('aria-label', 'Change email');
+  change.style.cssText = 'all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px';
+  change.addEventListener('focus', () => { change.style.outline = change.matches(':focus-visible') ? '2px solid' : ''; });
+  change.addEventListener('blur', () => { change.style.outline = ''; });
+  sentTo.append('Code sent to ', sentAddress, ' · ', change);
+  codeStep.prepend(sentTo);
+  const codeButtonLabel = codeButton.textContent;
+  change.addEventListener('click', () => {
+    codeStep.style.display = 'none';
+    emailStep.style.display = '';
+    codeButton.disabled = false;
+    codeButton.textContent = codeButtonLabel;
+    codeInput.value = '';
+    error.textContent = '';
+    resent.textContent = '';
+    email.focus();
+    email.select();
+  });
+  // Each page shows this step itself once it has sent a code.
+  let shown = false;
+  new MutationObserver(() => {
+    const now = codeStep.style.display !== 'none';
+    if (now && !shown) {
+      sentAddress.textContent = email.value.trim();
+      countdown();
+    }
+    shown = now;
   }).observe(codeStep, {attributes: true, attributeFilter: ['style']});
   resend.addEventListener('click', async () => {
     const address = email.value.trim();
@@ -190,7 +218,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.detail || 'Could not send a new code. Try again.');
       codeInput.value = data.dev_code || '';
-      resent.textContent = `New code sent to ${address}. Check spam too. Only the newest code works.`;
+      resent.textContent = 'New code sent. Check spam too. Only the newest code works.';
       codeInput.focus();
       countdown();
     } catch (cause) {
