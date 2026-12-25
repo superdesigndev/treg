@@ -697,7 +697,9 @@ def _login_page_html(login_id: str, *, session_email: str | None, github: bool, 
         '<div class="hint" id="hint"></div>'
         '<div id="code-row" style="display:none"><input id="code" inputmode="numeric" autocomplete="one-time-code" '
         'placeholder="6-digit code" onkeyup="if(event.key===\'Enter\')verifyCode()">'
-        '<button class="btn primary" onclick="verifyCode()">Sign in</button></div></div>']
+        '<button class="btn primary" onclick="verifyCode()">Sign in</button>'
+        '<button class="btn" id="resend" onclick="resendCode()">Didn\'t receive the email? Send again</button>'
+        '<div class="hint" id="resent" role="status"></div></div></div>']
     if github or google:
         doors.append('<div class="div">or sign in with</div>')
     if github:
@@ -845,7 +847,7 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
   if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
   box.appendChild(b)})}
-async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
+async function sendCode(){err('');document.getElementById('resent').textContent='';const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
   const d=await post('/auth/email/start',{email:em,captcha_token:t});
@@ -855,8 +857,12 @@ async function sendCode(){err('');const em=document.getElementById('em').value.t
   const ch=document.createElement('a');ch.href='#';ch.textContent='change';h.appendChild(ch);
   ch.onclick=e=>{e.preventDefault();h.textContent='';document.getElementById('code-row').style.display='none';
    document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
-  document.getElementById('code').focus();
+  document.getElementById('code').focus();return true;
  }catch(e){err(e.message)}finally{b.disabled=false}}
+async function resendCode(){const b=document.getElementById('resend');b.disabled=true;let wait=0;
+ if(await sendCode()){wait=30000;document.getElementById('code').value='';
+  document.getElementById('resent').textContent='New code sent. Check spam too. Only the newest code works.'}
+ setTimeout(()=>{b.disabled=false},wait)}
 async function verifyCode(){err('');const em=document.getElementById('em').value.trim(),co=document.getElementById('code').value.trim();
  if(!co)return err('Enter the 6-digit code from the email.');
  try{await post('/auth/email/verify',{email:em,code:co,cli_pairing:true});

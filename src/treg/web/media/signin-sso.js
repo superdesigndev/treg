@@ -139,7 +139,49 @@ document.addEventListener('DOMContentLoaded', () => {
   const error = modal?.querySelector('#em-err');
   const codeButton = modal?.querySelector('#em-btn1');
   const provider = modal?.querySelector('a[href="/auth/github"], a[href="/auth/google"]');
-  if (!email || !emailStep || !codeStep || !error || !codeButton || !provider) return;
+  if (!email || !emailStep || !codeStep || !error || !codeButton) return;
+
+  const codeInput = codeStep.querySelector('#em-code');
+  const resend = document.createElement('button');
+  resend.type = 'button';
+  resend.id = 'em-resend';
+  resend.className = codeButton.className;
+  resend.style.cssText = 'width:100%;margin-top:8px';
+  const resendLabel = "Didn't receive the email? Send again";
+  resend.textContent = resendLabel;
+  const resent = document.createElement('div');
+  resent.setAttribute('role', 'status');
+  resent.style.cssText = 'font-size:12px;line-height:1.5;margin-top:8px';
+  codeStep.append(resend, resent);
+  resend.addEventListener('click', async () => {
+    const address = email.value.trim();
+    resend.disabled = true;
+    resend.style.opacity = '.5';
+    resend.textContent = 'Sending…';
+    error.textContent = '';
+    error.style.color = '';
+    resent.textContent = '';
+    let pause = 0;
+    try {
+      const captcha_token = window.tregCaptcha ? await window.tregCaptcha.token('email_start') : '';
+      const response = await fetch('/auth/email/start', {
+        method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({email: address, captcha_token}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'Could not send a new code. Try again.');
+      codeInput.value = data.dev_code || '';
+      resent.textContent = `New code sent to ${address}. Check spam too. Only the newest code works.`;
+      codeInput.focus();
+      pause = 30000;
+    } catch (cause) {
+      error.textContent = cause.message;
+    }
+    resend.textContent = resendLabel;
+    setTimeout(() => { resend.disabled = false; resend.style.opacity = ''; }, pause);
+  });
+
+  if (!provider) return;
 
   // Put the email code first on every page, while preserving each page's existing
   // email-code, Google, GitHub, captcha and post-login handlers.
