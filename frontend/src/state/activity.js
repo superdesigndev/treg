@@ -1,5 +1,10 @@
 
 export default {
+resetActivity(){
+      this.activityKey=''; this.spendFilter.key=''; this.usageSpend=null; this.usageSpendBusy=false;
+      this.calls=[]; this.runs=[]; this.callsLoaded=false; this.activityNext=null;
+      this.activityOlderBusy=false; this.activityOldNote='';
+    },
 // Every section loads on its own and shows itself when ready: the page never waits for the slowest
 // one (the counts read the audit table), and a failed section does not take the others with it.
 async loadUsage(){ if(!this.canAdmin || !this.activeOrgId) return;

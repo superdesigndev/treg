@@ -49,9 +49,12 @@ export default {
  watch:{
     // Dialog focus (in on open, trapped, back to the trigger on close) and Escape: v-dialog (dialogs/dialog.ts)
     'welcome.agent'(v){ storageSet('treg-agent', v); },  // see _restoreAgent
-    activeOrgId(_, previous){ this.parkCredentialIssue(previous); this.ticket('agentIssue'); this.ticket('keyAction');
-      this.snipAgent=null;
-      this.agentBusy=false; this.keyBusy=false; this.resetRenameForm(); this.resumeCredentialIssue(); },
+    credentialScope:{ flush:'sync', handler(scope, previous){
+      if(scope.every((value,i)=>value===previous[i])) return;
+      this.resetOrgCredentials(previous[0]);
+      this.resetRenameForm();
+      this.resumeCredentialIssue();
+    } },
     agentConnectionTarget(){ this.stopAgentPoll(); this.resumeAgentPoll(); },
     // The address follows the tab and key, however they changed (a tab button, a link inside the
     // page, a filter); syncTabUrl ignores every view but Activity and Team.

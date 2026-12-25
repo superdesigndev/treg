@@ -1,5 +1,5 @@
+import tickets, { takeTicket } from '../src/state/tickets.js'
 import { expect, test } from 'vitest'
-import { takeTicket } from '../src/state/tickets.js'
 
 test('a newer call of the same loader makes the older answer stale', () => {
   const counters = {}
@@ -18,4 +18,14 @@ test('a team switch makes a team-scoped answer stale', () => {
   expect(ticket()).toBe(true)
   team = 'b'
   expect(ticket()).toBe(false)
+})
+
+test('an intervening switch permanently retires team reads but leaves boot running', () => {
+  const vm: any = { ...tickets, elements: {}, orgSequence: 0 }
+  const current = ['defaultToken', 'apiKeys', 'apiKeySpend', 'orgAdmin', 'keyAction'].map(name => vm.ticket(name))
+  const boot = vm.ticket('all', false)
+  vm.orgSequence++
+  vm.orgSequence++
+  expect(current.every(live => !live())).toBe(true)
+  expect(boot()).toBe(true)
 })

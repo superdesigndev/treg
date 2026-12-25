@@ -67,6 +67,12 @@ place: invites, OAuth returns, a shared `/app/skills/<x>` or `/app/tools/<x>` li
 agent the landing was about), and all one-shot parameters are stripped with `history.replaceState`
 so a reload or shared URL does not replay them.
 
+Known Team and Activity tabs (including `/app#orgs/keys` and numeric Calls key filters) and the
+legacy billing, usage and Managed Auth links also open sign-in in place. OAuth and company SSO
+keep the allowlisted destination in this tab's session storage. A signed-in boot consumes it once,
+after any pending SSO link, without overriding explicit links, invites or payment returns.
+Explicit sign-out clears the destination and goes to `/`.
+
 ## Views
 
 | View | URL | Page |
@@ -106,6 +112,18 @@ leaves the page. Old `#usage` and `#billing` links still land.
 
 ## Agent setup and issued credentials
 
+Changing the selected team, its slug or the login token synchronously clears the displayed keys,
+roster, spend and Activity key filters. Team reads carry a switch sequence so switching back cannot
+revive an old response. Both login modes send the selected team to `/auth/cli-token` and accept
+only a matching team's active Default key for display or copying.
+
+Creating an agent uses `POST /orgs/{org_id}/agents`. Rotation confirms a specific key ID and
+state. Members and Setup resolve the one visible, unreplaced active or disabled agent key by user
+ID. A conflict refreshes the list and requires fresh confirmation. A disabled agent gets an active
+replacement. Disabled Additional keys cannot rotate. A disabled Default key requires
+`can_rotate_disabled` and stays disabled after rotation. The success notice replaces the copy
+card and releases the issuance slot. Only a team admin can enable the key.
+
 Setup cards detect a new agent with `pollAgentConnected`: one lightweight
 `GET /orgs/{org_id}/agents/{user_id}/connection?api_key_id=...` per pause, bounded attempts, the next
 pause only after the previous request settles, never reloading the roster. The check is for the
@@ -117,7 +135,8 @@ restart a cancelled loop; leaving the card, switching teams or unmounting cancel
 persisted queue), so a created key survives navigation until Done. A second issuance in the same org
 waits for acknowledgement, including across a pending POST; while one needs attention, key actions
 are disabled (and checked again in `requestKeyAction`, `confirmKeyAction`, `keyAction`). Writes are
-never aborted or retried automatically; an uncertain write says it may have completed.
+never aborted or retried automatically. A definitive rejection shows the server's reason. An
+uncertain write says it may have completed.
 `resumeCredentialIssue` rechecks a retained key before revealing it again and clears a revoked one.
 Logout and teardown clear everything; a lost POST response or closed tab cannot recover a
 hash-stored key, and the UI says to save it before closing.

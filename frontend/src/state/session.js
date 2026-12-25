@@ -1,4 +1,5 @@
-import { storageSet, storageRemove } from './storage.js'
+import { recoveryTarget } from './navigation.js'
+import { storageSet, storageRemove, sessionSet, sessionRemove } from './storage.js'
 import { requestJson, withReportRetry } from '../api'
 import { LS } from './constants.js'
 
@@ -20,9 +21,12 @@ reportApi(path){ return withReportRetry(() => this.api(path)); },
 save(){ storageSet(LS, JSON.stringify(this.cfg)); },
 connected(slug){ return this.sessionMode || !!this.cfg.orgs[slug]; },
 toggleTheme(){ this.theme=this.theme==='dark'?'light':'dark'; document.documentElement.dataset.theme=this.theme; storageSet('treg-theme',this.theme); },
-_stashNext(){  // OAuth callbacks land on /app, losing a /app/skills/<x> deep link — stash it to restore after boot
-      const d=this.routeFromPath(location.pathname)||this.mkFromPath(location.pathname);
-      if(d) storageSet('treg-next', location.pathname); },
+_stashNext(){
+      const path=location.pathname;
+      const next=this.routeFromPath(path)||this.mkFromPath(path) ? path : recoveryTarget(path+location.hash);
+      if(next) sessionSet('treg-next',next);
+    },
+ssoGo(slug){ this._stashNext(); location.href='/auth/sso/'+encodeURIComponent(slug)+'/start'; },
 githubLogin(){ this._stashNext(); location.href='/auth/github'; },
 googleLogin(){ this._stashNext(); location.href='/auth/google'; },
 openSignin(){ this.demo.signin=true; },
@@ -43,18 +47,39 @@ async logout(){
       if(this.sessionMode){ let ok=false;
         try{ ok=(await fetch('/auth/logout',{method:'POST',credentials:'include'})).ok; }catch(e){}
         if(!ok){ this.err='Sign-out failed - you are still signed in. Try again.'; return; } }
-      this.clearCredentialIssues(); window.TregTracking?.identify('',''); try{ if(window.Intercom) window.Intercom('shutdown'); }catch(e){}  // drop the Intercom cookie so the next user on this machine can't read these conversations
-      if(this.sessionMode){ storageRemove('treg-active'); location.reload(); } else { this.cfg={active:null,orgs:{}}; this.save(); location.reload(); } },
+      this.clearDefaultToken(); this.clearCredentialIssues(); window.TregTracking?.identify('',''); try{ if(window.Intercom) window.Intercom('shutdown'); }catch(e){}  // drop the Intercom cookie so the next user on this machine can't read these conversations
+      sessionRemove('treg-next'); sessionRemove('treg-pending-sso');
+      if(this.sessionMode) storageRemove('treg-active');
+      else { this.cfg={active:null,orgs:{}}; this.save(); }
+      location.replace('/'); },
 async addToken(tok, isAdd){ tok=(tok||'').trim(); if(!tok) return; this.busy=true; this.loginErr='';
       try{ const orgs=await this.api('/orgs',{headers:this.headers(tok)}); const active=orgs.find(o=>o.active)||orgs[0];
         if(!active){ this.loginErr='Token has no org.'; return; }
         this.cfg.orgs[active.slug]={token:tok, role:active.role, name:active.name, org_id:active.org_id};
         this.cfg.active=active.slug; this.save(); this.tokenInput=''; this.addOrg=false; await this.loadAll();
+        if(!isAdd){
+          this.demo.signin=false;
+          if(recoveryTarget(location.pathname+location.hash)) this.go(this.viewFromHash(),true);
+        }
       }catch(e){ this.loginErr = e.status===401?'Invalid token.':('Error: '+(e.detail||e.status)); }
       finally{ this.busy=false; } },
-switchOrg(o){ this.parkCredentialIssue(); this.ticket('agentIssue'); this.ticket('keyAction');
-      this.agentBusy=false; this.keyBusy=false;
-      this.orgMenu=false; this.snipAgent=null; this.keyMsg=null;
+resetOrgCredentials(previous){
+      this.orgSequence++;
+      this.parkCredentialIssue(previous);
+      this.clearDefaultToken();
+      this.apiKeys=[]; this.apiKeySpend=null;
+      this.keyMenu=null; this.keyConfirm=null; this.editKey=null; this.editKeyName='';
+      this.keyBusy=false; this.keyErr=''; this.keyMsg=null;
+      if(this.activeOrg?.slug===this.activeSlugNow){
+        this.keyMsg=this.keyNotices[this.activeOrgId]||null;
+        delete this.keyNotices[this.activeOrgId];
+      }
+      this.snipAgent=null; this.confirmAgent=null; this.agentBusy=false; this.agentErr='';
+      this.agents=[]; this.observedAgents=[]; this.orgMembers=[]; this.orgMembersLoaded=false;
+      this.editAccess=null; this.promotePending=null; this.promoteHint=''; this.showAddAgent=false;
+      this.resetActivity();
+    },
+switchOrg(o){ this.orgMenu=false;
       if(!this.connected(o.slug)){ this.addOrg=true; return; }
       // The previous team's balance and auto top-up settings must not be shown, or paid against,
       // while the new team's load: they arrive with loadBilling.
@@ -86,7 +111,7 @@ async loadAll(){ const live=this.ticket('all', false); this.err=''; this.loading
         // Re-mint the bearer whenever the ACTIVE org changes: the token bakes the org slug in
         // (so it works as a bare MCP Authorization bearer), and a stale one would name the old team.
         // Signed derivation — cheap; the selected Default row contributes its team-local generation.
-        const token=(this.myToken===null || this._myTokenOrg!==this.activeSlugNow) ? this.loadDefaultToken() : null;
+        const token=this.myOrgs.length && (this.myToken===null || this._myTokenOrg!==this.activeSlugNow) ? this.loadDefaultToken() : null;
         if(invites){ const pending=await invites; if(!live()) return; this.pendingInvites=pending; }  // BEFORE the no-orgs early return: an invited user has 0 orgs but DOES have a pending invite - maybeOnboard needs it to offer joining instead of forcing create-team
         if(!this.myOrgs.length){ await token; if(!live()) return; this.tools=[]; this.bundles=[]; this.health={}; return; }  // brand-new user: no team yet → maybeOnboard's autoTeam makes the first one; skip org-scoped fetches (they'd 400). finally{} clears loading.
         this.loadConnections();  // fire-and-forget: connections must never block the tools view

@@ -233,6 +233,6 @@
     <treg-try-it-out heading-id="setup-title" :copied="setupExampleCopied" @example="copySetup($event.prompt,$event.k)" @provider="openSetupCatalog"></treg-try-it-out>
     <div class="setup-footer"><button class="text-button" type="button" @click="openSetupCatalog()">Browse all catalog</button><button class="primary" type="button" @click="closeSetup">Done</button></div>
   </template>
-  <p v-if="setupError" role="alert" class="auth-error">{{setupError}}</p>
+  <p v-if="setupError" role="alert" class="auth-error">{{setupError}} <a v-if="setupDisabled" href="/app#orgs/keys" @click="rememberSetupTeam">Open API Keys</a></p>
 </dialog>
 </div></body></html>
