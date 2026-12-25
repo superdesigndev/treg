@@ -694,7 +694,9 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
 
     Page IDs first, then filter the DELETE: filtering before LIMIT can walk the entire cold
     history to find one expired row. The primary-key cursor bounds each page without a migration.
-    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate.
+    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate and skips a
+    row someone else has locked. Such a row counts in `eligible`, not `deleted`; the next run takes
+    it if it is still there.
     Pending claims and responses valid at the start of the sweep cannot be removed.
 
     **Timeout resilience.** After a large first prune (or any mass delete), dead tuple bloat can
@@ -773,8 +775,10 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
         if ids and not dry_run:
             async with make_session() as db:
                 await bound_delete(db)
+                unlocked = select(IdempotentCall.id).where(
+                    *eligible_where, IdempotentCall.id.in_(ids)).with_for_update(skip_locked=True)
                 removed = (await db.execute(delete(IdempotentCall).where(
-                    *eligible_where, IdempotentCall.id.in_(ids),
+                    IdempotentCall.id.in_(unlocked),
                 ).returning(IdempotentCall.id))).all()
                 await db.commit()
                 deleted += len(removed)
