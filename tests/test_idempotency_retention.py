@@ -72,19 +72,17 @@ async def test_concurrent_cleanup_and_new_rows_do_not_extend_sweep(clients, monk
         assert list((await db.scalars(select(IdempotentCall.key))).all()) == ["inserted-later"]
 
 
-async def test_lock_timeout_rolls_back_batch(clients):
-    async with session_maker() as db:
-        if db.bind.dialect.name != "postgresql":
-            pytest.skip("Postgres row lock behavior")
-    row_id = await _seed_answer(clients, "locked-expired", ttl_s=-3600)
+async def test_a_locked_row_is_left_for_the_next_run(clients):
+    _postgres_only()
+    ids = [await _seed_answer(clients, f"expired-{n}", ttl_s=-3600) for n in range(5)]
     async with session_maker() as holder:
-        await holder.execute(select(IdempotentCall).where(IdempotentCall.id == row_id).with_for_update())
-        from sqlalchemy.exc import DBAPIError
-        with pytest.raises(DBAPIError):
-            await idempotency.prune_expired_idempotency(pause_s=0)
+        await holder.execute(select(IdempotentCall.id).where(IdempotentCall.id == ids[1]).with_for_update())
+        result = await idempotency.prune_expired_idempotency(batch_size=3, pause_s=0)
         await holder.rollback()
-    result = await idempotency.prune_expired_idempotency(pause_s=0)
-    assert result.deleted == 1
+    assert (result.eligible, result.deleted, result.complete) == (5, 4, True)
+    async with session_maker() as db:
+        assert (await db.scalars(select(IdempotentCall.id))).all() == [ids[1]]
+    assert (await idempotency.prune_expired_idempotency(pause_s=0)).deleted == 1
 
 
 async def test_live_pages_do_not_stop_the_expiry_sweep(clients):

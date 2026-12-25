@@ -689,7 +689,8 @@ explicitly and the FK cascades as a backstop, so token revocation never 500s on 
   as does an answer over `archive_max_body_bytes` with no copy.
 - The per-call expired-label sweep deletes at most `IDEMPOTENCY_SWEEP_BATCH` rows with
   `FOR UPDATE SKIP LOCKED`, so a member's concurrent calls never queue on each other.
-- `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, then
+- `treg-worker idempotency prune` (hourly) deletes expired completed rows for every team, leaving a row
+  someone else has locked (`FOR UPDATE SKIP LOCKED`) for the next run, then
   `trim_archived_answers` drops `response_body` from a live `done` 2xx row whose call's archive answer
   `archive.bytes_on_file` confirms and whose own sha256 matches; after hashing it holds those keys `FOR SHARE SKIP
   LOCKED` and re-checks the answer in its UPDATE, so row retention cannot remove it meanwhile. The UPDATE
