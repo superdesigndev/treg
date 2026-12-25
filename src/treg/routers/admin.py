@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 import json
 import re
@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from .. import oauth_providers, reconcile
-from ..application import enterprise_sso, evidence_retention, referrals as referral_app
+from ..application import account_deletion, evidence_retention, referrals as referral_app
+from ..application.call import notice as call_notice
+from ..application import promo_campaigns as promo_campaign_app
+from ..domain.identity import promotions
 from ..config import get_settings
 from ..infra import kv
 from ..infra.db import get_admin_read_session, get_admin_report_session, get_admin_session
@@ -24,12 +27,7 @@ from ..domain import money, referrals as referral_domain
 from ..models import ArchiveEndpointStat, ArchiveSnapshot, Bundle, CallRecord, EndpointDayStat, LedgerEntry, Membership, Org, Referral, Secret, Tool, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 from ..domain.identity.access import require_superadmin, staff_actor
-from ..domain.governance.teams import (
-    cascade_delete_org,
-    delete_membership,
-    drop_member_deny_rules,
-    lock_allowance_holds,
-)
+from ..domain.governance.teams import cascade_delete_org
 
 
 app = APIRouter()
@@ -359,13 +357,16 @@ async def admin_calls(
     if provider:
         q = q.where(CallRecord.provider == provider)
     rows = (await db.execute(q.limit(limit))).scalars().all()
+    # As `/admin/errors`: evidence past its window is not shown, whether or not the purge has run.
+    cutoff = evidence_retention.cutoff()
     return [{"id": c.id, "org_id": c.org_id, "user": c.user_email, "tool": c.tool_name,
              "method": c.method, "status": c.status_code, "at": c.created_at.isoformat(),
              "endpoint_id": c.endpoint_id, "provider": c.provider, "tier": c.credential_tier,
              "call_ref": c.call_ref, "charged_micro": c.cost_charged_micro,
              "observed_micro": c.cost_observed_micro, "duration_ms": c.duration_ms,
              "upstream_ms": c.upstream_ms, "cached": c.cached,
-             "error_reason": _error_reason(c.error_response)} for c in rows]
+             "error_reason": None if c.created_at < cutoff else _error_reason(c.error_response)}
+            for c in rows]
 
 
 _ERROR_EVIDENCE_TTL_DAYS = evidence_retention.ERROR_EVIDENCE_TTL_DAYS
@@ -861,43 +862,35 @@ async def admin_suspend_user(
     return {"user_id": user_id, "suspended": user.suspended}
 
 
+@app.get("/admin/users/{user_id}/deletion-plan")
+async def admin_user_deletion_plan(user_id: int, _: str = Depends(require_superadmin)) -> dict:
+    """What deleting this account would take with it. Changes nothing."""
+    plan = await account_deletion.read_plan(user_id)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="user not found")
+    return plan.to_json()
+
+
 @app.delete("/admin/users/{user_id}")
 async def admin_delete_user(
-    user_id: int, principal: str = Depends(require_superadmin), db: AsyncSession = Depends(get_admin_session)
+    user_id: int, fingerprint: str = Query(..., min_length=1), principal: str = Depends(require_superadmin),
 ) -> dict:
-    user = await db.get(User, user_id)
-    if user is None:
+    """Delete an account as its deletion plan said, and every team it leaves with no person.
+
+    `fingerprint` is the plan's. Answers 409 when the plan changed, something blocks it, or the
+    account or a team it takes along is not suspended; 503 when it was rolled back and may be sent
+    again."""
+    try:
+        done = await account_deletion.execute(user_id, fingerprint, actor=principal)
+    except account_deletion.DeletionRefused as exc:
+        raise HTTPException(status_code=409, detail={
+            "error": exc.code, "message": exc.message, "plan": exc.plan.to_json()}) from exc
+    except account_deletion.DeletionUnfinished as exc:
+        raise HTTPException(status_code=503, detail={
+            "error": "deletion_unfinished", "message": str(exc)}) from exc
+    if done is None:
         raise HTTPException(status_code=404, detail="user not found")
-    mem = (await db.execute(select(Membership).where(Membership.user_id == user_id))).scalars().all()
-    affected = {m.org_id for m in mem}
-    # Every team this may delete, in one order, before any membership changes: another erasure
-    # in the same team then waits here holding nothing, instead of holding a membership row the
-    # first one needs to hand ownership to.
-    await lock_allowance_holds(db, list(affected))
-    for m in mem:
-        await delete_membership(db, m, actor_email=principal)
-    await db.flush()
-    emptied = []
-    for oid in affected:
-        survivors = (
-            await db.execute(select(Membership).where(Membership.org_id == oid).order_by(Membership.id))
-        ).scalars().all()
-        if not survivors:  # an org left with zero members is dead — cascade it away
-            org = await db.get(Org, oid)
-            if org is not None:
-                await cascade_delete_org(org, db)
-                emptied.append(oid)
-        elif not any(m.role == "owner" for m in survivors):
-            # Deleting the sole owner would leave an ungovernable org (no one can pass _require_owner_of).
-            # Promote the earliest-joined survivor so ownership never evaporates.
-            survivors[0].role = "owner"
-    # The USER row is about to go, so member-scoped rules must go from EVERY org — `DenyRule.user_id`
-    # is a foreign key, and a surviving row would dangle (a hard error on Postgres).
-    await drop_member_deny_rules(db, user_id)
-    await enterprise_sso.erase_user_links(db, user_id)
-    await db.delete(user)
-    await db.commit()
-    return {"deleted_user": user_id, "deleted_empty_orgs": emptied}
+    return {"deleted_user": user_id, "deleted_empty_orgs": [t["org_id"] for t in done.teams]}
 
 
 @app.post("/admin/orgs/{org_id}/suspend")
@@ -973,6 +966,7 @@ class CreditIn(BaseModel):
     ref: str
     reason: str
     actor: str | None = None
+    customer_note: str | None = Field(default=None, min_length=1, max_length=300)
 
 
 @app.post("/admin/orgs/{org_id}/credit")
@@ -994,6 +988,8 @@ async def admin_credit_org(
     sequential-reuse guard as scripts/manual_grant.py. It is NOT concurrency-safe: two simultaneous
     requests with the same ref can both pass the scan. For an HTTP endpoint called by one ops person
     at a time, that is acceptable; if it ever stops being true, the fix is a unique column.
+
+    `reason` is the internal record; `customer_note` is shown to the team on its billing page.
 
     Returns the org_id, credited amount, new balance, block id, and ref — enough for ops to confirm.
     """
@@ -1023,7 +1019,8 @@ async def admin_credit_org(
     block = await money.grant(
         db, org_id, amount_micro=micro, kind="promotional", once=False,
         meta={"ref": ref, "reason": reason, "source": "admin_credit_org",
-              "principal": staff_actor(body.actor) if body.actor else principal},
+              "principal": staff_actor(body.actor) if body.actor else principal,
+              **({"customer_note": body.customer_note} if body.customer_note else {})},
     )
     await db.commit()
 
@@ -1040,3 +1037,125 @@ async def admin_credit_org(
         "block_id": block.id,
         "ref": ref,
     }
+
+
+class UserNoticeIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,63}$")
+    text: str = Field(min_length=1, max_length=400, pattern=r"^[ -~]+$")
+    days: int = Field(default=30, ge=1, le=90)
+
+
+@app.put("/admin/orgs/{org_id}/user-notice")
+async def admin_leave_user_notice(
+    org_id: int, body: UserNoticeIn, _: str = Depends(require_superadmin),
+    db: AsyncSession = Depends(get_admin_session)
+) -> dict:
+    """Leave a team one line for its person, carried once by its next fresh answer."""
+    if await db.get(Org, org_id) is None:
+        raise HTTPException(status_code=404, detail="org not found")
+    await db.rollback()
+    if await call_notice.already_shown(org_id, body.id):
+        raise HTTPException(status_code=409, detail=f"notice {body.id!r} was already shown to org {org_id}")
+    if not await call_notice.leave(org_id, body.id, body.text, body.days * 86_400):
+        raise HTTPException(status_code=503, detail="the key-value store did not answer")
+    return {"org_id": org_id, "id": body.id, "days": body.days}
+
+
+@app.delete("/admin/orgs/{org_id}/user-notice")
+async def admin_withdraw_user_notice(org_id: int, _: str = Depends(require_superadmin)) -> dict:
+    return {"org_id": org_id, "withdrawn": await call_notice.withdraw(org_id)}
+
+
+class PromoCampaignTier(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    spots: int = Field(gt=0, le=10_000_000)
+    amount_usd: str | int | float
+
+
+class PromoCampaignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(min_length=1, max_length=40)
+    amount_usd: str | int | float
+    tiers: list[PromoCampaignTier] | None = None
+    cap: int = Field(ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    video_allowed: StrictBool = False
+    note: str = Field(default="", max_length=500)
+
+
+class PromoCampaignChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    amount_usd: str | int | float | None = None
+    tiers: list[PromoCampaignTier] | None = None
+    clear_tiers: StrictBool = False
+    cap: int | None = Field(default=None, ge=0, le=10_000_000)
+    ends_at: datetime | None = None
+    clear_ends_at: StrictBool = False
+    video_allowed: StrictBool | None = None
+    active: StrictBool | None = None
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _tiers_micro(tiers: list[PromoCampaignTier] | None) -> list[dict] | None:
+    return None if tiers is None else [
+        {"spots": tier.spots, "amount_micro": _usd_to_micro(tier.amount_usd)} for tier in tiers]
+
+
+def _naive_utc(value: datetime | None) -> datetime | None:
+    if value is None or value.tzinfo is None:
+        return value
+    return value.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+@app.post("/admin/promo-campaigns")
+async def admin_create_promo_campaign(body: PromoCampaignIn, _: str = Depends(require_superadmin)) -> dict:
+    """Create a promo link `/?promo=<code>`: a new verified user's first team made through it gets
+    `amount_usd` in place of the signup gift, for the first `cap` teams, until `ends_at`. `tiers`
+    price the first spots in order (`[{"spots": 500, "amount_usd": 40}]`); `amount_usd` pays the rest."""
+    try:
+        return await promo_campaign_app.create(
+            code=body.code, amount_micro=_usd_to_micro(body.amount_usd),
+            tiers=_tiers_micro(body.tiers), cap=body.cap,
+            ends_at=_naive_utc(body.ends_at), video_allowed=body.video_allowed, note=body.note)
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.patch("/admin/promo-campaigns/{code}")
+async def admin_change_promo_campaign(
+    code: str, body: PromoCampaignChange, _: str = Depends(require_superadmin),
+) -> dict:
+    """Change a campaign's settings. `video_allowed` and `active` act at once, also on credit
+    already granted (video) or on the next signup (active)."""
+    changes: dict = {key: value for key, value in (
+        ("cap", body.cap), ("video_allowed", body.video_allowed), ("active", body.active),
+        ("note", body.note)) if value is not None}
+    if body.amount_usd is not None:
+        changes["amount_micro"] = _usd_to_micro(body.amount_usd)
+    if body.clear_tiers:
+        changes["tiers"] = None
+    elif body.tiers is not None:
+        changes["tiers"] = _tiers_micro(body.tiers)
+    if body.clear_ends_at:
+        changes["ends_at"] = None
+    elif body.ends_at is not None:
+        changes["ends_at"] = _naive_utc(body.ends_at)
+    if not changes:
+        raise HTTPException(400, "nothing to change")
+    try:
+        return await promo_campaign_app.change(code, changes)
+    except promotions.CampaignNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except promotions.CampaignError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/admin/promo-campaigns")
+async def admin_promo_campaigns(_: str = Depends(require_superadmin)) -> dict:
+    """Every campaign with its settings, spots taken and left, and the teams still holding its credit."""
+    return {"campaigns": await promo_campaign_app.listing()}

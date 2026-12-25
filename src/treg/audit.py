@@ -22,12 +22,12 @@ import logging
 from collections import deque
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
 from .infra import team_guard
 from .infra.catalog_stat_dirty import mark_dirty
 from .infra.db import background_session_maker, commit_loss_tolerant
-from .models import AsyncTaskRecord, CallRecord, Org, RunRecord, SearchLog, SearchMiss
+from .models import AsyncTaskRecord, CallRecord, Org, SearchLog, SearchMiss
 
 _pending: set[asyncio.Task] = set()
 # ONE writer per process, and it writes in batches. Audit rows are single-row inserts that cost
@@ -152,20 +152,6 @@ def record_search(*, query: str, source: str, org_id: int | None, user_email: st
                              user_email=user_email, **fields))
 
 
-def record_run(
-    *, org_id: int | None = None, user_email: str, bundle_name: str, argv: list, exit_code: int,
-    duration_ms: int, client: str = "", api_key_id: int | None = None,
-    api_key_name: str | None = None, api_key_prefix: str | None = None,
-    tags: dict | None = None,
-) -> None:
-    _enqueue(RunRecord, dict(
-        org_id=org_id, user_email=user_email, bundle_name=bundle_name,
-        argv=argv, exit_code=exit_code, duration_ms=duration_ms, client=client,
-        tags=dict(tags) if tags else None,
-        api_key_id=api_key_id, api_key_name=api_key_name, api_key_prefix=api_key_prefix,
-    ))
-
-
 _shed = 0  # audit rows dropped by back-pressure this process; only ever grows
 
 
@@ -223,6 +209,23 @@ async def _flush() -> None:
                     await _write_batch([row])
 
 
+async def _insert(session, records: list) -> None:
+    """Call records go in as one INSERT that returns nothing: an ORM insert returns the new `id`,
+    and a prepared statement whose result changes type (the swap to a 64-bit id) is refused by
+    PostgreSQL on every later run, which a transaction pooler keeping one server statement per
+    query text never clears. The other rows go through the session as before."""
+    calls = [record for record in records if isinstance(record, CallRecord)]
+    if calls:
+        columns = [column.key for column in CallRecord.__table__.columns if column.key != "id"]
+        # `inline()`: no RETURNING of the new primary key, which SQLAlchemy adds otherwise.
+        await session.execute(insert(CallRecord.__table__).inline(),
+                              [{key: getattr(call, key) for key in columns} for call in calls])
+    others = [record for record in records if not isinstance(record, CallRecord)]
+    if others:
+        session.add_all(others)
+        await session.flush()
+
+
 async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
     try:
         async with background_session_maker() as session:
@@ -243,9 +246,8 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 if model is _AsyncHitUpdate:
                     # Earlier inserts in this batch must be visible to the UPDATE.
                     if records:
-                        session.add_all(records)
+                        await _insert(session, records)
                         records = []
-                        await session.flush()
                     judged = fields.get("hit") is not None
                     changes = {"hit": fields["hit"], "verdict": fields.get("verdict")} if judged else {}
                     if fields.get("charged_micro") is not None:
@@ -270,7 +272,7 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                     if task.settled_micro is not None:
                         values["cost_charged_micro"] = task.settled_micro
                 records.append(model(**values))
-            session.add_all(records)
+            await _insert(session, records)
             await mark_dirty(session, dirty)
             await commit_loss_tolerant(session)
         return True

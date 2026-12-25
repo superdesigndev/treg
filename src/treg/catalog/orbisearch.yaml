@@ -12,7 +12,6 @@ proposed_people_data:
 endpoints:
   - id: orbisearch.people.email.verify
     capability: people.email.verify
-    platform: people
     domain: contacts
     scope: any_account
     method: GET
@@ -25,17 +24,20 @@ endpoints:
         timeout: {type: integer, required: false, min: 3, max: 97, default: 97, note: "Upstream verification timeout in seconds."}
       note: "A 200 response can be safe, risky, invalid or unknown; all returned verdicts cost 0.2 credits."
     test_request: {queryParams: {email: "support@orbisearch.com", timeout: 20}}
-    cost:
-      type: per_call
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: call
+      note: Live balance deltas were 0.2 credits for safe and invalid verdicts. The response has no charge field.
+    provenance:
       source: observed
       source_url: https://orbisearch.com/docs/api-reference/verify-email
       checked: '2026-10-28'
       confidence: verified
-      note: "Live balance deltas were 0.2 credits for safe and invalid verdicts. The response has no charge field."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.status, op: absent}}
     docs_url: https://orbisearch.com/docs/api-reference/verify-email
     verified: '2026-10-28'
     added: '2026-10-28'
@@ -43,7 +45,6 @@ endpoints:
 
   - id: orbisearch.people.email.find
     capability: people.email.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -62,17 +63,20 @@ endpoints:
         timeout: {type: integer, required: false, min: 30, max: 97, default: 97}
       note: "Send a LinkedIn person URL, or at least one name part with a company domain. A 200 response with status unknown and email null is a charged miss, including timeout."
     test_request: {body: {first_name: Satya, last_name: Nadella, domain: microsoft.com, timeout: 30}}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: Live responses reported credits_consumed 1 and the balance fell one credit on hits and a no_address_found miss.
+    provenance:
       source: observed
       source_url: https://orbisearch.com/docs/api-reference/email-lookup
       checked: '2026-10-28'
       confidence: verified
-      note: "Live responses reported credits_consumed 1 and the balance fell one credit on hits and a no_address_found miss."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.email, op: absent}}
     docs_url: https://orbisearch.com/docs/api-reference/email-lookup
     verified: '2026-10-28'
     added: '2026-10-28'
@@ -80,7 +84,6 @@ endpoints:
 
   - id: orbisearch.companies.enrich
     capability: companies.enrich
-    platform: companies
     domain: enrichment
     scope: any_account
     method: GET
@@ -94,17 +97,20 @@ endpoints:
         linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/company/microsoft/"}
       note: "Send exactly one of domain or linkedin_url. Both found and not_found 200 responses cost one credit."
     test_request: {queryParams: {domain: microsoft.com}}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: Live responses reported credits_consumed 1 and the balance fell one credit on found and not_found results.
+    provenance:
       source: observed
       source_url: https://orbisearch.com/docs/api-reference/company-enrichment
       checked: '2026-10-28'
       confidence: verified
-      note: "Live responses reported credits_consumed 1 and the balance fell one credit on found and not_found results."
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.result, op: equals, value: not_found}}
     docs_url: https://orbisearch.com/docs/api-reference/company-enrichment
     verified: '2026-10-28'
     added: '2026-10-28'
@@ -113,7 +119,6 @@ endpoints:
   - id: orbisearch.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/credits
@@ -123,7 +128,16 @@ endpoints:
     input:
       note: "No parameters. Returns credits and a provider account identifier."
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: observed, source_url: "https://orbisearch.com/docs/api-reference/credits", checked: '2026-10-28', confidence: verified, note: "Repeated live reads left the credit balance unchanged."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Repeated live reads left the credit balance unchanged.
+    provenance:
+      source: observed
+      source_url: https://orbisearch.com/docs/api-reference/credits
+      checked: '2026-10-28'
+      confidence: verified
     docs_url: https://orbisearch.com/docs/api-reference/credits
     verified: '2026-10-28'
     added: '2026-10-28'
@@ -131,7 +145,6 @@ endpoints:
 
   - id: orbisearch.people.email.content.spam_check
     capability: people.email.content.spam_check
-    platform: people
     domain: contacts
     scope: any_account
     platform_blocked: "The free daily quota is shared with the vendor dashboard and has no observed remaining-quota meter."
@@ -148,7 +161,16 @@ endpoints:
         subject: {type: string, required: false, example: "Meeting follow-up"}
       note: "Free with an account-wide daily cap. This checks message copy, not address deliverability."
     test_request: {body: {content: "Hello, this is a short test message about a scheduled meeting.", subject: "Meeting follow-up"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, source: observed, source_url: "https://orbisearch.com/docs/api-reference/content-spam-check", checked: '2026-10-28', confidence: verified, note: "One live 200 response left the credit balance unchanged; daily cap behavior was not tested."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: One live 200 response left the credit balance unchanged; daily cap behavior was not tested.
+    provenance:
+      source: observed
+      source_url: https://orbisearch.com/docs/api-reference/content-spam-check
+      checked: '2026-10-28'
+      confidence: verified
     docs_url: https://orbisearch.com/docs/api-reference/content-spam-check
     verified: '2026-10-28'
     added: '2026-10-28'

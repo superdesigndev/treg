@@ -58,14 +58,11 @@ async def _check_deny(caller: Caller, tool: Tool, upstream_url: str, method: str
     overrides = access_policy.method_overrides(headers, query)
     urls = [upstream_url, *oauth_providers.legacy_aliases(upstream_url)]
     try:
-        if deny_rules is not None:
-            for url in urls:
-                access_policy.check_deny(deny_rules, url, method, tool.project_id, overrides=overrides)
-            return
-        async with session_maker() as db:
-            for url in urls:
-                await access_policy.enforce_deny(caller, url, method, db, tool.project_id,
-                                                 overrides=overrides)
+        if deny_rules is None:
+            async with session_maker() as db:
+                deny_rules = await access_policy.caller_deny_rules(caller, db)
+        for url in urls:
+            access_policy.check_deny(deny_rules, url, method, tool.project_id, overrides=overrides)
     except access_policy.AccessPolicyError as exc:
         raise AuthorizationFailed("policy_denied", status_code=403, detail=exc.detail) from exc
 

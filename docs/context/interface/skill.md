@@ -59,7 +59,7 @@ only what a user should install.
 **`skill.md` and `llms.txt` split the work.** `llms.txt` is the entry point in the
 [llms.txt](https://llmstxt.org) format (H1, summary blockquote, prose without headings, then H2 link
 lists) and restates nothing operational; it links `skill.md` for that. Both state the same money
-rule, so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
+rule and the same setup call (one small real call, then the offers), so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
 parameter's, the cost's or the row's `note` ([catalog-schema](../architecture/catalog-schema.md#summary-and-note)),
 never in either file.
 
@@ -176,8 +176,8 @@ Constraints the hosts impose, which the code cannot explain:
   no `install.sh`. Skills over MCP serves the same file as `treg`.
 - The Claude plugin directory bundle in `plugins/treg-claude/` connects to the team `/mcp/`
   endpoint. Its connector-only `CLAUDE_DIRECTORY_SKILL` limits guidance to data APIs and requires
-  user consent for spending, writes and reports. The deprecated `/mcp/v2/` endpoint remains in
-  maintenance-only compatibility mode for existing connections migrating to `/mcp/`.
+  user consent for spending, writes and reports. The old `/mcp/v2/` URL is an alias.
+  [Reconnect at `/mcp/`](../architecture/mcp-oauth.md#migrating-the-retired-connector) to replace a legacy grant.
 - dsh reads no manifest and its MCP client sends a static header with no OAuth, so its MCP row is
   disabled until `TREG_TOKEN` is set, its tools are namespaced (`mcp__treg__call`), and
   `treg mcp install` lists dsh as a manual agent pointing at the bundle.

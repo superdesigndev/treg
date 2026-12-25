@@ -176,11 +176,30 @@ async def test_sync_reproduces_the_verified_set_and_never_enables_a_bad_ratio(mo
         assert r3.enabled == 0
 
 
+async def test_a_sync_after_a_rename_keeps_the_route_and_its_verification(monkeypatch):
+    await reset_db()
+    seed = next(x for x in R.load_seed()
+                if (x["endpoint_id"], x["aggregator"]) == ("findymail.search.business-profile", "orthogonal"))
+    now = R._dt("2026-08-27T00:00:00")
+    cat = catalog_store.load()
+    monkeypatch.setitem(cat.id_aliases, "findymail.former", seed["endpoint_id"])
+    async with session_maker() as db:
+        await ensure_policies(db, has_key=lambda p: True)
+        await R.apply_sync(db, [{**seed, "endpoint_id": "findymail.former"}], catalog=cat, now=now)
+        await db.commit()
+    async with session_maker() as db:
+        await R.apply_sync(db, [{**seed, "verified_at": None}], catalog=cat, now=now)
+        await db.commit()
+        rows = (await db.execute(select(OverflowRoute))).scalars().all()
+    assert [(r.endpoint_id, r.enabled) for r in rows] == [("findymail.former", True)], rows
+
+
 def test_route_for_orders_orthogonal_first():
     rs = [_route(aggregator="monid", enabled=True), _route(aggregator="orthogonal", enabled=True),
           _route(aggregator="orthogonal", endpoint_id="x", enabled=True), _route(aggregator="monid", enabled=False, endpoint_id="y")]
-    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile")] == ["orthogonal", "monid"]
-    assert R.route_for(rs, "y") == []
+    assert [r.aggregator for r in R.route_for(rs, "findymail.search.business-profile", id_of=str)] == [
+        "orthogonal", "monid"]
+    assert R.route_for(rs, "y", id_of=str) == []
 
 
 # ---- signatures / 429 classifier --------------------------------------------------------------
@@ -462,6 +481,9 @@ def test_an_unrecorded_vendor_phrase_is_a_tripwire_never_a_mark():
 # Platform providers whose out-of-credit answer nobody has recorded in `_TABLE` yet. An acknowledged
 # gap, not a claim the vendor never runs dry: their 4xx trips `unrecorded` instead.
 _UNRECORDED_SIGNATURE = {
+    "computesdk",  # prepaid credit remains; its insufficient_credits answer is not yet observed
+    "tastelabs",  # plan credits remain; its documented 402 INSUFFICIENT_CREDITS is not yet observed
+    "virloai",  # prepaid credits remain; its documented 402 insufficient_credits is not yet observed
     "typesafe",  # prepaid USD remains; its out-of-funds answer is undocumented and unobserved
     "getxapi",  # plan credits remain; its out-of-credit answer is undocumented and unobserved
     "descovo",  # funded plan credits remain; its 402 error code is undocumented and unobserved
@@ -500,6 +522,7 @@ _UNRECORDED_SIGNATURE = {
     "google-ai",  # postpaid Cloud project: 429 RESOURCE_EXHAUSTED is a tier rate/spend cap, not a wallet
     "piapi",  # prepaid wallet exhaustion not observed ($50 funded 2026-09-14); no overflow route
     "serper",  # funded credits remain; no provider-specific empty-balance response was forced
+    "searchapi",  # plan searches remain; no empty-balance response was forced
     "litescrape",  # funded call balance remains; no empty-balance response was forced
     "tinyfish",  # funded wallet remains; no provider-specific empty-wallet response was forced
     "spidercloud",  # funded dollar balance remains; no empty-balance response was forced

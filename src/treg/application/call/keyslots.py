@@ -96,6 +96,15 @@ def account_of(endpoint_id: str | None) -> str | None:
     return (catalog_store.load().by_id.get(endpoint_id) or {}).get("platform_account")
 
 
+def bindings(service: str, slot: str | None, endpoint_id: str | None) -> list[dict]:
+    """The platform bindings of one call on `slot`. On a provider with team accounts they inject
+    the calling team's own sub-account key, except on a row the main account serves (it names
+    `platform_account: primary`)."""
+    provider = oauth_providers.get(service)
+    main_account = bool(provider and provider.team_accounts and account_of(endpoint_id) == PRIMARY_SLOT)
+    return oauth_providers.platform_bindings(provider, slot, main_account=main_account)
+
+
 def serving(service: str, endpoint_id: str | None) -> tuple:
     """The provider's configured accounts that may serve `endpoint_id`, the primary first. A row
     naming its account is served by that account alone. A provider whose rows name accounts never
@@ -216,7 +225,7 @@ def assign(mk) -> None:
     mk.key_slot = min(slots[start:] + slots[:start],
                       key=lambda slot: (fair_share.queued(capacity_key(pool, slot)),
                                         _wait_s(mk.provider, mk.endpoint_id, slot)))
-    mk.tool.bindings = oauth_providers.platform_bindings(oauth_providers.get(mk.provider), mk.key_slot)
+    mk.tool.bindings = bindings(mk.provider, mk.key_slot, mk.endpoint_id)
 
 
 def rate_bucket(service: str, endpoint_id: str, slot: str | None) -> tuple[str, int, float] | None:

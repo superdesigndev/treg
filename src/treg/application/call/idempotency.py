@@ -23,9 +23,11 @@ from ... import archive
 from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...infra import kv
-from ...infra.db import is_db_busy, read_session_maker, session_maker
+from ...infra.db import is_connection_lost, is_db_busy, is_recovery_conflict, read_session_maker, session_maker
 from ...domain.identity.access import Caller
 from ...models import AsyncTaskRecord, CallCharge, CallRecord, Hold, IdempotentCall, LedgerEntry
+from ...timeutil import utcnow_naive
+from .. import media
 from .types import IdempotencyFailed, IdempotentReplay
 
 if TYPE_CHECKING:
@@ -116,8 +118,8 @@ def _request_fingerprint(method: str, rest: str, body: bytes, query: str = "",
     The surface a label was taken on (`/call/` or `/table/`) is checked beside it, from
     `IdempotentCall.surface`, not hashed into it (`_replay_idempotent`).
 
-    The route variant (`:max`, or `X-Treg-Route`, normalized) is hashed in: the suffix is gone
-    from `rest` by now, and a `:max` call must not be answered from a default call's answer. A call
+    The route variant (`:pro`, `:flash`, or `X-Treg-Route`, normalized) is hashed in: the suffix is
+    gone from `rest` by now, and a `:pro` call must not be answered from a default call's answer. A call
     without one hashes as it always did, so labels taken before variants still replay.
     """
     return _fingerprint(method, rest, _canonical_json(body), query, variant)
@@ -270,6 +272,7 @@ async def _replay_idempotent(key: str, fingerprint: str, caller: Caller,
     trimmed = row.response_body is None and bool(row.archive_content_hash)
     return IdempotentReplay(
         body=row.response_body or b"",
+        answer_copy=row.response_body is None and not trimmed and 200 <= row.response_status < 300,
         archive=(row.archive_key_hash or "", row.archive_content_hash or "") if trimmed else None,
         status_code=row.response_status,
         media_type=row.response_media_type or "application/json",
@@ -507,6 +510,21 @@ async def resolve_archived_replay(replay: IdempotentReplay, key: str) -> Idempot
         return IdempotentReplay(body=body, status_code=replay.status_code, media_type=replay.media_type,
                                 charged_micro=replay.charged_micro, call_ref=replay.call_ref,
                                 route_variant=replay.route_variant)
+    return lost_replay(replay, key)
+
+
+async def open_answer_replay(replay: IdempotentReplay, org_id: int):
+    """Open the paid bytes only after intake has closed the claim session."""
+    try:
+        row = await media.find_answer(replay.call_ref, org_id=org_id)
+        if row is not None and (chunks := await media.open_body(row)) is not None:
+            return row.size, chunks
+    except Exception as exc:  # noqa: BLE001 - unreadable copies replay as 410
+        logging.getLogger("treg.idempotency").warning("answer copy unreadable: %s", type(exc).__name__)
+    return None
+
+
+def lost_replay(replay: IdempotentReplay, key: str) -> IdempotentReplay:
     detail = {"error": "idempotency_response_lost", "call_id": replay.call_ref,
               "charged_micro": replay.charged_micro,
               "message": (f"the call with Idempotency-Key {_idem_display(key)!r} completed and was charged, "
@@ -602,7 +620,7 @@ def _not_retained_note(call_ref: str, charged_micro: int) -> tuple[bytes, int, s
 
 async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body: bytes,
                             media_type: str, charged_micro: int, metered: bool,
-                            call_ref: str, terminal: bool = False,
+                            call_ref: str, terminal: bool = False, answer_copy: bool = False,
                             response_retention_forbidden: bool = False,
                             free_failure: bool = False, route_variant: str | None = None) -> None:
     """Remember a metered success or an explicitly terminal, partially charged routed failure.
@@ -629,6 +647,10 @@ async def _store_idempotent(key: str, caller: Caller, *, status_code: int, body:
     owned = (*_owned(caller.membership.id, key, call_ref), IdempotentCall.status == "pending")
     if keep and response_retention_forbidden:
         body, status_code, media_type = _not_retained_note(call_ref, charged_micro)
+    elif keep and answer_copy:
+        # NULL without an archive pointer names the full answer by call_ref. A genuine
+        # empty upstream response is stored as b""; spool evidence is never an answer.
+        body = None
     elif keep and len(body) > get_settings().archive_max_body_bytes:
         body, status_code, media_type = _too_large_note(key, call_ref, charged_micro, len(body))
 
@@ -672,7 +694,9 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
 
     Page IDs first, then filter the DELETE: filtering before LIMIT can walk the entire cold
     history to find one expired row. The primary-key cursor bounds each page without a migration.
-    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate.
+    Concurrent caller cleanup is harmless: the DELETE repeats the eligibility predicate and skips a
+    row someone else has locked. Such a row counts in `eligible`, not `deleted`; the next run takes
+    it if it is still there.
     Pending claims and responses valid at the start of the sweep cannot be removed.
 
     **Timeout resilience.** After a large first prune (or any mass delete), dead tuple bloat can
@@ -751,8 +775,10 @@ async def prune_expired_idempotency(*, batch_size: int = 200, pause_s: float = 0
         if ids and not dry_run:
             async with make_session() as db:
                 await bound_delete(db)
+                unlocked = select(IdempotentCall.id).where(
+                    *eligible_where, IdempotentCall.id.in_(ids)).with_for_update(skip_locked=True)
                 removed = (await db.execute(delete(IdempotentCall).where(
-                    *eligible_where, IdempotentCall.id.in_(ids),
+                    IdempotentCall.id.in_(unlocked),
                 ).returning(IdempotentCall.id))).all()
                 await db.commit()
                 deleted += len(removed)
@@ -822,6 +848,11 @@ async def _rows_matching_archive(db: AsyncSession, wanted: dict[int, str], left,
     return same, set()
 
 
+# Seconds between tries of a page whose replica read was cancelled. Once one long query has used up
+# the replica's standby delay, every other query is cancelled at once until replay catches up.
+_CONFLICT_WAITS_S = (10, 30, 60)
+
+
 async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                                 max_batches: int = 10000, min_age_s: int = 600, dry_run: bool = False,
                                 after: int = 0, max_seconds: float | None = None, on_progress=None,
@@ -855,7 +886,11 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     The two reads that find a row's archive answer (its `CallRecord` link and `archive.bytes_on_file`)
     go to `make_read_session`, the replica when one is configured: both are random reads over large
     tables, and both are checked again by the update itself (`archive.answer_on_file`, the row's
-    own state), so a replica behind the primary only leaves a row for a later pass.
+    own state), so a replica behind the primary only leaves a row for a later pass. A replica that
+    cancels one of them to keep replaying, or closes the connection between two, gets the page again,
+    still there and never on the primary, after each of `_CONFLICT_WAITS_S`, with no page session
+    open meanwhile. Cancelled once more, or with too little budget left to wait, the walk ends before
+    that page (`stopped="conflict"`); a connection still lost after every wait fails the run.
     """
     if not 1 <= batch_size <= 1000 or not 1 <= max_batches <= 10000:
         raise ValueError("batch_size must be 1..1000 and max_batches must be 1..10000")
@@ -900,8 +935,12 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
     examined = trimmed = freed = batches = 0
     complete = False
     stopped = "max_batches"
+    conflicts = wait_s = 0
     while batches < max_batches:
-        if batches and left() <= 0:
+        if wait_s:
+            await asyncio.sleep(wait_s)   # here, so the page's own session is closed
+            wait_s = 0
+        if (batches or conflicts) and left() <= 0:
             stopped = "budget"
             break
         out_of_time = False
@@ -925,20 +964,41 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
             rows = [r for r in page if r.status == "done" and r.has_body and r.call_ref
                     and r.archive_content_hash is None and 200 <= (r.response_status or 0) < 300
                     and r.created_at < settled_before and r.expires_at >= cutoff]
-            examined += len(rows)
             wanted = {}
             if rows:
-                async with reading(db) as rdb:
-                    links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
-                             for c in (await rdb.execute(select(
-                                 CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
-                                 CallRecord.archive_content_hash,
-                             ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
-                                     CallRecord.archive_content_hash.is_not(None)))).all()}
-                    wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
-                              if (r.org_id, r.call_ref) in links}
-                    on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                try:
+                    async with reading(db) as rdb:
+                        links = {(c.org_id, c.call_ref): (c.archive_key_hash, c.archive_content_hash)
+                                 for c in (await rdb.execute(select(
+                                     CallRecord.org_id, CallRecord.call_ref, CallRecord.archive_key_hash,
+                                     CallRecord.archive_content_hash,
+                                 ).where(CallRecord.call_ref.in_({r.call_ref for r in rows}),
+                                         CallRecord.archive_content_hash.is_not(None)))).all()}
+                        wanted = {r.id: links[(r.org_id, r.call_ref)] for r in rows
+                                  if (r.org_id, r.call_ref) in links}
+                        on_file = await archive.bytes_on_file(rdb, set(wanted.values()))
+                except Exception as exc:
+                    # A replica cancels the statement in its way, or closes a session between two.
+                    lost = make_read_session is not make_session and is_connection_lost(exc)
+                    if not lost and not is_recovery_conflict(exc):
+                        raise
+                    # Nothing on this page was written. Leave the saved place as it is, and never retry
+                    # the read on the primary: that is the load the replica is there to take.
+                    if conflicts < len(_CONFLICT_WAITS_S) and left() > _CONFLICT_WAITS_S[conflicts]:
+                        wait_s = _CONFLICT_WAITS_S[conflicts]
+                        conflicts += 1
+                        log.info("idempotency trim: the replica %s, trying again in %ds: cursor=%d",
+                                 "closed the connection" if lost else "cancelled a read", wait_s, cursor)
+                        continue
+                    if lost and conflicts >= len(_CONFLICT_WAITS_S):
+                        raise       # still gone after every wait: a replica that is down, not busy
+                    log.warning("idempotency trim: the replica %s, stopping: cursor=%d",
+                                "closed the connection" if lost else "cancelled a read", cursor)
+                    stopped = "conflict"
+                    break
                 wanted = {i: pair for i, pair in wanted.items() if pair in on_file}
+            conflicts = 0
+            examined += len(rows)
             if wanted:
                 same, unread = await _rows_matching_archive(
                     db, {i: pair[1] for i, pair in wanted.items()}, left)
@@ -962,10 +1022,13 @@ async def trim_archived_answers(*, batch_size: int = 200, pause_s: float = 0.25,
                         trimmed, freed = trimmed + 1, freed + size
                         continue
                     key_hash, body_hash = wanted[row_id]
+                    # The 2xx is checked again: an erasure since the page was read left a 410 body
+                    # here, and replacing it with the archive pointer would replay the erased answer.
                     done = (await db.execute(update(IdempotentCall).where(
                         IdempotentCall.id == row_id, IdempotentCall.status == "done",
+                        IdempotentCall.response_status >= 200, IdempotentCall.response_status < 300,
                         IdempotentCall.response_body.is_not(None), IdempotentCall.archive_content_hash.is_(None),
-                        archive.answer_on_file(key_hash, body_hash),
+                        archive.answer_on_file(on_file[key_hash, body_hash], key_hash, body_hash),
                     ).values(response_body=None, archive_key_hash=key_hash, archive_content_hash=body_hash)
                     .execution_options(synchronize_session=False))).rowcount
                     trimmed, freed = trimmed + done, freed + (size if done else 0)
@@ -1000,6 +1063,19 @@ ERASED_REPLAY_DETAIL = {
     "error": "erased",
     "message": "This call's stored answer was erased on request. Send a new Idempotency-Key to call again.",
 }
+
+
+async def replaying_from(db: AsyncSession, org_id: int, key_hashes: list[str],
+                         besides: list[str]) -> list[str]:
+    """The team's calls, other than `besides`, whose retry answer is only in the archive under one
+    of `key_hashes` (the trim dropped their own copy) -> call refs. Deleting the key loses it."""
+    if not key_hashes:
+        return []
+    refs = (await db.execute(select(IdempotentCall.call_ref).where(
+        IdempotentCall.archive_key_hash.in_(key_hashes), IdempotentCall.archive_content_hash.is_not(None),
+        IdempotentCall.org_id == org_id, IdempotentCall.status == "done",
+        IdempotentCall.expires_at > utcnow_naive()))).scalars().all()
+    return sorted(set(refs) - set(besides))
 
 
 async def erase_replays(db: AsyncSession, org_id: int, call_refs: list[str]) -> int:

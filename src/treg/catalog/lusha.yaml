@@ -60,7 +60,6 @@ endpoints:
   - id: lusha.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/search-and-enrich
@@ -86,7 +85,6 @@ endpoints:
   - id: lusha.people.phone.find
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/search-and-enrich
@@ -103,6 +101,7 @@ endpoints:
     price: {value: '6', currency: credit, unit: result, note: "a found number costs 6 credits, a found contact with no number 1, and a contact Lusha cannot match 0"}
     provenance: {source: rate_card_api, source_url: 'https://www.lusha.com/pricing/', checked: '2026-11-12', confidence: verified}
     reserve: {entities: {from: body.contacts.*, max: 100}}
+    bills_miss: true
     miss:
       when: {path: response.results.0.phones.0.number, op: absent}
       means: "Lusha has no number for this person; do not retry the same identifier"
@@ -114,7 +113,6 @@ endpoints:
   - id: lusha.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/prospecting
@@ -141,7 +139,6 @@ endpoints:
   - id: lusha.people.contacts.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /v3/contacts/enrich
@@ -167,7 +164,6 @@ endpoints:
   - id: lusha.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/companies/search-and-enrich
@@ -193,7 +189,6 @@ endpoints:
   - id: lusha.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /v3/companies/prospecting
@@ -220,7 +215,6 @@ endpoints:
   - id: lusha.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v3/account/usage

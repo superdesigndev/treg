@@ -5,6 +5,7 @@ sources:
   - src/treg/application/auth.py
   - src/treg/mcp.py
   - src/treg/mcp_calls.py
+  - src/treg/mcp_files.py
   - src/treg/application/catalog_reader.py
   - src/treg/jsonshape.py
   - src/treg/domain/identity/health.py
@@ -18,14 +19,18 @@ sources:
   - src/treg/web/claude-connector.html
   - src/treg/web/connect-demo.html
   - tests/test_mcp.py
+  - tests/test_mcp_answer_downloads.py
   - tests/test_mcp_lean_schema.py
   - tests/test_mcp_call_origin.py
   - tests/test_mcp_call_projection.py
+  - tests/test_mcp_routed_deadline.py
+  - tests/test_mcp_call_text.py
   - tests/test_mcp_direct.py
   - tests/test_in_process_requests.py
   - tests/test_jsonshape.py
   - tests/test_mcp_search_byok.py
   - tests/test_mcp_catalog_get_analytics.py
+  - tests/test_mcp_get_siblings.py
   - tests/test_mcp_search_templates.py
   - tests/test_mcp_oauth.py
   - tests/test_m365_oauth.py
@@ -43,80 +48,67 @@ related:
 
 # MCP
 
-The doors an assistant comes through (ChatGPT, Claude, Claude Code, Cursor, Microsoft 365 Copilot,
-anything speaking the Model Context Protocol). One deployment, database and enforcement layer serve both:
+`/mcp/` serves catalog endpoints, team tools and imported skills to MCP clients, including
+[Claude.ai custom connectors](https://treg.to/connectors/claude). `NormalizeMCPPath` rewrites
+`/mcp`, `/mcp/`, `/mcp/v2` and `/mcp/v2/` to `/mcp/` before routing. Hosted clients may strip the
+trailing slash and ignore redirects. All four paths share one transport, origin policy, tool list,
+OAuth challenge and lifespan.
 
-- `/mcp/` is the team MCP surface for catalog endpoints, team tools and imported skills. Use it
-  for new [Claude.ai custom connectors](https://treg.to/connectors/claude).
-- `/mcp/v2/` is the deprecated catalog-only surface, kept in maintenance-only compatibility mode
-  for existing connections during migration. It resolves catalog endpoints even when a team tool
-  has the same name.
+## Migrating the retired connector
 
-## The legacy V2 surface
+Reconnect at `/mcp/`. The old URL is an alias with the same permissions and team tool resolution
+as `/mcp/`. A team tool can take precedence over a catalog endpoint with the same name.
+The catalog-only HTTP route `/catalog/call/` has been removed.
 
-The team `/mcp/` exposes a general `call` tool for catalog endpoints, team tools and skills; its
-`endpoint_id` may carry a call variant (`<id>:free`, [policy extensions](policy-extensions.md),
-"Forwarding"). V2
-accepts only curated catalog ids and splits calls by the catalog's HTTP method, so Claude can treat
-GET, HEAD and OPTIONS as reads and ask approval for POST, PUT, PATCH and DELETE.
+`catalog_call_read` and `catalog_call_write` are absent from `tools/list`. After authentication,
+`_RetiredDirectoryTools` returns a tool error for either name before dispatch. Use `call` with
+the same arguments. No request is automatically retried.
 
-`NormalizeMCPPath` makes `/mcp` and `/mcp/` the same V1 resource, and `/mcp/v2` and `/mcp/v2/` the
-same V2 resource: a real Claude custom-connector flow strips the trailing slash and does not follow
-redirects. Without normalization `/mcp` answers the mount's 307, which the connector check reports as
-"not found", and `/mcp/v2` falls through to the team `/mcp` mount and receives the wrong OAuth
-resource identity.
-
-`TREG_CLAUDE_CONNECTOR_ENABLED` (default false) controls the V2 mount, lifespan, resource metadata,
-new V2 grants and the catalog-only call route (404 when off). `/mcp/` does not depend on it.
-
-## MCP surface maintenance contract
-
-New MCP features, copy and schema changes go to `/mcp/`. Shared implementations must preserve
-V2's existing call, search and auth behavior until retirement.
-
-| Area | Must stay shared | Intentional difference |
-|---|---|---|
-| catalog search | loading, ranking, price view, near misses, the process observation cache and refresh Task used by HTTP | team MCP marks rows served by the caller's connected accounts or keys (`own_key`) and updates `no_key_needed`; V2 drops rows on its hidden platforms |
-| endpoint details | the `/catalog/endpoints/{id}` route, error shape, MCP call arguments, provider auth and overflow notices, and compact siblings in the route's evidence order | client attribution and hints for the available call tool and ceiling options; V2 refuses endpoints on its hidden platforms and leaves out the row's `note` (`_SurfacePolicy.endpoint_note`) |
-| calls | request assembly, credentials, policy, limits, idempotency, relay, errors, metering, audit; neither carries a purchase link on a 402 | team MCP accepts team tools and exposes `call.max_cost_usd`; V2 accepts catalog ids only, splits read/write methods, refuses its hidden platforms and shows no invitation; a balance refusal's hint names where an admin adds funds on team MCP only (`_SurfacePolicy.balance_hint`) |
-| balance | team selection, grant labels, balance route, error shape | client attribution |
-| catalog requests | `/tool-requests`, rate limit, field limits, caller IP | event source and client attribution |
-| transport | host checks, compression, cache headers, eager auth, static capabilities | V2 has a separate audience, metadata path, scope marker and Claude browser origin |
-| lifecycle | the transport factory and `mcp_lifespan` | V2 mount and lifespan depend on its feature flag |
-
-`_SurfacePolicy` holds the values that differ inside shared tool behavior. Public tool registrations
-stay separate because names, descriptions, schemas and safety annotations are public contracts.
-`build_mcp_app` refuses a server and OAuth resource-version pair naming different surfaces.
+## Catalog requests
 
 For catalog endpoints, MCP `catalog_get` returns `call_template` as a JSON string containing tool
 arguments. Team MCP directs callers to `call` unless the catalog declares `raw_response: audio`.
 Those templates target `call_media` with `endpoint_id`, `body` and any headers from `test_request`.
-V2 directs callers to `catalog_call_read` (GET, HEAD, OPTIONS) or `catalog_call_write`
-(POST, PUT, PATCH, DELETE). Both say whether the provider needs a key and format any overflow
-disclosure from the quoted price, unit and relay. For a routed endpoint, the hint recommends
-`max_cost_usd` on team MCP and `headers["X-Treg-Route-Max-Cost"]` on V2 for the USD ceiling.
-Both put other routing controls in `headers`. On team MCP a routed id's `endpoint` holds the fields
-`treg catalog get` prints for it (`routers.views.catalog.endpoint`), and `limit` lists more of its providers
-as `--limit` does; V2 keeps the full `endpoint` and `routing` it was submitted with. Multipart templates put fields in `form`
-and name the files to supply in `uploads`. Hub tools keep the example in `endpoint.call_template`.
+The hint explains provider credentials and any overflow charge. For a routed endpoint, set
+`max_cost_usd` for a USD ceiling and put other routing controls in `headers`.
+A routed id's `endpoint` shares the `treg catalog get` view (`routers.views.catalog.endpoint`).
+MCP replaces the CLI call lines and their notes with `call_template` and route hints.
+The `limit` argument lists more providers as `--limit` does.
+Multipart templates put fields in `form` and name the files to supply in `uploads`.
+Hub tools keep the example in `endpoint.call_template`.
 Direct endpoint siblings carry the advertised USD price where known, the compact price quote
 including any trial limit, all available observations and the team count and shares when reviews
-are present. Routed endpoints show `routing.plan` and `routing.also` for comparison.
+are present. With `mcp_get_siblings=cap_10`, `catalog_get` keeps the first 10 ranked siblings
+and any additional routed alternatives. Only lists longer than 10 include `siblings_total`,
+the full count before the cap. Answers with a routing plan omit the sibling list and its total.
+The control arm and the HTTP endpoint keep the full list.
 
 To cap a call billed from the team's treg balance, set `call.max_cost_usd` on team MCP to a
-finite, strictly positive number. Both surfaces accept the ceiling header. If a team caller
-supplies both, the values must match. The V2 tool schemas stay fixed: `TeamCallOut` adds
-`result_state` and `call_template` only on `/mcp/` and composes 2xx empty-result guidance ahead of
-any rendered invitation in `hint` (keeping `compare` inline), while V2 keeps its `CallOut` output
-schema, never invites, and carries empty-result guidance in `hint` and `suggestion`.
-On both surfaces, the call receipt, attribution and recovery guidance appear before `body` in
-the text and structured replies so clients can read them when a long reply is truncated.
+finite, strictly positive number. If the caller also sends `headers["X-Treg-Route-Max-Cost"]`,
+the values must match. `TeamCallOut` includes `result_state` and `call_template` when applicable.
+Empty-result guidance precedes any invitation in `hint`. The call receipt, attribution and
+recovery guidance appear before `body` in the text and structured replies so clients can read
+them when a long reply is truncated.
 
-On both surfaces, `_body` parses JSON first and keeps text and empty responses intact. For binary
-media and files such as PDFs and octet streams it returns `binary: true`, `content_type` and
-`bytes` in `body`. Only team `call` adds `body.hint` for successful raw audio. A new call can
-incur another charge. `call_media` delivers successful `audio/*` responses as native MCP
-`AudioContent` and uses the same fallback for other responses.
+`call` drains binary media, PDFs and octet streams, returning `binary: true`, `content_type`
+and `bytes` in `body`. Invalid UTF-8 also gets a binary receipt. A free streamed result
+above 64 MiB stops uncharged with CLI and HTTP guidance. POST-only `call_media` returns
+a text and structured receipt for audio plus native `AudioContent` up to 3 MiB
+(128 KiB on hosted chat). A [private answer copy](media.md#private-answer-copies)
+can supply `downloads` before the body, including for a large JSON or text answer.
+Each entry has `url`, `mime_type`, `bytes` and `expires_at`. Anyone with the URL can
+read it until expiry. A 20-second wait for a copy can time out without cancelling it.
+`call_result` includes a file result's link or, when available, the complete answer's
+link on the first page of a paged result.
+
+With `mcp_media_lift=lift`, Claude Code, Codex, Cursor, Claude.ai and ChatGPT can receive
+up to ten files from an eligible JSON answer. Each successfully stored base64 value
+becomes a marker referencing its entry in `downloads`, with the original JSON `path` on
+that entry. Detection checks decoded signatures from 4 KiB up. Bare MP3 frame sync
+also needs a sibling audio MIME type. Other clients and the default arm keep base64.
+The original answer stays intact for storage and replay. Without a field selection,
+`call` keeps the full text or JSON. Above 40,000 characters on Codex or 100,000 on hosted
+chat it adds a hint for recovering a reply cut by the client.
 
 When a direct catalog call misses or fails and names a `routed_tool`, team `call` can return a
 `call_template` with arguments for that routed endpoint. It reads the caller's query and structured
@@ -143,7 +135,7 @@ carries no reservation.
 
 A database-pool saturation response from either service carries `whose_error: treg` on team
 `/mcp/` and keeps `retry_after`. A downstream body's `treg_saturated` field and upstream copies
-of the internal forward header have no effect on attribution. V2 keeps its existing header-based attribution.
+of the internal forward header have no effect on attribution.
 
 When treg refuses a catalog call for a wrong HTTP method, the team `call` hint names the
 endpoint's method and tells the caller to keep its original arguments without attaching an
@@ -153,8 +145,7 @@ move to a nested field. Long lists are abbreviated. For a query-only POST, omitt
 `params` and `body` sends no body. The team `call` tool returns a `call_template` when the
 template covers the required path/body parameters. The retry keeps the original `:free` variant.
 Rows needing a team label, caller email, headers, or omitted path/body parameters fall back to
-`catalog_get`. V2 points to `catalog_get`
-for every such recovery. The hint uses MCP arguments (`params`, `query`, `body`,
+`catalog_get`. The hint uses MCP arguments (`params`, `query`, `body`,
 `form`/`uploads`, or `headers`) matching the endpoint's input shape. The original refusal body is
 preserved, and the caller decides whether to retry. A `route_max_cost` refusal recommends the same
 ceiling control as `catalog_get` and suggests narrowing filters or result count when supported.
@@ -163,25 +154,8 @@ When an endpoint id misses, `call` and `catalog_get` suggest nearby available ca
 when possible and point to `catalog_search`. If the provider is paused, `catalog_get` names an available routed
 endpoint or another visible provider for the same capability when one exists.
 
-When shared MCP code changes, verify compatibility on both surfaces. The V2 compatibility contract
-covers the following behavior.
-
-- `/mcp/v2/` is the stable URL, and `/mcp/v2` resolves to the same resource.
-- The six tools are `catalog_search`, `catalog_get`, `catalog_call_read`, `catalog_call_write`,
-  `balance` and `catalog_request`.
-- V2 does not list, describe or call image, video, voice or music generation
-  (`_DIRECTORY_HIDDEN_PLATFORMS`).
-- V2 accepts catalog ids only, never team tools or passthrough paths.
-- Read and write calls stay separate, and their annotations match their method classes.
-- V1 and V2 OAuth audiences do not cross.
-- The feature flag controls the V2 mount, metadata, new grants, call route and lifespan.
-- V2 titles, descriptions, schemas and annotations stay under test. Each tool repeats its exact
-  display title in `annotations.title`.
-
-`tests/test_mcp.py` protects team MCP behavior. `tests/test_mcp_directory.py` protects V2 and calls
-both URLs with the same inputs to compare search, prices, details, balance, call results, errors,
-hints and attribution. `tests/test_marketplace_call.py` proves the catalog-only route cannot be
-shadowed by a same-named team tool.
+`tests/test_mcp.py` covers the team tools. `tests/test_mcp_directory.py` compares the wire
+responses on all four paths and checks that retired calls never reach a provider.
 
 ## Team MCP at `/mcp/`
 
@@ -190,9 +164,9 @@ shadowed by a same-named team tool.
 - **Deliberately not one tool per provider.** Thousands of endpoints as thousands of MCP tools would
   bury the client's tool list and force a reconnect whenever the catalog grew. `catalog_search` plus
   `call` covers all of it and stays the same size.
-- The `hub_*` tools exist only on `/mcp/`; `_HubToolsGate` hides them unless the hub is enabled for
+- `_HubToolsGate` hides the `hub_*` tools unless the hub is enabled for
   the caller. `catalog_search` merges visible listed hub tools (`kind: "hub"`) and `call` accepts a hub
-  tool id. `/mcp/v2/` never registers them. See [hub](hub.md).
+  tool id. See [hub](hub.md).
 - `TREG_MCP_CALL_PROJECTION_RATE` defaults to zero. A positive rate shows `call.response_fields`
   and the `projection` receipt to a stable share of callers, including OpenAI clients. The next
   share of the same size, up to the remaining callers, is the control group. Both groups use the
@@ -204,9 +178,12 @@ shadowed by a same-named team tool.
   provider-specific `fields` belongs in `params`, `query` or `body` in every group.
 - For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
   decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
-  before sending. An omitted, null or empty selection keeps the full answer. Choose stable
-  required paths. Any path absent throughout the answer returns the full body and a bounded
-  list of missing paths. A present null counts as a match.
+  before sending. An omitted, null or empty selection keeps the full answer. Paths start at
+  the JSON root. `call` ignores one leading `body.` unless the root object has a `body` key.
+  If any path matches, including a present null, `call` returns the selected fields. If none
+  match, it returns the full body. `projection.missing_fields` lists unmatched paths in request
+  order, using the first spelling of each distinct path. When the receipt would exceed 2 KiB,
+  `missing_fields_omitted` counts the paths left off the list.
 - Selection runs after guidance and invitations on final 2xx JSON objects or arrays up to
   8 MiB. Failed, pending (including `reserved_usd`) and empty answers stay whole. A routed
   `miss` counts as `empty`, preserving the raw fallback. Exceeding depth 64 (`too_deep`) or
@@ -216,22 +193,23 @@ shadowed by a same-named team tool.
   positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
   no field. Selection changes only this reply, including on a replay. Provider inputs, price,
   idempotency and archive contents are independent of the selection.
-- On `/mcp/` only, `_LeanSchemaGate` applies two independent, opt-in
-  [output experiments](data-model.md#product-analytics-writer-analyticspy) after the hub,
-  OpenAI and `_CallSchemaGate` filters. `mcp_call_desc=lean` puts pricing, retry and media guidance in the first 1,000 UTF-8
-  bytes of the `call` description so it survives host truncation. `mcp_schema_titles=strip` removes
-  string `title` annotations from input and output schemas. A property or definition named `title`,
-  literal JSON values and tool annotations survive. Both changes apply to the current response
-  only. The SDK keeps the original schemas for validation. For bearers in either experiment or
-  the projection treatment or control group, `mcp_tools_list_served` measures the final list
+- After the hub, OpenAI and `_CallSchemaGate` filters, `_LeanSchemaGate` applies the
+  [schema title experiment](data-model.md#product-analytics-writer-analyticspy).
+  `mcp_schema_titles=strip` removes string `title` annotations from the current list's input and
+  output schemas. A property or definition named `title`, literal JSON values and tool annotations
+  survive. The SDK keeps the original schemas for validation. For bearers in the schema title
+  or projection experiment, including controls, `mcp_tools_list_served` measures the final list
   sent by the server (sampled at `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT`, default 1, with
   `sample_weight`). A host can reuse a cached list without requesting another one.
-- `call_media`, `resources_list`, `task_status` and `call_result` exist only on `/mcp/`. `call_result` (scope
+- `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
-  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). Raw reads ask the archive API for
-  one page. A first page split by the character limit or the client's byte budget can include an
-  `outline` before the body. To build it, MCP fetches the full response when the prefix looks like
+  pages of `max_chars` characters (`MCP_RESULT_PAGE_CHARS`). A completed routed call's ID
+  resolves the served child's verified raw answer, even when the parent has no archive pointer.
+  Project `fields` from that answer's root. The result keeps the parent identity, source and
+  `children` ([archive](archive.md#the-call-archive-link)). Raw reads ask for one page. A first
+  page split by the character limit or the client's byte budget can include an `outline` before
+  the body. To build it, MCP fetches the full response when the prefix looks like
   a JSON object or array, the whole response fits the archive API's page limit and `max_chars` is
   at least 8,000. `jsonshape.build_outline` ranks paths by estimated compact UTF-8 bytes, adding
   matching paths across array elements. It reports the root key or item count and up to 40 entries
@@ -257,6 +235,15 @@ shadowed by a same-named team tool.
   keeping `page` and `result.response` cursors in sync, and `_fit_recent_calls` trims oversized
   recent-call lists. In a session with `X-Treg-End-User` it reads only that end user's calls
   ([end-user connections](end-user-connections.md)).
+- For team `call` on `treg.people.email.find` in the default order (no variant, `:pro` or
+  `X-Treg-Route: pro`; not `:flash` or a free call), `TREG_MCP_EMAIL_DEADLINE_RATE`
+  defaults to zero. It assigns treatment and then control like projection, with an independent
+  caller hash. Only treatment limits each async wait to the time left in the routed parent's
+  `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by default). Earlier attempts count toward it.
+  The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
+  way finish normally. At zero time left, an accepted task goes straight to the usual pending
+  receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
+  on fresh calls.
 - On `/mcp/`, metered deferred async submissions and routed pending (`202`) calls carry
   `X-Treg-Reserved-Micro` from `/call/` and surface that hold as `reserved_usd` on `call` and
   `call_media` (instead of reporting the hold as `cost_usd`; nonzero already-incurred routed charges
@@ -264,8 +251,7 @@ shadowed by a same-named team tool.
 - Team `call` and the JSON branch of `call_media` expose a pending `async_task` from the async
   descriptor and submission. Native audio and submissions that already finished omit it.
 - Team `call` and `call_media` lift `X-Treg-Opted-Out-Rows` into `opted_out_rows`: the rows the
-  people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)). `/mcp/v2/`
-  does not carry it.
+  people opt-out took out of the answer ([suppression](suppression.md#enforce-mode)).
   For a static catalog poll, the receipt directs the agent to wait `retry_after_s` when present
   and pass the submission's `call_id` to `task_status`. Routed submissions use the parent ID.
   The receipt also carries `poll_call` JSON as a fallback. A dynamic poll URL has its own
@@ -282,18 +268,15 @@ shadowed by a same-named team tool.
   The same combined frame budget as `call_result` applies, with room for JSON-RPC metadata.
   If `result_omitted` is true, use a surviving artifact pointer or the recovery hint. For a
   stored terminal answer, the hint names the owning submission or routed child to read with
-  `call_result`. Own-key tasks have no stored terminal snapshot. A pending `call_result`
-  suggests `task_status` only for a pollable task visible to the caller, using the parent
-  ID for a routed child.
+  `call_result`. Own-key tasks have no stored terminal snapshot. A pending submission's
+  `call_result` suggests `task_status` for a visible, pollable task. A routed 202 keeps the
+  parent ID for checking progress and never returns a later terminal answer under that ID.
 - The best-effort `mcp_task_status_called` event records the outcome, endpoint ID, submission
   (`call_ref`) and poll (`poll_call_id`) call IDs, retryability, whether the reply omitted the result or has a URL or fetch call,
   whether the poll charged, and duration.
-- `feedback`, `review`, `mark` and `compare` exist only on `/mcp/`. V2 and
-  `call_media` send an empty `X-Treg-Hints` to opt out of invitations. Team MCP `call` declares
-  only the invitation kinds the caller's scopes allow (`review`, `mark` and `feedback` need
-  `treg:catalog`; `compare` needs `treg:read`, because it shows the team's past inputs and answers,
-  like `call_result`), plus `custom`, which asks for no tool and is declared on every scope. See
-  [feedback](feedback.md).
+- `call_media` sends an empty `X-Treg-Hints` to opt out of invitations. `call` accepts
+  `review`, `mark` and `feedback` invitations with `treg:catalog`. The `custom` kind asks for no
+  tool and is available on every scope. See [feedback](feedback.md).
 - **OpenAI clients** match the User-Agent prefixes `openai-mcp/` and `codex-mcp-client/` or the exact
   `clientInfo.name` values `openai-mcp` and `codex-mcp-client`. `_OpenAIClientGate` hides `review`
   and `mark` in `tools/list` and in the instructions returned by `initialize` and `server/discover`.
@@ -313,12 +296,10 @@ Codex plugin review reads that hint.
 **`catalog_request`** files through `application.tool_requests.file`, the function
 `POST /tool-requests` calls, so rate limits and field caps live in one place, with the caller's
 address as `_bearer` resolved it (`client_ip.py`, never client-written `X-Forwarded-For`); otherwise
-every MCP caller would share one rate-limit bucket. The reply's
-`matches` (existing tools the text finds, [find.md](find.md) "A catalog request's matches") reach
-the team surface only. V2 drops them to preserve its output schema.
-`catalog_search` reads the catalog in-process, so it logs its own `SearchMiss` (`source="mcp"` or
-`"claude-connector"`) and runs the [job-first answer](find.md) with the caller's
-`Context`; the plain keyword HTTP route does not. On the team surface only,
+every MCP caller would share one rate-limit bucket. The reply includes
+[matching tools](find.md) in `matches`.
+`catalog_search` reads the catalog in-process, logs its own `SearchMiss` with `source="mcp"`
+and runs the [job-first answer](find.md) with the caller's `Context`.
 `catalog_search` asks `routers.call.endpoints_access`, the answer of
 `POST /catalog/endpoints/access`, for the returned catalog IDs as the caller's team, unless the session names an end user (`X-Treg-End-User`),
 which omits team-connected annotations. MCP OAuth grants need `treg:read` for this check. Search
@@ -328,8 +309,7 @@ A direct row whose resolved tier is `tool` or `credential` sets `own_key: true` 
 `no_key_needed: true`. It shows `usd_per_call: 0.0` only when the selected bindings are unmetered
 and no metered own-key fallback is offered; otherwise it retains its catalog price. A routed row
 gets the same flags when its plan includes a child that can use the team's credential and keeps
-its catalog price metadata because a fallback can be metered. V2 (`directory_mcp`) keeps the
-shared `SearchOut` schema.
+its catalog price metadata because a fallback can be metered.
 
 Team `catalog_search` rows add `usd_range: [lo, hi]` for distinct finite USD bounds. Routed rows
 use the child-price range, and price tables use the computed floor and ceiling. A routed range
@@ -343,13 +323,13 @@ Team `catalog_search` takes `free` (only sponsored endpoints, words optional; th
 `GET /catalog/search?free=1`'s answer (`routers.catalog.search_answer`) read as the team, so what
 its pins refuse is left out before the cut) and, with the access
 lookup's `daily_free`, marks each row the team may call with `:free`, a routed one over a sponsored
-provider included. While calls remain, an eligible template uses `<id>:free` unless
-`own_key` is set, which keeps the plain id. When a row is used up, a `free=true` search omits its
+provider included. While available, an eligible template uses `<id>:free` unless
+`own_key` is set, which keeps the plain id. When a row is paused or used up, a `free=true` search omits its
 template and an ordinary search keeps the plain one. When all marked rows are used up,
 `daily_free_note` offers a retry after reset or the plain id at its listed price.
 Team `catalog_get` accepts the plain id and `<id>:free`. Its template uses the plain id once used
-up or when no offer applies, with a hint explaining an unoffered variant. V2 rejects variants
-and skips the offer lookup entirely
+up or when no offer applies, with a hint explaining an unoffered variant. During a pause the plain
+lookup keeps the paid template and an explicit `<id>:free` lookup shows the reset without a template.
 ([policy-extensions](policy-extensions.md) "In the catalog").
 
 Team `catalog_search` adds a compact `call_template` to active routed rows and sole-vendor direct
@@ -365,10 +345,11 @@ Template generation uses the in-memory catalog alongside the connection marks.
 
 **Provider authorization remediation.** Provider OAuth stays a human browser action. A catalog-call
 preflight can return a structured 428 body naming the missing grant, capability, scopes, CLI command
-and dashboard action; `call`, `catalog_call_read` and `catalog_call_write` preserve it so the agent
-can tell the human what to authorize and retry. No MCP response includes a credential. Both surfaces
-preserve HTTP `Retry-After` as `retry_after` on transient refusals such as
+and dashboard action; `call` preserves it so the agent
+can tell the human what to authorize and retry. No MCP response includes a credential. MCP
+preserves HTTP `Retry-After` as `retry_after` on transient refusals such as
 [org admission](org-flow-control.md) limits and database saturation.
+A 429 `sponsored_refused` gets no hint: its message already says when to retry and what the limit covers.
 
 **When to stop retrying.** Team `call` and `call_media` omit `retry_after` on a fresh treg 402
 `insufficient_balance` when auto top-up is off. Their `hint` tells the agent to pause paid catalog
@@ -382,7 +363,7 @@ On a fresh treg 404 `credential_missing`, both team tools tell the agent to stop
 endpoint. The hint distinguishes a tool this server cannot serve on its own (including a disabled
 keyless API) from a tool that requires the user to connect the team's provider credential.
 It points to `catalog_get` for a routed tool with a servable child or a direct alternative for
-the same capability, using only in-memory offers. V2 keeps its original hints and retry delays.
+the same capability, using only in-memory offers.
 
 ## Skills over MCP
 
@@ -422,10 +403,10 @@ directly would drift quietly. The call tools build the request `/call/` would re
 credential proves (for an OAuth bearer, the identity it is exchanged for) and from the MCP request's
 own address and ASN. Only the request's method, path, query, body and non-`x-treg-*` headers reach
 the call, so a tool's `headers` argument can ask for routing (`X-Treg-Route-*`) and reach the
-provider, never set the caller, its address or its attribution. Both call tools read a call
-variant once (`mcp._called_variant`) and hand it to `mcp_calls.call` as `variant`, never in the
-request's URL; it goes to the sponsored service through the same forward `/call/` uses
-(`sponsored_forward.forward`, which also refuses it where the deployment forwards none). Team `task_status` calls
+provider, never set the caller, its address or its attribution. Both call tools parse the variant
+with `call_variant.split` before building the URL. `_route_headers` turns route variants into
+`X-Treg-Route`. A sponsored variant reaches `mcp_calls.call` as `variant` and uses the same
+forward as `/call/` (`sponsored_forward.forward`). `task_status` calls
 `application.tasks.look` directly, sharing the task lookup and single `run_call` poll with
 `GET /tasks/{call_id}`. It passes the member, network `Origin`, `ClientInfo` and `CallOptions`
 from the MCP connection, including metadata and end user. The account, feedback and history tools
@@ -443,14 +424,14 @@ reach the upstream encoded): httpx collapses dot segments, so `../orgs/...` woul
 the call route. `_call_url` also checks the final path stays under the call route. The catalog is the one
 exception, read straight from `catalog_store` for speed, not permission.
 
-A call tool's `ClientInfo` (`_client_info`) names the surface, `mcp` or `claude-connector`
+A call tool's `ClientInfo` (`_client_info`) names the surface `mcp`
 (attribution, never a gate), the host (`clientInfo.name`), its User-Agent and the bearer-derived
 caller. `tool_called`, `call_intake_failed` and `hint_attached` record those when the client names
 an MCP surface. The stateless transport reads the name from `initialize` for that reply. For later requests it uses
 the `clientInfo` supplied on that request or the User-Agent. Relay drops every `x-treg-*`
 header.
 
-Both surfaces queue `catalog_get_called` and `catalog_search_called` with the tool outcome,
+MCP queues `catalog_get_called` and `catalog_search_called` with the tool outcome,
 compacted response size and timing. Search measures the final response, including any connected-key
 annotations. Discovery events use team slugs already available to the tool, without additional
 database or HTTP requests ([episode join](data-model.md#product-analytics-writer-analyticspy)).
@@ -458,7 +439,7 @@ database or HTTP requests ([episode join](data-model.md#product-analytics-writer
 The call tools also queue `mcp_call_refused` for scope, argument and other preflight refusals,
 including failures of the main service's forward. For an undeclared argument, `_UnknownCallArguments`
 reports only bounded, identifier-shaped top-level names in `unknown_arguments`. Unknown endpoint
-IDs contribute only structural counts and flags. On both surfaces, fresh treg 400 parameter or
+IDs contribute only structural counts and flags. Fresh treg 400 parameter or
 method guidance queues `mcp_call_recovery_shown` with the call reference and fixed classifications.
 A refusal from the sponsored call itself
 belongs to that service's `tool_called` event. See [analytics fields](data-model.md#product-analytics-writer-analyticspy).
@@ -472,7 +453,7 @@ Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, 
 field count, array limit and outline presence. Only a successful read includes the team's
 stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
 `endpoint_id`, `capability`, `status_code`, `suggested_count` and the ordered `suggested_ids`.
-`balance` on either surface and the team tools `my_tools`, `resources_list` and `feedback` each
+`balance`, `my_tools`, `resources_list` and `feedback` each
 queue one `mcp_<tool>_called` event per attempt, including authentication, scope and validation
 refusals (successful `balance` calls are sampled at `TREG_MCP_BALANCE_EVENT_SAMPLE_PERCENT` with
 `sample_weight`; refusals and errors stay in full). `_CallValidationTelemetry` counts SDK validation failures only before the tool runs.
@@ -513,13 +494,12 @@ cannot express:
   multi-team identity gets its pinned or active team, or an error naming the teams, instead of
   `/call/`'s header hint an MCP caller cannot act on.
 
-**Undeclared arguments are refused.** The SDK ignores keys a tool does not declare, and for `call`,
-`call_media`, `catalog_call_read` and `catalog_call_write` a dropped key is a wrong request (`data`
-instead of `body` sent an empty POST). `_UnknownCallArguments`, a `tools/call` middleware on both
-surfaces, refuses it before anything is sent and lists the tool's accepted arguments. On team MCP,
+**Undeclared arguments are refused.** The SDK ignores undeclared keys. For `call` and
+`call_media`, dropping `data` in place of `body` could send an empty POST. `_UnknownCallArguments`
+refuses the request before dispatch and names the accepted arguments. On MCP,
 its `hint` uses the in-memory catalog to match the HTTP method and input shape (`call_media` always
 points to `body`), and slot conflicts in `_call_impl` add a `hint` naming which slot to keep and
-which argument to omit. V2 keeps its original static unknown-argument text and conflict payloads.
+which argument to omit.
 
 **`idempotency_key`** is the caller's: the same key on a repeated call replays the stored response
 without reaching the provider or charging (`replayed: true`). Header values are ASCII, so a non-ASCII
@@ -529,10 +509,9 @@ hour apart are new work, and a server-invented key would quietly serve stale dat
 different request is refused. See `architecture/money.md`.
 
 **Overflow disclosure.** An MCP client never sees `X-Treg-Served-Via`, so `_call_impl` lifts it into
-`served_via` with a one-line `hint` (`cost_usd` is then the relay's real price), identically on both
-surfaces. `catalog_get` carries `overflow_price_usd`, `overflow_price_unit` and `overflow_via` so the
+`served_via` with a one-line `hint` (`cost_usd` is then the relay's real price). `catalog_get` carries `overflow_price_usd`, `overflow_price_unit` and `overflow_via` so the
 price told before the call includes the relay's (`architecture/money.md` § Overflow money).
-On both surfaces each of `catalog_get`'s `siblings` carries only its price (`quote_cost`), not how it
+Each of `catalog_get`'s `siblings` carries only its price (`quote_cost`), not how it
 settles: MCP hosts cap a tool result, and a crowded job lists dozens of siblings. The full cost is
 that sibling's own `catalog_get`; the HTTP route, CLI and dashboard keep the full sibling cost.
 
@@ -548,6 +527,12 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
   suite validates real `structuredContent` with `jsonschema` playing the strict client.
 - A field whose payloads vary in shape is `Any`, not a union (`call.body`;
   `catalog_get.example_response`, an array for list-shaped providers).
+- Team `call`, `catalog_search` and `catalog_get` always encode the original dictionary as
+  compact JSON in `content[0].text`. The registration wrapper pads absent top-level fields
+  with `null` for `structuredContent` and validates it against the tool's declared type.
+  `call` keeps the receipt and hints before `body` and applies the usual `projection` visibility
+  rules. Direct Python calls still return the dictionary. Explicit `CallToolResult` errors
+  pass through with their original content and error flag.
 
 ## Responses are gzip-compressed at the origin
 
@@ -583,11 +568,11 @@ refresh grant to run, and judging it here would be a second authentication imple
 transport's DNS-rebinding host check (421) and Origin check (403) sit behind this middleware, so auth
 never masks them.
 
-Both surfaces accept an active managed key as a bearer; tools pass it to the API, so disable and
+MCP accepts an active managed key as a bearer; tools pass it to the API, so disable and
 revoke apply on the next tool call. Static tool schemas may be listed before a non-OAuth bearer is
-validated; that grants no data or call access. A `scp=bootstrap` login token cannot call either
-surface. MCP OAuth tokens are typed, short-lived bridge credentials with separate V1 and V2 audiences
-and never resolve through an `ApiKey` row.
+validated; that grants no data or call access. A `scp=bootstrap` login token cannot call MCP.
+MCP OAuth tokens are typed, short-lived bridge credentials and never resolve through an
+`ApiKey` row.
 
 The middleware buffers the POST body only long enough to classify the request, then replays the
 consumed messages and delegates later `receive()` calls to the original channel. It never
@@ -616,15 +601,22 @@ argument with no default, and a test asserts that omitting it raises. `/oauth/au
 `resource` treg does not serve up front: accepting one mints a valid but useless token whose failure
 surfaces later as "not signed in".
 
-V2 advertises `treg:directory` as a fallback resource marker: hosted Claude can keep the V2 challenge
-scopes while omitting the RFC 8707 `resource` parameter, and `_effective_mcp_resource` then selects
-the V2 audience. An explicit resource always wins; everything else defaults to V1.
+`mcp_resource_audiences()` includes the canonical `/mcp/` URL and its `public_host_aliases`.
+`normalize_resource()` handles trailing slashes. Refresh preserves the consented audience.
 
-Each version has its own audience set (`mcp_resource_audiences(version)`: `public_url` plus
-`public_host_aliases`), so a grant survives a host change or rollback, and host and slash aliases
-normalize within a version but never across: a V1 token fails on `/mcp/v2/` and vice versa. Refresh
-reissues `row.resource`, so a grant keeps its consented audience; `normalize_resource()` heals slash
-spellings at every store, mint and comparison.
+Both legacy discovery paths, `/.well-known/oauth-protected-resource/mcp/v2` and its
+trailing-slash form, return the `/mcp/` resource and scopes. An access token issued for
+`/mcp/v2/` gets `401 invalid_token` with `/.well-known/oauth-protected-resource` on every path.
+
+A legacy target is the `/mcp/v2/` resource on the canonical host or a configured alias, with
+or without the slash. When the client omits `resource`, `treg:directory` in `scope` also identifies
+the retired connector. An explicit `/mcp/` resource takes precedence.
+
+Authorization and code exchange reject a legacy target or a stored legacy code with `invalid_target`.
+On refresh, the stored grant takes precedence. After client authentication, a legacy grant returns
+`invalid_grant` even if the client repeats the retired resource or the token has already rotated.
+This tells the client to reconnect and leaves the row and its family untouched. Otherwise a legacy
+target returns `invalid_target`.
 
 ## Two doors in, one row out
 
@@ -662,7 +654,7 @@ both halves form-urlencoded) or `client_secret_post`, never both at once; a fail
 `invalid_client` with 401 (and `WWW-Authenticate: Basic` after a Basic attempt). The refresh grant
 authenticates before the replay check, so a copied refresh token without the secret cannot even
 revoke its family. PKCE stays mandatory. Microsoft sends no `resource` on this path, so the grant
-takes the V1 default. Public clients are unchanged: PKCE binds their code, and a secret one sends is
+defaults to `/mcp/`. Public clients are unchanged: PKCE binds their code, and a secret one sends is
 ignored. Because only treg's registration holds the secret, the consent screen names the client
 without the self-registration warning. `token_endpoint_auth_methods_supported` still advertises
 `none` alone: DCR issues only public clients, and the confidential one is configured out of band.
@@ -703,14 +695,14 @@ publish hub tools) and `treg:read` (balance, the team's own tools, its provider 
 permission scopes. `mcp_oauth.granted_mcp_scope` records the supported scopes a client asked for;
 a request naming none of them is a request for all three, which is what clients that omit `scope`
 expect. The consent page lists only the granted lines, and the token response returns the granted
-string. A token reaches the internal API as a full identity, so a `tools/call` on either surface
-whose token lacks the tool's scope (`_TOOL_SCOPES`; a tool missing from the map is refused to OAuth
-tokens) is refused before any internal request. The transport answers it 403 with
+string. A token reaches the internal API as a full identity, so a `tools/call`
+whose token lacks the tool's scope (`_V1_TOOL_SCOPES`) is refused before any internal request.
+Unmapped names are also refused, except for the two retired names that only return migration
+instructions. The transport answers scope failures with 403 and
 `WWW-Authenticate: Bearer error="insufficient_scope", scope="<granted plus needed>"`, the MCP spec's
 cue for a client to ask the person for more; `_OAuthScopeGate` refuses the same calls as a tool
-error for any request the transport does not inspect. Because that identity is whole, a caller's id
-is formatted into an internal path only as one plain segment (`_segment_url`): `catalog_get` with
-`../../orgs/<id>/balance` would otherwise read a route its scope does not allow. A grant recorded before
+error for any request the transport does not inspect. `catalog_get` accepts only a plain catalog ID
+(`_plain_id`) before looking up the endpoint. A grant recorded before
 normalization with an empty or foreign scope was consented as full access and keeps it
 (`mcp_permissions`). Per-org and identity tokens carry no OAuth scope and are not gated.
 
@@ -743,11 +735,15 @@ identities, an agent cannot tell a plausible slug from the intended team.
 Lifecycle rules:
 
 - **Family authority is separate from token provenance.** `OAuthGrant.current_org_id` is the one
-  mutable answer that `family_org`, listing and refresh read; `OAuthRefresh.org_id` never changes, so
-  a retired-token replay is audited against the team that token named. `OAuthGrant.granted_at` is the
-  consent time, so rotation never makes an old authorization look new. A refresh racing a move cannot
-  revert it.
-- **Live means non-retired and non-expired** (`refresh_is_live`) for refresh, listing and moves.
+  mutable answer that `family_org`, listing, refresh and `has_live_grant` read.
+  `OAuthRefresh.org_id` never changes, so a retired-token replay is audited against the team that
+  token named. `OAuthGrant.granted_at` is the consent time, so rotation never makes an old
+  authorization look new. A refresh racing a move cannot revert it.
+- **Live means non-retired and non-expired** (`refresh_is_live`). Listing and team moves also
+  exclude retired connector resources (`grant_is_manageable`) before repairing missing family rows.
+  Getting started's `has_live_grant` applies the same test in SQL to the user's refresh tokens
+  for the current MCP audience or a configured alias, including older spellings without the
+  trailing slash. Sheets and retired connector grants do not count.
 - **A grant dies with the membership it was consented under**; otherwise it would keep minting tokens
   and spring back if the membership were restored.
 - **A rolling deploy cannot strand a family without authority.** An old binary can still issue only
@@ -762,21 +758,28 @@ Lifecycle rules:
 
 ## Codes and refresh
 
-Authorization codes are single-use and deleted before validation, not flagged: holding one while
-checking leaves a window where two redemptions both read it. Let the database arbitrate.
+Consent, code exchange, refresh and `POST /auth/revoke-tokens` take the same user lock through
+commit. Approval checks the browser session and team access under that lock. Only the exchange
+that deletes the code can issue tokens. The deletion commits with issuance on success and still
+commits if validation refuses the exchange.
 
-Refresh tokens rotate, and the retired row is kept so a replay is recognizable: a deleted token looks
-merely unknown, a retired one proves a spent credential was reused. A retrying client and a thief are
-then indistinguishable, so the whole `family_id` is revoked. Being wrong that way costs one sign-in;
-the other way costs somebody's balance.
+Account revocation increments `token_version`, deletes the user's pending codes and retires their
+remaining refresh tokens across all teams and resources in one transaction. It preserves
+`OAuthGrant` and prior retirement reasons. Refresh reads the token again under the lock. Reusing
+a token retired by rotation ends the remaining family and records `oauth.refresh_reuse` against
+the token's original team. An explicitly revoked token or an already closed family gets
+`invalid_grant` without a reuse event.
 
 ## Tokens are exchanged, not forwarded
 
 `_grant` validates an OAuth access token and presents it onward as a short-lived, typed
 `aud=identity` token for its user, pinned to the grant's org, with its explicit expiry enforced. That
 keeps OAuth inside `mcp.py` instead of teaching `require_member` a third token type, and means
-`_resolve_org` must honour the pinned team. For a native identity bearer, `_grant` surfaces
+`_resolve_org` must honour the pinned team. The grant's check and the member it resolves to are kept
+a minute ([the caller cache](multi-tenancy.md#the-caller-cache)). For a native identity bearer, `_grant` surfaces
 the signed team pin via `read_identity_claims`; it never treats a typed browser session as a bearer.
+If member lookup fails, a pin must match exactly one visible team's current or previous slug.
+Only an unpinned identity can fall back to the active team.
 Test the flow end to end: claims validation can pass while tools still forward the raw bearer.
 
 ## Sign-in mid-authorization
@@ -839,8 +842,9 @@ are reported with the exact manual step, never written.
   recovers with `treg login`, and Claude Code and Codex refuse OAuth fallback while
   `headers.Authorization` is set. `--oauth` needs no valid token: it rewrites every managed entry to
   the URL only (Claude without `--header`, JSON without `headers`, Codex without `http_headers`) and
-  says how each client authorizes. `_resolve_org` names this repair on the unpinned 401 and on a
-  pinned `/orgs` 401; a 200 that does not list the team keeps the "no longer available" wording.
+  says how each client authorizes. MCP recommends this repair for a revoked or invalid key.
+  A disabled key needs a team admin to enable it in Team > API Keys. Signing in again leaves
+  that key disabled.
 
 A builder proxying MCP sets `X-Treg-Meta` once per session on their own HTTP client; the model never
 sees it.

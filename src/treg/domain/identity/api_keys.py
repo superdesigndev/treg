@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 from collections import OrderedDict
 from datetime import datetime, timedelta
 
@@ -18,6 +19,7 @@ from sqlmodel import select
 
 from ... import crypto
 from . import session as identity_session
+from .emails import is_agent_email, is_machine_email
 from ...infra.db import background_session_maker
 from ...models import ApiKey, ApiKeyEvent, Membership, User
 from ...timeutil import utcnow_naive
@@ -45,14 +47,8 @@ class RotationConflict(Exception):
     """Another request already claimed the key that this request tried to rotate."""
 
 
-def is_agent_email(email: str) -> bool:
-    return email.strip().lower().endswith("@agents.treg.local")
-
-
-def is_machine_email(email: str) -> bool:
-    normalized = email.strip().lower()
-    return is_agent_email(normalized) or normalized.endswith(
-        ("@public-demo.treg.local", "@payers.treg.local"))
+class StateConflict(Exception):
+    """The key left the state a change was decided from before the change was written."""
 
 
 MANAGED_PREFIX = "treg_"
@@ -118,6 +114,7 @@ async def ensure_default_key(
         identity_label=user.email,
         kind=DEFAULT_KIND,
         name="Default key",
+        default_generation=1 + secrets.randbelow((1 << 30) - 1),
         state=ACTIVE,
         created_by=created_by or user.email,
         created_at=membership.created_at,
@@ -145,9 +142,11 @@ async def register_membership_token(
     *,
     created_by: str | None = None,
     name: str | None = None,
+    provision_default: bool = True,
 ) -> ApiKey:
     """Record a plaintext membership token in the managed table without retaining the secret."""
-    await ensure_default_key(db, membership, user, created_by=created_by)
+    if provision_default:
+        await ensure_default_key(db, membership, user, created_by=created_by)
     key_hash = crypto.hash_token(token)
     existing = (await db.execute(select(ApiKey).where(ApiKey.key_hash == key_hash))).scalar_one_or_none()
     if existing is not None:
@@ -175,6 +174,15 @@ async def active_agent_key(db: AsyncSession, membership_id: int) -> ApiKey | Non
         ApiKey.kind == AGENT_KIND,
         ApiKey.state.in_((ACTIVE, DISABLED)),
     ))).scalar_one_or_none()
+
+
+async def move_state(db: AsyncSession, key: ApiKey, state: str, **times: datetime | None) -> None:
+    """Write a state decided from `key` only while the row is still in the state `key` shows, so a
+    revoke or rotation committed since it was read is never written over."""
+    moved = await db.execute(update(ApiKey).where(ApiKey.id == key.id, ApiKey.state == key.state)
+                             .values(state=state, **times))
+    if moved.rowcount != 1:
+        raise StateConflict
 
 
 async def _claim_rotation(db: AsyncSession, old: ApiKey, now: datetime) -> None:
@@ -350,14 +358,6 @@ async def revoke_membership_keys(
             row.revoked_at = now
             audit_event(db, row, actor_email, "membership_revoked")
         row.membership_id = None
-
-
-def key_snapshot(key: ApiKey | None) -> dict:
-    return {
-        "api_key_id": key.id if key else None,
-        "api_key_name": key.name if key else None,
-        "api_key_prefix": key.safe_prefix if key else None,
-    }
 
 
 def _writer_gate() -> asyncio.Semaphore:

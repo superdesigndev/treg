@@ -153,7 +153,7 @@ platProviders(){  // providers with endpoints here, in catalog order
         const range=this.priceRange(direct);
         return {job:true, key:r.capability, slug:r.compare, row:r, title:r.title, hint:r.description, hay:r.hay, logos:provs.slice(0,5), logosFew:provs.slice(0,3), range,
                 routed:r.endpoints.find(e=>e.kind==='routed')||null, provN:provs.length,
-                // An auto-routed call is also recorded on every provider it tries, so the providers'
+                // A Smart Router call is also recorded on every provider it tries, so the providers'
                 // own calls already count it; adding the routed row too would count it twice.
                 usage:direct.reduce((n,e)=>n+this.callsOf(e), 0),
                 meta:provs.length+' providers'+(range ? ' · '+range : '')}; })
@@ -201,6 +201,15 @@ drawerInfo(){ const i=this.drawerTool && this.epInfo[this.drawerTool]; return i&
 // The comparison a URL names, by its key (`enrich` on the companies shelf is `companies.enrich`).
     platComparison(){ return this.platCap ? this.platComparisons.find(j=>j.slug===this.platCap)||null : null; },
 platCapRow(){ return this.platComparison ? this.platComparison.row : null; },
+// Smart Router's daily free calls for this reader (`daily_free` on the platform answer): a team's
+    // numbers when signed in, none for a reader treg does not know, absent on a job without.
+    // Only the active team's: an answer asked for another team (or before the session resolved) is
+    // being asked for again (refreshPlatformOffers).
+    platFree(){ const r=this.platComparison && this.platComparison.routed;
+      return r && this.platDataTeam===this.activeSlugNow && r.daily_free || null; },
+// What the Smart Router card copies: the :free line while free calls are left, the paid one otherwise.
+    platAutoLine(){ const r=this.platComparison && this.platComparison.routed, f=this.platFree;
+      return r && f && f.left!==0 && f.call_template ? {...r, call_template:f.call_template} : r; },
 platComparisonData(){ const i=this.platComparisonLead && this.epInfo[this.platComparisonLead]; return i&&i.data||null; },
 // Measured reliability by endpoint id, from the lead's detail: the endpoint itself and its siblings.
     platObserved(){ const d=this.platComparisonData, m={}; if(!d) return m;
@@ -371,8 +380,7 @@ epTryCurl(){ if(!this.epTry) return '';
       }else if(method!=='GET' && this.epTryBody.trim()) s+=` \\\n  -H "Content-Type: application/json" \\\n  --data ${this.epTryShellBody}`;
       if(this.epTry.id==='fishaudio.tts.s2-1-pro') s+=' \\\n  --output speech.mp3';
       return s; },
-// token + team embedded HERE ONLY (a copy-and-run-now context) — the setup line elsewhere stays clean
-    epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
+epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
       return `set up treg — ${this.proxy}/llms.txt with team ${S} token: ${T}`; },
 epTryAgentUse(){ if(!this.epTry) return '';
       if(this.epTry.id==='fishaudio.voices.list') return 'Use treg resources_list with provider=fishaudio and kind=voice. It returns the connected Fish account when BYOK exists, otherwise this team’s platform-created voices.';

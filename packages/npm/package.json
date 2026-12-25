@@ -1,6 +1,6 @@
 {
   "name": "@superdesign/treg",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "treg — call your team's APIs through one credential-injecting proxy, with no keys on your machine. npm launcher for the treg CLI.",
   "bin": {
     "treg": "bin/treg.js"

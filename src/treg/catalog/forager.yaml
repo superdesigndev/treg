@@ -27,7 +27,6 @@ endpoints:
     example_response: examples/forager.people.enrich.json
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_detail_lookup/
@@ -49,7 +48,6 @@ endpoints:
     example_response: examples/forager.people.enrich.by_email.json
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_detail_reverse_lookup/by_email/
@@ -68,7 +66,6 @@ endpoints:
     example_response: examples/forager.people.profile.from_phone.json
     domain: contacts
     capability: people.profile.from_phone
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_detail_reverse_lookup/by_phone_number/
@@ -88,7 +85,6 @@ endpoints:
     example_response: examples/forager.people.phone.find.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_contacts_lookup/phone_numbers/
@@ -117,7 +113,6 @@ endpoints:
     example_response: examples/forager.people.email.find.personal.json
     domain: contacts
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_contacts_lookup/personal_emails/
@@ -140,7 +135,6 @@ endpoints:
     terminal_example_response: examples/forager.people.email.find.result.json
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /api/v2/{account_id}/datastorage/person_contacts_lookup/work_emails/
@@ -172,7 +166,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /api/v2/{account_id}/datastorage/person_contacts_lookup/work_emails/{job_id}/
@@ -193,7 +186,6 @@ endpoints:
     example_response: examples/forager.people.search.json
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_role_search/
@@ -224,7 +216,6 @@ endpoints:
     example_response: examples/forager.people.search.count.json
     domain: contacts
     capability: people.search.count
-    platform: people
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/person_role_search/totals/
@@ -248,7 +239,6 @@ endpoints:
     example_response: examples/forager.companies.search.json
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/organization_search/
@@ -278,7 +268,6 @@ endpoints:
     example_response: examples/forager.companies.search.count.json
     domain: companies
     capability: companies.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/organization_search/totals/
@@ -300,7 +289,6 @@ endpoints:
     example_response: examples/forager.jobs.search.json
     domain: jobs
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/job_search/
@@ -328,7 +316,6 @@ endpoints:
     example_response: examples/forager.jobs.search.count.json
     domain: jobs
     capability: companies.jobs.search.count
-    platform: companies
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/job_search/totals/
@@ -350,7 +337,6 @@ endpoints:
     example_response: examples/forager.companies.tech_stack.json
     domain: companies
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: POST
     path: /api/{account_id}/datastorage/website_detail_lookup/
@@ -375,7 +361,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.industry.resolve
-    platform: companies
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/industries/
@@ -396,7 +381,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/organizations/
@@ -417,7 +401,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.keywords.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/organization_keywords/
@@ -438,7 +421,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.location.resolve
-    platform: companies
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/locations/
@@ -459,7 +441,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/person_skills/
@@ -480,7 +461,6 @@ endpoints:
     kind: utility
     domain: companies
     capability: companies.technologies.autocomplete
-    platform: companies
     scope: any_account
     method: GET
     path: /api/{account_id}/datastorage/autocomplete/web_technologies/

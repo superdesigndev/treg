@@ -194,13 +194,11 @@ async def test_the_search_that_came_up_empty_is_searched_too(clients: AsyncClien
     assert r.status_code == 200 and r.json()["matches"], r.text
 
 
-async def test_the_directory_surface_skips_the_matcher(clients: AsyncClient, monkeypatch):
-    def boom(*_a, **_k):
-        raise AssertionError("the matcher ran for a reply that drops it")
-    monkeypatch.setattr(search_app, "request_matches", boom)
+async def test_legacy_source_is_attribution_only(clients: AsyncClient):
     r = await clients.post("/tool-requests", json={"capability": "backlinks", "source": "claude-connector"})
-    assert r.status_code == 200 and "matches" not in r.json()
-    assert len(await _fetch_rows()) == 1
+    assert r.status_code == 200 and r.json()["matches"]
+    row, = await _fetch_rows()
+    assert row.source == "claude-connector"
 
 
 async def test_the_matcher_runs_on_its_own_pool(monkeypatch):
@@ -332,12 +330,3 @@ async def test_an_exempt_address_stays_within_the_judge_cap(clients: AsyncClient
     assert sum(ids == words for ids in replies) == 40 - len(seen)
     assert held == [0] * len(seen)
     assert len(await _fetch_rows()) == 40
-
-
-async def test_the_directory_surface_never_asks_the_judge(clients: AsyncClient, monkeypatch):
-    _on(monkeypatch, search_experiment="v2")
-    seen = []
-    monkeypatch.setattr(judge_infra, "judge", _fake_v2({JOB: 0.92}, seen))
-    r = await clients.post("/tool-requests", json={"capability": LONG, "source": "claude-connector"})
-    assert r.status_code == 200 and "matches" not in r.json()
-    assert seen == [] and len(await _fetch_rows()) == 1

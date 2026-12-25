@@ -19,10 +19,17 @@ proposed_capabilities:
   research.deep: Run cited asynchronous research
   research.deep.status: Check asynchronous research
   research.sources.list: Discover Valyu source IDs
+defaults:
+  settle: {usage: {unit: credit, path: response.total_deduction_dollars}}
+  bill:
+    miss: charged
+    error: charged
+    free_when:
+      - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+      - {path: response.total_deduction_dollars, op: absent}
 endpoints:
 - id: valyu.web.search
   added: '2026-09-29'
-  platform: web
   domain: search
   capability: web.search
   scope: any_account
@@ -73,31 +80,28 @@ endpoints:
       max_price: 6.25
       response_length: short
   example_response: examples/valyu.web.search.json
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: web}]
+        value: '0.000625'
+        times: body.max_num_results
+    fallback: {value: '0.00625', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: web
-      value: 0.000625
-      times: body.max_num_results
-    fallback:
-      value: 0.00625
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Web costs $0.625 per 1,000 results (0.1 Valyu credits each); settle the reported deduction.
+  provenance:
     source: observed
     source_url: https://docs.valyu.ai/pricing
     checked: '2026-11-28'
     confidence: verified
-    note: Web costs $0.625 per 1,000 results (0.1 Valyu credits each); settle the reported deduction.
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+  miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.research.papers.search
   added: '2026-09-29'
-  platform: research
   domain: papers
   capability: research.papers.search
   scope: any_account
@@ -155,31 +159,23 @@ endpoints:
       max_price: 5
       response_length: short
       included_sources: *id001
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.005'
+        times: body.max_num_results
+    fallback: {value: '0.05', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.005
-      times: body.max_num_results
-    fallback:
-      value: 0.05
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: ChemRxiv is the highest-priced source in this view at five credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: ChemRxiv is the highest-priced source in this view at five credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.search
   added: '2026-09-29'
-  platform: stocks
   domain: stocks
   capability: stocks.search
   scope: any_account
@@ -237,31 +233,23 @@ endpoints:
       max_price: 6
       response_length: short
       included_sources: *id002
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.006'
+        times: body.max_num_results
+    fallback: {value: '0.06', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.006
-      times: body.max_num_results
-    fallback:
-      value: 0.06
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Stocks cost six credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Stocks cost six credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.crypto.search
   added: '2026-09-29'
-  platform: crypto
   domain: crypto
   capability: crypto.search
   scope: any_account
@@ -319,31 +307,23 @@ endpoints:
       max_price: 6
       response_length: short
       included_sources: *id003
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.006'
+        times: body.max_num_results
+    fallback: {value: '0.06', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.006
-      times: body.max_num_results
-    fallback:
-      value: 0.06
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Crypto costs six credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Crypto costs six credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.forex.search
   added: '2026-09-29'
-  platform: markets
   domain: forex
   capability: markets.forex.search
   scope: any_account
@@ -401,31 +381,23 @@ endpoints:
       max_price: 6
       response_length: short
       included_sources: *id004
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.006'
+        times: body.max_num_results
+    fallback: {value: '0.06', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.006
-      times: body.max_num_results
-    fallback:
-      value: 0.06
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Foreign exchange costs six credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Foreign exchange costs six credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.filings.search
   added: '2026-09-29'
-  platform: stocks
   domain: filings
   capability: stocks.filings.search
   scope: any_account
@@ -483,31 +455,23 @@ endpoints:
       max_price: 12
       response_length: short
       included_sources: *id005
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.012'
+        times: body.max_num_results
+    fallback: {value: '0.12', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.012
-      times: body.max_num_results
-    fallback:
-      value: 0.12
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: SEC filings cost twelve credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: SEC filings cost twelve credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.stocks.insiders.search
   added: '2026-09-29'
-  platform: stocks
   domain: insiders
   capability: stocks.insiders.search
   scope: any_account
@@ -565,31 +529,23 @@ endpoints:
       max_price: 12
       response_length: short
       included_sources: *id006
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.012'
+        times: body.max_num_results
+    fallback: {value: '0.12', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.012
-      times: body.max_num_results
-    fallback:
-      value: 0.12
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Insider transactions cost twelve credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Insider transactions cost twelve credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.monitor.search
   added: '2026-09-29'
-  platform: markets
   domain: monitor
   capability: markets.monitor.search
   scope: any_account
@@ -647,31 +603,23 @@ endpoints:
       max_price: 12
       response_length: short
       included_sources: *id007
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.012'
+        times: body.max_num_results
+    fallback: {value: '0.12', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.012
-      times: body.max_num_results
-    fallback:
-      value: 0.12
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Market movers are the highest-priced source in this view at twelve credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Market movers are the highest-priced source in this view at twelve credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.markets.predictions.search
   added: '2026-09-29'
-  platform: markets
   domain: predictions
   capability: markets.predictions.search
   scope: any_account
@@ -729,31 +677,23 @@ endpoints:
       max_price: 5
       response_length: short
       included_sources: *id008
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.005'
+        times: body.max_num_results
+    fallback: {value: '0.05', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.005
-      times: body.max_num_results
-    fallback:
-      value: 0.05
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Both prediction sources cost five credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Both prediction sources cost five credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.health.trials.search
   added: '2026-09-29'
-  platform: health
   domain: trials
   capability: health.trials.search
   scope: any_account
@@ -811,31 +751,23 @@ endpoints:
       max_price: 5
       response_length: short
       included_sources: *id009
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.005'
+        times: body.max_num_results
+    fallback: {value: '0.05', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.005
-      times: body.max_num_results
-    fallback:
-      value: 0.05
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Clinical trials cost five credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Clinical trials cost five credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.health.references.search
   added: '2026-09-29'
-  platform: health
   domain: references
   capability: health.references.search
   scope: any_account
@@ -893,31 +825,23 @@ endpoints:
       max_price: 3
       response_length: short
       included_sources: *id010
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.003'
+        times: body.max_num_results
+    fallback: {value: '0.03', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.003
-      times: body.max_num_results
-    fallback:
-      value: 0.03
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Both health reference sources cost three credits per 1,000 results; the live WHO id is valyu/valyu-who-gho.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Both health reference sources cost three credits per 1,000 results; the live WHO id is valyu/valyu-who-gho.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.economics.indicators.search
   added: '2026-09-29'
-  platform: economics
   domain: indicators
   capability: economics.indicators.search
   scope: any_account
@@ -975,31 +899,23 @@ endpoints:
       max_price: 5
       response_length: short
       included_sources: *id011
-  cost:
-    type: per_call
+  price:
+    table:
+      - when: [{path: body.search_type, op: equals, value: proprietary}]
+        value: '0.005'
+        times: body.max_num_results
+    fallback: {value: '0.05', note: Ten requested results at the highest source rate for this view.}
     currency: credit
     unit: call
-    table:
-    - when:
-        body.search_type: proprietary
-      value: 0.005
-      times: body.max_num_results
-    fallback:
-      value: 0.05
-      note: Ten requested results at the highest source rate for this view.
-    settle: usage
-    usage:
-      path: total_deduction_dollars
-      unit: credit
+    note: Both official-statistics sources cost five credits per 1,000 results.
+  provenance:
     source: observed
     source_url: https://api.valyu.ai/v1/datasources
     checked: '2026-09-30'
     confidence: verified
-    note: Both official-statistics sources cost five credits per 1,000 results.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/search
 - id: valyu.web.contents
   added: '2026-09-29'
-  platform: web
   domain: extract
   capability: web.extract
   scope: any_account
@@ -1045,27 +961,29 @@ endpoints:
       summary: false
       response_length: short
       max_price_dollars: 0.01
-  cost:
-    type: per_call
-    value: 0.001
+  price:
+    value: '0.001'
     currency: credit
     unit: call
-    settle: usage
-    usage:
-      path: total_cost_dollars
-      unit: credit
-    fallback:
-      value: 0.001
-      note: One requested URL at the documented raw extraction price.
+    note: One successful URL cost 0.001 credit live; failed URLs have no extraction charge. One requested URL at the documented raw extraction price.
+  provenance:
     source: observed
     source_url: https://docs.valyu.ai/api-reference/endpoint/contents
     checked: '2026-09-30'
     confidence: verified
-    note: One successful URL cost 0.001 credit live; failed URLs have no extraction charge.
+  settle: {usage: {path: response.total_cost_dollars, unit: credit}}
+  bill: {miss: charged, error: charged, free_when: null}
+  error:
+    when:
+      - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+      - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+  miss: {plugin: valyu.no_page}
+  example_response: examples/valyu.web.contents.json
   docs_url: https://docs.valyu.ai/api-reference/endpoint/contents
 - id: valyu.web.answer
+  status: retired
+  status_note: "Valyu shut down its Answer API on 2026-12-17."
   added: '2026-09-29'
-  platform: web
   domain: answer
   capability: web.answer
   scope: any_account
@@ -1109,21 +1027,21 @@ endpoints:
       search_type: web
       data_max_price: 0.02
       fast_mode: true
-  cost:
-    type: per_call
-    value: 0.05
+  price:
+    value: '0.05'
     currency: credit
     unit: call
+    note: 'Illustrative estimate only: live web answer cost 0.04205 credit. The true search and AI charge varies; this catalog row is BYOK only.'
+  provenance:
     source: inferred
     source_url: https://docs.valyu.ai/api-reference/endpoint/answer
     checked: '2026-09-30'
     confidence: inferred
-    note: 'Illustrative estimate only: live web answer cost 0.04205 credit. The true search and AI charge varies;
-      this catalog row is BYOK only.'
+  settle: null
+  bill: {miss: charged, error: charged, free_when: null}
   docs_url: https://docs.valyu.ai/api-reference/endpoint/answer
 - id: valyu.research.deep
   added: '2026-09-29'
-  platform: research
   domain: deepresearch
   capability: research.deep
   scope: any_account
@@ -1170,36 +1088,23 @@ endpoints:
       mode: fast
       output_formats:
       - markdown
-  cost:
-    type: per_success
+  price:
     table:
-    - when:
-        body.mode: fast
-      value: 0.1
-    - when:
-        body.mode: standard
-      value: 0.5
-    - when:
-        body.mode: heavy
-      value: 2.5
-    - when:
-        body.mode: max
-      value: 15.0
-    fallback:
-      value: 15.0
-      note: Maximum mode price.
-    settle: usage
-    usage:
-      path: cost
-      unit: credit
+      - {when: [{path: body.mode, op: equals, value: fast}], value: '0.1'}
+      - {when: [{path: body.mode, op: equals, value: standard}], value: '0.5'}
+      - {when: [{path: body.mode, op: equals, value: heavy}], value: '2.5'}
+      - {when: [{path: body.mode, op: equals, value: max}], value: '15.0'}
+    fallback: {value: '15.0', note: Maximum mode price.}
     currency: credit
     unit: call
+    note: Mode prices are 0.10, 0.50, 2.50 and 15 credits; a live Fast task completed at 0.10 credit, settled from terminal status cost.
+  provenance:
     source: docs
     source_url: https://docs.valyu.ai/api-reference/endpoint/deepresearch-create
     checked: '2026-09-30'
     confidence: documented
-    note: Mode prices are 0.10, 0.50, 2.50 and 15 credits; a live Fast task completed at 0.10 credit, settled from
-      terminal status cost.
+  settle: {usage: {unit: credit, path: response.cost}}
+  bill: null
   docs_url: https://docs.valyu.ai/api-reference/endpoint/deepresearch-create
   async:
     id_from: deepresearch_id
@@ -1226,7 +1131,6 @@ endpoints:
 - id: valyu.research.deep.status
   added: '2026-09-29'
   kind: utility
-  platform: research
   domain: deepresearch
   capability: research.deep.status
   scope: any_account
@@ -1244,9 +1148,8 @@ endpoints:
         type: string
         required: true
         example: 00000000-0000-4000-8000-000000000001
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: Valyu publishes no separate polling charge; the completed task reports its total cost.
@@ -1254,7 +1157,6 @@ endpoints:
 - id: valyu.sources.list
   added: '2026-09-29'
   kind: utility
-  platform: research
   domain: sources
   capability: research.sources.list
   scope: any_account
@@ -1262,16 +1164,15 @@ endpoints:
   path: /v1/datasources
   name: List Valyu data sources
   summary: Discover dataset IDs, descriptions and per-source pricing metadata.
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
+    note: Metadata read returned no charge field; Valyu documents charges for Search, Contents, Answer and DeepResearch, but provides no balance API to verify a zero deduction.
+  provenance:
     source: observed
     source_url: https://docs.valyu.ai/api-reference/endpoint/datasources-list
     checked: '2026-09-30'
     confidence: inferred
-    note: Metadata read returned no charge field; Valyu documents charges for Search, Contents, Answer and DeepResearch,
-      but provides no balance API to verify a zero deduction.
   docs_url: https://docs.valyu.ai/api-reference/endpoint/datasources-list
   test_request: {}

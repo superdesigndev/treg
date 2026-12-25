@@ -162,20 +162,33 @@ class PostgresEndpointObservationReader:
 async def _require_current_fold(db: AsyncSession, cutoff) -> None:
     """Raise `EndpointObservationUnavailable` unless the worker's fold caught up recently."""
     from ..models import EndpointStatCursor
-    cursor = await db.get(EndpointStatCursor, "callrecord")
+    # Only the two times it judges: behind a transaction pooler the server keeps one prepared
+    # statement per query text, and a column whose type changes under it (`cursor_id`, widened by
+    # alembic 0164) would fail every later read.
+    cursor = (await db.execute(
+        select(EndpointStatCursor.caught_up_at, EndpointStatCursor.updated_at)
+        .where(EndpointStatCursor.id == "callrecord"))).one_or_none()
     if (cursor is None or cursor.caught_up_at is None
             or cursor.updated_at < cutoff or cursor.caught_up_at < cutoff):
         raise EndpointObservationUnavailable()
 
 
 def _publish(ids: list[str], folded: list[tuple], per_success: set[str]) -> stats.ObservationSnapshot:
-    tallies = stats.merged((endpoint_id, stats.Tally(
-        n=row.n, ok=row.ok, bad=row.bad, fallback_ok=row.fallback_ok,
-        fallback_bad=row.fallback_bad, last_ok=row.last_ok_at, hits=row.hits,
-        hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
-        latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
-    )) for endpoint_id, row in folded)
-    return stats.publish(ids, tallies, per_success=per_success)
+    """One endpoint at a time, so only that endpoint's samples are decoded at once."""
+    from ..timeutil import utcnow_naive
+    days: dict[str, list] = {}
+    for endpoint_id, row in folded:
+        days.setdefault(endpoint_id, []).append(row)
+    now = utcnow_naive()
+    out: stats.ObservationSnapshot = {}
+    for endpoint_id in ids:
+        out.update(stats.publish([endpoint_id], stats.merged((endpoint_id, stats.Tally(
+            n=row.n, ok=row.ok, bad=row.bad, fallback_ok=row.fallback_ok,
+            fallback_bad=row.fallback_bad, last_ok=row.last_ok_at, hits=row.hits,
+            hit_decided=row.hit_decided, paid_hits=row.paid_hits, free_misses=row.free_misses,
+            latency_seen=row.latency_seen, latencies=_samples(row.latency_sample),
+        )) for row in days.get(endpoint_id, ())), per_success=per_success, now=now))
+    return out
 
 
 def _samples(value) -> list[int]:

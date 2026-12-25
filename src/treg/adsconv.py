@@ -21,7 +21,7 @@ from sqlmodel import select
 from sqlmodel.ext.asyncio.session import AsyncSession
 
 from .config import get_settings
-from .domain.identity.access import AGENT_DOMAIN
+from .domain.identity.emails import AGENT_DOMAIN
 from .models import AdConversion, Membership, Org, User
 
 # Fixed FX: 1 AUD = 0.70 USD. Deliberately a constant rather than a live
@@ -177,10 +177,7 @@ _CLICK_ID_FIELDS = frozenset({"gclid", "gbraid", "wbraid"})
 # Data Manager has no analogue for CLICK_CONVERSION_ALREADY_EXISTS: within one conversion action it
 # dedupes silently on `events[].transactionId` (see `_payload_and_rows`) rather than erroring, so a
 # retry after an ambiguous prior outcome just gets folded into the existing conversion server-side
-# and comes back as an ordinary 200. The set stays here, empty, so the by-index classification below
-# keeps the same three-way shape (acknowledged / retryable / dead-letter) and stays extensible if
-# Google ever does surface a duplicate-style rejection.
-_ACKNOWLEDGED_ROW_ERRORS: frozenset[str] = frozenset()
+# and comes back as an ordinary 200.
 _RETRYABLE_ROW_ERRORS = frozenset({"INTERNAL_ERROR"})
 # Description substrings (these violations carry no reason code) that mean "not yet", not "never":
 # the destination account has not clicked through the Customer Data Terms / Enhanced conversions

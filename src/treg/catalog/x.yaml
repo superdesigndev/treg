@@ -37,7 +37,6 @@ pricing_url: https://docs.x.com/x-api/getting-started/pricing  # pay-per-use, pr
 endpoints:
   - id: x.x.user.profile
     capability: x.user.profile
-    platform: x
     scope: own_account
     method: GET
     path: /2/users/me
@@ -47,7 +46,18 @@ endpoints:
       queryParams:
         user.fields: {type: string, required: false, note: "comma-separated extras; public_metrics carries followers_count / following_count / tweet_count", example: "id,name,username,description,public_metrics,verified,created_at"}
       note: "the only X read route guaranteed on every access tier. Its data.id is the {id} the timeline endpoints need"
-    cost: {type: per_result, value: 0.010, currency: USD, per: 1, unit: user, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'one user resource at the User read rate. NOT the $0.001 owned read: that needs the caller to own the developer app, and on a registry connect the app is treg''s'}
+    price:
+      value: '0.01'
+      currency: USD
+      per: 1
+      unit: user
+      note: 'one user resource at the User read rate. NOT the $0.001 owned read: that needs the caller to own the developer app, and on a registry connect the app is treg''s'
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
     verified: 2026-07-28
@@ -60,7 +70,6 @@ endpoints:
     # directly with the scraped tikhub.x.user.profile — first-party data, zero marginal cost,
     # but bounded by the app's monthly read cap.
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /2/users/by/username/{username}
@@ -72,7 +81,18 @@ endpoints:
       queryParams:
         user.fields: {type: string, required: false, example: "id,name,username,description,public_metrics,verified,created_at"}
       note: "for several handles at once use GET /2/users/by?usernames=a,b,c (up to 100) — one request against the cap instead of 100"
-    cost: {type: per_result, value: 0.010, currency: USD, per: 1, unit: user, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.010 per user resource returned; the batch route (/2/users/by?usernames=a,b,c) is priced per user too, so batching saves rate-limit windows, not money'}
+    price:
+      value: '0.01'
+      currency: USD
+      per: 1
+      unit: user
+      note: X bills the app owner $0.010 per user resource returned; the batch route (/2/users/by?usernames=a,b,c) is priced per user too, so batching saves rate-limit windows, not money
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {username: "elonmusk"}
       queryParams: {"user.fields": "id,name,username,description,public_metrics,verified,created_at"}
@@ -83,7 +103,6 @@ endpoints:
 
   - id: x.x.user.posts
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /2/users/{id}/tweets
@@ -99,7 +118,20 @@ endpoints:
         tweet.fields: {type: string, required: false, note: "public_metrics carries likes/reposts/replies/impressions", example: "id,text,created_at,public_metrics,referenced_tweets"}
         start_time: {type: string, required: false, note: "RFC 3339; the timeline reaches back at most 3,200 posts regardless", example: "2026-07-01T00:00:00Z"}
       note: "each post returned is billed to the app owner at $0.005 — size max_results to what you actually need"
-    cost: {type: per_result, value: 0.005, currency: USD, per: 1, unit: post, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.005 per post returned — pass max_results (5-100, default 10) deliberately; a default-sized page costs ~$0.05'}
+    price:
+      value: '0.005'
+      currency: USD
+      per: 1
+      unit: post
+      note: X bills the app owner $0.005 per post returned — pass max_results (5-100, default 10) deliberately; a default-sized page costs ~$0.05
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    reserve: {rows: {param: query.max_results, max: 100, default: {value: 10, source: docs}}}
+    settle: {count: {path: response.data}}
+    miss: {when: [{path: response, op: present}, {any: [{path: response.data, op: absent}, {path: response.data, op: empty}]}]}
     test_request:
       pathParams: {id: "44196397"}
       queryParams: {max_results: 5, "tweet.fields": "id,text,created_at,public_metrics"}
@@ -113,7 +145,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: x.post.create
-    platform: x
     scope: own_account
     method: POST
     path: /2/tweets
@@ -129,7 +160,27 @@ endpoints:
         geo: {type: object, required: false, note: "{\"place_id\": \"…\"}"}
       bodyType: json
       note: "needs the `write` capability (tweet.write); a connection made with `read` answers 403. Success is HTTP 201 with {data: {id, text}} — the public URL is https://x.com/<handle>/status/<data.id>, which the API does not return"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'X bills the app owner $0.015 per post created — $0.20 when the text carries a URL (the proxy prices the call at the higher rate when it sees one)'}
+    price:
+      table:
+        - when:
+            - any:
+                - {path: body.text, op: contains, value: 'http://'}
+                - {path: body.text, op: contains, value: 'https://'}
+                - {path: body.text, op: contains, value: 'www.'}
+          value: '0.2'
+        - {when: [{any: [{path: body.text, op: absent}, {path: body.text, op: present}]}], value: '0.015'}
+      fallback: {value: '0.2', note: the most one post costs}
+      display: {unit: call, value: '0.015', variable: true}
+      currency: USD
+      per: 1
+      unit: call
+      note: X bills the app owner $0.015 per post created — $0.20 when the text carries a URL
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 
@@ -139,7 +190,6 @@ endpoints:
     # Same route and same scope, but a distinct job — and the mechanism behind a thread: publish
     # the first post, then chain each next one to the id the previous call returned.
     capability: x.post.reply
-    platform: x
     scope: own_account
     method: POST
     path: /2/tweets
@@ -149,10 +199,29 @@ endpoints:
       body:
         text: {type: string, required: true, example: "One more thing —"}
         reply: {type: object, required: true, note: "{\"in_reply_to_tweet_id\": \"<post id>\"}; add \"exclude_reply_user_ids\": [\"…\"] to drop mentions from the reply", example: {in_reply_to_tweet_id: "1234567890123456789"}}
-        quote_tweet_id: {type: string, required: false, note: "quote-posts the given id instead of replying to it — use INSTEAD of `reply`, not alongside"}
       bodyType: json
       note: "to build a thread, feed each response's data.id into the next call's reply.in_reply_to_tweet_id. Replying to a post whose author restricted replies, or that was deleted, answers 403/404 — each call is all-or-nothing, so a half-posted thread stays half-posted"
-    cost: {type: per_call, value: 0.015, currency: USD, per: 1, unit: call, source: docs, source_url: 'https://docs.x.com/x-api/getting-started/pricing', checked: '2026-08-18', confidence: documented, note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'}
+    price:
+      table:
+        - when:
+            - any:
+                - {path: body.text, op: contains, value: 'http://'}
+                - {path: body.text, op: contains, value: 'https://'}
+                - {path: body.text, op: contains, value: 'www.'}
+          value: '0.2'
+        - {when: [{any: [{path: body.text, op: absent}, {path: body.text, op: present}]}], value: '0.015'}
+      fallback: {value: '0.2', note: the most one post costs}
+      display: {unit: call, value: '0.015', variable: true}
+      currency: USD
+      per: 1
+      unit: call
+      note: 'a reply is a post creation: $0.015 to the app owner, $0.20 when the text carries a URL'
+    provenance:
+      source: docs
+      source_url: https://docs.x.com/x-api/getting-started/pricing
+      checked: '2026-12-22'
+      confidence: documented
+    bill: {miss: charged, error: charged}
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://docs.x.com/x-api/posts/creation-of-a-post
 

@@ -78,7 +78,7 @@ user pick.
 
 ## 3 · When it grew — ~$0.15
 
-- `dataforseo.x.dataforseo-labs-google-historical-rank-overview-live`
+- `dataforseo.dataforseo-labs-google-historical-rank-overview-live`
   [{"target":"TARGET","location_code":2840,"language_code":"en","date_from":<24 months ago>}] →
   monthly organic + paid traffic estimate.
 - Traffic by channel: `akta.website-traffic` {"company":"TARGET"} needs the team's own Akta key;
@@ -97,8 +97,8 @@ user pick.
 
 ## 5 · Ads — ~$0.03
 
-- Meta: `scrapecreators.x.v1-facebook-adlibrary-search-companies` {"query":"TARGET name"} → pick the
-  page whose ig_username or category matches → `scrapecreators.x.v1-facebook-adlibrary-company-ads`
+- Meta: `scrapecreators.v1-facebook-adlibrary-search-companies` {"query":"TARGET name"} → pick the
+  page whose ig_username or category matches → `scrapecreators.v1-facebook-adlibrary-company-ads`
   {"pageId":…,"status":"ACTIVE","trim":true} (searchResultsCount = active total; first page sorted
   by impressions).
 - Google: `serpapi.google.ads.transparency`
@@ -130,10 +130,10 @@ stop early if the cap would be passed. Save the rows to `rea/<channel>/posts.csv
 
 | Channel | Call (and how to page) | Keep |
 |---|---|---|
-| YouTube | `scrapecreators.x.v1-youtube-channel-videos` {"handle":"handle","sort":"latest"}, next page with `continuationToken`; once more with "sort":"popular" (first page) for the all-time best | title, thumbnail, views, published, length; Shorts vs long |
+| YouTube | `scrapecreators.v1-youtube-channel-videos` {"handle":"handle","sort":"latest"}, next page with `continuationToken`; once more with "sort":"popular" (first page) for the all-time best | title, thumbnail, views, published, length; Shorts vs long |
 | TikTok | `crawl4ai.tiktok.user.videos` {"account":"handle","limit":60} (up to 100 in one call) | description, hashtags, cover, plays, saves, shares, length, sound |
 | Instagram | `scrapecreators.instagram.user.posts` {"handle":"handle"}, next page with `next_max_id` | kind (reel, carousel, photo), image, caption, likes, comments |
-| X | `anyapi.x.user.posts.timeline` {"handle":"handle"} (about 20 a page), next page with `cursor` = previous `nextCursor`; media with `tikhub.x.twitter-web-fetch-user-media` {"screen_name":"handle"}, paged by `cursor` | text, views, likes, reposts, media |
+| X | `anyapi.x.user.posts.timeline` {"handle":"handle"} (about 20 a page), next page with `cursor` = previous `nextCursor`; media with `tikhub.twitter-web-fetch-user-media` {"screen_name":"handle"}, paged by `cursor` | text, views, likes, reposts, media |
 | LinkedIn | `harvestapi.linkedin.company.posts` {"companyUniversalName":"slug","scrapePostedLimit":"6months","page":1}, then page 2, 3…, passing `paginationToken` when returned | text, images, document carousels, reactions; staff reposts vs page posts |
 | Reddit | TARGET's own account if it has one; otherwise step 6's Reddit rows (content mode: run step 6's Reddit call here) | title, subreddit, self or link post, score, comments |
 

@@ -9,6 +9,7 @@ sources:
   - src/treg/models.py
   - src/treg/alembic/versions/0142_lifecycle_email.py
   - tests/test_lifecycle_email.py
+  - tests/test_lifecycle_balance_refused.py
 ---
 
 # Lifecycle email
@@ -22,11 +23,12 @@ mark.
 
 ## Words
 
-- **Free credit**: credit blocks of kind `promotional`, `referral` or `bonus`. Spent before purchased
+- **Free credit**: credit blocks of kind `promotional`, `referral`, `bonus` or `campaign`. Spent before purchased
   credit and never refunded.
 - **Never paid**: the team has no `purchased` credit block.
 - **Out of free credit**: never paid, had free credit, balance under `EMPTY_BELOW_MICRO`, not
-  suspended, not a demo team.
+  suspended, not a demo team. The balance is `org.balance_micro` plus the team's allowance hold
+  ([money](money.md), "Allowance"): an active team's credit sits in that hold, not in the column.
 - **Refused for balance**: an audit row with status 402 and `refused_by = 'balance'`.
 
 ## `free_credit_used_up`
@@ -53,6 +55,36 @@ free credit; the send-time check reads the primary.
 The hourly run with the default lookback sees each refusal twice. A longer lookback catches up a
 backlog once; the refusal probe walks every call of a team in the window, so it runs `CHUNK` teams
 per statement on the replica.
+
+## `balance_refused`
+
+Who: the first owner (same reach rules, and never the next owner when the first cannot be
+emailed) of a team that has bought credit, has a saved card, has
+auto top-up off by its own choice (no `autotopup_disabled_reason`), has a balance under
+`EMPTY_BELOW_MICRO` and had a call refused for balance in the same window as above. Only a
+call the caller sent counts, and only when the stored refusal says `insufficient_balance`
+(`_low_balance`): `refused_by = 'balance'` marks every 402, a caller's own `X-Treg-Route-Max-Cost`
+included. A refusal stored without its text (an endpoint whose answers may not be kept) does not count. A team that never
+paid belongs to `free_credit_used_up`; one whose auto top-up something else switched off belongs to
+the auto top-up owner email. It charges nothing and turns nothing on.
+
+At most one per team every `REFUSED_SPACING_S` (48 hours), and at most `REFUSED_MAX_UNANSWERED` (5),
+counted per team and not by `step`, while the team changes nothing; a top-up or a new consent to auto top-up starts the count again.
+`step` counts the person's emails of this flow, so the unique row still stops two runs at once.
+The email names no figure, balance or count: a retry after a lost answer from Resend must send the
+same body for the `Idempotency-Key` to hold.
+
+Off until `TREG_LIFECYCLE_BALANCE_REFUSED_ENABLED` is true and the sender is set. `--dry-run`
+counts who would get it, on or off, and writes nothing.
+
+The dashboard shows a team admin a banner for the same settings (`balanceRefused` in
+`frontend/src/state/billingComputed.js`), from the billing state it already loads. It has no
+refusals to read, so it names the balance and shows below `EMPTY_BELOW_MICRO`, which `GET /billing`
+carries as `refused_banner_below_micro`: 0, and no banner, until
+`TREG_BALANCE_REFUSED_BANNER_ENABLED` is true. The page's balance (`allowance.spendable`) leaves out
+money calls in flight hold; the job's (`_balance`) counts the whole allowance hold, because the job
+cannot see the counter. The job's is never the lower one, so every team it emails is under the
+banner's limit too.
 
 ## Sending once
 

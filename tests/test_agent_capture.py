@@ -11,19 +11,22 @@ endpoint is admin-only.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, update
 from sqlmodel import select
 
 from conftest import make_upstream
 
 from treg import audit, crypto
 from treg.api import app
+from treg.application import call_record_partitions
+from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import _engine as engine, reset_db, session_maker
-from treg.models import CallRecord, Membership, Org, User
+from treg.models import ApiKey, CallRecord, CallUsageDay, Membership, Org, User
 
 
 def _h(t: str, client: str | None = None) -> dict:
@@ -346,6 +349,35 @@ async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
 
 
+async def test_a_key_whose_check_in_left_the_call_records_stays_connected(env, monkeypatch):
+    """The usage history still has when its agent was active. What came before the key was an earlier one's,
+    and a day `callrecord` holds whole is answered by `callrecord`: a call of the earlier key can end later."""
+    whole = [None]
+
+    async def whole_from(db):
+        return whole[0]
+    monkeypatch.setattr(call_record_partitions, "whole_from", whole_from)
+    agent = await _agent(env)
+    path = _connection_path(env, agent)
+    made = datetime(2026, 1, 2, 12)
+
+    async def active(at):
+        async with session_maker() as db:
+            await db.execute(update(ApiKey).where(ApiKey.id == agent["api_key_id"]).values(created_at=made))
+            db.add(CallUsageDay(org_id=env.org_id, day=f"{at:%Y-%m-%d}", user_email=agent["email"], kind="checkin",
+                                tool_name=f"{at}", client="", calls=1, last_at=at))
+            await db.commit()
+        return (await env.c.get(path, headers=_h(env.owner))).json()["connected"]
+    assert (await env.c.get("/tools", headers=_h(agent["token"]))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert await active(made - timedelta(hours=1)) is False
+    assert await active(made + timedelta(hours=1)) is False, "callrecord still has every call"
+    whole[0] = datetime(2026, 1, 2)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": False}
+    whole[0] = datetime(2026, 1, 3)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": True}
+
+
 async def test_first_call_reports_check_in_then_the_first_tool(env):
     path = f"/orgs/{env.org_id}/first-call"
     first = await env.c.get(path, headers=_h(env.member))
@@ -363,6 +395,62 @@ async def test_first_call_reports_check_in_then_the_first_tool(env):
         await s.commit()
         other_id = other.id
     assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
+
+
+async def test_first_call_ignores_legacy_and_agent_key_use(env):
+    agent = await _agent(env)
+    assert (await env.c.get("/auth/me", headers=_h(env.member))).status_code == 200
+    async with session_maker() as db:
+        assert (await db.execute(select(ApiKey.id).where(
+            ApiKey.key_hash == crypto.hash_token(env.member)))).scalar_one_or_none() is None
+
+    for token in (env.member, agent["token"]):
+        assert (await env.c.get("/tools", headers=_h(token))).status_code == 200
+        await managed_keys.drain_last_used()
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(token))
+        assert result.json() == {"connected": False, "first_call": None}
+
+
+async def test_first_call_ignores_refresh_reuse_audits(env):
+    audit.record_call(org_id=env.org_id, user_email="", tool_name="oauth.refresh_reuse",
+                      method="POST", path="/oauth/token", status_code=400, refused_by="auth")
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord.user_email).where(
+            CallRecord.org_id == env.org_id))).scalar_one() == ""
+    result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    assert result.json() == {"connected": False, "first_call": None}
+
+
+@pytest.mark.skipif(engine.dialect.name != "sqlite", reason="SQLite query plans")
+async def test_first_call_uses_indexed_exists_in_order(env):
+    statements = []
+
+    def record_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lower().startswith("select exists"):
+            statements.append((statement, parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record_sql)
+    try:
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
+    assert result.json() == {"connected": False, "first_call": None}
+    assert len(statements) == 3
+    assert "apikey" in statements[1][0].lower()
+    async with engine.connect() as conn:
+        async def plan(sql, parameters):
+            rows = await conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, parameters)
+            return [row[3].lower() for row in rows]
+
+        calls = await plan(*statements[0])
+        assert any("search callrecord using covering index ix_callrecord_org_id_user_email_created_at"
+                   in line and "org_id=? and user_email>?" in line for line in calls), calls
+        grants = await plan(*statements[2])
+        for table in ("oauthrefresh", "oauthgrant"):
+            assert any(line.startswith(f"search {table} using ") and "index" in line
+                       for line in grants), grants
+            assert not any(line.startswith(f"scan {table}") for line in grants), grants
 
 
 async def test_connection_requires_admin_in_the_selected_org(env):

@@ -11,7 +11,8 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...domain.governance.access import DenyRuleView
-    from ...models import Tool
+    from ...models import Media, Tool
+    from .settle import _SharedSpool
     from ...policy import CallAdmissionContext, SponsorGrant
 
 
@@ -128,6 +129,8 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     # The policy extension's `sponsor_admission` refused it (a limit, a team rule), or could not
     # decide (503).
     "sponsored_refused": ("caller", "treg_policy"),
+    # The request would hold more than the pool's `call_max_micro`: treg refuses it before asking.
+    "sponsored_over_cap": ("caller", "treg_policy"),
     "sponsored_unavailable": ("treg", "treg_capacity"),
     # It ran past `sponsored.deadline_s` and was stopped (an upstream that kept it open).
     "sponsored_timeout": ("upstream", "timeout"),
@@ -140,6 +143,11 @@ FAILURE_KINDS: dict[str, tuple[Blame, str]] = {
     "suppression_answer_error": ("treg", "treg_error"),
     "suppression_answer_timeout": ("treg", "treg_capacity"),
     "suppression_refusal_limit": ("caller", "treg_policy"),
+    # treg's sub-account for the team at a provider with team accounts (team-accounts.md): a team
+    # with no credit does not get one opened, another call is opening it, or the provider refused.
+    "team_account_needs_credit": ("caller", "caller_balance_or_cap"),
+    "team_account_opening": ("treg", "treg_capacity"),
+    "team_account_unavailable": ("treg", "our_provider_account"),
 }
 
 SUPPRESSION_REFUSALS = frozenset({"opted_out", "suppression_unavailable", "suppression_body_too_large",
@@ -179,6 +187,9 @@ class CallFailure(Exception):
         self.rule = rule
         self.log_kind = log_kind
         self.sponsor_reason = sponsor_reason
+        # Response headers the refusal carries besides its own (`X-Treg-Route-Variant` of a
+        # routed call that failed after its plan was made).
+        self.headers: dict[str, str] = {}
 
 
 class IntakeFailed(CallFailure):
@@ -293,6 +304,10 @@ class OrgSnapshot:
     end_user_daily_cap_micro: int | None = None
     end_user_calls_per_day: int | None = None
     stripe_customer_id: str | None = None
+    card_on_file: bool = False
+    autotopup_disabled_reason: str | None = None
+    autotopup_failures: int = 0
+    autotopup_last_attempt_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -363,6 +378,10 @@ class CallerSnapshot:
                 end_user_daily_cap_micro=getattr(org, "end_user_daily_cap_micro", None),
                 end_user_calls_per_day=getattr(org, "end_user_calls_per_day", None),
                 stripe_customer_id=org.stripe_customer_id,
+                card_on_file=bool(getattr(org, "stripe_default_pm", None)),
+                autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
+                autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
+                autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -374,13 +393,18 @@ class CallerSnapshot:
 @dataclass(frozen=True)
 class SponsoredCall:
     """What a sponsored call (`policy.on_sponsor`) knows of its caller beyond `CallerSnapshot`: the
-    deny rules that apply to them, the team's capability pins (capability -> provider) and the team
-    facts `CallAdmissionContext` carries. The entry point that serves sponsored calls reads them with
-    the caller and may keep both up to a minute, so the call itself reads no team table."""
+    deny rules that apply to them, the team's capability pins (capability -> provider), the team
+    facts `CallAdmissionContext` carries and the team's `source` (its first owner's
+    `User.signup_source`), which decides the pools it may use. The entry point that serves sponsored
+    calls reads them with the caller and may keep both up to a minute, so the call itself reads no
+    team table. `route` is set on each child of a sponsored routed call: the routed endpoint it
+    serves, so a pool that opens that route pays for it."""
     owner_email: str | None
     org_has_paid: bool
     deny_rules: tuple[DenyRuleView, ...] = ()
     pins: tuple[tuple[str, str], ...] = ()
+    source: str = ""
+    route: str | None = None
 
 
 CONTROL_HEADER_PREFIX = b"x-treg-"
@@ -424,6 +448,7 @@ class CallOptions:
     run_max_cost: str | None = None
     max_age: str | None = None
     keep_reported_charge: str | None = None
+    routed_async_wait_budget_s: float | None = None
 
     def route_option(self, name: str) -> str | None:
         wanted = name.lower()
@@ -443,7 +468,6 @@ class CallInput:
     origin: Origin = Origin()
     client: ClientInfo = ClientInfo()
     options: CallOptions = CallOptions()
-    # The reviewed /catalog/call surface accepts only a catalog id — team tools never shadow it.
     catalog_only: bool = False
     # The surface the call came through when it is not `/call/`: "table" (recorded on its audit row).
     surface: str | None = None
@@ -478,6 +502,9 @@ class CallContext:
     call_ref: str
     meta: Any
     idempotency: tuple[int, str] | None = None
+    answer_copy: Awaitable[Media | None] | None = None
+    answer_files_allowed: bool = False
+    streaming_free_result: bool = False
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
@@ -486,6 +513,8 @@ class CallContext:
     settled_free: bool = False
     # Classified 2xx body error (`results.classify` state == "error"), used to withhold invitations.
     result_error: bool = False
+    # 2xx async submission whose body still awaits a terminal result (not finished on submission).
+    submission_pending: bool = False
     audited: bool = False
     cached: bool = False
     cost_micro: int | None = None
@@ -518,14 +547,20 @@ class CallContext:
     review_budget: str | None = None
     # The custom invitation a call carries (`invite.invitation`): (campaign id, host, capability).
     hint_campaign: tuple[str, str, str] | None = None
-    # The earlier days (epoch days) a `repeat_capability` campaign found, filling `{days}` and `{last_day}`.
-    hint_campaign_days: tuple[int, ...] = ()
+    # What its trigger learned, by the name its words use (`{days}`, `{weeks}`).
+    hint_campaign_facts: dict[str, str] = field(default_factory=dict)
     provider: str | None = None
     credential_tier: str | None = None
     refused_by: str | None = None
     # A routed parent's outcome for its call event (route.py `_summarize`): identity, output,
-    # served_by, tried_count, hit, verdict, check_verdict. Never read by money or relay.
+    # served_by, tried_count, hit, verdict, check_verdict, duration_ms. Never read by money or relay.
     route_summary: dict | None = None
+    # A routed call's `X-Treg-Route-Variant` once its plan is made, for a failure past that point.
+    route_variant_ran: str | None = None
+    routed_async_wait_started: float | None = None
+    routed_attempts: int = 0
+    routed_async_polls: int = 0
+    routed_budget_exhausted: bool = False
     # A routed parent's served child (`CallRecord.served_call_ref`): set by the router before it
     # writes the parent row; a routed `:u` upgrade's own value is read back by its parent.
     served_call_ref: str | None = None
@@ -582,6 +617,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # A completed row without inline or archive bytes points to the copy by call_ref.
+    answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.
     route_variant: str | None = None
 
@@ -598,3 +635,5 @@ class UpstreamResponse:
     raw_headers: tuple[tuple[bytes, bytes], ...]
     body_stream: AsyncIterator[bytes]
     close: Callable[[], Awaitable[None]]
+    spool: _SharedSpool | None = None
+    truncated: bool = False

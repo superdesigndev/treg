@@ -121,6 +121,23 @@ async def test_one_sign_in_reaches_every_team_of_the_person(clients: AsyncClient
     assert seen and b"authorization" not in seen[0]                    # treg's token never reaches the provider
 
 
+async def test_a_sheets_call_holds_no_connection_while_the_provider_works(
+        clients: AsyncClient, sheets_on, platform_on, monkeypatch, connections_held_here):
+    tok, _ = await _sheets_grant(clients, "sheets-pool@superdesign.dev")
+    await _no_cookie(clients)
+    held: list[int] = []
+    real = _fake_relay(200, b'{"data": [{"a": 1}]}')
+
+    async def spy(request, *a, **kw):
+        held.append(connections_held_here())
+        return await real(request, *a, **kw)
+    monkeypatch.setattr(call_service, "relay", spy)
+    for _ in range(2):   # a caller read, then a caller kept
+        r = await clients.get(f"/table/{EP}?aweme_id=1", headers=_bearer(tok["access_token"]))
+        assert r.status_code == 200, r.text
+    assert held == [0, 0]
+
+
 async def test_sheets_account_hides_team_that_now_requires_sso(clients: AsyncClient, sheets_on):
     tok, first_org = await _sheets_grant(clients, "sheets-sso@superdesign.dev")
     restricted_slug = await _make_team(clients, "sheets-sso-required")

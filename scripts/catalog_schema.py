@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""Write the catalog's JSON Schemas for editors: an endpoint file (rows in either spelling) and a
-provider manifest, each field tagged with its kind (`x-kind`) and credential placement `x-gated`.
+"""Write the catalog's JSON Schema for editors: an endpoint file, each field tagged with its kind (`x-kind`).
 
     uv run python scripts/catalog_schema.py OUT_DIR
 

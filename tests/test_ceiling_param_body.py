@@ -231,13 +231,13 @@ def test_a_row_rule_may_name_the_body_credits_and_the_hold(rule, currency, input
     assert (errors == []) is ok, errors
 
 
-def test_a_v2_row_takes_the_rule_under_the_same_checks():
+def test_the_validator_checks_the_rule_on_a_whole_row():
     row = {"id": "demo.one", "price": {"value": "1", "currency": "credit", "unit": "call"},
            "input": _INPUT, "ceiling_param": RULE}
     errors: list[str] = []
-    validator.check_v2_row(row, "demo", "core", {}, "x", errors)
+    validator.check_row(row, "demo", "core", {}, "x", errors)
     assert errors == []
-    validator.check_v2_row(row | {"input": {"bodyType": "json", "body": {}}}, "demo", "core", {}, "x", errors)
+    validator.check_row(row | {"input": {"bodyType": "json", "body": {}}}, "demo", "core", {}, "x", errors)
     assert any("in: body needs a JSON body" in e for e in errors)
 
 

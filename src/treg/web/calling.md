@@ -32,6 +32,8 @@ pin a job to one provider (`treg org pin`, in the Python CLI), and then calls to
   `gzip` or `base64+gzip`). The CLI does this by itself.
 - A tool marked `strict_query: true` accepts only its declared query parameters, once each, with
   required fields and allowed values enforced, and no body. Rejected input is not forwarded.
+- A query parameter marked `fixed: true` (SerpApi's `engine`) takes only its one listed value. For
+  another value, call the tool that lists it.
 - Send each declared parameter within its declared type (a whole number for `integer`,
   `true`/`false` for `boolean`), allowed values and range, each single-valued one once, and a row
   count such as `limit` as a whole number within its stated maximum: a tool that enforces this
@@ -125,7 +127,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | a 429 or 5xx from the provider | no | Use the routed suggestion if present, or try another provider for the job. A failed direct `call` on team `/mcp/` may name alternatives in `suggestion`. |
 | a timeout or dropped connection on your side | maybe | The provider may have answered and been paid. Repeat with the same `Idempotency-Key`; see below. |
 | 403 `capability_pinned` | no | A team admin pinned this job to one provider. Call `use_endpoint` from the body instead. |
-| 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url`; `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
+| 402 `insufficient_balance` | no | The body has `balance_micro`, `estimated_cost_micro`, `topup_url` and `recovery` (the next step: `action` `topup` with its `command`, or `enable_autotopup` when the team has a saved card and auto top-up is off. That one needs a team admin, in the dashboard or at a terminal: tell the person, do not run it yourself); `Retry-After` says how long to wait before asking again, and waiting adds no money. Check `treg balance`, then top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
 | 403 `funds_required` | no | treg's key won't pay for this tool on this team until the team adds funds. Top up (`treg topup`, or the dashboard's Team → Billing) or connect the team's own key for that provider. |
 | 403 `own_key_required` | no | treg's key won't pay for this tool on this team. Connect the team's own key for that provider. |
 | 402 `route_max_cost` | no | Your `X-Treg-Route-Max-Cost` refused it. Ask for fewer rows or targets, or raise the ceiling. |
@@ -137,7 +139,7 @@ for automatic fallback. On other successful direct calls it suggests the tool fo
 | 429 `member_spend_cap_reached` | no | You reached your own daily spend limit on this team. Do not retry before `resets_at` (00:00 UTC; also the `Retry-After` header). Tell the user; a team admin can raise the limit. |
 | 429 `trial_allowance_reached` | no | A free trial pool on treg's key is used up for today; it resets at 00:00 UTC. Connect the team's own key. |
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable` or `trial_allowance_unavailable` | no | treg could not read a spend limit right now, so it sent nothing. Not your limit and not your balance. Retry the same call after `Retry-After`; do not switch provider. |
-| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. |
+| 503 `provider_capacity_unavailable` | no | treg's own account for that provider is out. Not your balance. Take one of the body's `alternatives`, use the team's own key, or retry after `resets_at` or a minute. From a routed tool: no provider was left to ask (`tried` says why); retry after `retry_after_s`. |
 | 502 `route_failed` | no | No provider of a routed call answered; `tried` lists what each did. Nothing was charged; retry later. |
 <!--hub-->
 | 402 `hub_run_max_cost`, 424 `hub_step_failed`, or another failed hub run | the steps that ran (`charged_micro`) | The seller's price is not charged. Read `trace` for the step that stopped it; raise `X-Treg-Run-Max-Cost` or fix the input. |

@@ -56,6 +56,7 @@ contracts:
       field: email
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
+      accept: [valid]     # a route variant's `verify: strict`: only a deliverable address ends the walk
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
     # `X-Treg-Route-Confirm`: a hit counts only once a second provider returns the same address.
     # Finders that guess from the same name patterns can still agree on a wrong one.
@@ -88,6 +89,7 @@ contracts:
       field: email
       prefer: [bounceban]
       reject: [invalid]   # `X-Treg-Route-Verify: strict`: such a hit is a miss
+      accept: [valid]     # a route variant's `verify: strict`: only a deliverable address ends the walk
       disagree_advice: "The provider marked this address verified, but treg's check did not confirm it: read _treg.verification.verdict, which wins over output.verified. Do not send to an invalid address, and treat catch_all, risky or unknown as unconfirmed."
     # Descovo rarely hits and its miss takes 3 to 9 s. Airscale's miss takes up to 28 s. LeadOcean and
     # LeadMagic answer cheaply but wrongly more often than the finders ahead of them; only a route
@@ -179,7 +181,7 @@ contracts:
       linkedin_handle: "linkedin_handle(linkedin_url)"
     filters: {}
     output:
-      phone: {type: string, required: true, note: "as the provider formats it; E.164 when it offers one, and +1 added to a 10-digit number the provider marks US or CA", analytics: key}
+      phone: {type: string, required: true, note: "as the provider formats it; E.164 when it offers one, +1 added to a 10-digit number the provider marks US or CA, and a national 0 left after the country code dropped", analytics: key}
       line_type: {type: string, analytics: value}
       country_code: {type: string, analytics: value}
     miss: "phone == null"
@@ -191,8 +193,9 @@ contracts:
     check: {endpoint: hlrlookup.people.phone.verify, field: phone, when: "e164_digits(phone) != null", skip_reason: not_international, reject: [dead],
             skip_advice: "This number has no country code, so it was not checked: a live lookup would read its first digits as a country code. Add the country code (+ and the digits), or call hlrlookup.people.phone.verify with input_format set to the ISO3 country code (for example USA)."}
     # `X-Treg-Route-Verify: name`: is this person's name on record for the number. A match is not proof of ownership: TrestleIQ says yes for
-    # anyone on a shared plan and for a first-name match, and which one it was is not in our answers. +1 numbers only.
-    check_name: {endpoint: trestleiq.people.contact.verify, field: phone, when: "starts_with(e164_digits(phone), '1')",
+    # anyone on a shared plan and for a first-name match, and which one it was is not in our answers. +1 numbers only;
+    # a bare 10-digit number that fits the US plan is read as +1 whatever country the provider reported, which is often the employer's.
+    check_name: {endpoint: trestleiq.people.contact.verify, field: phone, when: "starts_with(e164_digits(with_country_code(phone, 'US')), '1')",
                   skip_reason: not_us_number, reject: [mismatch], name_from: treg.people.enrich,
                   skip_advice: "The name on this number was not checked: the check covers only +1 numbers (US and Canada). With their LinkedIn profile, call millionphones.people.contact.verify with social_url and phone_number."}
     # LeadOcean returned the most wrong-person numbers in a 110-person benchmark; asked first on price, it answers before more accurate providers.
@@ -359,6 +362,9 @@ contracts:
       - {shortcode: string}
       - {url: {type: string, format: url}}
       - {post_id: string}
+    # A shortcode names the post at instagram.com/p/<shortcode>/, so the URL children can serve it.
+    derive:
+      url: "instagram_post_url(shortcode)"
     filters: {}
     output:
       id: {type: string, required: true}
@@ -419,6 +425,7 @@ contracts:
       count: {type: integer}
     miss: "results == []"
     question_miss: "choose(no_result_on_site(q, results), true, quoted_absent(q, results))"   # a site: question answered from other sites, or a quoted phrase no row mentions
+    question_miss_bound: true   # providers query the same search engine and can repeat the same off-target results
     row_filters:   # strict filters: a row off the question's site: leaves output
       q: {test: site, field: [url, link]}
     idempotent: true
@@ -450,6 +457,7 @@ contracts:
     # {company_domain, q} by company alone and is dropped; icypeas answers {q, title}.
     scoping: [company_domain, title, full_name, q]
     carried_by: {q: [title]}
+    split: [title]   # 'CEO, Founder' is two titles; a provider matches the whole string as one
     # exa and parallel take only {q}: a sentence from the caller's fields lets them answer the rest.
     stand_in: {q: "people_text(full_name, title, company_domain, location, country_name(country_code(country)))"}
     stand_in_carries: {q: [full_name, title, company_domain, location, country]}
@@ -523,6 +531,7 @@ contracts:
       website: {type: string}
       description: {type: string}
       industry: {type: string, analytics: value}
+      industry_category: {type: string, note: "the provider's own classification of the company's business, where it keeps one beside the category the company states for itself (which goes in industry); a coarse sector such as Healthcare Services or Business Services", analytics: value}
       employees: {type: string, note: "headcount or a range, as the provider states it", analytics: value}
       headcount_growth: {type: number, note: "change in headcount over the last 12 months as a fraction of the headcount a year earlier: 0.05 is 5% more people, -0.2 is 20% fewer"}
       founded: {type: integer, analytics: value}
@@ -539,7 +548,7 @@ contracts:
       technologies: {type: array, items: {type: string}, note: "software the company uses, mostly what its website shows (analytics, hosting, CMS); names as the provider spells them"}
       funding_total: {type: integer, note: "total funding raised, in whole USD; absent when the provider reports none or 0", analytics: value}
     # X-Treg-Route-Complete: fields few providers fill stay out of the "more than half" bar.
-    complete_skips: [address, headcount_growth, emails, keywords, technologies]
+    complete_skips: [address, headcount_growth, emails, keywords, technologies, industry_category]
     miss: "name == null"
     idempotent: true
 
@@ -569,7 +578,7 @@ contracts:
       - {domain: string}
     identity_notes:
       q: "describe the companies in words ('B2B payments startups in Ireland'); a semantic search answers it"
-      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; treg sends each provider its own spelling"
+      industry: "a LinkedIn industry name, current (v2) labels ('Software Development', 'IT Services and IT Consulting'), or a list of them, any of which matches; a legacy (v1) label or another case is read too, and treg sends each provider its own spelling. A provider with a closed list is not asked when none of yours is on it"
       keywords: "what the companies do or sell ('payroll', 'cold chain logistics'), or a list, any of which matches"
       country: "the headquarters country: an ISO code or a name, or a list of them"
     filters:
@@ -683,7 +692,9 @@ contracts:
   google.keywords.trends:
     summary: "Google Trends interest over time for one or more keywords — provider-native series in `series`"
     identity:
-      - {keywords: {type: array, items: {type: string}}}
+      - {keywords: {type: array, items: {type: string}, maxItems: 5}}
+    identity_notes:
+      keywords: "at most 5 in one call"
     filters:
       country: {type: string, default: us, note: "ISO country code; mapped to geo / location code"}
     output:
@@ -1233,6 +1244,35 @@ contracts:
       count: {type: integer}
     miss: "products == []"
     idempotent: true
+    # SearchApi is new here and bills a search with no products; asked last until its answers are measured.
+    ask_last: [searchapi]
+
+  amazon.product.reviews:
+    summary: "Customer reviews of one amazon.com product by ASIN or product URL — one row per review in `reviews`"
+    single_provider: true
+    identity:
+      - {asin: string}
+      - {url: {type: string, format: url}}
+    filters:
+      limit: {type: integer, default: null, min: 1, max: 100, note: "reviews to return"}
+    output:
+      reviews: {type: array, items: {type: object}, required: true, note: "one row per review, in the row shape below; the provider's own rows are in raw"}
+    row:
+      of: reviews
+      needs: [text, title, rating]
+      fields:
+        title: {type: string}
+        text: {type: string, maxLength: 5000}
+        rating: {type: number, note: "stars, 1 to 5"}
+        date: {type: string, note: "YYYY-MM-DD"}
+        author: {type: string}
+        country: {type: string, note: "where the review was written"}
+        verified: {type: boolean, note: "Amazon's Verified Purchase mark"}
+        vine: {type: boolean, note: "written for Amazon's Vine program"}
+        helpful_votes: {type: integer}
+        variant: {type: string}
+    miss: "reviews == []"
+    idempotent: true
 
   facebook.user.posts:
     summary: "A public Facebook profile's or page's posts, by profile id or URL — provider-native rows in `posts`"
@@ -1267,6 +1307,8 @@ contracts:
     # except a per_call one, which bills it.
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a page with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.ads.transparency:
     summary: "The ads Google Ads Transparency Center shows for one company domain — provider-native ad rows in `ads`"
@@ -1280,6 +1322,8 @@ contracts:
     # No ads is a miss. Every child is free on an empty answer except a per_call one, which bills it.
     miss: "ads == []"
     idempotent: true
+    # SearchApi is new here and bills a domain with no ads; asked last until its answers are measured.
+    ask_last: [searchapi]
 
   linkedin.search.ads:
     summary: "LinkedIn Ad Library ads for one company domain, LinkedIn page id, or keyword — provider-native ad rows in `ads`"
@@ -1535,6 +1579,7 @@ contracts:
       - {post_id: string}
     filters:
       limit: {type: integer, default: 10}
+      cursor: {type: string, default: null, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     output:
       reactions: {type: array, items: {type: object}, required: true}
       count: {type: integer}
@@ -1687,6 +1732,7 @@ contracts:
       count: {type: integer}
     miss: "results == []"
     question_miss: "choose(no_result_on_site(q, results), true, quoted_absent(q, results))"   # a site: question answered from other sites, or a quoted phrase no row mentions
+    question_miss_bound: true   # providers search the same web and can repeat the same off-target results
     row_filters:   # strict filters: a row off the question's site: leaves output
       q: {test: site, field: [url, link]}
     idempotent: true
@@ -1796,36 +1842,58 @@ contracts:
     idempotent: true
     routed: false
 
-  # ---- Call events only (`routed: false`): an input_id and a hit verdict for direct calls.
-
   linkedin.search.people:
-    summary: "LinkedIn member search by name or keyword — provider-native rows in `people`; call events only, never routed"
-    routed: false
+    summary: "Find LinkedIn members by name — one row per member in `people`; treg picks the provider"
     identity:
       - {full_name: string}
       - {first_name: string, last_name: string}
-      - {q: string}
     derive:
       full_name: "join(first_name, last_name)"
     filters:
-      title: {type: string}
+      # `strict`: a name search that ignores the company returns strangers who share the name.
+      company: {type: string, strict: true, note: "words in the name of a company the member works or worked at"}
+      title: {type: string, strict: true}
+      location: {type: string, strict: true, note: "free-text place ('Berlin, Germany')"}
     output:
-      people: {type: array, items: {type: object}, required: true}
+      people: {type: array, items: {type: object}, required: true, note: "one row per member, in the row shape below; the provider's own rows are in raw"}
+    row:
+      of: people
+      needs: [name, profile_url]
+      fields:
+        name: {type: string}
+        headline: {type: string, note: "the line under the member's name, usually a title and an employer"}
+        location: {type: string}
+        profile_url: {type: string, format: url, note: "absent when LinkedIn hides the member from search"}
     miss: "people == []"
     idempotent: true
 
   linkedin.search.posts:
-    summary: "LinkedIn post search by keyword — provider-native rows in `posts`; call events only, never routed"
-    routed: false
+    summary: "Find public LinkedIn posts by keyword — one row per post in `posts`; treg picks the provider"
     identity:
       - {q: string}
     filters:
-      date_posted: {type: string, analytics: value}
-      sort: {type: string, analytics: value}
+      date_posted: {type: string, enum: [last-hour, last-day, last-week, last-month, last-year], closed: true, analytics: value, note: "only posts this recent"}
+      sort: {type: string, enum: [relevance, date], closed: true, analytics: value}
+      cursor: {type: string, note: "the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"}
     output:
-      posts: {type: array, items: {type: object}, required: true}
+      posts: {type: array, items: {type: object}, required: true, note: "one row per post, in the row shape below; the provider's own rows are in raw"}
+      next_cursor: {type: string}
+    row:
+      of: posts
+      needs: [url, text]
+      fields:
+        url: {type: string, format: url}
+        text: {type: string, maxLength: 3000}   # LinkedIn's own limit for a post
+        author_name: {type: string}
+        author_url: {type: string, format: url}
+        posted_at: {type: string, note: "ISO 8601 date-time, UTC"}
+        reactions: {type: integer}
+        comments: {type: integer}
+        shares: {type: integer, note: "where the provider counts them"}
     miss: "posts == []"
     idempotent: true
+
+  # ---- Call events only (`routed: false`): an input_id and a hit verdict for direct calls.
 
   linkedin.search.jobs:
     summary: "LinkedIn job search by keyword — provider-native rows in `jobs`; call events only, never routed"
@@ -1877,6 +1945,8 @@ contracts:
       ads: {type: array, items: {type: object}, required: true}
     miss: "ads == []"
     idempotent: true
+    # Virlo is new here and bills a search with no ads; asked last until its answers are measured.
+    ask_last: [virloai]
 
   google.serp.ai_mode:
     summary: "Google AI Mode's answer to a query — its text in `answer`; call events only, never routed"

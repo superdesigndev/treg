@@ -457,7 +457,21 @@ async def test_a_write_slot_freed_after_the_waits_share_of_the_budget_starts_no_
     loop = asyncio.get_running_loop()
     for _ in range(archive._MAX_CONCURRENT_WRITES):
         await sem.acquire()
-        loop.call_later(1.0, sem.release)
+
+    freeing = []
+
+    class FreedAfterTheWaitsShare:
+        # Timed from the recorder's own wait, not the test's start: a loaded run can reach the
+        # wait late, and a slot freed early would then fall inside the wait's share.
+        async def acquire(self):
+            if not freeing:
+                freeing.extend(loop.call_later(1.0, sem.release)
+                               for _ in range(archive._MAX_CONCURRENT_WRITES))
+            return await sem.acquire()
+
+        def __getattr__(self, name):
+            return getattr(sem, name)
+    monkeypatch.setattr(archive, '_get_sem', FreedAfterTheWaitsShare)
     started = []
     real_ignored_matches, real_store_locked = archive._ignored_matches, archive._store_locked
     async def ignored_matches(*args, **kwargs):
@@ -884,6 +898,29 @@ async def test_dev_smoke_refuses_production_bucket(monkeypatch):
     smoke = runpy.run_path(str(Path(__file__).parents[1] / 'scripts' / 'smoke_archive_r2.py'))
     with pytest.raises(SystemExit, match='Refusing'):
         await smoke['run']()
+
+
+async def test_a_db_mode_result_read_uses_the_object_of_a_stripped_both_row(clients, r2, monkeypatch):
+    """The prune leaves a "both" row its object only, and the trim counts that as on file: a
+    replay under `archive_body_read_result=db` still gets the answer."""
+    from treg import analytics
+    monkeypatch.setattr(get_settings(), 'archive_body_write', 'both')
+    monkeypatch.setattr(get_settings(), 'archive_body_read_result', 'db')
+    await clients.get(URL)
+    await archive.drain()
+    async with db.session_maker() as s:
+        key = (await s.execute(select(ArchiveKey))).scalar_one()
+        row = (await s.execute(select(ArchiveSnapshot))).scalar_one()
+        assert row.body_storage == 'both' and await archive.answer_bytes(key.key_hash, row.content_hash) == RAW
+        row.body, row.enc, row.body_storage = None, None, 'r2'
+        s.add(row)
+        await s.commit()
+    # A fallback is reported whatever the sample rate for routine reads.
+    monkeypatch.setattr(get_settings(), 'archive_body_event_sample_percent', 0.0)
+    events = []
+    monkeypatch.setattr(analytics, 'capture', lambda who, name, props: events.append((name, props)))
+    assert await archive.answer_bytes(key.key_hash, row.content_hash) == RAW
+    assert [(e, p['source'], p['read_mode']) for e, p in events] == [('archive_body_read', 'r2', 'db')]
 
 
 async def test_pruner_keeps_legacy_carrier_referenced_by_both_row(clients, r2, monkeypatch):

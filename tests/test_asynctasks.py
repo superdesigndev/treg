@@ -17,6 +17,7 @@ from sqlmodel import select
 
 from treg.application import asynctasks as task_app
 
+from treg.application.call import cost as call_cost
 from treg.application.call import service as call_service
 from treg.application.call.evidence import AnswerMask
 from treg.application.call.resolve import MarketplaceCall
@@ -25,6 +26,7 @@ from treg.config import get_settings
 from treg import archive, audit, reconcile
 from treg.domain import asynctasks
 from treg.domain.catalog import store as catalog_store
+from treg.domain.catalog.schema import V2Row, served
 from treg.domain import money as ledger
 from treg.domain.money import settlement
 from treg.infra.db import _engine, session_maker
@@ -344,6 +346,18 @@ async def test_expired_worker_cannot_replace_new_claim_backoff(
         assert row.next_check_at == due
 
 
+def _basis(**keys) -> dict:
+    """The basis an async row priced this way stores with its task."""
+    parsed = V2Row.model_validate({
+        "id": "demo.job", "method": "POST", "path": "/jobs", **keys,
+        "provenance": {"source": "docs", "source_url": "https://example.com", "checked": "2026-10-01",
+                       "confidence": "documented"}})
+    ep = {"id": "demo.job", "provider": "demo", "method": "POST", "input": {}, **served(parsed, {})}
+    cat = catalog_store.load()
+    hold, _, _, terms = call_cost.price(ep, cat, settlement.request_evidence([], b""))
+    return call_cost.persisted(call_cost.basis(cat, ep, hold, terminal=True), terms)
+
+
 async def test_inline_success_waits_for_usage_and_then_closes_original_hold(
     clients: AsyncClient, monkeypatch, replicate_platform,
 ):
@@ -351,10 +365,8 @@ async def test_inline_success_waits_for_usage_and_then_closes_original_hold(
     call_id = submitted.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
         row = await db.get(AsyncTaskRecord, call_id)
-        row.settlement_basis = settlement.derive_basis(
-            {"settle": "usage", "usage": {"path": "usage.cost", "unit": "usd"},
-             "fallback": {"value": 0.003}, "type": "per_success", "currency": "USD"},
-            request={}, input_schema={}, unit_micro=1_000_000, terminal=True)
+        row.settlement_basis = _basis(price={"value": "0.003"}, settle={
+            "usage": {"path": "response.usage.cost", "unit": "usd"}})
         await db.commit()
     document = {"status": "succeeded", "output": ["https://example.invalid/result.png"]}
     async def live(*args, **kwargs):
@@ -380,11 +392,8 @@ async def test_terminal_presence_closes_async_hold_at_the_result(
     call_id = submitted.headers["X-Treg-Call-Id"]
     async with session_maker() as db:
         row = await db.get(AsyncTaskRecord, call_id)
-        row.settlement_basis = settlement.derive_basis(
-            {"type": "per_success", "settle": "terminal_presence",
-             "presence": {"row": "data.0", "field": "email"}},
-            request={}, input_schema={}, unit_micro=1_000_000,
-            terminal=True, response_estimate_micro=80_000)
+        row.settlement_basis = _basis(price={"value": "0.08"}, miss={
+            "when": {"path": "response.data.0.email", "op": "empty"}})
         await db.commit()
     async def live(*args, **kwargs):
         return _response(200, {"status": "succeeded", "output": ["https://example.invalid/result.png"],
@@ -973,7 +982,7 @@ async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: Async
             "url": "https://example.com", "limit": 3, "scrapeOptions": {"parsers": []},
         })
         assert submitted.status_code == 200, submitted.text
-        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 15000
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 3000
 
         async def poll(*args, **kwargs):
             return _response(200, {"success": True, "status": "completed", "total": 3,
@@ -984,7 +993,7 @@ async def test_firecrawl_crawl_poll_settles_reported_credits_once(clients: Async
             response = await clients.get(f"/call/firecrawl.web.crawl.status?id={job_id}")
             assert response.status_code == 200, response.text
             assert response.json()["creditsUsed"] == 2
-            assert (await clients.get(balance_url)).json()["balance_micro"] == before - 10000
+            assert (await clients.get(balance_url)).json()["balance_micro"] == before - 2000
     finally:
         get_settings.cache_clear()
 
@@ -1201,6 +1210,27 @@ async def test_platform_task_status_requires_same_org_submission(
         "/call/replicate.predictions.get?id=prediction-owned", headers=stranger)
     assert denied.status_code == 403 and relayed == [True]
     assert denied.json()["detail"] == unknown.json()["detail"]
+
+
+async def test_a_task_submitted_before_its_status_tool_was_renamed_is_still_its_owned_poll(
+    clients: AsyncClient, monkeypatch, replicate_platform,
+):
+    call_id = (await _submit(clients, monkeypatch, {"id": "instant-task"})).headers["X-Treg-Call-Id"]
+    monkeypatch.setitem(catalog_store.load().id_aliases, "replicate.former-get", "replicate.predictions.get")
+    async with session_maker() as db:
+        row = await db.get(AsyncTaskRecord, call_id)
+        row.descriptor = {**row.descriptor, "poll": {**row.descriptor["poll"], "endpoint": "replicate.former-get"}}
+        (await db.execute(select(AsyncResourceRecord))).scalar_one().resource_kind = "poll:replicate.former-get"
+        await db.commit()
+
+    async def fake_poll(*args, **kwargs):
+        return _response(200, {"id": "instant-task", "status": "succeeded", "output": []})
+
+    monkeypatch.setattr(call_service, "relay", fake_poll)
+    polled = await clients.get("/call/replicate.predictions.get?id=instant-task")
+    assert polled.status_code == 200 and polled.headers["X-Treg-Cost-Micro"] == "0"
+    async with session_maker() as db:
+        assert (await db.get(AsyncTaskRecord, call_id)).status == "settled"
 
 
 @pytest.mark.parametrize("platform, secret, url", [
@@ -1575,135 +1605,6 @@ async def test_worker_timeout_releases_the_hold_and_flags_it_for_review(
     assert report["absorbed_timeouts"][0]["reserved_micro"] == 3000
 
 
-def test_usage_terms_sum_every_reported_meter_at_its_rate():
-    """A response that reports several token meters (Gemini's usageMetadata) settles on the sum
-    of each meter times its rate; per-modality entries are selected by key, never by index."""
-    cost = {"settle": "usage", "fallback": {"value": 0.15}, "usage": {"unit": "usd", "terms": [
-        {"path": "usageMetadata.promptTokenCount", "rate": 0.000002},
-        {"path": "usageMetadata.candidatesTokenCount", "rate": 0.000012},
-        {"path": "usageMetadata.thoughtsTokenCount", "rate": 0.000012},
-        {"path": "usageMetadata.candidatesTokensDetails[modality=IMAGE].tokenCount",
-         "rate": 0.000108}]}}
-    basis = settlement.derive_basis(
-        cost, request={}, input_schema={}, unit_micro=1_000_000, terminal=False)
-    usage = {"promptTokenCount": 17, "candidatesTokenCount": 1229, "thoughtsTokenCount": 141,
-             "candidatesTokensDetails": [{"modality": "TEXT", "tokenCount": 109},
-                                         {"modality": "IMAGE", "tokenCount": 1120}]}
-    # 17*2 + (1229+141)*12 + 1120*108 = 137,434 micro-USD: the image meter at $120/M in total.
-    assert settlement.settle(basis, {"terminal": {"usageMetadata": usage}}) == 137_434
-    # proto3 JSON omits a zero meter: a blocked prompt reports only its input and pays for it.
-    assert settlement.settle(basis, {"terminal": {"usageMetadata": {"promptTokenCount": 40}}}) == 80
-    # No meter at all is unobserved, never free: the success settles at the reserve.
-    assert settlement.usage_evidence(basis, {"terminal": {"candidates": []}}) is None
-    assert settlement.settle(basis, {"terminal": None}) == basis["reserve_micro"] == 150_000
-    # A malformed meter poisons the figure rather than silently billing less.
-    bad = {"usageMetadata": {**usage, "thoughtsTokenCount": -1}}
-    assert settlement.usage_evidence(basis, {"terminal": bad}) is None
-    # A spooled answer keeps only the keys these meters start at.
-    assert settlement.usage_roots(cost) == ("usageMetadata",)
-    assert settlement.usage_roots({"usage": {"path": "usage.cost", "unit": "usd"}}) == ("usage",)
-
-
-def test_basis_derivation_and_settlement_table_vs_usage():
-    table_cost = {"table": [{"when": {"body.n": 2}, "value": 0.01}],
-                  "fallback": {"value": 0.04}, "settle": "table"}
-    table = settlement.derive_basis(
-        table_cost, request={"body": {"n": 2}}, input_schema={}, unit_micro=1_000_000,
-        terminal=True)
-    assert table["amount"]["kind"] == "table"
-    assert settlement.settle(table, {"terminal": {}}) == 10_000
-
-    presence = settlement.derive_basis(
-        {"type": "per_success", "settle": "terminal_presence",
-         "presence": {"row": "data.0", "field": "email"}},
-        request={}, input_schema={}, unit_micro=1_000_000,
-        terminal=True, response_estimate_micro=80_000)
-    assert presence["when"] == "terminal"
-    assert presence["reserve_micro"] == 80_000
-    assert settlement.settle(presence, {"terminal": {"data": [{"email": [{"email": "a@example.com"}]}]}}) == 80_000
-    assert settlement.settle(presence, {"terminal": {"data": [{"email": []}]}}) == 0
-    assert settlement.settle(presence, {"terminal": {"data": [{"company": "Example"}]}}) == 0
-    assert settlement.settle(presence, {"terminal": {"data": []}}) == 80_000
-
-    root_presence = settlement.derive_basis(
-        {"type": "per_success", "settle": "terminal_presence",
-         "presence": {"field": "number"}},
-        request={}, input_schema={}, unit_micro=1_000_000,
-        terminal=True, response_estimate_micro=680_000)
-    assert settlement.settle(root_presence, {"terminal": {"qualification": "found",
-                                                        "number": "+15555550123"}}) == 680_000
-    assert settlement.settle(root_presence, {"terminal": {"qualification": "not_found"}}) == 0
-
-    supplied = settlement.derive_basis(
-        {"type": "per_success", "settle": "terminal_presence",
-         "presence": {"row": "data.0", "field": "email", "request_field": "data.0.email"}},
-        request={"body": {"data": [{"email": "invalid@example.com"}]}}, input_schema={},
-        unit_micro=1_000_000, terminal=True, response_estimate_micro=80_000)
-    assert settlement.settle(supplied, {"terminal": {"data": [{"email": []}]}}) == 80_000
-
-    usage_cost = {"settle": "usage", "usage": {"path": "usage.cost", "unit": "usd"},
-                  "fallback": {"value": 1.0}}
-    usage = settlement.derive_basis(
-        usage_cost, request={}, input_schema={}, unit_micro=1_000_000, terminal=True)
-    assert usage["amount"]["kind"] == "usage"
-    assert settlement.settle(usage, {"terminal": {"usage": {"cost": 0.125}}}) == 125_000
-    # No table row matched and no usage figure: the reserve is the fallback, and a success with
-    # no usage evidence settles at that reserve, never above it.
-    assert usage["reserve_micro"] == usage["fallback_micro"] == 1_000_000
-    assert settlement.usage_evidence(usage, {"terminal": {"status": "completed"}}) is None
-    assert settlement.settle(usage, {"terminal": {"status": "completed"}}) == 1_000_000
-
-    # A usage row reserves what the rate card says THIS request costs, not the matrix ceiling.
-    rate_card = {"settle": "usage", "usage": {"path": "usage.cost", "unit": "usd"},
-                 "table": [{"when": {"body.resolution": "480p"}, "value": 0.05, "times": "body.duration"},
-                           {"when": {"body.resolution": "1080p"}, "value": 0.20, "times": "body.duration"}],
-                 "fallback": {"value": 6.0}}
-    schema = {"body": {"resolution": {"type": "string"}, "duration": {"type": "integer", "max": 30}}}
-    cheap = settlement.derive_basis(
-        rate_card, request={"body": {"resolution": "480p", "duration": 2}}, input_schema=schema,
-        unit_micro=1_000_000, terminal=True)
-    assert cheap["reserve_micro"] == 100_000 and cheap["fallback_micro"] == 6_000_000
-    # The provider's reported cost settles even when it exceeds the reserve (Wan 3.0's minimum).
-    assert settlement.settle(cheap, {"terminal": {"usage": {"cost": 0.2125}}}) == 212_500
-
-    # A provider that meters in its own credits settles the reported credits at the rate frozen
-    # into the basis; a sentinel the provider demands (`duration: -1`, auto) is priced by its own
-    # row, so it neither multiplies the rate negative nor turns the ceiling into the bill.
-    credits = {"settle": "usage", "usage": {"path": "usage.credits", "unit": "credit"},
-               "table": [{"when": {"body.resolution": "480p", "body.duration": -1}, "value": 3.558},
-                         {"when": {"body.resolution": "480p"}, "value": 0.1186,
-                          "times": "body.duration", "times_min": 4}],
-               "fallback": {"value": 13.87}}
-    schema = {"body": {"resolution": {"type": "string"},
-                       "duration": {"type": "integer", "min": -1, "max": 30}}}
-    auto = settlement.derive_basis(
-        credits, request={"body": {"resolution": "480p", "duration": -1}}, input_schema=schema,
-        unit_micro=1_000_000, terminal=True, usage_unit_micro=1_000)
-    assert auto["reserve_micro"] == 3_558_000
-    assert settlement.settle(auto, {"terminal": {"usage": {"credits": 712}}}) == 712_000
-    # A declared minimum of -1 never lets zero multiply a rate: the ceiling is held instead.
-    zero = settlement.derive_basis(
-        credits, request={"body": {"resolution": "480p", "duration": 0}}, input_schema=schema,
-        unit_micro=1_000_000, terminal=True, usage_unit_micro=1_000)
-    assert zero["reserve_micro"] == 13_870_000
-    # A credit meter with no frozen rate cannot be priced: the reserve settles, not credits-as-USD.
-    unrated = settlement.derive_basis(
-        credits, request={"body": {"resolution": "480p", "duration": 5}}, input_schema=schema,
-        unit_micro=1_000_000, terminal=True)
-    assert settlement.settle(unrated, {"terminal": {"usage": {"credits": 712}}}) == 593_000
-
-    request = settlement.request_evidence(
-        [("id", "42"), ("count", "2")], b"{}", path_names={"id"})
-    path_table = {"table": [{"when": {"pathParams.id": 42}, "value": 0.01,
-                             "times": "queryParams.count"}],
-                  "fallback": {"value": 0.10}, "settle": "table"}
-    schema = {"pathParams": {"id": {"type": "integer"}},
-              "queryParams": {"count": {"type": "integer"}}}
-    basis = settlement.derive_basis(
-        path_table, request=request, input_schema=schema, unit_micro=1_000_000, terminal=True)
-    assert basis["reserve_micro"] == 20_000
-
-
 def test_terminal_classification_coerces_status_values_and_treats_none_as_progress():
     descriptor = {
         "status": {
@@ -1946,64 +1847,6 @@ async def test_reconcile_lists_usage_overruns_and_platform_absorbed_shortfalls(c
         "tasks": 1, "overrun_micro": 112_500, "max_ratio": 2.125}]
     assert [s["call_id"] for s in report["absorbed_shortfalls"]] == ["over-1"]
     assert report["absorbed_shortfall_micro"] == 92_500
-
-
-def test_times_multiplier_is_bounded_by_the_input_schema():
-    """A caller cannot reserve zero with duration 0 or bill past the ceiling with duration 100:
-    an out-of-range, non-finite or non-positive multiplier matches no row and prices at the fallback."""
-    cost = {"table": [{"when": {"body.input.resolution": "480p"}, "value": 0.05,
-                       "times": "body.input.duration"}],
-            "fallback": {"value": 6.0}}
-    schema = {"body": {"input": {"type": "object", "properties": {
-        "resolution": {"type": "string"},
-        "duration": {"type": "integer", "min": 2, "max": 30}}}}}
-
-    def price(duration):
-        return settlement.table_amount_micro(
-            cost, {"body": {"input": {"resolution": "480p", "duration": duration}}}, schema, 1_000_000)
-
-    assert price(2) == 100_000 and price(30) == 1_500_000
-    assert price(0) == price(-3) == price(31) == price(100) == price(float("nan")) == 6_000_000
-    assert price(float("inf")) == 6_000_000 and price("5") == 250_000  # strings coerce by type
-
-
-def test_usage_terms_in_credits_settle_at_the_frozen_credit_rate():
-    basis = {"amount": {"kind": "usage", "unit": "credit", "unit_micro": 19_000, "terms": [
-        {"path": "files[task=email-search].found", "rate": 1},
-        {"path": "files[task=email-verification].done", "rate": 0.1}]}, "reserve_micro": 95_000_000}
-    found = {"files": [{"task": "email-search", "found": 3, "done": 5}]}
-    tested = {"files": [{"task": "email-verification", "found": 2, "done": 10}]}
-    assert settlement.settle(basis, {"terminal": found}) == 57_000
-    assert settlement.settle(basis, {"terminal": tested}) == 19_000
-
-
-def test_a_usage_meter_declared_missing_zero_settles_an_absent_field_at_zero():
-    """LeadsForge leaves `consumedCredits` out of a finished job that used none: `missing: 0`
-    settles that at zero, while an unreadable value is still unobserved (the reserve)."""
-    basis = {"amount": {"kind": "usage", "path": "consumedCredits", "unit": "credit",
-                        "unit_micro": 24_500, "missing": 0}, "reserve_micro": 2_450_000}
-    assert settlement.settle(basis, {"terminal": {"status": "completed"}}) == 0
-    assert settlement.settle(basis, {"terminal": {"consumedCredits": 3}}) == 73_500
-    assert settlement.settle(basis, {"terminal": {"consumedCredits": "lots"}}) == 2_450_000
-    plain = {**basis, "amount": {k: v for k, v in basis["amount"].items() if k != "missing"}}
-    assert settlement.settle(plain, {"terminal": {"status": "completed"}}) == 2_450_000
-
-
-def test_a_catch_all_row_prices_by_a_number_or_a_list_length_inside_its_bounds():
-    """A job holds what its size says: `limit` x price, or one price per item of a list, never
-    beyond the declared bounds (outside them the fallback prices it)."""
-    schema = {"body": {"limit": {"type": "integer", "min": 1, "max": 300},
-                       "rows": {"type": "array", "minItems": 1, "maxItems": 3}}}
-    by_limit = {"table": [{"when": {}, "value": 1, "times": "body.limit"}], "fallback": {"value": 300}}
-    by_rows = {"table": [{"when": {}, "value": 1, "times": "body.rows"}], "fallback": {"value": 3}}
-
-    def price(cost, body):
-        return settlement.table_amount_micro(cost, {"body": body}, schema, 1_000)
-
-    assert price(by_limit, {"limit": 2}) == 2_000 and price(by_limit, {"limit": 300}) == 300_000
-    assert price(by_limit, {"limit": 301}) == price(by_limit, {}) == 300_000
-    assert price(by_rows, {"rows": ["a", "b"]}) == 2_000
-    assert price(by_rows, {"rows": []}) == price(by_rows, {"rows": ["a"] * 4}) == 3_000
 
 
 async def test_worker_ignores_terminal_looking_fields_on_error_responses(
@@ -2354,16 +2197,6 @@ def test_a_body_resource_id_may_sit_in_a_task_array(body, expected):
         assert _one_resource_value(ep, query, refs, body) == expected
 
 
-def test_an_observed_async_basis_settles_at_the_charge_reported_on_submission():
-    """DataForSEO bills when the task is posted and its task_get reports no cost: the frozen
-    submission charge settles the task, a charge reported on the answer itself still wins."""
-    basis = {"when": "terminal", "amount": {"kind": "observed"}, "fallback_micro": 1_200,
-             "reserve_micro": 1_200, "submission_charge_micro": 7_500}
-    assert settlement.settle(basis, {"terminal": {"cost": 0}}) == 7_500
-    assert settlement.settle(basis, {"terminal": {}, "observed_micro": 40}) == 40
-    assert settlement.settle({**basis, "submission_charge_micro": None}, {"terminal": {}}) == 1_200
-
-
 def test_a_terminal_on_submission_row_archives_only_finished_answers():
     """Such a row usually answers at once; a "still working" answer is a task id, not an answer to
     replay. A row that always submits is covered end to end in test_dataforseo_async.py."""
@@ -2536,3 +2369,42 @@ def test_a_partner_setting_that_is_not_plain_names_stops_startup(monkeypatch, en
     monkeypatch.setenv(env, value)
     with pytest.raises(ValidationError):
         Settings()
+
+
+@pytest.mark.parametrize("control, status", [("cancel", "cancelled"), ("stop", "completed")])
+async def test_an_exa_agent_run_control_is_free_and_the_run_settles_its_accrued_cost_once(
+        clients: AsyncClient, monkeypatch, control, status):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_EXA", "PLATFORM-EXA")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "exa")
+    get_settings.cache_clear()
+    run_id = "agent_run_6cfa527105d341929eb78e7b5f60a328"
+    cancelled = {"id": run_id, "object": "agent_run", "status": status, "stopReason": control,
+                 "output": None, "costDollars": {"total": 0.04}}
+    try:
+        async def submit(*args, **kwargs):
+            return _response(200, {"id": run_id, "status": "queued", "costDollars": {"total": 0}})
+
+        monkeypatch.setattr(call_service, "relay", submit)
+        org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+        balance_url = f"/orgs/{org_id}/balance"
+        before = (await clients.get(balance_url)).json()["balance_micro"]
+        submitted = await clients.post("/call/exa.agent.run", json={
+            "query": "seed-stage AI infra startups", "effort": "high", "budget": {"maxCostDollars": 1}})
+        assert submitted.status_code == 200, submitted.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 1_000_000
+
+        async def answer(*args, **kwargs):
+            return _response(200, cancelled)
+
+        monkeypatch.setattr(call_service, "relay", answer)
+        stopped = await clients.post(f"/call/exa.agent.run.{control}?id={run_id}")
+        assert stopped.status_code == 200, stopped.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 1_000_000
+        other = await clients.post(f"/call/exa.agent.run.{control}?id=agent_run_not_this_teams")
+        assert other.status_code == 403, other.text
+
+        polled = await clients.get(f"/call/exa.agent.run.get?id={run_id}")
+        assert polled.status_code == 200, polled.text
+        assert (await clients.get(balance_url)).json()["balance_micro"] == before - 40_000
+    finally:
+        get_settings.cache_clear()

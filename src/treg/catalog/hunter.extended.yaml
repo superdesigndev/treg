@@ -7,8 +7,7 @@ source:
   - https://hunter.io/api/leads
   - https://help.hunter.io/en/articles/1970956-hunter-api
 endpoints:
-- id: hunter.x.discover-companies
-  platform: companies
+- id: hunter.discover-companies
   capability: companies.search
   method: POST
   path: /discover
@@ -64,10 +63,8 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#discover
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.discover-companies.json
-  observed_time: 2.11
-- id: hunter.x.discover-people
-  platform: companies
+  example_response: examples/hunter.discover-companies.json
+- id: hunter.discover-people
   capability: companies.search
   method: GET
   path: /discover/people
@@ -96,9 +93,8 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#discover
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.discover-people.json
-  observed_time: 1.25
-- id: hunter.x.discover-views-list
+  example_response: examples/hunter.discover-people.json
+- id: hunter.discover-views-list
   kind: account
   platform: companies
   method: GET
@@ -113,9 +109,8 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#discover
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.discover-views-list.json
-  observed_time: 1.21
-- id: hunter.x.discover-views-get
+  example_response: examples/hunter.discover-views-list.json
+- id: hunter.discover-views-get
   added: '2026-07-28'
   kind: account
   platform: companies
@@ -128,11 +123,11 @@ endpoints:
       id:
         type: string
         required: true
-        note: saved-search id, from hunter.x.discover-views-list
+        note: saved-search id, from hunter.discover-views-list
   untestable: requires a real saved-search id belonging to the account; no bare public target exists
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api-documentation/v2#discover
-- id: hunter.x.discover-views-create
+- id: hunter.discover-views-create
   added: '2026-07-28'
   kind: account
   platform: companies
@@ -153,7 +148,7 @@ endpoints:
   untestable: writes real account state (creates a saved search); deliberately not probed blind
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api-documentation/v2#discover
-- id: hunter.x.discover-views-delete
+- id: hunter.discover-views-delete
   added: '2026-07-28'
   kind: account
   platform: companies
@@ -169,9 +164,8 @@ endpoints:
   untestable: destructive; requires a real saved-search id, none available for a blind probe
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api-documentation/v2#discover
-- id: hunter.x.domain-finder
+- id: hunter.domain-finder
   capability: companies.domain.find
-  platform: companies
   method: GET
   path: /domain-finder
   name: "Find a company's domain from its name"
@@ -200,9 +194,8 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#domain-finder
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.domain-finder.json
-  observed_time: 5.83
-- id: hunter.x.email-count
+  example_response: examples/hunter.domain-finder.json
+- id: hunter.email-count
   people_data: false
   platform: people
   method: GET
@@ -231,11 +224,9 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#email-count
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.email-count.json
-  observed_time: 0.02
-- id: hunter.x.multi-domain-search
+  example_response: examples/hunter.email-count.json
+- id: hunter.multi-domain-search
   added: '2026-07-28'
-  platform: people
   method: POST
   path: /multi-domain-search
   name: Search emails across companies matching filters
@@ -317,7 +308,7 @@ endpoints:
         type: boolean
         required: false
         note: when true, include a per-domain email-count breakdown in meta
-    note: 'at least one company or email filter is required (Hunter 400 otherwise). This POST takes filters as query parameters, matching Hunter''s documented request - not a JSON body, and there is no companies array. Cheap probe: queryParams {location: "US", department: "executive", limit: 1}. Results are masked; unlock addresses via hunter.x.multi-domain-search-reveal. Beta: parameters may change.'
+    note: 'at least one company or email filter is required (Hunter 400 otherwise). This POST takes filters as query parameters, matching Hunter''s documented request - not a JSON body, and there is no companies array. Cheap probe: queryParams {location: "US", department: "executive", limit: 1}. Results are masked; unlock addresses via hunter.multi-domain-search-reveal. Beta: parameters may change.'
   test_request:
     queryParams:
       location: US
@@ -327,14 +318,13 @@ endpoints:
     value: '0'
     currency: USD
     unit: call
-    note: 'search is free; credits are charged only on hunter.x.multi-domain-search-reveal. Beta: parameters may change'
+    note: 'search is free; credits are charged only on hunter.multi-domain-search-reveal. Beta: parameters may change'
   docs_url: https://hunter.io/api-documentation/v2#multi-domain-search
   unverified: 'request rewritten 2026-09-13 from Hunter Multi-Domain Search Beta docs (query filters; official example POST ?location=US&department=executive). The 2026-07-28 stamp attested a companies body Hunter now rejects with wrong_params / Unknown parameter: companies.'
-  example_response: examples/hunter.x.multi-domain-search.json
+  example_response: examples/hunter.multi-domain-search.json
   capability: people.search
-- id: hunter.x.multi-domain-search-reveal
+- id: hunter.multi-domain-search-reveal
   added: '2026-07-28'
-  platform: people
   method: POST
   path: /multi-domain-search/reveal
   name: Reveal emails from a multi-domain search
@@ -359,8 +349,7 @@ endpoints:
   settle: {reported: {path: response.meta.credits_charged, unit: credit}}
   docs_url: https://hunter.io/api-documentation/v2#multi-domain-search
   capability: people.enrich
-- id: hunter.x.combined-find
-  platform: people
+- id: hunter.combined-find
   method: GET
   path: /combined/find
   name: "Enrich a person and their company by email"
@@ -400,10 +389,9 @@ endpoints:
   docs_url: https://hunter.io/api-documentation/v2#email-enrichment
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.combined-find.json
-  observed_time: 1.46
+  example_response: examples/hunter.combined-find.json
   capability: people.enrich
-- id: hunter.x.leads-list
+- id: hunter.leads-list
   people_data: true
   kind: account
   platform: people
@@ -440,9 +428,8 @@ endpoints:
   docs_url: https://hunter.io/api/leads
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.leads-list.json
-  observed_time: 1.03
-- id: hunter.x.leads-get
+  example_response: examples/hunter.leads-list.json
+- id: hunter.leads-get
   people_data: true
   added: '2026-07-28'
   kind: account
@@ -459,7 +446,7 @@ endpoints:
   untestable: requires a real lead id belonging to the account
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-create
+- id: hunter.leads-create
   people_data: true
   added: '2026-07-28'
   kind: account
@@ -517,7 +504,7 @@ endpoints:
   untestable: writes real account state (creates a lead); deliberately not probed blind
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-update
+- id: hunter.leads-update
   people_data: true
   added: '2026-07-28'
   kind: account
@@ -548,7 +535,7 @@ endpoints:
   untestable: requires a real lead id belonging to the account; mutating
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-delete
+- id: hunter.leads-delete
   people_data: false
   added: '2026-07-28'
   kind: account
@@ -565,7 +552,7 @@ endpoints:
   untestable: destructive; requires a real lead id
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-lists-list
+- id: hunter.leads-lists-list
   people_data: false
   kind: account
   platform: people
@@ -590,9 +577,8 @@ endpoints:
   docs_url: https://hunter.io/api/leads
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.leads-lists-list.json
-  observed_time: 0.51
-- id: hunter.x.leads-lists-get
+  example_response: examples/hunter.leads-lists-list.json
+- id: hunter.leads-lists-get
   people_data: false
   added: '2026-07-28'
   kind: account
@@ -609,7 +595,7 @@ endpoints:
   untestable: requires a real leads-list id belonging to the account
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-lists-create
+- id: hunter.leads-lists-create
   people_data: false
   added: '2026-07-28'
   kind: account
@@ -631,7 +617,7 @@ endpoints:
   untestable: writes real account state (creates a leads list); deliberately not probed blind
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-lists-update
+- id: hunter.leads-lists-update
   people_data: false
   added: '2026-07-28'
   kind: account
@@ -656,7 +642,7 @@ endpoints:
   untestable: requires a real leads-list id; mutating
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.leads-lists-delete
+- id: hunter.leads-lists-delete
   people_data: false
   added: '2026-07-28'
   kind: account
@@ -673,13 +659,13 @@ endpoints:
   untestable: destructive; requires a real leads-list id
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://hunter.io/api/leads
-- id: hunter.x.custom-attributes-list
+- id: hunter.custom-attributes-list
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: GET
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: List custom lead attributes
   summary: Custom fields your team can set on leads, beyond the standard field set
   input:
@@ -687,40 +673,34 @@ endpoints:
   test_request:
     queryParams: {}
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-  unverified: 'http 404 — WITHDRAWN, not broken. Re-probed 2026-07-31 and still 404, and the tell is
-    the response BODY — Hunter answers every real API route with its JSON error envelope
-    ({errors:[{id,code,details}]}), and this path returns the site''s HTML 404 page instead, meaning
-    the router has no such API route at all. /leads/custom_attributes is not the relocation either
-    (it parses as /leads/{id} and answers "This lead does not exist"). The whole custom-attributes
-    family below is kept only because Hunter''s help article still documents it; treat all four as
-    retired until Hunter republishes a working path.'
-- id: hunter.x.custom-attributes-create
+  docs_url: https://hunter.io/api-documentation/v2
+  skipped: route moved to /leads_custom_attributes per the provider's API reference; not probed
+- id: hunter.custom-attributes-create
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: POST
-  path: /custom_attributes
+  path: /leads_custom_attributes
   name: Create a custom lead attribute
   summary: Define a new custom field that can be set on leads
   input:
     body:
-      name:
+      label:
         type: string
         required: true
     bodyType: json
     note: writes real account state, deliberately no test_request
-  untestable: writes real account state (creates a custom attribute); deliberately not probed blind. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: writes real account state (creates a custom attribute); deliberately not probed blind.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-- id: hunter.x.custom-attributes-update
+  docs_url: https://hunter.io/api-documentation/v2
+- id: hunter.custom-attributes-update
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: PUT
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Rename a custom lead attribute
   summary: Update the name of an existing custom lead attribute
   input:
@@ -729,20 +709,20 @@ endpoints:
         type: string
         required: true
     body:
-      name:
+      label:
         type: string
         required: false
     bodyType: json
-  untestable: requires a real custom-attribute id; mutating. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: requires a real custom-attribute id; mutating.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-- id: hunter.x.custom-attributes-delete
+  docs_url: https://hunter.io/api-documentation/v2
+- id: hunter.custom-attributes-delete
   people_data: false
   added: '2026-07-28'
   kind: account
   platform: people
   method: DELETE
-  path: /custom_attributes/{id}
+  path: /leads_custom_attributes/{id}
   name: Delete a custom lead attribute
   summary: Remove a custom lead attribute definition
   input:
@@ -750,10 +730,10 @@ endpoints:
       id:
         type: string
         required: true
-  untestable: destructive; requires a real custom-attribute id. NOTE 2026-07-31 — the family's read route GET /custom_attributes 404s with an HTML page rather than Hunter's JSON error envelope, so this write route is very likely retired too; it was not called because a write needs a real lead.
+  untestable: destructive; requires a real custom-attribute id.
   price: {value: '0', currency: USD, unit: call}
-  docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-- id: hunter.x.campaigns-list
+  docs_url: https://hunter.io/api-documentation/v2
+- id: hunter.campaigns-list
   people_data: false
   kind: account
   platform: people
@@ -778,9 +758,8 @@ endpoints:
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/hunter.x.campaigns-list.json
-  observed_time: 2.46
-- id: hunter.x.campaigns-recipients-list
+  example_response: examples/hunter.campaigns-list.json
+- id: hunter.campaigns-recipients-list
   people_data: true
   added: '2026-07-28'
   kind: account
@@ -797,7 +776,7 @@ endpoints:
   untestable: requires a real campaign id belonging to the account
   price: {value: '0', currency: USD, unit: call}
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-- id: hunter.x.campaigns-recipients-add
+- id: hunter.campaigns-recipients-add
   people_data: true
   added: '2026-07-28'
   kind: account
@@ -830,7 +809,7 @@ endpoints:
     unit: call
     note: no search/verification credit charged; consumes the account's sending quota instead
   docs_url: https://help.hunter.io/en/articles/1970956-hunter-api
-- id: hunter.x.campaigns-recipients-remove
+- id: hunter.campaigns-recipients-remove
   people_data: false
   added: '2026-07-28'
   kind: account

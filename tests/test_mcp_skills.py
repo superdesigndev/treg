@@ -200,7 +200,7 @@ async def test_skills_hidden_without_changing_tools_or_instructions(configure_sk
 @pytest.mark.parametrize("scope", ("treg:read", "treg:catalog"))
 async def test_skills_challenge_anonymous_requests_and_accept_oauth_scopes(configure_skills, version, scope):
     token = mcp_oauth.make_access_token(
-        user_id=1, org_id=1, audience=mcp_oauth.mcp_resource_url("v1"), scope=scope,
+        user_id=1, org_id=1, audience=mcp_oauth.mcp_resource_url(), scope=scope,
     )
     async with _session() as client:
         for method, params, key in (

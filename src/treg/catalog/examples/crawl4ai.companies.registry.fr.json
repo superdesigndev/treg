@@ -1,0 +1,96 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1377,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "france-company",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://recherche-entreprises.api.gouv.fr/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": null,
+  "request_id": "req_44730ae604dfd6e1",
+  "rows": [
+    {
+      "company_number": "552032534",
+      "name": "DANONE",
+      "legal_form": "SA à conseil d'administration (s.a.i.)",
+      "status": "active",
+      "registered": "1955-01-01",
+      "address": "59-61 RUE LA FAYETTE 75009 PARIS",
+      "city": "PARIS",
+      "postal_code": "75009",
+      "country": "FR",
+      "industry_code": "70.10Z",
+      "industry": "Activités des sièges sociaux",
+      "employees": null,
+      "officers": [
+        {
+          "name": "Example Officer 1",
+          "role": "Directeur Général",
+          "since": null
+        },
+        {
+          "name": "Example Officer 2",
+          "role": "Administrateur",
+          "since": null
+        },
+        "… 11 more item(s) truncated"
+      ],
+      "accounts": [
+        {
+          "currency": "EUR",
+          "net_result": 2100000000,
+          "revenue": 27376000000,
+          "year": 2025
+        }
+      ],
+      "insolvency": null,
+      "url": "https://annuaire-entreprises.data.gouv.fr/entreprise/552032534",
+      "employees_range": "1000-1999",
+      "siret": "55203253400703",
+      "trade_names": [],
+      "closed": null,
+      "marketing_opt_out": true,
+      "updated": "2026-10-20"
+    }
+  ],
+  "took_ms": 1379,
+  "tool": "france-company",
+  "usage": {
+    "credits": 0.64
+  }
+}

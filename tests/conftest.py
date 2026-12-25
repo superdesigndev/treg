@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import asyncio
 import atexit
+import contextlib
 import glob
 import hashlib
 import hmac
@@ -122,9 +123,6 @@ os.environ["TREG_ORG_FLOW_CONTROL_ENABLED"] = "false"
 os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (prod default is now False)
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
-# The production default is OFF. The established connector tests and committed route snapshots test
-# the enabled product surface; dedicated tests below also prove the disabled deployment shape.
-os.environ["TREG_CLAUDE_CONNECTOR_ENABLED"] = "true"
 for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
            "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
            "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
@@ -137,7 +135,7 @@ for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERC
 for _k in (
     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN",
     "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
-    "X_CLIENT_ID", "X_CLIENT_SECRET", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET",
+    "X_CLIENT_ID", "X_CLIENT_SECRET",
     "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
@@ -169,7 +167,7 @@ from treg import archive  # noqa: E402
 from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
-from treg.application import media as media_app  # noqa: E402
+from treg.application import callers, media as media_app  # noqa: E402
 
 
 # The OTP-start and other throttles (and the OTP codes) now live in the DB's `ephemeral` table, not in
@@ -254,6 +252,16 @@ def pause_loop_once_in_flight(stores, calls: int, seconds: float) -> None:
             return await evaluate(*args)
 
         store._client.eval = paused
+
+
+@pytest.fixture
+def redis_stall_proof(monkeypatch):
+    """For a test about what Redis answers, not about its timeouts: a paused event loop must not
+    turn an answer into "unavailable"."""
+    from treg.infra import kv
+
+    monkeypatch.setattr(kv, "_TIMEOUT_S", STALL_PROOF_TIMEOUT_S)
+    monkeypatch.setattr(kv, "_OPTIONAL_TIMEOUT_S", STALL_PROOF_TIMEOUT_S)
 
 
 def auth_digest(value: str) -> str:
@@ -566,7 +574,7 @@ async def email_code(client, email):
     return started.json().get("dev_code") or delivered[started.json()["email"]]
 
 
-async def verified_identity(client, email):
+async def _verified_login(client, email):
     """Real OTP proof, on any database."""
     import httpx
 
@@ -575,9 +583,19 @@ async def verified_identity(client, email):
         code = await email_code(client, email)
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
-        return proof.json()["token"]
+        return proof
     finally:
         client.cookies = previous_cookies
+
+
+async def verified_identity(client, email):
+    return (await _verified_login(client, email)).json()["token"]
+
+
+async def verified_session(client, email):
+    """Browser credentials for an account action, overriding the client's default bearer."""
+    proof = await _verified_login(client, email)
+    return {"X-Treg-Token": "", "Cookie": f"treg_session={proof.cookies['treg_session']}"}
 
 
 # The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
@@ -605,11 +623,20 @@ async def verified_signup(client, *, json, headers=None, cookies=None):
         json={**response.json(), "id": user_id, "email": email}, request=response.request)
 
 
+async def delete_account(client, user_id, headers):
+    """Delete an account the way staff do: suspend it and the teams it takes along, then carry out
+    the plan. Returns the DELETE's response."""
+    path = f"/admin/users/{user_id}"
+    plan = (await client.get(f"{path}/deletion-plan", headers=headers)).json()
+    for target in [path, *(f"/admin/orgs/{t['org_id']}" for t in plan["teams"])]:
+        assert (await client.post(f"{target}/suspend", headers=headers, json={"value": True})).status_code == 200
+    return await client.delete(path, headers=headers, params={"fingerprint": plan["fingerprint"]})
+
+
 async def accept_with_code(client, *, json, headers=None):
     """Redeem an invite code the way an invitee does: prove the invited email, then accept."""
-    token = await verified_identity(client, json["email"])
-    return await client.post("/invites/accept", json=json,
-                             headers={**(headers or {}), "X-Treg-Token": token})
+    session = await verified_session(client, json["email"])
+    return await client.post("/invites/accept", json=json, headers={**(headers or {}), **session})
 
 
 async def unproven_member(client, email):
@@ -668,6 +695,26 @@ def mcp_text_result(name: str, payload: dict) -> dict:
     return text
 
 
+@contextlib.contextmanager
+def statements_seen():
+    """The SQL run inside the block, in order, lower case and on one line each."""
+    from sqlalchemy import event
+
+    from treg.infra import db as infra_db
+
+    seen: list[str] = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        seen.append(" ".join(statement.lower().split()))
+
+    engine = infra_db._engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        yield seen
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+
+
 async def drain_background_writes():
     # Postgres needs a session-scoped event loop so asyncpg can safely pool connections. That also
     # lets fire-and-forget audit writes survive between tests, so drain both sides of reset_db():
@@ -684,6 +731,8 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And the caller cache's reads, which go on when the request that asked is cancelled.
+    await callers.drain()
     # And overflow's budget corrections: one still being retried belongs to the test that made it.
     from treg.application.call import overflow_budget
     await overflow_budget.drain()
@@ -779,6 +828,9 @@ def _reset_call_path_caches():
     the tables, not process memory — so a test that relays a vendor 402 would otherwise leave the
     NEXT test's tier-4 call refused with a 503 it never asked for (CI, xdist worker gw3, 2026-08-28)."""
     def _clear() -> None:
+        from treg.application import billing
+        billing._above_until.clear()
+        billing._refused_pending.clear()
         from treg.domain.capacity.view import view as capacity_view
         capacity_view.invalidate()
         capacity_view._states = {}
@@ -810,7 +862,9 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
-        # The catalog's agent verdicts: a five-minute fold of callreview, which reset_db() empties.
+        # Who a token is, for the call road: ids and tokens repeat across resets.
+        callers.clear()
+        # The catalog's agent verdicts: a cached fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
         # Who a credential is, for the catalog's daily free numbers: kept a minute on the app. A test
@@ -844,6 +898,7 @@ def posthog_events(monkeypatch):
     test can assert on the product-analytics shape of a call without the two-second flush timer."""
     from treg import analytics
     from treg.config import get_settings
+    from treg.infra import provider_call_minutes
 
     monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
     sent: list[dict] = []
@@ -853,6 +908,7 @@ def posthog_events(monkeypatch):
 
     monkeypatch.setattr(analytics, "_post", _keep)
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
     async def collect(event: str = "tool_called") -> list[dict]:
         await analytics.drain()
@@ -860,6 +916,7 @@ def posthog_events(monkeypatch):
 
     yield collect
     analytics._queue.clear()
+    provider_call_minutes._minutes.clear()
 
 
 @pytest.fixture(autouse=True)
@@ -946,7 +1003,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
     """Answer MCP's call tools without the call road. `respond(request)` gets the `httpx.Request`
     a tool built and returns the `httpx.Response` the road would have answered, or a
     `(response, outcome)` pair. Returns the calls seen, each with its `request`, the `client`
-    attribution it ran with, its `slug`, `catalog_only` and the call `variant`."""
+    attribution it ran with, its `slug` and the call `variant`."""
     import inspect
     from types import SimpleNamespace
 
@@ -954,8 +1011,8 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, catalog_only, client_name, invites=False, variant=None):
-        seen.append(SimpleNamespace(request=request, slug=grant.team, catalog_only=catalog_only, variant=variant,
+    async def run(token, grant, request, *, client_name, invites=False, variant=None, audio_limit=0):
+        seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
         if inspect.isawaitable(answer):
@@ -965,3 +1022,9 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     monkeypatch.setattr(mcp, "_run_call", run)
     return seen
+
+
+def link_answers(response) -> bool:
+    """A page answers here, or it moved to the site in front of treg.to."""
+    return response.status_code == 200 or (
+        response.status_code == 301 and response.headers["location"].startswith("https://treg.to/"))

@@ -65,11 +65,11 @@ Run `catalog_get` once per endpoint before its first call to confirm live parame
 | Amazon | `crawl4ai.amazon.product.reviews` (or `brightdata.amazon-reviews`) | `POST` | USD 0.00015 | Find ASIN via `crawl4ai.amazon.search.products`; keep `limit` ≤ 10 on Crawl4AI for speed |
 | Apple Maps | `litescrape.apple_maps.reviews` | `GET` | USD 0.00015 | Takes `muid`; returns `rating_summary` + topic scores (often 0 written rows — use for headline ratings) |
 | Walmart | `brightdata.walmart-reviews` | `POST` | USD 0.0015 / rec | US retail reviews by listing URL |
-| TikTok Shop | `tikhub.x.tiktok-shop-web-fetch-product-reviews-v2` | `GET` | USD 0.001 | Verified buyer reviews by product ID |
+| TikTok Shop | `tikhub.tiktok-shop-web-fetch-product-reviews-v2` | `GET` | USD 0.001 | Verified buyer reviews by product ID |
 | Steam | `crawl4ai.steam.app.detail` | `POST` | USD 0.00015 | Aggregate summary (`positive`, `negative`, `review_score`) — headline stats, not row-level Jev input |
 | Reddit | `crawl4ai.reddit.post.comments` | `POST` | USD 0.0009 | Product threads by URL; strip author handles |
 | YouTube | `treg.youtube.video.comments` | `POST` | from USD 0.0009 | Comments by `video_id` or `url`; relative dates parsed automatically |
-| APAC & Media | `justoneapi.taobao-get-item-comment-v3` (USD 0.0221), `tikhub.x.xiaohongshu-app-v2-get-product-reviews` (USD 0.01), `justoneapi.imdb-title-user-reviews-summary-query-v1` (USD 0.00738, summary) | `GET` | from USD 0.00738 | Taobao/Tmall, Xiaohongshu & IMDb |
+| APAC & Media | `justoneapi.taobao-get-item-comment-v3` (USD 0.0221), `tikhub.xiaohongshu-app-v2-get-product-reviews` (USD 0.01), `justoneapi.imdb-title-user-reviews-summary-query-v1` (USD 0.00738, summary) | `GET` | from USD 0.00738 | Taobao/Tmall, Xiaohongshu & IMDb |
 
 **Not live / excluded:** G2 and Capterra are not yet in the catalog — say so in one line and offer
 `treg catalog request`. Glassdoor (`crawl4ai.glassdoor.company.reviews`,

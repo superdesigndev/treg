@@ -3,8 +3,8 @@ source:
   docs: https://millionphones.com/docs
   openapi: https://millionphones.com/v1/openapi.json
   curated: '2026-11-23'
-# Credits are spent only when something is returned: a miss, a repeat of a person or company the
-# account already received, an unknown verdict, a count and the filter list are free. Most answers
+# Credits are spent only when something is returned: a miss, a repeat lookup of a person or company
+# the account already received (a repeat check is charged), an unknown verdict, a count and the filter list are free. Most answers
 # report their own charge in credits_charged; a LinkedIn phone hit, an email find and a phone check
 # do not, so a hit there settles at the listed price. Every miss is a 200.
 limits: "300 requests a minute on the Pro plan (100 on Free), across all routes except email verification; email verification (/verifyEmail) has its own counter, 2,500 a minute on treg's account. RateLimit-* headers on every answer, 429 above it."
@@ -25,7 +25,6 @@ endpoints:
     example_response: examples/millionphones.people.phone.find.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /phone
@@ -51,7 +50,6 @@ endpoints:
     example_response: examples/millionphones.people.contact.get.json
     domain: contacts
     capability: people.contact.get
-    platform: people
     scope: any_account
     method: GET
     path: /person
@@ -80,7 +78,6 @@ endpoints:
     example_response: examples/millionphones.people.email.find.json
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /email
@@ -100,7 +97,6 @@ endpoints:
     example_response: examples/millionphones.people.contact.verify.json
     domain: contacts
     capability: people.contact.verify
-    platform: people
     scope: any_account
     method: GET
     path: /verifyPhone
@@ -113,7 +109,7 @@ endpoints:
       note: "Only first-party verified records answer verified or invalid; a person known only from community-tier data answers unknown."
     test_request:
       queryParams: {social_url: williamhgates, phone_number: '+15555550100'}
-    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit for a verified or invalid answer; unknown and a repeat for the same profile are free."}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "1 credit for a verified or invalid answer, a repeat check of the same profile included; unknown is free."}
     provenance: {source: docs, source_url: 'https://millionphones.com/docs', checked: '2026-11-23', confidence: documented}
     miss: {when: {path: response.status, op: equals, value: unknown}}
     note: "A person known only from community-tier data answers unknown; the 1-credit verdict price is the documented one."
@@ -124,7 +120,6 @@ endpoints:
     example_response: examples/millionphones.people.email.verify.json
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /verifyEmail
@@ -145,7 +140,6 @@ endpoints:
     example_response: examples/millionphones.people.search.count.json
     domain: people
     capability: people.search.count
-    platform: people
     scope: any_account
     method: GET
     path: /search/count
@@ -170,7 +164,6 @@ endpoints:
     example_response: examples/millionphones.people.search.filters.json
     domain: people
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: GET
     path: /search/filters
@@ -187,7 +180,6 @@ endpoints:
     example_response: examples/millionphones.companies.search.json
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /company

@@ -1,6 +1,35 @@
 import { expect, test, type Page } from '@playwright/test'
 import { json, signIn } from './helpers'
 
+test('CLI login never selects a suspended team or treats it as a new account', async ({ page }) => {
+  await signIn(page, 'cli-picker', 'Active team')
+  const { login_id, code } = await (await page.request.post('/auth/cli/start')).json()
+  const { email, orgs: [active] } = await (await page.request.get('/auth/cli/orgs')).json()
+  const paused = { ...active, slug: 'paused', name: 'Paused team', suspended: true }
+  let orgs = [paused]
+  await page.route('**/auth/cli/orgs', route => route.fulfill(json({ email, orgs })))
+  const picker = page.locator('#orgpick')
+  for (const teams of [[paused], [paused, { ...paused, slug: 'other', name: 'Other team' }]]) {
+    orgs = teams
+    await page.goto(`/login?cli=${login_id}`)
+    await expect(picker).toContainText('No active team available')
+    await expect(picker.locator('#newteam, .primary')).toHaveCount(0)
+    await expect(picker.getByRole('button', { name: /Suspended/, disabled: true })).toHaveCount(teams.length)
+  }
+
+  orgs = [active, paused]
+  await page.reload()
+  await expect(picker.locator('.primary')).toContainText(active.name)
+  const disabled = picker.getByRole('button', { name: /Suspended/ })
+  await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveJSProperty('onclick', null)
+  await page.locator('#paircode').fill(code)
+  await picker.getByRole('button', { name: /Active team/ }).click()
+  await expect(page.getByText('Return to your terminal.', { exact: false })).toBeVisible()
+  const result = await (await page.request.get(`/auth/cli/poll?login_id=${login_id}`)).json()
+  expect(result.active_org).toBe(active.slug)
+})
+
 async function switchTo(page: Page, team: string) {
   await page.getByRole('button', { name: 'Teams' }).click()
   const switchButton = page.getByRole('button', { name: 'Switch', exact: true })
@@ -43,6 +72,27 @@ test('a slow answer for the team you left never replaces the team you switched t
   await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
   await expect(page.getByRole('button', { name: 'Teams' })).toContainText('Second team')
   await expect(page.getByText('first-team-only')).toHaveCount(0)
+})
+
+test("the team's daily spend limit saves, survives a reload and clears", async ({ page }) => {
+  await signIn(page, 'team-spend-limit')
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button', { name: 'Team', exact: true }).click()
+  await page.getByRole('button', { name: 'Team settings' }).click()
+  const limit = page.getByRole('spinbutton', { name: 'Team daily spend limit in USD' })
+  const save = limit.locator('xpath=following-sibling::button[1]')
+  await expect(save).toHaveText('Save')
+  for (const [typed, shown, micro] of [['5', 'now $5.00', 5_000_000], ['', 'now no limit', 0]] as const) {
+    await limit.fill(typed)
+    const saved = page.waitForResponse(response => /^\/orgs\/\d+\/settings$/.test(new URL(response.url()).pathname)
+      && response.request().method() === 'PATCH')
+    await save.click()
+    const response = await saved
+    expect(response.ok()).toBe(true)
+    expect(response.request().postDataJSON()).toEqual({ daily_cap_micro: micro })
+    await expect(page.getByText(shown)).toBeVisible()
+    await page.reload()
+    await expect(page.getByText(shown)).toBeVisible()
+  }
 })
 
 test('a member with no daily cap reads as no limit, a cap can be set and cleared, spend waits for the rollup, and tabs live in the address', async ({ page }) => {

@@ -34,16 +34,14 @@ endpoints:
 - id: youtube.youtube-captions-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /upload/youtube/v3/captions
   name: "Upload a caption track to your YouTube video"
   summary: captions.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '400 quota units per call (default project allowance: 10,000 units/day)'
@@ -74,16 +72,14 @@ endpoints:
 - id: youtube.youtube-captions-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /upload/youtube/v3/captions
   name: "Update a caption track on your YouTube video"
   summary: captions.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '450 quota units per call (default project allowance: 10,000 units/day)'
@@ -114,16 +110,14 @@ endpoints:
 - id: youtube.youtube-channelbanners-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /upload/youtube/v3/channelBanners/insert
   name: "Upload a banner image for your YouTube channel"
   summary: channelBanners.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -150,16 +144,14 @@ endpoints:
 - id: youtube.youtube-playlistimages-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /upload/youtube/v3/playlistImages
   name: "Upload a cover image for your YouTube playlist"
   summary: playlistImages.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -186,16 +178,14 @@ endpoints:
 - id: youtube.youtube-playlistimages-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /upload/youtube/v3/playlistImages
   name: "Update your YouTube playlist's cover image"
   summary: playlistImages.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -218,16 +208,14 @@ endpoints:
 - id: youtube.youtube-watermarks-set
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /upload/youtube/v3/watermarks/set
   name: "Upload and set your YouTube channel watermark image"
   summary: watermarks.set — Allows upload of watermark image and setting it for a channel.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -249,16 +237,14 @@ endpoints:
 - id: youtube.youtube-abusereports-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/abuseReports
   name: "File an abuse report on YouTube"
   summary: abuseReports.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -276,16 +262,14 @@ endpoints:
       note: JSON body — the AbuseReport resource; see the method's API reference for its fields
 - id: youtube.youtube-activities-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/activities
   name: "List a YouTube channel's recent activities"
   summary: activities.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -325,16 +309,14 @@ endpoints:
 - id: youtube.youtube-captions-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/captions
   name: "Delete a caption track from your YouTube video"
   summary: captions.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -354,16 +336,14 @@ endpoints:
         note: '*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request''s authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is inte'
 - id: youtube.youtube-captions-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/captions
   name: "List a YouTube video's caption tracks by video id"
   summary: captions.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -392,16 +372,14 @@ endpoints:
         note: Returns the captions for the specified video.
 - id: youtube.youtube-captions-download
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/captions/{id}
   name: "Download a YouTube caption track by caption id"
   summary: captions.download — Downloads a caption track.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '200 quota units per call (default project allowance: 10,000 units/day)'
@@ -432,16 +410,14 @@ endpoints:
 - id: youtube.youtube-channelsections-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/channelSections
   name: "Delete a section from your YouTube channel page"
   summary: channelSections.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -457,16 +433,14 @@ endpoints:
         note: '*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request''s authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is inte'
 - id: youtube.youtube-channelsections-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/channelSections
   name: "List a YouTube channel's page sections"
   summary: channelSections.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -500,16 +474,14 @@ endpoints:
 - id: youtube.youtube-channelsections-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/channelSections
   name: "Add a section to your YouTube channel page"
   summary: channelSections.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -536,16 +508,14 @@ endpoints:
 - id: youtube.youtube-channelsections-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/channelSections
   name: "Update a section on your YouTube channel page"
   summary: channelSections.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -568,16 +538,14 @@ endpoints:
 - id: youtube.youtube-channels-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/channels
   name: "Update your YouTube channel settings"
   summary: channels.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -600,16 +568,14 @@ endpoints:
 - id: youtube.youtube-commentthreads-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/commentThreads
   name: "Post a top-level comment thread on YouTube"
   summary: commentThreads.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -629,16 +595,14 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/comments
   name: "Delete a YouTube comment"
   summary: comments.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -651,16 +615,14 @@ endpoints:
 - id: youtube.youtube-comments-list
   people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/comments
   name: "List YouTube comments by id or parent comment id"
   summary: comments.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -699,16 +661,14 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/comments
   name: "Reply to a YouTube comment"
   summary: comments.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -728,16 +688,14 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/comments
   name: "Update your YouTube comment"
   summary: comments.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -757,16 +715,14 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/comments/markAsSpam
   name: "Flag YouTube comments as spam"
   summary: comments.markAsSpam — Expresses the caller's opinion that one or more comments should be flagged as spam.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -781,16 +737,14 @@ endpoints:
   people_data: false
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/comments/setModerationStatus
   name: "Set moderation status of YouTube comments"
   summary: comments.setModerationStatus — Sets the moderation status of one or more comments.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -817,16 +771,14 @@ endpoints:
 - id: youtube.youtube-i18nlanguages-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/i18nLanguages
   name: "List YouTube interface languages"
   summary: i18nLanguages.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -843,16 +795,14 @@ endpoints:
 - id: youtube.youtube-i18nregions-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/i18nRegions
   name: "List YouTube content regions"
   summary: i18nRegions.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -869,16 +819,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/liveBroadcasts
   name: "Delete your YouTube live broadcast"
   summary: liveBroadcasts.delete — Delete a given broadcast.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -899,16 +847,14 @@ endpoints:
         note: This parameter can only be used in a properly authorized request. *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required whe
 - id: youtube.youtube-livebroadcasts-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/liveBroadcasts
   name: "List your YouTube live broadcasts"
   summary: liveBroadcasts.list — Retrieve the list of broadcasts associated with the given channel.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -964,16 +910,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveBroadcasts
   name: "Create a YouTube live broadcast"
   summary: liveBroadcasts.insert — Inserts a new stream for the authenticated user.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1000,16 +944,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/liveBroadcasts
   name: "Update your YouTube live broadcast settings"
   summary: liveBroadcasts.update — Updates an existing broadcast for the authenticated user.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1036,16 +978,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-bind
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveBroadcasts/bind
   name: "Bind a YouTube live broadcast to a stream"
   summary: liveBroadcasts.bind — Bind a broadcast to a stream.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1075,16 +1015,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-insertcuepoint
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveBroadcasts/cuepoint
   name: "Insert a cuepoint into your YouTube live broadcast"
   summary: liveBroadcasts.insertCuepoint — Insert cuepoints in a broadcast
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1115,16 +1053,14 @@ endpoints:
 - id: youtube.youtube-livebroadcasts-transition
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveBroadcasts/transition
   name: "Transition your YouTube live broadcast status"
   summary: liveBroadcasts.transition — Transition a broadcast to a given status.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1159,16 +1095,14 @@ endpoints:
 - id: youtube.youtube-livechatbans-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/liveChat/bans
   name: "Lift a YouTube live chat ban"
   summary: liveChatBans.delete — Deletes a chat ban.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1181,16 +1115,14 @@ endpoints:
 - id: youtube.youtube-livechatbans-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveChat/bans
   name: "Ban a user from your YouTube live chat"
   summary: liveChatBans.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1209,16 +1141,14 @@ endpoints:
 - id: youtube.youtube-livechatmessages-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/liveChat/messages
   name: "Delete a YouTube live chat message"
   summary: liveChatMessages.delete — Deletes a chat message.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1231,16 +1161,14 @@ endpoints:
 - id: youtube.youtube-livechatmessages-list
   people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/liveChat/messages
   name: "List YouTube live chat messages by chat id"
   summary: liveChatMessages.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -1274,16 +1202,14 @@ endpoints:
 - id: youtube.youtube-livechatmessages-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveChat/messages
   name: "Post a message to a YouTube live chat"
   summary: liveChatMessages.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1302,16 +1228,14 @@ endpoints:
 - id: youtube.youtube-youtube-v3-livechat-messages-stream
   people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/liveChat/messages/stream
   name: "Stream YouTube live chat messages by chat id"
   summary: messages.stream — Allows a user to load live chat through a server-streamed RPC.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1345,16 +1269,14 @@ endpoints:
 - id: youtube.youtube-livechatmessages-transition
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveChat/messages/transition
   name: "Transition a YouTube live chat event"
   summary: liveChatMessages.transition — Transition a durable chat event.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1375,16 +1297,14 @@ endpoints:
 - id: youtube.youtube-livechatmoderators-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/liveChat/moderators
   name: "Remove a moderator from your YouTube live chat"
   summary: liveChatModerators.delete — Deletes a chat moderator.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1396,16 +1316,14 @@ endpoints:
         required: true
 - id: youtube.youtube-livechatmoderators-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/liveChat/moderators
   name: "List moderators of your YouTube live chat"
   summary: liveChatModerators.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -1431,16 +1349,14 @@ endpoints:
 - id: youtube.youtube-livechatmoderators-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveChat/moderators
   name: "Add a moderator to your YouTube live chat"
   summary: liveChatModerators.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1459,16 +1375,14 @@ endpoints:
 - id: youtube.youtube-livestreams-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/liveStreams
   name: "Delete your YouTube live stream"
   summary: liveStreams.delete — Deletes an existing stream for the authenticated user.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1488,16 +1402,14 @@ endpoints:
         note: This parameter can only be used in a properly authorized request. *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required whe
 - id: youtube.youtube-livestreams-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/liveStreams
   name: "List your YouTube live streams"
   summary: liveStreams.list — Retrieve the list of streams associated with the given channel. --
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -1534,16 +1446,14 @@ endpoints:
 - id: youtube.youtube-livestreams-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/liveStreams
   name: "Create a YouTube live stream"
   summary: liveStreams.insert — Inserts a new stream for the authenticated user.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1570,16 +1480,14 @@ endpoints:
 - id: youtube.youtube-livestreams-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/liveStreams
   name: "Update your YouTube live stream settings"
   summary: liveStreams.update — Updates an existing stream for the authenticated user.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1606,21 +1514,18 @@ endpoints:
 - id: youtube.youtube-members-list
   people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/members
   name: "List a YouTube channel's members"
   summary: members.list — Retrieves a list of members that match the request criteria for a channel.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
   docs_url: https://developers.google.com/youtube/v3/docs
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: youtube.channel-memberships.creator'
   input:
     queryParams:
       filterByMemberChannelId:
@@ -1653,21 +1558,18 @@ endpoints:
         note: The *part* parameter specifies the member resource parts that the API response will include. Set the parameter value to snippet.
 - id: youtube.youtube-membershipslevels-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/membershipsLevels
   name: "List your YouTube membership pricing levels"
   summary: membershipsLevels.list — Retrieves a list of all pricing levels offered by a creator to the fans.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
   docs_url: https://developers.google.com/youtube/v3/docs
-  scope_gap: 'treg''s OAuth app does not request this; needs one of: youtube.channel-memberships.creator'
   input:
     queryParams:
       part:
@@ -1677,16 +1579,14 @@ endpoints:
 - id: youtube.youtube-playlistimages-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/playlistImages
   name: "Delete your YouTube playlist's cover image"
   summary: playlistImages.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1703,16 +1603,14 @@ endpoints:
         note: '*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request''s authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is inte'
 - id: youtube.youtube-playlistimages-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/playlistImages
   name: "List a YouTube playlist's cover images"
   summary: playlistImages.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -1746,16 +1644,14 @@ endpoints:
 - id: youtube.youtube-playlistitems-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/playlistItems
   name: "Remove a video from your YouTube playlist"
   summary: playlistItems.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1772,16 +1668,14 @@ endpoints:
 - id: youtube.youtube-playlistitems-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/playlistItems
   name: "Add a video to your YouTube playlist"
   summary: playlistItems.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1804,16 +1698,14 @@ endpoints:
 - id: youtube.youtube-playlistitems-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/playlistItems
   name: "Update a video entry in your YouTube playlist"
   summary: playlistItems.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1836,16 +1728,14 @@ endpoints:
 - id: youtube.youtube-playlists-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/playlists
   name: "Delete your YouTube playlist"
   summary: playlists.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1861,16 +1751,14 @@ endpoints:
         note: '*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request''s authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is inte'
 - id: youtube.youtube-playlists-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/playlists
   name: "List a channel's YouTube playlists"
   summary: playlists.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -1916,16 +1804,14 @@ endpoints:
 - id: youtube.youtube-playlists-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/playlists
   name: "Create a YouTube playlist"
   summary: playlists.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1952,16 +1838,14 @@ endpoints:
 - id: youtube.youtube-playlists-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/playlists
   name: "Update your YouTube playlist details"
   summary: playlists.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -1984,16 +1868,14 @@ endpoints:
 - id: youtube.youtube-subscriptions-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/subscriptions
   name: "Unsubscribe from a YouTube channel"
   summary: subscriptions.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2005,16 +1887,14 @@ endpoints:
         required: true
 - id: youtube.youtube-subscriptions-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/subscriptions
   name: "List YouTube channel subscriptions"
   summary: subscriptions.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2076,16 +1956,14 @@ endpoints:
 - id: youtube.youtube-subscriptions-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/subscriptions
   name: "Subscribe to a YouTube channel"
   summary: subscriptions.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2103,16 +1981,14 @@ endpoints:
       note: JSON body — the Subscription resource; see the method's API reference for its fields
 - id: youtube.youtube-superchatevents-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/superChatEvents
   name: "List Super Chat events on your YouTube channel"
   summary: superChatEvents.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2138,16 +2014,14 @@ endpoints:
 - id: youtube.youtube-tests-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/tests
   name: "Run a YouTube connectivity test call"
   summary: tests.insert — POST method.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2171,16 +2045,14 @@ endpoints:
 - id: youtube.youtube-thirdpartylinks-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/thirdPartyLinks
   name: "Delete a third-party link from your YouTube channel"
   summary: thirdPartyLinks.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2209,16 +2081,14 @@ endpoints:
         - channelToAffiliateProgramLink
 - id: youtube.youtube-thirdpartylinks-list
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/thirdPartyLinks
   name: "List third-party links on your YouTube channel"
   summary: thirdPartyLinks.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2248,16 +2118,14 @@ endpoints:
 - id: youtube.youtube-thirdpartylinks-insert
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/thirdPartyLinks
   name: "Create a third-party link on your YouTube channel"
   summary: thirdPartyLinks.insert — Inserts a new resource into this collection.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2280,16 +2148,14 @@ endpoints:
 - id: youtube.youtube-thirdpartylinks-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/thirdPartyLinks
   name: "Update a third-party link on your YouTube channel"
   summary: thirdPartyLinks.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2312,16 +2178,14 @@ endpoints:
 - id: youtube.youtube-videoabusereportreasons-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/videoAbuseReportReasons
   name: "List YouTube video abuse report reasons"
   summary: videoAbuseReportReasons.list — Retrieves a list of resources, possibly filtered.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2338,16 +2202,14 @@ endpoints:
 - id: youtube.youtube-videocategories-list
   added: '2026-07-28'
   kind: utility
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/videoCategories
   name: "List YouTube video categories by region"
   summary: videoCategories.list — Retrieves a list of resources, possibly filtered.
   scope: any_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2370,16 +2232,14 @@ endpoints:
         required: false
 - id: youtube.youtube-videotrainability-get
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/videoTrainability
   name: "Check a YouTube video's trainability status"
   summary: videoTrainability.get — Returns the trainability status of a video.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2393,16 +2253,14 @@ endpoints:
 - id: youtube.youtube-videos-delete
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: DELETE
   path: /youtube/v3/videos
   name: "Delete your YouTube video"
   summary: videos.delete — Deletes a resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2419,16 +2277,14 @@ endpoints:
 - id: youtube.youtube-videos-update
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: PUT
   path: /youtube/v3/videos
   name: "Update your YouTube video's metadata"
   summary: videos.update — Updates an existing resource.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2450,16 +2306,14 @@ endpoints:
       note: JSON body — the Video resource; see the method's API reference for its fields
 - id: youtube.youtube-videos-getrating
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/videos/getRating
   name: "Your ratings on YouTube videos by video id"
   summary: videos.getRating — Retrieves the ratings that the authorized user gave to a list of specified videos.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '1 quota unit per call (default project allowance: 10,000 units/day)'
@@ -2476,16 +2330,14 @@ endpoints:
 - id: youtube.youtube-videos-rate
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/videos/rate
   name: "Like, dislike or unrate a YouTube video"
   summary: videos.rate — Adds a like or dislike rating to a video or removes a rating from a video.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2505,16 +2357,14 @@ endpoints:
 - id: youtube.youtube-videos-reportabuse
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/videos/reportAbuse
   name: "Report a YouTube video for abuse"
   summary: videos.reportAbuse — Report abuse for a video.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2532,16 +2382,14 @@ endpoints:
       note: JSON body — the VideoAbuseReport resource; see the method's API reference for its fields
 - id: youtube.youtube-videos-batchgetstats
   added: '2026-07-28'
-  tier: extended
   platform: youtube
   method: GET
   path: /youtube/v3/videos:batchGetStats
   name: "Batch stats for your YouTube videos by video ids"
   summary: videos.batchGetStats — Retrieves a batch of VideoStat resources, possibly filtered. BatchGetStats is intentionally not atomic to provide a better user experience.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'
@@ -2563,16 +2411,14 @@ endpoints:
 - id: youtube.youtube-watermarks-unset
   added: '2026-07-28'
   kind: action
-  tier: extended
   platform: youtube
   method: POST
   path: /youtube/v3/watermarks/unset
   name: "Remove your YouTube channel's watermark image"
   summary: watermarks.unset — Allows removal of channel watermark.
   scope: own_account
-  cost:
-    type: free
-    value: 0
+  price:
+    value: '0'
     currency: USD
     unit: call
     note: '50 quota units per call (default project allowance: 10,000 units/day)'

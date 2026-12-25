@@ -1,7 +1,6 @@
 {
   "id": "example-request-id",
   "credits_used": 20,
-  "credits_remaining": 9000,
   "organization_id": 1726684,
   "organization_slug": "sumble",
   "business_functions": [

@@ -122,6 +122,16 @@ again, on the channel its config names, and never falls back to the Python CLI.
   migrates). Fields this version does not know are kept in their order, so a newer writer's
   additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
   admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
+- **Sign-in and key refusals (binary only).** The frozen Python CLI saves before its best-effort
+  team lookup. The binary verifies `--token` with `/auth/me` and keeps interactive credentials
+  in memory through team selection. Login requests use only the new credential or session,
+  even with `TREG_TOKEN` or a previous login. Email and GitHub list teams with the bootstrap
+  token and exchange the fresh session cookie for an active Default key. Only a successful empty
+  list clears the old team and saves a teamless credential. A failed lookup or exchange leaves
+  the config untouched. Browser pairing accepts the polled token if an older registry lacks
+  `/auth/cli-token` (404). A refused current key carries the registry's recovery hint through
+  `whoami`, team commands and MCP installation. `org use` distinguishes a rejected current key
+  from a disabled destination key. Neither refusal changes the active team.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,
@@ -134,6 +144,9 @@ again, on the channel its config names, and never falls back to the Python CLI.
   JSON and shows `daily_free` only under `--json`.
 - **GitHub device sign-in (binary only).** `treg login --github [--source NAME]` exists only in the
   binary; it prints GitHub's code, opens `github.com/login/device` and polls at GitHub's interval.
+  With `--source`, a person still without a team gets a first one, named after their email, or "My
+  team" when the registry refuses that name as reserved: the tool that started the sign-in copies
+  the saved token, and a token without a team cannot call.
 - **Requests.** `api/url.go` reproduces httpx's encoding, the only one the registry and every
   upstream behind `/call/` have seen: dot segments resolved after the path joins the base URL,
   existing `%XX` kept, everything outside httpx's `PATH_SAFE` percent-encoded; the query is
@@ -160,8 +173,12 @@ again, on the channel its config names, and never falls back to the Python CLI.
   tests and the call parity suite check both forms.
 - **Views.** Bare `treg`, `catalog`, `balance` and `feedback get` send `X-Treg-View: 1` and print
   the registry's `text`; `--json` prints its `data` ([api](api.md), "Views"). A registry without
-  views gets its JSON printed and one stderr line saying so. The client prints only what the
+  views gets its JSON printed and one stderr line saying so. Catalog search sends
+  `X-Treg-Catalog-Output` (`text` or `json`) to distinguish which half it will print. The client prints only what the
   registry cannot know: the `treg:` line (version and path) and a `registry:` line off treg.to.
+  The `balance` view prints `signup_credit_note` when the registry sends it (an owner whose account
+  was left without signup credit, on a team with nothing to spend); the frozen Python CLI builds its own text
+  and shows that member only under `--json`.
 - **`call --await`** follows the registry's task (`/tasks/{call_id}`, [tasks](../architecture/tasks.md))
   and never reads `X-Treg-Async` itself; a registry without the task endpoint gets exit 1 naming it and the registry release that has it.
 - **Bodies and files.** JSON is `encoding/json/v2`, and `internal/ojson` the values whose member
@@ -179,15 +196,21 @@ again, on the channel its config names, and never falls back to the Python CLI.
   normalized.
   `treg host` takes the media type from the extension: its own table for the image, audio and video
   formats vendors fetch, else the system's (`mime.TypeByExtension`).
+- **Agent key rotation (`org agent-new`).** Omitted settings take the registry defaults on creation and
+  stay unchanged on rotation. The frozen Python CLI always sends a role, daily call cap, local-run
+  setting and tool access. Without a tool flag, the binary omits `tool_access` on Enter or when
+  there is no terminal. Choosing all tools sends `null`, choosing none sends `[]`, and
+  cancelling stops the command before it creates or rotates a key.
 - **Prompts.** A command asks only where the Python CLI asks, and only a person at a terminal
   (`internal/prompt`): the tool-access checklist of `org agent-new`, a pasted key read without echo
-  from the controlling terminal, the auto top-up consent. Without a terminal the access is every
-  tool, a pasted-key connect needs `--key-stdin`, and the consent is no, even for a `y` piped in;
-  no command reads an agent's idle pipe.
+  from the controlling terminal, the auto top-up consent. Without a terminal a pasted-key connect
+  needs `--key-stdin` and the consent is no, even for a `y` piped in. No command reads an agent's
+  idle pipe.
 - **Commands only the binary has.** `treg mark` and `treg review --rows`
   ([feedback](../architecture/feedback.md), "Call marks" and "Call reviews"). The binary sends
-  `X-Treg-Hints: review,mark,feedback`. It prints the registry's `X-Treg-Hint-Text` when sent
-  (under `--json`, `_treg.hint_text`) and uses built-in review and feedback lines otherwise.
+  `X-Treg-Hints: review,mark,feedback,notice`. It prints the registry's `X-Treg-Hint-Text` when sent
+  (under `--json`, `_treg.hint_text`), as `user_notice: ...` when `X-Treg-Hint-Audience` is `user`
+  (`_treg.user_notice`), and uses built-in review and feedback lines otherwise.
   The frozen Python CLI sends no declaration and prints its own review and feedback lines.
 - **`treg --skill` (binary only)** prints the registry's current `/skill.md` and writes nothing, for an
   agent with no copy or an old one: an installed copy is refreshed only by the installer, `treg update`

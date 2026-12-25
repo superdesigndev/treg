@@ -19,6 +19,7 @@ import json
 import math
 import re
 import shlex
+from bisect import bisect_right
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
@@ -102,6 +103,18 @@ class EndpointIndex(dict):
         return row if row is not None else super().get(self._aliases.get(key), default)
 
 
+def _by_capability(endpoints: Iterable[dict], adapters: dict) -> dict[str, list[dict]]:
+    """capability -> the rows that serve it, in catalog order: a row's own capability, and any other
+    its adapter was verified for."""
+    serving: dict[str, list[dict]] = {}
+    for e in endpoints:
+        adapter = adapters.get(e["id"])
+        for capability in {e["capability"], *(adapter.verified_capabilities if adapter else ())}:
+            if capability:
+                serving.setdefault(capability, []).append(e)
+    return serving
+
+
 @dataclass(frozen=True)
 class Catalog:
     fx: dict[str, float] = field(default_factory=dict)           # currency -> USD rate (fx.yaml)
@@ -109,6 +122,8 @@ class Catalog:
     # Credits are PROVIDER-scoped, never a currency: one scrapecreators credit and one lusha credit
     # are unrelated, so this cannot live in `fx` alongside CNY.
     credit_rates: dict[str, float | None] = field(default_factory=dict)
+    # service -> meter -> the day its rate was confirmed; the meter of a credit is "".
+    rates_checked: dict[str, dict[str, str]] = field(default_factory=dict)
     # service -> {"usd", "fee_usd_month"} for rates TREG SET (fx.yaml `kind: treg_shared_plan`).
     # Kept separately because two consumers need the distinction: the reconcile recovery report
     # computes fee-vs-collected from it, and any surface explaining provenance must say whose price
@@ -137,11 +152,15 @@ class Catalog:
     # lazy per-instance search index (see _search_fields) — never part of identity or repr
     _search_fields: list | None = field(default=None, init=False, repr=False, compare=False)
     _compared: dict | None = field(default=None, init=False, repr=False, compare=False)  # see compared()
+    _search_text: list | None = field(default=None, init=False, repr=False, compare=False)  # see _search_text()
     # lazy per-instance find index (see find_recall.index) — same pattern as _search_fields
     _find_index: object | None = field(default=None, init=False, repr=False, compare=False)
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
     _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
+    _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
+    _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
+    _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
     # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
@@ -162,17 +181,35 @@ class Catalog:
         ids = set(endpoint_ids)
         return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
 
+    def kinds_recorded_as(self, kind: str) -> list[str]:
+        """Every kind rows of this resource kind may be stored under: a job kind (`poll:<id>`,
+        `fetch:<id>`) names a tool, so it is also stored under that tool's former ids."""
+        verb, _, endpoint_id = kind.partition(":")
+        if verb not in ("poll", "fetch") or not endpoint_id:
+            return [kind]
+        return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
+
     def for_capability(self, capability: str) -> list[dict]:
-        return [e for e in self.endpoints if capability and (
-            e["capability"] == capability or
-            (e["id"] in self.adapters and capability in self.adapters[e["id"]].verified_capabilities)
-        )]
+        if self._capability_rows is None:
+            object.__setattr__(self, "_capability_rows", _by_capability(self.endpoints, self.adapters))
+        return list(self._capability_rows.get(capability, ()))
 
     def for_platform(self, slug: str) -> list[dict]:
         return [e for e in self.endpoints if e["platform"] == slug]
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        """True when every row of the provider says `response_retention: forbidden`: no answer of
+        that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
+        if self._retention_forbidden is None:
+            rows: dict[str, list[bool]] = {}
+            for e in self.by_id.values():
+                rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
+            object.__setattr__(self, "_retention_forbidden",
+                               frozenset(p for p, flags in rows.items() if all(flags)))
+        return bool(service) and service in self._retention_forbidden
 
     def platform_accounts(self) -> dict[str, frozenset[str]]:
         """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
@@ -186,6 +223,21 @@ class Catalog:
                     named.setdefault(e["provider"], set()).add(e["platform_account"])
             object.__setattr__(self, "_platform_accounts", {k: frozenset(v) for k, v in named.items()})
         return self._platform_accounts
+
+    def async_references(self, provider: str | None, endpoint_id: str | None) -> list[tuple[str, dict]]:
+        """How the provider's async descriptors name this tool: ("poll" | "fetch", the parameter that
+        carries the job's id) for each, in catalog order. Empty when no job is read through it."""
+        if self._async_references is None:
+            found: dict[tuple, list[tuple[str, dict]]] = {}
+            for e in self.endpoints:
+                descriptor = e.get("async") or {}
+                poll, result = descriptor.get("poll") or {}, descriptor.get("result") or {}
+                for kind, target, param in (("poll", poll.get("endpoint"), poll.get("param")),
+                                            ("fetch", result.get("fetch"), result.get("fetch_param"))):
+                    if target and isinstance(param, dict):
+                        found.setdefault((e.get("provider"), target), []).append((kind, param))
+            object.__setattr__(self, "_async_references", found)
+        return list(self._async_references.get((provider, endpoint_id), ()))
 
     def compared(self) -> dict[tuple[str, str], frozenset[str]]:
         """The capabilities worth a comparison, (platform, capability) -> its providers: at least two
@@ -236,6 +288,10 @@ class Catalog:
         usd = (round(value * rate / per, 9)
                if isinstance(value, (int, float)) and rate is not None and per > 0 else None)
         out = {**cost, "usd": usd}
+        meter = str(cost.get("unit")) if cur == "unit" else "" if cur == "credit" else None
+        rate_checked = self.rates_checked.get(provider or "", {}).get(meter)
+        if usd and rate_checked and cost.get("checked"):
+            out["checked"] = max(str(cost["checked"]), rate_checked)
         # Optional presentation metadata describes the charge unit without changing billing.
         display = cost.get("display") or {}
         if usd is not None and display:
@@ -387,22 +443,6 @@ def _with_query_params(input_schema: object, shared: dict) -> dict:
     return inp
 
 
-def effective_async_descriptor(default: object, override: object = None) -> object:
-    """The descriptor an endpoint actually follows: its own block, else the provider file's default.
-
-    An endpoint block REPLACES the provider default wholesale - a descriptor is one protocol, and
-    a protocol that differs in one axis (MiniMax v2 versus v1) differs in its poll target, status
-    vocabulary and result location together, so a field-wise merge only ever produced descriptors
-    nobody had written down. ``false`` is the explicit opt-out for utility and synchronous rows
-    sharing a file with async submissions; absence means inherit. Non-mapping values pass through
-    for the validator to reject."""
-    if override is False:
-        return None
-    if override is None:
-        return default
-    return override
-
-
 def _table_floor(cost: object, input_schema: object) -> float | None:
     """The cheapest price a `cost.table` can produce, in the table's own currency: the smallest
     row value, a `times` row taken at its field's declared minimum (or 1). Display only - reserve
@@ -522,8 +562,7 @@ def configure_table_price(price: Callable[[dict, dict], object]) -> None:
 
 
 def _table_default(ep: dict) -> float | None:
-    table = (ep.get("price") or {}).get("table") if schema.v2.is_v2(ep) else (ep.get("cost") or {}).get("table")
-    if not isinstance(table, list):
+    if (ep.get("price") or {}).get("table") is None:
         return None
     value = _table_price(ep, default_request(ep))
     return None if value is None else float(value)
@@ -610,46 +649,20 @@ def _parse(directory: Path) -> Catalog:
         for raw in doc["endpoints"]:
             raw = schema.merge(raw, defaults.get(provider))
             row = schema.parse_row(raw, path.name)
-            v2 = isinstance(row, schema.V2Row)
             if "cache" not in raw and meta.get("cache") is not None:
                 raw = {**raw, "cache": meta["cache"]}
             if "response_retention" not in raw and doc.get("response_retention") is not None:
                 raw = {**raw, "response_retention": doc["response_retention"]}
-            # Same inheritance for the provider's SUCCESS rule. A vendor's "HTTP 200 always, read
-            # `code`" convention is one fact about the whole provider, and stating it per endpoint
-            # means an ingest that adds routes silently ships them without one, and settle.py bills
-            # the estimate when it cannot tell a failure from a hit.
-            if "expect" not in raw and doc.get("expect") is not None:
-                if v2:
-                    raise schema.CatalogSchemaError(
-                        f"{path.name}:{raw['id']}: a v2 row cannot inherit the header's expect in "
-                        "today's spelling; declare its own or move the header's into defaults")
-                raw = {**raw, "expect": doc["expect"]}
             if provider in provider_query_params:
                 raw = {**raw, "input": _with_query_params(raw.get("input"), provider_query_params[provider])}
-            effective_async = effective_async_descriptor(
-                doc.get("async"), False if v2 and "async" in raw and raw["async"] is None else raw.get("async"))
-            if effective_async is not None:
-                raw = {**raw, "async": effective_async}
+            ep = {**_normalize(raw, provider, directory), "tier": doc_tier[path]}
+            ep.update(schema.served(row, ep["input"]))
             # A price table's floor rides with the cost so every price surface can show the honest
             # range instead of the fallback ceiling alone (cost_view derives `usd_min` from it).
-            floor = _table_floor(raw.get("cost"), raw.get("input"))
-            if floor is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_min": floor}}
-            span = _table_rate(raw.get("cost"))
-            if span is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_rate": list(span[:2]),
-                                        "table_rate_unit": span[2]}}
-            if v2:
-                kept = {k: v for k, v in raw.items() if k not in schema.v2.RESOLVED_KEYS}
-                ep = {**_normalize(kept, provider, directory), "tier": doc_tier[path]}
-                ep.update(schema.served(row, ep["input"]))
-                if (floor := _table_floor(schema.v2.floor_rows(ep["price"], ep["input"]), ep["input"])) is not None:
-                    ep["cost"]["table_min"] = floor
-                if (span := _table_rate(ep["cost"])) is not None:
-                    ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
-            else:
-                ep = _normalize(raw, provider, directory)
+            if (floor := _table_floor(schema.v2.floor_rows(ep["price"], ep["input"]), ep["input"])) is not None:
+                ep["cost"]["table_min"] = floor
+            if (span := _table_rate(ep["cost"])) is not None:
+                ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
             if (quoted := _table_default(ep)) is not None:
                 ep["cost"] = {**ep["cost"], "table_default": quoted}
             if ep["id"] in by_id:
@@ -704,23 +717,30 @@ def _parse(directory: Path) -> Catalog:
                        for meter, v in (meters or {}).items()}
         for service, meters in (fx_doc.get("unit_rates_usd") or {}).items()
     }
+    rates_checked: dict[str, dict[str, str]] = {}
+    for section in ("credit_rates_usd", "unit_rates_usd"):
+        for service, entry in (fx_doc.get(section) or {}).items():
+            for meter, v in ({"": entry} if section == "credit_rates_usd" else entry or {}).items():
+                if isinstance(v, dict) and v.get("checked"):
+                    rates_checked.setdefault(str(service), {})[str(meter)] = str(v["checked"])
     # A title renames a job for people only, so one naming no job is a typo: fail the load, loudly.
     capability_titles = dict(taxonomy.get("capability_titles") or {})
     if unknown := sorted(set(capability_titles) - set(capabilities)):
         raise ValueError(f"capability_titles name no capability: {', '.join(unknown)}")
     if unknown := sorted(set(capability_people_data) - set(capabilities)):
         raise ValueError(f"capability_people_data names no capability: {', '.join(unknown)}")
-    cat = Catalog(fx=fx, credit_rates=credit_rates, unit_rates=unit_rates,
+    cat = Catalog(fx=fx, credit_rates=credit_rates, rates_checked=rates_checked, unit_rates=unit_rates,
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
                   capabilities=capabilities, capability_titles=capability_titles,
                   capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
                   provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
                   contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
+    serving = _by_capability(endpoints, adapters)
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
             continue
-        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
+        row = routed_endpoint(contract, serving.get(cap, []), adapters, cat.cost_view, _table_price)
         if row is not None and row["id"] not in by_id:
             _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
@@ -844,35 +864,6 @@ def _domain(raw: dict, capability: str, platform: str) -> str:
     return candidates[0] if len(candidates) > 1 else DOMAIN_OTHER
 
 
-def _effective_cost(raw: dict):
-    """The price to display: the declared cost block, else the price the verifier OBSERVED.
-
-    Providers that price per API family (DataForSEO) ship no per-route cost block, which left every
-    row reading "—" even after live verification had recorded the provider's own stated charge.
-    An observed price is real money that was actually billed — better display data than silence.
-    Zero observed cost means the call was genuinely free (some routes bill nothing).
-
-    An observed price is also the STRONGEST provenance the catalog has: the figure is what the
-    provider itself reported charging for that exact call, on the date in `verified`. So the
-    synthesized block carries `source: observed, confidence: verified` and needs no `source_url` —
-    its evidence is the captured example response, not a page that might have moved since. Without
-    a `verified` date there is no date to stand behind, and the price stays unprovenanced."""
-    cost = raw.get("cost")
-    if isinstance(cost, dict) and (cost.get("value") is not None or cost.get("table") is not None
-                                   or cost.get("type") == "free"):
-        return cost
-    oc = raw.get("observed_cost")
-    if oc is None:
-        return cost or None
-    when = str(raw.get("verified") or "")
-    seen = {"source": "observed", "confidence": "verified", "checked": when} if when else {}
-    if oc == 0:
-        return {"type": "free", "value": 0, "currency": "USD", "per": 1, "unit": "call", **seen,
-                "note": "no charge observed at verification"}
-    return {"type": "per_call", "value": oc, "currency": "USD", "per": 1, "unit": "call", **seen,
-            "note": "price observed at live verification (provider-reported charge)"}
-
-
 _IGNORE_PATH = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_-]*|\[\*\])(?:\[\*\])*(?:\.[A-Za-z0-9_][A-Za-z0-9_-]*(?:\[\*\])*)*")
 
 
@@ -894,12 +885,19 @@ def _validate_cache(cache, *, header: bool = False, scope: str = "") -> None:
         raise ValueError("cache.ignore_paths must be a list of dot paths with optional [*] array wildcards")
 
 
+GENERATED_MEDIA_PLATFORMS = frozenset({"image-gen", "video-gen", "voice-gen", "music-gen"})
+
+
 def _normalize(raw: dict, provider: str, directory: Path) -> dict:
     _validate_cache(raw.get("cache"), scope=str(raw.get("scope") or ""))
     capability = raw.get("capability") or ""
-    platform = raw.get("platform") or (capability.split(".")[0] if capability else "other")
+    platform = capability.split(".")[0] if capability else raw.get("platform") or "other"
+    methods = list(raw.get("authorization_methods") or [])
     verified = raw.get("verified")
     keeps_nothing = provider.lower() in _no_cache_providers()
+    generated = platform in GENERATED_MEDIA_PLATFORMS
+    cache = raw.get("cache")
+    declared = cache.get("mode") if isinstance(cache, dict) else cache
     return {
         "id": str(raw["id"]),
         "provider": provider,
@@ -917,18 +915,14 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "summary": raw.get("summary") or "",
         **({"note": note} if (note := str(raw.get("note") or "").strip()) else {}),
         "input": raw.get("input") or {},
-        "authorization_method": str(raw.get("authorization_method") or ""),
-        "authorization_methods": list(raw.get("authorization_methods") or []),
+        "authorization_method": methods[0] if methods else "",
+        "authorization_methods": methods,
         "authorization_paths": dict(raw.get("authorization_paths") or {}),
         "required_scopes": list(raw.get("required_scopes") or []),
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
         "test_request": raw.get("test_request") or {},
         **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
-        # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"); settle.py
-        # reads it so a per_success endpoint with no routing adapter can still tell a vendor-side
-        # failure from a hit.
-        "expect": raw.get("expect") or None,
         "async": raw.get("async") or None,
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
@@ -944,7 +938,9 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         # The provider writes the credential treg injected into a successful answer (Meta's Graph
         # API puts `access_token` in its paging links): the call path masks this row's answers.
         "echoes_credential": raw.get("echoes_credential") is True,
+        **({"provider_cost": raw["provider_cost"]} if raw.get("provider_cost") else {}),
         "platform_request": raw.get("platform_request") or None,
+        **({"own_key_fallback": False} if raw.get("own_key_fallback") is False else {}),
         **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
         **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
         # Request fields that must carry the calling team's own label on treg's shared key, so
@@ -964,29 +960,20 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "strict_query": raw.get("strict_query") is True,
         "strict_body": raw.get("strict_body") is True,
         "body_allowlist": raw.get("body_allowlist") is True,
-        "cost": _effective_cost(raw),
-        # Absent `tier` means core: the curated first wave predates the split, and treating an
-        # unmarked endpoint as extended would hide it from the platform view entirely.
-        "tier": raw.get("tier") or "core",
         # The archive's per-endpoint cache policy (absent ⇒ forbidden — see archive.policy);
         # inherited from the file header unless the endpoint declares its own.
         # Generated media and its task/result utilities must never replay shared-account ids.
         # Enforce this for core and generated extended rows without changing their public kind.
         # A deployment's no-cache providers (TREG_NO_CACHE_PROVIDERS) keep nothing either.
-        "cache": "forbidden" if keeps_nothing or platform in {"image-gen", "video-gen", "voice-gen", "music-gen"} else raw.get("cache"),
+        "cache": "forbidden" if keeps_nothing or generated else cache,
+        # Preserve an explicit licence ban that the generated-media cache default would hide.
+        **({"storage_forbidden": True} if generated and declared == "forbidden" else {}),
         "response_retention": "forbidden" if keeps_nothing else raw.get("response_retention"),
         "verified": str(verified) if verified else None,
         "added": str(raw.get("added") or "") or None,
         # The first UTC day whose observations describe the service as it is now; ranking and the
         # published call figures drop the days before it (the provider replaced the service).
         "observed_from": str(raw.get("observed_from") or "") or None,
-        # {status, means} — a status the provider uses for "asked and answered: no result" (PDL
-        # 404s a person it has no record of). Only endpoints with evidenced miss semantics carry
-        # it; for everything else an error status means what it says.
-        "miss": raw.get("miss") or None,
-        # {status, when?, means} — the provider's answer for "the target itself does not exist" (a
-        # scraped site's own 404): a routed call ends with it instead of asking the next provider.
-        "not_found": raw.get("not_found") or None,
         # A provider can retire/move a route after an agent has cached its id. Keep that id in
         # `by_id`, but remove it from discovery and return the migration story on direct lookup.
         "status": str(raw.get("status") or "").strip().lower(),
@@ -1145,7 +1132,7 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         "platform_eligible": cat.platform_eligible(ep) if cat else None,
         **({"platform_auth": "anonymous"} if ep.get("platform_auth") == "anonymous" else {}),
         "platform_blocked": ep.get("platform_blocked") or None,
-        "miss": ({k: v for k, v in ep["miss"].items() if k not in ("when", "plugin", "ok_when")}
+        "miss": ({k: v for k, v in ep["miss"].items() if k not in ("when", "plugin", "ok_when", "ok_plugin")}
                  if isinstance(ep.get("miss"), dict) and "status" in ep["miss"] else None),
         **({"not_found": {k: v for k, v in ep["not_found"].items() if k != "when"}} if isinstance(ep.get("not_found"), dict) else {}),
         # Only direct-id lookups can return a marked row; discovery surfaces never include one.
@@ -1163,7 +1150,15 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *
         # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        **({"miss_billed_by": _charging_on_miss(ep, cat)} if detail and cat and ep.get("kind") == "routed" else {}),
     }
+
+
+def _charging_on_miss(ep: dict, cat: Catalog) -> list[str]:
+    """The children of a routed `ep` that charge for an answer counted as a miss: the ones its
+    price note counts, so a child priced at $0 is left out."""
+    return [i for i in ep.get("miss_billed_by") or ()
+            if i in cat.by_id and (cat.cost_view(cat.by_id[i].get("cost"), cat.by_id[i]["provider"]) or {}).get("usd")]
 
 
 MAX_ROUTED_CHILDREN = 5  # children shown under a routed parent in discovery; the rest are in `catalog get`
@@ -1180,7 +1175,16 @@ def routed_discovery_on() -> bool:
 def routed_parent(cat: Catalog, capability: str | None) -> dict | None:
     """The routed row (`treg.<capability>`) a job leads with, or None where the job has none."""
     parent = cat.by_id.get(f"treg.{capability}") if capability else None
-    return parent if parent is not None and parent.get("kind") == "routed" else None
+    return parent if parent is not None and parent.get("kind") == "routed" and routed_live(parent, cat) else None
+
+
+def routed_live(ep: dict, cat: Catalog) -> bool:
+    """Whether a routed row has a child this deployment can still offer: one that is neither
+    marked nor paused. A row with none would answer every call with no provider to ask."""
+    if not paused_providers():
+        return True
+    return any((child := cat.by_id.get(cid)) is not None and not child.get("status") and not paused(child)
+               for cid in ep.get("routed_children") or ())
 
 
 def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = None) -> list[dict]:
@@ -1485,6 +1489,38 @@ def _search_fields(cat: Catalog) -> list[tuple[dict, list[tuple[int, str]]]]:
     return cached
 
 
+def _search_text(cat: Catalog) -> list[tuple[list[int], str, list[int]]]:
+    """`_search_fields` turned on its side: for each field, every row's weight, every row's text
+    joined into one string, and where each row starts in it. One `str.find` over the joined text
+    replaces a Python loop over the rows, and search runs on the event loop."""
+    cached = cat._search_text
+    if cached is None:
+        cached = []
+        for column in zip(*(fields for _, fields in _search_fields(cat))):
+            starts, at = [], 0
+            for _, text in column:
+                starts.append(at)
+                at += len(text) + 1
+            # No needle holds a newline, so a hit never spans two rows.
+            cached.append(([w for w, _ in column], "\n".join(text for _, text in column), [*starts, at]))
+        object.__setattr__(cat, "_search_text", cached)  # frozen dataclass, deliberate
+    return cached
+
+
+def _weights(needles: Iterable[str], cat: Catalog) -> list[int]:
+    """For every row of `_search_fields`, the weight of its best field holding one of `needles`
+    (0: none does)."""
+    out = [0] * len(cat.endpoints)
+    for weights, text, starts in _search_text(cat):
+        for needle in needles:
+            at = text.find(needle)
+            while at >= 0:
+                n = bisect_right(starts, at) - 1
+                out[n] = max(out[n], weights[n])
+                at = text.find(needle, starts[n + 1])
+    return out
+
+
 # A token matching more than this share of the catalog selects nothing — it may still add score
 # where it matches, but a row is never punished for missing it. Statistical stopwords: "data",
 # "api", "get" are corpus filler no hand list would keep up with, while "search" and "tiktok" stay
@@ -1523,18 +1559,21 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     # platform token matches: same-pattern rows still sum identical floats, ties survive.
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
+    # One column of row weights per DIFFERENT word: a list of tool ids pasted as a query says
+    # "tikhub" and "fetch" dozens of times.
+    by_word: dict[str, list[int]] = {}
+    for tok, vs, b in zip(tokens, variants, boost):
+        if tok not in by_word:
+            by_word[tok] = [b * w for w in _weights(vs, cat)]
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden]
+        shown = [n for n, (ep, _) in enumerate(rows) if ep["provider"] not in hidden
+                 and (ep.get("kind") != "routed" or routed_live(ep, cat))]
+        rows = [rows[n] for n in shown]
+        by_word = {tok: [column[n] for n in shown] for tok, column in by_word.items()}
     total = len(rows)
-    best: list[list[int]] = []
-    df = [0] * len(tokens)
-    for _, fields in rows:
-        per_tok = [b * max((w for w, text in fields if any(v in text for v in vs)), default=0)
-                   for vs, b in zip(variants, boost)]
-        best.append(per_tok)
-        for i, w in enumerate(per_tok):
-            if w:
-                df[i] += 1
+    columns = [by_word[tok] for tok in tokens]
+    best: list[tuple[int, ...]] = list(zip(*columns))
+    df = [total - column.count(0) for column in columns]
     idf = [math.log(1 + (total - d + 0.5) / (d + 0.5)) for d in df]
     required = [i for i, d in enumerate(df) if d <= SOFT_DF_SHARE * total] \
         or list(range(len(tokens)))
@@ -1565,6 +1604,13 @@ def search(query: str, cat: Catalog, limit: int = 25,
     same scoped or not. `keep` (the `added` window, `added_keep`) works the same way: it drops rows,
     never rescores them, and a routed parent rides in only if it passes it too.
     """
+    scored = _ranked(query, cat, platform, keep)
+    return scored[:max(limit, 0)], len(scored)
+
+
+def _ranked(query: str, cat: Catalog, platform: str | None,
+            keep: Callable[[dict], bool] | None) -> list[tuple[dict, float]]:
+    """Every row `search` admits, best first."""
     focus = provider_focus(query, cat)
     if focus is not None:
         named, rest = focus
@@ -1575,12 +1621,12 @@ def search(query: str, cat: Catalog, limit: int = 25,
             # The named provider's rows first, each still in its own relevance order.
             scored = [(ep, round(s + top + 1, 4)) if ep["provider"] in named else (ep, s) for ep, s in scored]
             scored.sort(key=_search_order)
-            return scored[:max(limit, 0)], len(scored)
+            return scored
     scored = _scored(query, cat, platform, keep)
     scored = [r for r in with_routed_parents(scored, cat)
               if (not platform or r[0]["platform"] == platform) and (keep is None or keep(r[0]))]
     scored.sort(key=_search_order)
-    return scored[:max(limit, 0)], len(scored)
+    return scored
 
 
 def _search_order(row: tuple[dict, float]):
@@ -1845,16 +1891,16 @@ def rank_band(query: str, cat: Catalog, limit: int, platform: str | None = None,
     already dropped the best-measured row cannot put it back. `tie_truncated` is true when the group
     ran past `RERANK_BAND` and the evidence therefore did not get to see all of it.
     """
-    rows, total = search(query, cat, max(limit, 0), platform, keep)
+    ranked = _ranked(query, cat, platform, keep)
+    rows, total = ranked[:max(limit, 0)], len(ranked)
     if not rows or len(rows) >= total:
         return rows, total, False
     # One row PAST the ceiling, so "was the group actually cut?" is observed rather than inferred.
     # The ceiling bounds the EXTRA rows the tie sweep pulls in; it must never return fewer than the
     # caller asked for.
     ceiling = max(limit, RERANK_BAND)
-    wider, _ = search(query, cat, ceiling + 1, platform, keep)
     edge = rows[-1][1]
-    group = [r for r in wider if r[1] >= edge]
+    group = [r for r in ranked[:ceiling + 1] if r[1] >= edge]
     kept = group[:ceiling]
     return kept, total, len(group) > len(kept)
 

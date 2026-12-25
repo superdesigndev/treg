@@ -1,0 +1,82 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2887,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: github-forks: cli/cli · 50 forks read"
+      ]
+    },
+    "recipe": "github-forks",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AV8vxA9fPvgi6q5C2LYBhbpspQSy3JjOF_HWhWf0Cb3OQPFYFWbQ_LDArIW2iSjJGIjofdRVmGjWUpdH54SEsPV42xIjz4HntkXNG_aOwgC5PQwwwFi558FAlpbhockAydMExxv0vjaCrKXr66RvM9DIGYwjdgv6tCJYmWYJJL2zRCKko6ptcA6Ol_O8StyF3J9_vxONICnGTZg-gNUrU7tb",
+  "request_id": "req_4f13d03c1fe405f2",
+  "rows": [
+    {
+      "login": "example-user-1",
+      "profile_url": "https://github.com/example-user-1",
+      "account_type": "User",
+      "name": "example-user-1/cli",
+      "url": "https://github.com/example-user-1/cli",
+      "id": 1509946876,
+      "created": "2026-12-24T10:12:08Z",
+      "pushed": "2026-12-23T17:26:44Z",
+      "stars": 0,
+      "forks": 0,
+      "language": null
+    },
+    {
+      "login": "example-user-2",
+      "profile_url": "https://github.com/example-user-2",
+      "account_type": "User",
+      "name": "example-user-2/cli",
+      "url": "https://github.com/example-user-2/cli",
+      "id": 1509216716,
+      "created": "2026-12-23T20:42:44Z",
+      "pushed": "2026-12-23T17:26:44Z",
+      "stars": 0,
+      "forks": 0,
+      "language": null
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2889,
+  "tool": "github-forks",
+  "usage": {
+    "credits": 0.99
+  }
+}

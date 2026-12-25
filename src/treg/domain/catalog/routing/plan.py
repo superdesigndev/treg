@@ -189,7 +189,7 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     if not cost_view or cost_view.get("usd") is None:
         return None
     usd = float(cost_view["usd"])
-    fee = _call_fee_micro(cost_view)
+    fee = call_fee_micro(cost_view)
     if adapter and adapter.cost_units:
         units = P.evaluate(adapter.cost_units, request or {})
         if type(units) is not int or units < 0:
@@ -211,10 +211,10 @@ def cost_at(cost_view: dict | None, request: dict | None = None, adapter: Adapte
     return int(round(usd * 1_000_000)) + fee
 
 
-def _call_fee_micro(cost: dict | None) -> int:
+def call_fee_micro(cost: dict | None) -> int:
     """An Apify-style `call_fee` that every run bills on top of its rows, hit or miss, in the
     cost's own currency: converted at the rate the view priced its unit at (`usd` per `value`).
-    Settlement multiplies it by each `call_fee_per` list's length; ranking prices one."""
+    Ranking prices one start even when a settlement plugin counts several."""
     cost = cost or {}
     fee = cost.get("call_fee")
     if not isinstance(fee, (int, float)) or fee <= 0:
@@ -226,33 +226,43 @@ def _call_fee_micro(cost: dict | None) -> int:
     return int(round(float(fee) * 1_000_000))
 
 
-def bills_miss(cost: dict | None) -> bool:
-    """Whether a child charges for an answer treg counts as a miss. A per-success or per-result
-    price charges for what the provider finds, so an empty answer is free unless `cost.bills_miss`
-    says the provider still charges for some misses (a minimum charge on an empty page, the search
-    half of a lookup) or a `call_fee` charges every run. Every other priced type bills each call."""
+def miss_units(endpoint: dict | None) -> int | None:
+    """A row's numeric `bill.miss`, in units of its matched price."""
+    rule = ((endpoint or {}).get("bill") or {}).get("miss")
+    return rule if isinstance(rule, int) and not isinstance(rule, bool) and rule > 0 else None
+
+
+def bills_miss(cost: dict | None, *, endpoint: dict | None = None) -> bool:
+    """Whether a child charges for a miss: explicit `bills_miss` or numeric `bill.miss` wins, then
+    a free miss waives even `call_fee` unless `settle.reported` overrides it."""
     cost = cost or {}
     if cost.get("type") in ("free", None):
         return False
-    if cost.get("type") not in ("per_success", "per_result"):
+    if cost.get("bills_miss") is True or miss_units(endpoint) is not None:
         return True
-    return cost.get("bills_miss") is True or bool(cost.get("call_fee"))
+    if endpoint and "bill" in endpoint and endpoint["bill"].get("miss", "free") == "free" \
+            and "reported" not in (endpoint.get("settle") or {}):
+        return False
+    return cost.get("type") not in ("per_success", "per_result") or bool(cost.get("call_fee"))
 
 
 def miss_charge_micro(cost_view: dict | None, request: dict | None = None,
-                      adapter: Adapter | None = None, price_micro: int | None = None) -> int:
-    """What ranking assumes one miss of this request costs, from the child's priced cost view.
-    A `call_fee` alone bills just the run's fee. A per-success `bills_miss` charge is a fraction of
-    the price that the provider reports and treg settles, so ranking keeps it free rather than
-    charging the whole price for it. A per-result `bills_miss` with `miss_units` bills that many
-    rows (CompanyEnrich's one-row minimum on an empty page); without it, the whole request, which
-    is what settlement charges when nothing in the answer lowers the hold."""
+                      adapter: Adapter | None = None, price_micro: int | None = None, *,
+                      endpoint: dict | None = None, units_micro: int | None = None) -> int:
+    """What ranking assumes one miss costs. Numeric `bill.miss` prices that many units (capped at
+    `price_micro`); a reported per-success or per-result charge pays a reported fraction so ranking
+    keeps only `call_fee`."""
     cost = cost_view or {}
-    if not bills_miss(cost):
+    if not bills_miss(cost, endpoint=endpoint):
         return 0
+    if units_micro is None and (units := miss_units(endpoint)) is not None:
+        units_micro = round(float(cost.get("usd") or 0) * units * 1_000_000) + call_fee_micro(cost)
+    if units_micro is not None:
+        return min(price_micro, units_micro) if price_micro is not None else units_micro
     if cost.get("type") in ("per_success", "per_result") and (
-            cost.get("bills_miss") is not True or cost.get("type") == "per_success"):
-        return _call_fee_micro(cost)
+            cost.get("bills_miss") is not True or cost.get("type") == "per_success"
+            or cost.get("reported_charge")):
+        return call_fee_micro(cost)
     if isinstance(cost.get("miss_units"), int):
         return cost_at(cost_view, {"limit": cost["miss_units"]}) or 0
     if price_micro is None:
@@ -296,7 +306,7 @@ class Candidate:
             UNMEASURED_HIT_PRIOR * (self.ok_rate if self.ok_rate is not None else 1.0)
         p_hit = max(p_hit, 0.01)
         miss = self.miss_micro if self.miss_micro is not None else \
-            (self.price_micro if bills_miss(self.endpoint.get("cost")) else 0)
+            (self.price_micro if bills_miss(self.endpoint.get("cost"), endpoint=self.endpoint) else 0)
         return self.price_micro + miss * (1.0 - p_hit) / p_hit
 
     @property
@@ -434,6 +444,9 @@ def candidates_for(contract: Contract, endpoints: list[dict], adapters: dict[str
                                                     else f"one {k}" if k in ad.single else k for k in a) + "}"
                                for a in ad.accepts)
             dropped.append({"endpoint_id": ep["id"], "why": f"needs {wants}"})
+            continue
+        if unknown := [k for k in getattr(ad, "closed", ()) if identity.get(k) not in (None, "", []) and _unmappable(ad, k, identity)]:
+            dropped.append({"endpoint_id": ep["id"], "why": f"its own list has no value for the {', '.join(unknown)} sent"})
             continue
         out.append((ep, ad, v))
     return out, dropped

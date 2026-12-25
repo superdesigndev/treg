@@ -27,10 +27,10 @@ _POOL_S = 2.0
 RETRY_AFTER_S = 5
 # The request never reached the sponsored service, so nothing ran.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
-INTERRUPTED = ("The sponsored service stopped answering after the call reached it, so the call may still "
+INTERRUPTED = ("The free call service stopped answering after the call reached it, so the call may still "
                f"have run. Try again in {RETRY_AFTER_S} s.")
-MISCONFIGURED_FORWARD = ("Sponsored calls are unavailable: this deployment's forward to its sponsored service is "
-                         "misconfigured. Call the endpoint without :free to pay its normal price.")
+MISCONFIGURED_FORWARD = ("Free calls are unavailable: this deployment's forward to its sponsored service is "
+                         "misconfigured. Paid call: the same id without `:free`.")
 FORWARDED_HERE = ("A main service does not serve forwarded calls: TREG_SPONSORED_FORWARD_URL points at a main "
                   "service instead of the sponsored service.")
 UNRECOGNIZED = (f"This path spells its {PREFIX} prefix with an encoded character, and a call variant is "

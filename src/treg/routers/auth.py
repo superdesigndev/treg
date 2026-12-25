@@ -28,13 +28,13 @@ from ..application.auth import (
 from ..config import get_settings
 from ..domain.identity import mcp_oauth
 from ..domain.identity import session as sess
-from ..domain.identity.access import require_identity, require_person
+from ..domain.identity.access import require_person
 from ..models import User
 from .auth_helpers import (
     _is_https, _remember_oauth_return, _same_origin, require_managed_cli, trusted_public_base,
 )
 from .signup_cookies import (
-    REFERRAL_COOKIE, _client_country, _remember_partner_code, _take_affiliate_click, _take_partner_code,
+    REFERRAL_COOKIE, _client_country, _forget_affiliate, _forget_promo, _take_promo, _remember_partner_code, _take_affiliate_click, _take_partner_code,
 )
 
 app = APIRouter()
@@ -599,6 +599,11 @@ _CLI_HTTP_ERRORS = {
     "wrong_code": (400, "that code doesn't match the one in your terminal"),
     "not_member": (403, "not a member of that team"),
     "sign_in_through_sso": (403, "sign in through this team's SSO"),
+    "org_suspended": (403, "this team is suspended - pick another team"),
+    "default_key_disabled": (
+        409, "Your Default key for this team is disabled. A team admin can enable it in Team > API Keys; "
+        "then pick the team again, or pick another one.",
+    ),
     "unavailable": (503, "login storage unavailable — please try again"),
 }
 
@@ -757,6 +762,7 @@ _LOGIN_CSS = (
     ".team{justify-content:space-between;gap:12px;min-height:56px;padding:9px 18px;border-radius:14px;"
     "text-align:left}"
     ".team .tn{display:flex;flex-direction:column;gap:1px;min-width:0}"
+    ".team:disabled{cursor:not-allowed}"
     ".team .tnm{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".team .tm{font-size:12px;font-weight:400;color:var(--muted)}"
     ".team.primary .tm{color:var(--inverse-ink);opacity:.7}"
@@ -781,7 +787,7 @@ function toggleDoors(){const d=document.getElementById('doors');if(!d)return;
 const err=m=>{document.getElementById('err').textContent=m||''};
 async function post(p,b){const r=await fetch(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  let d={};try{d=await r.json()}catch(e){}
- if(!r.ok)throw new Error(d.detail||('error '+r.status));return d}
+ if(!r.ok){const e=new Error(d.detail||('error '+r.status));e.status=r.status;throw e}return d}
 function done(email){const c=document.getElementById('card');const brand=c.querySelector('.brand');c.innerHTML='';
  const mk=(t,cls,txt)=>{const e=document.createElement(t);if(cls)e.className=cls;if(txt)e.textContent=txt;c.appendChild(e);return e};
  if(brand)c.appendChild(brand);
@@ -806,7 +812,12 @@ function done(email){const c=document.getElementById('card');const brand=c.query
 async function approve(org){err('');
  const pc=pairCode();
  if(!pc.trim()){err('Enter the code shown in your terminal to continue.');const el=document.getElementById('paircode');if(el)el.focus();return}
- try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}catch(e){err(e.message)}}
+ try{const b={login_id:LID,code:pc};if(org)b.org=org;const d=await post('/auth/cli/approve',b);done(d.email)}
+ catch(e){err(e.message);
+  if(e.status===409){
+   const a=document.createElement('a');a.href='/app#orgs/keys';a.target='_blank';a.rel='noopener';a.textContent='Open API Keys ↗';
+   a.onclick=()=>{if(org)try{localStorage.setItem('treg-active',org)}catch{}};
+   document.getElementById('err').append(' ',a)}}}
 let CREATED_ORG=null;  // remember a just-created team so a retry (e.g. after a wrong code) reuses it, never makes a 2nd
 async function createTeam(){err('');
  const pc=pairCode();
@@ -823,15 +834,17 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   const inp=document.createElement('input');inp.id='newteam';inp.placeholder='Team name, e.g. Superdesign';inp.autocomplete='off';box.appendChild(inp);
   const b=document.createElement('button');b.className='btn primary';b.textContent='Create team \\u2192';b.onclick=createTeam;box.appendChild(b);
   inp.addEventListener('keyup',e=>{if(e.key==='Enter')createTeam()});inp.focus();return}
- if(orgs.length>1){const l=document.createElement('div');l.className='pick';l.textContent='Signed in as '+d.email+'. Pick a team';box.appendChild(l)}
- orgs.forEach((o,i)=>{const b=document.createElement('button');b.className='btn team'+((i===0&&orgs.length>1)?' primary':'');b.onclick=()=>approve(o.slug);
+ const first=orgs.find(o=>!o.suspended);
+ if(!first||orgs.length>1){const l=document.createElement('div');l.className='pick';
+  l.textContent='Signed in as '+d.email+'. '+(first?'Pick a team':'No active team available. All your teams are suspended.');box.appendChild(l)}
+ orgs.forEach(o=>{const b=document.createElement('button');b.className='btn team'+(o===first?' primary':'');
+  if(o.suspended)b.disabled=true;else b.onclick=()=>approve(o.slug);
   const tn=document.createElement('div');tn.className='tn';
   const nm=document.createElement('div');nm.className='tnm';nm.textContent=o.name+(o.personal?' (personal)':'');
-  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
+  const mt=document.createElement('div');mt.className='tm';mt.textContent=o.suspended?'Suspended':o.role+' · '+o.tool_count+' tool'+(o.tool_count===1?'':'s');
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
-  if(orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
-  box.appendChild(b)});
- if(orgs.length===1){box.firstChild.classList.add('primary')}}
+  if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
+  box.appendChild(b)})}
 async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
@@ -884,8 +897,10 @@ async def auth_me(
     out = {"email": identity.email, "onboarded": identity.onboarded,
            "github": identity.github, "avatar_url": images.public_url(identity.avatar_key),
            "uploads": images.enabled()}
-    if (ich := _intercom_user_hash(identity.email)):
+    if identity.is_person and (ich := _intercom_user_hash(identity.email)):
         out["intercom_user_hash"] = ich
+    if (signup_credit := await auth_use_cases.signup_credit_of(identity.user_id)):
+        out["signup_credit"] = signup_credit
     if identity.org_id is not None:
         out |= {"org_id": identity.org_id, "org": identity.org, "role": identity.role}
     return out
@@ -1152,7 +1167,6 @@ def _vendor_console_consent_page(*, user_email: str, teams: list, new_team: str,
 
 
 _wrong_resource = auth_use_cases._wrong_resource
-_effective_mcp_resource = auth_use_cases._effective_mcp_resource
 _same_mcp_resource = auth_use_cases._same_mcp_resource
 
 
@@ -1270,7 +1284,7 @@ async def oauth_authorize_approve(
             f"Sec-Fetch-Site: {request.headers.get('sec-fetch-site') or 'none'})"))
 
     try:
-        code = await auth_use_cases.approve_oauth_authorization(
+        approved = await auth_use_cases.approve_oauth_authorization(
             decision=decision,
             client_id=client_id,
             redirect_uri=redirect_uri,
@@ -1286,17 +1300,22 @@ async def oauth_authorize_approve(
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=_take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except auth_use_cases.OAuthServerError as exc:
         return _oauth_server_failure(exc, redirect_uri, state)
 
     from urllib.parse import urlencode
 
-    q = {"code": code}
+    q = {"code": approved.code}
     if state:
         q["state"] = state
     sep = "&" if "?" in redirect_uri else "?"
-    return RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    resp = RedirectResponse(f"{redirect_uri}{sep}{urlencode(q)}", status_code=302)
+    if approved.created_team:
+        _forget_affiliate(resp)
+    _forget_promo(resp)
+    return resp
 
 
 _refresh_grant = auth_use_cases._refresh_grant
@@ -1331,7 +1350,7 @@ def _basic_client_credentials(authorization: str) -> tuple[str, str] | None:
 async def oauth_token(
     grant_type: str = Form(default=""), code: str = Form(default=""),
     redirect_uri: str = Form(default=""), client_id: str = Form(default=""),
-    code_verifier: str = Form(default=""), resource: str = Form(default=""),
+    code_verifier: str = Form(default=""), resource: str = Form(default=""), scope: str = Form(default=""),
     refresh_token: str = Form(default=""), client_secret: str = Form(default=""),
     authorization: str = Header(default=""),
 ):
@@ -1354,6 +1373,7 @@ async def oauth_token(
             client_id=client_id,
             code_verifier=code_verifier,
             resource=resource,
+            scope=scope,
             refresh_token=refresh_token,
             client_secret=client_secret,
         )
@@ -1365,6 +1385,8 @@ async def oauth_token(
     return JSONResponse(token, headers={"Cache-Control": "no-store", "Pragma": "no-cache"})
 
 
+@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
+@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp", include_in_schema=False)
 @app.get("/.well-known/oauth-protected-resource/mcp/", include_in_schema=False)
@@ -1377,16 +1399,6 @@ async def oauth_protected_resource():
     served directly because some clients do not follow a redirect during discovery.
     """
     return JSONResponse(mcp_oauth.protected_resource_metadata(),
-                        headers={"Cache-Control": "public, max-age=3600"})
-
-
-@app.get("/.well-known/oauth-protected-resource/mcp/v2", include_in_schema=False)
-@app.get("/.well-known/oauth-protected-resource/mcp/v2/", include_in_schema=False)
-async def oauth_protected_resource_v2():
-    """Protected-resource metadata for the catalog-only connector."""
-    if not get_settings().claude_connector_enabled:
-        raise HTTPException(status_code=404, detail="Claude catalog connector is not enabled")
-    return JSONResponse(mcp_oauth.protected_resource_metadata("v2"),
                         headers={"Cache-Control": "public, max-age=3600"})
 
 
@@ -1423,7 +1435,7 @@ class GrantTeamIn(BaseModel):
 
 
 @app.get("/oauth/grants", include_in_schema=False)
-async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
+async def oauth_grants(user: User = Depends(require_person)) -> list[dict]:
     """The MCP connections this account has granted, and which team each one spends from.
 
     The team on a grant was chosen once, on a consent screen, and after that it was invisible from
@@ -1436,7 +1448,7 @@ async def oauth_grants(user: User = Depends(require_identity)) -> list[dict]:
 
 @app.post("/oauth/grants/{family_id}/team", include_in_schema=False)
 async def oauth_grant_set_team(family_id: str, body: GrantTeamIn,
-                               user: User = Depends(require_identity)) -> dict:
+                               user: User = Depends(require_person)) -> dict:
     """Re-point a live grant at another of the user's teams — without re-doing the OAuth dance.
 
     The team is stored on the refresh family rather than only inside the issued access token, so
@@ -1478,10 +1490,8 @@ async def auth_cli_token(
     request: Request,
     user: User = Depends(require_person),
     x_treg_org: str = Header(default=""),
-    x_treg_token: str = Header(default=""),
-    treg_session: str = Cookie(default=""),
 ) -> dict:
-    """Mint a fresh CLI/bearer token for the authenticated caller (session cookie OR token). Identity
+    """Mint a CLI token from a session, live Default key or legacy org-less identity. Identity
     tokens are signed (`sess.make_identity`); minting the current generation invalidates nothing — it lets
     the dashboard embed a working token in copy-paste snippets + a 'copy token' button, so a human
     doesn't have to hunt for it in `~/.treg/config.json`.
@@ -1494,10 +1504,6 @@ async def auth_cli_token(
     cannot access team resources or use itself to mint a Default key. The response also identifies
     the selected Default control and its active/disabled state so Getting Started never reveals a
     disabled token."""
-    claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
-    if (claims or {}).get("scope") == sess.BOOTSTRAP_SCOPE:
-        raise HTTPException(status_code=403, detail=(
-            "complete team selection in the browser — a bootstrap token cannot mint a Default key"))
     try:
         result = await auth_use_cases.issue_cli_token(
             user_id=user.id, email=user.email, token_version=user.token_version,
@@ -1505,7 +1511,7 @@ async def auth_cli_token(
             sso_org_id=getattr(request.state, "sso_org_id", None),
         )
     except auth_use_cases.IdentityLookupError as exc:
-        raise HTTPException(403, str(exc)) from exc
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     response.headers["Cache-Control"] = "no-store"
     return result
 
@@ -1513,17 +1519,18 @@ async def auth_cli_token(
 @app.post("/auth/revoke-tokens")
 async def auth_revoke_tokens(
     request: Request,
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> JSONResponse:
-    """Kill switch for a leaked token: invalidate every signed identity token (from `treg login`) AND
-    every browser session this user holds, in one step. Bumping user.token_version makes all previously
-    minted tokens (which carry the old tv) mismatch and be rejected. Unlike suspending the account this
-    keeps the user active; unlike rotating TREG_SESSION_SECRET it affects ONLY this user. We then re-issue
-    a fresh session cookie + token for the caller, so the device that pressed the button stays signed in
-    while every other device is signed out. (Org membership tokens from accept-invite are a separate token
-    type and are unaffected — those are revoked by removing the membership.)"""
-    revoked = await auth_use_cases.revoke_identity_tokens(
-        user.id, sso_org_id=getattr(request.state, "sso_org_id", None))
+    """Invalidate this user's signed identity tokens and browser sessions.
+
+    A browser session, live Default key or legacy org-less identity can request this change.
+    The caller receives a fresh session and bootstrap token with the same SSO scope.
+    Hash-backed team keys have their own lifecycle."""
+    try:
+        revoked = await auth_use_cases.revoke_identity_tokens(
+            user.id, expected_tv=user.token_version, sso_org_id=getattr(request.state, "sso_org_id", None))
+    except auth_use_cases.IdentityLookupError as exc:
+        raise HTTPException(status_code=401, detail="not signed in") from exc
     resp = JSONResponse({"token": revoked.token, "email": revoked.email, "revoked": True})
     resp.headers["Cache-Control"] = "no-store"
     resp.set_cookie(sess.COOKIE, revoked.session_cookie, httponly=True,

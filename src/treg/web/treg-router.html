@@ -30,18 +30,23 @@
       type="font/woff2"
       crossorigin
     />
+    <link rel="preload" href="/media/treg-router/orbit.webp" as="image" fetchpriority="high" />
+    <link rel="preload" href="/media/treg-router/orbit-marks.json" as="fetch" crossorigin />
     <link rel="preload" href="/media/treg-router/benchmarks.json" as="fetch" crossorigin />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
+      id="router-fonts" media="print"
       href="https://fonts.googleapis.com/css2?family=Geist:wght@300..600&amp;family=Inter:wght@400;450;500;550;600;650;700&amp;family=Geist+Mono:wght@400;500&amp;display=swap"
     />
-    <link rel="stylesheet" href="/media/treg-router/page.css" />
     <link rel="stylesheet" href="/media/home-v2/benchmark.css" />
+    <link rel="stylesheet" href="/media/treg-router/page.css" />
     <script defer src="/media/home-v2/benchmark.js"></script>
-    <script src="/click-id.js"></script>
-    <script src="/gtag.js"></script>
+    <script defer src="/click-id.js"></script>
+    <script defer src="/gtag.js"></script>
+    <script defer src="/media/treg-router/price-quality.js"></script>
+    <script defer src="/media/treg-router/routing-globe.js"></script>
     <script defer src="/media/treg-router/page.js"></script>
   </head>
   <body data-registry="{BASE}">
@@ -60,37 +65,187 @@
 </div>
     <section class="fusion" aria-labelledby="hero-title">
       <div class="hero-bg" aria-hidden="true"></div>
-      <div id="vendor-field" aria-hidden="true"></div>
+      <div id="vendor-field" aria-hidden="true">
+        <svg viewBox="-600 -300 1200 600" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="ice" x1="0" y1="0" x2="1" y2="0">
+              <stop stop-color="#84bafa" stop-opacity=".6"/>
+              <stop offset=".45" stop-color="#daeaff" stop-opacity=".08"/>
+              <stop offset="1" stop-color="#84bafa" stop-opacity=".6"/>
+            </linearGradient>
+          </defs>
+          <ellipse rx="510" ry="249" />
+          <ellipse rx="600" ry="296" />
+        </svg>
+        <span class="trace"></span><span class="trace"></span>
+      </div>
+      <button id="motion-toggle" aria-label="Pause galaxy animation" hidden></button>
       <div class="hero-body">
-        <h1 id="hero-title">Treg Smart Router<span>.</span></h1>
-        <p class="lead">Connect best APIs &amp; tools with best price</p>
-        <div class="compare">
-          <div class="givebox">
-            <div class="gb-h">
-              <span id="try-label">Try in</span>
-              <span class="agicons">
-                <img
-                  src="/media/landing/assets/claudecode-color.svg"
-                  alt="Claude Code"
-                  title="Claude Code"
-                />
-                <img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" />
-                <img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" />
-                <img src="/media/landing/assets/hermesagent.svg" alt="Hermes" title="Hermes" />
-                <img src="/media/landing/assets/opencode.svg" alt="OpenCode" title="OpenCode" />
-                <img src="/media/landing/assets/pi.svg" alt="Pi" title="Pi" />
-              </span>
-              <a class="hero-key" href="{START_HREF}">Get free API key <i data-icon="next"></i></a>
-            </div>
-            <div class="gb-cmd">
-              <code id="short-prompt">Check <span id="registry-host">treg.to</span>/llms.txt and do a cost/quality benchmark test against my existing provider</code>
-              <button data-action="short-copy" aria-live="polite" title="Copy comparison prompt">copy</button>
-            </div>
-          </div>
+        <h1 id="hero-title"><svg aria-hidden="true" viewBox="0 0 64 64">
+          <path fill="currentColor" fill-rule="evenodd" d="M16 0h32q16 0 16 16v32q0 16-16 16H16Q0 64 0 48V16Q0 0 16 0M17 14q-3 0-3 3v11q0 3 3 3h11q3 0 3-3V17q0-3-3-3zm19 19q-3 0-3 3v11q0 3 3 3h11q3 0 3-3V36q0-3-3-3z"/>
+        </svg>Treg Smart Router</h1>
+        <p class="lead">Connect to the best APIs &amp; tools at the best price.</p>
+        <div class="hero-actions">
+          <a class="hero-key" href="{START_HREF}">Get free API key <i data-icon="next"></i></a>
+          <a href="#platforms">Explore benchmarks <i data-icon="desc"></i></a>
+        </div>
+      </div>
+      <div class="compare">
+        <div class="gb-h">
+          <span id="try-label">Try in</span>
+          <span class="agicons">
+            <img
+              src="/media/landing/assets/claudecode-color.svg"
+              alt="Claude Code"
+              title="Claude Code"
+            />
+            <img src="/media/landing/assets/codex-color.svg" alt="Codex" title="Codex" />
+            <img src="/media/landing/assets/openclaw-color.svg" alt="OpenClaw" title="OpenClaw" />
+            <img src="/media/landing/assets/hermesagent.svg" alt="Hermes" title="Hermes" />
+            <img src="/media/landing/assets/opencode.svg" alt="OpenCode" title="OpenCode" />
+            <img src="/media/landing/assets/pi.svg" alt="Pi" title="Pi" />
+          </span>
+        </div>
+        <div class="gb-cmd">
+          <code id="short-prompt">Check <span id="registry-host">treg.to</span>/llms.txt and do a cost/quality benchmark test against my existing provider</code>
+          <button data-action="short-copy" aria-live="polite" title="Copy comparison prompt"><i data-icon="copy"></i>Copy</button>
         </div>
       </div>
     </section>
     <main>
+      <section id="platforms" aria-labelledby="study-verdict" hidden>
+        <h2 id="study-verdict">Best quality, <em>Absurdly cheap</em></h2>
+        <figure class="price-quality" aria-label="Quality score versus price per correct result" hidden>
+          <div class="plot-camera">
+            <div class="plot-plane"></div>
+          </div>
+          <div class="plot-caption" aria-hidden="true"></div>
+          <span class="plot-task" aria-hidden="true"></span>
+          <button type="button" class="plot-replay" aria-label="Replay chart animation" title="Replay chart animation">
+            <svg viewBox="0 0 24 24" class="ico" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg>
+          </button>
+        </figure>
+        <div id="study-panel">
+          <div id="study-chart" role="table">
+            <div class="mirror headline" role="row">
+              <div role="columnheader"><small>Quality score</small><strong id="quality-gap"></strong></div>
+              <div role="columnheader" class="task-picker">
+                <label for="study-tasks">Agent task</label>
+                <div class="task-control">
+                  <span id="task-name" aria-hidden="true"></span>
+                  <i data-icon="down"></i>
+                  <select id="study-tasks"></select>
+                </div>
+              </div>
+              <div role="columnheader"><small>Cost per correct result</small><strong id="cost-gap"></strong></div>
+            </div>
+            <div id="study-rows" role="rowgroup" aria-live="polite" aria-atomic="true">
+              <div class="mirror study-row" role="row">
+                <div class="measure quality" role="cell"><i aria-hidden="true"></i><span></span></div>
+                <div role="rowheader" class="company"><img loading="lazy" src="/media/home-v2/logos/treg.svg" alt="">Treg Router Pro</div>
+                <div class="measure price" role="cell"><i aria-hidden="true"></i><span></span></div>
+              </div>
+              <div class="mirror study-row" role="row">
+                <div class="measure quality" role="cell"><i aria-hidden="true"></i><span></span></div>
+                <div role="rowheader" class="company"><img loading="lazy" src="/media/home-v2/v/clay.png" alt="">Clay</div>
+                <div class="measure price" role="cell"><i aria-hidden="true"></i><span></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="study-meta">
+          <span class="study-foot">Offline replay by Treg · Dec 16, 2026</span>
+          <div class="study-actions">
+            <button id="export-study"><i data-icon="desc"></i>Download CSV</button>
+            <button id="share-comparison" aria-live="polite"><i data-icon="link"></i>Copy link</button>
+          </div>
+          <details class="study-details" id="study-method">
+            <summary>Methodology<i data-icon="down"></i></summary>
+            <div class="study-notes">
+              <div>
+                <h3>Quality</h3>
+                <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
+                <p>We compare quality scores relative to Clay’s score. A higher score can reflect more correct results, fewer errors or both. Small differences may reflect sampling variation.</p>
+              </div>
+              <div>
+                <h3>Cost</h3>
+                <p>The price axis uses a logarithmic scale. Unit cost divides total charges, including verification and paid misses, by correct results. Costs are in US dollars. They exclude subscription minimums, unused credits and volume discounts.</p>
+                <p>Rates use recorded charges or published monthly plans. For Clay, the calculation uses measured credits at $50 per 500 credits. A reported $0 means no charge was recorded for that test.</p>
+              </div>
+              <div>
+                <h3>Routing</h3>
+                <p>Treg Router Pro shows the highest-scoring route tested for each input. Treg Router Flash shows the default route. Some routes were experimental or tuned on the test cases.</p>
+                <p>LinkedIn people enrichment has no separate published Flash result. The two strategies differed on one of 100 profiles. People enrichment samples included only people found by at least one provider.</p>
+              </div>
+              <div>
+                <h3>Verification</h3>
+                <p>Trestle for phones and BounceBan for personal email contributed to both verification and scoring. This can inflate results. The phone replay verified every number. Checking only +1 numbers reduced the best tested scores to 80.0 for LinkedIn and 81.2 for name and domain.</p>
+              </div>
+            </div>
+          </details>
+        </div>
+        <input id="share-manual" aria-label="Copy link manually" readonly hidden />
+      </section>
+
+      <div id="load-status" role="status">Loading comparison…</div>
+      <section id="route-demo" aria-label="How Treg Smart Router works" data-step="0" hidden>
+        <div class="demo-pin">
+          <h2>
+            <span>How it <em>works</em></span>
+            <span>We connect and compare <em>thousands of vendor APIs</em></span>
+            <span>Benchmark with <em>real‑world agent tasks</em></span>
+            <span>Route to the <em>top performer</em></span>
+          </h2>
+          <div class="demo-scene">
+            <div class="demo-request">
+              <div class="demo-prompt">
+                <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 5 7 7-7 7M12 19h8"/></svg>
+                <p>Find GTM engineers at Series A companies in Sydney</p>
+                <i data-icon="next"></i>
+              </div>
+              <div class="demo-map" aria-hidden="true">
+                <div class="demo-hub"><img src="/media/home-v2/logos/treg.svg" alt=""></div>
+                <div class="demo-network">
+                  <svg viewBox="0 0 1000 220" preserveAspectRatio="none"></svg>
+                </div>
+              </div>
+            </div>
+            <div class="demo-board">
+              <div class="demo-caption">
+                <strong><img src="/media/home-v2/logos/treg.svg" alt="">Real-time benchmark</strong>
+                <div class="demo-filters" aria-label="Example company list">
+                  <span>Australia</span><span>Software &amp; IT</span><span>51–200 employees</span>
+                </div>
+              </div>
+              <table aria-label="People search by job title and company domain" aria-describedby="demo-method">
+                <thead>
+                  <tr>
+                    <th>People search</th><th>AU</th><th>Software &amp; IT</th>
+                    <th>Headcount accuracy</th><th>Net score</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <p class="demo-note" id="demo-method"></p>
+            </div>
+            <div class="demo-route">
+              <div class="demo-counts">
+                <div><strong>{ENDPOINTS}</strong>tools &amp; APIs</div>
+                <div><strong>60+</strong>data providers</div>
+              </div>
+              <div class="demo-globe" aria-hidden="true"><canvas></canvas></div>
+              <p class="demo-choice"></p>
+            </div>
+          </div>
+          <div class="demo-controls" role="group" aria-label="Routing example">
+            <button type="button">Ask</button>
+            <button type="button">Connect</button>
+            <button type="button">Benchmark</button>
+            <button type="button">Route</button>
+          </div>
+        </div>
+      </section>
+
       <section id="benchmarks" aria-labelledby="benchmark-heading">
         <h2 id="benchmark-heading">Routing based on <em>real-time benchmark</em></h2>
         <div class="bench">
@@ -99,83 +254,6 @@
         </div>
       </section>
 
-      <section id="platforms" aria-label="Compare enrichment platforms" hidden>
-        <h2 id="study-verdict" aria-live="polite" aria-atomic="true"></h2>
-        <div id="study-tasks" role="tablist" aria-label="Enrichment task"></div>
-        <div id="study-panel" role="tabpanel">
-          <div class="study-heading">
-            <div id="platform-title">
-              <span class="study-pair">
-                <span class="study-picker">
-                  <span id="study-route-name" aria-hidden="true"></span>
-                  <i data-icon="down"></i>
-                  <select id="study-route" aria-label="Treg route">
-                    <option value="best">Treg Router Pro</option>
-                    <option value="default">Treg Router Flash</option>
-                  </select>
-                </span>
-                <span class="study-vs">VS</span>
-                <span class="study-picker">
-                  <span id="study-vendor-name" aria-hidden="true"></span>
-                  <i data-icon="down"></i>
-                  <select id="study-vendor" aria-label="Compare Treg Router with"></select>
-                </span>
-              </span>
-            </div>
-            <a class="btn dark agent-setup" href="{START_HREF}">Setup treg in</a>
-          </div>
-          <div id="study-chart" role="table">
-            <div class="study-row study-columns" role="row">
-              <span role="columnheader">
-                Platform
-                <select id="study-inputs" aria-label="Input type"></select>
-              </span>
-              <span class="study-metric" role="columnheader">
-                <span>Coverage &amp; Accuracy ↑</span>
-                <small id="study-scale"></small>
-              </span>
-              <span class="study-metric" role="columnheader">Cost per right result ↓</span>
-            </div>
-            <div id="study-rows" role="rowgroup"></div>
-          </div>
-          <div class="study-route" id="study-path"></div>
-        </div>
-        <div class="study-foot">
-          <span>Offline replay by Treg · Dec 16, 2026</span>
-          <div class="study-actions">
-            <button id="export-study"><i data-icon="desc"></i>Download CSV</button>
-            <button id="share-comparison" aria-live="polite"><i data-icon="link"></i>Copy link</button>
-          </div>
-        </div>
-        <input id="share-manual" aria-label="Copy link manually" readonly hidden />
-        <details class="study-details" id="study-method">
-          <summary>Methodology and limitations<i data-icon="down"></i></summary>
-          <div class="study-notes">
-            <div>
-              <h3>Quality</h3>
-              <p>Treg replayed provider responses offline and compared platforms on the same cases. For email, phone and company enrichment, the score is the percentage correct minus the percentage wrong. Misses score zero. People enrichment scores job title, employer and location.</p>
-              <p>The headline ranks the selected Treg route by quality among the platforms shown. Equal scores share a rank. The price comparison uses cost per right result for the selected input. The dashed line marks the selected route’s quality score. The comparison uses the displayed scores. Small differences may reflect sampling variation. A hollow dot marks a score below the range shown in the column heading.</p>
-            </div>
-            <div>
-              <h3>Cost</h3>
-              <p>Unit cost divides total charges, including verification and paid misses, by correct results. Costs are in US dollars. They exclude subscription minimums, unused credits and volume discounts.</p>
-              <p>Rates use recorded charges or published monthly plans. For Clay, the calculation uses measured credits at $50 per 500 credits. A reported $0 means no charge was recorded for that test.</p>
-            </div>
-            <div>
-              <h3>Routing</h3>
-              <p>Treg Router Flash follows the default order on the test date. Treg Router Pro shows the highest-scoring strategy tested for each input. Some were experimental, and some were tuned on the test cases.</p>
-              <p>LinkedIn people enrichment has one published replay. The two strategies differed on one of 100 profiles. People enrichment samples included only people found by at least one provider.</p>
-            </div>
-            <div>
-              <h3>Verification</h3>
-              <p>Trestle for phones and BounceBan for personal email contributed to both verification and scoring. This can inflate results. The phone replay verified every number. Checking only +1 numbers reduced the best tested scores to 80.0 for LinkedIn and 81.2 for name and domain.</p>
-              <p>For company enrichment, Composio and Treg’s best tested route both used CompanyEnrich.</p>
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <div id="load-status" role="status">Loading comparison…</div>
       <section class="proof" id="tools" aria-labelledby="tools-heading">
         <div class="proof-heading">
           <h2 id="tools-heading"><span>{ENDPOINTS}</span> data &amp; tools</h2>
@@ -341,17 +419,17 @@
 
       <section class="proof" id="pricing" aria-labelledby="pricing-heading">
         <div class="proof-heading">
-          <h2 id="pricing-heading">No subscription, Pay per call</h2>
+          <h2 id="pricing-heading">No subscription, <em>Pay per call</em></h2>
         </div>
         <div class="billing">
           <article>
             <h3>No per-seat subscription</h3>
             <ul class="plans">
-              <li style="--order:0"><img src="/media/home-v2/v/clay.png" alt="">Clay<span>$185<small>/mo</small></span></li>
-              <li style="--order:1"><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo<span>$59<small>/mo</small></span></li>
-              <li style="--order:2"><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter<span>$49<small>/mo</small></span></li>
-              <li style="--order:3"><img src="/media/home-v2/logos/semrush.svg" alt="">Semrush<span>$139<small>/mo</small></span></li>
-              <li style="--order:4"><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl<span>$19<small>/mo</small></span></li>
+              <li style="--order:0"><img loading="lazy" src="/media/home-v2/v/clay.png" alt="">Clay<span>$185<small>/mo</small></span></li>
+              <li style="--order:1"><img loading="lazy" src="/media/home-v2/logos/apollo.svg" alt="">Apollo<span>$59<small>/mo</small></span></li>
+              <li style="--order:2"><img loading="lazy" src="/media/home-v2/logos/hunter.svg" alt="">Hunter<span>$49<small>/mo</small></span></li>
+              <li style="--order:3"><img loading="lazy" src="/media/home-v2/logos/semrush.svg" alt="">Semrush<span>$139<small>/mo</small></span></li>
+              <li style="--order:4"><img loading="lazy" src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl<span>$19<small>/mo</small></span></li>
             </ul>
           </article>
           <article>
@@ -362,14 +440,14 @@
                 <div class="receipt-heading"><span>Example calls</span><span>Provider price</span></div>
                 <div class="roll-window">
                   <ul id="receipt-roll">
-                    <li><span>people.enrich</span><span><img src="/media/home-v2/logos/apollo.svg" alt="">Apollo</span><data value="0.026">$0.026</data></li>
-                    <li><span>people.email.find</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.0245">$0.0245</data></li>
-                    <li><span>web.extract</span><span><img src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl</span><data value="0.005">$0.005</data></li>
-                    <li><span>web.backlinks.list</span><span><img src="/media/home-v2/p/moz.svg" alt="">Moz</span><data value="0.0067">$0.0067</data></li>
-                    <li><span>companies.enrich</span><span><img src="/media/home-v2/b/blitzapi.png" alt="">BlitzAPI</span><data value="0.001">$0.001</data></li>
-                    <li><span>google.serp.maps</span><span><img src="/media/home-v2/p/serpapi.svg" alt="">SerpApi</span><data value="0.015">$0.015</data></li>
-                    <li><span>tiktok.video.comments</span><span><img src="/media/home-v2/p/scrapecreators.svg" alt="">ScrapeCreators</span><data value="0.0019">$0.0019</data></li>
-                    <li><span>people.email.verify</span><span><img src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.01225">$0.01225</data></li>
+                    <li><span>people.enrich</span><span><img loading="lazy" src="/media/home-v2/logos/apollo.svg" alt="">Apollo</span><data value="0.026">$0.026</data></li>
+                    <li><span>people.email.find</span><span><img loading="lazy" src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.0245">$0.0245</data></li>
+                    <li><span>web.extract</span><span><img loading="lazy" src="/media/home-v2/logos/firecrawl.svg" alt="">Firecrawl</span><data value="0.005">$0.005</data></li>
+                    <li><span>web.backlinks.list</span><span><img loading="lazy" src="/media/home-v2/p/moz.svg" alt="">Moz</span><data value="0.0067">$0.0067</data></li>
+                    <li><span>companies.enrich</span><span><img loading="lazy" src="/media/home-v2/b/blitzapi.png" alt="">BlitzAPI</span><data value="0.001">$0.001</data></li>
+                    <li><span>google.serp.maps</span><span><img loading="lazy" src="/media/home-v2/p/serpapi.svg" alt="">SerpApi</span><data value="0.015">$0.015</data></li>
+                    <li><span>tiktok.video.comments</span><span><img loading="lazy" src="/media/home-v2/p/scrapecreators.svg" alt="">ScrapeCreators</span><data value="0.0019">$0.0019</data></li>
+                    <li><span>people.email.verify</span><span><img loading="lazy" src="/media/home-v2/logos/hunter.svg" alt="">Hunter</span><data value="0.01225">$0.01225</data></li>
                   </ul>
                 </div>
                 <div class="receipt-sum">Total for 4 calls <b id="receipt-total">$0.0622</b></div>
@@ -382,14 +460,15 @@
         <div class="rate-band">
           <h3>0% additional fee.</h3>
           <div class="rate-line"><span aria-hidden="true">$</span><code>provider rate <b>+ $0.000 markup</b> = your price</code></div>
-          <p class="rate-note">we earn on volume pricing with vendors - not on you</p>
+          <p class="rate-note">We earn volume discounts from providers.</p>
+          <a class="btn dark agent-setup" href="{START_HREF}">Set up Treg in</a>
         </div>
       </section>
     </main>
 <footer class="site-foot">
   <div class="foot-in">
     <div class="foot-brand">
-      <a class="brand" href="/"><img src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
+      <a class="brand" href="/"><img loading="lazy" src="/media/home-v2/logos/treg.svg" alt=""><b>treg</b></a>
       <div class="note">100% open source</div>
     </div>
     <nav class="foot-cols" aria-label="Site">

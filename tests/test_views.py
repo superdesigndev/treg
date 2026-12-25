@@ -10,11 +10,13 @@ import pytest
 from httpx import AsyncClient
 from toon_format import decode
 
+from conftest import verified_identity, verified_session
 from treg import crypto
 from treg.api import app
 from treg.domain.catalog import store as catalog_store
+from treg.domain.identity import session
 from treg.infra.db import session_maker
-from treg.models import Secret
+from treg.models import Org, Secret
 from treg.routers.views import account as account_views
 
 VIEW = {"X-Treg-View": "1"}
@@ -92,6 +94,61 @@ async def test_home_says_who_is_signed_in_and_never_the_clients_own_lines(client
 
     rejected = decode((await _view(clients, "/home", status=401, headers={"X-Treg-Token": "not-a-key"}))["text"])
     assert rejected["account"] == "token rejected: invalid token"
+    assert rejected["help"][0].startswith("treg login")
+
+
+async def test_home_recommends_signing_in_again_only_for_bootstrap_after_joining_on_the_web(clients):
+    email = "joiner@example.test"
+    bootstrap = {"X-Treg-Token": await verified_identity(clients, email)}
+    before = await _view(clients, "/home", headers=bootstrap)
+    assert before["data"]["teams"] == 0 and "account_hint" not in before["data"]
+    first = decode(before["text"])["help"][0]
+    assert first.startswith("treg org create") and "treg invites" in first
+
+    org_id = await _org_id(clients)
+    invite = await clients.post(f"/orgs/{org_id}/invites", json={"email": email})
+    browser = await verified_session(clients, email)
+    joined = await clients.post("/invites/accept", headers=browser, json={"code": invite.json()["code"]})
+    assert joined.status_code == 200
+    slug = joined.json()["org"]
+    headers = {**bootstrap, "X-Treg-Org": slug}
+    state = (await clients.get("/home", headers=headers)).json()
+    assert state["account"] == email and state["teams"] == 1 and state["team"] is None
+    assert state["account_hint"] == "treg login   # sign in again and pick a team"
+    after = await _view(clients, "/home", headers=bootstrap)
+    assert after["data"] == state
+    assert decode(after["text"])["help"][0] == state["account_hint"]
+
+    ordinary = await _view(clients, "/home", headers=browser)
+    assert ordinary["data"]["team"] is None and "account_hint" not in ordinary["data"]
+    assert decode(ordinary["text"])["help"][0].startswith("treg org use <team>")
+    active = await _view(clients, "/home", headers={**browser, "X-Treg-Org": slug})
+    assert active["data"]["team"] == slug and "account_hint" not in active["data"]
+
+
+async def test_home_does_not_turn_team_or_scope_refusals_into_a_hint(clients):
+    uid = session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"]
+    org_id = await _org_id(clients)
+    scoped = session.make_identity(uid, scope=session.BOOTSTRAP_SCOPE, ttl=600, sso_org_id=org_id)
+    refused = await _view(clients, "/home", status=403, headers={"X-Treg-Token": scoped})
+    assert refused["data"] == {"detail": "sign in normally for account-wide actions"}
+    async with session_maker() as db:
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    suspended = await _view(clients, "/home", status=403)
+    assert suspended["data"] == {"detail": "org suspended"}
+
+
+async def test_home_points_a_disabled_key_to_team_settings(clients):
+    org_id = await _org_id(clients)
+    keys = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
+    key = next(row for row in keys if row["kind"] == "default_human")
+    assert (await clients.post(f"/orgs/{org_id}/api-keys/{key['id']}/disable")).status_code == 200
+    response = await _view(clients, "/home", status=401)
+    home = decode(response["text"])
+    assert home["account"] == "token rejected: disabled key"
+    assert home["help"][0] == response["data"]["hint"]
+    assert home["help"][0].endswith("/app#orgs/keys")
 
 
 async def test_balance_names_the_team_it_is_for(clients: AsyncClient):
@@ -188,7 +245,9 @@ async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not
         assert page["not_found_when"].startswith("output.") and "== null" not in page["not_found_when"], e["id"]
         assert page["price_note"] and page["requires"] and "verified" not in page, e["id"]
         assert len(page["routes"]) == min(3, len(e["routed_children"])), e["id"]
-        assert ("routes_note" in page) == (len(e["routed_children"]) > 3 or "~$" in text), e["id"]
+        assert page["routes_note"].startswith(
+            f"first 3 of the {len(e['routed_children'])} it routes to, in base order" if len(e["routed_children"]) > 3
+            else f"the {len(e['routed_children'])} it routes to, in base order"), e["id"]
         sent = e["input"]["body"]
         told = {row["name"] for row in page.get("params", [])}
         assert told == set(sent) or (not told and not contract.filters
@@ -253,9 +312,30 @@ async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: Async
     total = len(plan) + len(also)
     assert f"--limit {total} " in short["text"]
     full = decode((await _view(clients, f"{path}?limit={total}"))["text"])
-    assert [row["id"] for row in full["routes"]] == plan and "routes_note" not in full
+    assert [row["id"] for row in full["routes"]] == plan
+    assert full["routes_note"].startswith(f"the {len(plan)} it routes to, in base order")
     assert [row["id"] for row in full["not_routed"]] == also
     assert not any("--limit" in line for line in full["help"])
+
+
+async def test_the_limit_line_counts_the_providers_routed_to_apart_from_the_rest(clients: AsyncClient):
+    """One total read as the number of providers a call tries. Every routed id with a provider left
+    off the page, in each of the three shapes: more routed to than shown, with and without providers
+    it does not route to, and every routed one shown with some it does not route to."""
+    seen = set()
+    for e in _routed():
+        env = await _view(clients, f"/catalog/endpoints/{e['id']}")
+        routing = env["data"]["routing"]
+        plan, also = len(routing["plan"]), len(routing.get("also") or [])
+        lines = [h for h in decode(env["text"])["help"] if "--limit" in h]
+        if plan <= 3 and not also:
+            assert not lines, e["id"]
+            continue
+        said = (f"# all {plan} it routes to, and {also} it does not" if plan > 3 and also
+                else f"# all {plan} it routes to" if plan > 3 else f"# also the {also} it does not route to")
+        assert lines == [f"treg catalog get {e['id']} --limit {plan + also}   {said}"], e["id"]
+        seen.add((plan > 3, bool(also)))
+    assert seen == {(True, True), (True, False), (False, True)}
 
 
 @pytest.mark.parametrize("has_filters", [False, True])

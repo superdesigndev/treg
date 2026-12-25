@@ -1,0 +1,282 @@
+{
+  "data": {
+    "videos": [
+      {
+        "id": "084253a2-d3ec-477f-9e93-5da4d26068ef",
+        "url": "REDACTED",
+        "description": "REDACTED",
+        "platform": "instagram",
+        "views": 32805569,
+        "likes": 788069,
+        "shares": 0,
+        "comments": 3576,
+        "bookmarks": 0,
+        "publish_date": "2026-07-09T15:03:13",
+        "duration": 60,
+        "virality_score": 70,
+        "author": {
+          "username": "REDACTED",
+          "avatar_url": "REDACTED",
+          "followers": 54114,
+          "verified": true
+        },
+        "hashtags": [
+          "coffee",
+          "espresso",
+          "… 3 more item(s) truncated"
+        ],
+        "thumbnail_url": "https://media.virlo.ai/thumbnails/ee224d1625a64df65302ed6d8c85db845d0f0e0432a68e833b9dc30c9bb961ec.jpg",
+        "is_duet": null,
+        "is_stitch": null,
+        "is_paid": false,
+        "paid_signals": [],
+        "upload_region": null,
+        "location": null,
+        "intelligence": {
+          "primary_topic": "espresso puck preparation ASMR",
+          "secondary_topics": [
+            "home barista routine",
+            "coffee making process"
+          ],
+          "keywords": [
+            "coffee",
+            "espresso",
+            "… 3 more item(s) truncated"
+          ],
+          "category": "food_beverage",
+          "content_format": "asmr",
+          "visual_format": "activity_demonstration",
+          "background_type": "real_world_photo",
+          "foreground_type": "real_photo_subject",
+          "hook_text": null,
+          "hook_type": null,
+          "visual_hook_type": "extreme_closeup",
+          "transcript_quality": null,
+          "transcript_word_count": 7,
+          "transcript_character_count": 34,
+          "language_detected": "en",
+          "is_multilingual": false,
+          "speaking_style": null,
+          "emotional_tone": "calm",
+          "sentiment": "positive",
+          "has_face_visible": false,
+          "camera_perspective": "handheld_moving",
+          "has_onscreen_captions": false,
+          "caption_style": null,
+          "has_text_overlay": false,
+          "text_overlay_content": null,
+          "text_overlay_purpose": "none",
+          "setting": "indoor_kitchen",
+          "lighting_quality": null,
+          "visual_complexity": "moderate",
+          "scene_changed": true,
+          "brand_safety_tier": "safe",
+          "is_nsfw": false,
+          "sensitive_topics": [
+            "none"
+          ],
+          "is_educational": false,
+          "is_sponsored": false,
+          "brands_mentioned": [
+            "ikape",
+            "Normcore",
+            "… 1 more item(s) truncated"
+          ],
+          "cta_usages": [],
+          "trend_references": [
+            "asmr"
+          ],
+          "social_proof_used": [],
+          "summary": "An ASMR video demonstrating the process of preparing an espresso puck using professional tools. The footage features extreme close-ups of hands using a portafilter, tamper, and distribution tool on a kitchen counter."
+        },
+        "intelligence_status": "ready",
+        "sound": {
+          "id": "14eef4ff-9b06-449c-bcc9-d9cff116cf6c",
+          "title": "Original audio",
+          "duration": 60,
+          "platform": "instagram",
+          "cover_url": null,
+          "external_id": "37058668463748957",
+          "is_original": true,
+          "usage_count": null,
+          "owner_handle": "REDACTED",
+          "owner_nickname": "REDACTED",
+          "is_commerce_music": null
+        }
+      },
+      {
+        "id": "53c639d5-4b43-448d-b7de-3a839229b4ed",
+        "url": "REDACTED",
+        "description": "REDACTED",
+        "platform": "instagram",
+        "views": 22268363,
+        "likes": 130729,
+        "shares": 0,
+        "comments": 90,
+        "bookmarks": 0,
+        "publish_date": "2026-12-06T20:46:20",
+        "duration": 23,
+        "virality_score": 68,
+        "author": {
+          "username": "REDACTED",
+          "avatar_url": "REDACTED",
+          "followers": 31230,
+          "verified": false
+        },
+        "hashtags": [
+          "homebarista",
+          "homebaristalife",
+          "… 3 more item(s) truncated"
+        ],
+        "thumbnail_url": "https://media.virlo.ai/thumbnails/aea1f84a232f50c1e93b32838a0df475a7a42a89c63528dd90fb7adbb1754e51.jpg",
+        "is_duet": false,
+        "is_stitch": false,
+        "is_paid": false,
+        "paid_signals": [],
+        "upload_region": null,
+        "location": null,
+        "intelligence": {
+          "primary_topic": "preparing espresso coffee pucks",
+          "secondary_topics": [
+            "home barista routine",
+            "morning coffee preparation"
+          ],
+          "keywords": [
+            "home barista",
+            "espresso",
+            "… 3 more item(s) truncated"
+          ],
+          "category": "food_beverage",
+          "content_format": null,
+          "visual_format": "activity_demonstration",
+          "background_type": "real_world_photo",
+          "foreground_type": "real_photo_subject",
+          "hook_text": null,
+          "hook_type": null,
+          "visual_hook_type": "none",
+          "transcript_quality": null,
+          "transcript_word_count": 10,
+          "transcript_character_count": 31,
+          "language_detected": "ja",
+          "is_multilingual": false,
+          "speaking_style": "formal",
+          "emotional_tone": null,
+          "sentiment": "positive",
+          "has_face_visible": false,
+          "camera_perspective": "tripod_static",
+          "has_onscreen_captions": false,
+          "caption_style": null,
+          "has_text_overlay": false,
+          "text_overlay_content": null,
+          "text_overlay_purpose": "none",
+          "setting": "indoor_kitchen",
+          "lighting_quality": "natural_good",
+          "visual_complexity": "moderate",
+          "scene_changed": false,
+          "brand_safety_tier": "safe",
+          "is_nsfw": false,
+          "sensitive_topics": [
+            "none"
+          ],
+          "is_educational": false,
+          "is_sponsored": false,
+          "brands_mentioned": [],
+          "cta_usages": [],
+          "trend_references": [],
+          "social_proof_used": [],
+          "summary": "A close-up, silent aesthetic video showing a person's hands preparing espresso coffee pucks on a wooden tamping station. The natural lighting and focused activity demonstrate a home barista's morning coffee routine."
+        },
+        "intelligence_status": "ready",
+        "sound": {
+          "id": "3e9944d4-b663-4e19-a059-caf58b71d80b",
+          "title": "Original audio",
+          "duration": null,
+          "platform": "instagram",
+          "cover_url": null,
+          "external_id": "29553613727605749",
+          "is_original": true,
+          "usage_count": null,
+          "owner_handle": "REDACTED",
+          "owner_nickname": "REDACTED",
+          "is_commerce_music": null
+        }
+      },
+      "… 23 more item(s) truncated"
+    ],
+    "scope": "virlo_library",
+    "total": 7886,
+    "page": 1,
+    "has_more": true,
+    "cursor": "sc1.1c7d2c43bd5123dfbd7ed6b09e9ffb51.1",
+    "next_cursor": "sc1.1c7d2c43bd5123dfbd7ed6b09e9ffb51.2",
+    "applied": [
+      "about: espresso",
+      "by virality"
+    ],
+    "not_applied": [],
+    "thin": false,
+    "overview": {
+      "total": 7889,
+      "platforms": [
+        {
+          "platform": "tiktok",
+          "videos": 4803
+        },
+        {
+          "platform": "youtube",
+          "videos": 1929
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "top_creators": [
+        {
+          "username": "REDACTED",
+          "platform": "tiktok",
+          "videos": 109
+        },
+        {
+          "username": "REDACTED",
+          "platform": "tiktok",
+          "videos": 56
+        },
+        "… 8 more item(s) truncated"
+      ],
+      "formats": [
+        {
+          "format": "Activity demonstration",
+          "videos": 3046
+        },
+        {
+          "format": "Talking head",
+          "videos": 1643
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "hook_types": [
+        {
+          "hook_type": "Tutorial promise",
+          "videos": 1683
+        },
+        {
+          "hook_type": "Bold claim",
+          "videos": 875
+        },
+        "… 4 more item(s) truncated"
+      ],
+      "posted_by_week": [
+        {
+          "week_start": "2026-10-05",
+          "videos": 191
+        },
+        {
+          "week_start": "2026-10-12",
+          "videos": 200
+        },
+        "… 10 more item(s) truncated"
+      ],
+      "posted_earlier": 5577,
+      "median_views": 22872,
+      "median_virality_score": 13.8
+    }
+  }
+}

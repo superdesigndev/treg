@@ -1,0 +1,79 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2240,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 2,
+      "partial": true,
+      "warnings": [
+        "module: x-tweet-replies: 1900000000000000100 · 2 of 40 replies; X shows a visitor only its top replies, send a session for more"
+      ]
+    },
+    "recipe": "x-tweet-replies",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.x.com/…"
+        }
+      ],
+      "units": 3
+    },
+    "version": 3
+  },
+  "partial": true,
+  "request_id": "req_…",
+  "took_ms": 2242,
+  "tool": "x-tweet-replies",
+  "usage": {
+    "credits": 0.45
+  },
+  "rows": [
+    {
+      "author": "[redacted]",
+      "author_name": "[redacted]",
+      "id": "1900000000000000101",
+      "likes": 2,
+      "posted_at": "2026-01-02T10:00:00Z",
+      "replies": 0,
+      "reposts": 0,
+      "text": "@example An example reply.",
+      "url": "https://x.com/example_user/status/1900000000000000101",
+      "views": 50
+    },
+    {
+      "author": "[redacted]",
+      "author_name": "[redacted]",
+      "id": "1900000000000000102",
+      "likes": 1,
+      "posted_at": "2026-01-01T10:00:00Z",
+      "replies": 0,
+      "reposts": 0,
+      "text": "@example Another example reply.",
+      "url": "https://x.com/example_user/status/1900000000000000102",
+      "views": 50
+    }
+  ]
+}

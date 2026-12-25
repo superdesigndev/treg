@@ -8,14 +8,17 @@ from ..application import signup as signup_use_cases
 from ..application.onboard import first_run
 from ..domain.identity.access import (
     Caller,
+    Identity,
     require_can_register,
-    require_identity,
     require_member,
+    require_onboarding,
+    require_person,
+    require_team_joiner,
 )
 from ..models import User
 from .auth_helpers import require_managed_cli
 from .orgs import _require_admin_of, _owned_team_limit_error, _signup_http_error
-from .signup_cookies import REFERRAL_COOKIE, _client_country, _forget_affiliate, _take_affiliate_click, _take_partner_code
+from .signup_cookies import REFERRAL_COOKIE, _take_promo, _client_country, _forget_affiliate, _forget_promo, _take_affiliate_click, _take_partner_code
 from ..domain.governance.teams import OwnedTeamLimitReached
 
 
@@ -41,7 +44,7 @@ class OnboardIn(BaseModel):
 @app.post("/onboard/demo")
 async def onboard_demo(
     body: OnboardIn | None = None,
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """Seed a demo team owned by the caller: fake teammates (one per role) + a working `echo`
     tool + sample activity, so a brand-new user can feel the product immediately. Idempotent
@@ -57,7 +60,7 @@ async def onboard_demo(
 
 @app.post("/onboard/skip")
 async def onboard_skip(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_onboarding),
 ) -> dict:
     """Dismiss onboarding without seeding — so it's never auto-offered again."""
     return await onboard_use_cases.skip(user_id=user.id)
@@ -65,7 +68,7 @@ async def onboard_skip(
 
 @app.post("/onboard/reset")
 async def onboard_reset(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """Remove the caller's demo team(s) + demo teammates from their real teams — a clean exit."""
     return await onboard_use_cases.reset(user_id=user.id)
@@ -79,19 +82,20 @@ class OnboardTeamIn(BaseModel):
 async def onboard_team(
     request: Request, response: Response,
     body: OnboardTeamIn | None = None,
-    user: User = Depends(require_identity),
+    joiner: Identity = Depends(require_team_joiner),
 ) -> dict:
     """A new account's first team, named for it, so the dashboard never asks for a name.
     Idempotent per user: `created` is false when the account already has its first run."""
     require_managed_cli(request, team_change=True)
     try:
         result = await first_run.first_team(
-            user,
+            joiner.user, first_team_only=joiner.bootstrap,
             ad_cookie=request.cookies.get("treg_ad") or "",
             utm_cookie=request.cookies.get("treg_utm") or "",
             referral_cookie=request.cookies.get(REFERRAL_COOKIE) or "",
             affiliate_cookie=_take_affiliate_click(request),
             ref_code=(body.ref if body else "") or _take_partner_code(request), client_country=_client_country(request),
+            promo_cookie=_take_promo(request),
         )
     except signup_use_cases.SignupError as exc:
         raise _signup_http_error(exc) from exc
@@ -99,6 +103,7 @@ async def onboard_team(
         raise _owned_team_limit_error() from exc
     response.headers["Cache-Control"] = "no-store"
     _forget_affiliate(response)
+    _forget_promo(response)
     return result
 
 

@@ -55,6 +55,11 @@ export default { ...controller, components: { ...controller.components, ...dialo
           </span>
         </div>
 
+        <div v-if="balanceRefused && !publicCatalog" class="banner auth-warning" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span>This team's balance is {{moneyGlance(Math.max(0,billing.balance_micro))}}, so {{billing.balance_micro>0?'calls that cost more than this':'paid calls'}} are refused. A card is saved, but auto top-up is off.</span>
+          <button v-if="!(view==='orgs' && orgTab==='billing')" class="btn sm primary" @click="orgTab='billing'; go('orgs')">Open Billing</button>
+        </div>
+
         <!-- CATALOG: every platform, by category -->
         <CatalogPage v-if="view==='catalog'" />
 
@@ -235,6 +240,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
   <!-- SIGN-IN MODAL - a SIBLING of both branches, so the public catalog (which renders the app
        shell, not the logged-out landing) can sign anyone in without navigating away. -->
   <FishVoiceDialog v-if="fishVoiceDialog" />
+  <SandboxDialog v-if="sandboxDialog" />
   <SignInDialog  />
 </div>
 </div>

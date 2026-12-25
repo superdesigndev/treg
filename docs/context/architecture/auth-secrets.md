@@ -62,14 +62,22 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
 - Rotation uses a conditional row update as its cross-process claim, then revokes the old row and
   links it to one new row; a competing request gets 409 rather than a second replacement. Revoked
   rows, key events and Activity snapshots stay for audit; none holds a complete secret.
-- The signed Default key rotates in place: its row carries `default_generation`, the token the
-  signed `kg` claim, so rotating invalidates only that team's Default key. Default keys cannot be
-  revoked (disable is the temporary stop, rotate the replacement). Their `scp=team` signed `org`
-  is authoritative, so a conflicting `X-Treg-Org` cannot redirect one team's key to another. Org-less
-  `scp=bootstrap` login tokens are seven-day onboarding credentials, not managed keys.
+- A signed Default key carries its membership's `default_generation` as `kg`. New rows start at
+  a random positive 30-bit value, so each membership gets a fresh starting generation even if
+  the team reuses a slug. Rotation increments it in place. Older keys without `kg` match only
+  generation zero. `live_default_key` resolves the signed team by its current or previous slug
+  only, even for an all-digit slug. Authentication never creates a missing Default row.
+- On both account and team routes, `_membership_default` checks key state before
+  `live_default_key` compares generations. A disabled key returns 401 `disabled key` even
+  for an older generation. A missing membership or row, a revoked key or a stale generation
+  on an active key returns 401 `revoked key`. Neither refusal updates `last_used_at`.
+- Only a person can rotate their own active Default key. Enabling a disabled Default requires
+  a person with admin or owner access. Additional and Agent keys retain their team permissions.
+  A bootstrap or MCP OAuth bridge token cannot act for the account.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
   a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write.
+  write. `GET /auth/me` records managed key use this way too. Browser sessions, bootstrap tokens
+  and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.
@@ -104,7 +112,8 @@ excluded from secret-evidence scrubbing.
 
 ## Encryption (`infra/credential_cipher.py`, `crypto.py`)
 
-Stored credentials (`Secret.value`, `PendingOAuth.client_secret`) go through `credential_cipher`.
+Stored credentials (`Secret.value`, `PendingOAuth.client_secret`, `TeamAccount.sealed_key`) go through
+`credential_cipher`.
 Without KMS settings it is Fernet with `TREG_SECRET_KEY`, as before; unset, an ephemeral key is used,
 so secrets do not survive a restart (`verify_db` refuses that on a real database). Caller tokens are
 stored only as SHA-256 hashes. Values are never returned to clients, with one exception below.
@@ -332,6 +341,11 @@ start. It holds only credentials: which account serves which endpoint is the cat
 `TREG_AWS_SECRET_ID` names, see [deploy](../ops/deploy.md)): a binding names a setting and account label, never a
 value, and the async worker builds the same bindings as the call path, so keys never reach task
 records, logs or archive evidence ([proxy model](proxy-model.md)).
+
+A provider with `team_accounts` injects instead the calling team's own sub-account key, sealed in
+`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Both
+re-seal jobs (`reencrypt-credentials`, `rotate-fernet`) cover those keys too, through the table's
+own writer.
 
 ## Credential health (`health.py`)
 

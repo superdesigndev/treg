@@ -156,10 +156,9 @@ async def test_configured_alias_is_a_valid_mcp_origin_and_resource(monkeypatch):
                         (*get_settings().public_host_aliases, "alias.example"))
     assert mcp._allowed_hosts().count("alias.example:443") == 1
     assert mcp._allowed_origins().count("https://alias.example") == 1
-    for version, path in (("v1", "mcp/"), ("v2", "mcp/v2/")):
-        resource = f"https://alias.example/{path}"
-        assert resource in mcp_oauth.mcp_resource_audiences(version)
-        assert mcp_oauth.mcp_resource_version(resource) == version
+    assert "https://alias.example/mcp/" in mcp_oauth.mcp_resource_audiences()
+    assert "https://alias.example/mcp/v2/" not in mcp_oauth.mcp_resource_audiences()
+    assert mcp_oauth.is_legacy_v2_resource("https://alias.example/mcp/v2")
     foreign = mcp_oauth.make_access_token(user_id=1, org_id=1, scope="treg:read", token_version=0,
                                          audience="https://untrusted.example/mcp/")
     assert mcp_oauth.read_access_token_any(foreign) is None

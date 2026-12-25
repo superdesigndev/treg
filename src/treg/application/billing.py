@@ -26,7 +26,8 @@ Auto-top-up is the part that can go wrong expensively, so it is guarded in depth
 `attempt_auto_topup`): recorded consent (the PSD2/SCA mandate — a compliance requirement, not a
 checkbox), a monthly cap, a cooldown stamped in the DB *before* the charge so a second web worker
 sees it, a consecutive-failure limit, and an idempotency key derived from the threshold crossing so a
-burst of concurrent calls that all notice the low balance produces exactly ONE charge.
+burst of concurrent calls that all notice the low balance produces exactly ONE charge. The
+threshold is compared with the money no call has spent yet (`_refill_balance`): a hold is not spend.
 """
 
 from __future__ import annotations
@@ -52,15 +53,18 @@ from .. import adsconv
 from .. import analytics
 from ..infra import db as _db
 from .. import email as email_mod
+from .. import ratestore
 from ..domain import money as ledger
+from ..domain.money import allowance as ledger_allowance
 from ..domain import referrals
 from ..config import get_settings
 from ..infra import stripe as stripe_adapter
 from ..models import CreditBlock, EnterpriseSSO, EnterpriseSSOIdentity, EnterpriseDirectoryUser, LedgerEntry, Membership, Org, User
 from ..infra.db import session_maker
 from ..domain.identity.access import Caller, role_at_least
+from ..domain.identity import promotions
 from .call import allowance as call_allowance
-from . import affiliate_bonus, affiliates, enterprise_sso
+from . import affiliate_bonus, affiliates, enterprise_sso, lifecycle_email
 
 
 
@@ -592,13 +596,6 @@ def _arm_if_waiting_for_card(org: Org, *, card_proven: bool = False, paid: bool 
     return True
 
 
-async def _pm_of_payment_intent(pi_id: str) -> str | None:
-    """The PaymentMethod a succeeded PaymentIntent used — how a Checkout with
-    `setup_future_usage` hands us the card to reuse, without any Stripe.js on our side."""
-    pm_id, _ = await _pm_and_fingerprint(pi_id)
-    return pm_id
-
-
 async def _pm_and_fingerprint(pi_id: str) -> tuple[str | None, str | None]:
     """`(payment_method_id, card_fingerprint)` for a succeeded PaymentIntent, in ONE retrieve.
 
@@ -724,6 +721,7 @@ async def create_setup_checkout(db: AsyncSession, org: Org, *, return_base: str 
     surface to reason about instead of two.
     """
     customer = await get_or_create_customer(db, org, email=email)
+    await db.commit()
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.CHECKOUT_SESSION_CREATE,
@@ -763,6 +761,7 @@ async def create_portal_session(db: AsyncSession, org: Org, *, return_base: str 
     _require_configured()
     if not org.stripe_customer_id:
         raise TopupRejected("no billing details yet — add funds once and the portal opens after that")
+    await db.commit()
     base = (return_base or get_settings().public_url).rstrip("/")
     session = await _sdk(
         stripe_adapter.PORTAL_SESSION_CREATE,
@@ -1284,7 +1283,16 @@ async def _record_unconfirmed(db: AsyncSession, org_id: int, invoice_id: str,
     return await _record_failure(db, org_id, "stripe_unconfirmed")
 
 
-async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
+async def _refill_balance(db: AsyncSession, org_id: int, *, refused: bool) -> int:
+    """The balance auto top-up compares with the team's threshold: its money no call has spent yet
+    (`allowance.unspent`), so the hold of a call in flight and the allowance hold do not count as
+    spend. After a call was refused for balance it is what that call could reach
+    (`allowance.unheld_free`): every hold is out of its reach, whatever the hold still carries."""
+    read = ledger_allowance.unheld_free if refused else ledger_allowance.unspent
+    return await read(db, org_id)
+
+
+async def attempt_auto_topup(db: AsyncSession, org_id: int, *, refused: bool = False) -> dict:
     """Charge the saved card off-session to refill a low balance. Returns
     `{"ok": bool, "reason": str, ...}` and never raises at the caller — a failed refill must degrade
     to "the agent gets a 402", never to a 500 on someone else's request.
@@ -1299,7 +1307,8 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
       cap       — the month's automatic spend, from the ledger, plus this charge, against the cap.
       attempts  — consecutive failures; hitting the limit disables rather than retrying forever.
       threshold — re-read under the lock, because the balance may have been topped up by the time we
-                  got here (a manual top-up, or the winner of a race).
+                  got here (a manual top-up, or the winner of a race). Read with the money set
+                  aside added back (`_refill_balance`), so a hold alone never charges the card.
     """
     if not configured():
         return {"ok": False, "reason": "not_configured"}
@@ -1323,7 +1332,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
         if last is not None and (_now() - last).total_seconds() < autotopup_wait_s(org):
             return {"ok": False, "reason": "cooldown"}
 
-        balance = await ledger.balance_of(db, org_id)
+        balance = await _refill_balance(db, org_id, refused=refused)
         if balance >= prefs["threshold_micro"]:
             return {"ok": False, "reason": "above_threshold", "balance_micro": balance}
 
@@ -1417,6 +1426,8 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                                                       id=existing_pi)
                         previous_status = previous_payment.get("status")
                         if previous_status in ("requires_payment_method", "canceled"):
+                            # Counted again on purpose: the invoice is still open, so an
+                            # earlier attempt could not close it, and no claim may hide that.
                             await _stop_failed_invoice(invoice_id, key)
                             return await _record_failure(db, org_id, "card_declined")
                         if previous_status != "requires_confirmation":
@@ -1428,7 +1439,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                                       off_session=True, payment_method=payment_method,
                                       idempotency_key=f"{key}:pay")
                 elif invoice.get("status") == "void":
-                    return await _record_failure(db, org_id, "invoice_void")
+                    return await _record_failure(db, org_id, "invoice_void", attempt=key)
                 else:
                     paid = invoice
             elif status == "paid":
@@ -1451,7 +1462,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
             if code in AUTH_REQUIRED_CODES:
                 return await _pause_for_auth(db, org_id, invoice_id, pi_id)
             await _stop_failed_invoice(invoice_id, key)
-            return await _record_failure(db, org_id, code or "card_declined")
+            return await _record_failure(db, org_id, code or "card_declined", attempt=key)
         except Exception as e:  # noqa: BLE001 — a Stripe outage must not surface as a 500 elsewhere
             if (isinstance(e, stripe_adapter.InvalidRequestError)
                     and e.param in ("payment_method", "default_payment_method")):
@@ -1484,7 +1495,7 @@ async def attempt_auto_topup(db: AsyncSession, org_id: int) -> dict:
                 return await _record_unconfirmed(
                     db, org_id, invoice_id, f"payment_{pi.get('status')}")
             await _stop_failed_invoice(invoice_id, key)
-            return await _record_failure(db, org_id, f"status_{pi.get('status')}")
+            return await _record_failure(db, org_id, f"status_{pi.get('status')}", attempt=key)
 
         # Credit here rather than waiting for the webhook: unlike a browser redirect, this succeeded
         # status came back on OUR request to Stripe, so it is server-authoritative. The webhook's
@@ -1555,15 +1566,28 @@ async def _card_gone(db: AsyncSession, org_id: int, payment_method: str) -> dict
     return {"ok": False, "reason": "no_card"}
 
 
-async def _record_failure(db: AsyncSession, org_id: int, reason: str) -> dict:
+_DECLINE_NS = "autotopup_decline"
+# Stripe redelivers an undelivered event for up to three days.
+_DECLINE_KEEP_S = 7 * 86400
+
+
+async def _record_failure(db: AsyncSession, org_id: int, reason: str, *, attempt: str = "") -> dict:
     """Count a failed or unconfirmed attempt and disable auto-top-up at the limit.
 
     Consecutive, not cumulative: one confirmed success clears the count. An uncertain result keeps
     its invoice key even while this counter rises, so the next lookup cannot start a fresh charge.
+
+    `attempt` names one declined payment (the invoice's attempt key, or its PaymentIntent). The
+    charge path and Stripe's `payment_intent.payment_failed` event both report the same decline,
+    and Stripe delivers an event at least once: the first report counts, committed with its claim.
     """
     org = await db.get(Org, org_id)
     if org is None:
         return {"ok": False, "reason": reason}
+    if attempt and not await ratestore.kv_claim(db, _DECLINE_NS, f"{org_id}:{attempt}", _DECLINE_KEEP_S):
+        failures = int(org.autotopup_failures or 0)
+        await db.rollback()
+        return {"ok": False, "reason": reason, "failures": failures, "counted": False}
     org.autotopup_failures = int(org.autotopup_failures or 0) + 1
     db.add(org)
     await db.commit()
@@ -1578,9 +1602,16 @@ async def _record_failure(db: AsyncSession, org_id: int, reason: str) -> dict:
 # In-flight org ids, so a hot call path that fires this on every request doesn't pile up a task per
 # call. The lock inside `attempt_auto_topup` would serialize them anyway — this stops them existing.
 _scheduled: set[int] = set()
+# A refused call that arrived while its team's check was running: the task runs once more for it.
+_refused_pending: set[int] = set()
+# Until when (monotonic) a team found above its threshold starts no other check. Such a team's
+# balance column stays under the threshold while its holds are open, so without this every call
+# would open a session to learn the same answer. A refused call is not held by it.
+_ABOVE_THRESHOLD_WAIT_S = 15.0
+_above_until: dict[int, float] = {}
 
 
-def maybe_schedule_autotopup(org: Org) -> bool:
+def maybe_schedule_autotopup(org: Org, *, refused: bool = False) -> bool:
     """FIRE AND FORGET a refill check for this org. Returns whether a task was actually started.
 
     Deliberately synchronous and non-awaitable: the caller is on a request path (phase 3 calls it
@@ -1601,31 +1632,45 @@ def maybe_schedule_autotopup(org: Org) -> bool:
         return False
     org_id = int(org.id)
     if org_id in _scheduled:
+        if refused:
+            _refused_pending.add(org_id)
+        return False
+    if not refused and _above_until.get(org_id, 0.0) > time.monotonic():
         return False
     try:
         loop = asyncio.get_running_loop()
     except RuntimeError:
         return False  # no event loop (a sync CLI/test context) — nothing to schedule onto
     _scheduled.add(org_id)
-    loop.create_task(_run_autotopup(org_id))
+    loop.create_task(_run_autotopup(org_id, refused=refused))
     return True
 
 
-async def _run_autotopup(org_id: int) -> None:
+async def _run_autotopup(org_id: int, *, refused: bool = False) -> None:
     """The scheduled task's body: its OWN session, because the request that scheduled it will have
     closed its session (and committed or rolled back) long before this runs."""
     from ..infra.db import session_maker
     try:
-        async with session_maker() as db:
-            result = await attempt_auto_topup(db, org_id)
-        if not result.get("ok") and result.get("reason") not in (
-                "above_threshold", "cooldown", "disabled", "no_consent", "no_card", "not_configured",
-                "stripe_busy"):  # stripe_busy already logged its warning
-            log.info("billing: auto top-up for org %s did not fund: %s", org_id, result)
+        while True:
+            async with session_maker() as db:
+                result = await attempt_auto_topup(db, org_id, refused=refused)
+            if result.get("reason") == "above_threshold" and not refused:
+                _above_until[org_id] = time.monotonic() + _ABOVE_THRESHOLD_WAIT_S
+            elif result.get("ok"):
+                _above_until.pop(org_id, None)
+            if not result.get("ok") and result.get("reason") not in (
+                    "above_threshold", "cooldown", "disabled", "no_consent", "no_card", "not_configured",
+                    "stripe_busy"):  # stripe_busy already logged its warning
+                log.info("billing: auto top-up for org %s did not fund: %s", org_id, result)
+            if refused or org_id not in _refused_pending:
+                break
+            _refused_pending.discard(org_id)
+            refused = True
     except Exception as e:  # noqa: BLE001 — a background task's exception must not vanish silently
         log.warning("billing: auto top-up task for org %s crashed: %s", org_id, e)
     finally:
         _scheduled.discard(org_id)
+        _refused_pending.discard(org_id)
 
 
 def verify_event(payload: bytes, signature: str) -> dict:
@@ -1764,6 +1809,7 @@ async def _credit(db: AsyncSession, org_id: int, amount_micro: int, pi_id: str, 
             db.add(org)
             await db.commit()
         to = await owner_email(db, org_id)
+        await db.commit()
         if to:
             await email_mod.send_topup_receipt(to, (org.name or org.slug) if org else "", amount_micro,
                                               after, auto=auto, bonus_micro=bonus_micro)
@@ -2144,7 +2190,8 @@ async def _on_payment_failed(db: AsyncSession, pi: dict) -> dict:
             return {"handled": True, "disabled": result["reason"]}
         await _disable_autotopup(db, org, "authentication_required", recovery_pi=pi.get("id") or "")
         return {"handled": True, "disabled": "authentication_required"}
-    return {"handled": True, **await _record_failure(db, org_id, code)}
+    attempt = meta.get("treg_attempt") or (f"pi:{pi['id']}" if pi.get("id") else "")
+    return {"handled": True, **await _record_failure(db, org_id, code, attempt=attempt)}
 
 
 async def _on_setup_succeeded(db: AsyncSession, si: dict, created: int | None = None) -> dict:
@@ -2177,6 +2224,9 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
         "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
+        # The dashboard's idle-card banner shows below this balance; 0 while it is off.
+        "refused_banner_below_micro": (lifecycle_email.EMPTY_BELOW_MICRO
+                                       if s.balance_refused_banner_enabled else 0),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
         # exists once someone has paid — so the button stays hidden rather than 422-ing a new team.
         "portal": configured() and bool(org.stripe_customer_id),
@@ -2199,6 +2249,7 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
             "month_spend_usd": ledger.usd(spent),
             "cap_reached": autotopup_cap_reached(prefs, spent),
             "disabled_reason": org.autotopup_disabled_reason,
+            "disabled_message": email_mod.autotopup_declined_text(org.autotopup_disabled_reason) or None,
             "failures": int(org.autotopup_failures or 0),
             "last_attempt_at": org.autotopup_last_attempt_at.isoformat() if org.autotopup_last_attempt_at else None,
             "recovery_payment_intent": org.autotopup_recovery_pi,
@@ -2354,7 +2405,8 @@ def _read_history_cursor(value: str) -> dict:
 
 
 async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cursor: str = "") -> dict:
-    """One newest-first timeline; cursors advance only the source rows actually displayed."""
+    """One newest-first timeline; cursors advance only the source rows actually displayed. The first
+    page also names the credits treg gave with a note for the team."""
     if kind not in {"all", "manual", "auto", "subscription"}:
         raise ValueError("invalid billing history filter")
     position = _read_history_cursor(cursor)
@@ -2393,6 +2445,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
                     break
                 scan_before = (batch[-1].created_at, batch[-1].id)
             refunded = await _refunded_by_block(db, [b.id for b in blocks[:page_size]])
+        credits = [] if cursor else await ledger.noted_credits_of(db, org_id)
 
     invoices: list[dict] = []
     invoices_ok = True
@@ -2432,6 +2485,8 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
         item.pop("_position", None)
     return {
         "items": shown,
+        "credits": [{"id": e.id, "amount_micro": e.amount_micro, "note": e.meta["customer_note"],
+                     "created_at": e.created_at.isoformat()} for e in credits],
         "stripe_ok": stripe_ok,
         "subscription_invoices_ok": invoices_ok,
         "next_cursor": _history_cursor(next_pos) if more else None,
@@ -2898,11 +2953,16 @@ async def balance_of(db: AsyncSession, caller: Caller, *, limit: int = 20, offse
     blocks = await ledger.blocks_of(db, caller.org_id)
     holds = await ledger.open_holds_of(db, caller.org_id)
     entries = await ledger.entries_of(db, caller.org_id, limit=limit, offset=offset)
+    signup_credit = await promotions.signup_credit_state(db, caller.user.id)
+    # The credit would have paid into a team its user owns; on any other team it says nothing.
+    withheld = signup_credit == promotions.SIGNUP_CREDIT_WITHHELD and caller.role == "owner"
     return {
         "org_id": caller.org_id,
         "balance_micro": balance,
         "balance_usd": ledger.usd(balance),
-        "promo_grant_micro": get_settings().promo_grant_micro,
+        "promo_grant_micro": 0 if withheld else get_settings().promo_grant_micro,
+        "signup_credit": signup_credit,
+        **({"signup_credit_note": promotions.SIGNUP_CREDIT_WITHHELD_NOTE} if withheld and balance <= 0 else {}),
         # admin+ only — see the docstring: the wallet is everyone's, the purchase history is not
         "blocks": [] if not detailed else [
             {"id": b.id, "kind": b.kind, "amount_micro": b.amount_micro,

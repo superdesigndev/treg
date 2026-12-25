@@ -12,6 +12,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from test_mcp_directory import _call_tool, _rpc, paired_mcp_session
 from test_sponsored_call import _statements
 from treg import analytics, mcp, mcp_calls
+from treg.application import callers
 from treg.bootstrap_handlers import SATURATED
 from treg.infra import org_traffic
 
@@ -69,6 +70,7 @@ async def test_pool_timeout_on_first_db_access(clients, monkeypatch, posthog_eve
         raise error
 
     monkeypatch.setattr(mcp, "session_maker", busy)
+    monkeypatch.setattr(callers, "session_maker", busy)
     monkeypatch.setattr(analytics, "capture_fault", lambda exc, *, component: faults.append((exc, component)))
     monkeypatch.setattr(org_traffic, "_emit", lambda event, fields: traffic.append(fields) if event == "request" else None)
     monkeypatch.setattr(mcp_calls, "record_unstarted", lambda status, **kw: unstarted.append((status, kw["call_ref"])))
@@ -108,6 +110,7 @@ async def test_catalog_search_fails_open_when_db_pool_is_busy(clients, monkeypat
         raise error
 
     monkeypatch.setattr(mcp, "session_maker", busy)
+    monkeypatch.setattr(callers, "session_maker", busy)
     monkeypatch.setattr(analytics, "capture_fault", lambda exc, *, component: faults.append((exc, component)))
     async with paired_mcp_session() as session:
         response = await _rpc(session, "tools/call", {
@@ -147,3 +150,19 @@ async def test_out_of_range_row_ids_do_not_bind_integer_columns(clients, row_id)
     assert correction == response.json()
     assert "replaces must name an earlier mark" in correction["detail"]
     assert not any("callrecord.id =" in query or "from callmark" in query for query in sql)
+
+
+@pytest.mark.parametrize(("tool", "args"), [("call", {"endpoint_id": "exa.web.search.deep"}), ("my_tools", {})])
+async def test_a_call_reads_no_signup_credit_state(clients, monkeypatch, tool, args):
+    """The state is for `/auth/me`, team creation and the balance answer, never the call path."""
+    from treg.application import auth
+    from treg.domain.identity import promotions
+    seen = []
+
+    async def recording(*a, **kw):
+        seen.append(tool)
+    monkeypatch.setattr(auth, "signup_credit_state", recording)
+    monkeypatch.setattr(promotions, "signup_credit_state", recording)
+    async with paired_mcp_session() as session:
+        out = await _call_tool(session, tool, args, clients.headers["X-Treg-Token"], path="/mcp/")
+    assert out and seen == []

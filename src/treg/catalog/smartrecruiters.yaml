@@ -16,7 +16,6 @@ endpoints:
   - id: smartrecruiters.company.postings
     platform_auth: anonymous
     capability: companies.jobs
-    platform: companies
     domain: jobs
     scope: any_account
     method: GET
@@ -53,7 +52,6 @@ endpoints:
     people_data: true
     platform_auth: anonymous
     capability: companies.jobs.detail
-    platform: companies
     domain: jobs
     scope: any_account
     method: GET

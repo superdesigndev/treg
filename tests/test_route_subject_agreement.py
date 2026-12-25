@@ -76,7 +76,7 @@ def _ocean(p: dict) -> dict:
 
 
 def _scrapecreators(f: dict) -> dict:
-    return {**_example("scrapecreators.x.v1-facebook-profile"), **f}
+    return {**_example("scrapecreators.v1-facebook-profile"), **f}
 
 
 # provider (its env name), the relay's host key, how its body is built

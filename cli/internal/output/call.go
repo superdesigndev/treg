@@ -123,6 +123,9 @@ func envelope(r *api.Response, ctype string) callEnvelope {
 	if h.Get("X-Treg-Async") != "" {
 		m.Set("async", true)
 	}
+	if v := userNotice(h); v != "" {
+		m.Set("user_notice", v)
+	}
 	if v := invitationKind(h); v != "" {
 		m.Set("hint", v)
 		// An invitation's words are the registry's; a script reading --json gets them here,
@@ -251,6 +254,14 @@ func invitationKind(h http.Header) string {
 	}
 }
 
+// userNotice is the hint text written for the person, whatever its kind.
+func userNotice(h http.Header) string {
+	if h.Get("X-Treg-Hint-Audience") != "user" {
+		return ""
+	}
+	return h.Get("X-Treg-Hint-Text")
+}
+
 // hintLine is the registry's optional invitation. X-Treg-Review is what a registry before
 // 0.19 sends.
 func (p *Printer) hintLine(r *api.Response) {
@@ -261,6 +272,10 @@ func (p *Printer) hintLine(r *api.Response) {
 		kind = "review"
 	}
 	p.callGuidance(r)
+	if text := userNotice(h); text != "" {
+		fmt.Fprintf(p.Err, "user_notice: %s\n", text)
+		return
+	}
 	if id == "" {
 		return
 	}

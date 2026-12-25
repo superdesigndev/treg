@@ -1,5 +1,5 @@
 """The discovery events, `catalog_search_called` and `catalog_get_called`: one property set for
-every surface that searches or gets (both MCP surfaces and the CLI's routes).
+every surface that searches or gets (MCP and the CLI's routes).
 
 An episode is a search, the gets after it and the call it led to. Search, get and `tool_called`
 name their caller with the same join properties, `team`, `mcp_caller` and `session`; the contract
@@ -7,14 +7,13 @@ is docs/context/architecture/data-model.md ("Episode join").
 """
 from __future__ import annotations
 
-import json
 import secrets
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
-from .. import analytics
+from .. import analytics, jsontext
 from ..config import get_settings
 from ..domain.catalog import store as catalog_store
 from ..infra import call_event_quota
@@ -64,7 +63,8 @@ class Asker:
     def properties(self) -> dict[str, Any]:
         arms = self.arms
         if self.source != "mcp":
-            arms = {name: arm for name, arm in arms.items() if name not in ("mcp_call_desc", "mcp_schema_titles")}
+            arms = {name: arm for name, arm in arms.items()
+                    if name not in ("mcp_schema_titles", "mcp_get_siblings", "mcp_media_lift")}
         return {"source": self.source, "auth_kind": self.auth_kind, "team": self.team or None,
                 "mcp_caller": self.mcp_caller or None, "session": (self.session or "")[:64] or None,
                 "mcp_client": self.mcp_client, "mcp_user_agent": self.mcp_user_agent,
@@ -90,7 +90,7 @@ def capture(event: str, token: str, asker: Asker, properties: dict[str, Any]) ->
 def _bytes(body: Any) -> int | None:
     if body is None:
         return None
-    return len(json.dumps(body, separators=(",", ":"), ensure_ascii=False, default=str).encode("utf-8"))
+    return len(jsontext.dumps_bytes(body, separators=(",", ":"), default=str))
 
 
 def _elapsed_ms(started: float) -> int:

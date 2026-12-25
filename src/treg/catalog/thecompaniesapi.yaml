@@ -32,10 +32,6 @@ endpoints:
     test_request: {"pathParams": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.enrich
-    miss:
-      status: 404
-      means: "`companyNotFound` — no company behind this domain, an expected outcome and free (1 credit only when found); do not retry the same domain"
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{domain}
@@ -48,17 +44,26 @@ endpoints:
         simplified: {type: boolean, required: false, note: "returns a reduced record for ZERO credits — use it to check a domain exists before paying for the full profile", example: true}
         refresh: {type: boolean, required: false, note: "forces a live re-crawl instead of the cached record; costs 10 EXTRA credits"}
       note: "a domain with no company behind it returns an empty object and is not charged"
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: 1 credit per company found; nothing when not found. `simplified=true` is free; `refresh=true` adds 10 credits. Dollar value depends on plan (500 free credits on signup).
+    provenance:
       source: docs
       source_url: https://www.thecompaniesapi.com/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per company found; nothing when not found. `simplified=true` is free; `refresh=true` adds 10 credits. Dollar value depends on plan (500 free credits on signup).
+    bill: {free_when: {path: query.simplified, op: equals, value: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.about.name, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.about.name, op: absent}
+      means: '`companyNotFound` — no company behind this domain, an expected outcome and free (1 credit only when found); do not retry the same domain'
     docs_url: https://www.thecompaniesapi.com/api/enrich-company-from-domain
 
   - id: thecompaniesapi.companies.search
@@ -66,7 +71,6 @@ endpoints:
     test_request: {"queryParams": {"query": "[{\"attribute\": \"about.industries\", \"operator\": \"or\", \"sign\": \"equals\", \"values\": [\"fintech\"]}]", "size": 2}}
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /companies
@@ -87,18 +91,23 @@ endpoints:
         sortFields: {type: array, items: {type: object}, required: false, note: "multiple sort criteria, stringified and URL-encoded"}
         actionId: {type: integer, required: false, note: "scope the search to a saved action"}
       note: "POST /companies takes the identical fields as a JSON body, which is easier when the condition array is long. `searchFields` accepts about.name and domain.domain. Always set an explicit small `size` — the default of 10 bills for 10 companies. GET /companies/count returns just the match count and is widely treated as free, though that is not published"
-    cost:
-      type: per_result
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
-      reserve: {rows: {param: queryParams.size, default: {value: 10, source: docs}, max: 100}}
+      note: 1 credit PER COMPANY RETURNED, so `size` is the price. `simplified=true` makes the whole call free.
+    provenance:
       source: docs
       source_url: https://www.thecompaniesapi.com/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit PER COMPANY RETURNED, so `size` is the price. `simplified=true` makes the whole call free.
+    reserve: {rows: {param: query.size, default: {value: 10, source: docs}, max: 100}}
+    settle: {plugin: thecompaniesapi.companies_returned}
+    bill: {miss: charged, error: charged, free_when: {path: query.simplified, op: equals, value: true}}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.companies, op: present}, {path: response.companies, op: empty}]}
+    example_response: examples/thecompaniesapi.companies.search.json
     docs_url: https://www.thecompaniesapi.com/api/search-companies
 
   - id: thecompaniesapi.companies.enrich_by_email
@@ -107,7 +116,6 @@ endpoints:
     test_request: {"queryParams": {"email": "patrick@stripe.com"}}
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/by-email
@@ -118,17 +126,23 @@ endpoints:
         email: {type: string, required: true, note: "any address at the company; the domain is what does the work", example: "someone@apple.com"}
         simplified: {type: boolean, required: false, note: "reduced record for zero credits"}
       note: "the signup-qualification route — turn a new user's work email into their employer's firmographics. Free-mail domains (gmail.com and friends) return nothing"
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per company found. VERIFIED live 2026-08-13: the response body reports its own accounting — a by-email enrich returned meta.cost 1 (with meta.credits showing the remaining balance), confirming 1 credit per matched company.'
+    provenance:
       source: docs
       source_url: https://www.thecompaniesapi.com/pricing
       checked: '2026-08-13'
       confidence: verified
-      note: '1 credit per company found. VERIFIED live 2026-08-13: the response body reports its own accounting — a by-email enrich returned meta.cost 1 (with meta.credits showing the remaining balance), confirming 1 credit per matched company.'
+    bill: {free_when: {path: query.simplified, op: equals, value: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.company.about.name, op: absent}
+    miss: {when: {path: response.company.about.name, op: absent}}
     docs_url: https://www.thecompaniesapi.com/api/enrich-company-from-email
 
   - id: thecompaniesapi.companies.email_pattern
@@ -136,7 +150,6 @@ endpoints:
     test_request: {"pathParams": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.email_pattern
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{domain}/email-patterns
@@ -149,24 +162,18 @@ endpoints:
         emailsCount: {type: boolean, required: false, note: "include how many addresses back each pattern"}
         precision: {type: number, required: false, note: "confidence floor for which patterns are returned"}
       note: "returns the patterns (first.last@, flast@, first@) with a usage percentage each. It gives you the SHAPE, not a specific person's address — pair it with a verifier such as hunter.people.email.verify or leadmagic.people.email.verify to confirm a constructed address. This provider has NO email-verification endpoint of its own"
-    cost:
-      type: per_success
-      value: 1
-      currency: credit
-      per: 1
-      unit: call
+    price: {value: '1', currency: credit, per: 1, unit: call, note: 1 credit per request.}
+    provenance:
       source: docs
       source_url: https://www.thecompaniesapi.com/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per request.
     docs_url: https://www.thecompaniesapi.com/api/fetch-company-email-patterns
 
   - id: thecompaniesapi.account.usage
     added: '2026-07-28'
     kind: utility
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /companies
@@ -177,5 +184,9 @@ endpoints:
         simplified: {type: boolean, required: true, note: "must be true — this is what makes the call free", example: true}
         size: {type: integer, required: true, note: "keep it at 1", example: 1}
       note: "the free simplified search doubles as the key-health check — this exact call is the registry's probe. There IS a real account route, GET /teams/{teamId}, which returns credits, creditsPack and isSubscriber, but it needs a numeric team id you must already know (there is no /teams/me) and its own cost is unpublished, so the free search is the safer health check"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free because of simplified=true; auth is still required, so a bad token is rejected'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free because of simplified=true; auth is still required, so a bad token is rejected
     docs_url: https://www.thecompaniesapi.com/api/search-companies
