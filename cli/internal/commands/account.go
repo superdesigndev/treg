@@ -81,6 +81,7 @@ func logoutCmd(env *Env) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			cfg := env.Cfg
+			env.clearOverride()
 			cfg.Token, cfg.Email, cfg.ActiveOrg, cfg.Identity = "", "", "", false
 			if err := env.Save(); err != nil {
 				return err
@@ -91,6 +92,39 @@ func logoutCmd(env *Env) *cobra.Command {
 	}
 }
 
+type accountIdentity struct {
+	Email        string `json:"email"`
+	OrgID        int64  `json:"org_id"`
+	Org          string `json:"org"`
+	PreviousSlug string `json:"previous_slug"`
+	Role         string `json:"role"`
+}
+
+func (e *Env) identity(c *api.Client, receipt bool) (*accountIdentity, error) {
+	me, err := e.do(c, api.Request{Path: "/auth/me"})
+	if err != nil {
+		return nil, err
+	}
+	if receipt && (me.Status == 401 || me.Status == 403) {
+		return nil, e.receiptAuthError(me)
+	}
+	if me.Status == 401 {
+		if refusal := tokenRefused(me); refusal != nil {
+			return nil, refusal.activeKeyError("")
+		}
+		return nil, output.Fail("treg: not signed in, or this token is invalid/expired.\n  Sign in:  treg login")
+	}
+	if me.Status != 200 {
+		reason := cmp.Or(responseObject(me).String("detail"), clip(string(me.Body), 120))
+		return nil, output.Fail("treg: /auth/me failed (HTTP %d): %s", me.Status, reason)
+	}
+	var who accountIdentity
+	if json.Unmarshal(me.Body, &who) != nil || (who.Email == "" && who.Org == "") {
+		return nil, output.Fail("treg: invalid response from /auth/me (%s)", cmp.Or(responseObject(me).String("detail"), "missing identity"))
+	}
+	return &who, nil
+}
+
 func whoamiCmd(env *Env) *cobra.Command {
 	return &cobra.Command{
 		Use:   "whoami",
@@ -98,42 +132,40 @@ func whoamiCmd(env *Env) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
 			c := env.Client()
-			me, err := env.do(c, api.Request{Path: "/auth/me"})
-			if err != nil {
-				return err
-			}
-			if me.Status == 401 {
-				if refusal := tokenRefused(me); refusal != nil {
-					return refusal.activeKeyError("")
+			who := env.verified
+			if who == nil {
+				var err error
+				who, err = env.identity(c, false)
+				if err != nil {
+					return err
 				}
-				return output.Fail("treg: not signed in, or this token is invalid/expired.\n  Sign in:  treg login")
 			}
-			rows, err := env.orgRows(c, true)
-			if err != nil {
-				return err
+			if who.Org == "" {
+				rows, err := env.orgRows(c, true)
+				if err != nil {
+					return err
+				}
+				if who.OrgID != 0 {
+					for _, row := range rows {
+						if row.OrgID == who.OrgID {
+							who.Org, who.Role = row.Slug, cmp.Or(who.Role, row.Role)
+							break
+						}
+					}
+				} else if active := env.pickOrg(rows); active != nil {
+					who.Org, who.Role = active.Slug, active.Role
+				}
 			}
-			active := env.pickOrg(rows)
-			var who map[string]any
-			if me.Status == 200 {
-				_ = json.Unmarshal(me.Body, &who)
-			}
-			email := cmp.Or(str(who["email"]), env.Cfg.Email)
 			if env.JSON {
-				var team, role any
-				if active != nil {
-					team, role = active.Slug, nullable(active.Role)
-				}
-				env.Out.ShowJSON(ojson.Ordered("email", nullable(email), "team", team, "role", role, "registry", env.Registry()))
+				env.Out.ShowJSON(ojson.Ordered("email", nullable(who.Email), "team", nullable(who.Org),
+					"role", nullable(who.Role), "registry", env.Registry()))
 				return nil
 			}
-			team := cmp.Or(env.EffectiveOrg(), "-")
-			if active != nil {
-				team = active.Slug
-				if active.Role != "" {
-					team = fmt.Sprintf("%s  (%s)", active.Slug, active.Role)
-				}
+			team := cmp.Or(who.Org, "-")
+			if who.Role != "" {
+				team = fmt.Sprintf("%s  (%s)", team, who.Role)
 			}
-			env.kv("email", cmp.Or(email, "-"))
+			env.kv("email", cmp.Or(who.Email, "-"))
 			env.kv("team", team)
 			env.kv("server", env.Registry())
 			return nil
@@ -226,22 +258,30 @@ func tokenRefused(r *api.Response) *keyFailure {
 	return &keyFailure{status: r.Status, detail: detail, hint: hint}
 }
 
+func (f *keyFailure) advice() string {
+	if f.hint == "" {
+		return ""
+	}
+	return "\n  " + f.hint
+}
+
 func (f *keyFailure) activeKeyError(note string) error {
 	key := "active saved key"
 	if os.Getenv("TREG_TOKEN") != "" {
 		key = "TREG_TOKEN (overrides your saved login)"
 	}
-	message := fmt.Sprintf("treg: %s was refused: %s.%s", key, f.detail, note)
-	if f.hint != "" {
-		message += "\n  " + f.hint
-	}
-	return output.Fail("%s", message)
+	return output.Fail("treg: %s was refused: %s.%s%s", key, f.detail, note, f.advice())
+}
+
+func (e *Env) clearOverride() {
+	e.OrgOverride, e.once, e.verified = "", teamKey{}, nil
 }
 
 func (e *Env) saveLogin(cfg config.Config) error {
 	if err := cfg.Save(); err != nil {
 		return output.Fail("treg: could not save %s: %v", config.Path(), err)
 	}
+	e.clearOverride()
 	*e.Cfg = cfg
 	settleRef(e.Cfg)
 	return nil
@@ -272,10 +312,11 @@ func (e *Env) loginWithToken(token string) error {
 	cfg.Token, cfg.Email, cfg.ActiveOrg = token, str(me["email"]), str(me["org"])
 	cfg.Identity = scope == "team" || scope == "bootstrap"
 	if cfg.ActiveOrg == "" {
-		cfg.ActiveOrg, err = loginOrg(c)
+		team, err := loginOrg(c, "")
 		if err != nil {
 			return err
 		}
+		cfg.ActiveOrg = team.Slug
 	}
 	if scope == "bootstrap" && cfg.ActiveOrg != "" {
 		return output.Fail("This temporary login token cannot access team resources. Saved login unchanged. Run `treg login` and pick a team.")
@@ -382,6 +423,8 @@ func (e *Env) loginWithGitHub(source string) error {
 
 var openURL = browser.OpenURL
 var browserPollInterval = time.Second
+var browserNow = time.Now
+var browserSleep = time.Sleep
 
 // githubMinPoll is the shortest wait between device-flow polls; GitHub asks for at least 5s.
 var githubMinPoll = 5 * time.Second
@@ -400,9 +443,9 @@ func teamNameFor(email string) string {
 // createFirstTeam creates the first team of a person a tool signed up, best effort: a refused
 // name is retried once as firstTeamName, and any failure leaves the identity token as it was.
 func (e *Env) createFirstTeam(c *api.Client, name string) {
-	r, err := e.createTeam(c, name, "")
+	r, err := e.createTeam(c, name, "", true)
 	if err == nil && r.Status >= 400 && r.Status < 500 && name != firstTeamName {
-		_, _ = e.createTeam(c, firstTeamName, "")
+		_, _ = e.createTeam(c, firstTeamName, "", true)
 	}
 }
 
@@ -428,11 +471,15 @@ func (e *Env) loginInBrowser() error {
 	// terminal on the sign-in page, so a login someone else started cannot be approved into a token
 	// for them. A registry too old for /start gets a locally minted id.
 	var lid, code string
+	ttl := 10 * time.Minute
 	start, startErr := c.Do(api.Request{Method: "POST", Path: "/auth/cli/start"})
 	if startErr == nil && start.Status == 200 {
 		var j map[string]any
 		_ = json.Unmarshal(start.Body, &j)
 		lid, code = str(j["login_id"]), str(j["code"])
+		if seconds, ok := j["expires_in"].(float64); ok && seconds >= 0 {
+			ttl = time.Duration(seconds * float64(time.Second))
+		}
 	}
 	if lid == "" {
 		lid = randomURLSafe(18)
@@ -444,6 +491,8 @@ func (e *Env) loginInBrowser() error {
 			"  then retry `treg login`.\n"+
 			"  (error: %v)", base, config.ProductionBaseURL, startErr)
 	}
+	started := browserNow()
+	deadline := started.Add(ttl)
 	ad := pendingAdLink()
 	loginURL := base + "/login?cli=" + lid
 	if ad != "" {
@@ -460,9 +509,17 @@ func (e *Env) loginInBrowser() error {
 	outln("Waiting for authorization…")
 	browser.Stdout, browser.Stderr = nil, nil
 	_ = openURL(loginURL)
-	for range 180 {
-		time.Sleep(browserPollInterval)
-		poll, err := c.Do(api.Request{Path: "/auth/cli/poll", Query: [][2]string{{"login_id", lid}}})
+	for now := browserNow(); now.Before(deadline); now = browserNow() {
+		wait := browserPollInterval
+		if now.Sub(started) >= 3*time.Minute {
+			wait *= 3
+		}
+		browserSleep(min(wait, deadline.Sub(now)))
+		remaining := deadline.Sub(browserNow())
+		if remaining <= 0 {
+			break
+		}
+		poll, err := c.WithTimeout(remaining).Do(api.Request{Path: "/auth/cli/poll", Query: [][2]string{{"login_id", lid}}})
 		if err != nil {
 			continue
 		}
@@ -500,35 +557,56 @@ type loginResult struct {
 	Interval  float64 `json:"interval"`
 }
 
-func loginOrg(c *api.Client) (string, error) {
+type loginTeam struct {
+	Slug        string `json:"slug"`
+	ID          int64  `json:"org_id"`
+	Active      bool   `json:"active"`
+	Suspended   bool   `json:"suspended"`
+	SSORequired bool   `json:"sso_required"`
+}
+
+func loginOrg(c *api.Client, target string) (loginTeam, error) {
 	r, err := c.Do(api.Request{Path: "/orgs"})
 	if err != nil {
-		return "", output.Fail("Could not list teams: %s. Saved login unchanged.", transportReason(err))
+		return loginTeam{}, output.Fail("Could not list teams: %s. Saved login unchanged.", transportReason(err))
 	}
 	if refusal := tokenRefused(r); refusal != nil {
-		return "", output.Fail("Could not list teams: %s. Saved login unchanged.\n  %s", refusal.detail, refusal.hint)
+		return loginTeam{}, output.Fail("Could not list teams: %s. Saved login unchanged.\n  %s", refusal.detail, refusal.hint)
 	}
 	if r.Status != 200 {
-		return "", output.Fail("Could not list teams (HTTP %d). Saved login unchanged.", r.Status)
+		return loginTeam{}, output.Fail("Could not list teams (HTTP %d): %s. Saved login unchanged.", r.Status, responseObject(r).String("detail"))
 	}
-	var teams []struct {
-		Slug   string `json:"slug"`
-		Active bool   `json:"active"`
-	}
+	var teams []loginTeam
 	if json.Unmarshal(r.Body, &teams) != nil || teams == nil {
-		return "", output.Fail("Invalid team list. Saved login unchanged.")
+		return loginTeam{}, output.Fail("Invalid team list. Saved login unchanged.")
 	}
-	claimed, chosen := tokenClaim(c.Token, "org"), ""
+	claimed := tokenClaim(c.Token, "org")
+	var chosen loginTeam
 	for _, team := range teams {
 		if team.Slug == "" {
-			return "", output.Fail("Invalid team list. Saved login unchanged.")
+			return loginTeam{}, output.Fail("Invalid team list. Saved login unchanged.")
+		}
+		if target != "" {
+			if team.Slug != target {
+				continue
+			}
+			if team.Suspended {
+				return loginTeam{}, output.Fail("Team %s is suspended. Saved login unchanged.", quote(target))
+			}
+			if team.SSORequired {
+				return loginTeam{}, output.Fail("Sign in through %s's SSO. Saved login unchanged.", quote(target))
+			}
+			return team, nil
 		}
 		if team.Active {
-			return team.Slug, nil
+			return team, nil
 		}
-		if chosen == "" || team.Slug == claimed {
-			chosen = team.Slug
+		if chosen.Slug == "" || team.Slug == claimed {
+			chosen = team
 		}
+	}
+	if target != "" {
+		return loginTeam{}, output.Fail("Team %s is not available to this account. Saved login unchanged.", quote(target))
 	}
 	return chosen, nil
 }
@@ -537,24 +615,35 @@ func (e *Env) finishLogin(login loginResult, cookies []*http.Cookie, source stri
 	cfg := *e.Cfg
 	cfg.Token, cfg.Email, cfg.Identity, cfg.ActiveOrg = login.Token, login.Email, true, ""
 	c := api.New(e.Registry(), login.Token, "", e.JSON)
+	var team loginTeam
+	claimed := tokenClaim(login.Token, "org")
 	if browser {
 		cfg.ActiveOrg = login.ActiveOrg
+		approved := cmp.Or(login.ActiveOrg, claimed)
+		if approved != "" && ((claimed != "" && claimed != approved) || (e.OrgOverride != "" && e.OrgOverride != approved)) {
+			return output.Fail("Browser approved a different team (%s). Saved login unchanged.", quote(approved))
+		}
 	}
 	if cfg.ActiveOrg == "" {
-		org, err := loginOrg(c)
+		var err error
+		team, err = loginOrg(c, e.OrgOverride)
 		if err != nil {
 			return err
 		}
-		cfg.ActiveOrg = org
+		cfg.ActiveOrg = team.Slug
 	}
-	if cfg.ActiveOrg != "" {
+	pinned := browser && login.ActiveOrg != "" && tokenClaim(login.Token, "scp") == "team" && claimed == login.ActiveOrg
+	if cfg.ActiveOrg != "" && !pinned {
 		exchange := c
 		if !browser {
 			exchange = e.AnonymousClient()
 		}
-		token, failure := defaultTokenForOrg(exchange, cfg.ActiveOrg, cookies)
+		key, failure := defaultTokenForOrg(exchange, cfg.ActiveOrg, cookies)
 		if failure == nil {
-			cfg.Token = token
+			if key.org != cfg.ActiveOrg {
+				return output.Fail("The registry did not return the Default key for %s. Saved login unchanged. Run `treg login` again.", quote(cfg.ActiveOrg))
+			}
+			cfg.Token = key.token
 		} else if !browser || failure.status != http.StatusNotFound {
 			hint := failure.hint
 			if !strings.Contains(hint, "treg login") {
@@ -565,6 +654,18 @@ func (e *Env) finishLogin(login loginResult, cookies []*http.Cookie, source stri
 			}
 			return output.Fail("Could not sign in to %s: %s. Saved login unchanged.\n  %s",
 				quote(cfg.ActiveOrg), failure.detail, hint)
+		}
+	}
+	// The team list and key exchange can both succeed for a suspended team.
+	// This read enforces membership for every role, including viewers.
+	if e.OrgOverride != "" && team.ID > 0 {
+		member := api.New(e.Registry(), cfg.Token, cfg.ActiveOrg, e.JSON)
+		r, err := e.do(member, api.Request{Path: fmt.Sprintf("/orgs/%d/settings", team.ID)})
+		if err != nil {
+			return err
+		}
+		if r.Status != 200 {
+			return output.Fail("Could not sign in to %s (HTTP %d): %s. Saved login unchanged.", quote(team.Slug), r.Status, responseObject(r).String("detail"))
 		}
 	}
 	if err := e.saveLogin(cfg); err != nil {
@@ -578,30 +679,33 @@ func (e *Env) finishLogin(login loginResult, cookies []*http.Cookie, source stri
 }
 
 // defaultTokenForOrg fetches one team's active Default key without changing the config.
-func defaultTokenForOrg(c *api.Client, org string, session []*http.Cookie) (string, *keyFailure) {
+func defaultTokenForOrg(c *api.Client, org string, session []*http.Cookie) (teamKey, *keyFailure) {
 	r, err := c.Do(api.Request{Path: "/auth/cli-token", Header: [][2]string{{"X-Treg-Org", org}}, Cookies: session})
 	if err != nil {
-		return "", &keyFailure{detail: "could not reach the registry"}
+		return teamKey{}, &keyFailure{detail: "could not reach the registry"}
 	}
 	if refusal := tokenRefused(r); refusal != nil {
-		return "", refusal
+		return teamKey{}, refusal
 	}
 	data := responseObject(r)
+	state := data.String("default_key_state")
+	if (r.Status == 200 || r.Status == 409) && state == "disabled" {
+		return teamKey{}, &keyFailure{status: r.Status, detail: cmp.Or(data.String("detail"), "this team's Default key is disabled"),
+			hint: "A team admin can enable it in Team > API Keys: " + strings.TrimRight(c.BaseURL, "/") + "/app#orgs/keys"}
+	}
 	if r.Status != 200 {
 		detail := cmp.Or(data.String("detail"), fmt.Sprintf("the registry returned %d", r.Status))
-		return "", &keyFailure{status: r.Status, detail: detail}
+		return teamKey{}, &keyFailure{status: r.Status, detail: detail}
 	}
 	if state := data.Value("default_key_state"); state != nil && state != "active" {
-		failure := &keyFailure{status: r.Status, detail: fmt.Sprintf("this team's Default key is %v", state)}
-		if state == "disabled" {
-			failure.hint = "A team admin can enable it in Team > API Keys: " + strings.TrimRight(c.BaseURL, "/") + "/app#orgs/keys"
-		}
-		return "", failure
+		return teamKey{}, &keyFailure{status: r.Status, detail: fmt.Sprintf("this team's Default key is %v", state)}
 	}
-	if data.String("org") != org || data.String("token") == "" {
-		return "", &keyFailure{status: r.Status, detail: "the registry did not return this team's Default key"}
+	key := teamKey{data.String("token"), data.String("org")}
+	claim := tokenClaim(key.token, "org")
+	if key.org == "" || key.token == "" || (claim != "" && claim != key.org) || tokenClaim(key.token, "scp") == "bootstrap" {
+		return teamKey{}, &keyFailure{status: r.Status, detail: "the registry did not return this team's Default key"}
 	}
-	return data.String("token"), nil
+	return key, nil
 }
 
 // tokenClaim reads one claim from a signed token's payload without verifying it: it only picks a

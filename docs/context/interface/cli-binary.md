@@ -122,16 +122,32 @@ again, on the channel its config names, and never falls back to the Python CLI.
   migrates). Fields this version does not know are kept in their order, so a newer writer's
   additions survive; `channel` and `auto_update` are the binary's own. `admin_token`, the retired
   admin command's secret, is removed on save. `ad-link` beside it is the Python CLI's file too.
-- **Sign-in and key refusals (binary only).** The frozen Python CLI saves before its best-effort
-  team lookup. The binary verifies `--token` with `/auth/me` and keeps interactive credentials
-  in memory through team selection. Login requests use only the new credential or session,
-  even with `TREG_TOKEN` or a previous login. Email and GitHub list teams with the bootstrap
-  token and exchange the fresh session cookie for an active Default key. Only a successful empty
-  list clears the old team and saves a teamless credential. A failed lookup or exchange leaves
-  the config untouched. Browser pairing accepts the polled token if an older registry lacks
-  `/auth/cli-token` (404). A refused current key carries the registry's recovery hint through
-  `whoami`, team commands and MCP installation. `org use` distinguishes a rejected current key
-  from a disabled destination key. Neither refusal changes the active team.
+- **Sign-in (binary only).** The frozen Python CLI saves before its best-effort team lookup.
+  The binary verifies `--token` with `/auth/me` and uses only the fresh credential or session
+  throughout login. Email and GitHub select an explicit `--org` from `/orgs` before the active
+  team and exchange the new session cookie for its Default key. A missing or inaccessible
+  target leaves the saved login unchanged, including under `--source`. Only a successful empty
+  list without a target saves a teamless credential.
+- **Browser pairing (binary only).** Poll until the pairing expires (ten minutes by default),
+  once a second for three minutes, then every three seconds. A token pinned to the approved
+  team is ready to save. Refuse conflicting claims or an explicit `--org` for a different
+  team. Legacy credentials still use `/auth/cli-token`, keeping the polled token on a 404.
+- **Team selection (binary only).** `--org` and `TREG_ORG` select a team for one command.
+  Check an Additional or Agent key's own team with `/auth/me` before acting, including before
+  MCP installation. Keep a temporary Default key and canonical team slug in memory only.
+  Account changes such as logout and team creation bypass that exchange. `org use` saves the
+  canonical slug after a rename and `org ls` honors the registry's active marker. A disabled
+  destination key leaves the old login intact whether the exchange returns 200 or 409.
+  `TREG_TOKEN` never inherits the saved team. With it, `org use` refuses and `org create`
+  leaves the local login alone. Explicit login still saves the newly authenticated identity.
+- **Identity and refusals (binary only).** `whoami` trusts `/auth/me`, including an agent's
+  team and role, consulting `/orgs` only for a missing team. A failed lookup never displays
+  cached identity. `feedback`, `review` and `mark` keep a single JSON error line and add
+  recovery advice for recognized key, SSO and suspension refusals.
+- **Uploads and OAuth (binary only).** A registry 401 or 403 stops a batch immediately.
+  Failed uploads exit 1 and are excluded from the registered items. Existing items skipped
+  on conflict are not failures. Both OAuth connection paths stop polling on a 4xx except
+  429, and retry pending responses and transient server errors.
 - **Affiliate partner code (binary only).** `treg login --ref`, `treg org create --ref`, `TREG_REF`
   and the `ref` file beside the config (left by `install.sh --ref` or `install-bin.sh --ref`) exist
   only in the binary; the frozen Python CLI has none of them. `commands/ref.go` validates the code,

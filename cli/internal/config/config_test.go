@@ -62,15 +62,3 @@ func TestLegacyMultiOrgConfig(t *testing.T) {
 		t.Fatalf("saved %v", saved)
 	}
 }
-
-func TestOneCommandOrgIsNotSaved(t *testing.T) {
-	sandbox(t, `{"token": "mine", "active_org": "a"}`)
-	cfg := Load()
-	cfg.UseOnce("theirs", "b")
-	cfg.Email = "changed"
-	cfg.Save()
-	again := Load()
-	if again.Token != "mine" || again.ActiveOrg != "a" || again.Email != "changed" {
-		t.Fatalf("saved %+v", again)
-	}
-}

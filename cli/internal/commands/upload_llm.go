@@ -12,6 +12,7 @@ import (
 
 	"github.com/superdesigndev/treg/cli/internal/api"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
+	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/prompt"
 	"github.com/superdesigndev/treg/cli/internal/providers"
 )
@@ -89,6 +90,7 @@ func (e *Env) uploadLLM(c *api.Client, unknowns []providers.Detection, envText s
 	for k := range tools {
 		used[k] = true
 	}
+	var result error
 	for _, row := range resolvedRows {
 		v, base, auth := row.String("var"), row.String("base_url"), providers.Obj(row, "auth")
 		binding := providers.BuildBinding(auth)
@@ -116,6 +118,7 @@ func (e *Env) uploadLLM(c *api.Client, unknowns []providers.Detection, envText s
 		}
 		val := vals[v]
 		if val == "" {
+			result = &output.Exit{Code: 1}
 			outf("  ✗ %s: no value in the env - skipped\n", v)
 			continue
 		}
@@ -152,7 +155,8 @@ func (e *Env) uploadLLM(c *api.Client, unknowns []providers.Detection, envText s
 		if err != nil {
 			return err
 		}
-		if rs.Status >= 400 {
+		if rs.Status >= 300 {
+			result = &output.Exit{Code: 1}
 			outf("  ✗ %s: secret failed (%d) %s\n", v, rs.Status, clip(string(rs.Body), 80))
 			continue
 		}
@@ -161,12 +165,13 @@ func (e *Env) uploadLLM(c *api.Client, unknowns []providers.Detection, envText s
 		if err != nil {
 			return err
 		}
-		if rt.Status < 400 {
+		if rt.Status < 300 {
 			used[toolName] = true
 			outf("  ✓ %s %s\n", toolName, base)
 		} else {
+			result = &output.Exit{Code: 1}
 			outf("  ✗ %s: tool failed (%d) %s\n", v, rt.Status, clip(string(rt.Body), 80))
 		}
 	}
-	return nil
+	return result
 }

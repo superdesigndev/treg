@@ -76,13 +76,16 @@ func mcpCmd(env *Env) *cobra.Command {
 // verifiedMCPToken is the token mcp install writes, checked against /auth/me first: a stale or
 // mangled key written into every agent fails days later inside the agent, looking like an outage.
 func (e *Env) verifiedMCPToken() (string, error) {
-	token := api.Token(e.Cfg)
+	token := e.token()
 	if token == "" {
 		return "", output.Fail("no token - run `treg login` first (or `treg login --token <key>`), then retry")
 	}
 	if tokenClaim(token, "scp") == "bootstrap" {
 		return "", output.Fail("This temporary login token cannot be installed into MCP - nothing was written. " +
 			"Choose or create a team first, then retry with its Default or Agent key.")
+	}
+	if e.verified != nil {
+		return token, nil
 	}
 	c := e.Client()
 	var who *api.Response

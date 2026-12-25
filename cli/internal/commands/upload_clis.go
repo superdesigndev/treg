@@ -40,7 +40,10 @@ func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
 	if f.add != "" {
 		return e.addCLI(f)
 	}
-	catalog := e.uploadCatalog(f)
+	catalog, err := e.uploadCatalog(f)
+	if err != nil {
+		return err
+	}
 	envVals := map[string]string{}
 	if isRegularFile(envPath) {
 		text := readEnvText(envPath)
@@ -106,8 +109,7 @@ func (e *Env) uploadCLIs(f uploadFlags, envPath string) error {
 		}
 		stop()
 	}
-	e.printCLIReport(scanned, registered, reportOnly, f.status)
-	return nil
+	return e.printCLIReport(scanned, registered, reportOnly, f.status)
 }
 
 func (e *Env) registerCLITool(c *api.Client, s scannedCLI, value func(string) string) (string, error) {
@@ -130,7 +132,7 @@ func (e *Env) registerCLITool(c *api.Client, s scannedCLI, value func(string) st
 		if err != nil {
 			return "", err
 		}
-		if rs.Status >= 400 {
+		if rs.Status >= 300 {
 			return fmt.Sprintf("secret failed (%d)", rs.Status), nil
 		}
 		sid := secretID(rs.Body)
@@ -158,13 +160,16 @@ func (e *Env) registerCLITool(c *api.Client, s scannedCLI, value func(string) st
 	if err != nil {
 		return "", err
 	}
-	if rt.Status < 400 {
+	if rt.Status == 409 {
+		return "exists", nil
+	}
+	if rt.Status < 300 {
 		return "ok", nil
 	}
 	return fmt.Sprintf("tool failed (%d) %s", rt.Status, clip(string(rt.Body), 80)), nil
 }
 
-func (e *Env) printCLIReport(scanned []scannedCLI, registered []registeredCLI, reportOnly, verbose bool) {
+func (e *Env) printCLIReport(scanned []scannedCLI, registered []registeredCLI, reportOnly, verbose bool) error {
 	buckets := map[string][]scannedCLI{}
 	for _, s := range scanned {
 		buckets[s.decision.Status] = append(buckets[s.decision.Status], s)
@@ -184,8 +189,20 @@ func (e *Env) printCLIReport(scanned []scannedCLI, registered []registeredCLI, r
 		installed += len(buckets[s])
 	}
 	outf("Scanned %d catalog CLIs - %d installed here.\n\n", len(scanned), installed)
+	succeeded := map[string]bool{}
+	var failed []registeredCLI
+	for _, r := range registered {
+		if r.result == "ok" || r.result == "exists" {
+			succeeded[r.name] = true
+		} else {
+			failed = append(failed, r)
+		}
+	}
 	var server, local []scannedCLI
 	for _, r := range buckets["ready"] {
+		if !reportOnly && !succeeded[strings.ReplaceAll(r.cli.String("bin"), "_", "-")] {
+			continue
+		}
 		if r.decision.Tier == "server" {
 			server = append(server, r)
 		} else if r.decision.Tier == "local" {
@@ -231,12 +248,6 @@ func (e *Env) printCLIReport(scanned []scannedCLI, registered []registeredCLI, r
 			outf("  %s: %s\n", r.cli.String("bin"), r.decision.Reason)
 		}
 	}
-	var failed []registeredCLI
-	for _, r := range registered {
-		if r.result != "ok" && r.result != "exists" {
-			failed = append(failed, r)
-		}
-	}
 	if len(failed) > 0 {
 		outln("\nFailed to register:")
 		for _, r := range failed {
@@ -261,6 +272,10 @@ func (e *Env) printCLIReport(scanned []scannedCLI, registered []registeredCLI, r
 		}
 		outf("\nRegistered %d CLI tool(s). Run one with: treg cli run <name>\n", done)
 	}
+	if len(failed) > 0 {
+		return &output.Exit{Code: 1}
+	}
+	return nil
 }
 
 // titleCase capitalizes each word and lowercases the rest of it.
@@ -289,7 +304,11 @@ func (e *Env) addCLI(f uploadFlags) error {
 	if !onPath(bin) {
 		return output.Fail("'%s' is not on your PATH - install it first (or check the name).", bin)
 	}
-	for _, entry := range e.loadProviderCatalog() {
+	catalog, err := e.loadProviderCatalog()
+	if err != nil {
+		return err
+	}
+	for _, entry := range catalog {
 		if providers.Obj(entry, "cli").String("bin") == bin {
 			return output.Fail("'%s' is already in the catalog - just run `treg upload clis`.", bin)
 		}
@@ -346,7 +365,7 @@ func (e *Env) addCLI(f uploadFlags) error {
 			if err != nil {
 				return err
 			}
-			if rs.Status >= 400 {
+			if rs.Status >= 300 {
 				return output.Fail("secret failed (%d) %s", rs.Status, clip(string(rs.Body), 100))
 			}
 			sid := secretID(rs.Body)
@@ -361,7 +380,7 @@ func (e *Env) addCLI(f uploadFlags) error {
 	if err != nil {
 		return err
 	}
-	if rt.Status >= 400 {
+	if rt.Status >= 300 {
 		return output.Fail("tool failed (%d) %s", rt.Status, clip(string(rt.Body), 120))
 	}
 	outf("✓ Registered '%s'. Run it locally: `treg cli run %s`.\n", name, name)
