@@ -1512,7 +1512,12 @@ async def auth_cli_token(
         )
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
-    response.headers["Cache-Control"] = "no-store"
+    if result["default_key_state"] == "disabled" and _client(request) == "cli":
+        response.status_code = 409
+        result["detail"] = (
+            f"The Default key for {result['org']} is disabled. "
+            f"A team admin can enable it at {get_settings().public_url.rstrip('/')}/app#orgs/keys"
+        )
     return result
 
 

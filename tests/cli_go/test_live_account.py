@@ -96,6 +96,25 @@ def test_go_disabled_default_refuses_login_and_names_the_current_key(tmp_path, l
     assert saved["active_org"] == team.slug and saved["token"] == team.token
 
 
+def test_go_switch_to_disabled_team_preserves_saved_key(tmp_path, live, go_bin):
+    source = live.signup("switch@example.com", "Source Team")
+    headers = {"X-Treg-Token": source.token}
+    target = live.http.post("/orgs", json={"name": "Destination Team"}, headers=headers).json()
+    keys = f"/orgs/{target['org_id']}/api-keys"
+    headers = {"X-Treg-Token": target["token"]}
+    default, = live.http.get(keys, headers=headers).json()
+    live.http.post(f"{keys}/{default['id']}/disable", headers=headers).raise_for_status()
+
+    write_config(tmp_path, base_url=live.url, token=source.token, active_org=source.slug, identity=True)
+    path = tmp_path / ".treg" / "config.json"
+    original = path.read_bytes()
+    result = run([str(go_bin), "org", "use", target["org"]], home=tmp_path)
+    assert result.code == 1 and "could not switch to" in result.err
+    assert target["org"] in result.err and "disabled" in result.err
+    assert live.url + "/app#orgs/keys" in result.err
+    assert path.read_bytes() == original
+
+
 def test_call_own_tool(tmp_path, live, team, go_bin, echo):
     config = {"token": team.token, "active_org": team.slug, "identity": True}
     for argv in (

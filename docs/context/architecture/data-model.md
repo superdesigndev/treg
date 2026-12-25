@@ -241,9 +241,10 @@ Rollups and analytics tables are optional read models: they never determine a mo
 - **`Tool.bindings`** is a list and a request applies all of them (google-ads is an OAuth bearer
   plus a `developer-token` header); injection is in [auth-secrets](auth-secrets.md).
 - **Enterprise SSO**: team deletion removes the team-scoped rows before the `Org`, and an active
-  subscription blocks team deletion until canceled. Keys issued before SSO enforcement carry no
-  issuance proof and cannot enter an enforced team. The cleanup-completed marker keeps cancellation
-  retries idempotent and blocks a new checkout while billable WorkOS resources may remain.
+  subscription blocks team deletion until canceled. Human keys carry the issuing credential's
+  verified `sso_org_id` ([multi-tenancy](multi-tenancy.md#enterprise-sso)). The cleanup-completed
+  marker keeps cancellation retries idempotent and blocks a new checkout while billable WorkOS
+  resources may remain.
   `EnterpriseSSOBlock` survives connection cleanup, leaves with the team or the erased user, and
   holds no email or WorkOS identifiers.
 - **Signup credit**: `User.signup_promo_available` keeps a database default of false for old

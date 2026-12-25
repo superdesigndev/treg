@@ -153,6 +153,13 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### CLI pairing
 
+`GET /auth/cli-token` validates the presented credential first. For an org-less legacy identity,
+`X-Treg-Org` selects only the destination. A disabled bearer returns 401 even with a valid cookie.
+A disabled destination Default key returns `token: null` with `email`, `org`, `default_key_id` and
+`default_key_state: "disabled"`. The dashboard gets 200 so it can offer Enable. Clients sending
+`X-Treg-Key-Protocol: 1` get 409 with the same fields and a recovery link in top-level `detail`.
+Responses use `Cache-Control: no-store` and `Vary: X-Treg-Key-Protocol`.
+
 `POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
 GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
 `github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
@@ -190,8 +197,12 @@ generic non-cacheable 503 with no local fallback. All workers need the same data
 
 A human membership has one signed, team-specific Default key. Only its assigned person can
 rotate it, which increments the generation for that membership alone. An admin or owner can
-disable the key and must sign in as a person to re-enable it. Direct revocation is unavailable
-for Default keys. Additional and Agent keys are random, hash-stored secrets. Rotation creates a new row and
+disable the key and must sign in as a person to re-enable it. While disabled, the assignee sees
+`can_rotate_disabled: true` and `can_rotate: false`. Rotation returns 200 with `secret: null`,
+clears last use and leaves the key disabled. Direct revocation is unavailable for Default keys.
+Additional and Agent keys are random, hash-stored secrets. A disabled Additional key refuses rotation
+with 409. Rotating a disabled Agent key through either the key route or `POST /orgs/{id}/agents`
+enables the replacement and records the enablement. Hash-backed rotation creates a new row and
 keeps the hidden predecessor for audit. Revoking an Agent key removes its machine membership and
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
