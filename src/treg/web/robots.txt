@@ -23,9 +23,9 @@ Disallow: /mcp
 
 Disallow: /admin
 
-# The interactive API console. The same API is documented in server-rendered HTML at /docs, which
-# is the copy worth indexing.
-Disallow: /docs/api
+# The interactive API console, and only that exact path: `$` ends the match, so the docs pages under
+# /docs (the API reference at /docs/api-reference/ among them) stay crawlable.
+Disallow: /docs/api$
 
 # An agent looking for machine-readable onboarding wants this, not the sitemap:
 # {BASE}/llms.txt
