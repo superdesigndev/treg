@@ -3767,6 +3767,30 @@ TRESTLEIQ = OAuthProvider(
     probe_cost_micro=15_000,
 )
 
+CHECKLEAKED_SPOTIFY = OAuthProvider(
+    service="checkleakedspotify",
+    display_name="CheckLeaked Spotify Data",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your CheckLeaked Spotify Data API key",
+    token_header="x-rapidapi-key",
+    token_format="{secret}",
+    setup_url="https://spotify-sub.checkleaked.com/",
+    setup_action_label="Get your CheckLeaked Spotify Data API key",
+    setup_steps=(
+        "Buy a request pack or start the free trial on the portal; the key arrives by email.",
+        "Copy the key and paste it here.",
+    ),
+    setup_note="Only HTTP 200 answers use a request. The key check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Spotify play counts, artist statistics, charts, playlists, albums and podcasts.",
+    base_url="https://spotify-proxy.checkleaked.cc/spotify-data",
+    docs_url="https://spotify-proxy.checkleaked.cc/docs",
+    # Free, and an invalid key gets a 404 here. /spotify-data/ping rejects one too, but uses a request.
+    probe_url="https://spotify-proxy.checkleaked.cc/api-key-stats",
+)
+
 HLRLOOKUP = OAuthProvider(
     service="hlrlookup",
     display_name="HLR Lookup",
@@ -5115,7 +5139,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, CHECKLEAKED_SPOTIFY, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,

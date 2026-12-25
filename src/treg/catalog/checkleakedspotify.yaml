@@ -1,0 +1,271 @@
+# Public Spotify data, one GET per lookup. Every HTTP 200 uses one request of the pack and every
+# 404 is free, so a row whose "nothing found" is a 200 states `bill: {miss: charged}`.
+provider: checkleakedspotify
+source:
+  docs: https://spotify-proxy.checkleaked.cc/docs
+  openapi: https://spotify-proxy.checkleaked.cc/openapi.json
+  curated: '2026-12-24'
+limits: "10 requests per second per key."
+pricing_url: https://spotify.checkleaked.cc/pricing
+proposed_capabilities:
+  spotify.track.plays: "Get a track's total play count"
+  spotify.track.credits: "Get a track's credits: performers, writers and producers"
+  spotify.track.from_isrc: "Find a track from its ISRC code"
+  spotify.artist.top_tracks: "List an artist's top tracks"
+  spotify.artist.related: "List artists related to an artist"
+  spotify.artist.concerts: "List an artist's upcoming concerts"
+  spotify.playlist.detail: "Get playlist details"
+  spotify.playlist.tracks: "List a playlist's tracks"
+  spotify.charts.tracks: "Get the Spotify top tracks chart for a country"
+proposed_people_data:
+  spotify.track.plays: false
+  spotify.track.credits: false
+  spotify.track.from_isrc: false
+  spotify.artist.top_tracks: false
+  spotify.artist.related: false
+  spotify.artist.concerts: false
+  spotify.playlist.detail: false
+  spotify.playlist.tracks: false
+  spotify.charts.tracks: false
+defaults:
+  provenance: {source: docs, source_url: 'https://spotify.checkleaked.cc/pricing', checked: '2026-12-24', confidence: documented}
+  price: {value: '0.00045', currency: USD, per: 1, unit: call, note: "The 20,000-request pack at $9. Only an HTTP 200 is charged."}
+  docs_url: https://spotify-proxy.checkleaked.cc/docs
+endpoints:
+  - id: checkleakedspotify.spotify.search
+    added: '2026-12-25'
+    capability: spotify.search
+    scope: any_account
+    method: GET
+    path: /search
+    name: "Search Spotify"
+    summary: "Search Spotify by keyword for tracks, albums, artists, playlists, podcasts and episodes"
+    input:
+      queryParams:
+        q: {type: string, required: true, example: "daft punk", note: "Search words."}
+        type: {type: string, required: true, enum: [tracks, albums, artists, playlists, podcasts, episodes], example: "artists", note: "The result type; the answer holds one list under this name."}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 10, note: "Results to return."}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0, note: "Items to skip."}
+    test_request: {queryParams: {q: "daft punk", type: "artists", limit: 1}}
+    miss: {when: {any: [{path: response.tracks.items, op: empty}, {path: response.albums.items, op: empty}, {path: response.artists.items, op: empty}, {path: response.playlists.items, op: empty}, {path: response.podcasts.items, op: empty}, {path: response.episodes.items, op: empty}]}}
+    bill: {miss: charged}
+
+  - id: checkleakedspotify.spotify.track.detail
+    added: '2026-12-25'
+    capability: spotify.track.detail
+    scope: any_account
+    method: GET
+    path: /tracks
+    name: "Get tracks by id"
+    summary: "Get details of up to 50 Spotify tracks in one call: title, artists, album, duration and ISRC"
+    note: "Ids Spotify does not know come back in `missing`; the call costs the same for 1 or 50 ids."
+    input:
+      queryParams:
+        ids: {type: string, required: true, example: "4cOdK2wGLETKBW3PvgPWqT", note: "Up to 50 track ids, separated by commas."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {queryParams: {ids: "4cOdK2wGLETKBW3PvgPWqT"}}
+    miss: {when: {path: response.tracks, op: empty}}
+    bill: {miss: charged}
+
+  - id: checkleakedspotify.spotify.track.plays
+    added: '2026-12-25'
+    capability: spotify.track.plays
+    scope: any_account
+    method: GET
+    path: /partner/tracks/count
+    name: "Get track play counts"
+    summary: "Get the total play count of up to 50 Spotify tracks in one call, with title, artists and release date"
+    note: "Read `playcount` on each track; an unknown id has `status: not_found` and is repeated in `missing`."
+    input:
+      queryParams:
+        ids: {type: string, required: true, example: "4cOdK2wGLETKBW3PvgPWqT", note: "Up to 50 track ids, separated by commas."}
+    test_request: {queryParams: {ids: "4cOdK2wGLETKBW3PvgPWqT"}}
+    miss: {when: {path: response.tracks.0.status, op: equals, value: not_found}}
+    bill: {miss: charged}
+
+  - id: checkleakedspotify.spotify.track.credits
+    added: '2026-12-25'
+    capability: spotify.track.credits
+    scope: any_account
+    method: GET
+    path: /track_credits
+    name: "Get track credits"
+    summary: "Get the performers, writers and producers credited on a Spotify track"
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "4cOdK2wGLETKBW3PvgPWqT", note: "22-character Spotify id."}
+    test_request: {queryParams: {id: "4cOdK2wGLETKBW3PvgPWqT"}}
+    miss: {status: [404], means: "no such track on Spotify"}
+
+  - id: checkleakedspotify.spotify.track.from_isrc
+    added: '2026-12-25'
+    capability: spotify.track.from_isrc
+    scope: any_account
+    method: GET
+    path: /isrc_lookup
+    name: "Find a track by ISRC"
+    summary: "Find the Spotify tracks released under an ISRC code"
+    input:
+      queryParams:
+        isrc: {type: string, required: true, example: "USRC17607839", note: "12-character ISRC."}
+    test_request: {queryParams: {isrc: "USRC17607839"}}
+    miss: {status: [404], means: "no such ISRC on Spotify"}
+
+  - id: checkleakedspotify.spotify.album.detail
+    added: '2026-12-25'
+    capability: spotify.album.detail
+    scope: any_account
+    method: GET
+    path: /albums
+    name: "Get albums by id"
+    summary: "Get details and track lists of up to 50 Spotify albums in one call"
+    note: "Ids Spotify does not know come back in `missing`; the call costs the same for 1 or 50 ids."
+    input:
+      queryParams:
+        ids: {type: string, required: true, example: "3IBcauSj5M2A6lTeffJzdv", note: "Up to 50 album ids, separated by commas."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {queryParams: {ids: "3IBcauSj5M2A6lTeffJzdv"}}
+    miss: {when: {path: response.albums, op: empty}}
+    bill: {miss: charged}
+
+  - id: checkleakedspotify.spotify.artist.detail
+    added: '2026-12-25'
+    capability: spotify.artist.detail
+    scope: any_account
+    method: GET
+    path: /artist_overview
+    name: "Get an artist overview"
+    summary: "Get a Spotify artist's monthly listeners, followers, biography, top tracks with play counts and discography"
+    note: "The full answer is over 100 KB; send `slim=1` for a shorter one."
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "06HL4z0CvFAxyc27GXpf02", note: "22-character Spotify id."}
+        slim: {type: string, required: false, enum: ["1"], example: "1", note: "1 drops the heaviest blocks from the answer."}
+    test_request: {queryParams: {id: "06HL4z0CvFAxyc27GXpf02", slim: "1"}}
+    miss: {status: [404], means: "no such artist on Spotify"}
+
+  - id: checkleakedspotify.spotify.artist.top_tracks
+    added: '2026-12-25'
+    capability: spotify.artist.top_tracks
+    scope: any_account
+    method: GET
+    path: /artist_top_tracks
+    name: "List an artist's top tracks"
+    summary: "List the ten most popular tracks of a Spotify artist in a country"
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "06HL4z0CvFAxyc27GXpf02", note: "22-character Spotify id."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {queryParams: {id: "06HL4z0CvFAxyc27GXpf02"}}
+    miss: {status: [404], means: "no such artist on Spotify"}
+
+  - id: checkleakedspotify.spotify.artist.related
+    added: '2026-12-25'
+    capability: spotify.artist.related
+    scope: any_account
+    method: GET
+    path: /artist_related
+    name: "List related artists"
+    summary: "List the artists Spotify shows as related to an artist"
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "06HL4z0CvFAxyc27GXpf02", note: "22-character Spotify id."}
+    test_request: {queryParams: {id: "06HL4z0CvFAxyc27GXpf02"}}
+    miss: {status: [404], means: "no such artist on Spotify"}
+
+  - id: checkleakedspotify.spotify.artist.concerts
+    added: '2026-12-25'
+    capability: spotify.artist.concerts
+    scope: any_account
+    method: GET
+    path: /partner/artist-concerts
+    name: "List an artist's concerts"
+    summary: "List the upcoming concerts of a Spotify artist with date, venue and city"
+    note: "An artist with no announced concerts answers an empty list, and an unknown id does too."
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "2ye2Wgw4gimLv2eAKyk1NB", note: "22-character Spotify id."}
+    test_request: {queryParams: {id: "2ye2Wgw4gimLv2eAKyk1NB"}}
+    miss: {when: {path: response.data.concerts.concerts.items, op: empty}}
+    bill: {miss: charged}
+
+  - id: checkleakedspotify.spotify.playlist.detail
+    added: '2026-12-25'
+    capability: spotify.playlist.detail
+    scope: any_account
+    method: GET
+    path: /playlist
+    name: "Get a playlist"
+    summary: "Get a public Spotify playlist: name, description, followers, owner and first tracks"
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "37i9dQZF1DXcBWIGoYBM5M", note: "22-character Spotify id."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {queryParams: {id: "37i9dQZF1DXcBWIGoYBM5M"}}
+    miss: {status: [404], means: "no such playlist on Spotify"}
+
+  - id: checkleakedspotify.spotify.playlist.tracks
+    added: '2026-12-25'
+    capability: spotify.playlist.tracks
+    scope: any_account
+    method: GET
+    path: /playlist_tracks
+    name: "List a playlist's tracks"
+    summary: "List the tracks of a public Spotify playlist, page by page, with the date each was added"
+    input:
+      queryParams:
+        id: {type: string, required: true, example: "37i9dQZF1DXcBWIGoYBM5M", note: "22-character Spotify id."}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 100, example: 100, note: "Tracks to return."}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0, note: "Items to skip."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {queryParams: {id: "37i9dQZF1DXcBWIGoYBM5M", limit: 1}}
+    miss: {status: [404], means: "no such playlist on Spotify"}
+
+  - id: checkleakedspotify.spotify.podcast.detail
+    added: '2026-12-25'
+    capability: spotify.podcast.detail
+    scope: any_account
+    method: GET
+    path: /shows/{id}
+    name: "Get a podcast"
+    summary: "Get a Spotify podcast: name, publisher, description, languages and episode count"
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "2MAi0BvDc6GTFvKFPXnkCL", note: "22-character Spotify id."}
+      queryParams:
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {pathParams: {id: "2MAi0BvDc6GTFvKFPXnkCL"}}
+    miss: {status: [404], means: "no such podcast on Spotify"}
+
+  - id: checkleakedspotify.spotify.podcast.episodes
+    added: '2026-12-25'
+    capability: spotify.podcast.episodes
+    scope: any_account
+    method: GET
+    path: /shows/{id}/episodes
+    name: "List podcast episodes"
+    summary: "List the episodes of a Spotify podcast with title, description, length and release date"
+    input:
+      pathParams:
+        id: {type: string, required: true, example: "2MAi0BvDc6GTFvKFPXnkCL", note: "22-character Spotify id."}
+      queryParams:
+        limit: {type: integer, required: false, min: 1, max: 50, default: 20, example: 20, note: "Episodes to return."}
+        offset: {type: integer, required: false, min: 0, default: 0, example: 0, note: "Items to skip."}
+        market: {type: string, required: false, example: "US", note: "Two-letter country code."}
+    test_request: {pathParams: {id: "2MAi0BvDc6GTFvKFPXnkCL"}, queryParams: {limit: 1}}
+    miss: {status: [404], means: "no such podcast on Spotify"}
+
+  - id: checkleakedspotify.spotify.charts.tracks
+    added: '2026-12-25'
+    capability: spotify.charts.tracks
+    scope: any_account
+    method: GET
+    path: /top_200_tracks
+    name: "Get the top 200 tracks chart"
+    summary: "Get the Spotify Charts top 200 tracks for a country or the world, with rank, previous rank, peak and streams"
+    input:
+      queryParams:
+        country: {type: string, required: false, default: "global", example: "US", note: "Two-letter code of a Spotify Charts market, or global."}
+        period: {type: string, required: false, enum: [daily, weekly], default: "daily", example: "daily"}
+        date: {type: string, required: false, example: "2026-12-20", note: "YYYY-MM-DD; the latest chart when left out."}
+    test_request: {queryParams: {country: "US"}}
