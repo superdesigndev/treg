@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { signIn } from './helpers'
+import { json, signIn } from './helpers'
 
 test('sign in, switch pages, refresh and navigate back, asking for nothing that is not there', async ({ page }) => {
   const errors: string[] = [], missing: string[] = []
@@ -59,4 +59,64 @@ test('public catalog and shared deep links remain available without a session', 
   await expect(page.getByRole('heading', { name: /shared-example/ })).toBeVisible()
   await expect(page.getByRole('dialog', { name: 'Sign in' })).toBeVisible()
   expect(errors).toEqual([])
+})
+
+test('signed-out API Keys link stays in place through email sign-in', async ({ page }) => {
+  await signIn(page, 'recover-keys')
+  const { email } = await (await page.request.get('/auth/me')).json()
+  expect((await page.request.post('/auth/logout')).ok()).toBeTruthy()
+  await page.goto('/app#orgs/keys')
+  const dialog = page.getByRole('dialog', { name: 'Sign in' })
+  await expect(dialog).toBeVisible()
+  await expect(page).toHaveURL(/\/app#orgs\/keys$/)
+  await dialog.getByPlaceholder('you@work.com').fill(email)
+  await dialog.getByRole('button', { name: 'Email me a sign-in code' }).click()
+  const code = await dialog.getByText(/dev code \d{6}/).innerText()
+  await dialog.getByPlaceholder('6-digit code').fill(code.match(/\d{6}/)![0])
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.getByPlaceholder('New key name')).toBeVisible()
+  await expect(page).toHaveURL(/\/app#orgs\/keys$/)
+})
+
+test('Getting started shows admin enable failures and gives members a recovery message', async ({ page }) => {
+  await signIn(page, 'disabled-key')
+  const [team] = await (await page.request.get('/orgs')).json()
+  await page.route('**/auth/cli-token', route => route.fulfill(json({
+    org: team.slug, token: 'disabled-secret', default_key_id: 4, default_key_state: 'disabled',
+  })))
+  await page.route('**/api-keys/4/enable', route => route.fulfill({ status: 403, json: { detail: 'Permission denied' } }))
+  await page.reload()
+  const enable = page.getByRole('button', { name: 'Enable key' })
+  await enable.click()
+  await expect(page.locator('.rd-setup-panel').getByRole('alert')).toContainText('Permission denied')
+  await page.route('**/orgs', route => route.fulfill(json([{ ...team, role: 'member' }])))
+  await page.reload()
+  await expect(page.getByText(/ask a team admin to enable it/i)).toBeVisible()
+  await expect(enable).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show key' })).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('disabled-secret')
+})
+
+test('company sign-in preserves the selected tab through a pending SSO link, once', async ({ page }) => {
+  await signIn(page, 'sso-return')
+  await page.goto('/app#orgs/keys')
+  await page.route('**/auth/me', route => route.fulfill({ status: 401, json: {} }), { times: 1 })
+  await page.route('**/auth/sso/discover', route => route.fulfill(json({ teams: [{ slug: 'work' }] })))
+  let hops = 0
+  await page.route('**/auth/sso/work/start', async route => {
+    hops++
+    await route.fulfill({ status: 302, headers: { location: '/app' } })
+  })
+  await page.reload()
+  const dialog = page.getByRole('dialog', { name: 'Sign in' })
+  await dialog.getByRole('button', { name: 'Company SSO' }).click()
+  await dialog.getByPlaceholder('you@work.com').fill('member@example.com')
+  await page.evaluate(() => sessionStorage.setItem('treg-pending-sso', 'work'))
+  await dialog.getByRole('button', { name: 'Continue with SSO' }).click()
+  await expect(page.getByPlaceholder('New key name')).toBeVisible()
+  await expect(page).toHaveURL(/\/app#orgs\/keys$/)
+  expect(hops).toBe(2)
+  expect(await page.evaluate(() => sessionStorage.getItem('treg-next'))).toBeNull()
+  await page.goto('/app')
+  await expect(page).toHaveURL(/\/app#start$/)
 })

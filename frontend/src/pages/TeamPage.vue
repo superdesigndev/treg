@@ -77,6 +77,7 @@ export default {
   },
   watch: {
     activeOrgId() { this.loadMemberSso() },
+    orgSequence: { flush: 'sync', handler() { this.memberMenu = null; this.memberConfirm = null } },
     orgTab(tab) { if (tab === 'sso' && this.activeRole !== 'owner') this.loadMemberSso() },
   },
   methods: {
@@ -177,11 +178,16 @@ export default {
       const r = e.currentTarget.getBoundingClientRect()
       this.memberMenu = { m, top: r.bottom + 6, right: Math.max(12, innerWidth - r.right) }
     },
-    askMember(m, action) { this.memberMenu = null; this.memberConfirm = { m, action } },
+    async askMember(m, action) {
+      this.memberMenu = null
+      const binding = action === 'rotate' ? await this.prepareAgentRotation(m) : null
+      if (action === 'rotate' && (!binding || binding.org_id !== this.activeOrgId || this.orgTab !== 'members')) return
+      this.memberConfirm = { m, action, binding }
+    },
     async confirmMember() {
-      const { m, action } = this.memberConfirm
+      const { m, action, binding } = this.memberConfirm
       this.memberConfirm = null
-      if (action === 'rotate') return this.rotateAgent(m, true)
+      if (action === 'rotate') return this.rotateAgent(m, binding)
       if (action === 'revoke') { this.confirmAgent = 'revoke-' + m.user_id; return this.revokeAgent(m) }
       this.confirmRemove = m.user_id
       return this.removeMember(m)
@@ -283,7 +289,7 @@ export default {
             <p v-if="newAgent" class="sub" style="margin:2px 0 10px">Save this key before closing the card or browser tab. Put it in the agent's <code>TREG_TOKEN</code>. Anyone holding it can act as {{newAgent.name}}, so keep it in an environment variable or secret manager — never commit or share it.
               <span v-if="agentConnected" class="chip ok" style="margin-left:8px">✓ connected — {{newAgent.name}} called in as itself</span>
               <span v-else class="muted" style="margin-left:8px">waiting for its first check-in…</span></p>
-            <p v-else class="sub" style="margin:2px 0 10px">The server stores only a hash of the token, so it can't be shown again — these snippets use <span class="mono">$TREG_TOKEN</span>. <button class="btn sm" :disabled="!!credentialIssue" @click="rotateAgent(snipAgent,true)">⟳ Rotate &amp; fill real token</button> <span class="muted">(the old token stops working)</span></p>
+            <p v-else class="sub" style="margin:2px 0 10px">The server stores only a hash of the token, so it can't be shown again — these snippets use <span class="mono">$TREG_TOKEN</span>. <button class="btn sm" :disabled="!!credentialIssue" @click="askMember(snipAgent,'rotate')">⟳ Rotate &amp; fill real token</button> <span class="muted">(the old token stops working)</span></p>
             <div v-if="newAgent" class="field">
               <input :value="newAgent.token" readonly style="font-family:var(--mono)" @focus="$event.target.select()"/>
               <button class="btn primary" @click="copy(newAgent.token,'agenttok')">{{copied==='agenttok'?'Copied':'Copy'}}</button>
@@ -324,7 +330,11 @@ export default {
               <div v-if="memberConfirm" class="scrim" role="dialog" aria-modal="true" aria-labelledby="member-confirm-title" v-dialog="() => { memberConfirm=null }" @click.self="memberConfirm=null">
                 <div class="modal" style="width:min(470px,94vw);padding:18px 20px">
                   <h3 id="member-confirm-title" style="margin:0">{{memberConfirm.action==='rotate'?'Rotate the token of':memberConfirm.action==='revoke'?'Revoke':'Remove'}} “{{memberConfirm.m.is_agent?memberConfirm.m.name:memberConfirm.m.email}}”?</h3>
-                  <p v-if="memberConfirm.action==='rotate'" class="sub" style="margin:12px 0 0">Its current token will stop working immediately. The replacement will be shown next, once, so you can update the agent.</p>
+                  <p v-if="memberConfirm.action==='rotate'" class="sub" style="margin:12px 0 0">
+                    <template v-if="memberConfirm.binding.state==='disabled'">The current key is disabled. The replacement will be active.</template>
+                    <template v-else>Its current token will stop working immediately.</template>
+                    The replacement will be shown once so you can update the agent.
+                  </p>
                   <p v-else-if="memberConfirm.action==='revoke'" class="sub" style="margin:12px 0 0">This removes the agent from the team and revokes all its keys. Its Activity history remains; restoring it means creating and configuring it again.</p>
                   <p v-else class="sub" style="margin:12px 0 0">They lose access to this team and its balance. Their Activity history remains. You can invite them again later.</p>
                   <div class="row-actions" style="display:flex;justify-content:flex-end;margin-top:20px"><button class="btn sm" @click="memberConfirm=null">Cancel</button><button class="btn sm danger" @click="confirmMember">{{memberConfirm.action==='rotate'?'Rotate token':memberConfirm.action==='revoke'?'Revoke agent':'Remove member'}}</button></div>
@@ -521,7 +531,7 @@ export default {
                     <td class="key-spend"><Money v-if="keySpend(k)" :micro="keySpend(k).spent_micro" /><span v-else-if="apiKeySpend && !apiKeySpend.ready" class="muted" title="Spend history is being prepared. It will appear here within a few days.">Preparing…</span><span v-else class="muted">—</span></td>
                     <td class="muted">{{k.created_at?when(k.created_at):'Unknown'}}</td><td class="muted">{{k.last_used_at?when(k.last_used_at):'Never'}}</td>
                     <td style="text-align:right;white-space:nowrap"><span v-if="editKey===k.id" class="row-actions"><button class="btn sm primary" @click="renameApiKey(k)">Save</button><button class="btn sm" @click="editKey=null">Cancel</button></span><span v-else class="row-actions">
-                      <button class="btn sm" @click="showKeyActivity(k)">Activity</button><button v-if="k.can_rotate" class="btn sm" :disabled="!!credentialIssue" @click="requestKeyAction(k,'rotate')">Rotate</button><button v-if="keyHasMore(k)" class="btn sm ico" aria-haspopup="menu" :aria-expanded="keyMenu&&keyMenu.key.id===k.id" :aria-label="'More actions for '+k.name" @click.stop="toggleKeyMenu(k,$event)">⋮</button>
+                      <button class="btn sm" @click="showKeyActivity(k)">Activity</button><button v-if="canRotateKey(k)" class="btn sm" :disabled="!!credentialIssue" @click="requestKeyAction(k,'rotate')">Rotate</button><button v-if="keyHasMore(k)" class="btn sm ico" aria-haspopup="menu" :aria-expanded="keyMenu&&keyMenu.key.id===k.id" :aria-label="'More actions for '+k.name" @click.stop="toggleKeyMenu(k,$event)">⋮</button>
                     </span></td>
                   </tr>
                 </table>

@@ -158,7 +158,7 @@
       user:null,teams:[],team:'',balance:null,quote:null,availableProviders:[],selected:[],run:null,resultView:readResultView(),history:[],live:null,insightsTimer:null,meta:{},
       leaderboardView:'price',leaderboardOrientation:'horizontal',chartFocus:null,
       busy:false,pricing:false,running:false,error:'',authError:'',authBusy:false,email:'',code:'',authStep:'email',authMode:'email',ssoTeams:[],devCode:'',poller:null,
-      setupStep:1,setupTeamName:'',setupExampleCopied:'',setupAgentId:'claude-code',setupToken:null,setupShowToken:false,setupCopied:false,setupError:'',setupLoading:false,setupSequence:0,
+      setupStep:1,setupTeamName:'',setupExampleCopied:'',setupAgentId:'claude-code',setupToken:null,setupShowToken:false,setupCopied:false,setupDisabled:false,setupError:'',setupLoading:false,setupSequence:0,
       quoteTimer:null,quoteSequence:0,quotedKey:'',selectionTouched:false,tabObserver:null,expandedResults:{},expandedRows:{},
       clock:0,clockTimer:null,seenRunning:{},liveRun:false,runStartedAt:0,runEndedAt:0,finale:false,stageShown:false,rosterOpen:false,rosterSettled:false,taskLeft:false,taskRight:false,topicOpen:false,allLeaving:false,allTimer:null,historyHidden:readHistoryHidden(),narrow:false,narrowQuery:null,urlShown:false,urlTimer:null}),
     watch:{task(){this.revealTask();},tasks(){this.revealTask();},mode(){this.$nextTick(()=>this.moveTabs(this.$refs.modeTabs,true));}},
@@ -521,7 +521,7 @@
       async loadInsights(){try{this.live=await this.api('/web-arena/api/leaderboard',{cache:'no-store'},'');}catch{this.live={status:'error',task_results:{}};}},
       async loadHistory(){if(this.user&&this.team)this.history=await this.api('/web-arena/api/runs');},
       async openSetup(){
-        this.setupStep=this.user&&!this.team?0:1;this.setupTeamName='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupError='';this.setupLoading=false;this.setupSequence++;
+        this.setupStep=this.user&&!this.team?0:1;this.setupTeamName='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupDisabled=false;this.setupError='';this.setupLoading=false;this.setupSequence++;
         try{const saved=localStorage.getItem('treg-agent');if([...TregAgentSetup.agents,...TregAgentSetup.moreAgents].some(a=>a.id===saved))this.setupAgentId=saved;}catch{}
         await this.$nextTick();this.$refs.setupDialog.showModal();
       },
@@ -535,16 +535,22 @@
         catch(e){this.setupError=e.message;}
         finally{this.setupLoading=false;}
       },
+      rememberSetupTeam(){try{localStorage.setItem('treg-active',this.team);}catch{}},
       async prepareSetup(){
         if(this.setupLoading)return;
         if(this.user&&!this.team){this.setupStep=0;return;}
         const sequence=++this.setupSequence,team=this.team,user=this.user;
-        this.setupLoading=true;this.setupError='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;
+        this.setupLoading=true;this.setupError='';this.setupToken=null;this.setupShowToken=false;this.setupCopied=false;this.setupExampleCopied='';this.setupDisabled=false;
         try{
           try{localStorage.setItem('treg-agent',this.setupAgentId);}catch{}
           if(user&&team){
             const result=await this.api('/auth/cli-token',{},team);
             if(sequence!==this.setupSequence||team!==this.team||user!==this.user)return;
+            if(result.default_key_state==='disabled'){
+              this.setupStep=1;this.setupDisabled=true;
+              this.setupError="This team's Default key is disabled. A team admin can enable it in Team > API Keys.";
+              return;
+            }
             if(!result.token)throw new Error('Could not load your setup key. Please try again.');
             this.setupToken=result.token;
           }

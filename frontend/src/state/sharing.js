@@ -6,7 +6,7 @@ copyMd(url){ fetch(url).then(r=>r.text()).then(t=>navigator.clipboard.writeText(
     openMd(url){ window.open(url,'_blank'); },
 // open the .md in a new tab (method, not a template global)
     copyLlms(){ navigator.clipboard.writeText(this.proxy+'/llms.txt').then(()=>{ this.llmsCopied=true; setTimeout(()=>{ this.llmsCopied=false; },1500); }).catch(()=>{}); },
-async copyToken(){ if(!this.myToken) return; if(!(await this.toClipboard(this.myToken))) return; this.tokenCopied=true; setTimeout(()=>{ this.tokenCopied=false; },1500); },
+async copyToken(){ if(!this.myToken) return; const live=this.ticket('tokenCopy'); if(!(await this.toClipboard(this.myToken)) || !live()) return; this.tokenCopied=true; setTimeout(()=>{ if(live()) this.tokenCopied=false; },1500); },
 // ONE instruction, not two. The catalog, the credential ladder, prices and the balance live in the
     // skill install.sh installs, and in llms.txt. A prompt can only carry what a FILE cannot: the
     // token, the team, permission to run things, and "do it now". `kind` is ignored (call sites keep

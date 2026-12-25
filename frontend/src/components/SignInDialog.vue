@@ -27,10 +27,6 @@ export default {
       } catch (error) { this.loginErr = error.message || 'Could not find company sign-in.' }
       finally { this.ssoBusy = false }
     },
-    ssoGo(slug) {
-      this._stashNext()
-      location.href = `/auth/sso/${encodeURIComponent(slug)}/start`
-    },
   },
 }
 </script>
