@@ -259,7 +259,7 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   the audited local-run grant. `delete_secret` and `delete_bundle` refuse a secret still referenced
   by an HTTP binding or a `cli.inject` entry outside what is deleted.
 - **Owner-only binding**: binding or injecting a secret requires owning it
-  (`_require_secret_ownership`); only admin/owner may wire a teammate's secret, which stops a member
+  (`domain.tools.bindings.require_secret_ownership`); only admin/owner may wire a teammate's secret, which stops a member
   laundering a key into a tool they control and extracting it. `update_tool` grandfathers secrets
   already on the tool, so only newly added bindings are checked. The skill importer runs the same
   checks.

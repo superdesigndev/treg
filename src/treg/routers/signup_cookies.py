@@ -4,7 +4,6 @@ from fastapi import Request, Response
 from starlette.datastructures import MutableHeaders
 
 from ..application import affiliates
-from ..domain import referrals
 from ..domain.identity.promotions import campaign_code
 from ..infra import dub
 from .auth_helpers import _is_https
@@ -31,16 +30,6 @@ def _remember_referral(resp, request: Request, code: str) -> None:
     """
     resp.set_cookie(REFERRAL_COOKIE, code, httponly=True, samesite="lax",
                     secure=_is_https(request), max_age=REFERRAL_COOKIE_MAX_AGE)
-
-
-def _take_referral(request: Request) -> str:
-    """The parked code, revalidated. "" when there is none or it is not a shape we ever mint.
-
-    Validated on READ as well as on write, exactly like `_take_oauth_return`: a cookie is
-    attacker-supplied, and this value reaches a database query. `normalize_code` is a strict
-    allowlist, so anything odd becomes "" and the signup simply proceeds unreferred.
-    """
-    return referrals.normalize_code((request.cookies.get(REFERRAL_COOKIE) or "").strip('"'))
 
 
 AFFILIATE_COOKIE = "treg_dub"

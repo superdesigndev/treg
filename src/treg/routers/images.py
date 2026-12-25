@@ -23,7 +23,6 @@ from .auth_helpers import _same_origin
 
 router = APIRouter()
 
-MAX_BODY = max(k.max_bytes for k in KINDS.values())
 _REJECT_STATUS = {"too_large": 413, "rate_limited": 429, "unknown_kind": 404, "bad_key": 400,
                   "missing": 409}
 _INERT = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox"}
