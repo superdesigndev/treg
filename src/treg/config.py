@@ -1451,6 +1451,10 @@ class Settings(BaseSettings):
 
     mcp_skills_enabled: bool = False
 
+    # The index of a public skill site (`https://<host>/skills/index.json`). Set, `catalog search`
+    # may name one of its skills, `catalog get <skill>` reads it, and `/catalog/skills` lists them.
+    public_skills_url: str = ""
+
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
     # engineer is testing the protocol end to end.

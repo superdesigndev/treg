@@ -39,6 +39,7 @@ from ...infra.upstream import pathsegment
 from ...domain.governance.access import pinned_tag_predicates
 from ...timeutil import utcnow_naive
 from ...models import AsyncResourceRecord, AsyncTaskRecord, CallTask, CapabilityPin, EndUser, EndUserJob, Org, Secret, Tool
+from .. import public_skills
 from ..connect import _host_of, _provider_bindings
 from . import cost as call_cost
 from . import keyslots
@@ -249,7 +250,10 @@ async def _resolve_call(
                 }, own_tool_names=frozenset(t.name for t in own_tools))
         # A bare provider name (`treg call tikhub /path`) stays a miss, but points at the
         # marketplace form instead of dead-ending — its endpoints are callable without a tool.
-        if oauth_providers.get(name) is not None or name in cat.provider_meta:
+        if public_skills.named(name) is not None:
+            detail = (f"{name!r} is a skill, not a tool: read it with `treg catalog get {name}` "
+                      f"(over MCP, catalog_get), then follow its steps")
+        elif oauth_providers.get(name) is not None or name in cat.provider_meta:
             detail += (f" — but {name!r} is a marketplace provider; call its endpoints directly: "
                        f"treg catalog search <what you need> → treg call <endpoint-id>")
         raise ResolutionFailed("target_not_found", status_code=404, detail=detail,

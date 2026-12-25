@@ -23,6 +23,7 @@ from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import legacy_cli
+from ..application import public_skills
 from ..application import view_context
 from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
@@ -635,6 +636,8 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
         raise
     if private:
         _private(response)
+    if engine == "agent" and not (free or sort or added_within_days) and (skill := public_skills.match(q)):
+        out = {"skill": skill_card(skill), **out}
     _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
                       added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
@@ -691,6 +694,22 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             if free and not daily_free.available_now(row["daily_free"]):
                 row.pop("call_template", None)
     return out, private
+
+
+def skill_card(skill: public_skills.Skill) -> dict:
+    """A public skill as a search and `get` name it."""
+    return {"id": skill.name, "title": skill.title, "summary": skill.summary,
+            **({"price": skill.price} if skill.price else {}), "page": skill.page}
+
+
+@app.get("/catalog/skills")
+async def catalog_skills() -> dict:
+    """Open: the public skills this deployment lists, in the order its skill site shows them, and
+    `page`, where that site shows them all. `prompt` is what a person pastes into their agent to run one."""
+    return {"page": public_skills.shelf_url(),
+            "skills": [skill_card(s) | {"price": s.price, "price_measured_on": s.price_measured_on,
+                                        "category": s.category, "cover": s.cover, "prompt": s.prompt}
+                       for s in public_skills.listed()]}
 
 
 def _mark_routes(rows: list[dict], cat) -> None:
@@ -1064,6 +1083,8 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         if variant == call_variant.SPONSORED and base in cat.by_id:
             endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
+    if ep is None and (skill := public_skills.named(endpoint_id)):
+        return {"skill": skill_card(skill) | {"files": public_skills.file_urls(skill), "text": skill.text}}, private
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
         # id reads its contract the same way it reads a catalog endpoint. Unlisted: never in
@@ -1392,6 +1413,8 @@ async def _endpoint_view(answer: view.Answer) -> str | view.Rendered:
         return job or catalog_views.failure_text(catalog_views.unknown_endpoint(endpoint_id, answer.object()))
     if answer.status != 200:
         return _refusal_text(answer)
+    if skill := answer.object().get("skill"):
+        return catalog_views.skill_text(skill)
     return await _endpoint_text(request, answer.object(), endpoint_id, _limit(request))
 
 

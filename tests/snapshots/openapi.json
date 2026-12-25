@@ -7963,6 +7963,27 @@
         "summary": "Catalog Search"
       }
     },
+    "/catalog/skills": {
+      "get": {
+        "description": "Open: the public skills this deployment lists, in the order its skill site shows them, and\n`page`, where that site shows them all. `prompt` is what a person pastes into their agent to run one.",
+        "operationId": "catalog_skills_catalog_skills_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Catalog Skills Catalog Skills Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Catalog Skills"
+      }
+    },
     "/cli/events": {
       "post": {
         "description": "Anonymous CLI usage, batched by the CLI. Always 204 for a well-formed request: an event the\nvocabulary does not know is dropped, never reported back.",

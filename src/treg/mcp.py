@@ -82,7 +82,7 @@ from .application import callers, daily_free
 from .application import media as media_app
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events, old_calls, output_experiments
+from .application import discovery_events, old_calls, output_experiments, public_skills
 from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
@@ -589,6 +589,33 @@ class _SkillsGate:
         return result
 
 
+def _with_skill_rule(text: str | None) -> str | None:
+    return text and text.replace(_SEARCH_CALL_GUIDANCE, f"{_SKILL_RULE} {_SEARCH_CALL_GUIDANCE}")
+
+
+class _PublicSkillsNote:
+    """While the deployment lists public skills, the instructions and `catalog_search` say what `skill` is."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not public_skills.listed():
+            return result
+
+        def noted(item: Any, field: str) -> Any:
+            if isinstance(item, dict):
+                return {**item, field: _with_skill_rule(item.get(field))}
+            return item.model_copy(update={field: _with_skill_rule(getattr(item, field))})
+
+        if ctx.method != "tools/list":
+            return noted(result, "instructions")
+        wire = isinstance(result, dict)
+        tools = [noted(tool, "description") if (tool["name"] if isinstance(tool, dict) else tool.name) == "catalog_search"
+                 else tool for tool in (result["tools"] if wire else result.tools)]
+        return {**result, "tools": tools} if wire else result.model_copy(update={"tools": tools})
+
+
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions (`_OPENAI_INSTRUCTIONS`)."""
@@ -855,6 +882,10 @@ _SEARCH_CALL_GUIDANCE = (
     "optional parameters or the full provider ranking. "
     f"{_CALL_PRICE_NOTICE}"
 )
+_SKILL_RULE = (
+    "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
+    "read them with catalog_get."
+)
 _BASE_INSTRUCTIONS = (
     f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
     "plus your team's own tools. Start with catalog_search and describe what you want to do. "
@@ -890,7 +921,7 @@ mcp = MCPServer(
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS), _CallBodyLast(),
-                _LeanSchemaGate(), _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
+                _LeanSchemaGate(), _HubToolsGate(), _PublicSkillsNote(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
     mcp.add_resource(resource)
@@ -935,6 +966,7 @@ class SearchJob(TypedDict, total=False):
 
 class SearchOut(TypedDict, total=False):
     query: str | None
+    skill: dict[str, Any] | None  # written steps for the whole job; `read` says how to get them
     count: int | None
     total_matches: int | None
     results: list[SearchResult] | None
@@ -1085,6 +1117,7 @@ class HubMineOut(TypedDict, total=False):
 
 
 class CatalogGetOut(TypedDict, total=False):
+    skill: dict[str, Any] | None           # a public skill's id answers with this alone: `text` is its SKILL.md
     endpoint: dict[str, Any] | None        # the full catalog entry: params, cost, observed reliability,
                                            # and `reviews` (what other teams' agents said after using it)
     provider: dict[str, Any] | None
@@ -2507,6 +2540,15 @@ def _capture_catalog_search(
         pass
 
 
+def _with_skill(result: SearchOut, skill: public_skills.Skill) -> SearchOut:
+    from .routers.catalog import skill_card
+
+    read = f'catalog_get(endpoint_id="{skill.name}")'
+    first = f"If the skill could help with your task, read its steps: {read}."
+    return {"query": result.get("query"), "skill": skill_card(skill) | {"read": f"{read}: {catalog_views.SKILL_HELP}"},
+            **result, "next": " ".join(filter(None, (first, result.get("next"))))}
+
+
 @_db_tool
 async def _run_catalog_search(
     query: str, ctx: Context, limit: int, *,
@@ -2553,6 +2595,8 @@ async def _run_catalog_search(
         if result.get("results") and not result.get("error"):
             _show_search_prices(result, shown)
             meta["search_prices"] = shown
+        if not (result.get("error") or free or sort or added_within_days) and (skill := public_skills.match(query)):
+            result = _with_skill(result, skill)
         out = result
         return out
     finally:
@@ -3462,6 +3506,8 @@ async def _catalog_get_impl(
         if isinstance(detail, str):
             failure["detail"] = detail
         return finish(failure, "error", status_code)
+    if skill := out.get("skill"):
+        return finish({"skill": skill, "hints": [catalog_views.SKILL_NOTE]}, "ok", 200)
     # Lifted onto the result so the schema advertises it: the direct price is not the only price
     # a "free" endpoint can bill.
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
@@ -3775,6 +3821,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     from .application import hub as hub_app
     is_hub = (ep is None and hub_app.enabled()
               and hub_app.is_hub_id_shape(endpoint_id))
+    if ep is None and public_skills.named(endpoint_id) is not None:
+        refused("skill_called")
+        return {"error": f"{endpoint_id!r} is a skill, not a tool",
+                "hint": f'read it with catalog_get(endpoint_id="{endpoint_id}"), then follow its steps'}
     if ep is None and not is_hub and "/" not in endpoint_id:
         near = catalog_store.near_ids(endpoint_id, cat, keep=_catalog_recovery_visible)
         refused("unknown_endpoint", did_you_mean_count=len(near))
