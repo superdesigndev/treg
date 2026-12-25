@@ -9,7 +9,7 @@ source:
 # points are charged $0. A grid point where the business is absent is a delivered answer and is
 # billed; validation errors (422) and auth errors (401) never bill.
 pricing_url: https://gambit.cto-legends.com/pricing
-limits: "Prepaid USD wallet, no subscription, credits never expire. Paid calls above $0.25 need max_cost_usd set at or above the quote. Standard scans queue (about 5 minutes); fast scans of 25 points or fewer usually answer inline."
+limits: "Prepaid USD wallet, no subscription, credits never expire. Paid calls above $0.25 need max_cost_usd set at or above the quote. Standard scans queue (about 5 minutes); fast scans of 25 points or fewer usually answer inline. Customer reports (inputs, results, maps and PDFs) are deleted from live storage after 21 days and from backups within 7 days after that, so all report copies are deleted within 30 days; billing and credit records are kept separately."
 
 proposed_capabilities:
   google.maps.keywords.plan: "Plan which keywords and grid to scan for a business's Google Maps rank"
@@ -106,7 +106,7 @@ endpoints:
     path: /v1/geogrid/audit
     name: Google Maps visibility audit (Legends Gambit)
     summary: Audit a business's Google Maps visibility for a keyword across a hex geo-grid, with share of local voice, ring and quadrant averages, a competitor leaderboard, an interactive map and a PDF report.
-    note: "Run POST /v1/geogrid/plan first and send one of its `launch_actions` entries here. The finished job's `links` carry the map and PDF URLs, which expire after 7 days."
+    note: "Run POST /v1/geogrid/plan first and send one of its `launch_actions` entries here. The finished job's `links` carry the map and PDF URLs, which expire after 7 days. Customer reports are deleted from live storage after 21 days and from all backups within 30 days."
     resource_ownership:
       produces:
         - {kind: job, path: id}
