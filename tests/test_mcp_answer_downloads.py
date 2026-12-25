@@ -185,7 +185,6 @@ async def test_lift_only_for_interactive_hosts(clients, platform_on, streamed, m
     assert control["body"] == body and "downloads" not in control
     assert "downloads" not in baseline["structuredContent"]
     _enable(monkeypatch, mcp_media_lift="lift")
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 1)
     args = ARGS | {"response_fields": ["body.usage", "body.unknown"]} if host == "Cursor" else ARGS
     out, result = await _invoke(clients, args=args, host=host)
     assert out == {k: v for k, v in result["structuredContent"].items() if v is not None}

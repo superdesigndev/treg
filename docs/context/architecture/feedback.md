@@ -170,9 +170,9 @@ the whole answer), optional `checked`, `evidence_call_id`, a private `note` and 
   `/reviews` with `client = "mcp-prior"` as a background task (`_PRIOR_TASKS`, given up after
   `PRIOR_TIMEOUT_S`), so it never fails or holds the call. `prior` accepts any value and is parsed
   inside the tool, so a malformed one (a string, a list, a bad field) is dropped instead of failing
-  the call's argument check. An
-  OAuth grant sees and sends it only with the `review` tool's scope (`treg:catalog`). `_PriorReviewGate` strips `prior` from `tools/list`
-  for every credential outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
+  the call's argument check. An OAuth grant sees and sends it only with the `review` tool's scope
+  (`treg:catalog`). `_CallSchemaGate` strips `prior` from `tools/list` for every credential
+  outside `mcp_prior_review_rate` (a deterministic share of bearer tokens,
   never an OpenAI client); a `prior` sent outside the share is ignored. The rate defaults to 0.
 - **Private.** Marks are never published, quoted or folded into verdicts. `GET /admin/marks` is
   superadmin-only and excluded from OpenAPI. The rate limit is per team per hour, separate from

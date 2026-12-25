@@ -315,7 +315,6 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
-    mcp_call_projection_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
@@ -1577,8 +1576,6 @@ class Settings(BaseSettings):
     tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
     hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
-    # The share of `mcp_tools_list_served` events sent.
-    mcp_tools_list_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
