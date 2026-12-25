@@ -55,7 +55,9 @@ export default {
       <div v-else>
         <p class="sub" style="font-size:11px;margin:2px 0 8px">Code sent to <b>{{emailInput}}</b><span v-if="devCode"> · dev code <b class="mono">{{devCode}}</b></span> · <a href="#" @click.prevent="emailStage=false">change</a></p>
         <div class="field"><input v-model="codeInput" inputmode="numeric" placeholder="6-digit code" @keyup.enter="emailVerify"/></div>
-        <button class="btn primary" style="width:100%;display:flex;align-items:center;justify-content:center;gap:9px" @click="emailVerify" :disabled="busy"><img src="/media/signin/mail.svg" alt="" aria-hidden="true" style="width:17px;height:17px;filter:invert(1)"/>{{busy?'Verifying…':'Sign in'}}</button>
+        <button class="btn primary" style="width:100%;display:flex;align-items:center;justify-content:center;gap:9px" @click="emailVerify" :disabled="busy"><img src="/media/signin/mail.svg" alt="" aria-hidden="true" style="width:17px;height:17px;filter:invert(1)"/>{{busy&&!resending?'Verifying…':'Sign in'}}</button>
+        <button type="button" class="btn" style="width:100%;margin-top:8px" @click="emailResend" :disabled="busy||resendWait>0">{{resending?'Sending…':resendWait?'Send again in '+resendWait+'s':"Didn't receive the email? Send again"}}</button>
+        <p v-if="resendNote" class="sub" role="status" style="margin-top:8px">{{resendNote}}</p>
       </div>
       <div class="sub" style="margin:14px 0 8px;text-align:center">or sign in with</div>
       <button v-if="meta.github" class="btn" style="width:100%;padding:11px;margin-bottom:8px;display:flex;align-items:center;justify-content:center;gap:9px" @click="githubLogin"><img src="/media/recruit/github.svg" alt="" aria-hidden="true" style="width:17px;height:17px"/>GitHub</button>

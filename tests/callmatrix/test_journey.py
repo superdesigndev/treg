@@ -44,7 +44,7 @@ async def test_j1_signup_to_topup_and_recovery(
     email = "journey-owner@example.com"
     delivered_codes: dict[str, str] = {}
 
-    async def capture_otp(address: str, code: str, *, ttl_minutes: int) -> bool:
+    async def capture_otp(address: str, code: str, **_) -> bool:
         delivered_codes[address] = code
         return True
 

@@ -244,3 +244,26 @@ async def test_email_cli_and_invite_signups_stamp_person_email_in_posthog(client
         assert props["$process_person_profile"] is True
         assert props["$geoip_disable"] is True
         assert props["$set"] == {"email": email}
+
+
+async def test_a_code_is_a_retry_until_a_sign_in_uses_one(client, monkeypatch):
+    from treg import email as email_sender
+    sent: list[tuple[str, bool]] = []
+
+    async def record(email, code, *, retry, **_):
+        sent.append((code, retry))
+
+    async def start(address="retry@example.test"):
+        assert (await client.post("/auth/email/start", json={"email": address})).status_code == 200
+        return sent[-1]
+
+    monkeypatch.setattr(get_settings(), "email_dev_mode", False)
+    monkeypatch.setattr(email_sender, "send_otp", record)
+    assert (await start())[1] is False
+    code, retry = await start()
+    assert retry is True
+    assert (await start("other@example.test"))[1] is False  # another inbox is not affected
+    code, retry = await start()
+    ok = await client.post("/auth/email/verify", json={"email": "retry@example.test", "code": code})
+    assert ok.status_code == 200, ok.text
+    assert (await start())[1] is False

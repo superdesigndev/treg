@@ -57,6 +57,8 @@ EMAIL_CODE_TTL = 10 * 60  # seconds a code stays valid
 MAX_OTP_ATTEMPTS = 5  # invalidate a code after this many wrong guesses (brute-force guard)
 OTP_NS = "otp"
 OTP_START_NS = "otp_start"
+OTP_UNUSED_NS = "otp_unused"  # a code was sent and no sign-in followed: the next one is a retry
+OTP_UNUSED_TTL = 24 * 3600  # people whose code never arrived often come back hours later
 OTP_START_WINDOW_S = 900      # 15 minutes
 OTP_START_MAX_PER_EMAIL = 5   # code requests for one inbox per window (caps bombing a single victim)
 OTP_START_MAX_PER_IP = 30     # code requests from one IP per window (looser — offices/NAT share an IP)
@@ -302,6 +304,8 @@ async def start_email_login(
              "captcha": captcha, "promo": promo_eligible},
             EMAIL_CODE_TTL,
         )
+        await ratestore.sweep(db, OTP_UNUSED_NS)
+        retry = not await ratestore.kv_claim(db, OTP_UNUSED_NS, email, OTP_UNUSED_TTL)
         await db.commit()
 
     result = {"sent": True, "email": email}
@@ -311,7 +315,7 @@ async def start_email_login(
         print(f"[email-otp] {email} -> {code}")
         result["dev_code"] = code
     else:
-        await email_sender.send_otp(email, code, ttl_minutes=EMAIL_CODE_TTL // 60)
+        await email_sender.send_otp(email, code, ttl_minutes=EMAIL_CODE_TTL // 60, retry=retry)
     return result
 
 
@@ -341,6 +345,7 @@ async def verify_email_login(
             await db.commit()
             raise EmailAuthError("invalid_code")
         await db.delete(row)
+        await ratestore.kv_pop(db, OTP_UNUSED_NS, email)
         created: set[int] = set()
         proven: set[int] = set()
         try:
