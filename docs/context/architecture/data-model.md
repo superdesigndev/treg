@@ -807,7 +807,7 @@ plainly.
 
 A single autocommit statement gets the same with `set_config('synchronous_commit', 'off', true)`.
 
-It is for transactions whose every row may be lost: the audit batch (`CallRecord`, `RunRecord`,
+It is for transactions whose every row may be lost: the audit batch (`CallRecord`,
 `SearchLog`, `SearchMiss` and its `EndpointStatDirty` markers), the archive's cache recordings
 (`ArchiveKey`, `ArchiveSnapshot`, the zeroed `ArchiveEndpointStat` row), its body prune, demand
 touches and running-total flushes, and the arena observations (`ArenaObservation`,
@@ -852,7 +852,7 @@ timed out ([deploy](../ops/deploy.md), PostgreSQL lock queueing).
 
 ## Audit writer (`audit.py`)
 
-`record_call` and `record_run` schedule best-effort writes on `background_session_maker`; they
+The `record_*` functions schedule best-effort writes on `background_session_maker`; they
 never delay or fail a proxied response. A loop-bound semaphore limits active writes and
 `_MAX_PENDING` sheds excess rows. Write failures and shed rows log at ERROR. `drain` loops until the
 queue is empty, including tasks added during shutdown. Call records go in through `_insert`, one Core INSERT with
