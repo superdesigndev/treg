@@ -451,10 +451,6 @@ class PolicyRegistry:
             return pool
         return _serving(self._sponsor.pool_of.get(endpoint_id, ()), source)
 
-    def sponsored_route(self, route: str, *, source: str) -> SponsorPool | None:
-        """The pool that opens the routed endpoint `route` to a team whose source is `source`, or None."""
-        return _serving(self._sponsor.route_of.get(route, ()), source) if self._sponsor is not None else None
-
     async def sponsor_balance(self, ctx: SponsorBalanceContext) -> Mapping[str, PoolBalance]:
         """The calls this team has left today per pool id, read-only. Default and failure empty: no numbers.
         Ask it at most once per request, never per catalog row. After a raise, a timeout, or an answer
