@@ -38,6 +38,7 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "mcp_schema_titles": ("control", "strip"),
     "mcp_get_siblings": ("control", "cap_10"),
     "mcp_media_lift": ("control", "lift"),
+    "public_skill": ("control", "hidden"),
 }
 
 
