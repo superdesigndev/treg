@@ -1,6 +1,8 @@
 """A deployment's public skills in search, `get`, `call` and their list."""
 from __future__ import annotations
 
+import json
+
 import httpx
 import pytest
 
@@ -100,6 +102,25 @@ async def test_mcp_searches_gets_and_refuses_to_call_a_skill(clients, recruit, p
     assert "is a skill" in called["error"] and "catalog_get" in called["hint"]
     (event,) = await posthog_events("catalog_search_called")
     assert event["properties"]["skill_shown"] == "recruit"
+
+
+@pytest.mark.parametrize("arm,shown", [("control", "recruit"), ("hidden", None)])
+async def test_the_hidden_arm_leaves_the_skill_out_and_still_records_the_match(
+    clients, recruit, posthog_events, monkeypatch, arm, shown,
+):
+    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(
+        {"public_skill": {"arms": {"control": 0, "hidden": 0} | {arm: 100}, "salt": "skill-test"}}))
+    query = "find candidates work email"
+    async with paired_mcp_session() as client:
+        _, found = await _tool(client, "/mcp/", clients.headers["X-Treg-Token"], "catalog_search", {"query": query})
+        _, got = await _get(client, clients.headers["X-Treg-Token"], "recruit")
+    page = (await clients.get("/catalog/search", params={"q": query, "engine": "agent"}, headers=CLI | VIEW)).json()
+    assert ((found.get("skill") or {}).get("id"), "recruit" in found["next"]) == (shown, shown is not None)
+    assert ("treg catalog get recruit" in page["text"]) is (shown is not None)
+    assert found["results"] and got["skill"]["text"] == TEXT
+    events = await posthog_events("catalog_search_called")
+    assert [(e["properties"]["source"], e["properties"]["exp_public_skill"], e["properties"]["skill_matched"],
+             e["properties"]["skill_shown"]) for e in events] == [(s, arm, "recruit", shown) for s in ("mcp", "cli")]
 
 
 @pytest.mark.parametrize("agent", ["claude-code/2.1.335", "codex-mcp-client/0.171.0"])

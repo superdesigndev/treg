@@ -538,7 +538,8 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
-            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
+            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"),
+            skill_matched=meta.get("skill_matched"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
         if outcome == "ok" and "routed_price_v2" in asker.arms:
             mode = request.headers.get("x-treg-catalog-output")
@@ -637,7 +638,9 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
     if private:
         _private(response)
     if engine == "agent" and not (free or sort or added_within_days) and (skill := public_skills.match(q)):
-        out = {"skill": skill_card(skill), **out}
+        meta["skill_matched"] = skill.name
+        if _arms(request).get("public_skill") != "hidden":
+            out = {"skill": skill_card(skill), **out}
     _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
                       added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")

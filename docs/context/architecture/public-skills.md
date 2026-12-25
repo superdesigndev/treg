@@ -9,7 +9,7 @@ sources:
   - src/treg/mcp.py
   - src/treg/application/call/resolve.py
 related: [catalog, find]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Public skills
@@ -33,5 +33,8 @@ everything here off. A team's own uploaded skills are a separate thing, called *
   of the same name; skill names have no dot, hub tool and job ids do.
 - **`call <name>`** stays a miss that says to read the skill with `get`. A team's own tool of that name
   is called as usual.
-- `catalog_search_called.skill_shown` is the skill a search named; `catalog_get_called` has `kind=skill`
-  and the skill's name as `endpoint_id`.
+- `catalog_search_called.skill_matched` is the skill a search's words fit and `skill_shown` the one its
+  answer named; `catalog_get_called` has `kind=skill` and the skill's name as `endpoint_id`.
+- **The `public_skill` output experiment** ([data model](data-model.md)) leaves the skill out of the
+  answer in its `hidden` arm. Compare arms over callers with a `skill_matched`: they are the only ones
+  whose answers differ. `get` and what MCP clients are told about `skill` are the same in both arms.

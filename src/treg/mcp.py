@@ -2533,7 +2533,7 @@ def _capture_catalog_search(
             daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
-            found=meta.get("found"))
+            found=meta.get("found"), skill_matched=meta.get("skill_matched"))
         if "routed_price_v2" in arms and results:
             props.update(meta["search_prices"].search_properties())
         asker = _asker(token, host, access_slug or meta.get("team_slug"), arms)
@@ -2598,7 +2598,9 @@ async def _run_catalog_search(
             _show_search_prices(result, shown)
             meta["search_prices"] = shown
         if not (result.get("error") or free or sort or added_within_days) and (skill := public_skills.match(query)):
-            result = _with_skill(result, skill)
+            meta["skill_matched"] = skill.name
+            if arms.get("public_skill") != "hidden":
+                result = _with_skill(result, skill)
         out = result
         return out
     finally:
