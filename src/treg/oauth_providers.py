@@ -5130,7 +5130,6 @@ REGISTRY: dict[str, OAuthProvider] = {
     )
 }
 
-DEFAULT_CAPABILITY = "read"
 
 # Shelf order in the marketplace. Anything carrying a category not named here sorts last, so a
 # provider added without one is visible rather than lost between the shelves.

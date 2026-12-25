@@ -136,7 +136,7 @@ is no team read route.
 A review is one opinion per call, often given before the answer is used. A mark is evidence: what
 the caller found wrong, or confirmed right, after checking the answer. `POST /marks` takes
 `call_id`, `basis` (`bounced`, `cross_checked`, `user_said`, `impression`), `items` (each a
-`verdict` from `MARK_VERDICTS`, with an optional 0-based row `index` and `field`; no index means
+`verdict` from `MarkVerdict`, with an optional 0-based row `index` and `field`; no index means
 the whole answer), optional `checked`, `evidence_call_id`, a private `note` and `replaces`.
 
 - **Append-only.** A team may mark one call many times as it learns more. A correction or

@@ -57,11 +57,6 @@ def request_priced(route: OverflowRoute) -> bool:
                 and route.agg_unit == "call")
 
 
-# The vendor path-prefix normalizations the mapping run observed: the aggregator writes
-# the base path into the endpoint path where our catalog keeps it on the provider's base URL.
-_PREFIXES = ("/v2", "/api", "/v5", "/v1", "/v3")
-
-
 def norm_path(p: str) -> str:
     p = "/" + re.sub(r"/+", "/", (p or "")).strip("/")
     return re.sub(r"\{[^}]+\}", "{}", p).lower()

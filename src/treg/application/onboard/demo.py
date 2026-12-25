@@ -157,10 +157,6 @@ async def reset(db: AsyncSession, owner: User) -> dict:
     return {"removed": removed}
 
 
-# Dashboard narrative: the user builds the team by hand; we seed the tool + auto-join one teammate.
-GUIDED_TEAMMATE = {"name": "Alex Rivera", "email": f"alex@{DEMO_DOMAIN}", "role": "member"}
-
-
 async def seed_tool(db: AsyncSession, org: Org, owner_email: str, sealed_value: str) -> dict:
     """Pre-seed the working echo tool (+ its secret) into the user's own team, so the no-key call
     works without tool-setup friction. Idempotent. `sealed_value` is the echo key, already sealed."""

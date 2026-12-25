@@ -81,7 +81,6 @@ from .views import toon
 
 _day_start_utc = usage_policy.day_start_utc
 _deny_match = access_policy.deny_match
-_org_deny_rules = access_policy.org_deny_rules
 
 
 INVITE_TTL_DAYS = 7  # invite codes are one-time AND expire after this many days
