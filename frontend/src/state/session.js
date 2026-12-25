@@ -33,13 +33,15 @@ openSignin(){ this.demo.signin=true; },
 async emailStart(){ if(this.busy) return; const e=(this.emailInput||'').trim(); if(!e){ this.loginErr='Enter your email address.'; return; } this.busy=true; this.loginErr=''; this.resendNote='';
       const captcha_token=window.tregCaptcha ? await window.tregCaptcha.token('email_start') : '';  // /captcha.js
       try{ const r=await this.api('/auth/email/start',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:e,captcha_token})});
-        this.emailStage=true; this.devCode=r.dev_code||''; this.codeInput=''; }
+        this.emailStage=true; this.devCode=r.dev_code||''; this.codeInput=''; this.resendCountdown(); }
       catch(err){ this.loginErr = (err.status===400||err.status===429) && err.detail ? err.detail : 'Could not send a code - try again.'; }
       finally{ this.busy=false; } },
 async emailResend(){ if(this.busy||this.resendWait) return; this.resending=true; await this.emailStart(); this.resending=false;
       if(this.loginErr) return;
-      this.resendNote='New code sent to '+this.emailInput.trim()+'. Check spam too. Only the newest code works.';
-      this.resendWait=true; setTimeout(()=>{ this.resendWait=false; },30000); },
+      this.resendNote='New code sent to '+this.emailInput.trim()+'. Check spam too. Only the newest code works.'; },
+resendCountdown(){ const until=Date.now()+30000; clearInterval(this.resendTimer);
+      const tick=()=>{ this.resendWait=Math.max(0,Math.ceil((until-Date.now())/1000)); if(!this.resendWait) clearInterval(this.resendTimer); };
+      this.resendTimer=window.setInterval(tick,500); tick(); },
 async emailVerify(){ const code=(this.codeInput||'').trim(); if(!code) return; this.busy=true; this.loginErr='';
       try{ await this.api('/auth/email/verify',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:this.emailInput.trim(),code})});
         location.reload(); }  // verify sets the session cookie → reload lands in session mode (like GitHub)

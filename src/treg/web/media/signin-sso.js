@@ -153,6 +153,26 @@ document.addEventListener('DOMContentLoaded', () => {
   resent.setAttribute('role', 'status');
   resent.style.cssText = 'font-size:12px;line-height:1.5;margin-top:8px';
   codeStep.append(resend, resent);
+  let ticking = 0;
+  const countdown = () => {
+    const until = Date.now() + 30000;
+    clearInterval(ticking);
+    const tick = () => {
+      const left = Math.ceil((until - Date.now()) / 1000);
+      resend.disabled = left > 0;
+      resend.style.opacity = left > 0 ? '.5' : '';
+      resend.textContent = left > 0 ? `Send again in ${left}s` : resendLabel;
+      if (left <= 0) clearInterval(ticking);
+    };
+    ticking = setInterval(tick, 500);
+    tick();
+  };
+  // Each page shows this step itself once its first code is sent.
+  new MutationObserver((_, watch) => {
+    if (codeStep.style.display === 'none') return;
+    watch.disconnect();
+    countdown();
+  }).observe(codeStep, {attributes: true, attributeFilter: ['style']});
   resend.addEventListener('click', async () => {
     const address = email.value.trim();
     resend.disabled = true;
@@ -161,7 +181,6 @@ document.addEventListener('DOMContentLoaded', () => {
     error.textContent = '';
     error.style.color = '';
     resent.textContent = '';
-    let pause = 0;
     try {
       const captcha_token = window.tregCaptcha ? await window.tregCaptcha.token('email_start') : '';
       const response = await fetch('/auth/email/start', {
@@ -173,12 +192,13 @@ document.addEventListener('DOMContentLoaded', () => {
       codeInput.value = data.dev_code || '';
       resent.textContent = `New code sent to ${address}. Check spam too. Only the newest code works.`;
       codeInput.focus();
-      pause = 30000;
+      countdown();
     } catch (cause) {
       error.textContent = cause.message;
+      resend.textContent = resendLabel;
+      resend.disabled = false;
+      resend.style.opacity = '';
     }
-    resend.textContent = resendLabel;
-    setTimeout(() => { resend.disabled = false; resend.style.opacity = ''; }, pause);
   });
 
   if (!provider) return;

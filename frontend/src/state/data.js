@@ -21,7 +21,7 @@ export default function data(){
       // that needs a session (org switcher, vault, activity, team, try-it) is hidden on `authed`.
       publicCatalog:false, oauthSignin:false,
       cfg, tokenInput:'', busy:false, loginErr:'', addOrg:false, orgMenu:false, orgMenuStyle:null,
-      emailInput:'', codeInput:'', emailStage:false, devCode:'', resending:false, resendWait:false, resendNote:'', pendingInvites:[], invitePrefill:'', inviteChoice:false, inviteBusy:false,
+      emailInput:'', codeInput:'', emailStage:false, devCode:'', resending:false, resendWait:0, resendTimer:0, resendNote:'', pendingInvites:[], invitePrefill:'', inviteChoice:false, inviteBusy:false,
       inviteSel:{}, inviteLinkOrg:null, inviteErr:'',  // multi-select accept: checked ids, the org_id the clicked email link was for, partial-failure note
       tut:{i:0, panel:null}, tutCopied:false, tourI:0, helpMode:null, xtut:{i:0},
       newOrg:false, newOrgName:'', orgBusy:false, orgErr:'', orgMsg:'', memberFunds:false, teamAdmins:null,

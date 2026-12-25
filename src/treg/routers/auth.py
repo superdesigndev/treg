@@ -857,12 +857,17 @@ async function sendCode(){err('');document.getElementById('resent').textContent=
   const ch=document.createElement('a');ch.href='#';ch.textContent='change';h.appendChild(ch);
   ch.onclick=e=>{e.preventDefault();h.textContent='';document.getElementById('code-row').style.display='none';
    document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
-  document.getElementById('code').focus();return true;
+  document.getElementById('code').focus();resendCountdown();return true;
  }catch(e){err(e.message)}finally{b.disabled=false}}
-async function resendCode(){const b=document.getElementById('resend');b.disabled=true;let wait=0;
- if(await sendCode()){wait=30000;document.getElementById('code').value='';
+async function resendCode(){const b=document.getElementById('resend');b.disabled=true;
+ if(await sendCode()){document.getElementById('code').value='';
   document.getElementById('resent').textContent='New code sent. Check spam too. Only the newest code works.'}
- setTimeout(()=>{b.disabled=false},wait)}
+ else b.disabled=false}
+let resendTimer=0;
+function resendCountdown(){const b=document.getElementById('resend'),until=Date.now()+30000;clearInterval(resendTimer);
+ const tick=()=>{const left=Math.ceil((until-Date.now())/1000);b.disabled=left>0;
+  b.textContent=left>0?'Send again in '+left+'s':"Didn't receive the email? Send again";if(left<=0)clearInterval(resendTimer)};
+ resendTimer=setInterval(tick,500);tick()}
 async function verifyCode(){err('');const em=document.getElementById('em').value.trim(),co=document.getElementById('code').value.trim();
  if(!co)return err('Enter the 6-digit code from the email.');
  try{await post('/auth/email/verify',{email:em,code:co,cli_pairing:true});
