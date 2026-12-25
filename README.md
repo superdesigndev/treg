@@ -5,7 +5,7 @@
 **OpenRouter, but for agent tools instead of models.** Point an agent at one base URL with one token
 and it can do the job: **a curated catalog of thousands of endpoints across many providers** — SEO and backlinks,
 social and trends, people and company enrichment, ads, scraping, image and video generation —
-**priced per call, from a cent**,
+**priced per call, from a fraction of a cent**,
 with no provider signup. Plus your own team's keys, skills and CLIs, callable by every teammate's
 agent without the credential ever leaving the server.
 
@@ -318,7 +318,9 @@ format: what treg is, setup for each kind of agent, the search-read-call loop an
 links to [`/skill.md`](https://treg.to/skill.md), the operating guide, for everything else.
 - **The dashboard** at [treg.to](https://treg.to) — full CRUD, a guided
 tutorial (Help → Tutorial), and copyable setup instructions for your agents.
-- **The API** — everything the CLI does is plain HTTP; interactive OpenAPI docs live at `/docs`.
+- **The API**: everything the CLI does is plain HTTP. The docs are at
+[treg.to/docs](https://treg.to/docs), with the API reference at `/docs/api-reference`. Swagger UI
+lives at `/docs/api` on every role except `dataplane`, and the schema at `/openapi.json`.
 The proxy endpoint is `/call/{...}`; all endpoints take the `X-Treg-Token` header.
 
 ---
@@ -358,7 +360,7 @@ uv run python -m treg keygen   # print a fresh Fernet key for TREG_SECRET_KEY
 > talking to an existing registry.
 
 The official hosted service is available at `treg.to`. Its production topology and live settings are
-maintained in the private [operator runbook](https://github.com/superdesigndev/treg-internal/blob/main/docs/production/deploy.md).
+maintained in the private internal runbook.
 
 ## Configuration
 
@@ -493,7 +495,7 @@ sources. Working in this repo with an AI agent? The `/tools-registry-context` sk
 right fragment for what you're touching, and `/tools-registry-context sync` lists the fragments a
 change touches before you push.
 
-**Roadmap:** MCP support · finer permission tiers · at-rest key-management hardening · possible
+**Roadmap:** finer permission tiers · at-rest key-management hardening · possible
 Loopni merge.
 
 ## License
