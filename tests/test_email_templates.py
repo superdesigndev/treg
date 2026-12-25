@@ -71,9 +71,9 @@ async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch
         assert says in part and reason not in part
 
 
-async def _otp_sends(monkeypatch, *, accepted: bool = True, **settings) -> list[tuple[str, str]]:
-    for name, value in settings.items():
-        monkeypatch.setattr(email.get_settings(), name, value)
+async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender: str = "t <n@codes.test>"):
+    monkeypatch.setattr(email.get_settings(), "otp_retry_from", sender)
+    monkeypatch.setattr(email.get_settings(), "otp_retry_resend_api_key", "re_otp")
     sends: list[tuple[str, str]] = []
 
     async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
@@ -82,19 +82,19 @@ async def _otp_sends(monkeypatch, *, accepted: bool = True, **settings) -> list[
         return accepted or not sender
 
     monkeypatch.setattr(email, "_send", capture)
-    assert await email.send_otp("a@example.com", "482913")
+    assert await email.send_otp("a@example.com", "482913", retry=retry)
     return sends
 
 
-async def test_sign_in_codes_use_their_own_sender_only_when_one_is_set(monkeypatch):
+async def test_only_a_retried_sign_in_code_uses_the_retry_sender(monkeypatch):
+    assert await _otp_sends(monkeypatch, retry=False) == [("", "")]
+    assert await _otp_sends(monkeypatch, retry=True) == [("t <n@codes.test>", "re_otp")]
     # A key without a From must not be paired with `email_from`: Resend refuses it for that domain.
-    assert await _otp_sends(monkeypatch, otp_from="", otp_resend_api_key="re_otp") == [("", "")]
-    assert await _otp_sends(monkeypatch, otp_from="t <n@codes.test>") == [("t <n@codes.test>", "re_otp")]
+    assert await _otp_sends(monkeypatch, retry=True, sender="") == [("", "")]
 
 
-async def test_a_refused_sign_in_sender_falls_back_to_the_default_one(monkeypatch):
-    sends = await _otp_sends(monkeypatch, accepted=False, otp_from="t <n@codes.test>",
-                             otp_resend_api_key="re_otp")
+async def test_a_refused_retry_sender_falls_back_to_the_default_one(monkeypatch):
+    sends = await _otp_sends(monkeypatch, retry=True, accepted=False)
     assert sends == [("t <n@codes.test>", "re_otp"), ("", "")]
 
 

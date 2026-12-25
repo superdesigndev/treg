@@ -120,9 +120,9 @@ async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str =
         return None
 
 
-async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
-    """Sent from `otp_from` when set; if Resend does not accept that send, the same code goes from
-    `email_from`. No link or image: mail filters also check the domains a message links to, so a
+async def send_otp(email: str, code: str, ttl_minutes: int = 10, *, retry: bool = False) -> bool:
+    """A `retry` goes from `otp_retry_from` when set; if Resend does not accept that send, the same
+    code goes from `email_from`. No link or image: mail filters also check the domains a message links to, so a
     link to a blocked domain would get the code refused whatever domain it is sent from."""
     body = (
         f'<p style="{_H}">Your sign-in code</p>'
@@ -135,7 +135,8 @@ async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
     text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
     subject = f"{code} is your treg sign-in code"
     s = get_settings()
-    if s.otp_from and await _send(email, subject, html, text, sender=s.otp_from, api_key=s.otp_resend_api_key):
+    if retry and s.otp_retry_from and await _send(
+            email, subject, html, text, sender=s.otp_retry_from, api_key=s.otp_retry_resend_api_key):
         return True
     return await _send(email, subject, html, text)
 
