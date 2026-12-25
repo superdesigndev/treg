@@ -18,12 +18,13 @@ import time
 from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from .. import crypto
-from ..domain.identity import access, changes
+from ..domain.identity import access, api_keys, changes
 from ..domain.identity import session as identity_session
-from ..infra.db import session_maker
+from ..infra.db import background_session_maker, session_maker
 from ..models import Org, User
 from .call.types import CallerSnapshot
 
@@ -136,6 +137,11 @@ async def _read_member(token: str, org: str) -> tuple[CallerSnapshot, Rows]:
     if caller.api_key is not None:
         rows.add(("key", caller.api_key.id))
     return CallerSnapshot.capture(caller), frozenset(rows)
+
+
+async def write_last_used(key_id: int, generation: int, seen_at: datetime) -> bool:
+    async with background_session_maker.begin() as db:
+        return await api_keys.record_last_used(db, key_id, generation, seen_at)
 
 
 async def granted_team(claims: dict) -> Grant | None:

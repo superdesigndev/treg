@@ -800,6 +800,13 @@ async def pool_gauge(*, sample_s: float = _POOL_GAUGE_SAMPLE_S,
         await asyncio.sleep(sample_s)
 
 
+def configure_key_usage() -> None:
+    from .application import callers
+    from .domain.identity import api_keys
+
+    api_keys.configure_last_used_writer(callers.write_last_used)
+
+
 def configure_provider_labels() -> None:
     """Composition seam: search reads a provider's display name through the catalog domain's hook,
     so the domain never imports the provider registry."""
@@ -1082,6 +1089,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
+    configure_key_usage()
     configure_agent_payments()
 
     expose_docs = role != "dataplane"

@@ -529,46 +529,40 @@ async def issue_cli_token(
     sso_org_id: int | None = None,
 ) -> dict:
     async with database.session_maker() as db:
-        if sso_org_id is not None:
-            scoped_org = await resolve_org(org_ref, db)
-            if scoped_org is None or scoped_org.id != sso_org_id:
-                raise IdentityLookupError("sign in separately for this team")
+        org = await resolve_org(org_ref, db) if org_ref else None
+        if sso_org_id is not None and (org is None or org.id != sso_org_id):
+            raise IdentityLookupError("sign in separately for this team")
         org_slug = None
-        if org_ref:
-            org = await resolve_org(org_ref, db)
-            if org is not None:
-                membership = (await db.execute(select(Membership).where(
-                    Membership.user_id == user_id,
-                    Membership.org_id == org.id,
-                ))).scalar_one_or_none()
-                if membership is not None:
-                    if not await sso_team_allowed(db, membership, sso_org_id):
-                        raise IdentityLookupError("sign in through this team's SSO")
-                    if org.suspended:
-                        raise IdentityLookupError("org suspended")
-                    org_slug = org.slug
-                    user = await db.get(User, user_id)
-                    default = await managed_keys.ensure_default_key(db, membership, user) if user else None
-                    await db.commit()
-                else:
-                    default = None
-            else:
-                default = None
-        else:
-            default = None
-        return {
-            "token": sess.make_identity(
-                user_id, token_version, org=org_slug,
-                ttl=None if org_slug else sess.BOOTSTRAP_TTL_SECONDS,
-                key_generation=default.default_generation if default else None,
-                scope=sess.TEAM_SCOPE if org_slug else sess.BOOTSTRAP_SCOPE,
-                sso_org_id=sso_org_id,
-            ),
+        default = None
+        if org is not None:
+            membership = await db.scalar(select(Membership).where(
+                Membership.user_id == user_id, Membership.org_id == org.id,
+            ))
+            if membership is not None:
+                if not await sso_team_allowed(db, membership, sso_org_id):
+                    raise IdentityLookupError("sign in through this team's SSO")
+                if org.suspended:
+                    raise IdentityLookupError("org suspended")
+                org_slug = org.slug
+                user = await db.get(User, user_id)
+                default = await managed_keys.ensure_default_key(db, membership, user) if user else None
+                await db.commit()
+        result = {
             "email": email,
             "org": org_slug,
             "default_key_id": default.id if default else None,
             "default_key_state": default.state if default else None,
         }
+        if default is not None and default.state != managed_keys.ACTIVE:
+            return {**result, "token": None, "default_key_state": managed_keys.DISABLED}
+        result["token"] = sess.make_identity(
+            user_id, token_version, org=org_slug,
+            ttl=None if org_slug else sess.BOOTSTRAP_TTL_SECONDS,
+            key_generation=default.default_generation if default else None,
+            scope=sess.TEAM_SCOPE if org_slug else sess.BOOTSTRAP_SCOPE,
+            sso_org_id=sso_org_id,
+        )
+        return result
 
 
 async def revoke_identity_tokens(
@@ -984,8 +978,9 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         if membership is not None and org is None:
             org = await db.get(Org, membership.org_id)
         if key is not None:
+            usage = managed_keys.last_used_snapshot(key)
             await db.commit()
-            managed_keys.touch(key)
+            managed_keys.touch(usage)
         return CurrentIdentity(
             email=user.email,
             avatar_key=user.avatar_key,

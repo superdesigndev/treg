@@ -327,11 +327,11 @@ sessions and keys. Rules a change must keep:
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.
-- After enforcement, non-owners need a signed SSO session for this team; an SSO session or derived
-  token reaches only that team. The owner keeps a regular-login recovery path. A regular session
-  cannot mint a Default key for an enforced team. Earlier non-owner bearer keys and pre-enforcement
-  OAuth grants stop authorizing the team. CLI pairing, OAuth issuance, exchange, refresh and use all
-  recheck SSO scope.
+- After enforcement, non-owners need SSO proof for this team. Human keys inherit the verified
+  sign-in scope even while enforcement is off. An owner's regular login can still mint keys, but
+  they carry no SSO proof and lose team access if the owner is demoted under enforcement.
+  Agent keys carry the team id when issued under enforcement. CLI pairing, OAuth issuance,
+  exchange, refresh and use all recheck SSO scope.
 - Directory Sync: once a directory is connected, sign-in requires a matching active roster user;
   inactive or deleted users lose membership and keys. Only directories in the `linked` state count,
   so a disconnected directory cannot authorize anyone. Groups never map to roles. WorkOS event ids

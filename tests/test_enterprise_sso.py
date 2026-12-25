@@ -21,7 +21,7 @@ from treg.domain.identity import session as identity_session
 from treg.domain.identity import mcp_oauth
 from treg.infra import workos
 from treg.infra.db import session_maker
-from treg.models import EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOIdentity, Membership, Org, User
+from treg.models import ApiKey, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOIdentity, Membership, Org, User
 from treg.timeutil import utcnow_naive
 
 
@@ -742,6 +742,58 @@ async def test_stripe_price_floor_hides_offer_and_blocks_checkout(clients, monke
     with pytest.raises(enterprise_billing.EnterpriseBillingError, match="configured minimum"):
         await enterprise_billing.start_checkout(org_id, "sso_directory",
             price_id="price_bundle", base="https://treg.example", email="owner@example.com")
+
+
+@pytest.mark.parametrize("enforced", [False, True])
+@pytest.mark.parametrize("via_sso", [False, True])
+async def test_human_keys_preserve_signin_proof_independently_of_enforcement(clients, enforced, via_sso):
+    org_id = await team(clients)
+    owner = (await clients.get("/auth/me")).json()
+    claims = identity_session.read_identity_claims(clients.headers.pop("X-Treg-Token"))
+    proof = await signin(org_id, profile(email=owner["email"]), proven_user_id=claims["uid"],
+                         workos_org=organization(org_id, domains=[
+                             {"domain": owner["email"].split("@")[1], "state": "verified"},
+                         ]))
+    await enterprise_sso.set_enforced(org_id, enforced)
+    scope = org_id if via_sso else None
+    cookie = identity_session.make_session(proof.user_id, token_version=proof.token_version, sso_org_id=scope)
+    clients.cookies.set(identity_session.COOKIE, cookie)
+    clients.headers["X-Treg-Org"] = owner["org"]
+    keys = f"/orgs/{org_id}/api-keys"
+    default, = (await clients.get(keys)).json()
+    rotated = (await clients.post(f"{keys}/{default['id']}/rotate")).json()["secret"]
+    assert identity_session.read_identity_claims(rotated).get("sso_org_id") == scope
+    assert (await clients.get("/auth/cli-token")).json()["token"] == rotated
+    started = await auth_use_cases.start_cli_login()
+    await auth_use_cases.approve_cli_login(cookie, started["login_id"], started["code"], owner["org"])
+    assert (await auth_use_cases.poll_cli_login(started["login_id"]))["token"] == rotated
+
+    extra = (await clients.post(keys, json={"name": "Laptop"})).json()
+    replacement = (await clients.post(f"{keys}/{extra['id']}/rotate",
+                                     headers={"X-Treg-Token": extra["secret"]})).json()
+    async with session_maker.begin() as db:
+        for key in (extra, replacement):
+            assert (await db.get(ApiKey, key["id"])).sso_org_id == scope
+        (await db.get(Membership, default["membership_id"])).role = "member"
+    await enterprise_sso.set_enforced(org_id, True)
+    for token in (rotated, replacement["secret"]):
+        response = await clients.get("/tools", headers={"X-Treg-Token": token})
+        assert response.status_code == (200 if via_sso else 403)
+        if not via_sso:
+            assert "SSO" in response.json()["detail"]
+
+
+async def test_enforced_sso_agent_keys_work_through_both_rotation_routes(clients):
+    org_id = await team(clients)
+    await signin(org_id, profile())
+    await enterprise_sso.set_enforced(org_id, True)
+    agents = f"/orgs/{org_id}/agents"
+    keys = f"/orgs/{org_id}/api-keys"
+    for _ in range(2):
+        agent = (await clients.post(agents, json={"name": "Worker"})).json()
+        assert (await clients.get("/tools", headers={"X-Treg-Token": agent["token"]})).status_code == 200
+    replacement = (await clients.post(f"{keys}/{agent['api_key_id']}/rotate")).json()
+    assert (await clients.get("/tools", headers={"X-Treg-Token": replacement["secret"]})).status_code == 200
 
 
 async def test_browser_callback_requires_company_proof_for_enforced_team(clients, monkeypatch):
