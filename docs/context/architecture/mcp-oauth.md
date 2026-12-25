@@ -744,11 +744,13 @@ Lifecycle rules:
   Getting started's `has_live_grant` applies the same test in SQL to the user's refresh tokens
   for the current MCP audience or a configured alias, including older spellings without the
   trailing slash. Sheets and retired connector grants do not count.
-- **A grant dies with the membership it was consented under**; otherwise it would keep minting tokens
-  and spring back if the membership were restored.
+- **A grant follows its current team.** Removing a membership deletes that user's pending codes for
+  the team and retires the remaining refresh tokens of families assigned to it, including grants
+  moved there since consent. Rejoining cannot restore them. A grant moved away survives.
+  [Sheets](table.md) can move its default to another team the same sign-in may use.
 - **A rolling deploy cannot strand a family without authority.** An old binary can still issue only
   `OAuthRefresh` rows, so `ensure_grant` reconstructs a missing `OAuthGrant` from the oldest refresh
-  token (concurrency-safe upsert, oldest consent time) before refresh, listing and moves.
+  token (concurrency-safe upsert, oldest consent time) before refresh, listing, moves and removal.
 - **Deleting any team in a family's history revokes the whole family.**
   `cascade_delete_org` (`domain/governance/teams.py`) collects families through both
   `current_org_id` and the immutable `OAuthRefresh.org_id`; otherwise deleting a former team erases
@@ -758,8 +760,9 @@ Lifecycle rules:
 
 ## Codes and refresh
 
-Consent, code exchange, refresh and `POST /auth/revoke-tokens` take the same user lock through
-commit. Approval checks the browser session and team access under that lock. Only the exchange
+Consent, code exchange, refresh, grant moves, client and account revocation, and membership
+removal take the same user lock through commit. Membership removal leaves `token_version` alone.
+Approval checks the browser session and team access under that lock. Only the exchange
 that deletes the code can issue tokens. The deletion commits with issuance on success and still
 commits if validation refuses the exchange.
 

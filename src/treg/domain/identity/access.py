@@ -174,6 +174,10 @@ async def resolve_org(ref: str, db: AsyncSession) -> Org | None:
     return await db.get(Org, int(ref)) if (ref.isdigit() and int(ref) < 2**63) else None
 
 
+class TeamSSORequired(Exception):
+    """A valid credential lacks the SSO proof required by its team."""
+
+
 async def sso_team_allowed(db: AsyncSession, membership: Membership,
                            sso_org_id: int | None) -> bool:
     """Whether this human sign-in may act for a team, including its SSO scope."""

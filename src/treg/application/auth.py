@@ -32,6 +32,7 @@ from ..domain.identity import session as sess
 from ..domain.identity import mcp_oauth
 from ..domain.identity import api_keys as managed_keys
 from ..domain.identity.access import (
+    TeamSSORequired,
     lock_user,
     read_credential,
     resolve_org,
@@ -42,12 +43,11 @@ from ..domain.identity.emails import is_machine_email, is_plain_address, norm_em
 from ..domain.identity.promotions import signup_credit_state
 from ..domain.identity.mcp_oauth import (
     ensure_grant,
-    family_org,
     issue_refresh,
     refresh_is_live,
     revoke_refresh_family,
 )
-from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthRefresh, Org, Tool, User
+from ..models import Ephemeral, Invite, Membership, OAuthClient, OAuthCode, OAuthGrant, OAuthRefresh, Org, Tool, User
 from ..timeutil import as_naive as _as_naive
 from ..timeutil import utcnow_naive as _utcnow_naive
 from . import signup
@@ -974,6 +974,8 @@ async def current_identity(x_treg_token: str, session_cookie: str) -> CurrentIde
         if identity is None or identity.user.suspended:
             raise IdentityLookupError
         user, membership, key = identity.user, identity.membership, identity.api_key
+        if membership is not None and not await sso_team_allowed(db, membership, identity.sso_org_id):
+            raise TeamSSORequired("sign in through this team's SSO")
         org = identity.org
         if membership is not None and org is None:
             org = await db.get(Org, membership.org_id)
@@ -1393,6 +1395,9 @@ async def approve_oauth_authorization(
         return ApprovedAuthorization(code.code, created_team)
 
 
+_MEMBERSHIP_ENDED = "the account behind this grant is no longer a member of its team — sign in again"
+
+
 async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
                          client_secret: str, scope: str = "") -> dict:
     """Rotate a refresh token and issue access for the family's current team."""
@@ -1416,6 +1421,8 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
         if row is None:
             raise OAuthServerError("invalid_grant", "unknown refresh token")
         if row.retired_at is not None:
+            if row.retired_reason == mcp_oauth.MEMBERSHIP_ENDED_REASON:
+                raise OAuthServerError("invalid_grant", _MEMBERSHIP_ENDED)
             killed = (await revoke_refresh_family(row.family_id, "reuse detected", db)
                       if row.retired_reason == mcp_oauth.ROTATED_REASON else 0)
             if not killed:
@@ -1447,38 +1454,25 @@ async def _refresh_grant(*, refresh_token: str, client_id: str, resource: str,
             raise OAuthServerError(
                 "invalid_grant", "the account behind this grant is no longer active",
             )
-        live_org_id = await family_org(row.family_id, db) or row.org_id
+        grant = await ensure_grant(row.family_id, db)
+        if grant is None:
+            raise OAuthServerError("invalid_grant", "unknown refresh token")
+        live_org_id = grant.current_org_id
         org = await db.get(Org, live_org_id)
         if org is None or org.suspended:
             raise OAuthServerError(
                 "invalid_grant", "the team on this grant is no longer available",
             )
-        # STILL a member? The grant is the user's consent to spend a TEAM's balance, and leaving (or
-        # being removed from) that team ends the standing they consented with. Otherwise a dormant
-        # grant would spring back to life - with no new consent - the day the membership was restored.
         still_in = (await db.execute(select(Membership).where(
             Membership.user_id == row.user_id, Membership.org_id == live_org_id))).scalar_one_or_none()
-        grant = await ensure_grant(row.family_id, db)
-        sso_org_id = grant.sso_org_id if grant is not None else None
+        sso_org_id = grant.sso_org_id
         if still_in is None and mcp_oauth.is_sheets_resource(row.resource):
-            # A Sheets grant is the person's, across their teams: losing the DEFAULT team moves the
-            # default to another team this sign-in may use.
-            candidates = (await db.execute(select(Membership).where(Membership.user_id == row.user_id)
-                                           .order_by(Membership.id))).scalars().all()
-            for candidate in candidates:
-                if await sso_team_allowed(db, candidate, sso_org_id):
-                    still_in = candidate
-                    break
-            if still_in is not None:
-                live_org_id = still_in.org_id
-                org = await db.get(Org, live_org_id)
+            still_in = await mcp_oauth.move_sheets_default(db, row.user_id, grant)
+            live_org_id = grant.current_org_id
         if still_in is None:
-            await revoke_refresh_family(row.family_id, "membership ended", db)
+            await revoke_refresh_family(row.family_id, mcp_oauth.MEMBERSHIP_ENDED_REASON, db)
             await db.commit()
-            raise OAuthServerError(
-                "invalid_grant",
-                "the account behind this grant is no longer a member of its team — sign in again",
-            )
+            raise OAuthServerError("invalid_grant", _MEMBERSHIP_ENDED)
         if not await sso_team_allowed(db, still_in, sso_org_id):
             await revoke_refresh_family(row.family_id, "SSO policy", db)
             await db.commit()
@@ -1612,13 +1606,18 @@ async def vendor_console_identity(bearer: str) -> dict | None:
 
 
 async def revoke_oauth_token(token: str) -> None:
+    if not token:
+        return
     async with database.session_maker() as db:
-        if token:
-            row = (await db.execute(select(OAuthRefresh).where(
-                OAuthRefresh.token_hash == crypto.hash_token(token)))).scalar_one_or_none()
-            if row is not None:
-                await revoke_refresh_family(row.family_id, "revoked by client", db)
-                await db.commit()
+        matches = OAuthRefresh.token_hash == crypto.hash_token(token)
+        user_id = await db.scalar(select(OAuthRefresh.user_id).where(matches))
+        if user_id is None:
+            return
+        await lock_user(db, user_id)
+        family_id = await db.scalar(select(OAuthRefresh.family_id).where(matches, OAuthRefresh.user_id == user_id))
+        if family_id is not None:
+            await revoke_refresh_family(family_id, "revoked by client", db)
+            await db.commit()
 
 
 async def list_oauth_grants(user_id: int) -> list[dict]:
@@ -1634,7 +1633,10 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
             seen.add(row.family_id)
             # Listing and refresh must read the SAME family authority. A token row's org_id is immutable
             # issue provenance and may legitimately name the team used before a later move.
-            grant = await ensure_grant(row.family_id, db)
+            grant = await db.get(OAuthGrant, row.family_id)
+            if grant is None:
+                await lock_user(db, user_id)
+                grant = await ensure_grant(row.family_id, db)
             org_id = grant.current_org_id if grant is not None else None
             org = await db.get(Org, org_id) if org_id is not None else None
             client = (await db.execute(select(OAuthClient).where(
@@ -1656,6 +1658,7 @@ async def list_oauth_grants(user_id: int) -> list[dict]:
 
 async def move_oauth_grant(*, user_id: int, family_id: str, team: str) -> dict:
     async with database.session_maker() as db:
+        await lock_user(db, user_id)
         rows = (await db.execute(select(OAuthRefresh).where(
             OAuthRefresh.family_id == family_id, OAuthRefresh.user_id == user_id,
             OAuthRefresh.retired_at.is_(None)))).scalars().all()

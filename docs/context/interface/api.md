@@ -97,7 +97,9 @@ explained in [seo](seo.md).
 routes keep its answer for a token a minute ([the caller cache](../architecture/multi-tenancy.md#the-caller-cache)). Its 401 responses
 keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
 For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
-`{"detail": "no session"}`.
+`{"detail": "no session"}`. For a membership-bound key that fails the team's SSO check it returns
+403 `{"detail": "sign in through this team's SSO"}` without updating `last_used_at`. An owner can
+still use a regular sign-in. Sessions and tokens without a membership keep their account view.
 
 Two routes use their own checks. `GET /oauth/callback` checks `state` and
 `/email/unsubscribe` checks its HMAC (see

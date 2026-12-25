@@ -1829,6 +1829,8 @@ async def _signed_in(grant: _Grant) -> auth_use_cases.CurrentIdentity | None:
     and that route's `HTTPException` for any other refusal."""
     try:
         return await auth_use_cases.current_identity(grant.credential, "")
+    except auth_use_cases.TeamSSORequired as exc:
+        raise HTTPException(403, str(exc)) from exc
     except auth_use_cases.IdentityLookupError:
         return None
     except HTTPException as exc:
