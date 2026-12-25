@@ -967,7 +967,7 @@ not carry them: arms are fixed per unit for as long as a factor's config is unch
 search's arms are the call's.
 
 **Output experiments** (`application.output_experiments`) deal callers into arms of experiments on
-catalog search and get answers and the [team MCP tool list](mcp-oauth.md#team-mcp-at-mcp).
+catalog search and get answers and [team MCP replies](mcp-oauth.md#team-mcp-at-mcp).
 A factor and its arms are named in code
 (`FACTORS`, the control first; a view branches only on a factor named there); `output_experiments`
 (JSON) gives each its integer weights summing to 100, its own salt and `enabled`. Anything else,
@@ -983,26 +983,18 @@ binary CLI sends on every catalog page) is dealt. The router or MCP tool deals o
 and passes the arms to the view and to `catalog_search_called` / `catalog_get_called`, which carry
 one flat `exp_<factor>` property per applicable factor.
 
-On `/mcp/`, `mcp_schema_titles=strip` removes schema title annotations from `tools/list`.
+Team MCP always strips string `title` annotations from the schemas in `tools/list` and exposes
+`call.response_fields` and its `projection` receipt. The MCP-only output factors are
+`mcp_get_siblings` and `mcp_media_lift`.
 With `mcp_get_siblings=cap_10`, `catalog_get` reports the full count in `siblings_total` when the
 sibling limit applies, and `catalog_get_called.siblings_count` counts the rows shown.
 With `mcp_media_lift=lift`, interactive clients can receive [download links](mcp-oauth.md#team-mcp-at-mcp)
 in place of embedded media in a JSON answer.
 Team discovery events and `_capture_mcp_event` carry the bearer's assignments when enabled,
-including controls, even if a host cached its tool list. CLI discovery events omit all MCP-only
-factors.
+including controls. CLI discovery events omit both MCP-only factors.
 Team `call`, `catalog_search` and `catalog_get` always encode dictionary replies as compact JSON
 text. Discovery events measure `response_bytes` as the compact UTF-8 size of the answer before
 `structuredContent` padding and MCP framing.
-
-`mcp_tools_list_served` records a team `tools/list` reply after all schema and visibility gates.
-It requires a bearer enrolled in `mcp_schema_titles` or the projection experiment, including
-controls. Enrollment in `mcp_get_siblings` alone never triggers this event.
-Alongside the active `exp_*` assignments it records `projection_arm` (`treatment`,
-`control` or null outside the experiment), `tool_count`, `sample_weight` and whether the returned
-`call` input schema contained `response_fields` (`response_fields_exposed`). It is sampled at
-`TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT` (default 1; 100 turns sampling off) and carries no
-schema content.
 
 The price factors in `routers/views/prices.py` apply to the CLI and team MCP.
 `routed_price_v2` replaces `routed_price`; enabling both invalidates the configuration. Control
@@ -1032,7 +1024,8 @@ non-skipped `attempts`, `async_polls`, `route_outcome` and the router's nullable
 with no time left. The event omits call and task IDs, inputs and answers.
 
 `mcp_call_refused` counts preflight and forward refusals by fixed `failure_kind` and recognized
-`variant`. It records endpoint, provider and capability only for a resolved catalog row, plus a
+`variant`. A malformed `call.response_fields` selection has `failure_kind="invalid_projection"`.
+The event records endpoint, provider and capability only for a resolved catalog row, plus a
 suggestion count for unknown endpoints. Only `unknown_endpoint` with a string ID adds
 `unknown_segments` (dot-separated count, zero for an empty path, capped at ten),
 `unknown_known_provider` (including `treg` and catalog names ignoring case and separators),
@@ -1074,16 +1067,6 @@ resource filters, feedback text and references, and raw error details.
 in the tool result, with a fixed drop reason when it did not. Rendered `review` and `feedback`
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` (default 1) with `sample_weight`; `mark`,
 `custom` and suppressed (`rendered=false`) events stay in full (`sample_weight = 1.0`).
-
-`mcp_call_projection` is off at a zero projection rate, including for refusals. At a positive
-rate it records nonempty selection attempts and large successful replies in the treatment and
-control groups. It carries the arm, exposure, selection and missing counts, outcome, replay flag,
-catalog endpoint, call ID, elapsed projection time and body sizes. Unchanged answers keep their
-original byte count. Projected answers use compact UTF-8 JSON. `request_fp` groups repeats by
-the same caller across selections and refusals where request inputs are available. It takes
-16 hex characters of an HMAC-SHA256 keyed with `session.derived_key("mcp-request-fp")` over the
-caller handle, method, endpoint ID, sorted query pairs and canonical body. Field paths and
-missing paths stay out of the event. Private tools have a null `endpoint_id`.
 
 `mcp_call_result_called` records call history and result reads, including paging. A successful
 read records the authorized result's `call_ref` as `call_id`, even for a lookup by row number.

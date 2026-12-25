@@ -1,4 +1,4 @@
-"""The team MCP schema title experiment, as seen by the caller and the event queue."""
+"""Team MCP lists compact schemas without changing SDK validation or tool visibility."""
 from __future__ import annotations
 
 import json
@@ -11,99 +11,9 @@ from mcp.types import ListToolsResult
 from conftest import OUTPUT_AA
 from test_mcp import _register_echo
 from test_mcp_directory import _rpc, paired_mcp_session
-from treg import analytics, mcp
+from treg import mcp
 from treg.application import discovery_events, output_experiments
 from treg.config import get_settings
-from treg.domain.identity import session
-
-
-def _config(*, strip=False, enabled=True):
-    return json.dumps({
-        "mcp_schema_titles": {"arms": {"control": 0 if strip else 100, "strip": 100 if strip else 0},
-                              "salt": "titles", "enabled": enabled},
-    })
-
-
-def _input_bytes(tools):
-    return sum(len(json.dumps(tool["inputSchema"], ensure_ascii=False, separators=(",", ":")).encode())
-               for tool in tools)
-
-
-@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
-async def test_control_lists_are_byte_identical_on_both_paths(monkeypatch, posthog_events, path):
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
-    async with paired_mcp_session() as client:
-        async def listing(config):
-            monkeypatch.setattr(get_settings(), "output_experiments", config)
-            reply = await _rpc(client, "tools/list", token="opaque-test-token", path=path)
-            assert reply.json()["result"]["tools"]
-            return reply.content
-
-        before = await listing("")
-        treated = await listing(_config(strip=True))
-        assert treated != before
-        for config in ("", OUTPUT_AA, _config(), _config(strip=True, enabled=False)):
-            assert await listing(config) == before
-    events = await posthog_events("mcp_tools_list_served")
-    props = [event["properties"] for event in events]
-    assert [p["exp_mcp_schema_titles"] for p in props] == ["strip", "control"]
-    assert all(p["projection_arm"] is None and p["response_fields_exposed"] is False for p in props)
-
-
-async def test_titles_control_records_the_served_schema_for_bearers(monkeypatch, posthog_events):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config())
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
-    original = ListToolsResult(tools=await mcp.mcp.list_tools())
-
-    async def listed(ctx):
-        return original
-
-    gate = mcp._LeanSchemaGate()
-    for auth in ("", "Bearer  ", "BEARER  ", "Basic opaque", "Bearer opaque-test-token"):
-        ctx = SimpleNamespace(method="tools/list", request=SimpleNamespace(
-            headers={"Authorization": auth, "User-Agent": "test-client"}))
-        assert await gate(ctx, listed) is original
-    event, = await posthog_events("mcp_tools_list_served")
-    p = event["properties"]
-    assert {k: v for k, v in p.items() if k.startswith("exp_")} == {"exp_mcp_schema_titles": "control"}
-    assert p["mcp_user_agent"] == "test-client" and p["tool_count"] == len(original.tools)
-    assert p["projection_arm"] is None and p["response_fields_exposed"] is True
-
-
-async def test_capture_failure_preserves_the_shaped_list(monkeypatch, posthog_events):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
-    attempts = []
-
-    def fail(event, *args, **kwargs):
-        attempts.append(event)
-        raise RuntimeError("capture failed")
-
-    monkeypatch.setattr(mcp, "_capture_mcp_event", fail)
-    async with paired_mcp_session() as client:
-        response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
-    call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
-    assert "title" not in call["inputSchema"]
-    assert attempts == ["mcp_tools_list_served"]
-
-
-@pytest.mark.parametrize(("percent", "draw", "weights"), [
-    (0.0, 0.0, []),
-    (10.0, 0.05, [10.0]),
-    (10.0, 0.5, []),
-    (100.0, 0.99, [1.0]),
-])
-async def test_tools_list_served_sampling_preserves_shaping(
-    monkeypatch, posthog_events, percent, draw, weights,
-):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
-    monkeypatch.setattr(get_settings(), "mcp_tools_list_event_sample_percent", percent)
-    monkeypatch.setattr(analytics.random, "random", lambda: draw)
-    async with paired_mcp_session() as client:
-        response = await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/")
-    call = next(t for t in response.json()["result"]["tools"] if t["name"] == "call")
-    assert "title" not in call["inputSchema"]
-    events = await posthog_events("mcp_tools_list_served")
-    assert [e["properties"]["sample_weight"] for e in events] == weights
 
 
 def _remove_title(node):
@@ -112,42 +22,32 @@ def _remove_title(node):
     return node
 
 
-@pytest.mark.parametrize("prior,projection,openai,hub", [
-    (0, 0, False, False), (1, 1, False, False), (1, 1, True, False), (1, 0, False, True),
+@pytest.mark.parametrize("path", ["/mcp/", "/mcp/v2/"])
+@pytest.mark.parametrize("prior,openai,hub", [
+    (0, False, False), (1, False, False), (1, True, False), (1, False, True),
 ])
-async def test_only_the_selected_parts_of_the_visible_list_change(monkeypatch, prior, projection, openai, hub):
+async def test_list_strips_schema_titles_and_respects_visibility(monkeypatch, path, prior, openai, hub):
     settings = get_settings()
     monkeypatch.setattr(settings, "mcp_prior_review_rate", prior)
-    monkeypatch.setattr(settings, "mcp_call_projection_rate", projection)
     monkeypatch.setattr(settings, "hub_enabled", hub)
     monkeypatch.setattr(settings, "hub_teams", "")
     monkeypatch.setattr(settings, "hub_users", "")
     headers = {"User-Agent": "openai-mcp/1" if openai else "test"}
     async with paired_mcp_session() as client:
-        async def listing(*, strip=False):
-            monkeypatch.setattr(settings, "output_experiments", _config(strip=strip))
-            return await _rpc(client, "tools/list", token="opaque-test-token", path="/mcp/", extra_headers=headers)
-
-        control = await listing()
-        tools = control.json()["result"]["tools"]
-        names = {t["name"] for t in tools}
-        assert len(names) == (16 if hub else 11 if openai else 13)
-        assert names & {"review", "mark"} == (set() if openai else {"review", "mark"})
-        assert names & mcp._HUB_TOOL_NAMES == (mcp._HUB_TOOL_NAMES if hub else set())
-        call = next(t for t in tools if t["name"] == "call")
-        assert ("prior" in call["inputSchema"]["properties"]) is (bool(prior) and not openai)
-        assert ("response_fields" in call["inputSchema"]["properties"]) is bool(projection)
-        assert ("projection" in call["outputSchema"]["properties"]) is bool(projection)
-
-        reply = await listing(strip=True)
-        expected = control.json()
-        for tool in expected["result"]["tools"]:
-            for field in ("inputSchema", "outputSchema"):
-                tool[field] = json.loads(json.dumps(tool[field]), object_hook=_remove_title)
-        assert reply.json() == expected
-        saved = _input_bytes(tools) - _input_bytes(reply.json()["result"]["tools"])
-        assert saved >= (1000 if openai else 1300)
-        assert len(control.content) - len(reply.content) >= 4500
+        reply = await _rpc(client, "tools/list", token="opaque-test-token", path=path, extra_headers=headers)
+    tools = {t["name"]: t for t in reply.json()["result"]["tools"]}
+    assert len(tools) == (16 if hub else 11 if openai else 13)
+    assert tools.keys() & {"review", "mark"} == (set() if openai else {"review", "mark"})
+    assert tools.keys() & mcp._HUB_TOOL_NAMES == (mcp._HUB_TOOL_NAMES if hub else set())
+    call = tools["call"]
+    assert ("prior" in call["inputSchema"]["properties"]) is (bool(prior) and not openai)
+    assert "response_fields" in call["inputSchema"]["properties"]
+    assert "projection" in call["outputSchema"]["properties"]
+    for tool in tools.values():
+        for field in ("inputSchema", "outputSchema"):
+            schema = tool[field]
+            assert json.loads(json.dumps(schema), object_hook=_remove_title) == schema
+            jsonschema.Draft202012Validator.check_schema(schema)
 
 
 def test_strip_only_visits_schema_nodes():
@@ -170,32 +70,32 @@ def test_strip_only_visits_schema_nodes():
     assert mcp._strip_schema_titles({"title": False}) == {"title": False}
 
 
-async def test_gate_preserves_sdk_models_and_only_deals_for_lists(monkeypatch):
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
+@pytest.mark.parametrize("wire", [False, True])
+async def test_gate_preserves_registered_schemas_without_dealing_arms(monkeypatch, wire):
+    monkeypatch.setattr(output_experiments, "arms", lambda _: pytest.fail("unexpected deal"))
     original = ListToolsResult(tools=await mcp.mcp.list_tools())
-    before = original.model_dump_json()
+    before = original.model_dump(mode="json", by_alias=True)
+    shared = original.model_dump(mode="json", by_alias=True) if wire else original
 
     async def next_handler(ctx):
-        return original
+        return shared
 
     gate = mcp._LeanSchemaGate()
-    ctx = SimpleNamespace(method="tools/list", request=SimpleNamespace(headers={}))
-    assert await gate(ctx, next_handler) is original
-    ctx.request.headers["Authorization"] = "Bearer opaque-test-token"
+    ctx = SimpleNamespace(method="tools/list")
     shown = await gate(ctx, next_handler)
-    assert isinstance(shown, ListToolsResult)
-    call = next(t for t in shown.tools if t.name == "call")
-    for schema in (call.input_schema, call.output_schema):
-        assert schema and "title" not in schema
-    assert original.model_dump_json() == before
+    expected = json.loads(json.dumps(before))
+    for tool in expected["tools"]:
+        for field in ("inputSchema", "outputSchema"):
+            tool[field] = json.loads(json.dumps(tool[field]), object_hook=_remove_title)
+    assert expected != before
+    assert (shown if wire else shown.model_dump(mode="json", by_alias=True)) == expected
+    assert (shared if wire else shared.model_dump(mode="json", by_alias=True)) == before
     ctx.method = "tools/call"
-    monkeypatch.setattr(output_experiments, "arms", lambda _: pytest.fail("unexpected deal"))
-    assert await gate(ctx, next_handler) is original
+    assert await gate(ctx, next_handler) is shared
 
 
 async def test_stripped_schemas_validate_real_team_requests_and_replies(clients, monkeypatch):
     token = await _register_echo(clients)
-    monkeypatch.setattr(get_settings(), "output_experiments", _config(strip=True))
     monkeypatch.setattr(get_settings(), "mcp_prior_review_rate", 1)
     monkeypatch.setattr(get_settings(), "hub_enabled", False)
     arguments = {
@@ -227,42 +127,20 @@ async def test_team_events_share_the_deal_without_exposing_the_bearer(monkeypatc
     token = "opaque-test-token"
     props = {"tool": "balance", "outcome": "ok"}
     event = "mcp_balance_called"
-    for config in ("", _config(), _config(strip=True)):
-        monkeypatch.setattr(get_settings(), "output_experiments", config)
-        mcp._capture_mcp_event(event, token, props)
+    monkeypatch.setattr(get_settings(), "output_experiments", OUTPUT_AA)
+    mcp._capture_mcp_event(event, token, props)
     mcp._capture_mcp_event(event, "", props)
     mcp._capture_mcp_event(event, token, props, source="claude-connector")
     events = await posthog_events(event)
     assert token not in json.dumps(events)
     assert [{k: v for k, v in e["properties"].items() if k.startswith("exp_")} for e in events] == [
-        {}, {"exp_mcp_schema_titles": "control"}, {"exp_mcp_schema_titles": "strip"}, {}, {},
+        {"exp_aa": output_experiments.arms(token)["aa"]}, {}, {},
     ]
 
 
-async def test_the_same_bearer_gets_the_same_list_and_refusal_arms(monkeypatch, posthog_events):
-    config = json.loads(_config())
-    config["mcp_schema_titles"]["arms"] = {"control": 50, "strip": 50}
-    monkeypatch.setattr(get_settings(), "output_experiments", json.dumps(config))
-    tokens = {}
-    for uid in range(100):
-        token = session.make_identity(uid)
-        tokens[output_experiments.arms(token)["mcp_schema_titles"]] = token
-        if len(tokens) == 2:
-            break
-    assert tokens.keys() == {"control", "strip"}
-    async with paired_mcp_session() as client:
-        for titles, token in tokens.items():
-            listed = await _rpc(client, "tools/list", token=token, path="/mcp/")
-            call = next(t for t in listed.json()["result"]["tools"] if t["name"] == "call")
-            assert ("title" in call["inputSchema"]) is (titles == "control")
-            await _rpc(client, "tools/call", {"name": "call", "arguments": {"unknown": 1}}, token, path="/mcp/")
-    events = await posthog_events("mcp_call_refused")
-    assert [e["properties"]["exp_mcp_schema_titles"] for e in events] == list(tokens)
-
-
 @pytest.mark.parametrize("source", ["mcp", "claude-connector", "cli"])
-def test_discovery_only_attributes_the_tool_list_to_team_mcp(source):
-    arms = {"aa": "a", "mcp_schema_titles": "strip", "mcp_get_siblings": "cap_10", "mcp_media_lift": "lift"}
+def test_only_team_mcp_discovery_includes_mcp_factors(source):
+    arms = {"aa": "a", "mcp_get_siblings": "cap_10", "mcp_media_lift": "lift"}
     asker = discovery_events.Asker(source, "token", None, arms=arms)
     assert {k: v for k, v in asker.properties().items() if k.startswith("exp_")} == (
         output_experiments.properties(arms) if source == "mcp" else {"exp_aa": "a"})

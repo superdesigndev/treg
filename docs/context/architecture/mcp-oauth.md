@@ -167,16 +167,10 @@ responses on all four paths and checks that retired calls never reach a provider
 - `_HubToolsGate` hides the `hub_*` tools unless the hub is enabled for
   the caller. `catalog_search` merges visible listed hub tools (`kind: "hub"`) and `call` accepts a hub
   tool id. See [hub](hub.md).
-- `TREG_MCP_CALL_PROJECTION_RATE` defaults to zero. A positive rate shows `call.response_fields`
-  and the `projection` receipt to a stable share of callers, including OpenAI clients. The next
-  share of the same size, up to the remaining callers, is the control group. Both groups use the
-  caller identity that persists across OAuth refreshes. Only treatment callers can use top-level
-  `response_fields`. At zero and for control and unenrolled callers, `tools/list` omits both
-  properties and `tools/call` omits `projection` from both text and `structuredContent`. A
-  top-level `response_fields` argument then gets an `unknown_argument` refusal before any request
-  or charge. A top-level `fields` argument is always refused as `unknown_argument` before spend;
-  provider-specific `fields` belongs in `params`, `query` or `body` in every group.
-- For treatment callers, `call` accepts up to 20 paths in the `call_result` grammar. The SDK
+- Team `tools/list` always exposes `call.response_fields` and the `projection` receipt, including
+  for OpenAI clients. A top-level `fields` argument gets an `unknown_argument` refusal before
+  spend. A provider's own `fields` parameter belongs in `params`, `query` or `body`.
+- `call` accepts up to 20 paths in `response_fields` using the `call_result` grammar. The SDK
   decodes JSON-stringified arrays. The tool refuses malformed selections as `invalid_projection`
   before sending. An omitted, null or empty selection keeps the full answer. Paths start at
   the JSON root. `call` ignores one leading `body.` unless the root object has a `body` key.
@@ -193,14 +187,10 @@ responses on all four paths and checks that retired calls never reach a provider
   positions as `{}`, `[]` and `null` respectively. A subarray with no matches contributes
   no field. Selection changes only this reply, including on a replay. Provider inputs, price,
   idempotency and archive contents are independent of the selection.
-- After the hub, OpenAI and `_CallSchemaGate` filters, `_LeanSchemaGate` applies the
-  [schema title experiment](data-model.md#product-analytics-writer-analyticspy).
-  `mcp_schema_titles=strip` removes string `title` annotations from the current list's input and
-  output schemas. A property or definition named `title`, literal JSON values and tool annotations
-  survive. The SDK keeps the original schemas for validation. For bearers in the schema title
-  or projection experiment, including controls, `mcp_tools_list_served` measures the final list
-  sent by the server (sampled at `TREG_MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT`, default 1, with
-  `sample_weight`). A host can reuse a cached list without requesting another one.
+- After the hub, OpenAI and `_CallSchemaGate` filters, `_LeanSchemaGate` strips string `title`
+  annotations from every listed tool's input and output schemas. Properties and definitions
+  named `title`, literal JSON values and tool annotations survive. The SDK keeps the original
+  schemas for validation.
 - `call_result` (scope
   `treg:read`) is the recovery road for a call whose answer never reached the agent: the team's
   latest calls from `GET /calls`, or one call's stored answer from `GET /calls/{id}/result`, in
@@ -237,9 +227,10 @@ responses on all four paths and checks that retired calls never reach a provider
   ([end-user connections](end-user-connections.md)).
 - For team `call` on `treg.people.email.find` in the default order (no variant, `:pro` or
   `X-Treg-Route: pro`; not `:flash` or a free call), `TREG_MCP_EMAIL_DEADLINE_RATE`
-  defaults to zero. It assigns treatment and then control like projection, with an independent
-  caller hash. Only treatment limits each async wait to the time left in the routed parent's
-  `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by default). Earlier attempts count toward it.
+  defaults to zero. A stable caller hash assigns that share to treatment and the next equal
+  share, up to the remaining callers, to control. Only treatment limits each async wait to
+  the time left in the routed parent's `TREG_MCP_EMAIL_DEADLINE_S` budget (55 seconds by
+  default). Earlier attempts count toward it.
   The walk keeps its candidates and synchronous timeouts. Submissions and polls already under
   way finish normally. At zero time left, an accepted task goes straight to the usual pending
   receipt. Both groups queue [`mcp_routed_deadline`](data-model.md#product-analytics-writer-analyticspy)
@@ -446,9 +437,7 @@ belongs to that service's `tool_called` event. See [analytics fields](data-model
 For responses carrying an invitation header, `mcp_hint_rendered` measures whether the MCP result
 showed the invitation and why it was dropped if suppressed (rendered `review` and `feedback`
 events are sampled at `TREG_HINT_EVENT_SAMPLE_PERCENT` with `sample_weight`; `mark`, `custom` and
-suppressed events stay in full). With a positive projection rate,
-team `call` queues `mcp_call_projection` for nonempty selections (including refusals) and for
-treatment and control 2xx answers of at least 32 KiB. A zero rate suppresses the event entirely.
+suppressed events stay in full).
 Explicit `call_result` calls queue `mcp_call_result_called` with mode, outcome, projection use,
 field count, array limit and outline presence. Only a successful read includes the team's
 stored `call_ref` as `call_id`. When a call suggests alternative providers, `mcp_alternatives_suggested` records
@@ -530,9 +519,9 @@ Each tool declares its output schema (ChatGPT's connector review asks for it).
 - Team `call`, `catalog_search` and `catalog_get` always encode the original dictionary as
   compact JSON in `content[0].text`. The registration wrapper pads absent top-level fields
   with `null` for `structuredContent` and validates it against the tool's declared type.
-  `call` keeps the receipt and hints before `body` and applies the usual `projection` visibility
-  rules. Direct Python calls still return the dictionary. Explicit `CallToolResult` errors
-  pass through with their original content and error flag.
+  `call` keeps the receipt and hints before `body`. Without a selection, `projection` is absent
+  from the text and null in `structuredContent`. Direct Python calls still return the dictionary.
+  Explicit `CallToolResult` errors pass through with their original content and error flag.
 
 ## Responses are gzip-compressed at the origin
 

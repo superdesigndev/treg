@@ -922,11 +922,9 @@ async def test_enabled_analytics_adds_no_queries_or_internal_requests(clients, m
             event.listen(engine, "before_cursor_execute", record_sql)
         try:
             with monkeypatch.context() as listed:
-                listed.setattr(get_settings(), "mcp_call_projection_rate", 1)
                 listed.setattr(get_settings(), "hub_enabled", False)
                 reply = await _rpc(client, "tools/list", token=token, path="/mcp/")
                 assert reply.json()["result"]["tools"] and not statements and not internal_paths
-                assert len(await posthog_events("mcp_tools_list_served")) == 1
             for tool, args, bearer, reads in (
                 ("call", {"endpoint_id": WRITE_ID + ":free?tag=caller-value", "data": {}}, token, False),
                 ("call_media", {"endpoint_id": PRIVATE_ID, "query": {}}, token, False),
