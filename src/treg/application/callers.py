@@ -21,11 +21,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from sqlmodel import select
+
 from .. import crypto
 from ..domain.identity import access, api_keys, changes
 from ..domain.identity import session as identity_session
 from ..infra.db import background_session_maker, session_maker
-from ..models import Org, User
+from ..models import Membership, Org, User
 from .call.types import CallerSnapshot
 
 KEEP_S = 60.0
@@ -145,8 +147,7 @@ async def write_last_used(key_id: int, generation: int, seen_at: datetime) -> bo
 
 
 async def granted_team(claims: dict) -> Grant | None:
-    """The user and team of a verified MCP OAuth access token's claims, or None when either is gone,
-    suspended, or the user revoked their tokens after the grant."""
+    """The active user and team of a verified MCP access token while its membership stands."""
     proves = {name: value for name, value in claims.items() if name != "exp"}
     return await _known.get(_key("grant", proves), functools.partial(_read_grant, claims))
 
@@ -156,8 +157,11 @@ async def _read_grant(claims: dict) -> tuple[Grant | None, Rows | None]:
         user = await db.get(User, claims["sub"])
         if user is None or user.suspended or user.token_version != claims["tv"]:
             return None, None
-        org = await db.get(Org, claims["org"])
-        if org is None or org.suspended:
+        team = (await db.execute(select(Org.slug, Membership.id).join(
+            Membership, Membership.org_id == Org.id,
+        ).where(Org.id == claims["org"], Org.suspended.is_(False), Membership.user_id == user.id))).one_or_none()
+        if team is None:
             return None, None
-        return (Grant(user.id, user.token_version, org.slug),
-                frozenset({("user", user.id), ("org", org.id)}))
+        slug, membership_id = team
+        return (Grant(user.id, user.token_version, slug),
+                frozenset({("user", user.id), ("org", claims["org"]), ("membership", membership_id)}))

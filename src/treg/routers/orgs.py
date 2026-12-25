@@ -42,6 +42,7 @@ from ..domain.identity.access import (
     Identity,
     NoTeam,
     lock_first_team,
+    lock_user,
     require_identity,
     require_member,
     require_onboarding,
@@ -218,13 +219,6 @@ def _require_owner_of(org_id: int, caller: Caller) -> None:
     """Owner-only actions (change roles, delete org). Token is org-scoped, so must match."""
     if caller.org_id != org_id or caller.role != "owner":
         raise HTTPException(status_code=403, detail="owner role in this org is required")
-
-
-async def _count_owners(org_id: int, db: AsyncSession) -> int:
-    rows = (
-        await db.execute(select(Membership).where(Membership.org_id == org_id, Membership.role == "owner"))
-    ).scalars().all()
-    return len(rows)
 
 
 async def _used_today_by_user(db: AsyncSession, org_id: int) -> dict[str, int]:
@@ -915,12 +909,13 @@ async def remove_member(
             select(Membership).where(Membership.org_id == org_id, Membership.user_id == user_id)
         )
     ).scalar_one_or_none()
-    if membership is None:
+    if membership is None or not await teams.delete_membership(
+        db, membership, actor_email=caller.email, on_owner="keep",
+    ):
+        if membership is not None and membership.role == "owner":
+            raise HTTPException(status_code=403, detail="owners cannot be removed")
         raise HTTPException(status_code=404, detail="not a member of this org")
-    if membership.role == "owner":  # only an owner manages owners; an admin cannot remove one
-        raise HTTPException(status_code=403, detail="owners cannot be removed")
     await enterprise_sso.block_removed_member(db, org_id, user_id, caller.user.id)
-    await teams.delete_membership(db, membership, actor_email=caller.email)
     await db.commit()
     return {"removed": user_id}
 
@@ -933,6 +928,8 @@ async def set_member_role(
     _require_owner_of(org_id, caller)  # only an owner changes roles (incl. transferring ownership)
     if body.role not in ROLE_RANK:
         raise HTTPException(status_code=422, detail=f"role must be one of {sorted(ROLE_RANK)}")
+    if body.role != "owner":
+        await lock_user(db, user_id)
     membership = (
         await db.execute(
             select(Membership).where(Membership.org_id == org_id, Membership.user_id == user_id)
@@ -951,7 +948,7 @@ async def set_member_role(
             await teams.require_owned_team_slot(db, user_id)
         except teams.OwnedTeamLimitReached as exc:
             raise _owned_team_limit_error() from exc
-    if membership.role == "owner" and body.role != "owner" and await _count_owners(org_id, db) <= 1:
+    if membership.role == "owner" and body.role != "owner" and await teams.count_owners(db, org_id) <= 1:
         raise HTTPException(status_code=409, detail="cannot demote the last owner — promote another owner first")
     await enterprise_sso.record_role_change(db, org_id, actor=caller.user.id,
         subject=user_id, from_role=membership.role, to_role=body.role)
@@ -966,9 +963,11 @@ async def leave_org(
 ) -> dict:
     if caller.org_id != org_id:  # token is org-scoped: you leave the org whose token you present
         raise HTTPException(status_code=403, detail="use this org's token to leave it")
-    if caller.role == "owner" and await _count_owners(org_id, db) <= 1:
-        raise HTTPException(status_code=409, detail="you are the last owner — transfer ownership or delete the org")
-    await teams.delete_membership(db, caller.membership, actor_email=caller.email)
+    try:
+        if not await teams.delete_membership(db, caller.membership, actor_email=caller.email, on_owner="leave"):
+            raise HTTPException(status_code=404, detail="not a member of this org")
+    except teams.LastOwner as exc:
+        raise HTTPException(409, "you are the last owner — transfer ownership or delete the org") from exc
     await db.commit()
     return {"left_org": org_id}
 

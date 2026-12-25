@@ -892,6 +892,8 @@ async def auth_me(
     broke `isPersonal` and join-by-code."""
     try:
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+    except auth_use_cases.TeamSSORequired as exc:
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
     out = {"email": identity.email, "onboarded": identity.onboarded,

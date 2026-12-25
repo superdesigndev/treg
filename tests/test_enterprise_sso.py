@@ -18,7 +18,7 @@ from treg import mcp
 from treg import worker
 from treg.application import auth as auth_use_cases, billing, enterprise_billing, enterprise_sso
 from treg.domain.identity import session as identity_session
-from treg.domain.identity import mcp_oauth
+from treg.domain.identity import api_keys, mcp_oauth
 from treg.infra import workos
 from treg.infra.db import session_maker
 from treg.models import ApiKey, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOIdentity, Membership, Org, User
@@ -167,6 +167,61 @@ async def test_sso_requires_verified_company_domain_even_for_new_users(clients):
         await signin(org_id, profile(), workos_org=organization(org_id, allow_outside=True))
     async with session_maker() as db:
         assert (await db.execute(select(User).where(User.email == "employee@example.com"))).scalar_one_or_none() is None
+
+
+async def test_auth_me_enforces_sso_before_recording_key_use(clients, monkeypatch):
+    org_id = await team(clients)
+    employee = await signin(org_id, profile())
+    browser = {"X-Treg-Token": "", "X-Treg-Org": str(org_id)}
+    clients.cookies.set(identity_session.COOKIE, identity_session.make_session(employee.user_id))
+    default = (await clients.get("/auth/cli-token", headers=browser)).json()["token"]
+    additional = (await clients.post(f"/orgs/{org_id}/api-keys", headers=browser,
+                                     json={"name": "Additional"})).json()["secret"]
+    agent = (await clients.post(f"/orgs/{org_id}/agents", json={"name": "agent"})).json()["token"]
+    await enterprise_sso.set_enforced(org_id, True)
+    await api_keys.drain_last_used()
+    async with session_maker() as db:
+        used = dict((await db.execute(select(ApiKey.id, ApiKey.last_used_at))).all())
+    clients.cookies.set(identity_session.COOKIE, identity_session.make_session(employee.user_id, sso_org_id=org_id))
+    assert (await clients.get("/auth/me", headers=browser)).status_code == 200
+    claims = identity_session.read_identity_claims(default)
+    wrong = identity_session.make_identity(employee.user_id, org=claims["org"], key_generation=claims["kg"],
+                                           scope=identity_session.TEAM_SCOPE, sso_org_id=org_id + 1)
+    with monkeypatch.context() as patch:
+        patch.setattr(api_keys, "touch", lambda key: pytest.fail("refusal recorded key use"))
+        for token in (default, additional, agent, wrong):
+            response = await clients.get("/auth/me", headers={"X-Treg-Token": token})
+            assert response.status_code == 403
+            assert response.json() == {"detail": "sign in through this team's SSO"}
+            assert response.headers["cache-control"] == "no-store"
+        with pytest.raises(mcp.HTTPException) as refused:
+            await mcp._signed_in(await mcp._grant(additional))
+        assert refused.value.status_code == 403
+    async with session_maker() as db:
+        assert dict((await db.execute(select(ApiKey.id, ApiKey.last_used_at))).all()) == used
+    renewed = (await clients.get("/auth/cli-token", headers=browser)).json()["token"]
+    assert (await clients.get("/auth/me", headers={"X-Treg-Token": renewed})).status_code == 200
+
+
+async def test_auth_me_keeps_owner_recovery_and_account_only_credentials(clients):
+    org_id = await team(clients)
+    employee = await signin(org_id, profile())
+    await enterprise_sso.set_enforced(org_id, True)
+    owner = identity_session.read_identity_claims(clients.headers["X-Treg-Token"])
+    scoped = identity_session.make_identity(owner["uid"], org=owner["org"], key_generation=owner["kg"],
+                                            scope=identity_session.TEAM_SCOPE, sso_org_id=org_id)
+    for token in (clients.headers["X-Treg-Token"], scoped):
+        response = await clients.get("/auth/me", headers={"X-Treg-Token": token})
+        assert response.status_code == 200 and response.json()["role"] == "owner"
+    clients.cookies.set(identity_session.COOKIE, identity_session.make_session(employee.user_id))
+    bootstrap = identity_session.make_identity(employee.user_id, scope=identity_session.BOOTSTRAP_SCOPE, ttl=60)
+    for token in ("", bootstrap, identity_session.make_identity(employee.user_id)):
+        response = await clients.get("/auth/me", headers={"X-Treg-Token": token})
+        assert response.status_code == 200 and "org_id" not in response.json()
+    async with session_maker() as db:
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    assert (await clients.get("/auth/me")).status_code == 200
 
 
 async def test_enforced_sso_blocks_browser_approved_cli_and_oauth_consent(clients):

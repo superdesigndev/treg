@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import delete, exists, func, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,6 +94,7 @@ from ...models import (
 from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
+from ..identity import mcp_oauth
 from ..identity.access import lock_user, membership_by_token, org_by_slug, require_no_memberships, resolve_org
 from ..identity.emails import AGENT_DOMAIN, PAYER_DOMAIN
 
@@ -865,16 +867,42 @@ async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | N
     return len(stale)
 
 
+async def count_owners(db: AsyncSession, org_id: int) -> int:
+    """Serialize departures and demotions so two owners cannot both be the last to leave."""
+    owners = await db.scalars(select(Membership.id).where(
+        Membership.org_id == org_id, Membership.role == "owner",
+    ).order_by(Membership.id).with_for_update())
+    return len(owners.all())
+
+
+class LastOwner(Exception):
+    """The only remaining owner cannot leave their team."""
+
+
 async def delete_membership(
     db: AsyncSession, membership: Membership, *, actor_email: str = "",
-) -> None:
+    on_owner: Literal["delete", "keep", "leave"] = "delete",
+) -> bool:
     """Delete one membership and the caller-scoped state that has no meaning without it.
 
     The explicit IdempotentCall delete keeps SQLite tests honest even though their fast schema does
     not enforce foreign keys. The database FK also cascades as the invariant backstop, so a future
     membership-removal door cannot turn token revocation into a 500 by forgetting this helper.
-    Does not commit.
+    Return False if the membership is gone or protected. The caller commits.
     """
+    await lock_user(db, membership.user_id)
+    membership = await db.scalar(select(Membership).where(
+        Membership.id == membership.id, Membership.user_id == membership.user_id,
+        Membership.org_id == membership.org_id, Membership.created_at == membership.created_at,
+    ).execution_options(populate_existing=True))
+    if membership is None:
+        return False
+    if membership.role == "owner":
+        if on_owner == "keep":
+            return False
+        if on_owner == "leave" and await count_owners(db, membership.org_id) <= 1:
+            raise LastOwner
+    await mcp_oauth.retire_membership_grants(db, membership.user_id, membership.org_id)
     user = await db.get(User, membership.user_id)
     await managed_keys.revoke_membership_keys(db, membership, actor_email=(
         actor_email or (user.email if user is not None else membership.created_by)
@@ -883,6 +911,7 @@ async def delete_membership(
         IdempotentCall.membership_id == membership.id))
     await drop_member_deny_rules(db, membership.user_id, membership.org_id)
     await db.delete(membership)
+    return True
 
 
 async def ensure_sso_membership(db: AsyncSession, user: User, org_id: int) -> tuple[Membership, bool]:

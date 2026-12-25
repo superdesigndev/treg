@@ -268,8 +268,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
   cannot be removed. Deleting a sole owner's account promotes the most senior person left
   ([super-admin](super-admin.md), "Deleting an account").
-- **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
+- **`delete_membership`** takes the user lock and rechecks the original membership before ending
+  [OAuth grants and codes](mcp-oauth.md#codes-and-refresh), revoking keys and deleting that caller's
+  `DenyRule`s and `IdempotentCall` rows. Directory and SSO batches remove one user at a time in
+  ascending user ID order. Account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and

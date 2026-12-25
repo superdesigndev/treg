@@ -32,7 +32,8 @@ from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
-from ...models import OAuthCode, OAuthGrant, OAuthRefresh
+from ...models import Membership, OAuthCode, OAuthGrant, OAuthRefresh, Org
+from .access import sso_team_allowed
 
 # How long an access token lives. Short, because a refresh token will exist to renew it and a leaked
 # access token is only as dangerous as its remaining life.
@@ -40,6 +41,7 @@ ACCESS_TTL_SECONDS = 3600
 
 REFRESH_TTL_S = 30 * 24 * 3600   # a connector the user still uses keeps working for a month
 ACCOUNT_REVOKED_REASON = "account tokens revoked"
+MEMBERSHIP_ENDED_REASON = "membership ended"
 ROTATED_REASON = "rotated"
 
 # Hosted Claude can preserve requested scopes while omitting RFC 8707 resource.
@@ -515,6 +517,47 @@ async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id:
         expires_at=datetime.now(timezone.utc).replace(tzinfo=None)
         + timedelta(seconds=REFRESH_TTL_S)))
     return token
+
+
+async def move_sheets_default(db: AsyncSession, user_id: int, grant: OAuthGrant) -> Membership | None:
+    """Move a Sheets grant off its former default to the first team this sign-in may use."""
+    if grant.sso_org_id == grant.current_org_id:
+        return None
+    candidates = await db.scalars(select(Membership).join(Org, Org.id == Membership.org_id).where(
+        Membership.user_id == user_id, Membership.org_id != grant.current_org_id,
+        Org.suspended.is_(False),
+    ).order_by(Membership.id))
+    for candidate in candidates:
+        if await sso_team_allowed(db, candidate, grant.sso_org_id):
+            grant.current_org_id = candidate.org_id
+            return candidate
+    return None
+
+
+async def retire_membership_grants(db: AsyncSession, user_id: int, org_id: int) -> None:
+    """End this membership's consent under the user lock, preserving rotation history."""
+    await db.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id, OAuthCode.org_id == org_id))
+    families = await db.execute(
+        select(OAuthRefresh.family_id, OAuthRefresh.resource, OAuthGrant)
+        .outerjoin(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+        .where(OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None),
+               (OAuthGrant.current_org_id == org_id) | OAuthGrant.family_id.is_(None))
+        .distinct().execution_options(populate_existing=True)
+    )
+    retire = []
+    for family_id, resource, grant in families:
+        grant = grant or await ensure_grant(family_id, db)
+        if grant is None or grant.current_org_id != org_id:
+            continue
+        if is_sheets_resource(resource) and await move_sheets_default(db, user_id, grant):
+            continue
+        retire.append(family_id)
+    if retire:
+        await db.execute(update(OAuthRefresh).where(
+            OAuthRefresh.user_id == user_id, OAuthRefresh.family_id.in_(retire),
+            OAuthRefresh.retired_at.is_(None),
+        ).values(retired_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                 retired_reason=MEMBERSHIP_ENDED_REASON))
 
 
 async def revoke_user_grants(user_id: int, db: AsyncSession) -> None:

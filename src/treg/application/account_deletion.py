@@ -18,6 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlmodel import select
 
 from ..domain.governance import teams
+from ..domain.identity.access import lock_user
 from ..domain.identity.emails import is_machine_email
 from ..infra import team_guard
 from ..infra.db import admin_session_maker
@@ -236,6 +237,7 @@ async def execute(user_id: int, fingerprint: str, *, actor: str) -> Plan | None:
     try:
         async with asyncio.timeout(_DEADLINE_S), admin_session_maker() as db:
             await _bounded(db)
+            await lock_user(db, user_id)
             await teams.lock_allowance_holds(db, team_ids + [k["org_id"] for k in plan.kept_teams])
             await team_guard.exclusive_all(db, team_ids, guard=team_guard.AUDIT_GUARD)
             plan = await _plan(db, user_id)
