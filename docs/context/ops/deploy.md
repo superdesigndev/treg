@@ -428,6 +428,9 @@ meaning is not obvious from the field:
 - `run_proof` empty refuses shared-key local runs while owner-key runs keep working.
 - `connect_demo_enabled` gates the developer OAuth test page; leave it off on public deployments.
 - `email_from` must use a domain verified with the operator's mail provider.
+- `otp_from` moves sign-in codes only to another verified domain, sent with `otp_resend_api_key` (empty
+  uses `resend_api_key`). When the provider refuses that send, the code goes from `email_from`; a later
+  bounce is not retried. The code email carries no link or image, which could get it refused.
 - `TREG_PLATFORM_PROVIDERS` is the shared-serving allow-list; most providers also need a platform
   key, but a `platform_auth: anonymous` endpoint needs only the allow-list.
 - `TREG_PLATFORM_DAILY_CAP_USD` is the default per-UTC-day shared-provider limit for a team without
