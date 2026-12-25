@@ -27,12 +27,6 @@ type Config struct {
 	// file is the config as read, so a save keeps the fields this version does not know, where
 	// they were, and a newer writer's additions survive.
 	file *ojson.Object
-	// A one-command `--org` exchange: Save writes these instead of the temporary token and team.
-	once *saved
-}
-
-type saved struct {
-	token, activeOrg string
 }
 
 // Path is TREG_CONFIG when set, else ~/.treg/config.json.
@@ -97,29 +91,17 @@ func Load() *Config {
 	return cfg
 }
 
-// UseOnce switches this invocation to another team's key without changing what Save writes.
-func (c *Config) UseOnce(token, activeOrg string) {
-	if c.once == nil {
-		c.once = &saved{token: c.Token, activeOrg: c.ActiveOrg}
-	}
-	c.Token, c.ActiveOrg = token, activeOrg
-}
-
 // Save writes atomically (write, then rename) with mode 0600 in a 0700 directory.
 func (c *Config) Save() error {
 	path := Path()
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
-	token, active := c.Token, c.ActiveOrg
-	if c.once != nil {
-		token, active = c.once.token, c.once.activeOrg
-	}
 	file := c.file.Copy()
 	file.Set("base_url", nullable(c.BaseURL))
-	file.Set("token", nullable(token))
+	file.Set("token", nullable(c.Token))
 	file.Set("email", nullable(c.Email))
-	file.Set("active_org", nullable(active))
+	file.Set("active_org", nullable(c.ActiveOrg))
 	file.Set("identity", c.Identity)
 	file.Delete("admin_token")
 	file.Delete("channel")

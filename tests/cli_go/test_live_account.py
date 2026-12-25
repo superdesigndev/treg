@@ -120,3 +120,78 @@ def _scrub(r):
 
 def _lines(err):
     return [line for line in normalize(err).splitlines() if "call id" not in line]
+
+
+def test_go_fixed_keys_and_environment_are_isolated(tmp_path, live, team, go_bin):
+    other = live.signup("isolation@example.com", "Isolated Keys")
+    headers = {"X-Treg-Token": other.token}
+    agents = f"/orgs/{other.org_id}/agents"
+    agent = live.http.post(agents, headers=headers, json={"name": "worker", "role": "viewer"}).raise_for_status().json()
+    key = live.http.post(f"/orgs/{other.org_id}/api-keys", headers=headers, json={"name": "extra"}).raise_for_status().json()
+    cli = [str(go_bin)]
+    write_config(tmp_path, base_url=live.url, token=team.token, active_org=team.slug, identity=True)
+    path = tmp_path / ".treg" / "config.json"
+    original = path.read_bytes()
+    cursor = tmp_path / ".cursor" / "mcp.json"
+    cursor.parent.mkdir()
+    cursor.write_text("{}")
+    for token in (key["secret"], agent["token"]):
+        env = {"TREG_TOKEN": token, "PATH": ""}
+        for argv in (["org", "agent-new", "unwanted", "--all-tools"], ["mcp", "install"]):
+            result = run(cli + ["--org", team.slug, *argv], home=tmp_path, env=env)
+            assert result.code == 1 and other.slug in result.err and team.slug in result.err
+    assert cursor.read_text() == "{}"
+    assert [a["name"] for a in live.http.get(agents, headers=headers).json()] == ["worker"]
+    who = run(cli + ["--json", "whoami"], home=tmp_path, env={"TREG_TOKEN": agent["token"]})
+    assert who.code == 0 and json.loads(who.out) == {
+        "email": agent["email"], "team": other.slug, "role": "viewer", "registry": live.url,
+    }
+    env = {"TREG_TOKEN": other.token}
+    assert run(cli + ["tool", "ls"], home=tmp_path, env=env).code == 0
+    switch = run(cli + ["org", "use", other.slug], home=tmp_path, env=env)
+    assert switch.code == 1 and "TREG_TOKEN" in switch.err
+    created = run(cli + ["org", "create", "Environment Only"], home=tmp_path, env=env)
+    assert created.code == 0 and "active team" not in created.err
+    assert path.read_bytes() == original
+
+
+def test_go_renamed_team_and_account_commands(tmp_path, live, go_bin):
+    account = live.signup("rename@example.com", "Before Rename")
+    cli = [str(go_bin)]
+    write_config(tmp_path, base_url=live.url, token=account.token, active_org=account.slug, identity=True)
+    path = tmp_path / ".treg" / "config.json"
+    original = path.read_bytes()
+    headers = {"X-Treg-Token": account.token}
+    new = live.http.patch(f"/orgs/{account.org_id}", headers=headers, json={"slug": "after-rename"}).raise_for_status().json()["org"]
+    listed = run(cli + ["org", "ls"], home=tmp_path)
+    assert listed.code == 0 and listed.text.startswith(f"* {new} ") and "(active)" in listed.text
+    once = run(cli + ["--org", account.slug, "org", "members"], home=tmp_path)
+    assert once.code == 0 and account.email in once.text and path.read_bytes() == original
+    switched = run(cli + ["org", "use", account.slug], home=tmp_path)
+    assert switched.code == 0 and json.loads(path.read_bytes())["active_org"] == new
+    created = run(cli + ["--org", "missing", "org", "create", "Another Team"], home=tmp_path)
+    assert created.code == 0
+    saved = json.loads(path.read_bytes())
+    assert saved["active_org"] == json.loads(created.out)["org"] and saved["token"] == json.loads(created.out)["token"]
+    assert run(cli + ["--org", "missing", "logout"], home=tmp_path).code == 0
+    saved = json.loads(path.read_bytes())
+    assert saved["token"] is None and saved["active_org"] is None
+
+
+def test_go_email_login_targets_a_usable_team(tmp_path, live, go_bin):
+    from .cli_go_live import ADMIN_TOKEN
+
+    account = live.signup("selection@example.com", "First Choice")
+    headers = {"X-Treg-Token": account.token}
+    other = live.http.post("/orgs", headers=headers, json={"name": "Second Choice"}).raise_for_status().json()
+    write_config(tmp_path, base_url=live.url)
+    cli = [str(go_bin), "--org", other["org"]]
+    path = tmp_path / ".treg" / "config.json"
+    code, _, err = _email_login(cli, tmp_path, account.email)
+    assert code == 0, err
+    saved = path.read_bytes()
+    assert json.loads(saved)["active_org"] == other["org"] and json.loads(saved)["token"] == other["token"]
+    live.http.post(f"/admin/orgs/{other['org_id']}/suspend", headers={"X-Treg-Token": ADMIN_TOKEN},
+                   json={"value": True}).raise_for_status()
+    code, _, err = _email_login(cli, tmp_path, account.email)
+    assert code == 1 and b"suspended" in err and path.read_bytes() == saved

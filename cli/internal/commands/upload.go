@@ -268,7 +268,7 @@ func agentSkillsHint(baseDir string) string {
 // loadProviderCatalog is the registry's GET /providers.json, cached per registry, when it is at
 // least as new as the catalog this build carries; else the cache under the same rule; else the
 // bundled one. A CLI newer than its registry never falls back to an older catalog.
-func (e *Env) loadProviderCatalog() []providers.Entry {
+func (e *Env) loadProviderCatalog() ([]providers.Entry, error) {
 	version, bundled := providers.Bundled()
 	sum := sha1.Sum([]byte(e.Registry()))
 	cache := config.Sibling("providers-cache-" + hex.EncodeToString(sum[:])[:10] + ".json")
@@ -279,6 +279,9 @@ func (e *Env) loadProviderCatalog() []providers.Entry {
 	stop := prompt.Spin("refreshing the provider catalog")
 	r, err := e.AnonymousClient().Do(api.Request{Path: "/providers.json"})
 	stop()
+	if err == nil && (r.Status == 401 || r.Status == 403) {
+		return nil, registryFailure(r)
+	}
 	if err == nil && r.Status == 200 {
 		if v, err := ojson.Decode(r.Body); err == nil {
 			if root, ok := v.(*ojson.Object); ok && providers.Truthy(root, "providers") {
@@ -286,7 +289,7 @@ func (e *Env) loadProviderCatalog() []providers.Entry {
 					_ = os.WriteFile(cache, r.Body, 0o666)
 				}
 				if newer(root) {
-					return providers.Entries(root)
+					return providers.Entries(root), nil
 				}
 			}
 		}
@@ -294,17 +297,17 @@ func (e *Env) loadProviderCatalog() []providers.Entry {
 	if raw, err := os.ReadFile(cache); err == nil {
 		if v, err := ojson.Decode(raw); err == nil {
 			if root, ok := v.(*ojson.Object); ok && providers.Truthy(root, "providers") && newer(root) {
-				return providers.Entries(root)
+				return providers.Entries(root), nil
 			}
 		}
 	}
-	return bundled
+	return bundled, nil
 }
 
-func (e *Env) uploadCatalog(f uploadFlags) []providers.Entry {
+func (e *Env) uploadCatalog(f uploadFlags) ([]providers.Entry, error) {
 	if f.dryRun {
 		_, bundled := providers.Bundled()
-		return bundled
+		return bundled, nil
 	}
 	return e.loadProviderCatalog()
 }
@@ -365,17 +368,38 @@ func readEnvText(path string) string {
 	return string(raw)
 }
 
+func registryFailure(r *api.Response) error {
+	if refusal := tokenRefused(r); refusal != nil {
+		return refusal.activeKeyError("")
+	}
+	reason := responseObject(r).String("detail")
+	if reason == "" {
+		return output.Fail("%s failed (HTTP %d)", r.Path, r.Status)
+	}
+	return output.Fail("%s failed (HTTP %d): %s", r.Path, r.Status, clip(reason, 120))
+}
+
+func (e *Env) uploadRequest(c *api.Client, req api.Request) (*api.Response, error) {
+	r, err := e.do(c, req)
+	if err != nil {
+		return nil, err
+	}
+	if r.Status == 401 || r.Status == 403 || (req.Method != "POST" && r.Status >= 300) {
+		return nil, registryFailure(r)
+	}
+	return r, nil
+}
+
 func (e *Env) nameIDs(c *api.Client, path string) (map[string]any, error) {
-	r, err := e.do(c, api.Request{Path: path})
+	r, err := e.uploadRequest(c, api.Request{Path: path})
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]any{}
-	if r.Status != 200 {
-		return out, nil
-	}
 	var rows []map[string]any
-	_ = json.Unmarshal(r.Body, &rows)
+	if json.Unmarshal(r.Body, &rows) != nil || rows == nil {
+		return nil, output.Fail("Invalid response from %s", path)
+	}
 	for _, row := range rows {
 		out[str(row["name"])] = row["id"]
 	}
@@ -394,11 +418,11 @@ func secretID(body []byte) any {
 }
 
 func (e *Env) post(c *api.Client, path string, body any) (*api.Response, error) {
-	return e.do(c, api.Request{Method: "POST", Path: path, Body: ojson.Compact(body), Header: jsonHeader})
+	return e.uploadRequest(c, api.Request{Method: "POST", Path: path, Body: ojson.Compact(body), Header: jsonHeader})
 }
 
 func (e *Env) remove(c *api.Client, path string) error {
-	_, err := e.do(c, api.Request{Method: "DELETE", Path: path})
+	_, err := e.uploadRequest(c, api.Request{Method: "DELETE", Path: path})
 	return err
 }
 
