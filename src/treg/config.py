@@ -1248,10 +1248,8 @@ class Settings(BaseSettings):
     agent_payments_x402_tempo_settlement: str = ""
     # Its API key (scope `mpp:write`). Empty: `agent_payments_tempo_rpc_api_key`.
     agent_payments_x402_tempo_api_key: str = ""
-    # Nano (`nano:mainnet`, exact): the payer sends XNO to `pay_to` and presents the block hash;
-    # treg reads the block from `node_url` (block_info) and credits it once. Off by default. Prices
-    # stay micro-USD: a payment is the offer at `xno_per_usd` (a decimal the operator sets, e.g.
-    # "1.25"), in raw (10**30 per XNO), rounded up. No key or seed: treg only reads blocks.
+    # Nano (`nano:mainnet`, exact): the payer sends XNO to `pay_to`; treg reads the block from
+    # `node_url` and credits it once. Prices stay micro-USD, converted at `xno_per_usd` (e.g. "1.25").
     agent_payments_nano_enabled: bool = False
     agent_payments_nano_pay_to: str = ""
     agent_payments_nano_node_url: str = ""
@@ -1310,19 +1308,6 @@ class Settings(BaseSettings):
             value = getattr(self, name)
             if value and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
                 problems.append(f"TREG_{name.upper()} as a 0x-prefixed 20-byte address")
-        if self.agent_payments_nano_pay_to or self.agent_payments_nano_xno_per_usd:
-            from .infra.agent_payments import nano
-
-            if self.agent_payments_nano_pay_to:
-                try:
-                    nano.public_key_of(self.agent_payments_nano_pay_to)
-                except ValueError:
-                    problems.append("TREG_AGENT_PAYMENTS_NANO_PAY_TO as a nano_ address with a valid checksum")
-            if self.agent_payments_nano_xno_per_usd:
-                try:
-                    nano.parse_rate(self.agent_payments_nano_xno_per_usd)
-                except ValueError:
-                    problems.append("TREG_AGENT_PAYMENTS_NANO_XNO_PER_USD as a positive decimal")
         if bool(self.agent_payments_x402_cdp_api_key_id) != bool(self.agent_payments_x402_cdp_api_key_secret):
             problems.append("both TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET, or neither")
         if self.agent_payments_enabled:

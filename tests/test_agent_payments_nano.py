@@ -256,11 +256,7 @@ class Settings(unittest.TestCase):
     def test_a_complete_nano_configuration_starts(self) -> None:
         self.assertEqual(self.problems(), [])
 
-    def test_a_wrong_or_missing_nano_setting_is_named(self) -> None:
-        self.assertIn("NANO_PAY_TO as a nano_ address", " ".join(self.problems(
-            TREG_AGENT_PAYMENTS_NANO_PAY_TO=PAY_TO[:-1] + "1")))
-        self.assertIn("NANO_XNO_PER_USD as a positive decimal", " ".join(self.problems(
-            TREG_AGENT_PAYMENTS_NANO_XNO_PER_USD="0")))
+    def test_a_missing_nano_setting_is_named(self) -> None:
         self.assertIn("TREG_AGENT_PAYMENTS_NANO_NODE_URL", self.problems(
             TREG_AGENT_PAYMENTS_NANO_NODE_URL=None))
         self.assertIn("Nano does not settle to Stripe", " ".join(self.problems(

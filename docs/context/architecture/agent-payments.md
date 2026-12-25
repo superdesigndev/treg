@@ -410,18 +410,14 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is `tempo`.
 
 - `NanoRail` (`nano:mainnet`, scheme `exact`, off unless `agent_payments_nano_enabled`) needs no
-  SDK: standard library only, plus `httpx` for the node. The payer sends XNO itself and presents
-  `X-NANO-PAYMENT` (base64url JSON `{order, block}`), so, as MPP push mode, it is not deferrable and
-  has no zero-amount proof. The challenge (`X-NANO-PAYMENT-REQUIRED`, x402 v2 shaped) names the
-  raw amount (the offer at the operator's `..._nano_xno_per_usd`, rounded up; 10**30 raw per XNO),
-  `payTo`, and an order `nonce.expiry.HMAC(agent_payments_secret, method, resource URL, raw,
-  payTo)`. A block has no memo, so the send must set its representative to
-  `SHA256("xno-binding/v1/rep|" + order + "|" + payTo + "|" + raw)` as an account (xno-binding v1
-  option C): a block made for another request, route or price fails that check. `verify` reads
-  `block_info` from the operator's node: confirmed, a state send to `payTo`, exactly the raw, that
-  representative, and node time no later than the order's expiry (plus a minute). `settle` submits
-  nothing; `find` reads the block again. Addresses are checksum-validated; prices stay micro-USD.
-  The order binds the raw amount, so a rate change refuses the orders issued before it.
+  SDK (standard library, `httpx` for the node). The payer sends XNO itself and presents
+  `X-NANO-PAYMENT` (base64url JSON `{order, block}`), so, as MPP push mode, it is not deferrable.
+  The challenge (`X-NANO-PAYMENT-REQUIRED`, x402 v2 shaped) names the raw amount (the offer at
+  `..._nano_xno_per_usd`, rounded up; 10**30 raw per XNO), `payTo`, an HMAC-bound order, and the
+  representative the send block must set (`SHA256("xno-binding/v1/rep|" + order + "|" + payTo +
+  "|" + raw)` as an account), since a block has no memo. `verify` reads `block_info`: confirmed, a
+  state send of exactly the raw to `payTo`, that representative, sent before the order expired.
+  `settle` submits nothing; `find` reads the block again.
 
 treg holds no private key for any rail: it broadcasts the client's signed transaction or asks
 the facilitator. Settlement is synchronous, before the relay, to treg's own recipient address.

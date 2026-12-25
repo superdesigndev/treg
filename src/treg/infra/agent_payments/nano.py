@@ -1,18 +1,11 @@
 """Nano (`nano:mainnet`, scheme `exact`): the payer sends XNO to treg's account and presents the
-block hash; treg reads that block from the operator's node and credits it once.
+block hash; treg reads that block from the operator's node (`block_info`) and credits it once.
 
-A Nano block has no memo, so the payment is bound to its request through the block's
-`representative` field (xno-binding v1, option C): the challenge names an order id, HMAC-bound to
-the route, the amount and the recipient, and the account `SHA256("xno-binding/v1/rep|" + order +
-"|" + pay_to + "|" + raw)` that the payer's send block must set as its representative. A block
-paying the right amount to treg's account for another request carries another representative.
-The block hash is the `proof_id`, so `AgentPayment.proof_id`'s UNIQUE key refuses a second use of
-the same block, across restarts and instances.
-
-The money moved before the request was sent (as MPP's push mode), so a Nano payment is never
-deferrable and has no zero-amount proof. Amounts: an offer's micro-USD is converted to raw (1 XNO
-= 10**30 raw) at the operator's configured XNO-per-USD rate, rounded up. No key or seed is held
-here: treg only reads blocks. Standard library only; the node is a JSON-RPC URL (`block_info`).
+A Nano block has no memo, so the send must set its `representative` to an account derived from
+the challenge's HMAC-bound order, amount and recipient: a block made for another request fails.
+The block hash is the `proof_id`, whose UNIQUE key refuses a second use of the same block. The
+money moves before the request (as MPP push mode), so a payment is never deferrable. 1 XNO =
+10**30 raw; the offer's micro-USD is converted at the operator's rate, rounded up. No key is held.
 """
 
 from __future__ import annotations
@@ -161,20 +154,16 @@ class BlockReader(Protocol):
 class Node:
     """`block_info` from a Nano node's JSON-RPC (the operator's own, or a public one it trusts)."""
 
-    def __init__(self, url: str, *, client: Any = None) -> None:
+    def __init__(self, url: str) -> None:
         self._url = url
-        self._client = client
 
     async def block_info(self, block_hash: str) -> dict | None:
         import httpx
 
         payload = {"action": "block_info", "json_block": "true", "hash": block_hash}
         try:
-            if self._client is not None:
-                resp = await self._client.post(self._url, json=payload)
-            else:
-                async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
-                    resp = await client.post(self._url, json=payload)
+            async with httpx.AsyncClient(timeout=TIMEOUT_S) as client:
+                resp = await client.post(self._url, json=payload)
             resp.raise_for_status()
             body = resp.json()
         except (httpx.HTTPError, ValueError) as exc:
