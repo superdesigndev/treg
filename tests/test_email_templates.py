@@ -69,3 +69,36 @@ async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch
     assert len(parts) == 2
     for part in parts:
         assert says in part and reason not in part
+
+
+async def _otp_sends(monkeypatch, *, accepted: bool = True, **settings) -> list[tuple[str, str]]:
+    for name, value in settings.items():
+        monkeypatch.setattr(email.get_settings(), name, value)
+    sends: list[tuple[str, str]] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        assert "482913" in subject and "482913" in html and "482913" in text
+        sends.append((sender, api_key))
+        return accepted or not sender
+
+    monkeypatch.setattr(email, "_send", capture)
+    assert await email.send_otp("a@example.com", "482913")
+    return sends
+
+
+async def test_sign_in_codes_use_their_own_sender_only_when_one_is_set(monkeypatch):
+    # A key without a From must not be paired with `email_from`: Resend refuses it for that domain.
+    assert await _otp_sends(monkeypatch, otp_from="", otp_resend_api_key="re_otp") == [("", "")]
+    assert await _otp_sends(monkeypatch, otp_from="t <n@codes.test>") == [("t <n@codes.test>", "re_otp")]
+
+
+async def test_a_refused_sign_in_sender_falls_back_to_the_default_one(monkeypatch):
+    sends = await _otp_sends(monkeypatch, accepted=False, otp_from="t <n@codes.test>",
+                             otp_resend_api_key="re_otp")
+    assert sends == [("t <n@codes.test>", "re_otp"), ("", "")]
+
+
+async def test_the_sign_in_code_email_links_to_no_domain(sent):
+    await email.send_otp("a@example.com", "482913")
+    (html,) = sent
+    assert not re.search(r"https?://|src=|href=", html)

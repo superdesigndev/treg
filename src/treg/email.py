@@ -63,16 +63,18 @@ def _who(name: str) -> str:
 _WHY = "You received this because someone used this address with treg. If that wasn't you, ignore it."
 
 
-def _wrap(body: str, footer: str = _WHY) -> str:
+def _wrap(body: str, footer: str = _WHY, *, logo: bool = True) -> str:
     base = get_settings().public_url.rstrip("/")
+    mark = (f'<img src="{_esc(base)}/media/brand/logo.png" width="24" height="24" alt="treg" '
+            'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">'
+            if logo else "")
     return (
         f'<table {_T} width="100%" bgcolor="{_BOX}" style="background-color:{_BOX}"><tr>'
         f'<td align="center" style="padding:36px 16px;font-family:{_SANS}">'
         f'<table {_T} width="100%" bgcolor="#ffffff" style="max-width:460px;background-color:#ffffff;'
         'border:1px solid #e6e6e2;border-radius:20px"><tr><td style="padding:22px 28px 28px;text-align:left">'
         f'<div style="font-size:15px;font-weight:600;color:{_INK};line-height:24px;margin-bottom:22px">'
-        f'<img src="{_esc(base)}/media/brand/logo.png" width="24" height="24" alt="treg" '
-        'style="display:inline-block;vertical-align:top;border:0;border-radius:6px;margin-right:8px">treg</div>'
+        f'{mark}treg</div>'
         f'{body}</td></tr></table>'
         '<div style="max-width:460px;margin:14px auto 0;text-align:center;color:#6e6e6e;font-size:12px;line-height:1.6">'
         f"{footer}</div>"
@@ -119,6 +121,9 @@ async def _deliver(to: str, subject: str, html: str, text: str, *, sender: str =
 
 
 async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
+    """Sent from `otp_from` when set; if Resend does not accept that send, the same code goes from
+    `email_from`. No link or image: mail filters also check the domains a message links to, so a
+    link to a blocked domain would get the code refused whatever domain it is sent from."""
     body = (
         f'<p style="{_H}">Your sign-in code</p>'
         f'<p style="{_P}">Enter this to sign in to treg. It expires in {ttl_minutes} minutes.</p>'
@@ -126,9 +131,13 @@ async def send_otp(email: str, code: str, ttl_minutes: int = 10) -> bool:
                "padding:18px") +
         f'<p style="{_FINE}">Didn\'t try to sign in? You can safely ignore this email — no one can act without this code.</p>'
     )
-    html = _wrap(body)
+    html = _wrap(body, logo=False)
     text = f"Your treg sign-in code is: {code}\nIt expires in {ttl_minutes} minutes. If you didn't request it, ignore this email."
-    return await _send(email, f"{code} is your treg sign-in code", html, text)
+    subject = f"{code} is your treg sign-in code"
+    s = get_settings()
+    if s.otp_from and await _send(email, subject, html, text, sender=s.otp_from, api_key=s.otp_resend_api_key):
+        return True
+    return await _send(email, subject, html, text)
 
 
 async def send_invite(email: str, inviter: str, org_name: str, role: str, code: str,
