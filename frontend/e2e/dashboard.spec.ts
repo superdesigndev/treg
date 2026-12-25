@@ -64,6 +64,8 @@ test('public catalog and shared deep links remain available without a session', 
 test('signed-out API Keys link stays in place through email sign-in', async ({ page }) => {
   await signIn(page, 'recover-keys')
   const { email } = await (await page.request.get('/auth/me')).json()
+  // From /app the link below would only change the hash, and the open page's own requests race the logout.
+  await page.goto('about:blank')
   expect((await page.request.post('/auth/logout')).ok()).toBeTruthy()
   await page.goto('/app#orgs/keys')
   const dialog = page.getByRole('dialog', { name: 'Sign in' })
