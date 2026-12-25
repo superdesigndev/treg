@@ -92,6 +92,7 @@ proposed_capabilities:
   domains.whois.lookup: "Get a domain's registration record (whois)"
   domains.availability.check: "Check whether domain names are taken"
   github.repo.forks: "List a repository's forks"
+  github.repo.stargazers: "List who starred a repository"
   github.security.advisories: "List security advisories of a package or repository"
   ebay.product.reviews: "List a product's reviews"
   capterra.search.products: "Search software products by keyword"
@@ -6497,6 +6498,32 @@ endpoints:
     verified: '2026-12-24'
     added: '2026-12-24'
     example_response: examples/crawl4ai.github.repo.forks.json
+  - id: crawl4ai.github.repo.stargazers
+    added: '2026-12-25'
+    capability: github.repo.stargazers
+    scope: any_account
+    people_data: true
+    method: POST
+    path: /tools/github-stargazers
+    name: Stargazers of a GitHub repository
+    summary: "List who starred a public GitHub repository and when, newest first, one row a person with the public account login and profile link."
+    note: "Built from public records of GitHub events, so no list is complete: every answer is marked `partial`, most stars from June 2025 to August 2026 are not on record, and people who later took a star back can be listed. No email. With zero data retention only the newest 300 events are read."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        repo: {type: string, required: true, note: "owner/name (cli/cli) or the repository URL", example: cli/cli}
+        limit: {type: integer, required: false, min: 1, max: 100, note: "people in one answer, 1 to 100, newest star first; default 20", example: 10}
+        cursor: {type: string, required: false, note: "the next page: the previous answer's next_cursor, sent alone"}
+        timeout: {type: number, required: false, min: 5, max: 120, note: "seconds, 5 to 120: answer within this time; outside the range answers 400"}
+    price: {value: '0.99', currency: credit, per: 1, unit: call, note: "treg's account price: 0.99 credits a call, its pages included; an answer with no rows, a refused input and a failed call are free. The x-c4-cost header settles the actual charge."}
+    provenance: {source: observed, source_url: https://api.crawl4ai.com/v1/prices, checked: '2026-12-25', confidence: verified}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.rows, op: absent}, {path: response.rows, op: empty}]}}
+    docs_url: https://crawl4ai.com/llms.txt
+    test_request: {body: {repo: cli/cli, limit: 3}}
+    verified: '2026-12-25'
+    example_response: examples/crawl4ai.github.repo.stargazers.json
   - id: crawl4ai.github.security.advisories
     capability: github.security.advisories
     scope: any_account
