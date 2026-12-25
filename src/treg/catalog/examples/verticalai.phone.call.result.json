@@ -1,0 +1,31 @@
+{
+  "summary": "The person confirmed they service diesel utes and gave the earliest booking as Thursday 31 December, though the exact morning time was not known and they suggested asking Dana Reed (the owner) by calling after 3pm. The call ended politely.",
+  "callId": "00000000-0000-4000-8000-000000000000",
+  "to": "+61251541342",
+  "answeredAt": "2026-12-24T02:36:27.896995+00:00",
+  "endedAt": "2026-12-24T02:37:41.060488+00:00",
+  "billableMinutes": 2,
+  "status": "completed",
+  "answers": {
+    "services_diesel": "Yes, they service diesel and petrol utes, vans and cars.",
+    "earliest_booking": "Thursday the 31st of December, in the morning (exact time slot not confirmed)."
+  },
+  "transcript": [
+    {
+      "speaker": "agent",
+      "text": "Hi, I'm an AI assistant calling on behalf of Sam Lee at Acme Fleet."
+    },
+    {
+      "speaker": "person",
+      "text": "Ironbark Motors, guest speaking."
+    },
+    {
+      "speaker": "agent",
+      "text": "Thanks for picking up. I'm just after a couple of quick answers. Do you service diesel utes?"
+    },
+    {
+      "speaker": "person",
+      "text": "Yep, we service diesel and petrol utes, vans and cars, all the main makes. What's your other question?"
+    }
+  ]
+}
