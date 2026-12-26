@@ -177,6 +177,20 @@ def test_an_error_while_sampling_does_not_reach_the_running_code(out):
     assert lines()[-1]["part"] == "stopped" and lines()[-1]["errors"] == sampler.errors
 
 
+def test_a_failed_first_thread_reading_does_not_end_the_reports(monkeypatch, out):
+    readings = iter([ValueError("odd /proc line")])
+
+    def threads_ms():
+        for error in readings:
+            raise error
+        return {}
+
+    monkeypatch.setattr(stack_sample, "_threads_ms", threads_ms)
+    sampler = _sampled(out[0], lambda: _burn(0.3))
+    assert sampler.errors == 1
+    assert _share(out[1](), "inclusive", "_burn") > 80
+
+
 def test_the_queue_is_bounded(monkeypatch, out):
     monkeypatch.setattr(stack_sample, "_QUEUE", 3)
     monkeypatch.setattr(stack_sample, "_TICK_S", 60)
@@ -246,7 +260,7 @@ async def test_one_worker_of_the_fleet_samples_and_one_run_at_a_time(fleet, out)
         await asyncio.gather(first, return_exceptions=True)
         await stack_sample.run(_now(-1), 60, 50, out_fd=fd)      # nobody takes over
     assert [line["part"] for line in lines()].count("started") == 1
-    assert not any(line["part"] == "not_started" for line in lines())
+    assert [line["why"] for line in lines() if line["part"] == "not_started"] == ["already_claimed"] * 3
 
 
 def test_a_second_sampler_in_one_process_is_refused(out):

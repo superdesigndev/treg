@@ -102,13 +102,16 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   `MAX_HZ`. It never starts on the control role or without `TREG_KV_URL`.
   - One run at a time: at the start time, or when it starts inside the window, each worker asks the
     shared store once, and only the first use of `_CLAIM_KEY` samples. A store that does not answer
-    starts nobody. The claim lasts until the window ends and is not given back, so no worker takes
-    over from one that was replaced, and a run with another start time must begin after it.
+    starts nobody. The claim lasts until the window ends and is not given back: if the sampling worker
+    is replaced, no other takes over, and a run with another start time must begin after the window.
+    A worker that does not sample says why in one `not_started` line (`already_claimed` for the rest
+    of the fleet).
   - It ends at the window's end, when its own CPU passes `COST_LIMIT` of the time it has run, or at
     shutdown. The loop and the sampler's thread both check the limits. To end it early, replace the
     worker; clearing the setting only matters to workers that start later. Stopping clears the timer,
     ignores SIGPROF (which discards a late one, whose default action would end the process), then puts
-    back the action it found. It does not start when something else uses SIGPROF or its timer.
+    back the action it found. Under extreme load Python may print "Signal 27 ignored due to race
+    condition" once at the stop; it is harmless. It does not start when something else uses SIGPROF or its timer.
   - The timer is not inherited by child processes, and `exec` resets the handler. System calls restart
     (`SA_RESTART`); Python retries the ones that never do.
   - Lines are `stack_sample {json}` on stderr, one report a minute of at most `_REPORT_LINES` lines:

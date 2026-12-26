@@ -103,9 +103,9 @@ def _threads_ms() -> dict[int, tuple[str, float]]:
                 fields = os.read(fd, 1024).rpartition(b")")[2].split()
             finally:
                 os.close(fd)
-        except OSError:
+            out[tid] = names.get(tid, "native"), (int(fields[11]) + int(fields[12])) * tick_ms
+        except (OSError, ValueError, IndexError):
             continue
-        out[tid] = names.get(tid, "native"), (int(fields[11]) + int(fields[12])) * tick_ms
     return out
 
 
@@ -125,6 +125,7 @@ class Sampler:
         self._previous = None
         self._getcurrent = None
         self._last_ns = 0
+        self._threads_from: dict[int, tuple[str, float]] = {}
 
     # On the loop's thread.
 
@@ -220,7 +221,10 @@ class Sampler:
 
     def _watch(self) -> None:
         report_at = self._started + self.window_s
-        self._new_window()
+        try:
+            self._new_window()
+        except Exception:  # noqa: BLE001 - the first window then has no thread figures to start from
+            self.errors += 1
         while True:
             self._wake.wait(_TICK_S)
             now, self.thread_ns = time.monotonic(), time.thread_time_ns()
@@ -242,11 +246,11 @@ class Sampler:
 
     def _new_window(self) -> None:
         self._window_from, self._process_from = time.monotonic(), time.process_time_ns()
-        self._threads_from = _threads_ms()
         self._samples = self._loop_ns = self._paths_lost = 0
         self._own: dict[int, int] = {}
         self._inclusive: dict[int, int] = {}
         self._paths: dict[tuple, int] = {}
+        self._threads_from = _threads_ms()   # last: the one step that can fail
 
     def _key(self, code) -> int:
         key = id(code)
@@ -360,7 +364,7 @@ async def run(at: str, run_s: int, hz: int, *, out_fd: int = 2) -> None:
     if claims is None:
         return emit({"part": "not_started", "why": "store_unavailable"}, out_fd)
     if claims != 1:
-        return
+        return emit({"part": "not_started", "why": "already_claimed"}, out_fd)
     sampler = Sampler(hz=hz, run_s=left, out_fd=out_fd)
     if why := sampler.start():
         return emit({"part": "not_started", "why": why}, out_fd)
