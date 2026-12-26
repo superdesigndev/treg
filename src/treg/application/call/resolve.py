@@ -1441,9 +1441,11 @@ def _body_allowlist_detail(ep_id: str, fields: dict, document: dict, unknown: li
 
 
 def _next_page_only(ep: dict, document: dict) -> bool:
-    """Whether the request is a Sixtyfour next page. Sixtyfour refuses a cursor sent with any other
-    field and carries the first page's bounds over, so those fields bind the first page only."""
-    return ep["id"] == "sixtyfour.people.search" and set(document) == {"cursor"} and bool(document["cursor"])
+    """Whether the request is a next page asked by its cursor alone. Sixtyfour refuses a cursor sent
+    with any other field, and a Crawl4AI cursor carries its query; both carry the first page's
+    bounds over, so the row's required fields bind the first page only."""
+    return ((ep["id"] == "sixtyfour.people.search" or ep.get("provider") == "crawl4ai")
+            and set(document) == {"cursor"} and bool(document["cursor"]))
 
 
 def _enforce_strict_body(ep: dict, body: bytes) -> None:
