@@ -316,17 +316,18 @@ def _wait_for_a_server_on_checkout(engine) -> None:
 def _nothing_from_the_server(dbapi_connection) -> bool:
     """True when the connection is open and its socket holds nothing unread. A server that ends an
     idle session sends an error and closes the socket, both readable here at once, even when the
-    event loop has not come round to them. No I/O; anything unusual answers False."""
-    driver = getattr(dbapi_connection, "driver_connection", None)
-    transport = getattr(driver, "_transport", None)
-    if transport is None or driver.is_closed() or transport.is_closing():
+    event loop has not come round to them. No I/O. Whatever stops the look (Windows has no
+    `select.poll`) answers False, so the connection is tested."""
+    try:
+        driver = dbapi_connection.driver_connection
+        transport = driver._transport
+        if driver.is_closed() or transport.is_closing():
+            return False
+        waiting = os_select.poll()
+        waiting.register(transport.get_extra_info("socket").fileno(), os_select.POLLIN)
+        return not waiting.poll(0)
+    except Exception:  # noqa: BLE001 - not known quiet, so test it
         return False
-    sock = transport.get_extra_info("socket")
-    if sock is None or sock.fileno() < 0:
-        return False
-    waiting = os_select.poll()
-    waiting.register(sock.fileno(), os_select.POLLIN)
-    return not waiting.poll(0)
 
 
 # Keys of a pooled connection's `info`, which SQLAlchemy clears when it opens a replacement.

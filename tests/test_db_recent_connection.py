@@ -160,14 +160,15 @@ async def test_every_direct_pool_skips_and_zero_is_the_plain_pre_ping(load, ping
 
 
 async def test_the_window_counts_from_the_last_use_and_a_test_alone_does_not_extend_it(load, pings, monkeypatch):
-    module = load(2)
+    module = load(infra_db.get_settings().db_test_idle_s)
+    assert infra_db.get_settings().db_test_idle_s == 0.5
     clock = [1000.0]
     monkeypatch.setattr(module, "time", type("Clock", (), {"monotonic": staticmethod(lambda: clock[0])}))
     sent = pings(module._engine)
     pid = await _select(module._engine)
-    clock[0] += 1.9
+    clock[0] += 0.4
     assert await _select(module._engine) == pid and len(sent) == 0
-    clock[0] += 1.9
+    clock[0] += 0.4
     async with module._engine.connect():
         pass   # no statement: it proves nothing
     assert len(sent) == 0
@@ -273,6 +274,26 @@ async def test_a_lost_connection_has_every_other_one_tested_once_and_then_truste
         await _select(engine)
     assert len(sent) == 2, "traffic goes on and the skip is back"
     assert len(old & await _open(engine, 3)) == 2
+
+
+@pytest.mark.parametrize("broken", ["no poll", "poll fails", "no socket"])
+async def test_a_socket_that_cannot_be_looked_at_has_the_connection_tested(load, pings, monkeypatch, broken):
+    module = load()
+    pid = await _select(module._engine)
+    sent = pings(module._engine)
+
+    def fail():
+        raise OSError("poll")
+
+    if broken == "no socket":
+        async with module._engine.connect() as connection:
+            driver = (await connection.get_raw_connection()).driver_connection
+            await connection.execute(text("SELECT 1"))
+        monkeypatch.setattr(driver._transport, "get_extra_info", lambda _name: None, raising=False)
+    else:   # Windows has no `select.poll`
+        monkeypatch.setattr(module, "os_select", type("Select", (), {"POLLIN": 1} if broken == "no poll"
+                                                      else {"POLLIN": 1, "poll": staticmethod(fail)}))
+    assert await _select(module._engine) == pid and len(sent) == 1
 
 
 async def test_a_cancelled_request_does_not_have_the_others_tested(load, pings):
