@@ -14,7 +14,7 @@ on:
 
 concurrency:
   group: catalog-added-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -54,6 +54,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.13"
+          cache-suffix: project
       - name: Existing added dates are unchanged
         env:
           ALLOW: ${{ steps.label.outputs.added_date_change == 'true' && '--allow-change' || '' }}
