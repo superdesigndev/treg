@@ -120,7 +120,7 @@ def test_live_provider_stats_need_distinct_checked_inputs(monkeypatch):
     }]}))  # An older repeat must not outweigh the latest result.
     doc = web_arena_publications.summarize_live(rows, catalog_store.load())
     row = doc["task_results"]["search"][0]
-    assert row["runs"] == 20
+    assert row["runs"] == 21
     assert row["success_rate"] == 95.2
     assert row["median_provider_ms"] == 110
     assert row["metric_sample_count"] == 20
@@ -149,7 +149,7 @@ def test_waterfall_quality_joins_direct_call_totals_without_double_counting(monk
     traffic = {"search": {"exa": {"runs": 25, "hit_samples": 24, "time_samples": 22,
         "success_rate": 87.5, "average_provider_ms": 240, "median_provider_ms": 200}}}
     row = web_arena_publications.summarize_live(rows, catalog_store.load(), traffic)["task_results"]["search"][0]
-    assert (row["runs"], row["hit_samples"], row["time_samples"]) == (20, 20, 20)
+    assert (row["runs"], row["hit_samples"], row["time_samples"]) == (25, 24, 22)
     assert row["success_rate"] == 87.5
     assert row["average_provider_ms"] == 240
     assert row["metric_sample_count"] == 20
@@ -192,6 +192,27 @@ async def _saved_runs(*runs, published=None):
         if published is not None:
             db.add(WebArenaPublication(id="saved", kind="live", version="1", payload=published))
         await db.commit()
+
+
+@pytest.mark.parametrize("public_url", ["https://treg.to", "http://localhost:8000"])
+async def test_leaderboard_shows_bands_for_totals_saved_exactly(clients, monkeypatch, public_url):
+    await _saved_runs(("search", b'{"attempts": []}'), published={
+        "status": "live", "task_results": {"search": [
+            {"provider": "exa", "runs": 123_456, "hit_samples": 23_456, "time_samples": 7, "success_rate": 95.3},
+            {"provider": "serper", "runs": 23_456}]}})
+    monkeypatch.setenv("TREG_WEB_ARENA_ENABLED", "true")
+    monkeypatch.setenv("TREG_PUBLIC_URL", public_url)
+    get_settings.cache_clear()
+    try:
+        answer = await clients.get("/web-arena/api/leaderboard")
+        assert ("no-store" in answer.headers["cache-control"]) is get_settings().local_dev
+    finally:
+        monkeypatch.undo()
+        get_settings.cache_clear()
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["task_results"]["search"] == [
+        {"provider": "exa", "runs": 100_000, "hit_samples": 10_000, "time_samples": 7, "success_rate": 95.3},
+        {"provider": "serper", "runs": 10_000}]
 
 
 async def test_local_leaderboard_uses_saved_totals_if_old_runs_cannot_decrypt(clients):

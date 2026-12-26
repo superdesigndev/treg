@@ -65,8 +65,10 @@ async def web_arena_tasks():
 async def web_arena_leaderboard():
     _enabled()
     if get_settings().local_dev:
-        return JSONResponse(await web_arena_publications.live_now(), headers={"Cache-Control": "no-store"})
-    return JSONResponse(await web_arena_publications.published("live"), headers={"Cache-Control": "public, max-age=60"})
+        return JSONResponse(web_arena_publications.banded(await web_arena_publications.live_now()),
+                            headers={"Cache-Control": "no-store"})
+    return JSONResponse(web_arena_publications.banded(await web_arena_publications.published("live")),
+                        headers={"Cache-Control": "public, max-age=60"})
 
 
 class QuoteIn(BaseModel):
