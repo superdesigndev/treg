@@ -26,8 +26,9 @@ black/white. Wordmark is set in the site's `--mono` stack (SF Mono, 700).
 - **Banner content is centred and vertically tight** (~240px tall), so it
   survives X's mobile top/bottom crop and the avatar that overlaps bottom-left.
 - Wordmark PNGs are 2× with a real alpha channel — drop them on any background.
-- Colours are pure `#000000` / `#ffffff`. The brand colour set (clay `#e0703f`
-  on `#211d16`) lives in `src/treg/web/index.html`; these are the mono cut.
+- These monochrome assets use pure black (`#000000`) and white (`#ffffff`).
+  For interface colors, see [Color and themes](../../../design.md#6-color-and-themes).
+  For the v2 home palette, see the root variables in [home-v2.html](../../../src/treg/web/home-v2.html#L73-L81).
 
 Regenerate the PNGs from the SVGs with headless Chrome
 (`--headless --window-size=W,H --screenshot=out.png file://…`) — the repo has
