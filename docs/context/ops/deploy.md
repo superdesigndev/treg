@@ -350,6 +350,10 @@ stack while it is stopped, and `loop_stall_end` with the gap between heartbeats 
 seen in progress or not (`infra/loop_stall.py`). A stack with `stack_reliable: false` was taken
 after the GIL came back and does not name the holder.
 
+To learn which code uses a web worker's CPU, set `TREG_STACK_SAMPLE_AT` to a UTC start time and
+release before it; one worker then writes `stack_sample` lines for up to an hour
+([composition](../architecture/composition.md#lifespan)).
+
 ### Dashboard reports
 
 Team reports that aggregate whole windows of the audit and ledger tables (`/orgs/{id}/usage`,
