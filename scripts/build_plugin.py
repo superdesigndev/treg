@@ -626,7 +626,9 @@ def main() -> int:
     plugin_meta = {"version": OPENCLAW_VERSION, "description": OPENCLAW_DESCRIPTION}
     manifests = {
         "openclaw.plugin.json": {
-            "id": "treg", "name": "treg", **plugin_meta, "categories": ["integrations"],
+            "id": "treg", "name": "treg", **plugin_meta,
+            "homepage": PUBLIC_BASE, "privacyPolicyUrl": f"{PUBLIC_BASE}/privacy",
+            "termsOfServiceUrl": f"{PUBLIC_BASE}/terms", "categories": ["integrations"],
             "configSchema": {"type": "object", "additionalProperties": False, "properties": {}},
             "skills": ["./skills"],
             "mcpServers": {"treg": {**server, "transport": "streamable-http"}}},
