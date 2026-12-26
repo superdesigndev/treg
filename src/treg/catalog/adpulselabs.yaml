@@ -1,0 +1,409 @@
+provider: adpulselabs
+source:
+  docs: https://github.com/yun87457-web/adpulse-mcp-servers
+  openapi: null
+  curated: '2026-12-26'
+limits: "60 requests a minute per API prefix (burst 15); 12 concurrent requests globally and 3 per backend; 45s upstream timeout."
+pricing_url: https://github.com/yun87457-web/adpulse-mcp-servers
+defaults:
+  provenance: {source: docs, source_url: 'https://github.com/yun87457-web/adpulse-mcp-servers', checked: '2026-12-26', confidence: documented}
+  # Every HTTP 2xx gateway response counts as one billed call (empty lists included); non-2xx errors are free.
+  bill: {miss: charged}
+proposed_capabilities:
+  companies.ats.detect: "Detect which applicant tracking system and job-board slug a company uses"
+  web.extract.markdown: "Convert a public web page URL into clean Markdown"
+  stocks.screener.search: "Screen US public companies by financial filters"
+  stocks.insider-trades.list: "List insider trades"
+  stocks.filings.risk_diff: "Compare year-over-year changes in a US public company's 10-K Item 1A risk factors"
+proposed_people_data:
+  companies.ats.detect: false
+  web.extract.markdown: true
+  stocks.filings.risk_diff: false
+
+endpoints:
+  - id: adpulselabs.companies.jobs.search.workday
+    added: '2026-12-26'
+    capability: companies.jobs.search
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /workday/jobs
+    name: "Search Workday enterprise jobs"
+    summary: "Search open Workday job postings for one company or across 2,680+ indexed portals with salary, remote, location, recency and JD tech-stack filters."
+    note: "Pass either `company` or `searchAllCompanies=true`. Full JD text is returned when `includeDescription=true` and cached in the index."
+    input:
+      queryParams:
+        company: {type: string, required: false, note: "Company name, domain, or Workday URL; omit when searchAllCompanies is true", example: "nvidia"}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 2,680+ indexed Workday portals", example: false}
+        keywords: {type: string, required: false, note: "General keyword filter", example: "engineer"}
+        titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "staff"}
+        locations: {type: string, required: false, note: "Location substring or country filter", example: "US"}
+        remoteOnly: {type: boolean, required: false, default: false, note: "True returns remote postings only", example: false}
+        minSalaryUsd: {type: integer, required: false, min: 0, note: "Minimum USD annual salary", example: 150000}
+        mustMentionTech: {type: string, required: false, note: "Technology keyword required in the job description", example: "go"}
+        postedWithinDays: {type: integer, required: false, min: 1, note: "Return jobs posted within the last N days", example: 7}
+        includeDescription: {type: boolean, required: false, default: false, note: "True includes full job description text when available", example: false}
+        maxItems: {type: integer, required: false, default: 100, min: 1, max: 500, note: "Maximum postings to return", example: 10}
+    test_request:
+      queryParams: {company: "nvidia", maxItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate regardless of maxItems; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/workday-jobs-scraper
+
+  - id: adpulselabs.companies.ats.detect.workday
+    added: '2026-12-26'
+    capability: companies.ats.detect
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /workday/detect
+    name: "Detect a company's Workday career portals"
+    summary: "Resolve a company name, domain, or career URL to its verified Workday tenant, site slug, board URL and CXS API endpoint."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company name, domain, or Workday career URL", example: "nvidia"}
+    test_request:
+      queryParams: {company: "nvidia"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
+    miss: {when: {path: response.detected, op: equals, value: false}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/workday-jobs-scraper
+
+  - id: adpulselabs.companies.jobs.search.greenhouse
+    added: '2026-12-26'
+    capability: companies.jobs.search
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /greenhouse/jobs
+    name: "Search Greenhouse jobs across boards"
+    summary: "Search open Greenhouse postings for one board, specific job IDs, or across 5,640+ indexed boards with salary, remote, YC startup and application-question options."
+    note: "Pass `company`, `jobIds`, or `searchAllCompanies=true`."
+    input:
+      queryParams:
+        company: {type: string, required: false, note: "Greenhouse board slug, company domain, or company name", example: "stripe"}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 5,640+ indexed Greenhouse boards", example: false}
+        jobIds: {type: string, required: false, note: "Comma-separated Greenhouse job IDs for direct lookup", example: "8927168002"}
+        titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "engineer"}
+        remoteOnly: {type: boolean, required: false, default: false, note: "True returns remote roles only", example: false}
+        ycOnly: {type: boolean, required: false, default: false, note: "True limits results to Y Combinator startups", example: false}
+        minSalaryUsd: {type: integer, required: false, min: 0, note: "Minimum USD annual salary", example: 150000}
+        includeQuestions: {type: boolean, required: false, default: false, note: "True includes application form questions", example: false}
+        maxItems: {type: integer, required: false, default: 100, min: 1, max: 500, note: "Maximum postings to return", example: 10}
+    test_request:
+      queryParams: {company: "stripe", maxItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate regardless of maxItems; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/greenhouse-jobs-scraper
+
+  - id: adpulselabs.companies.ats.detect.greenhouse
+    added: '2026-12-26'
+    capability: companies.ats.detect
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /greenhouse/detect
+    name: "Detect a company's Greenhouse board slug"
+    summary: "Resolve a company name, domain, or slug to its live Greenhouse job-board slug, public URL, API URL and company firmographics."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company name, domain, or Greenhouse board slug", example: "stripe"}
+    test_request:
+      queryParams: {company: "stripe"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
+    miss: {when: {path: response.detected, op: equals, value: false}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/greenhouse-jobs-scraper
+
+  - id: adpulselabs.companies.jobs.search.ashby
+    added: '2026-12-26'
+    capability: companies.jobs.search
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /ashby/jobs
+    name: "Search Ashby startup jobs across boards"
+    summary: "Search open Ashby postings for one board or across 3,770+ indexed startup boards with salary, equity, remote, YC startup and application-question filters."
+    note: "Pass either `company` or `searchAllCompanies=true`."
+    input:
+      queryParams:
+        company: {type: string, required: false, note: "Ashby board slug, company domain, or company name", example: "ramp"}
+        searchAllCompanies: {type: boolean, required: false, default: false, note: "True searches all 3,770+ indexed Ashby boards", example: false}
+        titleKeywords: {type: string, required: false, note: "Job title keyword filter", example: "engineer"}
+        remoteOnly: {type: boolean, required: false, default: false, note: "True returns fully remote roles only and excludes hybrid roles", example: false}
+        hasEquity: {type: boolean, required: false, default: false, note: "True limits results to roles mentioning equity", example: false}
+        ycOnly: {type: boolean, required: false, default: false, note: "True limits results to Y Combinator startups", example: false}
+        minSalaryUsd: {type: integer, required: false, min: 0, note: "Minimum USD annual salary", example: 150000}
+        includeQuestions: {type: boolean, required: false, default: false, note: "True includes application form questions", example: false}
+        maxItems: {type: integer, required: false, default: 100, min: 1, max: 500, note: "Maximum postings to return", example: 10}
+    test_request:
+      queryParams: {company: "ramp", maxItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate regardless of maxItems; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/ashby-jobs-scraper
+
+  - id: adpulselabs.companies.ats.detect.ashby
+    added: '2026-12-26'
+    capability: companies.ats.detect
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /ashby/detect
+    name: "Detect a company's Ashby board slug"
+    summary: "Resolve a company name, domain, or slug to its live Ashby job-board slug, board URL, posting API URL and company metadata."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company name, domain, or Ashby board slug", example: "ramp"}
+    test_request:
+      queryParams: {company: "ramp"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
+    miss: {when: {path: response.detected, op: equals, value: false}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/ashby-jobs-scraper
+
+  - id: adpulselabs.companies.ats.detect
+    added: '2026-12-26'
+    capability: companies.ats.detect
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /rolesignal/detect
+    name: "Detect a company's ATS across 13 platforms"
+    summary: "Identify which of 13 ATS platforms a company uses (Ashby, Greenhouse, Lever, Workday, SmartRecruiters, BambooHR, Recruitee, Workable, Personio, Rippling, Gem, BreezyHR, Teamtailor) with its live board URL and open-role count."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company domain, work email, career URL, or ATS slug", example: "stripe.com"}
+    test_request:
+      queryParams: {company: "stripe.com"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unmatched 200 responses with detected=false count as one call, errors are free."}
+    miss: {when: {path: response.detected, op: equals, value: false}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/ats-jobs-hiring-intel
+
+  - id: adpulselabs.companies.jobs
+    added: '2026-12-26'
+    capability: companies.jobs
+    domain: jobs
+    scope: any_account
+    method: GET
+    path: /rolesignal/jobs
+    name: "List a company's open jobs across 13 ATS"
+    summary: "Fetch normalized open job postings for a company across 13 ATS platforms with USD salary normalization, remote flags, recency and keyword filters."
+    input:
+      queryParams:
+        company: {type: string, required: true, note: "Company domain, work email, career URL, or ATS slug", example: "stripe.com"}
+        keywords: {type: string, required: false, note: "Keyword filter across title and description", example: "engineer"}
+        remoteOnly: {type: boolean, required: false, default: false, note: "True returns remote roles only", example: false}
+        minSalaryUsd: {type: integer, required: false, min: 0, note: "Minimum USD annual salary", example: 150000}
+        postedWithinDays: {type: integer, required: false, min: 1, note: "Return jobs posted within the last N days", example: 30}
+        maxItems: {type: integer, required: false, default: 100, min: 1, max: 500, note: "Maximum postings to return", example: 10}
+    test_request:
+      queryParams: {company: "stripe.com", maxItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate regardless of maxItems; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/ats-jobs-hiring-intel
+
+  - id: adpulselabs.google.ads.transparency
+    added: '2026-12-26'
+    capability: google.ads.transparency
+    domain: advertising
+    scope: any_account
+    method: GET
+    path: /adpulse/search
+    name: "Search Google Ads Transparency creatives"
+    summary: "Search live Google Ads creatives by domain, brand, work email, Advertiser ID (AR...) or Transparency URL with region, format, platform, ad-text extraction and EU DSA reach disclosures."
+    input:
+      queryParams:
+        query: {type: string, required: true, note: "Domain, brand name, work email, Advertiser ID (AR...), or Google Ads Transparency URL", example: "shopify.com"}
+        region: {type: string, required: false, note: "Country code or macro (US, DE, EU, EEA)", example: "US"}
+        format: {type: string, required: false, enum: [ALL, TEXT, IMAGE, VIDEO], note: "Creative format filter", example: "ALL"}
+        platform: {type: string, required: false, note: "Comma-separated platforms: YOUTUBE, SEARCH, SHOPPING, MAPS, PLAY", example: "SEARCH"}
+        dateRangePreset: {type: string, required: false, enum: [LAST_7_DAYS, LAST_30_DAYS, LAST_90_DAYS, ANYTIME], note: "Active date range preset", example: "LAST_30_DAYS"}
+        sortBy: {type: string, required: false, enum: [LAST_ACTIVITY_DATE, IMPRESSIONS, REVENUE], note: "Result ordering", example: "LAST_ACTIVITY_DATE"}
+        includeDetails: {type: boolean, required: false, default: false, note: "True adds creative variations and EU DSA reach disclosures", example: true}
+        includeAdText: {type: boolean, required: false, default: false, note: "True extracts structured headline, description and click URLs", example: true}
+        politicalAds: {type: boolean, required: false, default: false, note: "True queries the political and election ads archive", example: false}
+        maxResults: {type: integer, required: false, min: 1, max: 50, note: "Maximum creatives returned", example: 5}
+    test_request:
+      queryParams: {query: "shopify.com", region: "US", maxResults: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate including ad text and EU DSA details; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/google-ads-transparency
+
+  - id: adpulselabs.companies.tech_stack
+    added: '2026-12-26'
+    capability: companies.tech_stack
+    domain: companies
+    scope: any_account
+    method: GET
+    path: /stackscope/scan
+    name: "Scan website tech stack, ad pixels and DNS SaaS"
+    summary: "Detect 220+ web technologies, static Google Tag Manager ad pixel IDs (Meta, Google Ads, TikTok, LinkedIn) and 70+ DNS-verified enterprise SaaS tools for a domain."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "Website domain, URL, or work email", example: "stripe.com"}
+        unpackGtm: {type: boolean, required: false, default: true, note: "True unpacks static GTM containers to surface hidden ad pixel IDs", example: true}
+        checkDns: {type: boolean, required: false, default: true, note: "True verifies enterprise SaaS tools via DNS records", example: true}
+        skipHttp: {type: boolean, required: false, default: false, note: "True runs a DNS-only SaaS check without fetching HTML", example: false}
+        checkAdsTxt: {type: boolean, required: false, default: false, note: "True also fetches and summarizes /ads.txt", example: false}
+    test_request:
+      queryParams: {domain: "stripe.com"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unreachable 200 responses count as one call, non-2xx errors are free."}
+    miss: {when: {any: [{path: response.items, op: empty}, {path: response.items.0.scanStatus, op: equals, value: "unreachable"}]}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/tech-stack-ad-pixels
+
+  - id: adpulselabs.companies.enrich
+    added: '2026-12-26'
+    capability: companies.enrich
+    domain: companies
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /sitebrief/enrich
+    name: "Enrich website contacts, socials, pricing and llms.txt"
+    summary: "Crawl a company website to extract public emails, E.164 phones, leadership names, 20 social links, live /pricing tiers, DNS MX/SPF providers and /llms.txt or Markdown briefs."
+    input:
+      queryParams:
+        domain: {type: string, required: true, note: "Company domain, website URL, or work email", example: "stripe.com"}
+        includePricing: {type: boolean, required: false, default: true, note: "True extracts live /pricing tier details", example: true}
+        includeLlmsTxt: {type: boolean, required: false, default: true, note: "True fetches /llms.txt summary", example: true}
+        includeMarkdown: {type: boolean, required: false, default: true, note: "True includes a clean Markdown company brief", example: true}
+        includeDns: {type: boolean, required: false, default: true, note: "True inspects MX and SPF email providers", example: true}
+        includePeople: {type: boolean, required: false, default: true, note: "True extracts leadership and team names from public pages", example: true}
+        maxPagesPerDomain: {type: integer, required: false, default: 4, min: 1, max: 6, note: "Maximum pages crawled per domain", example: 2}
+    test_request:
+      queryParams: {domain: "stripe.com", maxPagesPerDomain: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate; 200 nothing_found or dns_error responses count as one call, non-2xx errors are free."}
+    miss: {when: {path: response.status, op: in, value: [nothing_found, dns_error]}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/website-contacts-pricing-intel
+
+  - id: adpulselabs.web.extract.markdown
+    added: '2026-12-26'
+    capability: web.extract.markdown
+    domain: extract
+    people_data: true
+    scope: any_account
+    method: GET
+    path: /sitebrief/markdown
+    name: "Convert any public URL into clean Markdown"
+    summary: "Fetch a public HTTP or HTTPS webpage and convert its main content into clean Markdown with page title, HTTP status code and word count."
+    note: "Non-existent hosts return HTTP 400 or 424. Pages whose target returns HTTP 404 still return 200 with `statusCode: 404` and the rendered text."
+    input:
+      queryParams:
+        url: {type: string, format: url, required: true, note: "Public HTTP or HTTPS webpage URL", example: "https://example.com"}
+    test_request:
+      queryParams: {url: "https://example.com"}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate; non-2xx fetch errors are free."}
+    bill: {miss: free}
+    miss:
+      status: [400]
+      when: {path: response.error, op: contains, value: "no such host"}
+      ok_when: {path: response.wordCount, op: equals, value: 0}
+      means: "The target host could not be resolved or returned no readable text."
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/website-contacts-pricing-intel
+
+  - id: adpulselabs.stocks.company.profile
+    added: '2026-12-26'
+    capability: stocks.company.profile
+    domain: stocks
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /sec/ticker/{symbol}
+    name: "Single-call SEC EDGAR ticker dossier"
+    summary: "Get a US public company's SEC EDGAR dossier in one call: issuer metadata, latest normalized XBRL financials, recent Form 8-K events and recent Form 4 insider activity."
+    input:
+      pathParams:
+        symbol: {type: string, required: true, note: "US stock ticker symbol or SEC CIK", example: "AAPL"}
+    test_request:
+      pathParams: {symbol: "AAPL"}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; unknown ticker 404 responses are free."}
+    bill: {miss: free}
+    miss: {status: [404], means: "No US public company matches this ticker or CIK in SEC EDGAR."}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/sec-edgar-funding-insider
+
+  - id: adpulselabs.stocks.screener.search
+    added: '2026-12-26'
+    capability: stocks.screener.search
+    domain: stocks
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /sec/screener
+    name: "Screen US public companies via SEC XBRL Frames"
+    summary: "Rank US public companies by official SEC XBRL Frames metrics (revenue, net income, R&D, assets, cash, debt, operating cash flow, capex, EPS) for a calendar period."
+    input:
+      queryParams:
+        metric: {type: string, required: true, enum: [revenue, net_income, rd, assets, cash, debt, ocf, capex, eps], note: "Financial metric to rank by", example: "revenue"}
+        period: {type: string, required: true, note: "SEC calendar frame such as CY2025 or CY2024Q4", example: "CY2025"}
+        maxResults: {type: integer, required: false, min: 1, max: 50, note: "Maximum ranked companies to return", example: 3}
+    test_request:
+      queryParams: {metric: "revenue", period: "CY2025", maxResults: 3}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate; missing-frame 400 responses are free."}
+    bill: {miss: free}
+    miss:
+      status: [400]
+      when: {path: response.error, op: contains, value: "no SEC XBRL frame data found"}
+      ok_when: {path: response.items, op: empty}
+      means: "No SEC XBRL frame data exists for this metric and period."
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/sec-edgar-funding-insider
+
+  - id: adpulselabs.companies.funding.feed
+    added: '2026-12-26'
+    capability: companies.funding.feed
+    domain: funding
+    people_data: false
+    scope: any_account
+    method: GET
+    path: /sec/funding
+    name: "Search SEC Form D startup funding rounds"
+    summary: "Search recent US private financing rounds from SEC Form D filings with SPV and pooled-fund exclusion, lookback window and minimum USD sold filters."
+    input:
+      queryParams:
+        days: {type: integer, required: false, min: 1, note: "Lookback window in days", example: 7}
+        minAmountSoldUsd: {type: number, required: false, min: 0, note: "Minimum USD amount sold", example: 1000000}
+        excludeFunds: {type: boolean, required: false, default: true, note: "True excludes pooled investment funds", example: true}
+        excludeSpvs: {type: boolean, required: false, default: true, note: "True excludes special purpose vehicles", example: true}
+        maxResults: {type: integer, required: false, min: 1, max: 50, note: "Maximum Form D filings to return", example: 10}
+    test_request:
+      queryParams: {days: 30, maxResults: 2}
+    price: {value: '0.0005', currency: USD, per: 1, unit: call, note: "Flat per-call rate; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/sec-edgar-funding-insider
+
+  - id: adpulselabs.stocks.insider-trades.list
+    added: '2026-12-26'
+    capability: stocks.insider-trades.list
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /sec/insiders
+    name: "Search SEC Form 4 insider trades"
+    summary: "Search VWAP-consolidated SEC Form 4 executive and director trades by ticker and lookback window with open-market and Rule 10b5-1 plan filters."
+    input:
+      queryParams:
+        tickers: {type: string, required: false, note: "Comma-separated US stock tickers", example: "AAPL"}
+        days: {type: integer, required: false, min: 1, note: "Lookback window in days", example: 30}
+        openMarketOnly: {type: boolean, required: false, default: true, note: "True keeps open-market P and S transaction codes only", example: true}
+        exclude10b51: {type: boolean, required: false, default: true, note: "True excludes pre-scheduled Rule 10b5-1 trading plan transactions", example: true}
+        maxResults: {type: integer, required: false, min: 1, max: 50, note: "Maximum consolidated trades to return", example: 10}
+    test_request:
+      queryParams: {tickers: "AAPL", days: 90, maxResults: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/sec-edgar-funding-insider
+
+  - id: adpulselabs.stocks.filings.risk_diff
+    added: '2026-12-26'
+    capability: stocks.filings.risk_diff
+    domain: stocks
+    scope: any_account
+    method: GET
+    path: /sec/risk-diff
+    name: "Diff year-over-year 10-K Item 1A risk factors"
+    summary: "Compute a deterministic year-over-year diff of a US public company's SEC Form 10-K Item 1A risk factors, listing added, removed and edited risk paragraphs."
+    input:
+      queryParams:
+        tickers: {type: string, required: true, note: "US stock ticker symbol", example: "AAPL"}
+        maxDiffItems: {type: integer, required: false, min: 1, note: "Maximum changed risk-factor paragraphs to return", example: 10}
+    test_request:
+      queryParams: {tickers: "AAPL", maxDiffItems: 2}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: "Flat per-call rate; empty 200 lists count as one call, errors are free."}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://github.com/yun87457-web/adpulse-mcp-servers/tree/main/sec-edgar-funding-insider

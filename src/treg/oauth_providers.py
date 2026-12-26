@@ -5094,6 +5094,42 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+ADPULSELABS = OAuthProvider(
+    service="adpulselabs",
+    display_name="AdPulse Labs",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your AdPulse Labs X-Treg-Secret key",
+    token_header="X-Treg-Secret",
+    token_format="{secret}",
+    setup_url="https://github.com/yun87457-web/adpulse-mcp-servers",
+    setup_action_label="Get your AdPulse Labs API key",
+    setup_steps=(
+        "Review the eight AdPulse Labs APIs and docs at github.com/yun87457-web/adpulse-mcp-servers.",
+        "Copy your AdPulse Labs gateway API key (or request a dedicated X-Treg-Secret key from ops@adpulselabs.dev) and paste it here.",
+    ),
+    setup_note=(
+        "Direct per-call USD pricing: $0.0005 for ATS/tech detection, SEC ticker dossiers and "
+        "Form D funding searches; $0.001 for ATS job searches, Google Ads transparency, website "
+        "enrichment, Markdown extraction and SEC screener/insider/risk-diff endpoints. Non-2xx "
+        "errors are free. Connection verification calls GET /workday/detect without parameters, "
+        "which returns 400 for a valid key and 401 for an invalid key at no charge."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Browserless Go APIs for Workday, Greenhouse, Ashby and 13-ATS jobs, Google Ads "
+        "transparency, tech stacks and ad pixels, website enrichment/Markdown, and SEC EDGAR filings."
+    ),
+    base_url="https://api.openagentgateway.shop",
+    docs_url="https://github.com/yun87457-web/adpulse-mcp-servers",
+    # GET /workday/detect without `company` returns a free 400 for a valid key and 401 for an invalid key.
+    probe_path="/workday/detect",
+    probe_reject_statuses=(401, 403),
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5116,7 +5152,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
-        INFLUENCERSCLUB, LEEWOU, VILLAGE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE, ADPULSELABS,
         # Places: intent-scored local search
         ATLY,
         # Market data API-key providers
