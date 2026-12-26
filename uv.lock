@@ -107,6 +107,20 @@ wheels = [
 ]
 
 [[package]]
+name = "alembic-gauntlet"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "alembic" },
+    { name = "pytest" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/33/8b/8340f0ec69e19957087d72dc5cc28166024983d7bc6aa1422ddbb3a569b4/alembic_gauntlet-0.5.0.tar.gz", hash = "sha256:4461b1345ac655734c5b4adf152c853e5d78e1ca4ebe512b4c130aa8fddd91b8", size = 23978, upload-time = "2026-12-17T20:57:55.212Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/26/d5/54441c7033e8ae878c37ac752ea5f258a8024ec2d9414927161394d4685a/alembic_gauntlet-0.5.0-py3-none-any.whl", hash = "sha256:8fdb905d02014718ac205e38ece40d95048ebf52193d4242dfb76b18242e04eb", size = 31399, upload-time = "2026-12-17T20:57:53.872Z" },
+]
+
+[[package]]
 name = "annotated-doc"
 version = "0.0.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1990,6 +2004,7 @@ server = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "alembic-gauntlet" },
     { name = "import-linter" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -2031,6 +2046,7 @@ provides-extras = ["server", "proxy"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "alembic-gauntlet", specifier = ">=0.5.0" },
     { name = "import-linter", specifier = ">=2.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
