@@ -553,12 +553,12 @@ async def own_connection_session(connect_timeout_s: float, statement_timeout_s: 
 
 
 @asynccontextmanager
-async def own_connection(url, **server_settings: str) -> AsyncIterator:
-    """An AUTOCOMMIT connection to `url` of its own, opened outside every pool with these session
+async def own_connection(**server_settings: str) -> AsyncIterator:
+    """An AUTOCOMMIT connection to `database_url` of its own, opened outside every pool with these session
     settings and closed after: for a statement that cannot run in a transaction block (`DETACH
     PARTITION ... CONCURRENTLY`), so `SET LOCAL` cannot bound it, and no pooled connection (or a
-    transaction pooler in front of one) may carry its settings to another statement."""
-    engine = create_async_engine(url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
+    transaction pooler in front of one, which refuses such settings) may carry them to another statement."""
+    engine = create_async_engine(_db_url, poolclass=NullPool, isolation_level="AUTOCOMMIT",
                                  connect_args={"server_settings": server_settings})
     try:
         async with engine.connect() as connection:

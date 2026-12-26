@@ -302,7 +302,8 @@ against a real server.
 `TREG_API_DATABASE_URL` and `TREG_BACKGROUND_DATABASE_URL` send the API and background pools
 through a transaction-pooling PgBouncer in front of the same database. The admin pool, the read
 pool (PgBouncer refuses its `default_transaction_read_only` startup parameter), migrations
-(`maintenance.py` reads `_db_url`) and a job's run lock (`only_one_run`) keep `TREG_DATABASE_URL`;
+(`maintenance.py` reads `_db_url`), a job's run lock (`only_one_run`) and the drop of expired
+call record weeks (`own_connection`) keep `TREG_DATABASE_URL`;
 `own_connection_session` follows the API pool's URL. Startup (`verify_pooler_databases`) refuses
 either URL when it reaches another database, role, schema or server, or when asyncpg's prepared
 statements reach the server under their own names: asyncpg prepares every statement, so the pooler
@@ -735,6 +736,268 @@ an S3-compatible bucket served publicly) and `TREG_CLI_MIRROR_BASE_URL` naming w
 `cli/v{version}` is served; copy any release published before with the `CLI mirror` workflow, and
 name a version on a channel only once its copy is there.
 
+## Swapping the call record table
+
+Alembic `0169` makes `callrecord` a table partitioned by week with 64-bit ids (PostgreSQL 14 or
+newer; nothing to do on SQLite). A table of up to a million ids is copied during the upgrade, and an
+upgrade as usual is all it takes. For a larger one follow the steps below in order: the last two days
+are copied ahead, and ClickHouse ([old calls](../architecture/old-calls.md)) answers for everything
+older. Each step has a **stop**: if it is true, do not go on. Until step 14
+nothing has changed for anybody, and waiting a day costs nothing. S is the UTC day of the swap, whatever
+day a step is done on; when the swap moves, S moves, and so do steps 5 and 6. Why each step is there:
+[data model](../architecture/data-model.md), "weekly partitions and a 64-bit id".
+
+**Days before**
+
+1. `TREG_CALLRECORD_RETENTION_DAYS` is 0 everywhere, and stays 0. Every process, workers and crons
+   included, runs a build that has `0167` and
+   - whose `find-call-data` and `erase-call-data` read ClickHouse too
+     ([archive](../architecture/archive.md), "Erasing specific call data"): others would miss calls that
+     are only there;
+   - whose `spend rollup` and `catalog stats` leave a day alone that `callrecord` does not hold whole
+     ([data model](../architecture/data-model.md), "`callrecord` can begin later"). Others, still running
+     after the swap or run again by a rollback, would book right charges to no key, for good.
+
+   **Stop** if one does not. Release that first, without `0169`. Prepare the build of "Going back" too.
+2. Old calls are on, and every process has the same `TREG_OLD_CALLS_*`, the one that runs
+   `python -m treg upgrade` included. `TREG_OLD_CALLS_AFTER_DAYS` is 1 until step 19, later on day S. That changes what is
+   read at once, so first run `treg-worker admin old-calls-check` in a process of its own with the
+   settings to come. **Stop** if it exits other than 0 or prints `calls: 0`. It compares samples, and not
+   `hit`, `verdict` or error evidence: the job that fills ClickHouse must have compared every day but the
+   last two whole, with all columns it syncs, and found it equal. After the swap this database has no older
+   day to compare with. At each UTC midnight one more day is read from ClickHouse only: with a line of 1, on
+   Sunday 00:00 UTC every call before Saturday 00:00 UTC. **Stop** if the job has not brought all rows of the
+   day that is handed over by then. A late `hit`, `verdict` or charge need not be
+   there yet: the job reads the day again after it, the swap waits for that (step 7), and the next time it
+   reads the day it corrects the few that land later still. Error evidence is not synced at all: step 20.
+   Without old calls the upgrade wants every call copied: step 5 with as many days as there are. Do not
+   turn old calls off after the swap: nothing else answers for the calls left behind.
+3. As the role that will run the upgrade, and as the one that runs the backfill:
+
+   ```sql
+   SELECT relname, pg_get_userbyid(relowner), pg_has_role(relowner, 'USAGE')
+   FROM pg_class WHERE relname IN ('callrecord', 'callrecord_partitioned', 'callrecord_id_seq');
+   SELECT has_schema_privilege(current_schema(), 'CREATE'), pg_has_role('pg_read_all_stats', 'USAGE');
+   SELECT seqcache FROM pg_sequence WHERE seqrelid = 'callrecord_id_seq'::regclass;
+   ```
+
+   As the role that runs maintenance, which is the `usage rollup` cron and the release tasks: it makes a
+   table for each coming week and attaches it, so it needs more than to read and write. With
+   `callrecord_partitioned` for `T`, this must run without an error and leaves nothing behind:
+
+   ```sql
+   BEGIN; SET LOCAL lock_timeout = '3s';
+   CREATE TABLE callrecord_try (LIKE T INCLUDING DEFAULTS);
+   ALTER TABLE T ATTACH PARTITION callrecord_try FOR VALUES FROM ('2099-01-05') TO ('2099-01-12');
+   ROLLBACK;
+   ```
+
+   As the role the servers and workers run as:
+
+   ```sql
+   SELECT t, p, has_table_privilege(t, p) FROM unnest(ARRAY['callrecord', 'callrecord_partitioned']) t,
+     unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p;
+   SELECT has_sequence_privilege('callrecord_id_seq', 'USAGE');
+   ```
+
+   **Stop** unless the three have one owner, `seqcache` is 1, everything else is true and the maintenance
+   role could attach a week: a first `usage rollup` passes without that, since the weeks are there, and
+   fails when the next one is due. After a change
+   of `seqcache` every session that writes call records must reconnect.
+4. `\d+ callrecord` shows no trigger or publication of your own, and no view reads the table:
+   `SELECT DISTINCT r.ev_class::regclass FROM pg_depend d JOIN pg_rewrite r ON r.oid = d.objid WHERE d.refobjid = 'callrecord'::regclass`
+   finds none. `callrecord_partitioned` has every index of `callrecord`, and this finds none:
+   `SELECT indexrelid::regclass FROM pg_index WHERE NOT (indisvalid AND indisready) AND indrelid::regclass::text LIKE 'callrecord%'`.
+   Free disk is several times the size of the days to copy with their indexes. **Stop** if not: a view or
+   trigger would stay on the old table, and the upgrade refuses a missing index.
+5. Every call from day S - 2, 00:00 UTC, on must be copied: two whole days and the day of the swap.
+   Run `treg-worker admin callrecord-backfill --days N`. N counts back from the moment the run starts, so
+   it is 1 on day S - 2, 2 on day S - 1 and 3 on day S; more does no harm. It writes a multiple of the
+   rows' size to the WAL, which a replication slot or a replica that is behind keeps on disk. Run it
+   again each day until the release: that copies what was written since. `--max-replica-lag S` makes it
+   wait for the read replica. It can run from a checkout of the release that has `0169`, before that is
+   deployed. **Stop** if a run does not end with `done: true`: run it again, and look at `waiting` (a
+   session with a long transaction, or one that hides it with `track_activities` off) or `refused` (says why).
+6. After each run, and again on day S, look at the newest calls that are not copied:
+
+   ```sql
+   SELECT max(created_at) FROM (SELECT created_at FROM callrecord
+     WHERE id < (SELECT min(id) FROM callrecord_partitioned) ORDER BY id DESC LIMIT 100000) t;
+   ```
+
+   It must be before 23:00 UTC of day S - 3 (ids and times do not rise in the same order, hence the
+   hour). No answer means that every call is copied, or none. Compare it with day S, never with today, and
+   do not take `done: true` for it: that says the run reached N days before its own start. A first run that was cut off on day S - 2 and is
+   run again a day later with the same N ends with `done: true` and lacks the first hours of S - 2.
+   **Stop** if it is later: run the backfill with the N of today from step 5, or one more if that was the
+   N. It goes on below what is there and copies nothing twice. The upgrade refuses too when a day is
+   missing, but not when only the last hour of S - 3 is in doubt; step 19 would then have to wait a day.
+
+**Right before the release**, in a quiet hour
+
+7. The job that fills ClickHouse has ended today's reread of day S - 2, and all columns it syncs compare
+   equal: from midnight until then ClickHouse shows late values as they were. The few that land after it
+   are corrected by the next reread and are no reason to wait.
+   The last `catalog stats`, `spend rollup` and `usage rollup` each printed `caught_up: true`, and none was
+   held up by the replica. This finds three rows, all true, and 0:
+
+   ```sql
+   SELECT 'spend', EXISTS (SELECT 1 FROM apikeyspendcursor WHERE id = 'ledger' AND caught_up_at IS NOT NULL)
+   UNION ALL SELECT 'usage', EXISTS (SELECT 1 FROM callusagecursor WHERE id = 'callrecord' AND caught_up_at IS NOT NULL)
+   UNION ALL SELECT 'catalog', EXISTS (SELECT 1 FROM endpointstatcursor WHERE id = 'callrecord' AND caught_up_at IS NOT NULL);
+   SELECT count(*) FROM endpointstatdirty WHERE day < to_char(now() AT TIME ZONE 'UTC' - interval '2 days', 'YYYY-MM-DD');
+   ```
+
+   **Stop** if not: counts of days that are not copied whole can no longer be worked out. The upgrade
+   refuses while one of the four is not so. Never delete a cursor or a marker to get past it, nor add one.
+
+   That last count need not reach 0 by itself. `catalog stats` gives one endpoint and day 10 s, and a
+   large one fails every time. Then shortly before the release:
+   - Pause the `catalog stats` cron, let its run end, and wait a minute: a day that just failed is not
+     tried again sooner. A cron run beside this one would wait for its lock, count that as a failure, and
+     put off days that this run then skips.
+   - In a process of its own:
+     `treg-worker catalog stats --bucket-timeout-seconds 180 --max-repair-seconds 3600 --max-dirty-buckets 200`.
+   - Look at the count again, and run it again until it is 0. A run that exits 0 with `repair_failed: 0`
+     can still leave old days: it takes no more than its number of days and its time, in the order they
+     fell due and not the oldest first. With `repair_failed` above 0 wait a minute and give the next run a
+     longer bucket timeout. `repair_pending` counts later days too, which can still be repaired after the
+     swap and get new markers all the time: only the count decides. Start the cron again only in step 17.
+
+   What that run holds up, for as long as it lasts: it locks the row of `endpointstatcursor` while it counts
+   one endpoint and day, so for up to the bucket timeout at a time. Only another `catalog stats` waits for
+   that row, without a limit; calls, audit rows and all readers of the catalog do not. An audit correction
+   of the very day it writes waits for that short write only. New calls are not folded meanwhile, and after
+   two hours without a fold the catalog shows reliability as unmeasured, so end it before then. Each count
+   is also one open transaction and a large read on the primary: vacuum cannot clean up behind it, and
+   the backfill, `tagspend rollup` and the upgrade wait for it. Let it end before step 11.
+8. If `TREG_API_DATABASE_URL` is set, first check the connection budget the processes log at startup
+   against `max_connections`: the API pool needs direct connections for now. Then unset it and release
+   that alone. **Stop** while a process with the old value still runs.
+9. Pause the crons that read `callrecord` (rollups, insights, purges, reports), and hold every other
+   release and migration.
+10. No VACUUM of `callrecord` or `callrecord_w*` that was started by hand or prevents wraparound runs:
+    `SELECT relid::regclass, phase FROM pg_stat_progress_vacuum`. **Stop** and let it end. An ordinary
+    autovacuum is cancelled by the upgrade.
+11. No old transaction is open:
+    `SELECT pid, usename, state, xact_start FROM pg_stat_activity WHERE backend_type = 'client backend' AND (xact_start < now() - interval '1 minute' OR state = 'disabled')`.
+    **Stop** while a row stays: the upgrade would wait for it and refuse.
+12. Run the backfill again now, right before the release and however recent the last run is, without
+    `--max-seconds`. When step 6 is met, `--days 1` is enough: it copies what is new, and more days would only
+    copy older calls that nothing needs. Take a checkout of the release that has `0169`, which also
+    checks what the upgrade's role needs. **Stop** unless it prints `phase: before_swap` and `done: true`,
+    the answer of step 6 still holds, and no other backfill runs. Then go on at once. The upgrade refuses
+    when more than 5,000,000 ids were written since the highest id that is copied, `copied_upto`. A run
+    copies up to the highest id at its own start, so the calls written while it ran count too: a run of an
+    hour has used up an hour of them when it ends. `SELECT max(id) - (obj_description('callrecord_partitioned'::regclass,
+    'pg_class')::json ->> 'copied_upto')::bigint FROM callrecord` says how many are used. At R ids a second the rest
+    lasts (5,000,000 - used) / R seconds, build and queue included. **Stop** if that is not enough, and run it again:
+    a second run right after the first has little to copy and ends soon.
+
+    **Stop** also if the UTC day ends before step 19 can be done: see there.
+
+**The release**
+
+13. Release. `python -m treg upgrade` copies what was written since (minutes, no lock), then tries for
+    at most two minutes to get its lock. All it does with the lock is one statement that PostgreSQL ends
+    after three seconds, whatever happens to the process that sent it; audit rows wait in memory meanwhile.
+14. If it refused, was cut off, or a later part of the release failed, ask the database, not the log:
+
+    ```sql
+    SELECT (SELECT relkind FROM pg_class WHERE oid = 'callrecord'::regclass) AS live,
+           (SELECT version_num FROM alembic_version) AS revision, to_regclass('callrecord_legacy') AS legacy;
+    ```
+
+    | live | revision | legacy | what it means |
+    |---|---|---|---|
+    | `r` | `0168` | none | Not swapped; the old code goes on serving and nothing copied is lost. Do what the message says and start again at step 10. |
+    | `p` | `0168` | there | Swapped, not stamped yet. Run `python -m treg upgrade` of the same release again: it only stamps. |
+    | `p` | `0169` | there | Swapped. If a later part of the release failed, repair that and release again. |
+
+    **Stop** at any other answer, and change nothing. **Stop** after a refusal that says for how long the lock
+    was held, or the second refusal of any kind in one hour: start the crons again and choose another day.
+
+**After**
+
+15. New calls arrive: `SELECT id, created_at FROM callrecord ORDER BY id DESC LIMIT 1`, twice, some
+    seconds apart, moves. In the logs, "cached statement plan is invalid" once per connection and
+    statement is expected; the same one again and again, or dropped audit rows, are not. **Stop** and go
+    to "Going back" if calls do not arrive.
+16. No call was left behind or copied twice. On the primary, `SELECT pg_current_wal_lsn()`; go on once
+    `pg_last_wal_replay_lsn()` on the replica has passed it. Then, on the replica, `:from` is the first id
+    of the first whole day that was copied, `:to` the highest id of `callrecord_legacy`. In steps of a few
+    hundred thousand ids (`:a` to `:b`), all three are 0:
+
+    ```sql
+    SELECT count(*) FILTER (WHERE n.id IS NULL) AS missing,
+           count(*) FILTER (WHERE (n.hit, n.verdict, n.cost_charged_micro)
+                              IS DISTINCT FROM (o.hit, o.verdict, o.cost_charged_micro)) AS other_values
+    FROM callrecord_legacy o LEFT JOIN callrecord n ON n.id = o.id AND n.created_at = o.created_at
+    WHERE o.id >= :a AND o.id < :b;
+    SELECT count(*) - count(DISTINCT id) AS twice FROM callrecord WHERE id >= :a AND id < :b;
+    ```
+
+    A call missing from the new table can count in `other_values` too. A late value written after the swap is
+    only in `callrecord`: such a call has a task with `asynctaskrecord.completed_at` after the swap, or less
+    than an hour before. An id only in `callrecord` belongs to a write after the swap. A team or call erased
+    since is gone from both. **Stop** at any other difference: keep `callrecord_legacy`, and never copy by hand.
+17. Start the crons. **Stop** if one runs a build without what step 1 asks for. The next `usage rollup`
+    exits 0 without "callrecord partition upkeep failed". That is no proof that its role can add a week:
+    the next four are there. Run the statements of step 3 as that role, with `callrecord` for `T`; neither
+    a call nor a reader waits for them. **Stop** at an error and repair the role within four weeks, or
+    audit rows are refused.
+18. Only if step 8 unset it: make the pooler open new server connections, since it keeps prepared
+    statements that PostgreSQL now refuses for good. On the PgBouncer admin console run
+    `RECONNECT`, wait a minute, then `SHOW SERVERS`. **Stop** while a server of any pool of this database has
+    `close_needed` 1 or a `connect_time` before the `RECONNECT`. Without a console, restart the pooler.
+    Then set `TREG_API_DATABASE_URL` back, release, and read a call and make one, some ten times each: if
+    "cached statement plan is invalid" repeats, unset it again.
+19. On day S, before the next UTC midnight, set `TREG_OLD_CALLS_AFTER_DAYS` to 2 for every process. With 1,
+    each midnight hands a day to ClickHouse that ended only a day ago, and calls whose task ended late show
+    their old charge and verdict until that day has been read again. The new table is whole from day S - 2,
+    which is exactly the line of 2 days, so no midnight passes with 1. Not before the swap: the upgrade
+    would ask for a day more. First, both of these must be so, the second on the replica:
+
+    ```sql
+    SELECT obj_description('callrecord'::regclass, 'pg_class')::json ->> 'whole_from';
+    SELECT max(created_at) FROM (SELECT created_at FROM callrecord_legacy
+      WHERE id < (SELECT min(id) FROM callrecord) ORDER BY id DESC LIMIT 100000) t;
+    ```
+
+    `whole_from` is at or before the day that lies the new number of days before today, and the second is
+    before `whole_from`. **Stop** if not: calls between would be on neither side. Leave the line at 1 until
+    the next day; nothing is lost, only late values show late for one more night. While processes restart,
+    some read day S - 2 here and some there: both have it.
+    On later days it can go up by one a day, so 3 from day S + 1 on, and no further than the first
+    condition allows. ClickHouse must go on filling as before.
+20. Keep `callrecord_legacy` until every row in it has been compared with ClickHouse. Nothing here drops it
+    or reads it for a user. An erasure by call and a team deletion still reach it. But its error evidence is
+    in no other place: ClickHouse has none of any call, so look here for what a call before `whole_from`
+    failed with, by its `call_ref`. `find-call-data` does not look here either: until the evidence window has passed, search
+    `error_request` and `error_response` of the team's rows there by hand for each value that is asked about,
+    and add the `call_ref` of each hit to the erasure.
+
+Retention stays off after the last step too: a dropped week does not note yet from when on the table is
+whole, so the partition upkeep refuses it.
+
+**Going back**
+
+- Before step 14 there is nothing to undo. To give the copy up, also before a build older than `0165`
+  runs: stop the backfill, then
+  `TRUNCATE callrecord_partitioned; COMMENT ON TABLE callrecord_partitioned IS NULL;`. Alembic `0164`
+  changed the type of the rollup cursors: if processes of the build before it linger behind a
+  transaction pooler, recycle its server connections as in step 18.
+- After it, code only, and forward: a build prepared before the release that reverts what is wrong and
+  keeps
+  - the revision file `0169`: `python -m treg upgrade` of a build without it refuses the database;
+  - the 64-bit `CallRecord.id` and the lookup of a call by a numeric id past 32 bits (`call_history.result`);
+  - the partition upkeep of that release (`call_record_partitions`), or audit rows are refused once the
+    weeks that exist have passed;
+  - all that step 1 asks for, and the same `TREG_OLD_CALLS_*`.
+
+  The build of step 1 itself is no such build. Never run the downgrade on a large table: it copies every
+  row back under a lock that blocks every audit insert, and fails once an id has passed the 32-bit range.
+
 ## Audit, archive and spool back-pressure
 
 `audit.record_call` enqueues rows off the request path; one batching writer per process drains them
@@ -857,32 +1120,21 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   when R2 writes are on. Objects of deleted rows go in a later run, once
   `TREG_ARCHIVE_RETENTION_OBJECT_GRACE_S` (900 s) has passed ([archive](../architecture/archive.md),
   "Row retention").
-- **`admin old-calls-check`**: by hand, before `callrecord` drops rows that ClickHouse is to serve
+- **`admin old-calls-check`**: by hand, before `callrecord` drops, or its swap leaves behind, rows
+  that ClickHouse is to serve
   ([old calls](../architecture/old-calls.md#before-the-rows-are-dropped-here)).
 - **`admin purge-evidence`** and **`admin purge-ad-clicks`**: daily. Without them expired rows stop
   being shown or read but stay in the database.
-- **Call record partitions** (PostgreSQL). `usage rollup` creates the coming week partitions of a
-  partitioned `callrecord` before it folds, and every release does the same; while `callrecord`
-  is the plain table both are no-ops. A `usage rollup` run whose partition upkeep failed still
-  folds, logs "callrecord partition upkeep failed" as an error and exits 1, so alert on either.
-  `admin callrecord-partitions` does only that step. `admin callrecord-backfill --days N` copies
-  call records into `callrecord_partitioned` beside live traffic and resumes when run again
-  (`--max-replica-lag S` waits while the replica is more than `S` seconds behind, and refuses
-  with exit 2 when the read pool reaches no replica); it needs only
-  the database, not `verify_db()`. Until the swap, a migration that adds a column or an index to
-  `callrecord` must add it to `callrecord_partitioned` too, and `TREG_API_DATABASE_URL` stays unset
-  (the readers that return a call record id must not sit behind a pooler when its type changes)
-  ([data model](../architecture/data-model.md), "preparing weekly partitions and a 64-bit id").
-  Around the copy:
-  - Start it only when every process, workers and crons included, runs a build that knows the
-    copies: an older one deletes a team, erases call data or purges evidence in `callrecord` alone.
-  - Before rolling back past that build, stop the copy and empty it with its progress note:
-    `TRUNCATE callrecord_partitioned; COMMENT ON TABLE callrecord_partitioned IS NULL;`.
-  - Prefer no `--max-seconds`. Every run first rescans the overlap below the last copied id
-    (`COMMIT_MARGIN`); a limit shorter than that rescan, pauses included, never gets further.
-  - Alembic 0164 changes the type of the rollup cursors. If processes of the build before it linger
-    behind a transaction pooler, their cursor reads keep failing on the pooler's old prepared
-    statements: recycle its server connections (PgBouncer: `RECONNECT`), after a rollback too.
+- **Call record partitions** (PostgreSQL). `usage rollup` creates the coming week partitions of
+  `callrecord` before it folds, and every release does the same, so a deployment needs one of the
+  two at least once every four weeks; without a partition for the week, audit rows are refused
+  and logged. A `usage rollup` run whose partition upkeep failed still folds, logs
+  "callrecord partition upkeep failed" as an error and exits 1, so alert on either. The upkeep
+  also runs `ANALYZE` on the partitioned table when its row estimate falls below 90 % of its
+  partitions' (autovacuum never analyzes a partitioned parent).
+  `admin callrecord-partitions` does only that step. `TREG_CALLRECORD_RETENTION_DAYS`
+  must stay 0 for now: on the partitioned table the same step refuses it. The upgrade that partitions a large table is a procedure of
+  its own: "Swapping the call record table", below.
 - **`hub check`** runs each live [hub](../architecture/hub.md) tool's `check.json` as its maker
   (spending the maker's balance); health is derived from the last three runs.
 - **`jev xboost`** needs `TREG_JEV_TREG_TOKEN` (a member token, so its spend is an ordinary bill) and

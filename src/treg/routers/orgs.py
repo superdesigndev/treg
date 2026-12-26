@@ -7,12 +7,12 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import analytics, crypto, email as email_sender, health, localrun
+from .. import analytics, audit, crypto, email as email_sender, health, localrun
 from .. import oauth_providers
 from .. import providers as _providers
 from ..application import call_record_partitions, call_usage, key_spend
@@ -1082,8 +1082,12 @@ async def list_agents(
     # One EXISTS per agent: a DISTINCT over (org_id, user_email) reads every call each agent ever
     # made, because Postgres before 18 cannot skip-scan to the next email.
     seen = set((await db.execute(
-        select(User.email).where(User.email.in_(agent_emails), select(CallRecord.id).where(
-            CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists())
+        select(User.email).where(User.email.in_(agent_emails), or_(
+            select(CallRecord.id).where(
+                CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists(),
+            # Calls from before `callrecord` begins are still counted by day.
+            select(CallUsageDay.day).where(
+                CallUsageDay.org_id == org_id, CallUsageDay.user_email == User.email).exists()))
     )).scalars().all()) if agent_emails else set()
     out: list[dict] = []
     for m in memberships:
@@ -1148,13 +1152,20 @@ async def team_first_call(
     response.headers["Cache-Control"] = "no-store"
     first_call = None
     if caller.org.first_call_at is not None:
-        row = (await db.execute(
+        # `callrecord` may begin later than the team did, and the oldest call it still has may then be a
+        # second one. Ids count from 1, so a table that begins there was never cut.
+        begins = (await db.execute(select(CallRecord.id, CallRecord.created_at)
+                                   .order_by(CallRecord.id).limit(1))).first()
+        cut = (begins is not None and begins.id > 1
+               and caller.org.first_call_at - audit.CHILD_ROWS_MARGIN < begins.created_at)
+        row = None if cut else (await db.execute(
             select(CallRecord.endpoint_id, CallRecord.tool_name, CallRecord.created_at)
             .where(CallRecord.org_id == org_id, CallRecord.kind == "call",
-                   CallRecord.status_code >= 200, CallRecord.status_code < 400)
+                   CallRecord.status_code >= 200, CallRecord.status_code < 400,
+                   CallRecord.created_at <= caller.org.first_call_at + audit.CHILD_ROWS_MARGIN)
             .order_by(CallRecord.created_at, CallRecord.id).limit(1)
         )).first()
-        # The audit row can be shed under load; first_call_at is not, so it still answers.
+        # The audit row can also be shed under load; first_call_at still answers then.
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}
@@ -1162,6 +1173,10 @@ async def team_first_call(
     seen = (await db.execute(select(select(CallRecord.id).where(
         CallRecord.org_id == org_id, CallRecord.user_email > "",
     ).exists()))).scalar_one()
+    if not seen:   # activity from before `callrecord` begins is still counted by day
+        seen = (await db.execute(select(select(CallUsageDay.day).where(
+            CallUsageDay.org_id == org_id, CallUsageDay.user_email > "",
+        ).exists()))).scalar_one()
     if not seen:
         seen = (await db.execute(select(select(ApiKey.id).where(
             ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,
