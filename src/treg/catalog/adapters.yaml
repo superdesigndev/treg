@@ -4298,6 +4298,9 @@ adapters:
     in: {username: body.username}
     out: {posts: rows}
   crawl4ai.instagram.user.reels:
+    # evidence only: its recipe leaves taken_at and caption (plus audio_title, hashtags, mentions
+    # and video_url) null on every row, so a routed hit here would hand back dateless reels
+    route: false
     accepts: [[username], [user_id]]
     in: {username: body.username, user_id: body.user_id}
     max: {limit: 12}
