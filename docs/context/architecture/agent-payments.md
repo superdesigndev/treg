@@ -6,6 +6,7 @@ sources:
   - src/treg/infra/agent_payments/__init__.py
   - src/treg/infra/agent_payments/tempo.py
   - src/treg/infra/agent_payments/x402.py
+  - src/treg/infra/agent_payments/nano.py
   - src/treg/infra/agent_payments/evm.py
   - src/treg/infra/stripe.py
   - src/treg/worker.py
@@ -23,6 +24,7 @@ sources:
   - src/treg/alembic/versions/0106_agentpayer_per_network.py
   - src/treg/ratestore.py
   - tests/test_agent_payments.py
+  - tests/test_agent_payments_nano.py
 related:
   - architecture/money.md
   - architecture/proxy-model.md
@@ -263,6 +265,8 @@ headers (`X-Treg-Payment` among them) and no receipt.
   and is refused). One transfer pays once,
   whichever mode presents it and under whichever challenge it is wrapped.
 - x402: network, asset, payer and the EIP-3009 nonce. The token contract also refuses a reused nonce.
+- Nano: `nano:nano:mainnet:<block hash>`. One send block pays once, under whichever order it is
+  presented; `AgentPayment.proof_id` keeps the claim across restarts.
 - The proof row is committed before any settlement, so two concurrent uses of one proof settle at
   most once.
 - `MppTempoRail` passes the request to pympp (`http_request=`), which requires the
@@ -405,14 +409,24 @@ rails (an import-linter contract keeps `mpp` there, and the `x402` SDK out of `t
   answers `success`. This holds in `wallet` and `stripe` settlement. The same record, once
   `confirmed`, gives the Tempo payout transaction Stripe records, and `stripe_network` is `tempo`.
 
-treg holds no private key for either rail: it broadcasts the client's signed transaction or asks
+- `NanoRail` (`nano:mainnet`, scheme `exact`, off unless `agent_payments_nano_enabled`) needs no
+  SDK (standard library, `httpx` for the node). The payer sends XNO itself and presents
+  `X-NANO-PAYMENT` (base64url JSON `{order, block}`), so, as MPP push mode, it is not deferrable.
+  The challenge (`X-NANO-PAYMENT-REQUIRED`, x402 v2 shaped) names the raw amount (the offer at
+  `..._nano_xno_per_usd`, rounded up; 10**30 raw per XNO), `payTo`, an HMAC-bound order, and the
+  representative the send block must set (`SHA256("xno-binding/v1/rep|" + order + "|" + payTo +
+  "|" + raw)` as an account), since a block has no memo. `verify` reads `block_info`: confirmed, a
+  state send of exactly the raw to `payTo`, that representative, sent before the order expired.
+  `settle` submits nothing; `find` reads the block again.
+
+treg holds no private key for any rail: it broadcasts the client's signed transaction or asks
 the facilitator. Settlement is synchronous, before the relay, to treg's own recipient address.
 
 ## Settings
 
 `agent_payments_enabled`, `agent_payments_secret` (32+ characters), `agent_payments_realm`,
 `agent_payments_min_payment_micro`, `agent_payments_fee_bps`, `agent_payments_credit_proof_max_s`,
-`agent_payments_mpp_challenge_ttl_s`; the rail switches `..._mpp_enabled` and `..._x402_enabled`;
+`agent_payments_mpp_challenge_ttl_s`; the rail switches `..._mpp_enabled`, `..._x402_enabled` and `..._nano_enabled`;
 Tempo: `..._tempo_recipient`,
 `..._tempo_chain_id` (42431 Moderato testnet by default), `..._tempo_rpc_url`,
 `..._tempo_rpc_api_key` (needs `..._tempo_rpc_url`),
@@ -423,6 +437,9 @@ public RPC, or none through Tempo's facilitator; required on Base mainnet otherw
 default `finalized`), `..._x402_cdp_api_key_id` and `..._x402_cdp_api_key_secret` (both or neither),
 `..._x402_tempo_settlement` (set: Tempo's facilitator) and `..._x402_tempo_api_key` (empty:
 `..._tempo_rpc_api_key`);
+Nano: `..._nano_pay_to` (a `nano_` address, checksum checked), `..._nano_node_url` (the
+node treg reads blocks from; no default), `..._nano_xno_per_usd` (a positive decimal),
+`..._nano_challenge_ttl_s` (600 by default); Nano needs `wallet` settlement.
 `agent_payments_settlement` (`wallet` | `stripe`), `agent_payments_stripe_secret_key` (empty:
 `stripe_secret_key`), `agent_payments_reconcile_min_age_s`,
 `agent_payments_stuck_after_s`, `agent_payments_max_payments_per_ip_minute`,
