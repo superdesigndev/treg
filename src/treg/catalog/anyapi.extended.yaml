@@ -350,8 +350,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.ads, op: absent}, {path: response.output.data.ads, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when: {any: [{path: response.output.data.ads, op: absent}, {path: response.output.data.ads, op: empty}]}
+  miss: {plugin: anyapi.list_miss}
   docs_url: https://getanyapi.com/api/facebook/company-ads
   test_request:
     body:
@@ -1293,9 +1292,7 @@ endpoints:
     source_url: https://api.getanyapi.com/v1/apis/google.scholar
     checked: '2026-09-11'
     confidence: verified
-  miss:
-    when:
-      any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   docs_url: https://getanyapi.com/api/google/scholar
   test_request:
     body:
@@ -5375,9 +5372,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.items, op: absent}, {path: response.output.data.items, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   docs_url: https://getanyapi.com/api/web/crawl
   test_request:
     body:
@@ -5441,9 +5436,7 @@ endpoints:
       - {path: response.costUsd, op: absent}
       - any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
   error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
-  miss:
-    when:
-      any: [{path: response.output.data.results, op: absent}, {path: response.output.data.results, op: empty}]
+  miss: {plugin: anyapi.list_miss}
   docs_url: https://getanyapi.com/api/web/map
   test_request:
     body:
