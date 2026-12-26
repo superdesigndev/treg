@@ -5094,6 +5094,34 @@ TASTELABS = OAuthProvider(
     probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
 )
 
+AGENTREADY = OAuthProvider(
+    service="agentready",
+    display_name="AgentReady & LinkGuard",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your AgentReady API key (ar_live_…)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a",
+    setup_action_label="Get your AgentReady API key",
+    setup_steps=(
+        "Open AgentReady & LinkGuard on RapidAPI Hub and subscribe (BASIC is free for 100 calls/mo, PRO is $9/mo for 5,000 calls).",
+        "Copy your API key or request a direct X-API-Key for managed relay.",
+    ),
+    setup_note=(
+        "Billed per call: PRO is $9/month for 5,000 requests ($0.0018/call), then $0.003 per extra call. "
+        "GET /v1/auth-check and GET /v1/health are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Machine-First Optimization (MFO) website AI-readiness audit (0-100) and parallel batch URL/claim verifier for up to 15 links.",
+    base_url="https://agentready-linkguard-api.oculus-b2a.workers.dev",
+    docs_url="https://rapidapi.com/Oculus444/api/agentready-and-linkguard-b2a",
+    probe_path="/v1/auth-check",  # free; an invalid key gets 401
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -5112,7 +5140,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, AGENTREADY, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
