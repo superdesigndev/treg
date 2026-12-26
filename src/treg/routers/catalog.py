@@ -195,8 +195,9 @@ async def catalog_platform(request: Request, response: Response, slug: str, incl
     browse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still
     carries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always
     reports how many were set aside so a caller can label that expander without a second request.
-    Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
-    agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
+    Each endpoint carries `observed`, what its served calls say, its call counts as lower bounds
+    (`stats.CALL_BANDS`), and a called one `usage_rank`, its place by calls on this platform, so the
+    shelf can lead with what agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
     paste-ready `:free` line while available; its numbers make the answer the reader's own,
     never kept by a shared cache, and without them it is the same for every reader."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
@@ -234,10 +235,13 @@ async def platform_answer(slug: str, include_hidden: int = 0,
     pairs: list[tuple[dict, dict]] = []
     verdicts = await _verdicts_or_empty()
     stats = await _observed_or_empty(observations, [ep["id"] for ep in eps]) if observations else {}
+    ranks = endpoint_stats.usage_ranks(stats)
     for ep in eps:
         view = _with_reviews(catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat), verdicts)
         if ep["id"] in stats:
-            view["observed"] = stats[ep["id"]]
+            view["observed"] = endpoint_stats.banded(stats[ep["id"]])
+        if ep["id"] in ranks:
+            view["usage_rank"] = ranks[ep["id"]]
         pairs.append((ep, view))
         if ep["capability"]:
             grouped.setdefault(ep["capability"], []).append(view)
@@ -774,10 +778,10 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
     results = [
         # The evidence that decided the order, shown rather than merely applied: a caller comparing
         # two rows should be able to see WHY one is above the other.
-        (dict(ep) | {"score": None if led else score, "observed": stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if led else score, "observed": stats.get(ep["id"])}
+         | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}
          | _wallet(ep))
         for ep, score in ranked
     ]
@@ -870,10 +874,10 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
                 found=page.found)
     led = catalog_store.led_by(q, cat)
     results = [
-        (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if page.judged or led else score, "observed": page.stats.get(ep["id"])})
+         | {"score": None if page.judged or led else score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
@@ -902,10 +906,10 @@ async def _added_search(who_reads: CatalogReader, q: str, limit: int, opts: cata
         q, cat, limit, opts, caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), only=only)
     results = [
-        (dict(ep) | {"score": score, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": score, "observed": page.stats.get(ep["id"])})
+         | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     window = f"in the last {opts.days} days" if opts.days else "yet"
@@ -933,7 +937,7 @@ async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.End
     results = [
         catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
         | catalog_store.endpoint_context(ep, cat)
-        | {"score": score if q.strip() else None, "observed": page.stats.get(ep["id"])}
+        | {"score": score if q.strip() else None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}
         for ep, score in page.rows
     ]
     hints = ([f"treg catalog get {results[0]['id']}   # params, cost and an example response"] if results
@@ -1012,6 +1016,11 @@ async def _your_values(who_reads: CatalogReader, db: AsyncSession, ep: dict) -> 
     return {"your_values": values,
             "your_values_note": "On treg's key send these exactly: the label is your team's own; "
                                 "an alert email may only be yours."}
+
+
+def _ranked_siblings(siblings: list[dict], cat: catalog_store.Catalog) -> list[dict]:
+    return [row | {"observed": endpoint_stats.banded(row.get("observed"))}
+            for row in sorted(siblings, key=lambda row: _sibling_sort_key(row, cat))]
 
 
 def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
@@ -1133,7 +1142,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     # And what other teams' agents said after using each of them (`reviews`, where there are any):
     # the other half of the choice, attached here for the same reason as `observed`.
     verdicts = await _verdicts_or_empty()
-    view = _with_reviews(view | {"observed": stats.get(endpoint_id)} | overflow | _wallet(ep),
+    view = _with_reviews(view | {"observed": endpoint_stats.banded(stats.get(endpoint_id))} | overflow | _wallet(ep),
                          verdicts)
     siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts, quotes=False) for s in siblings]
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
@@ -1142,7 +1151,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     from .hub_gate import reader_of
     slug, email = await reader_of(who_reads, db)
     siblings += await hub_app.capability_siblings(db, ep.get("capability") or "", org_slug=slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
 
     routing = None
     if ep.get("kind") == "routed":
@@ -1304,7 +1313,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
     siblings += await hub_app.capability_siblings(db, capability, exclude=row.tool_id, org_slug=org_slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
     mine = next(iter(await hub_app.capability_siblings(db, capability, org_slug=org_slug, email=email) if capability else []), None)
     mine = mine if mine and mine["id"] == row.tool_id else None
     return {
@@ -1337,7 +1346,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
             "readme": row.readme,
             "capability": capability or None,
             "capability_description": cat.capabilities.get(capability, "") if capability else "",
-            **({"observed": mine["observed"]} if mine else {}),
+            **({"observed": endpoint_stats.banded(mine["observed"])} if mine else {}),
         },
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,

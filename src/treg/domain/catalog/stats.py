@@ -256,6 +256,39 @@ def publish(endpoint_ids: Iterable[str], tallies: dict[str, Tally], *,
     return out
 
 
+CALL_BANDS = (20, 50, 100, 1_000, 10_000, 100_000)
+
+
+def call_band(n: int) -> int:
+    """The largest band `n` reaches, or `n` itself below the first one."""
+    return max((band for band in CALL_BANDS if band <= n), default=n)
+
+
+def calls_label(n: int) -> str:
+    """`call_band` in words: "7", "50+", "10k+"."""
+    band = call_band(n)
+    if band < CALL_BANDS[0]:
+        return str(band)
+    return f"{band // 1_000}k+" if band >= 1_000 else f"{band}+"
+
+
+def banded(observed: EndpointObservation | None) -> EndpointObservation | None:
+    """An observation as a reader outside this server gets it. Its call counts are lower bounds:
+    exact ones, summed over the open catalog, are the registry's whole traffic. Rank and weight on
+    the exact observation first."""
+    if observed is None:
+        return None
+    return {key: call_band(value) if key in ("samples", "decided", "hit_samples") and value else value
+            for key, value in observed.items()}
+
+
+def usage_ranks(stats: ObservationSnapshot) -> dict[str, int]:
+    """Each called endpoint's place by calls among `stats`, 1 the most called."""
+    called = [endpoint_id for endpoint_id, observed in stats.items() if observed.get("samples")]
+    called.sort(key=lambda endpoint_id: (-stats[endpoint_id]["samples"], endpoint_id))
+    return {endpoint_id: place for place, endpoint_id in enumerate(called, 1)}
+
+
 def window_days(now: datetime | None = None, *, days: int = WINDOW_DAYS) -> str:
     """The first UTC day (`YYYY-MM-DD`) a folded bucket must have to fall inside the window.
 

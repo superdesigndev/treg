@@ -116,7 +116,7 @@ from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
 )
-from .domain.catalog.stats import EndpointObservationReader
+from .domain.catalog.stats import EndpointObservationReader, call_band
 from .infra import org_traffic, request_cpu
 
 _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False,
@@ -885,7 +885,7 @@ class SearchResult(TypedDict, total=False):
     added: str | None            # the UTC day the tool reached the catalog (YYYY-MM-DD); null on a routed row
     score: float | None          # the lexical score; null on a judged answer (no probability is shown)
     works: float | None          # measured success rate, or null when there isn't enough evidence
-    samples: int | None          # how many real calls that rate stands on
+    samples: int | None          # at least how many real calls that rate stands on
 
 
 class SearchJob(TypedDict, total=False):
@@ -2817,7 +2817,7 @@ async def _catalog_search_impl(
             "score": None if page.judged or led else score,
             # The measured half of the answer, at the step where the agent is choosing.
             "works": obs.get("ok_rate"),
-            "samples": obs.get("samples") or 0,
+            "samples": call_band(obs.get("samples") or 0),
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
     next_call = "follow its hints" if any(_uses_call_media(ep) for ep, _ in ranked) else "call(...)"

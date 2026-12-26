@@ -167,6 +167,11 @@ def count(n) -> int | str | None:
     return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 10 else str(round(v))) + unit
 
 
+def calls_label(n) -> int | str | None:
+    """The server's call counts from 20 up are lower bounds."""
+    return f"{count(n)}+" if isinstance(n, int) and n >= 20 else n
+
+
 def pct(rate) -> str | None:
     return None if rate is None else f"{round(rate * 100, 1):g}%"
 
@@ -854,7 +859,7 @@ def compare_rows(endpoints: list[dict], shown: price_arms.Prices = price_arms.CO
     for x in endpoints:
         obs = x.get("observed") or {}
         rows.append({"id": x["id"], "price": shown.row_price(x["id"], cost_usd(x.get("cost"))),
-                     "answered": pct(obs.get("ok_rate")), "calls": count(obs.get("samples")),
+                     "answered": pct(obs.get("ok_rate")), "calls": calls_label(obs.get("samples")),
                      "found": pct(obs.get("hit_rate")), "typical_time": duration(obs.get("p50_ms")),
                      "last_ok_days": obs.get("last_ok_days"), "verified": x.get("verified")})
     return toon.table(rows, COMPARE_FIELDS)
