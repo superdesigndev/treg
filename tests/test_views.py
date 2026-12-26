@@ -296,11 +296,19 @@ async def test_a_provider_that_charges_nothing_is_not_counted_as_charging_for_a_
         assert said == len(paid), (e["id"], note)
 
 
-async def test_a_provider_accepts_lists_no_input_set_that_only_adds_to_another(clients: AsyncClient):
+async def test_a_routed_page_leaves_a_providers_inputs_and_rates_to_its_own_page(clients: AsyncClient, monkeypatch):
+    """The inputs were routing's shared words, which a direct call refuses, and the rates came from
+    whatever questions the order left each provider, so neither could be used from this table."""
+    async def get_many(ids):
+        return {i: {"ok_rate": 0.9, "hit_rate": 0.5, "p50_ms": 400, "samples": 100, "decided": 100} for i in ids}
+
+    monkeypatch.setattr(app.state.endpoint_observation_reader, "get_many", get_many)
     for e in _routed():
-        for row in decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])["routes"]:
-            sets = [set(s.split("+")) for s in row["accepts"].split(" | ")]
-            assert not any(a < b for a in sets for b in sets), row
+        env = await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100")
+        page = decode(env["text"])
+        assert all(row.keys() <= {"id", "price", "skipped"} for row in page["routes"]), e["id"]
+        assert "get its own page first" in page["routes_note"], e["id"]
+        assert all(row["accepts"] and row["works"] == 0.9 for row in env["data"]["routing"]["plan"]), e["id"]
 
 
 async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):
