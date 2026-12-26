@@ -236,6 +236,36 @@ endpoints:
     miss: {when: {path: response.companies, op: empty}}
     docs_url: https://www.hirebase.org/docs/api-reference/companies/search-companies
 
+  - id: hirebase.companies.hiring
+    added: '2026-12-18'
+    capability: companies.search
+    platform: companies
+    domain: companies
+    scope: any_account
+    method: POST
+    path: /hirebase/companies/search
+    name: Companies hiring for a job search
+    summary: "List the companies with open jobs that match a job search (title, place, posting window or any other hirebase.jobs.search filter), most matching roles first, with each company's matching_roles count, Hirebase slug, website, LinkedIn page, size, industries and headquarters."
+    input:
+      bodyType: json
+      body:
+        hiring_jobs: {type: object, required: true, note: "the hirebase.jobs.search filters a company's open jobs must match: job_titles, keywords, geo_locations (where the job is), location_types, days_ago, salary and the rest. page, limit and sort fields inside it are ignored", example: {job_titles: ["data engineer"], geo_locations: [{country: "United States"}], days_ago: 7}}
+        company_slugs: {type: array, items: {type: string}, required: false, note: "only these companies (up to 500): which of your accounts are hiring for the role"}
+        hq_geolocations: {type: array, items: {type: object}, required: false, note: "where the company is headquartered, [{city, region, country}] with full names; the job's place goes in hiring_jobs.geo_locations"}
+        industries: {type: array, items: {type: string}, required: false, example: ["Tech, Software & IT Services"]}
+        company_types: {type: array, items: {type: string}, required: false, note: "headcount buckets: 1-10, 11-50, 51-200, 201-500, 501-1000, 1001-5000, 5001-10000, 10000+; several are OR'd"}
+        include: {type: array, items: {type: string}, required: false, note: "[\"open_jobs\"] adds each company's total open jobs next to matching_roles"}
+        hide_recruiter_agencies: {type: boolean, required: false, default: true, note: "false also returns recruiting and staffing agencies"}
+        page: {type: integer, required: false, default: 1, min: 1}
+        limit: {type: integer, required: false, default: 10, min: 1, max: 100, note: "each company returned is charged", example: 1}
+      note: "The same endpoint as hirebase.companies.search, filtered to companies hiring for a role. Each company carries matching_roles: its open jobs that hirebase.jobs.search would list with hiring_jobs. Every hirebase.companies.search filter (size, industry, funding, technologies) also applies, to the company. A row's company_slug opens its jobs in hirebase.companies.jobs."
+    test_request: {body: {hiring_jobs: {job_titles: ["data engineer"], geo_locations: [{country: "United States"}], days_ago: 7}, limit: 1}}
+    price: {value: '0.005', currency: USD, unit: record, note: "Per company returned; an empty page is free. treg holds limit companies (10 when omitted)."}
+    reserve: {rows: {param: body.limit, default: {value: 10, source: docs}, max: 100}}
+    settle: {count: {path: response.companies}}
+    miss: {when: {path: response.companies, op: empty}}
+    docs_url: https://www.hirebase.org/docs/api-reference/companies/search-companies
+
   - id: hirebase.companies.jobs
     added: '2026-11-14'
     verified: '2026-11-14'
