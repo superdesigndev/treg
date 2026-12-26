@@ -27,6 +27,7 @@
 # NOTE: this block must stay ABOVE `rates_to_usd:` -- catalog_fx_update.py rewrites the file
 # from the text before that key, so anything below it is discarded on the next FX refresh.
 credit_rates_usd:
+  reap: {usd: 0.0283, basis: "Creator plan, monthly: $16.99 / 600 media credits = $0.0283 per credit", source: "https://reap.video/pricing", checked: "2026-12-24"}
   searchapi: {usd: 0.004, basis: "Developer plan: $40 / 10,000 searches a month = $0.004 per search; one search is one credit", source: "https://www.searchapi.io/pricing", checked: "2026-12-11"}
   computesdk: {usd: 1.05, basis: "One credit is $1 of compute at the listed rates; buying credit adds a 5% fee", source: "https://docs.computesdk.com/platform/billing.md", checked: "2026-12-23"}
   virloai: {usd: 0.01, basis: "Pay-as-you-go top-up: 1 credit per cent paid, $0.01 a credit", source: "https://dev.virlo.ai/docs/credits", checked: "2026-12-23"}
