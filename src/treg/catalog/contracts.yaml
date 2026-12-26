@@ -1755,7 +1755,8 @@ contracts:
     summary: "Extract clean content from one web page, such as a G2 or Capterra software reviews page — provider-native rows in `pages`"
     identity:
       - {url: {type: string, format: url}}
-    filters: {}
+    filters:
+      fresh: {type: boolean, default: null, note: "true asks the provider for a page fetched now instead of its stored copy, where the provider takes such an option; a provider that takes none is named in _treg.ignored_filters"}
     output:
       pages: {type: array, items: {type: object}, required: true, note: "the provider's own extracted page objects; raw is the same body"}
       count: {type: integer}
