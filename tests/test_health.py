@@ -179,3 +179,86 @@ async def _with_webhook(client, email, url):
         m.webhook_url = url
         await db.commit()
     return r
+
+_ads_seen: list[dict] = []
+_ads = FastAPI()
+
+
+@_ads.get("/v25/customers:listAccessibleCustomers")
+async def _ads_probe(request: Request) -> dict:
+    _ads_seen.append({
+        "authorization": request.headers.get("authorization"),
+        "developer_token": request.headers.get("developer-token"),
+    })
+    if request.headers.get("developer-token") != "dev-token-test":
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": "missing developer token"}, status_code=401)
+    if request.headers.get("authorization") != "Bearer oauth-token":
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"error": "missing bearer"}, status_code=401)
+    return {"resourceNames": []}
+
+
+@_ads.get("/denied")
+async def _ads_denied(request: Request) -> dict:
+    from fastapi.responses import JSONResponse
+    return JSONResponse({"error": "denied"}, status_code=401)
+
+
+async def test_probe_injects_a_platform_setting_binding(monkeypatch):
+    """A google-ads tool binds the user's OAuth secret and a platform developer-token that has no
+    secret_id. The health probe must inject that platform value the way a real call does, instead
+    of raising KeyError 'secret_id' and reporting the working connection invalid."""
+    from treg.config import get_settings
+
+    settings = get_settings()
+    monkeypatch.setattr(settings, "proxy_ssrf_check", False)
+    monkeypatch.setattr(settings, "google_ads_developer_token", "dev-token-test")
+
+    oauth = {"secret_id": 1, "injector": "oauth", "location": "header",
+             "name": "Authorization", "format": "Bearer {secret}", "secret_field": "access_token"}
+    platform = {"platform_setting": "google_ads_developer_token", "injector": "env",
+                "location": "header", "name": "developer-token", "format": "{secret}"}
+    dangling = {"secret_id": 99, "injector": "env", "location": "header",
+                "name": "X-Other", "format": "{secret}"}
+    tool = Tool(
+        name="google-ads", base_url="http://up", host="up",
+        health_check={"method": "GET", "path": "/v25/customers:listAccessibleCustomers"},
+        bindings=[oauth, platform],
+    )
+    smap = {1: Secret(id=1, name="google-ads", kind="oauth",
+                      value=crypto.encrypt('{"access_token":"oauth-token"}'))}
+
+    _ads_seen.clear()
+    async with AsyncClient(transport=ASGITransport(app=_ads), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "ok", detail
+    assert _ads_seen == [{"authorization": "Bearer oauth-token", "developer_token": "dev-token-test"}]
+
+    # Binding order does not matter, and a dangling secret binding is still skipped.
+    tool.bindings = [platform, dangling, oauth]
+    _ads_seen.clear()
+    async with AsyncClient(transport=ASGITransport(app=_ads), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "ok", detail
+    assert _ads_seen == [{"authorization": "Bearer oauth-token", "developer_token": "dev-token-test"}]
+
+    # A platform credential this server does not have is a config failure, and the detail names
+    # the setting rather than any credential value.
+    monkeypatch.setattr(settings, "google_ads_developer_token", "")
+    tool.bindings = [oauth, platform]
+    _ads_seen.clear()
+    async with AsyncClient(transport=ASGITransport(app=_ads), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "invalid"
+    assert detail == "injection failed: this server has no google_ads_developer_token configured"
+    assert _ads_seen == []
+    assert "dev-token-test" not in detail
+
+    # An upstream 401 is still invalid once both credentials were injected.
+    monkeypatch.setattr(settings, "google_ads_developer_token", "dev-token-test")
+    tool.health_check = {"method": "GET", "path": "/denied"}
+    async with AsyncClient(transport=ASGITransport(app=_ads), base_url="http://up") as c:
+        status, detail = await _probe(tool, smap, c)
+    assert status == "invalid"
+    assert detail == "probe HTTP 401"
