@@ -2124,6 +2124,33 @@ AGENTLINE = OAuthProvider(
     team_accounts=True,
 )
 
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign in to the ComputeSDK platform and open API keys.",
+        "Create an organization API key and copy it.",
+    ),
+    setup_note="A sandbox spends your ComputeSDK credit for as long as it runs; prices, quotes, dry "
+               "runs, commands and files are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Start a cloud sandbox on one of many hosts, run commands in it, move files in and out, "
+            "and open what it serves.",
+    base_url="https://platform.computesdk.com",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/api/v1/billing/balance",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -2519,6 +2546,35 @@ SCRAPECREATORS = OAuthProvider(
     # with 0 credits also fails, which is right: such a key gets 402 on every data endpoint anyway.
     probe_path="/v1/account/credit-balance",
     token_verify_field="creditCount",
+)
+
+
+VIRLOAI = OAuthProvider(
+    service="virloai",
+    display_name="Virlo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="virlo_tkn_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://virlo.ai",
+    setup_action_label="Get your Virlo API key",
+    setup_steps=(
+        "Sign in to Virlo and open Settings, then API.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
+                "one credit even when they return nothing."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
+             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
+             "videos, comments, transcripts and Meta ads."),
+    base_url="https://api.virlo.ai/v1",
+    docs_url="https://dev.virlo.ai/docs",
+    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
+    probe_path="/account/balance",
 )
 
 
@@ -3043,14 +3099,15 @@ PARALLEL = OAuthProvider(
         "Create or copy a key.",
     ),
     setup_note=(
-        "Search, Extract and Entity Search spend your Parallel balance. Connecting reads "
+        "Every search, extract and research call spends your Parallel balance. Connecting reads "
         "the free monitor count, which spends nothing."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web, extract pages, and find people or companies from a description.",
+    summary="Search the web, images, places, products, flights and hotels, extract pages, find "
+            "people or companies, and run cited web research.",
     base_url="https://api.parallel.ai",
     docs_url="https://docs.parallel.ai/getting-started/overview",
     # Free read: a bogus key answers 401 {"code":16,"message":"Invalid API key (C.1)"}.
@@ -3161,6 +3218,35 @@ SERPER = OAuthProvider(
     ),
     docs_url="https://serper.dev/playground",
     probe_path="/account",
+)
+
+SEARCHAPI = OAuthProvider(
+    service="searchapi",
+    display_name="SearchApi",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SearchApi API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.searchapi.io/api_tokens",
+    setup_action_label="Get your SearchApi API key",
+    setup_steps=(
+        "Sign up or sign in at SearchApi and open API Keys.",
+        "Copy your API key and paste it here.",
+    ),
+    setup_note=(
+        "Every engine bills one search per call, including a search that finds no results; "
+        "requests that fail are free. treg checks the free account endpoint when you connect "
+        "the key."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search Google, Bing, YouTube, Amazon and other engines and marketplaces in real "
+            "time, as structured JSON.",
+    base_url="https://www.searchapi.io/api/v1",
+    docs_url="https://www.searchapi.io/docs/google",
+    probe_path="/me",  # free account usage; 401 on a bad key
 )
 
 BRAVESEARCH = OAuthProvider(
@@ -4978,6 +5064,36 @@ UPSPRING = OAuthProvider(
     probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
 )
 
+TASTELABS = OAuthProvider(
+    service="tastelabs",
+    display_name="Taste Labs",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Taste Labs API key (taste_…)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://engine.tastelabs.com/app/api-keys",
+    setup_action_label="Get your Taste Labs API key",
+    setup_steps=(
+        "Sign up at engine.tastelabs.com. A new account starts with 200 free credits.",
+        "Open API keys in the dashboard and create a key. Keys start with taste_.",
+    ),
+    setup_note=(
+        "Taste Labs bills in credits: 1 for a search, 20 for an extraction, 10 or 30 for a "
+        "brand adherence check. A failed job and an empty search are refunded. Account and job reads "
+        "are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search curated design inspiration, extract a site's design system and check a page "
+            "against a brand.",
+    base_url="https://api.tastelabs.com",
+    docs_url="https://docs.tastelabs.com",
+    probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
@@ -4993,10 +5109,10 @@ REGISTRY: dict[str, OAuthProvider] = {
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, BRAVESEARCH, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
@@ -5010,11 +5126,10 @@ REGISTRY: dict[str, OAuthProvider] = {
         SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
         # Phone numbers, calls and text messages for agents
-        AGENTLINE,
+        AGENTLINE, COMPUTESDK,
     )
 }
 
-DEFAULT_CAPABILITY = "read"
 
 # Shelf order in the marketplace. Anything carrying a category not named here sorts last, so a
 # provider added without one is visible rather than lost between the shelves.

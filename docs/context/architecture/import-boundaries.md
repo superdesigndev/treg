@@ -90,7 +90,7 @@ domain edges. This fragment records only what the contracts and tests cannot say
 
 ## The layers contract
 
-`routers`, `mcp` and `mcp_calls` are one layer joined by `:`, not `|`: the MCP server is an adapter
+`routers`, `mcp`, `mcp_calls` and `mcp_files` are one layer joined by `:`, not `|`: the MCP server is an adapter
 like the routes and shares their views and translation, so they may import each other. What the
 contract forbids is `application` or `domain` importing any of them.
 
@@ -121,6 +121,7 @@ Each list below may shrink and must not grow.
   sibling domain unseen. Provider display names arrive through
   `bootstrap.configure_provider_labels` instead, and the pricer a price table is quoted with
   (the call runtime's, which reads `domain.money`) through `bootstrap.configure_table_price`.
+  `treg.mcp` loads the catalog at import, so it wires the same pricer just before.
 - `treg.domain.plugins` holds a provider's pure functions that catalog rows name
   ([catalog-schema](catalog-schema.md)). Replay runs them, so its contract forbids every I/O path:
   models, infra, config and the network, database and storage clients. The catalog domain calls

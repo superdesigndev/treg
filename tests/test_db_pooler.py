@@ -288,6 +288,15 @@ async def test_a_job_run_lock_never_goes_through_the_api_pooler(load_db_module, 
         assert alone
 
 
+async def test_a_connection_with_settings_of_its_own_never_goes_through_a_pooler(load_db_module, postgres_url):
+    """PgBouncer refuses a startup parameter it does not know."""
+    unreachable = make_url(postgres_url).set(host="127.0.0.1", port=1).render_as_string(hide_password=False)
+    module = load_db_module(database_url=postgres_url, api_database_url=unreachable,
+                            background_database_url=unreachable)
+    async with module.own_connection(lock_timeout="3s") as connection:
+        assert (await connection.execute(text("SHOW lock_timeout"))).scalar_one() == "3s"
+
+
 async def test_the_observation_read_survives_a_cursor_type_change_behind_the_pooler():
     """Behind a pooler with prepared statement support the server keeps one statement per query
     text, and PostgreSQL refuses every later run of a statement whose result changed type. Alembic

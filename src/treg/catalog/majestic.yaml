@@ -39,7 +39,6 @@ endpoints:
   - id: majestic.web.url.metrics
     added: '2026-07-28'
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -69,7 +68,6 @@ endpoints:
   - id: majestic.web.backlinks.summary
     added: '2026-07-28'
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -101,7 +99,6 @@ endpoints:
   - id: majestic.web.backlinks.list
     added: '2026-07-28'
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -142,7 +139,6 @@ endpoints:
   - id: majestic.web.linking_domains.list
     added: '2026-07-28'
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -177,7 +173,6 @@ endpoints:
   - id: majestic.web.anchors.list
     added: '2026-07-28'
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -214,7 +209,6 @@ endpoints:
   - id: majestic.web.site.top_pages
     added: '2026-07-28'
     capability: web.site.top_pages
-    platform: web
     scope: any_account
     method: GET
     path: /api/json
@@ -247,7 +241,6 @@ endpoints:
     added: '2026-07-28'
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /api/json

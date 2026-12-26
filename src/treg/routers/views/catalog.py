@@ -48,6 +48,9 @@ GET_GROUPS = [
     ("provider", "limits", "pricing", "docs", "verified", "added"),
 ]
 
+SKILL_HELP = "written steps for a whole job, tools included; read them if they could help with your task"
+SKILL_NOTE = "written steps, not a tool to call: use what fits the user's request"
+
 View = tuple[dict, list[str]]
 Failure = tuple[str, str, list[str] | None, dict]
 
@@ -164,6 +167,11 @@ def count(n) -> int | str | None:
     return (f"{v:.1f}".rstrip("0").rstrip(".") if v < 10 else str(round(v))) + unit
 
 
+def calls_label(n) -> int | str | None:
+    """The server's call counts from 20 up are lower bounds."""
+    return f"{count(n)}+" if isinstance(n, int) and n >= 20 else n
+
+
 def pct(rate) -> str | None:
     return None if rate is None else f"{round(rate * 100, 1):g}%"
 
@@ -223,8 +231,27 @@ def search_prices(rows: list[dict], arms: Mapping[str, str], costs: Mapping[str,
     return price_arms.prices(arms, page, costs, search=True)
 
 
+def skill_text(skill: dict) -> str:
+    """A public skill: what it is, then its SKILL.md as written."""
+    head = {"id": skill["id"], "kind": "skill", "title": skill["title"], "price": skill.get("price"),
+            "page": skill["page"], "files": skill["files"] or None, "note": SKILL_NOTE}
+    return f"{toon.printed(head)}\n{skill['text'].rstrip()}\n"
+
+
 def search(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
            shown: price_arms.Prices = price_arms.CONTROL) -> View:
+    """A search page. A public skill the query names comes before the tools."""
+    view, help_lines = _search_tools(body, query=query, days=days, sort=sort, connected=connected, shown=shown)
+    if not (skill := body.get("skill")):
+        return view, help_lines
+    first = {"id": skill["id"], "does": skill["summary"], "price": skill.get("price"),
+             "read": f"treg catalog get {skill['id']}"}
+    return ({"query": view.pop("query", None), "skill": {k: v for k, v in first.items() if v}, **view},
+            [f"treg catalog get {skill['id']}   # {SKILL_HELP}", *help_lines])
+
+
+def _search_tools(body: dict, *, query: str, days: int | None, sort: str, connected: Callable[[], set],
+                  shown: price_arms.Prices = price_arms.CONTROL) -> View:
     """`days` and `sort` are the options as the caller typed them. `connected()` names the
     providers the caller holds a credential for, asked only when there are results."""
     added = days is not None or sort == "newest"
@@ -832,7 +859,7 @@ def compare_rows(endpoints: list[dict], shown: price_arms.Prices = price_arms.CO
     for x in endpoints:
         obs = x.get("observed") or {}
         rows.append({"id": x["id"], "price": shown.row_price(x["id"], cost_usd(x.get("cost"))),
-                     "answered": pct(obs.get("ok_rate")), "calls": count(obs.get("samples")),
+                     "answered": pct(obs.get("ok_rate")), "calls": calls_label(obs.get("samples")),
                      "found": pct(obs.get("hit_rate")), "typical_time": duration(obs.get("p50_ms")),
                      "last_ok_days": obs.get("last_ok_days"), "verified": x.get("verified")})
     return toon.table(rows, COMPARE_FIELDS)

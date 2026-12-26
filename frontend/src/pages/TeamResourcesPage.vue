@@ -14,7 +14,9 @@ const COLUMNS = [
   { key: 'created', header: 'Created' },
   { key: 'acts', header: '', align: 'right', mobile: 'wide' },
 ]
-export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTable }, setup: useDashboard, data: () => ({ columns: COLUMNS }) }
+export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTable }, setup: useDashboard, data: () => ({ columns: COLUMNS }),
+  mounted() { this.clock = setInterval(() => { this.teamResourceNow = Date.now() }, 15000) },
+  unmounted() { clearInterval(this.clock) } }
 </script>
 
 <template>
@@ -33,6 +35,7 @@ export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTabl
     <select class="pl-select" v-model="teamResourceKind" @change="teamResourcePage=1" aria-label="Resource type">
       <option value="">All resource types</option><option v-for="k in teamResourceKinds" :key="k" :value="k">{{k}}</option>
     </select>
+    <label v-if="endedTeamResources.length" class="tr-ended"><input type="checkbox" v-model="teamResourceShowEnded" @change="teamResourcePage=1"/> Show ended ({{endedTeamResources.length}})</label>
     <button class="pl-btn ghost pl-push" :disabled="teamResourceBusy" @click="loadTeamResources">{{teamResourceBusy?'Refreshing…':'Refresh'}}</button>
   </div>
 
@@ -42,8 +45,12 @@ export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTabl
     <DataTable :columns="columns" :rows="pagedTeamResources" :row-key="r => String(r.id)" surface>
       <template #cell-name="{ row: r }"><b>{{r.display_name||(teamResourceStatus[r.id]||{}).name||'Untitled resource'}}</b><span class="pl-sub mono" :title="r.upstream_id">{{r.upstream_id}}</span></template>
       <template #cell-kind="{ row: r }"><span class="muted">{{r.kind}}</span></template>
-      <template #cell-provider="{ row: r }"><span class="pl-by"><ProviderLogo :service="r.provider" />{{r.provider}}</span></template>
-      <template #cell-state="{ row: r }"><span v-if="teamResourceStatus[r.id]" class="tr-state">
+      <template #cell-provider="{ row: r }"><span class="pl-by"><ProviderLogo :service="r.provider" />{{r.provider}}</span><span v-if="(r.details||{}).runs_on" class="pl-sub">runs on {{r.details.runs_on}}</span></template>
+      <template #cell-state="{ row: r }"><span v-if="r.state" class="tr-state">
+        <span :class="teamResourceLife(r).over?'muted':''">{{teamResourceLifeText(r)}}</span>
+        <span v-for="fact in teamResourceFacts(r)" :key="fact" class="muted">{{fact}}</span>
+        <span v-if="!teamResourceLife(r).over&&(teamResourceStatus[r.id]||{}).error" class="muted">Status unavailable: {{teamResourceStatus[r.id].error}}</span>
+      </span><span v-else-if="teamResourceStatus[r.id]" class="tr-state">
         <span v-if="teamResourceStatus[r.id].error" class="muted">Status unavailable: {{teamResourceStatus[r.id].error}}</span>
         <span v-for="line in teamResourceStatusLines(teamResourceStatus[r.id])" :key="line" class="muted">{{line}}</span>
         <span v-for="a in teamResourceStatus[r.id].alerts||[]" :key="a.text" :class="['badge', a.level==='danger'?'invalid':'warn']">{{a.text}}</span>
@@ -55,6 +62,8 @@ export default { components: { OwnToolsHeader, ProviderLogo, FilterBox, DataTabl
         <button @click="copyTeamResourceId(r)">{{teamResourceCopied===r.id?'Copied':'Copy ID'}}</button>
         <template v-if="r.provider==='fishaudio'&&r.kind==='voice'"><button @click="beginRenameFishVoice(r)">Rename</button>
         <button class="cn-del" @click="beginDeleteFishVoice(r)">Delete</button></template>
+        <template v-if="isRunningSandbox(r)"><button v-if="r.details.extendable!==false&&sandboxMinutesToAdd(r).length" @click="beginExtendSandbox(r)">Extend</button>
+        <button class="cn-del" @click="beginDestroySandbox(r)">Destroy</button></template>
       </span></template>
     </DataTable>
     <div v-if="teamResourcePageCount>1" class="own-pager">

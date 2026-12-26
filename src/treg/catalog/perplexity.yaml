@@ -10,7 +10,6 @@ proposed_capabilities:
 endpoints:
   - id: perplexity.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -50,7 +49,6 @@ endpoints:
 
   - id: perplexity.web.search.fast
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -90,7 +88,6 @@ endpoints:
 
   - id: perplexity.web.answer.fast
     capability: web.answer
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -131,7 +128,6 @@ endpoints:
 
   - id: perplexity.web.answer.low
     capability: web.answer
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -173,7 +169,6 @@ endpoints:
   - id: perplexity.web.research.medium
     added: '2026-09-29'
     capability: web.answer.research
-    platform: web
     domain: answer
     scope: any_account
     method: POST
@@ -221,7 +216,6 @@ endpoints:
     added: '2026-09-29'
     kind: utility
     capability: web.answer.status
-    platform: web
     domain: answer
     scope: any_account
     method: GET
@@ -247,7 +241,6 @@ endpoints:
     added: '2026-09-29'
     kind: utility
     capability: web.answer.cancel
-    platform: web
     domain: answer
     scope: any_account
     method: POST

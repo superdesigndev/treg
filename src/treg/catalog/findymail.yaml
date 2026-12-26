@@ -11,7 +11,7 @@ source:
 #
 # TWO SEPARATE CREDIT POOLS, and they do not convert into each other:
 #   - FINDER credits — every /search/*, /technologies and /lookalike route. Priced (fx.yaml:
-#     Basic $49/mo / 1,000 finder credits = $0.049/credit).
+#     Starter $99/mo / 5,000 finder credits = $0.0198/credit).
 #   - VERIFIER credits - /verify only. A plan grants as many of them as finder credits, as a BONUS on top of the finder
 #     allowance, with no separately published price, so /verify is costed in a `verifier_credit`
 #     meter whose USD rate is null. It displays natively ("1 verifier credit") and is NOT
@@ -35,7 +35,6 @@ endpoints:
   - id: findymail.search.name
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /search/name
@@ -72,7 +71,6 @@ endpoints:
     added: '2026-08-20'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /search/business-profile
@@ -109,7 +107,6 @@ endpoints:
     added: '2026-08-20'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /search/domain
@@ -147,7 +144,6 @@ endpoints:
     added: '2026-08-20'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /search/employees
@@ -184,7 +180,6 @@ endpoints:
     test_request: {"body": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /search/company
@@ -221,7 +216,6 @@ endpoints:
     added: '2026-08-20'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /search/phone
@@ -257,7 +251,6 @@ endpoints:
     added: '2026-08-20'
     domain: contacts
     capability: people.identity.resolve
-    platform: people
     scope: any_account
     method: POST
     path: /search/reverse-email
@@ -298,7 +291,6 @@ endpoints:
   - id: findymail.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /verify
@@ -330,7 +322,6 @@ endpoints:
   - id: findymail.technologies
     domain: companies
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: POST
     path: /technologies
@@ -367,7 +358,6 @@ endpoints:
   - id: findymail.technologies.search
     domain: companies
     capability: companies.tech_stack.taxonomy
-    platform: companies
     scope: any_account
     method: GET
     path: /technologies/search
@@ -389,7 +379,6 @@ endpoints:
     added: '2026-08-20'
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: POST
     path: /lookalike/search
@@ -427,7 +416,6 @@ endpoints:
     added: '2026-08-20'
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /intellimatch/search
@@ -461,7 +449,6 @@ endpoints:
   - id: findymail.intellimatch.status
     domain: companies
     capability: companies.search.status
-    platform: companies
     scope: own_account
     method: GET
     path: /intellimatch/status
@@ -486,7 +473,6 @@ endpoints:
     added: '2026-08-20'
     domain: companies
     capability: companies.search.results
-    platform: companies
     scope: own_account
     method: GET
     path: /intellimatch/data
@@ -508,7 +494,6 @@ endpoints:
   - id: findymail.signals
     domain: companies
     capability: companies.signals
-    platform: companies
     scope: own_account
     method: GET
     path: /signals
@@ -536,7 +521,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.lists
-    platform: account
     scope: own_account
     method: GET
     path: /lists
@@ -555,7 +539,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.contacts
-    platform: account
     scope: own_account
     method: GET
     path: /contacts/get/{id}
@@ -577,7 +560,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /credits

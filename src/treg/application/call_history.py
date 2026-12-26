@@ -10,19 +10,21 @@ from sqlalchemy.orm import defer, load_only
 from sqlmodel import select
 
 from .. import archive, audit
+from ..config import get_settings
 from ..domain import asynctasks
 from ..domain.catalog import reported_charge
 from ..domain.catalog import store as catalog_store
 from ..domain.governance.access import pinned_tag_predicates
 from ..domain.governance.usage import day_start_utc
 from ..domain.identity.access import Caller
-from ..ids import PG_INT32_MAX
+from ..ids import PG_INT64_MAX
 from ..infra.db import get_report_session
-from ..models import AsyncTaskRecord, CallRecord, CallTask
+from ..infra.object_store import ObjectStoreError
+from ..models import AsyncTaskRecord, CallRecord, CallTask, Media
 from ..timeutil import utcnow_naive
 from . import asynctasks as async_task_app
 from . import end_users as end_user_app
-from . import old_calls
+from . import media, old_calls
 from .call import service as call_service
 from .call import suppression_answer
 
@@ -50,7 +52,7 @@ def observed_micro(c: CallRecord) -> int | None:
         catalog_store.load().by_id.get(c.endpoint_id or ""), c.cost_observed_micro)
 
 
-def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) -> dict:
+def call_row(c: CallRecord, task: dict | None, *, has_stored_answer: bool = False) -> dict:
     return {
         "id": c.id,
         "user_email": c.user_email,
@@ -71,9 +73,9 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
         # The archive answered instead of the vendor; the money columns are still identical to
         # a live call on purpose (docs/context/architecture/archive.md).
         "cached": c.cached,
-        # This row's own archive link or terminal snapshot. A routed read checks its child separately.
+        # This row's own archive link, terminal snapshot or answer copy. A routed read checks its child separately.
         "has_result": c.archive_key_hash is not None or (
-            has_terminal and c.credential_tier == "platform" and 200 <= c.status_code < 300
+            has_stored_answer and c.credential_tier == "platform" and 200 <= c.status_code < 300
         ),
         "cost_estimated_micro": c.cost_estimated_micro,
         "cost_observed_micro": observed_micro(c),
@@ -95,6 +97,16 @@ def call_row(c: CallRecord, task: dict | None, *, has_terminal: bool = False) ->
         # task succeeded (a time-limited URL, or the CLI command that retrieves it).
         "async_task": task,
     }
+
+
+async def stored_answer_refs(db: AsyncSession | None, caller: Caller, rows: list[CallRecord]) -> set[str]:
+    if caller.org.archive_opt_out_at is not None:
+        return set()
+    endpoints = catalog_store.load().by_id
+    refs = [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"
+            and 200 <= c.status_code < 300 and not c.archive_key_hash
+            and not call_service.answer_copy_forbidden(endpoints.get(c.endpoint_id))]
+    return await media.stored_answers(db, caller.org_id, refs)
 
 
 async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
@@ -145,12 +157,11 @@ async def recent(caller: Caller, *, limit: int = 50, days: int | None = None,
 async def _call_rows(caller: Caller, rows: list[CallRecord]) -> list[dict]:
     # A metered async submission audited its RESERVE as the charge. The task record is the account
     # of what happened afterwards (settled, refunded, timed out) and what the caller bought.
-    stored_terminal: set[str] = set()
+    stored = await stored_answer_refs(None, caller, rows)
     tasks = await async_task_app.views_for(
         caller.org_id, [c.call_ref for c in rows if c.call_ref and c.credential_tier == "platform"],
-        pinned_tags=caller.membership.pinned_tags, stored_ids=stored_terminal)
-    return [call_row(c, tasks.get(c.call_ref),
-                                     has_terminal=bool(c.call_ref and c.call_ref in stored_terminal))
+        pinned_tags=caller.membership.pinned_tags, stored_ids=stored)
+    return [call_row(c, tasks.get(c.call_ref), has_stored_answer=c.call_ref in stored)
             for c in rows]
 
 
@@ -159,9 +170,9 @@ async def result(db: AsyncSession, caller: Caller, call_id: str, *, offset: int 
                  keep_reported_charge: str | None = None) -> dict:
     """What one of the caller's team's calls asked and what came back, the archive's copy (see
     `GET /calls/{call_id}/result`). Raises `CallNotFound`."""
-    # Row ids are 32-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
-    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 10 else None
-    if row_id is not None and row_id > PG_INT32_MAX:
+    # Row ids are 64-bit ints; longer or larger all-digit strings still check call_ref (32-char hex).
+    row_id = int(call_id) if call_id.isascii() and call_id.isdigit() and len(call_id) <= 19 else None
+    if row_id is not None and row_id > PG_INT64_MAX:
         row_id = None
     match = CallRecord.id == row_id if row_id is not None else CallRecord.call_ref == call_id
     line = old_calls.line()
@@ -224,9 +235,10 @@ async def _served_child(db: AsyncSession, caller: Caller, parent: CallRecord, sc
         await db.close()
         children = sorted([*children, *await old_calls.children(old_scope, line, parent, since)],
                           key=lambda c: c.id)
+    stored = await stored_answer_refs(db, caller, children)
     out["children"] = [{"id": c.id, "call_ref": c.call_ref, "endpoint_id": c.endpoint_id,
                         "provider": c.provider, "status_code": c.status_code,
-                        "has_result": c.archive_key_hash is not None} for c in children]
+                        "has_result": c.archive_key_hash is not None or c.call_ref in stored} for c in children]
     if parent.status_code < 200 or parent.status_code >= 400:
         out["note"] = "not stored: the routed call failed"
         return None
@@ -271,6 +283,45 @@ def _delivered_as(row: CallRecord, found: dict, keep_reported_charge: str | None
         metered=True)) == expected_hash
 
 
+async def answer_copy(caller: Caller, result: dict) -> Media | None:
+    """Find a copy only for an authorized, direct platform result after closing the history session."""
+    if (not result.get("call_ref") or result.get("credential_tier") != "platform"
+            or not 200 <= result["status_code"] < 300 or caller.org.archive_opt_out_at is not None):
+        return None
+    ep = catalog_store.load().by_id.get(result.get("endpoint_id"))
+    if call_service.answer_copy_forbidden(ep):
+        return None
+    return await media.find_answer(result["call_ref"], org_id=caller.org_id)
+
+
+async def _read_copy(caller: Caller, row: CallRecord, out: dict, keep_reported_charge: str | None) -> None:
+    copy = await answer_copy(caller, out)
+    if copy is None:
+        return
+    mime = copy.content_type
+    text = None
+    if (copy.size <= get_settings().archive_max_body_bytes
+            and (mime == "application/json" or mime.endswith("+json") or mime.startswith("text/"))):
+        try:
+            chunks = await media.open_body(copy)
+            if chunks is None:
+                return
+            body = b"".join([part async for part in chunks])
+            text = call_service.stored_answer_for_caller(
+                row.provider, row.endpoint_id, body, keep_reported_charge, metered=True).decode("utf-8")
+        except (media.MediaUnavailable, ObjectStoreError):
+            return
+        except UnicodeDecodeError:
+            pass
+    out.update(stored=True, note=None, response=None)
+    if text is not None:
+        out["response"] = {"status_code": row.status_code, "media_type": mime,
+                           "body_text": text, "size_bytes": copy.size}
+    else:
+        out.update(download_url=media.answer_url(copy), content_type=mime, size_bytes=copy.size,
+                   expires_at=copy.expires_at.isoformat() + "Z")
+
+
 async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: dict,
                        keep_reported_charge: str | None, *, expected_hash: str | None) -> None:
     """Read a direct call or the served child, verifying delivery before any caller-specific changes."""
@@ -308,12 +359,16 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
         if found is None:
             out["note"] = ("expired: the served child's answer is no longer on file" if routed else
                            "expired: this answer is no longer on file")
+            if not routed:
+                await _read_copy(caller, row, out, keep_reported_charge)
             return
         if not found["stored"]:
             if not routed:
                 out.update(found)
             out["note"] = (_UNAVAILABLE if diagnostics.get("cache_body_fallback_reason") == "hash_mismatch" else
                            "hash-only: the provider's licence or the size cap did not allow keeping the bytes")
+            if not routed:
+                await _read_copy(caller, row, out, keep_reported_charge)
             return
         if private and row.archive_content_hash != expected_hash and not _delivered_as(row, found, keep_reported_charge, expected_hash):
             out["note"] = _UNAVAILABLE
@@ -358,11 +413,14 @@ async def _read_answer(db: AsyncSession, caller: Caller, row: CallRecord, out: d
             out["note"] = "not stored: the call failed, so there is no answer on file"
         else:
             out["note"] = "not stored: recording was off when this call was made"
+            await _read_copy(caller, row, out, keep_reported_charge)
         return
     if text is None:
         if routed:
             out.update(stored=False, request=None, response=None,
                        note="The served child's answer cannot be read as UTF-8 text.")
+        else:
+            await _read_copy(caller, row, out, keep_reported_charge)
         return
     checked = await suppression_answer.check_stored(
         endpoint_id, out["request"], status, out["response"].get("media_type"), text,

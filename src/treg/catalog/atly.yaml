@@ -23,7 +23,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/atly.places.search.intent.json
     capability: places.search.intent
-    platform: places
     domain: search
     scope: any_account
     method: POST
@@ -61,7 +60,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/atly.places.detail.json
     capability: places.detail
-    platform: places
     domain: places
     scope: any_account
     method: GET
@@ -92,7 +90,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/atly.places.categories.json
     capability: places.categories
-    platform: places
     domain: search
     kind: utility
     scope: any_account
@@ -119,7 +116,6 @@ endpoints:
     verified: '2026-11-02'
     example_response: examples/atly.places.areas.json
     capability: places.areas
-    platform: places
     domain: search
     kind: utility
     scope: any_account
@@ -148,7 +144,6 @@ endpoints:
     example_response: examples/atly.account.usage.json
     kind: account
     capability: account.usage
-    platform: account
     domain: account
     scope: own_account
     method: GET

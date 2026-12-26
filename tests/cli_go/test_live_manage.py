@@ -118,6 +118,43 @@ def test_org_lifecycle(tmp_path, live, go_bin, echo):
     _same(py, go, ["org", "agent-rm", "99999999"])
 
 
+def test_go_agent_rotation_preserves_omitted_settings(tmp_path, live, go_bin):
+    go = Side(tmp_path, live, "go", [str(go_bin)], _fresh_team(live, "go"))
+
+    def mint(*flags):
+        result = go.run(["org", "agent-new", "ci-bot", *flags], stdin=b"")
+        assert result.code == 0, result.err
+        return json.loads(result.out)
+
+    def key_status(agent):
+        return live.http.get("/tools", headers={"X-Treg-Token": agent["token"]}).status_code
+
+    restricted = {"role": "viewer", "daily_call_cap": 3, "tool_access": [], "local_run_enabled": False,
+                  "project_access": [], "pinned_tags": {"customer": "c1"}}
+    created = mint("--role", "viewer", "--cap", "3", "--tools", ",", "--local-run", "off",
+                   "--projects", ",", "--pin", "customer=c1")
+    assert {k: created[k] for k in restricted} == restricted
+    assert key_status(created) == 200
+
+    rotated = mint()
+    assert rotated["user_id"] == created["user_id"]
+    assert {k: rotated[k] for k in restricted} == restricted
+    assert key_status(created) == 401
+    assert key_status(rotated) == 200
+    roster = go.run(["org", "agents"])
+    assert roster.code == 0, roster.err
+    [agent] = json.loads(roster.out)
+    assert {k: agent[k] for k in restricted} == restricted
+
+    updated = mint("--cap", "0", "--local-run", "on")
+    assert {k: updated[k] for k in restricted} == restricted | {"daily_call_cap": 0, "local_run_enabled": True}
+    expanded = mint("--role", "member", "--cap", "-1", "--all-tools", "--all-projects", "--pin", "customer=c2")
+    assert {k: expanded[k] for k in restricted} == {
+        "role": "member", "daily_call_cap": -1, "tool_access": None, "local_run_enabled": True,
+        "project_access": None, "pinned_tags": {"customer": "c2"},
+    }
+
+
 def test_org_use_with_another_teams_key(tmp_path, live, go_bin):
     """An agent-style key cannot switch teams; the stored team and key stay."""
     py, go = _sides(tmp_path, live, go_bin, identity=False)

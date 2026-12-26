@@ -50,6 +50,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_pricing",
+    "path": "/catalog/pricing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_platforms",
     "path": "/catalog/platforms"
   },
@@ -79,6 +88,15 @@
     ],
     "name": "catalog_search",
     "path": "/catalog/search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "catalog_skills",
+    "path": "/catalog/skills"
   },
   {
     "kind": "APIRoute",
@@ -1205,6 +1223,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "visit",
+    "path": "/visit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "sitetrack_js",
     "path": "/sitetrack.js"
   },
@@ -1214,8 +1241,8 @@
       "GET",
       "HEAD"
     ],
-    "name": "last30days_page",
-    "path": "/last30days"
+    "name": "moved_page",
+    "path": "/people-search"
   },
   {
     "kind": "APIRoute",
@@ -1223,7 +1250,79 @@
       "GET",
       "HEAD"
     ],
-    "name": "grokbot_page",
+    "name": "moved_page",
+    "path": "/company-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/leads-signals"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/jobs-api"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/local-business"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/reviews"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/recruit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/web-access"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/doomscroll"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
     "path": "/grokbot"
   },
   {
@@ -1232,8 +1331,287 @@
       "GET",
       "HEAD"
     ],
-    "name": "fable_page",
+    "name": "moved_page",
     "path": "/fable"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/gpt6"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ugc"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/aigc"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/aeo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/social"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/last30days"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/rea-growth"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/rea-growth.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/rea-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/rea-seo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/gtm-engineering"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/gtm-engineering.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-ads"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-ads.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-seo"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-seo.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-recruiting"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-recruiting.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-job-search"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-job-search.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-influencer-marketing"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/ai-influencer-marketing.md"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/resources"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/start"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/work-email-finding-bench"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/claude-code-vs-clay"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/jobspipe-and-treg"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/job-hunt-agent"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/people-search-bench"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
+    "name": "moved_page",
+    "path": "/blog/security-incident-2026-10-23"
   },
   {
     "kind": "APIRoute",
@@ -1250,89 +1628,8 @@
       "GET",
       "HEAD"
     ],
-    "name": "gpt6_page",
-    "path": "/gpt6"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ugc_page",
-    "path": "/ugc"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "aigc_page",
-    "path": "/aigc"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "aeo_page",
-    "path": "/aeo"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "rea_growth_page",
-    "path": "/rea-growth"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "rea_marketing_page",
-    "path": "/rea-marketing"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "rea_seo_page",
-    "path": "/rea-seo"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
     "name": "social_search_redirect",
     "path": "/social-search"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "social_search_page",
-    "path": "/social"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "rea_growth_md",
-    "path": "/rea-growth.md"
   },
   {
     "kind": "APIRoute",
@@ -1360,204 +1657,6 @@
     ],
     "name": "treg_router_page",
     "path": "/smart-router"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "people_search_page",
-    "path": "/people-search"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "start_page",
-    "path": "/start"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "leads_signals_page",
-    "path": "/leads-signals"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "jobs_api_page",
-    "path": "/jobs-api"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "local_business_page",
-    "path": "/local-business"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "company_api_page",
-    "path": "/company-api"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "reviews_page",
-    "path": "/reviews"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "recruit_page",
-    "path": "/recruit"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "web_access_page",
-    "path": "/web-access"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "doomscroll_page",
-    "path": "/doomscroll"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "gtm_engineering_page",
-    "path": "/gtm-engineering"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "gtm_engineering_md",
-    "path": "/gtm-engineering.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_ads_page",
-    "path": "/ai-ads"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_ads_md",
-    "path": "/ai-ads.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_recruiting_page",
-    "path": "/ai-recruiting"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_recruiting_md",
-    "path": "/ai-recruiting.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_job_search_page",
-    "path": "/ai-job-search"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_job_search_md",
-    "path": "/ai-job-search.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_influencer_marketing_page",
-    "path": "/ai-influencer-marketing"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_influencer_marketing_md",
-    "path": "/ai-influencer-marketing.md"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_seo_page",
-    "path": "/ai-seo"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "ai_seo_md",
-    "path": "/ai-seo.md"
   },
   {
     "kind": "APIRoute",
@@ -1619,78 +1718,6 @@
     ],
     "name": "jev_xboost_judge",
     "path": "/jev/xboost/judge"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_index",
-    "path": "/blog"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_people_search_bench",
-    "path": "/blog/people-search-bench"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_security_incident_2026_10_23",
-    "path": "/blog/security-incident-2026-10-23"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_jobspipe_and_treg",
-    "path": "/blog/jobspipe-and-treg"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_claude_code_vs_clay",
-    "path": "/blog/claude-code-vs-clay"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_job_hunt_agent",
-    "path": "/blog/job-hunt-agent"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "blog_work_email_finding_bench",
-    "path": "/blog/work-email-finding-bench"
-  },
-  {
-    "kind": "APIRoute",
-    "methods": [
-      "GET",
-      "HEAD"
-    ],
-    "name": "resources_page",
-    "path": "/resources"
   },
   {
     "kind": "APIRoute",
@@ -3341,6 +3368,22 @@
     ],
     "name": "admin_credit_org",
     "path": "/admin/orgs/{org_id}/credit"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "PUT"
+    ],
+    "name": "admin_leave_user_notice",
+    "path": "/admin/orgs/{org_id}/user-notice"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "DELETE"
+    ],
+    "name": "admin_withdraw_user_notice",
+    "path": "/admin/orgs/{org_id}/user-notice"
   },
   {
     "kind": "APIRoute",

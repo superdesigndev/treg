@@ -17,7 +17,6 @@ proposed_people_data:
 endpoints:
   - id: blitzapi.people.search
     capability: people.search
-    platform: people
     domain: search
     scope: any_account
     method: POST
@@ -56,7 +55,6 @@ endpoints:
 
   - id: blitzapi.people.employee-finder
     capability: people.search
-    platform: people
     domain: search
     scope: any_account
     method: POST
@@ -99,7 +97,6 @@ endpoints:
 
   - id: blitzapi.people.waterfall-icp
     capability: people.search
-    platform: people
     domain: search
     scope: any_account
     method: POST
@@ -136,7 +133,6 @@ endpoints:
 
   - id: blitzapi.companies.search
     capability: companies.search
-    platform: companies
     domain: search
     scope: any_account
     method: POST
@@ -174,7 +170,6 @@ endpoints:
 
   - id: blitzapi.companies.tam-by-jobs
     capability: companies.search
-    platform: companies
     domain: search
     scope: any_account
     method: POST
@@ -211,7 +206,6 @@ endpoints:
 
   - id: blitzapi.companies.tam-by-people
     capability: companies.search
-    platform: companies
     domain: search
     scope: any_account
     method: POST
@@ -248,7 +242,6 @@ endpoints:
 
   - id: blitzapi.jobs.search
     capability: companies.jobs.search
-    platform: companies
     domain: jobs
     scope: any_account
     method: POST
@@ -285,7 +278,6 @@ endpoints:
 
   - id: blitzapi.jobs.company
     capability: companies.jobs.search
-    platform: companies
     domain: jobs
     scope: any_account
     method: POST
@@ -322,7 +314,6 @@ endpoints:
 
   - id: blitzapi.people.enrich
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -360,7 +351,6 @@ endpoints:
 
   - id: blitzapi.people.email.find
     capability: people.email.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -395,7 +385,6 @@ endpoints:
 
   - id: blitzapi.people.phone.find
     capability: people.phone.find
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -430,7 +419,6 @@ endpoints:
 
   - id: blitzapi.people.email.reverse
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -468,7 +456,6 @@ endpoints:
 
   - id: blitzapi.people.phone.reverse
     capability: people.enrich
-    platform: people
     domain: contacts
     scope: any_account
     method: POST
@@ -500,7 +487,6 @@ endpoints:
 
   - id: blitzapi.companies.enrich
     capability: companies.enrich
-    platform: companies
     domain: company
     scope: any_account
     method: POST
@@ -538,7 +524,6 @@ endpoints:
 
   - id: blitzapi.companies.domain-to-linkedin
     capability: companies.linkedin.find
-    platform: companies
     domain: company
     scope: any_account
     method: POST
@@ -570,7 +555,6 @@ endpoints:
 
   - id: blitzapi.companies.linkedin-to-domain
     capability: companies.email_domain.find
-    platform: companies
     domain: company
     scope: any_account
     method: POST
@@ -599,7 +583,6 @@ endpoints:
 
   - id: blitzapi.companies.employees.by-country
     capability: companies.employees.distribution
-    platform: companies
     domain: company
     scope: any_account
     method: POST
@@ -632,7 +615,6 @@ endpoints:
 
   - id: blitzapi.companies.employees.by-department
     capability: companies.employees.distribution
-    platform: companies
     domain: company
     scope: any_account
     method: POST

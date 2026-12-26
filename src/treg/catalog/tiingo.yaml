@@ -14,7 +14,6 @@ endpoints:
   - id: tiingo.daily.meta
     domain: stocks
     capability: stocks.company.profile
-    platform: stocks
     scope: any_account
     method: GET
     path: /tiingo/daily/{ticker}
@@ -37,7 +36,6 @@ endpoints:
   - id: tiingo.daily.prices
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /tiingo/daily/{ticker}/prices
@@ -65,7 +63,6 @@ endpoints:
   - id: tiingo.iex.latest
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /iex/{ticker}
@@ -90,7 +87,6 @@ endpoints:
   - id: tiingo.crypto.prices
     domain: crypto
     capability: crypto.price.history
-    platform: crypto
     scope: any_account
     method: GET
     path: /tiingo/crypto/prices

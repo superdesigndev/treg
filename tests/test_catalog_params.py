@@ -391,6 +391,66 @@ async def test_a_query_parameter_outside_its_declaration_on_every_tier(
         get_settings.cache_clear()
 
 
+def _serpapi_engines() -> dict[str, dict]:
+    """engine -> the SerpApi row on `GET /search` that runs it."""
+    rows = [ep for ep in catalog_store.load().endpoints if ep["provider"] == "serpapi" and ep["path"] == "/search"]
+    engines = {ep["input"]["queryParams"]["engine"]["enum"][0]: ep for ep in rows}
+    assert len(engines) == len(rows) > 1, "one row per engine"
+    return engines
+
+
+def _fixed_refusal(ep: dict, pairs: list[tuple[str, str]], has_body: bool = False) -> str | None:
+    try:
+        call_resolve._enforce_catalog_query(ep, call_resolve.QueryValues(tuple(pairs)), has_body)
+    except call_resolve.ResolutionFailed as exc:
+        assert (exc.status_code, exc.detail["rule"]) == (400, "fixed")
+        return exc.detail["parameter"]
+    return None
+
+
+def test_every_serpapi_search_tool_runs_only_its_own_engine():
+    """All of them are `GET /search`, so an engine another row runs would skip that row's price,
+    outcome rules and people opt-out check."""
+    engines = _serpapi_engines()
+    for engine, ep in engines.items():
+        own = [(k, str(v)) for k, v in (ep.get("test_request") or {}).get("queryParams", {"engine": engine}).items()]
+        assert ("engine", engine) in own, ep["id"]
+        for served in (own, [*own, ("no_cache", "true")], [p for p in own if p[0] != "engine"]):
+            assert _fixed_refusal(ep, served) is None, (ep["id"], served)
+        for other in {*engines, "", engine.upper(), f"{engine} "} - {engine}:
+            assert _fixed_refusal(ep, [("engine", other)]) == "queryParams.engine", (ep["id"], other)
+        for refused in ([*own, ("engine", engine)], [("engine[]", engine)], [*own, ("engine[0]", "youtube")]):
+            assert _fixed_refusal(ep, refused) == "queryParams.engine", (ep["id"], refused)
+        assert _fixed_refusal(ep, own, has_body=True) == "body", ep["id"]
+
+
+@pytest.mark.parametrize("own_key", [False, True], ids=["treg-key", "own-key"])
+async def test_a_fixed_parameter_is_refused_on_every_key_in_either_mode(
+        clients: AsyncClient, monkeypatch, caplog, mode, own_key):
+    caplog.set_level(logging.INFO, logger="treg.param_check")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERPAPI", "PLATFORM-SERPAPI")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "serpapi")
+    monkeypatch.setattr(call_service.provider_limiter, "acquire", _no_wait)
+    get_settings.cache_clear()
+    if own_key:
+        assert (await clients.post("/secrets", json={"name": "serpapi", "value": "OWN"})).status_code == 200
+    seen = _upstream(monkeypatch, {"organic_results": [{"position": 1}]})
+    url, query = "/call/serpapi.google.serp.organic", {"engine": "google", "q": "coffee"}
+    for params_sent, parameter in (({**query, "engine": "instagram_profile"}, "queryParams.engine"),
+                                   ({**query, "engine[]": "instagram_profile"}, "queryParams.engine")):
+        before = await _balance(clients)
+        await _refused(await clients.get(url, params=params_sent), parameter, seen, before, clients,
+                       "instagram_profile")
+    before = await _balance(clients)
+    r = await clients.request("GET", url, params=query, json={"engine": "instagram_profile"})
+    await _refused(r, "body", seen, before, clients, "instagram_profile")
+    for served in (query, {**query, "no_cache": "true"}):
+        r = await clients.get(url, params=served)
+        assert r.status_code == 200, r.text
+        assert seen.pop()[2] == served, "relayed as sent"
+    assert _logged(caplog) == []
+
+
 async def test_a_call_breaking_a_query_and_a_body_parameter_is_one_would_refuse_line(
         clients: AsyncClient, monkeypatch, caplog, mode):
     """Refuse mode names the query parameter, read first; log mode writes that line alone."""

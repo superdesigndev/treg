@@ -16,7 +16,6 @@ import (
 	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/prompt"
 	"github.com/superdesigndev/treg/cli/internal/providers"
-	"github.com/superdesigndev/treg/cli/internal/term"
 )
 
 func orgCmd(env *Env) *cobra.Command {
@@ -39,11 +38,12 @@ func orgCreateCmd(env *Env) *cobra.Command {
 		if err != nil {
 			return err
 		}
-		r, err := env.createTeam(args[0], code)
+		save := os.Getenv("TREG_TOKEN") == ""
+		r, err := env.createTeam(env.Client(), args[0], code, save)
 		if err != nil {
 			return err
 		}
-		if r.Status == 200 && !env.JSON {
+		if r.Status == 200 && save && !env.JSON {
 			p := env.Colors()
 			fmt.Fprintf(os.Stderr, "  %sactive team is now%s %s   %s(switch back: treg org use <slug>)%s\n",
 				p.Muted, p.Reset, env.Cfg.ActiveOrg, p.Muted, p.Reset)
@@ -65,7 +65,15 @@ func orgLsCmd(env *Env) *cobra.Command {
 			return env.Out.Show(r)
 		}
 		active := env.EffectiveOrg()
-		for _, o := range responseList(r) {
+		rows := responseList(r)
+		for _, o := range rows {
+			row, _ := o.(*ojson.Object)
+			if row.Value("active") == true {
+				active = row.String("slug")
+				break
+			}
+		}
+		for _, o := range rows {
 			row, _ := o.(*ojson.Object)
 			slug := ojson.Text(row.Value("slug"))
 			mark, tail := " ", ""
@@ -79,56 +87,72 @@ func orgLsCmd(env *Env) *cobra.Command {
 	return cmd
 }
 
+// A previous slug is absent from /orgs. Accept a replacement only when
+// the registry returns a key pinned to one of the listed teams.
+func (key teamKey) matches(target string, slugs []string) bool {
+	if key.org == target {
+		return slugs == nil || slices.Contains(slugs, target)
+	}
+	return !slices.Contains(slugs, target) && slices.Contains(slugs, key.org) &&
+		tokenClaim(key.token, "scp") == "team" && tokenClaim(key.token, "org") == key.org
+}
+
 func orgUseCmd(env *Env) *cobra.Command {
 	cmd := leaf("use <slug>", "Switch the active team (used by later commands).", "treg org use superdesign")
 	cmd.Args = cobra.ExactArgs(1)
 	cmd.RunE = func(_ *cobra.Command, args []string) error {
+		if os.Getenv("TREG_TOKEN") != "" {
+			return output.Fail("TREG_TOKEN is set and overrides your saved login. Unset it before running `treg org use`.")
+		}
 		slug := args[0]
 		cfg := env.Cfg
-		// Validate before saving: a mistyped slug would otherwise be stored and fail every later
-		// command with the registry's bare "choose an org".
+		c := env.Client()
 		var slugs []string
-		verified := false
-		if r, err := env.Client().Do(api.Request{Path: "/orgs"}); err == nil && r.Status == 200 {
-			verified = true
+		r, err := c.Do(api.Request{Path: "/orgs"})
+		if err == nil && r.Status == 200 {
+			slugs = []string{}
 			for _, o := range responseList(r) {
 				row, _ := o.(*ojson.Object)
-				if v, ok := row.Get("slug"); ok {
-					slugs = append(slugs, ojson.Text(v))
-				} else {
-					slugs = append(slugs, "")
-				}
+				slugs = append(slugs, row.String("slug"))
 			}
 			slices.Sort(slugs)
-		}
-		if verified {
-			if !slices.Contains(slugs, slug) {
-				teams := strings.Join(slugs, ", ")
-				if teams == "" {
-					teams = "(none)"
-				}
-				return output.Fail("you're not a member of %s - your teams: %s\nsee `treg org ls`; active org unchanged.", quote(slug), teams)
-			}
 		} else {
+			if err == nil {
+				if refusal := tokenRefused(r); refusal != nil {
+					return refusal.activeKeyError(" Active team unchanged.")
+				}
+			}
 			errln("warning: could not verify the team against the registry")
 		}
+		missing := slugs != nil && !slices.Contains(slugs, slug)
+		notMember := func() error {
+			teams := cmp.Or(strings.Join(slugs, ", "), "(none)")
+			return output.Fail("you're not a member of %s - your teams: %s\nsee `treg org ls`; active org unchanged.", quote(slug), teams)
+		}
 		if cfg.Identity {
-			// A team's Default key and another active team are an unusable pair, so the exchange
-			// must succeed before either local value changes.
-			token, detail := env.defaultTokenForOrg(slug, nil)
-			if token == "" {
-				return output.Fail("could not switch to %s: %s. Active team unchanged.", quote(slug), detail)
+			key, failure := defaultTokenForOrg(c, slug, nil)
+			if failure != nil {
+				if failure.status == 401 {
+					return failure.activeKeyError(" Active team unchanged.")
+				}
+				if missing && failure.status == 200 && failure.hint == "" {
+					return notMember()
+				}
+				return output.Fail("could not switch to %s: %s. Active team unchanged.%s", quote(slug), failure.detail, failure.advice())
 			}
-			cfg.Token, cfg.ActiveOrg = token, slug
+			if !key.matches(slug, slugs) {
+				return output.Fail("could not switch to %s: the registry returned a different team. Active team unchanged.", quote(slug))
+			}
+			cfg.Token, cfg.ActiveOrg = key.token, key.org
+		} else if missing {
+			return notMember()
 		} else if cfg.ActiveOrg != slug {
-			// An Additional or Agent key is fixed to its membership: it may confirm that team, never
-			// switch.
 			return output.Fail("this key cannot switch teams; run `treg login` as a human first. Active team unchanged.")
 		}
 		if err := env.Save(); err != nil {
 			return err
 		}
-		outln("active org: " + slug)
+		outln("active org: " + cfg.ActiveOrg)
 		return nil
 	}
 	return cmd
@@ -185,11 +209,12 @@ func orgAgentNewCmd(env *Env) *cobra.Command {
 		"cap, tool access and audit trail (admin+).",
 		"treg org agent-new ci-bot", "treg org agent-new ci-bot --tools stripe,gh --cap 500",
 		"treg org agent-new ci-bot   # run again to rotate: the old token dies")
+	cmd.Long += "\nOmitted flags use the defaults for a new agent and keep existing settings when rotating its token."
 	cmd.Args = cobra.ExactArgs(1)
 	fl := cmd.Flags()
-	fl.StringVar(&f.role, "role", "member", "role to grant (default: member; an agent can never be an owner)")
-	fl.StringVar(&f.cap, "cap", "-1", "daily call cap (-1 = unlimited, the default)")
-	fl.StringVar(&f.tools, "tools", "", "comma-separated tool names this agent may use (default: prompt / all)")
+	fl.StringVar(&f.role, "role", "", "role to grant (viewer|member|admin, member for a new agent)")
+	fl.StringVar(&f.cap, "cap", "", "daily call cap (-1 = unlimited, the default for a new agent)")
+	fl.StringVar(&f.tools, "tools", "", "comma-separated tool names this agent may use (prompts at a terminal if omitted)")
 	fl.BoolVar(&f.allTools, "all-tools", false, "allow every tool")
 	fl.StringVar(&f.localRun, "local-run", "", "allow local CLI runs (on|off)")
 	fl.StringVar(&f.projects, "projects", "", "comma-separated project slugs/ids this agent is scoped to")
@@ -197,26 +222,40 @@ func orgAgentNewCmd(env *Env) *cobra.Command {
 	fl.StringArrayVar(&f.pins, "pin", nil, "pin this token to a caller tag (repeatable), e.g. --pin customer=cust_A. "+
 		"The pin beats whatever X-Treg-Meta the holder sends, so a token handed to one customer cannot bill another.")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if err := choice("--role", f.role, "viewer", "member", "admin"); err != nil {
-			return err
+		if f.allTools && fl.Changed("tools") {
+			return fmt.Errorf("--tools and --all-tools are mutually exclusive")
 		}
-		dailyCap, err := intArg("--cap", f.cap)
-		if err != nil {
-			return err
+		if f.allProjects && fl.Changed("projects") {
+			return fmt.Errorf("--projects and --all-projects are mutually exclusive")
 		}
-		if cmd.Flags().Changed("local-run") {
+		b := ojson.Ordered("name", args[0])
+		if fl.Changed("role") {
+			if err := choice("--role", f.role, "viewer", "member", "admin"); err != nil {
+				return err
+			}
+			b.Set("role", f.role)
+		}
+		if fl.Changed("cap") {
+			dailyCap, err := intArg("--cap", f.cap)
+			if err != nil {
+				return err
+			}
+			b.Set("daily_call_cap", dailyCap)
+		}
+		if fl.Changed("local-run") {
 			if err := choice("--local-run", f.localRun, "on", "off"); err != nil {
 				return err
 			}
+			b.Set("local_run_enabled", f.localRun == "on")
 		}
 		return env.inActiveOrg("no active org", func(c *api.Client, orgID int64) (api.Request, error) {
-			access, err := env.resolveToolAccess(c, f.allTools, f.tools)
+			access, supplied, err := env.resolveToolAccess(c, cmd, f)
 			if err != nil {
 				return api.Request{}, err
 			}
-			b := ojson.Ordered("name", args[0], "role", f.role, "daily_call_cap", dailyCap,
-				"tool_access", access, "local_run_enabled", f.localRun != "off")
-			// Scope is sent only when asked for, so a rotate never widens it or unpins the token.
+			if supplied {
+				b.Set("tool_access", access)
+			}
 			if f.allProjects {
 				b.Set("project_access", nil)
 			} else if f.projects != "" {
@@ -250,64 +289,85 @@ func splitList(s string) []any {
 	return out
 }
 
-// resolveToolAccess turns the access flags into the API's tool_access: nil for every tool, else
-// the names allowed. Without a flag a person at a terminal is asked; anything else gets every tool.
-func (e *Env) resolveToolAccess(c *api.Client, allTools bool, tools string) (any, error) {
-	if allTools {
-		return nil, nil
+// An omitted tool_access preserves the agent's access on rotation. JSON null grants every tool.
+func (e *Env) resolveToolAccess(c *api.Client, cmd *cobra.Command, f agentFlags) (value any, supplied bool, err error) {
+	if f.allTools {
+		return nil, true, nil
 	}
-	if tools != "" {
-		return splitList(tools), nil
+	if cmd.Flags().Changed("tools") {
+		return splitList(f.tools), true, nil
 	}
-	if !term.IsTerminal(os.Stdin) {
-		return nil, nil
+	if cmd.Flags().Changed("all-tools") || !prompt.StdinIsTerminal() {
+		return nil, false, nil
 	}
-	var names []string
-	if r, err := e.do(c, api.Request{Path: "/tools"}); err != nil {
-		return nil, err
-	} else if r.Status == 200 {
-		for _, t := range responseList(r) {
-			row, _ := t.(*ojson.Object)
-			names = append(names, ojson.Text(row.Value("name")))
-		}
-		slices.Sort(names)
-	}
-	if len(names) == 0 {
-		return nil, nil
-	}
-	answer, err := prompt.Line(fmt.Sprintf("Give access to all %d tools? [Y/n]: ", len(names)))
+	r, err := e.do(c, api.Request{Path: "/tools"})
 	if err != nil {
-		return nil, &output.Exit{Code: 1}
+		return nil, false, err
+	}
+	if r.Status != 200 {
+		return nil, false, output.Fail("could not list tools (HTTP %d)", r.Status)
+	}
+	var tools []struct {
+		Name string `json:"name"`
+	}
+	if json.Unmarshal(r.Body, &tools) != nil || tools == nil {
+		return nil, false, output.Fail("invalid tool list")
+	}
+	names := make([]string, len(tools))
+	for i, tool := range tools {
+		if tool.Name == "" {
+			return nil, false, output.Fail("invalid tool list")
+		}
+		names[i] = tool.Name
+	}
+	slices.Sort(names)
+	return promptToolAccess(names, prompt.Line, prompt.Checkbox)
+}
+
+func promptToolAccess(names []string, line func(string) (string, error),
+	checkbox func(string, []prompt.Choice) ([]int, bool)) (any, bool, error) {
+	if len(names) == 0 {
+		return nil, false, nil
+	}
+	answer, err := line("Press Enter to keep current access (all tools for a new agent).\nAllow all tools? [y = all, n = choose] ")
+	if err != nil {
+		return nil, false, &output.Exit{Code: 1}
 	}
 	switch strings.ToLower(providers.Strip(answer)) {
-	case "", "y", "yes":
-		return nil, nil
+	case "":
+		return nil, false, nil
+	case "y", "yes":
+		return nil, true, nil
+	case "n", "no":
+	default:
+		return nil, false, output.Fail("expected y, n or Enter")
 	}
 	choices := make([]prompt.Choice, len(names))
 	for i, n := range names {
 		choices[i] = prompt.Choice{Title: n, Checked: true}
 	}
-	picked, ok := prompt.Checkbox("Tools this member may use", choices)
-	if !ok || len(picked) == len(names) {
-		return nil, nil
+	picked, ok := checkbox("Tools this member may use", choices)
+	if !ok {
+		return nil, false, &output.Exit{Code: 1}
 	}
-	chosen := make([]string, len(picked))
+	if len(picked) == len(names) {
+		return nil, true, nil
+	}
+	chosen := make([]any, len(picked))
 	for i, n := range picked {
 		chosen[i] = names[n]
 	}
-	slices.Sort(chosen)
-	out := make([]any, len(chosen))
-	for i, n := range chosen {
-		out[i] = n
-	}
-	return out, nil
+	return chosen, true, nil
 }
 
 // activeOrg is the membership this CLI acts in, from /orgs. An agent key is refused there on
 // purpose, but its token is one membership, so /auth/me names the one team it could mean. With
 // strict, an invalid token is reported here rather than as a bare "no active org".
 func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
-	rows, err := e.orgRows(c)
+	if me := e.verified; me != nil && me.OrgID > 0 {
+		return &orgRow{OrgID: me.OrgID, Slug: me.Org, Role: me.Role}, nil
+	}
+	rows, err := e.orgRows(c, strict)
 	if err != nil {
 		return nil, err
 	}
@@ -320,12 +380,15 @@ func (e *Env) activeOrg(c *api.Client, strict bool) (*orgRow, error) {
 	}
 	var body map[string]any
 	_ = json.Unmarshal(me.Body, &body)
-	if me.Status == 200 {
+	if me.Status == 200 && (e.requestedOrg() == "" || str(body["org"]) == e.EffectiveOrg()) {
 		if id := orgIDOf(body["org_id"]); id != 0 {
 			return &orgRow{OrgID: id, Slug: str(body["org"]), Role: str(body["role"])}, nil
 		}
 	}
 	if strict && me.Status == 401 {
+		if refusal := tokenRefused(me); refusal != nil {
+			return nil, refusal.activeKeyError("")
+		}
 		return nil, output.Fail("treg: not signed in, or this token is invalid/expired.\n" +
 			"  Sign in:            treg login\n" +
 			"  Using TREG_TOKEN?   check it is the token `org agent-new` printed.")
@@ -393,16 +456,16 @@ func responseList(r *api.Response) []any {
 	return nil
 }
 
-// createTeam creates a team the signed-in person owns and makes it active, saving its Default key.
+// createTeam saves the new Default key only for a persistent login.
 // The affiliate code is the one given, else the one `treg login --ref` saved, else TREG_REF.
-func (e *Env) createTeam(name, ref string) (*api.Response, error) {
+func (e *Env) createTeam(c *api.Client, name, ref string, save bool) (*api.Response, error) {
 	code := cmp.Or(ref, pendingRef())
 	body := ojson.Ordered("name", name)
 	if code != "" {
 		body = ojson.Ordered("name", name, "ref", code)
 	}
-	r, err := e.do(e.Client(), api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
-	if err != nil || r.Status != 200 {
+	r, err := e.do(c, api.Request{Method: "POST", Path: "/orgs", Body: ojson.Compact(body), Header: jsonHeader})
+	if err != nil || r.Status != 200 || !save {
 		return r, err
 	}
 	forgetRef()

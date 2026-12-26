@@ -36,7 +36,7 @@ from .bootstrap_http import (
     _SecurityHeadersMiddleware,
 )
 from .config import TREG_USER_AGENT, get_settings
-from .infra import kv, money_timing, org_traffic, request_cpu, turnstile
+from .infra import kv, money_timing, org_traffic, process_memory, request_cpu, turnstile
 from .infra.upstream import ssrf
 from .infra.loop_stall import start_loop_stall_watch, stop_loop_stall_watch
 from .infra.money_trace_runner import start_money_trace, stop_money_trace
@@ -48,6 +48,7 @@ from .infra.catalog_observations import (
 )
 from .routers import call as call_routes
 from .routers import sponsored_forward
+from .routers.signup_cookies import AffiliateClickMiddleware
 from .routers import view as view_routes
 
 
@@ -87,9 +88,11 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/arena/runs/{run_id}/attempts/{attempt_id}/start', ('POST',), 'arena_manual_start'),
     ('/meta', ('GET',), 'meta'),
     ('/providers.json', ('GET',), 'providers_catalog'),
+    ('/catalog/pricing', ('GET',), 'catalog_pricing'),
     ('/catalog/platforms', ('GET',), 'catalog_platforms'),
     ('/catalog/platforms/{slug}', ('GET',), 'catalog_platform'),
     ('/catalog/search', ('GET',), 'catalog_search'),
+    ('/catalog/skills', ('GET',), 'catalog_skills'),
     ('/catalog/find', ('GET',), 'catalog_find'),
     ('/catalog/providers/{service}', ('GET',), 'catalog_provider'),
     ('/catalog/endpoints/{endpoint_id}', ('GET',), 'catalog_endpoint'),
@@ -116,6 +119,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/tools/{service}', ('GET',), 'tools_provider'),
     ('/pricing', ('GET',), 'pricing_page'),
     ('/sitetrack.js', ('GET',), 'sitetrack_js'),
+    ('/visit', ('GET',), 'visit'),
     ('/docs', ('GET',), 'docs_page'),
     ('/tool-requests', ('POST',), 'create_tool_request'),
     ('/feedback', ('POST',), 'submit_feedback'),
@@ -224,28 +228,28 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/captcha.js', ('GET',), 'captcha_js'),
     ('/agent-setup.js', ('GET',), 'agent_setup_js'),
     ('/gtag.js', ('GET',), 'gtag_js'),
-    ('/resources', ('GET',), 'resources_page'),
-    ('/blog', ('GET',), 'blog_index'),
-    ('/blog/claude-code-vs-clay', ('GET',), 'blog_claude_code_vs_clay'),
-    ('/blog/jobspipe-and-treg', ('GET',), 'blog_jobspipe_and_treg'),
-    ('/blog/job-hunt-agent', ('GET',), 'blog_job_hunt_agent'),
-    ('/blog/people-search-bench', ('GET',), 'blog_people_search_bench'),
-    ('/blog/security-incident-2026-10-23', ('GET',), 'blog_security_incident_2026_10_23'),
-    ('/blog/work-email-finding-bench', ('GET',), 'blog_work_email_finding_bench'),
-    ('/last30days', ('GET',), 'last30days_page'),
-    ('/grokbot', ('GET',), 'grokbot_page'),
-    ('/fable', ('GET',), 'fable_page'),
+    ('/resources', ('GET',), 'moved_page'),
+    ('/blog', ('GET',), 'moved_page'),
+    ('/blog/claude-code-vs-clay', ('GET',), 'moved_page'),
+    ('/blog/jobspipe-and-treg', ('GET',), 'moved_page'),
+    ('/blog/job-hunt-agent', ('GET',), 'moved_page'),
+    ('/blog/people-search-bench', ('GET',), 'moved_page'),
+    ('/blog/security-incident-2026-10-23', ('GET',), 'moved_page'),
+    ('/blog/work-email-finding-bench', ('GET',), 'moved_page'),
+    ('/last30days', ('GET',), 'moved_page'),
+    ('/grokbot', ('GET',), 'moved_page'),
+    ('/fable', ('GET',), 'moved_page'),
     ('/astra', ('GET',), 'astra_page'),
-    ('/gpt6', ('GET',), 'gpt6_page'),
-    ('/ugc', ('GET',), 'ugc_page'),
-    ('/aigc', ('GET',), 'aigc_page'),
-    ('/aeo', ('GET',), 'aeo_page'),
-    ('/rea-growth', ('GET',), 'rea_growth_page'),
-    ('/rea-growth.md', ('GET',), 'rea_growth_md'),
-    ('/rea-marketing', ('GET',), 'rea_marketing_page'),
-    ('/rea-seo', ('GET',), 'rea_seo_page'),
+    ('/gpt6', ('GET',), 'moved_page'),
+    ('/ugc', ('GET',), 'moved_page'),
+    ('/aigc', ('GET',), 'moved_page'),
+    ('/aeo', ('GET',), 'moved_page'),
+    ('/rea-growth', ('GET',), 'moved_page'),
+    ('/rea-growth.md', ('GET',), 'moved_page'),
+    ('/rea-marketing', ('GET',), 'moved_page'),
+    ('/rea-seo', ('GET',), 'moved_page'),
     ('/social-search', ('GET',), 'social_search_redirect'),
-    ('/social', ('GET',), 'social_search_page'),
+    ('/social', ('GET',), 'moved_page'),
     ('/showcase', ('GET',), 'showcase_page'),
     ('/showcase/leaderboard', ('GET',), 'showcase_leaderboard'),
     ('/showcase/votes/me', ('GET',), 'showcase_my_votes'),
@@ -285,28 +289,28 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/orgs/{org_id}/avatar', ('PUT',), 'set_team_avatar'),
     ('/treg-router', ('GET',), 'legacy_treg_router_page'),
     ('/smart-router', ('GET',), 'treg_router_page'),
-    ('/people-search', ('GET',), 'people_search_page'),
-    ('/start', ('GET',), 'start_page'),
-    ('/leads-signals', ('GET',), 'leads_signals_page'),
-    ('/jobs-api', ('GET',), 'jobs_api_page'),
-    ('/local-business', ('GET',), 'local_business_page'),
-    ('/company-api', ('GET',), 'company_api_page'),
-    ('/reviews', ('GET',), 'reviews_page'),
-    ('/recruit', ('GET',), 'recruit_page'),
-    ('/web-access', ('GET',), 'web_access_page'),
-    ('/doomscroll', ('GET',), 'doomscroll_page'),
-    ('/gtm-engineering', ('GET',), 'gtm_engineering_page'),
-    ('/gtm-engineering.md', ('GET',), 'gtm_engineering_md'),
-    ('/ai-ads', ('GET',), 'ai_ads_page'),
-    ('/ai-ads.md', ('GET',), 'ai_ads_md'),
-    ('/ai-seo', ('GET',), 'ai_seo_page'),
-    ('/ai-seo.md', ('GET',), 'ai_seo_md'),
-    ('/ai-recruiting', ('GET',), 'ai_recruiting_page'),
-    ('/ai-recruiting.md', ('GET',), 'ai_recruiting_md'),
-    ('/ai-job-search', ('GET',), 'ai_job_search_page'),
-    ('/ai-job-search.md', ('GET',), 'ai_job_search_md'),
-    ('/ai-influencer-marketing', ('GET',), 'ai_influencer_marketing_page'),
-    ('/ai-influencer-marketing.md', ('GET',), 'ai_influencer_marketing_md'),
+    ('/people-search', ('GET',), 'moved_page'),
+    ('/start', ('GET',), 'moved_page'),
+    ('/leads-signals', ('GET',), 'moved_page'),
+    ('/jobs-api', ('GET',), 'moved_page'),
+    ('/local-business', ('GET',), 'moved_page'),
+    ('/company-api', ('GET',), 'moved_page'),
+    ('/reviews', ('GET',), 'moved_page'),
+    ('/recruit', ('GET',), 'moved_page'),
+    ('/web-access', ('GET',), 'moved_page'),
+    ('/doomscroll', ('GET',), 'moved_page'),
+    ('/gtm-engineering', ('GET',), 'moved_page'),
+    ('/gtm-engineering.md', ('GET',), 'moved_page'),
+    ('/ai-ads', ('GET',), 'moved_page'),
+    ('/ai-ads.md', ('GET',), 'moved_page'),
+    ('/ai-seo', ('GET',), 'moved_page'),
+    ('/ai-seo.md', ('GET',), 'moved_page'),
+    ('/ai-recruiting', ('GET',), 'moved_page'),
+    ('/ai-recruiting.md', ('GET',), 'moved_page'),
+    ('/ai-job-search', ('GET',), 'moved_page'),
+    ('/ai-job-search.md', ('GET',), 'moved_page'),
+    ('/ai-influencer-marketing', ('GET',), 'moved_page'),
+    ('/ai-influencer-marketing.md', ('GET',), 'moved_page'),
     ('/follower-analysis', ('GET',), 'follower_analysis_page'),
     ('/follower-analysis/board.json', ('GET',), 'follower_board_json'),
     ('/follower-analysis/board/{handle}.json', ('GET',), 'follower_board_entry'),
@@ -496,6 +500,8 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/admin/orgs/{org_id}/end-users', ('POST',), 'admin_set_end_users'),
     ('/admin/orgs/{org_id}', ('DELETE',), 'admin_delete_org'),
     ('/admin/orgs/{org_id}/credit', ('POST',), 'admin_credit_org'),
+    ('/admin/orgs/{org_id}/user-notice', ('PUT',), 'admin_leave_user_notice'),
+    ('/admin/orgs/{org_id}/user-notice', ('DELETE',), 'admin_withdraw_user_notice'),
     ('/admin/promo-campaigns', ('POST',), 'admin_create_promo_campaign'),
     ('/admin/promo-campaigns/{code}', ('PATCH',), 'admin_change_promo_campaign'),
     ('/admin/promo-campaigns', ('GET',), 'admin_promo_campaigns'),
@@ -794,6 +800,13 @@ async def pool_gauge(*, sample_s: float = _POOL_GAUGE_SAMPLE_S,
         await asyncio.sleep(sample_s)
 
 
+def configure_key_usage() -> None:
+    from .application import callers
+    from .domain.identity import api_keys
+
+    api_keys.configure_last_used_writer(callers.write_last_used)
+
+
 def configure_provider_labels() -> None:
     """Composition seam: search reads a provider's display name through the catalog domain's hook,
     so the domain never imports the provider registry."""
@@ -937,6 +950,8 @@ def _lifespan(role: AppRole):
             await segment_lookup.warm()
             from .application.call import suppression as suppression_app
             await suppression_app.warm()
+            from .application import public_skills
+            await public_skills.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()
@@ -955,10 +970,14 @@ def _lifespan(role: AppRole):
                 else None
             )
             gauge_task = asyncio.create_task(pool_gauge()) if analytics.enabled() else None
+            from .infra.db import trim_idle_connections
+            trim_task = asyncio.create_task(trim_idle_connections())
+            memory_task = asyncio.create_task(process_memory.report())
             suppression_task = (asyncio.create_task(suppression_app.keep_fresh())
                                 if suppression_app.enabled() else None)
             segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
                                      if segment_lookup.enabled() else None)
+            skills_task = asyncio.create_task(public_skills.keep_fresh()) if public_skills.enabled() else None
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -1013,8 +1032,8 @@ def _lifespan(role: AppRole):
             finally:
                 try:
                     workers = [task for task in (
-                        gauge_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task, segment_lookup_task,
+                        gauge_task, trim_task, memory_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
+                        allowance_task, suppression_task, segment_lookup_task, skills_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()
@@ -1030,6 +1049,7 @@ def _lifespan(role: AppRole):
                     # analytics LAST: it is the sink the other two report their losses into, and a
                     # drop during their drain is the one most worth hearing about.
                     await audit.drain()
+                    await media.drain()
                     await archive.drain()
                     await call_events.drain()
                     if gauge_task is not None:
@@ -1069,6 +1089,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
+    configure_key_usage()
     configure_agent_payments()
 
     expose_docs = role != "dataplane"
@@ -1092,6 +1113,8 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
         app.add_middleware(sponsored_forward.SponsoredForwardMiddleware)
     app.add_middleware(_LegacyHostRedirectMiddleware)
     app.add_middleware(_SecurityHeadersMiddleware)
+    if role != "dataplane":
+        app.add_middleware(AffiliateClickMiddleware)
     app.add_middleware(_ClientNoticeMiddleware)
     app.add_middleware(_BodyDecodeMiddleware)
     app.add_middleware(org_traffic.RequestLogMiddleware)

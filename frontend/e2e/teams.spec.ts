@@ -1,6 +1,35 @@
 import { expect, test, type Page } from '@playwright/test'
 import { json, signIn } from './helpers'
 
+test('CLI login never selects a suspended team or treats it as a new account', async ({ page }) => {
+  await signIn(page, 'cli-picker', 'Active team')
+  const { login_id, code } = await (await page.request.post('/auth/cli/start')).json()
+  const { email, orgs: [active] } = await (await page.request.get('/auth/cli/orgs')).json()
+  const paused = { ...active, slug: 'paused', name: 'Paused team', suspended: true }
+  let orgs = [paused]
+  await page.route('**/auth/cli/orgs', route => route.fulfill(json({ email, orgs })))
+  const picker = page.locator('#orgpick')
+  for (const teams of [[paused], [paused, { ...paused, slug: 'other', name: 'Other team' }]]) {
+    orgs = teams
+    await page.goto(`/login?cli=${login_id}`)
+    await expect(picker).toContainText('No active team available')
+    await expect(picker.locator('#newteam, .primary')).toHaveCount(0)
+    await expect(picker.getByRole('button', { name: /Suspended/, disabled: true })).toHaveCount(teams.length)
+  }
+
+  orgs = [active, paused]
+  await page.reload()
+  await expect(picker.locator('.primary')).toContainText(active.name)
+  const disabled = picker.getByRole('button', { name: /Suspended/ })
+  await expect(disabled).toBeDisabled()
+  await expect(disabled).toHaveJSProperty('onclick', null)
+  await page.locator('#paircode').fill(code)
+  await picker.getByRole('button', { name: /Active team/ }).click()
+  await expect(page.getByText('Return to your terminal.', { exact: false })).toBeVisible()
+  const result = await (await page.request.get(`/auth/cli/poll?login_id=${login_id}`)).json()
+  expect(result.active_org).toBe(active.slug)
+})
+
 async function switchTo(page: Page, team: string) {
   await page.getByRole('button', { name: 'Teams' }).click()
   const switchButton = page.getByRole('button', { name: 'Switch', exact: true })
@@ -268,4 +297,69 @@ test('a member with no daily cap reads as no limit, a cap can be set and cleared
   // And '#billing', the name 402 bodies and emails use, lands on Team's Billing tab and says so.
   await page.goto('/app#billing')
   await expect(page).toHaveURL(/#orgs\/billing$/)
+})
+
+test('switching teams removes the revealed key and copy source before the new team loads', async ({ page }) => {
+  await signIn(page, 'token-switch', 'First team')
+  const [first] = await (await page.request.get('/orgs')).json()
+  const second = await (await page.request.post('/orgs', { data: { name: 'Second team' } })).json()
+  await page.evaluate(() => localStorage.setItem('treg-agent', 'other'))
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (s: string) => { (window as any).copiedText = s } } })
+  })
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  await page.route('**/auth/cli-token', async route => {
+    const org = route.request().headers()['x-treg-org']
+    if (org === second.org) await gate
+    await route.fulfill(json({ org, default_key_id: 7, default_key_state: 'active',
+      token: org === first.slug ? 'first-team-secret' : 'second-team-secret' }))
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Show key' }).click()
+  await expect(page.locator('.rd-token-code pre')).toHaveText('first-team-secret')
+  const requested = page.waitForRequest(r => r.url().endsWith('/auth/cli-token') && r.headers()['x-treg-org'] === second.org)
+  await switchTo(page, 'Second team')
+  await requested
+  await expect(page.getByRole('button', { name: 'Teams' })).toContainText('Second team')
+  await expect(page.locator('.rd-token-code')).toHaveCount(0)
+  await expect(page.locator('body')).not.toContainText('first-team-secret')
+  await page.locator('.rd-setup-panel .lc-cp').first().click()
+  const copied = await page.evaluate(() => (window as any).copiedText)
+  expect(copied).toContain(second.org)
+  expect(copied).not.toContain('first-team-secret')
+  release()
+  await page.getByRole('button', { name: 'Show key' }).click()
+  await expect(page.locator('.rd-token-code pre')).toHaveText('second-team-secret')
+  await page.locator('.rd-token-code .lc-cp').click()
+  expect(await page.evaluate(() => (window as any).copiedText)).toBe('second-team-secret')
+})
+
+test('only a supported disabled Default rotates and success has no copy card', async ({ page }) => {
+  await signIn(page, 'rotate-disabled')
+  const [team] = await (await page.request.get('/orgs')).json()
+  const path = '/orgs/' + team.org_id + '/api-keys'
+  const key = { kind: 'default_human', name: 'Default key', id: 4, state: 'disabled', can_rotate: true,
+    assigned_type: 'human', identity: 'member@example.com' }
+  let supported = false
+  await page.route('**' + path, route => route.fulfill(json([
+    supported ? { ...key, can_rotate_disabled: true } : key,
+    { ...key, kind: 'additional_human', id: 5, name: 'Spare' },
+  ])))
+  await page.route('**/auth/cli-token', route => route.fulfill(json({
+    org: team.slug, token: null, default_key_id: 4, default_key_state: 'disabled',
+  })))
+  await page.route('**' + path + '/4/rotate', route => route.fulfill(json({ ...key, secret: null })))
+  await page.goto('/app#orgs/keys')
+  await expect(page.getByText('Spare', { exact: true })).toBeVisible()
+  const rotate = page.getByRole('button', { name: 'Rotate', exact: true })
+  await expect(rotate).toHaveCount(0)
+  supported = true
+  await page.reload()
+  await rotate.click()
+  await expect(page.getByRole('dialog')).toContainText('stay disabled')
+  await page.getByRole('button', { name: 'Confirm rotate' }).click()
+  await expect(page.getByText(/Default key was rotated and stays disabled/)).toBeVisible()
+  await expect(page.getByText(/copy the new key/i)).toHaveCount(0)
+  await expect(rotate).toBeEnabled()
 })

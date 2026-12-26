@@ -32,7 +32,6 @@ endpoints:
   - id: aviato.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /company/enrich
@@ -75,7 +74,6 @@ endpoints:
   - id: aviato.companies.enrich.bulk
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/bulk-enrich
@@ -108,7 +106,6 @@ endpoints:
   - id: aviato.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -144,7 +141,6 @@ endpoints:
   - id: aviato.companies.employees
     domain: people
     capability: companies.employees
-    platform: companies
     scope: any_account
     method: GET
     path: /company/employees
@@ -180,7 +176,6 @@ endpoints:
   - id: aviato.companies.founders
     domain: people
     capability: companies.founders
-    platform: companies
     scope: any_account
     method: GET
     path: /company/founders
@@ -216,7 +211,6 @@ endpoints:
     people_data: true
     domain: funding
     capability: companies.funding_rounds
-    platform: companies
     scope: any_account
     method: GET
     path: /company/funding-rounds
@@ -251,7 +245,6 @@ endpoints:
   - id: aviato.companies.acquisitions
     domain: funding
     capability: companies.acquisitions
-    platform: companies
     scope: any_account
     method: GET
     path: /company/acquisitions
@@ -286,7 +279,6 @@ endpoints:
   - id: aviato.companies.investments
     domain: funding
     capability: companies.investments
-    platform: companies
     scope: any_account
     method: GET
     path: /company/investments
@@ -319,7 +311,6 @@ endpoints:
   - id: aviato.companies.outbound_investments
     domain: funding
     capability: companies.outbound_investments
-    platform: companies
     scope: any_account
     method: GET
     path: /company/investments/outbound
@@ -360,7 +351,6 @@ endpoints:
       status: [404]
       ok_when: {path: response.fullName, op: absent}
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
-    platform: people
     scope: any_account
     method: GET
     path: /person/enrich
@@ -399,7 +389,6 @@ endpoints:
   - id: aviato.people.enrich.bulk
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /person/bulk/enrich
@@ -433,7 +422,6 @@ endpoints:
   - id: aviato.people.contact.get
     domain: contacts
     capability: people.contact.get
-    platform: people
     scope: any_account
     method: GET
     path: /person/contact-info
@@ -475,7 +463,6 @@ endpoints:
   - id: aviato.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /person/email
@@ -515,7 +502,6 @@ endpoints:
   - id: aviato.people.email.find.personal
     domain: contacts
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     method: GET
     path: /person/email
@@ -548,7 +534,6 @@ endpoints:
   - id: aviato.people.audience.email-hash
     domain: contacts
     capability: people.audience.email_hash
-    platform: people
     scope: any_account
     method: GET
     path: /person/ad-email-hashes
@@ -614,7 +599,6 @@ endpoints:
       status: [404]
       ok_plugin: aviato.no_usable_phone
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
-    platform: people
     scope: any_account
     method: GET
     path: /person/phone
@@ -651,7 +635,6 @@ endpoints:
   - id: aviato.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /person/search
@@ -687,7 +670,6 @@ endpoints:
   - id: aviato.people.search.simple
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: GET
     path: /person/simple/search
@@ -727,7 +709,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: posts
     capability: linkedin.company.posts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/company/posts
@@ -766,7 +747,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: posts
     capability: linkedin.user.posts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/person/posts
@@ -805,7 +785,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.reactions
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/reactions
@@ -841,7 +820,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.reposts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/reshares
@@ -874,7 +852,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.comments
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/comments

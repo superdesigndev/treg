@@ -200,3 +200,81 @@ async def test_drift_flags_a_provider_cost_only_above_the_price(clients, monkeyp
         async with session_maker() as db:
             report = await reconcile.price_drift(db, datetime(2020, 1, 1), min_calls=5)
         assert [r['flagged'] for r in report if r['endpoint_id'] == COMPANY] == [flagged]
+
+
+async def test_post_reactions_route_builds_the_post_url_and_pages_by_number(clients, monkeypatch, harvest_on):
+    """A provider that pages by number still hands out treg cursors: page two asks for page 2, the
+    last page ends the list, and a post with no reactions is a miss charged as the row says."""
+    asked = []
+    row = {'id': 'r1', 'reactionType': 'LIKE', 'postId': '7', 'actor': {'id': 'a1', 'name': 'Example'}}
+
+    def upstream(request):
+        asked.append((request.url.params['post'], request.url.params['page']))
+        page = int(request.url.params['page'])
+        empty = request.url.params['post'].endswith(':9/')
+        return response(200, json={
+            'elements': [] if empty else [row], 'status': 200, 'cost': 0.004,
+            'pagination': {'pageNumber': page, 'totalPages': 0 if empty else 2, 'pageSize': 50}})
+
+    async def ask(body):
+        answer = await clients.post('/call/treg.linkedin.post.reactions', json=body)
+        assert answer.status_code == 200, answer.text
+        return answer
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as upstream_client:
+        monkeypatch.setattr(app.state, 'http', upstream_client)
+        first = (await ask({'post_id': '7'})).json()
+        cursor = first['output']['next_cursor']
+        assert first['output']['reactions'] == [row] and cursor.startswith('trg1.')
+        last = (await ask({'post_id': '7', 'cursor': cursor})).json()
+        assert last['output']['reactions'] == [row] and last['output']['next_cursor'] is None
+        before = (await balance(clients))['balance_micro']
+        none = await ask({'post_urn': 'urn:li:ugcPost:9'})
+    assert none.json()['_treg']['outcome'] == 'miss' and 'next_cursor' not in none.json()['output']
+    assert none.headers['x-treg-cost-micro'] == '4000'
+    assert (await balance(clients))['balance_micro'] == before - 4000
+    feed = 'https://www.linkedin.com/feed/update/'
+    assert asked == [(f'{feed}urn:li:activity:7/', '1'), (f'{feed}urn:li:activity:7/', '2'),
+                     (f'{feed}urn:li:ugcPost:9/', '1')]
+
+
+REACTIONS = 'https://www.linkedin.com/feed/update/urn:li:ugcPost:9/'
+
+
+@pytest.mark.parametrize('sent', [
+    'urn:li:ugcPost:9', REACTIONS, 'www.linkedin.com/feed/update/urn:li:ugcPost:9/',
+    f'  {REACTIONS} ', 'WWW.LinkedIn.com/feed/update/urn:li:ugcPost:9/',
+    'HTTPS://WWW.LINKEDIN.COM/feed/update/urn:li:ugcPost:9/',
+])
+async def test_a_post_link_sent_as_the_urn_is_asked_as_a_link(clients, monkeypatch, harvest_on, sent):
+    asked = []
+
+    def upstream(request):
+        asked.append(request.url.params['post'])
+        return response(200, json={'elements': [{'id': 'r1'}], 'status': 200, 'cost': 0.004})
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as http:
+        monkeypatch.setattr(app.state, 'http', http)
+        answer = await clients.post('/call/treg.linkedin.post.reactions', json={'post_urn': sent})
+    assert answer.status_code == 200, answer.text
+    assert asked == [REACTIONS]
+
+
+@pytest.mark.parametrize('routed', [False, True])
+@pytest.mark.parametrize('cost,charge', [({'cost': 0.004}, 4000), ({'cost': 0}, 0), ({}, 0)])
+async def test_a_post_harvest_cannot_find_costs_the_caller_only_what_harvest_billed(
+        clients, monkeypatch, harvest_on, routed, cost, charge):
+    body = {'status': 400, 'error': 'Post URL or ID is not valid', 'payments': ['linkedinPostReactions']}
+    before = (await balance(clients))['balance_micro']
+    async with AsyncClient(transport=httpx.MockTransport(lambda r: response(200, json={**body, **cost}))) as http:
+        monkeypatch.setattr(app.state, 'http', http)
+        if routed:
+            answer = await clients.post('/call/treg.linkedin.post.reactions', json={'post_id': '9'})
+        else:
+            answer = await clients.get('/call/harvestapi.linkedin.post.reactions', params={'post': REACTIONS})
+    assert answer.status_code == 200, answer.text
+    if routed:
+        assert answer.json()['_treg']['outcome'] == 'miss' and answer.json()['output']['reactions'] == []
+    else:
+        assert answer.json() == body
+    assert answer.headers['x-treg-cost-micro'] == str(charge)
+    assert (await balance(clients))['balance_micro'] == before - charge

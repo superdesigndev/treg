@@ -11,7 +11,6 @@ proposed_capabilities:
 endpoints:
   - id: search1api.web.search
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -56,7 +55,6 @@ endpoints:
   - id: search1api.web.search.crawl
     added: '2026-09-30'
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -90,7 +88,6 @@ endpoints:
 
   - id: search1api.web.news
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -134,7 +131,6 @@ endpoints:
   - id: search1api.web.news.crawl
     added: '2026-09-30'
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -165,7 +161,6 @@ endpoints:
 
   - id: search1api.web.crawl
     capability: web.extract
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -202,7 +197,6 @@ endpoints:
 
   - id: search1api.web.sitemap
     capability: web.map
-    platform: web
     domain: map
     scope: any_account
     method: POST
@@ -238,7 +232,6 @@ endpoints:
 
   - id: search1api.web.trending
     capability: web.trending
-    platform: web
     domain: search
     scope: any_account
     method: POST
@@ -269,7 +262,6 @@ endpoints:
 
   - id: search1api.web.extract.structured
     capability: web.extract.structured
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -307,7 +299,6 @@ endpoints:
   - id: search1api.web.screenshot
     added: '2026-09-30'
     capability: web.screenshot
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -354,7 +345,6 @@ endpoints:
 
   - id: search1api.web.deepcrawl
     capability: web.crawl
-    platform: web
     domain: crawl
     scope: any_account
     method: POST
@@ -403,7 +393,6 @@ endpoints:
   - id: search1api.web.deepcrawl.status
     kind: utility
     capability: web.crawl.status
-    platform: web
     domain: crawl
     scope: any_account
     method: GET

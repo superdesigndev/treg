@@ -58,9 +58,8 @@ def test_settings_and_stable_independent_arms(monkeypatch):
         assert [mcp._email_deadline_arm(token) for token in tokens] == [arm, arm]
 
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0.5)
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0.5)
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda token: token)
-    assert any(mcp._email_deadline_arm(str(i)) != mcp._call_projection_arm(str(i)) for i in range(10))
+    assert any(mcp._email_deadline_arm(str(i)) != mcp._caller_arm(str(i), 0.5, "other-salt") for i in range(10))
     monkeypatch.setattr(mcp, "_mcp_caller_id", lambda _: pytest.fail("unexpected caller lookup"))
     assert mcp._email_deadline_arm("") == "off"
     monkeypatch.setattr(get_settings(), "mcp_email_deadline_rate", 0)

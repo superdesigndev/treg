@@ -11,7 +11,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /email/find/single
@@ -58,7 +57,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /email/find/single
@@ -83,7 +81,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /email/verify/single
@@ -127,7 +124,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /email/verify/single
@@ -152,7 +148,6 @@ endpoints:
     added: '2026-10-28'
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /phone/single
@@ -198,7 +193,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /phone/single

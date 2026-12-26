@@ -46,7 +46,6 @@ endpoints:
   - id: financialdatasets.company.facts
     domain: stocks
     capability: stocks.company.profile
-    platform: stocks
     scope: any_account
     method: GET
     path: /company/facts
@@ -72,7 +71,6 @@ endpoints:
   - id: financialdatasets.financials
     domain: stocks
     capability: stocks.financials.all
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials
@@ -111,7 +109,6 @@ endpoints:
   - id: financialdatasets.financials.income-statements
     domain: stocks
     capability: stocks.financials.income-statements
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials/income-statements
@@ -133,7 +130,6 @@ endpoints:
   - id: financialdatasets.financials.balance-sheets
     domain: stocks
     capability: stocks.financials.balance-sheets
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials/balance-sheets
@@ -155,7 +151,6 @@ endpoints:
   - id: financialdatasets.financials.cash-flow-statements
     domain: stocks
     capability: stocks.financials.cash-flow-statements
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials/cash-flow-statements
@@ -177,7 +172,6 @@ endpoints:
   - id: financialdatasets.financials.income-statements.segments
     domain: stocks
     capability: stocks.financials.segments
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials/income-statements/segments
@@ -210,7 +204,6 @@ endpoints:
   - id: financialdatasets.financial-metrics
     domain: stocks
     capability: stocks.fundamentals.metrics
-    platform: stocks
     scope: any_account
     method: GET
     path: /financial-metrics
@@ -232,7 +225,6 @@ endpoints:
   - id: financialdatasets.financial-metrics.snapshot
     domain: stocks
     capability: stocks.fundamentals.metrics
-    platform: stocks
     scope: any_account
     method: GET
     path: /financial-metrics/snapshot
@@ -257,7 +249,6 @@ endpoints:
   - id: financialdatasets.earnings
     domain: stocks
     capability: stocks.earnings.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /earnings
@@ -283,7 +274,6 @@ endpoints:
   - id: financialdatasets.filings
     domain: stocks
     capability: stocks.filings.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /filings
@@ -311,7 +301,6 @@ endpoints:
   - id: financialdatasets.prices
     domain: stocks
     capability: stocks.eod.history
-    platform: stocks
     scope: any_account
     method: GET
     path: /prices
@@ -339,7 +328,6 @@ endpoints:
   - id: financialdatasets.prices.snapshot
     domain: stocks
     capability: stocks.quote.live
-    platform: stocks
     scope: any_account
     method: GET
     path: /prices/snapshot
@@ -365,7 +353,6 @@ endpoints:
   - id: financialdatasets.news
     domain: stocks
     capability: stocks.company.news
-    platform: stocks
     scope: any_account
     method: GET
     path: /news
@@ -391,7 +378,6 @@ endpoints:
   - id: financialdatasets.insider-trades
     domain: stocks
     capability: stocks.insider-trades.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /insider-trades
@@ -425,7 +411,6 @@ endpoints:
   - id: financialdatasets.institutional-holdings
     domain: stocks
     capability: stocks.institutional-holdings.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /institutional-holdings
@@ -457,7 +442,6 @@ endpoints:
   - id: financialdatasets.index-funds
     domain: stocks
     capability: stocks.index-funds.holdings
-    platform: stocks
     scope: any_account
     method: GET
     path: /index-funds
@@ -488,7 +472,6 @@ endpoints:
   - id: financialdatasets.financials.search.screener
     domain: stocks
     capability: stocks.screener.search
-    platform: stocks
     scope: any_account
     method: POST
     path: /financials/search/screener
@@ -513,7 +496,6 @@ endpoints:
   - id: financialdatasets.macro.interest-rates
     domain: stocks
     capability: stocks.macro.interest-rates
-    platform: stocks
     scope: any_account
     method: GET
     path: /macro/interest-rates
@@ -539,7 +521,6 @@ endpoints:
   - id: financialdatasets.kpi.metrics
     domain: stocks
     capability: stocks.kpi.metrics
-    platform: stocks
     scope: any_account
     method: GET
     path: /kpi/metrics
@@ -569,7 +550,6 @@ endpoints:
   - id: financialdatasets.kpi.guidance
     domain: stocks
     capability: stocks.kpi.guidance
-    platform: stocks
     scope: any_account
     method: GET
     path: /kpi/guidance
@@ -591,7 +571,6 @@ endpoints:
   - id: financialdatasets.kpi.non-gaap
     domain: stocks
     capability: stocks.kpi.non-gaap
-    platform: stocks
     scope: any_account
     method: GET
     path: /kpi/non-gaap
@@ -613,7 +592,6 @@ endpoints:
   - id: financialdatasets.ipos
     domain: stocks
     capability: stocks.ipos.list
-    platform: stocks
     scope: any_account
     method: GET
     path: /ipos
@@ -651,7 +629,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.company-facts-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /company/facts/tickers
@@ -675,7 +652,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.company-facts-ciks
-    platform: stocks
     scope: any_account
     method: GET
     path: /company/facts/ciks
@@ -699,7 +675,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.prices-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /prices/tickers
@@ -723,7 +698,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.price-snapshot-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /prices/snapshot/tickers
@@ -747,7 +721,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.earnings-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /earnings/tickers
@@ -771,7 +744,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.filings-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /filings/tickers
@@ -795,7 +767,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.filings-ciks
-    platform: stocks
     scope: any_account
     method: GET
     path: /filings/ciks
@@ -819,7 +790,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.filings-types
-    platform: stocks
     scope: any_account
     method: GET
     path: /filings/types
@@ -843,7 +813,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.financial-metrics-snapshot-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /financial-metrics/snapshot/tickers
@@ -867,7 +836,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.screener-filters
-    platform: stocks
     scope: any_account
     method: GET
     path: /financials/search/screener/filters
@@ -891,7 +859,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.interest-rate-banks
-    platform: stocks
     scope: any_account
     method: GET
     path: /macro/interest-rates/banks
@@ -915,7 +882,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.institutional-holdings-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /institutional-holdings/tickers
@@ -939,7 +905,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.institutional-holdings-investors
-    platform: stocks
     scope: any_account
     method: GET
     path: /institutional-holdings/investors
@@ -965,7 +930,6 @@ endpoints:
     platform_auth: anonymous
     domain: stocks
     capability: stocks.discovery.index-funds-tickers
-    platform: stocks
     scope: any_account
     method: GET
     path: /index-funds/tickers

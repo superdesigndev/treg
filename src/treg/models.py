@@ -588,6 +588,10 @@ class Invite(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+# SQLite gives a rowid alias only to a column declared exactly INTEGER PRIMARY KEY.
+_AUDIT_ID = BigInteger().with_variant(Integer(), "sqlite")
+
+
 class CallRecord(SQLModel, table=True):
     """Audit: who called which tool, in which org, when, with what result. Written off the
     request path (fire-and-forget) so it never adds latency to a proxied call.
@@ -629,7 +633,9 @@ class CallRecord(SQLModel, table=True):
                             postgresql_where=text("api_key_id IS NOT NULL"),
                             sqlite_where=text("api_key_id IS NOT NULL")),)
 
-    id: int | None = Field(default=None, primary_key=True)
+    # 64-bit. On PostgreSQL the table is partitioned by week on `created_at` and its primary key
+    # is (id, created_at); ids come from one sequence, so `id` alone still names one row.
+    id: int | None = Field(default=None, primary_key=True, sa_type=_AUDIT_ID)
     # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
     org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
@@ -737,12 +743,12 @@ class CallRecord(SQLModel, table=True):
     # NULL = the contract records no verdict, the answer carried none, or the provider used a
     # word its adapter does not map. Never content: one word from a closed list.
     verdict: str | None = Field(default=None)
-    # What a v2 row's own declaration judged this answer (`results.judged_outcome`): `hit`,
+    # What the row's own declaration judged this answer (`results.judged_outcome`): `hit`,
     # `miss`, `error` or `not_found`. Reliability reads it before the status code, so a 2xx error
-    # is no success and the target's own 404 counts against nobody. `failed`, on a row in either
-    # spelling: the provider's own failure under a 4xx (its declared failure body, or a 401 or a
+    # is no success and the target's own 404 counts against nobody. `failed`:
+    # the provider's own failure under a 4xx (its declared failure body, or a 401 or a
     # declared 403 that refused treg's own key), counted against the endpoint.
-    # NULL = a row in today's spelling, an async submission, a non-2xx the declaration does not
+    # NULL = an async submission, a non-2xx the declaration does not
     # decide, or a row written before the column existed; those keep the status rule.
     outcome: str | None = Field(default=None)
     # A routed parent's link to the answer its caller received: the `call_ref` of the child attempt
@@ -1541,6 +1547,10 @@ class ProviderResource(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=_now)
     deleted_at: datetime | None = Field(default=None, index=True)
     key_slot: str | None = Field(default=None)  # config.PlatformSlot label; NULL = primary
+    # When the provider ends it by itself (a sandbox's lifetime); NULL for one that lasts until deleted.
+    expires_at: datetime | None = Field(default=None)
+    # What the provider's answers said of it, for a kind `application/call/resource_facts.py` reads.
+    details: dict | None = Field(default=None, sa_column=Column("details", JSON, nullable=True))
 
 
 class TeamAccount(SQLModel, table=True):
@@ -3140,7 +3150,8 @@ class CallUsageDay(SQLModel, table=True):
 class CallUsageCursor(SQLModel, table=True):
     """Where `application.call_usage_rollup` has got to in `callrecord`. One row
     (`id = "callrecord"`). `cursor_id` is the last folded `CallRecord.id`; reports add the rows
-    after it live. `history_from` is the first UTC day the rollup holds; nothing reads before it.
+    after it live. `history_from` is the first UTC day the rollup counts; a day row from before it
+    only says that a member was active then (`keep_last_seen`).
     `caught_up_at` is NULL until a run drains the first backfill, and the reports say usage is
     being prepared until then. With no row at all (the worker never ran) the reports aggregate
     `callrecord` directly, as a small self-hosted registry without the cron always has.

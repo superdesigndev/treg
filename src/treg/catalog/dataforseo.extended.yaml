@@ -20,7 +20,6 @@ source:
   - https://github.com/dataforseo/OpenApiDocumentation/blob/master/openapi_specification.yaml
 endpoints:
 - id: dataforseo.ai-optimization-ai-keyword-data-keywords-search-volume-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/ai_keyword_data/keywords_search_volume/live
   name: "AI search volume for keywords across AI tools"
@@ -82,7 +81,6 @@ endpoints:
   reserve: {entities: {from: body.*.keywords, max: 1000}}
   capability: ai-search.keywords.volume
 - id: dataforseo.ai-optimization-llm-mentions-historical-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/historical/live
   name: "Monthly LLM mention history for a keyword or domain"
@@ -156,7 +154,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.historical
 - id: dataforseo.ai-optimization-llm-mentions-multi-target-metrics-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/multi_target_metrics/live
   name: "LLM mention metrics for many keywords or domains, grouped"
@@ -345,7 +342,6 @@ endpoints:
     checked: '2026-11-16'
     confidence: verified
 - id: dataforseo.ai-optimization-llm-mentions-search-mentions-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/search_mentions/live
   name: "Search LLM mentions of a keyword or domain in AI answers"
@@ -533,7 +529,6 @@ endpoints:
   provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/ai-optimization/llm-mentions', checked: '2026-12-22', confidence: verified}
   reserve: {plugin: dataforseo.limit_held, max: '1.1'}
 - id: dataforseo.ai-optimization-llm-mentions-target-metrics-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/target_metrics/live
   name: "LLM mention metrics for a keyword or domain"
@@ -679,7 +674,6 @@ endpoints:
     checked: '2026-11-16'
     confidence: verified
 - id: dataforseo.ai-optimization-llm-mentions-target-metrics-lite-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/target_metrics_lite/live
   name: "LLM mention metrics for a keyword or domain, lite"
@@ -773,7 +767,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.summary
 - id: dataforseo.ai-optimization-llm-mentions-timeseries-delta-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/timeseries_delta/live
   name: "Change in LLM mentions between two dates for a target"
@@ -857,7 +850,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.timeseries_delta
 - id: dataforseo.ai-optimization-llm-mentions-timeseries-new-lost-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/timeseries_new_lost/live
   name: "New and lost LLM mentions for a keyword or domain"
@@ -941,7 +933,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.timeseries_new_lost
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-brand-categories-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_brand_categories/live
   name: "Top brand categories in LLM mentions of a target"
@@ -1060,7 +1051,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.top_brand_categories
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-brand-categories-lite-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_brand_categories_lite/live
   name: "Top brand categories in LLM mentions of a target, lite"
@@ -1179,7 +1169,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.top_brand_categories
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-brands-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_brands/live
   name: "Top brands in LLM mentions of a keyword or domain"
@@ -1306,7 +1295,6 @@ endpoints:
   reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_brands
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-brands-lite-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_brands_lite/live
   name: "Top brands in LLM mentions of a keyword or domain, lite"
@@ -1425,7 +1413,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: ai-search.mentions.top_brands
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-domains-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_domains/live
   name: "Top domains in LLM mentions of a keyword or domain"
@@ -1558,7 +1545,6 @@ endpoints:
   reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_domains
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-domains-lite-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_domains_lite/live
   name: "Top domains in LLM mentions of a keyword or domain, lite"
@@ -1691,7 +1677,6 @@ endpoints:
   reserve: {plugin: dataforseo.limit_held, max: '1.1'}
   capability: ai-search.mentions.top_domains
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-pages-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_pages/live
   name: "Top pages in LLM mentions of a keyword or domain"
@@ -1894,7 +1879,6 @@ endpoints:
     checked: '2026-11-16'
     confidence: verified
 - id: dataforseo.ai-optimization-llm-mentions-top-mentioned-pages-lite-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/llm_mentions/top_mentioned_pages_lite/live
   name: "Top pages in LLM mentions of a keyword or domain, lite"
@@ -2090,7 +2074,6 @@ endpoints:
     note: '$0.012 a call plus $0.00012 per keyword: $0.132 for 1000. The response `cost` is the exact charge and settles the call.'
   provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-amazon-api', checked: '2026-12-22', confidence: verified}
   reserve: {entities: {from: body.*.keywords, max: 1000}}
-  observed_time: 0.51
 - id: dataforseo.dataforseo-labs-amazon-product-competitors-live
   platform: amazon
   method: POST
@@ -2235,7 +2218,6 @@ endpoints:
   example_response: examples/dataforseo.dataforseo-labs-amazon-product-keyword-intersections-live.json
   price: {value: '0.012', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
-  observed_time: 1.22
 - id: dataforseo.dataforseo-labs-amazon-product-rank-overview-live
   platform: amazon
   method: POST
@@ -2290,7 +2272,6 @@ endpoints:
   example_response: examples/dataforseo.dataforseo-labs-amazon-product-rank-overview-live.json
   price: {value: '0.01224', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
-  observed_time: 0.42
 - id: dataforseo.dataforseo-labs-amazon-ranked-keywords-live
   platform: amazon
   method: POST
@@ -2453,7 +2434,6 @@ endpoints:
   reserve: {plugin: dataforseo.related_held, max: '0.132'}
 - id: dataforseo.merchant-amazon-asin-live-advanced
   capability: amazon.product.variants
-  platform: amazon
   method: POST
   path: /merchant/amazon/asin/live/advanced
   name: "Amazon ASINs for all variations of a product, live"
@@ -2508,7 +2488,6 @@ endpoints:
   example_response: examples/dataforseo.merchant-amazon-asin-live-advanced.json
   price: {value: '0.005', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
-  observed_time: 22.57
 - id: dataforseo.merchant-amazon-locations-country
   added: '2026-07-28'
   kind: utility
@@ -2614,10 +2593,8 @@ endpoints:
   example_response: examples/dataforseo.merchant-amazon-products-live-advanced.json
   price: {value: '0.0033', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
-  observed_time: 23.64
 - id: dataforseo.merchant-amazon-sellers-live-advanced
   capability: amazon.product.sellers
-  platform: amazon
   method: POST
   path: /merchant/amazon/sellers/live/advanced
   name: "Amazon sellers of a product by ASIN, live"
@@ -2672,7 +2649,6 @@ endpoints:
   example_response: examples/dataforseo.merchant-amazon-sellers-live-advanced.json
   price: {value: '0.0033', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
-  observed_time: 105.51
 - id: dataforseo.app-data-apple-app-info-task-get-advanced
   added: '2026-10-15'
   platform: app-store
@@ -3677,7 +3653,6 @@ endpoints:
       kind: poll:dataforseo.serp-baidu-organic-task-get-advanced
       param: id
 - id: dataforseo.serp-baidu-organic-task-post
-  platform: baidu
   method: POST
   path: /serp/baidu/organic/task_post
   name: "Baidu organic search results for a keyword (async task)"
@@ -3868,7 +3843,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/keywords_data/bing/audience_estimation/job_functions/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.keywords-data-bing-audience-estimation-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/audience_estimation/live
   name: "Bing Ads audience size estimate for campaign targeting"
@@ -3956,7 +3930,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: bing.audience.estimate
 - id: dataforseo.keywords-data-bing-keyword-performance-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/keyword_performance/live
   name: "Bing keyword performance stats for a keyword list"
@@ -4025,7 +3998,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: bing.keywords.performance
 - id: dataforseo.keywords-data-bing-keywords-for-keywords-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/keywords_for_keywords/live
   name: "Bing keyword ideas from seed keywords"
@@ -4111,7 +4083,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: bing.keywords.ideas
 - id: dataforseo.keywords-data-bing-keywords-for-site-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/keywords_for_site/live
   name: "Bing keywords for a site — volume, CPC, competition"
@@ -4190,7 +4161,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: bing.keywords.for_site
 - id: dataforseo.keywords-data-bing-search-volume-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/search_volume/live
   name: "Bing search volume, CPC and competition for keywords"
@@ -4271,7 +4241,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
   capability: bing.keywords.volume
 - id: dataforseo.keywords-data-bing-search-volume-history-live
-  platform: bing
   method: POST
   path: /keywords_data/bing/search_volume_history/live
   name: "Bing historical search volume for up to 1000 keywords"
@@ -4362,7 +4331,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/serp/bing/locations/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.serp-bing-organic-live-advanced
-  platform: bing
   method: POST
   path: /serp/bing/organic/live/advanced
   name: "Bing organic results for a keyword — full SERP features"
@@ -4488,7 +4456,6 @@ endpoints:
     means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.serp-bing-organic-live-regular
-  platform: bing
   method: POST
   path: /serp/bing/organic/live/regular
   name: "Bing organic search results for a keyword, live"
@@ -4591,7 +4558,6 @@ endpoints:
     means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: bing.serp.organic
 - id: dataforseo.ai-optimization-chat-gpt-llm-responses-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/chat_gpt/llm_responses/live
   name: "ChatGPT answer to a prompt, live"
@@ -4706,7 +4672,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/ai_optimization/chat_gpt/llm_responses/models/
   test_request: {queryParams: {}}
 - id: dataforseo.ai-optimization-chat-gpt-llm-scraper-live-advanced
-  platform: ai-search
   method: POST
   path: /ai_optimization/chat_gpt/llm_scraper/live/advanced
   name: "ChatGPT search results for a keyword, live"
@@ -4923,7 +4888,6 @@ endpoints:
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.ai-optimization-claude-llm-responses-live
   added: '2026-07-28'
-  platform: ai-search
   method: POST
   path: /ai_optimization/claude/llm_responses/live
   name: "Claude answer to a prompt, live"
@@ -5042,7 +5006,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/ai_optimization/claude/llm_responses/models/
   test_request: {queryParams: {}}
 - id: dataforseo.ai-optimization-gemini-llm-responses-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/gemini/llm_responses/live
   name: "Gemini answer to a prompt, live"
@@ -5145,7 +5108,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/ai_optimization/gemini/llm_responses/models/
   test_request: {queryParams: {}}
 - id: dataforseo.ai-optimization-gemini-llm-scraper-live-advanced
-  platform: ai-search
   method: POST
   path: /ai_optimization/gemini/llm_scraper/live/advanced
   name: "Gemini search results for a keyword, live"
@@ -9712,7 +9674,6 @@ endpoints:
     interval: 20
 - id: dataforseo.serp-google-ai-mode-live-advanced
   capability: google.serp.ai_mode
-  platform: google
   method: POST
   path: /serp/google/ai_mode/live/advanced
   name: "Google AI Mode results for a keyword, live"
@@ -10144,8 +10105,8 @@ endpoints:
   price: {value: '0.002', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.serp-google-events-live-advanced
-  status: broken
-  status_note: "DataForSEO's Google Events live function answers an internal error or 'This function temporarily unavailable' (50000/50304) on every task, so no call returns events. Use dataforseo.google.serp.organic or another events source until it is restored."
+  status: retired
+  status_note: "DataForSEO retired its Google Events API on 2026-09-15; no equivalent route remains."
   platform: google
   method: POST
   path: /serp/google/events/live/advanced
@@ -10672,7 +10633,6 @@ endpoints:
     interval: 20
 - id: dataforseo.serp-google-local-finder-live-advanced
   capability: google.serp.local
-  platform: google
   method: POST
   path: /serp/google/local_finder/live/advanced
   name: "Google Local Finder results for a keyword, live"
@@ -10781,7 +10741,6 @@ endpoints:
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.serp-google-maps-live-advanced
   capability: google.serp.maps
-  platform: google
   method: POST
   path: /serp/google/maps/live/advanced
   name: "Google Maps results for a keyword and location, live"
@@ -11040,7 +10999,6 @@ endpoints:
     interval: 20
 - id: dataforseo.serp-google-news-live-advanced
   capability: google.serp.news
-  platform: google
   method: POST
   path: /serp/google/news/live/advanced
   name: "Google News results for a keyword, live"
@@ -11137,7 +11095,6 @@ endpoints:
     means: "no search results (task 40102) or no items: an empty answer the provider still bills"
 - id: dataforseo.serp-google-organic-live-advanced
   capability: google.serp.organic
-  platform: google
   method: POST
   path: /serp/google/organic/live/advanced
   name: "Google organic results for a keyword — full SERP features"
@@ -11172,6 +11129,10 @@ endpoints:
         type: boolean
         required: false
         note: '<p><em>load asynchronous ai overview</em><p>optional field<p>set to <code>true</code> to obtain <code>ai_overview</code> items is SERPs even if they are loaded asynchronously;<p>if set to <code>false</code>, you will only obtain <code>ai_overview</code> items from cache;<p>default value: <code>false'
+      resolve_goto_urls:
+        type: boolean
+        required: false
+        note: 'true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price, slower answer (dataforseo.google.serp.organic takes 45 seconds to 3 minutes with it): allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing'
       location_name:
         type: string
         required: false
@@ -11280,7 +11241,7 @@ endpoints:
   verified: '2026-07-28'
   added: '2026-07-28'
   example_response: examples/dataforseo.serp-google-organic-live-advanced.json
-  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
+  note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
   price:
     value: '0.002'
     base: '0.002'
@@ -12494,7 +12455,6 @@ endpoints:
       kind: poll:dataforseo.serp-naver-organic-task-get-advanced
       param: id
 - id: dataforseo.serp-naver-organic-task-post
-  platform: naver
   method: POST
   path: /serp/naver/organic/task_post
   name: "Naver organic search results for a keyword (async task)"
@@ -12641,7 +12601,6 @@ endpoints:
       ttl_note: 30 days
     interval: 20
 - id: dataforseo.ai-optimization-perplexity-llm-responses-live
-  platform: ai-search
   method: POST
   path: /ai_optimization/perplexity/llm_responses/live
   name: "Perplexity answer to a prompt, live"
@@ -12785,7 +12744,6 @@ endpoints:
       kind: poll:dataforseo.serp-seznam-organic-task-get-advanced
       param: id
 - id: dataforseo.serp-seznam-organic-task-post
-  platform: seznam
   method: POST
   path: /serp/seznam/organic/task_post
   name: "Seznam organic search results for a keyword (async task)"
@@ -12992,7 +12950,6 @@ endpoints:
       kind: poll:dataforseo.business-data-tripadvisor-reviews-task-get
       param: id
 - id: dataforseo.business-data-tripadvisor-reviews-task-post
-  platform: tripadvisor
   method: POST
   path: /business_data/tripadvisor/reviews/task_post
   name: "Tripadvisor reviews for a business (async task)"
@@ -13169,7 +13126,6 @@ endpoints:
       kind: poll:dataforseo.business-data-tripadvisor-search-task-get
       param: id
 - id: dataforseo.business-data-tripadvisor-search-task-post
-  platform: tripadvisor
   method: POST
   path: /business_data/tripadvisor/search/task_post
   name: "Search Tripadvisor business profiles (async task)"
@@ -13306,7 +13262,6 @@ endpoints:
       kind: poll:dataforseo.business-data-trustpilot-reviews-task-get
       param: id
 - id: dataforseo.business-data-trustpilot-reviews-task-post
-  platform: trustpilot
   method: POST
   path: /business_data/trustpilot/reviews/task_post
   name: "Trustpilot reviews for a business by domain (async task)"
@@ -13437,7 +13392,6 @@ endpoints:
       kind: poll:dataforseo.business-data-trustpilot-search-task-get
       param: id
 - id: dataforseo.business-data-trustpilot-search-task-post
-  platform: trustpilot
   method: POST
   path: /business_data/trustpilot/search/task_post
   name: "Search Trustpilot business profiles (async task)"
@@ -14751,6 +14705,8 @@ endpoints:
   provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/business-data/business-listings-api', checked: '2026-12-22', confidence: verified}
   reserve: {plugin: dataforseo.limit_held, max: '0.372'}
 - id: dataforseo.business-data-social-media-pinterest-live
+  status: retired
+  status_note: "DataForSEO ended its Pinterest API on 2026-09-16; no equivalent route remains."
   platform: pinterest
   method: POST
   path: /business_data/social_media/pinterest/live
@@ -15975,7 +15931,6 @@ endpoints:
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.keywords-data-dataforseo-trends-explore-live
   capability: google.keywords.trends
-  platform: google
   method: POST
   path: /keywords_data/dataforseo_trends/explore/live
   name: "DataForSEO Trends keyword popularity over time"
@@ -16737,7 +16692,6 @@ endpoints:
 - id: dataforseo.on-page-page-screenshot
   added: '2026-07-28'
   capability: web.screenshot
-  platform: web
   method: POST
   path: /on_page/page_screenshot
   price: {value: '0.0048', currency: USD, per: 1, unit: call, note: read from our own account rate card}
@@ -17443,7 +17397,6 @@ endpoints:
   docs_url: https://docs.dataforseo.com/v3/serp/yahoo/locations/
   untestable: the OpenAPI spec ships no example request body for this route, so no test request could be generated
 - id: dataforseo.serp-yahoo-organic-live-advanced
-  platform: yahoo
   method: POST
   path: /serp/yahoo/organic/live/advanced
   name: "Yahoo organic results for a keyword — full SERP features"
@@ -17550,7 +17503,6 @@ endpoints:
     means: "no search results (task 40102) or no items: an empty answer the provider still bills"
   capability: yahoo.serp.organic
 - id: dataforseo.serp-yahoo-organic-live-regular
-  platform: yahoo
   method: POST
   path: /serp/yahoo/organic/live/regular
   name: "Yahoo organic search results for a keyword, live"
@@ -17923,7 +17875,7 @@ endpoints:
   price: {value: '0.006', currency: USD, per: 1, unit: call}
   provenance: {source: observed, checked: '2026-07-28', confidence: verified}
 - id: dataforseo.appendix-goto-url-converter
-  verified: '2026-11-16'
+  verified: '2026-12-23'
   example_response: examples/dataforseo.appendix-goto-url-converter.json
   added: '2026-11-16'
   kind: utility
@@ -17931,11 +17883,14 @@ endpoints:
   method: POST
   path: /appendix/goto_url_converter
   price:
-    value: '0'
+    value: '0.001'
     currency: USD
+    per: 1
     unit: call
-    note: free; the route is missing from DataForSEO's public docs, OpenAPI spec and rate card
-  settle: null
+    display: {unit: call, variable: true}
+    note: '$0.001 per task, up to 100 URLs each. The hold covers every task in the array. The response `cost` is the exact charge and settles the call.'
+  provenance: {source: docs, source_url: 'https://docs.dataforseo.com/v3/appendix/goto_url_converter/', checked: '2026-12-23', confidence: verified}
+  reserve: {plugin: dataforseo.tasks_held, max: '0.1000'}
   expect: null
   name: "Resolve Google goto redirect URLs"
   summary: The real page behind each google.com/goto URL that Google SERP results carry, returned as `result[] = {goto, url}`; a URL it cannot resolve comes back with no `url`.

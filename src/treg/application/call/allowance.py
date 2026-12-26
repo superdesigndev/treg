@@ -830,6 +830,19 @@ async def still_short(org_id: int, amount_micro: int) -> bool:
         return False
 
 
+async def whole_money(org_id: int) -> int | None:
+    """The team's money with every open hold added back (`allowance.unspent`): what a refused call
+    could meet once the calls now running end. It sums all the team's holds, so it is asked only
+    for a refusal that is about to say no refill comes. Its own session, no row lock; None when
+    it cannot be read."""
+    try:
+        async with session_maker() as db:
+            return await allowance.unspent(db, org_id)
+    except Exception:
+        log.warning("reading the open holds of org %s failed", org_id, exc_info=True)
+        return None
+
+
 async def onto_balance_or_short(org_id: int, amount_micro: int) -> Onto:
     async with session_maker() as db:
         free = await allowance.unheld_free(db, org_id)

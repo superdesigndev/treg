@@ -10,6 +10,7 @@ sources:
   - src/treg/routers/activity.py
   - src/treg/api.py
   - src/treg/application/feedback.py
+  - src/treg/application/call_data_erasure.py
   - tests/test_old_calls.py
 related:
   - architecture/data-model.md
@@ -68,16 +69,24 @@ GRANT SELECT(id, org_id, user_email, tool_name, method, path, status_code, creat
   half way, raise `OldCallsUnavailable`. The API answers it with 503 and `Retry-After`; nothing turns it
   into a shorter list or a 404.
 - **Bounded.** `infra/clickhouse.py` gives a query, its wait included, a few seconds, runs a few at a
-  time per process, and limits the rows. One team may hold only some of those places; a read over that
-  fails at once, as unavailable, and leaves the rest to other teams. The reads close their own
-  sessions first and their callers must hold no database connection and no report slot
-  (`infra.db.get_report_session`), so a slow ClickHouse delays only the requests that need it.
+  time per process, and limits the rows. One team may hold only some of those places.
+  A read over that waits for its turn, first come first served, for a fixed share of its time limit;
+  the query gets what is left. Past that share, or when too many of the team's reads wait already, it
+  fails as unavailable. So a client's parallel reads are answered, while one team neither takes every
+  place nor fills the process with waiting requests. The reads close their own sessions first and
+  their callers must hold no database connection and no report slot (`infra.db.get_report_session`),
+  so a slow ClickHouse, or the wait for a turn, delays only the requests that need old calls.
+- **Two log lines tell the two failures apart.** `ClickHouse query failed: <kind>` is ClickHouse (or its
+  places in this process), one line per query, and is what an operator should alert on.
+  `event=old_calls_team_limit reason=too_many_waiting|waited_too_long suppressed=<n>` is one team's own
+  limit: at most one a minute per process and reason, `suppressed` counting those not written since the
+  last. Neither names a team or a call.
 - **An erasure applies at once.** ClickHouse learns of a removal some minutes late, so each read looks
   its calls up in `callrecordremoval` and blanks the same columns. That table has no index on the
   team: it holds only erased calls and deleted teams, and is read only when old calls were returned.
 - **A reference carries no date.** The call's first ledger entry gives a window to look in first. An
   entry can be missing, and a queued charge is settled however late, so a miss there is looked for
-  everywhere. Only a `reserve` at or after the line proves that a call is not old: it is written
+  everywhere. Of several references only the missed ones are. Only a `reserve` at or after the line proves that a call is not old: it is written
   before the call is made. It verifies nothing. A sponsored reference is never looked for: such a call
   is kept nowhere.
 - **An end user is its id here.** SQLite gives a deleted one's id to the next, whose calls then include
@@ -94,10 +103,13 @@ were made, which no reader would find. Demo teams, whose sample calls are such c
 that count. It never prints a value of a call. It exits 1
 on any difference or failed read.
 
-The erasure of a call's data (`application/call_data_erasure.py`) and the background jobs that look
-back at calls read this database only. They have to follow old calls to ClickHouse before
-`TREG_CALLRECORD_RETENTION_DAYS` drops them: an erasure would miss a dropped call, and a dropped
-child of a call that is still here, without saying so.
+The background jobs that look back at calls read this database only. They have to follow old calls to
+ClickHouse before `TREG_CALLRECORD_RETENTION_DAYS` drops them.
+
+Alembic `0169` leaves the calls it does not copy in `callrecord_legacy`, where no reader looks. It
+refuses unless the copy begins a whole day before the line, since ids and times do not rise in the same
+order and the calls between would be shown by neither side ([deploy](../ops/deploy.md), "Swapping the
+call record table"). The same erasure gap opens then, not only with retention.
 
 ## Readers
 
@@ -120,3 +132,7 @@ child of a call that is still here, without saying so.
   attempt and whether a named reference is the team's are read from there. The allowance is
   checked first, given back while ClickHouse answers and spent with the row that is saved, so no
   connection is held and a 503 spends nothing.
+- **`find-call-data` and `erase-call-data`** ([archive](archive.md), "Erasing specific call data"): the
+  first walks all of a team's old calls, the second finds the named calls, their parents and the
+  children of both on either side. They are the readers that keep this database's
+  rows from before the line: an erasure must reach every copy, and error evidence is only here.

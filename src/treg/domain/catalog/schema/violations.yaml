@@ -5,7 +5,6 @@
 # Keys only one provider uses. A second provider may not start using one; each leaves with a
 # plugin, a second provider or its module's regrouping.
 endpoint_keys:
-  authorization_method: {provider: instagram}
   authorization_methods: {provider: instagram}
   authorization_paths: {provider: instagram}
   caller_email: {provider: crawl4ai}
@@ -43,6 +42,3 @@ rejected:
   - {at: zerobounce.yaml, path: proposed_capabilities, reason: an empty mapping; drop the key}
   - {at: aviato.people.email.find.personal, path: states, reason: verified and untestable at once; one state per row}
   - {at: fiber-ai.people.contacts.reveal.personal, path: states, reason: verified and untestable at once; one state per row}
-
-# v2 rows whose reserve.rows has no param: a frozen legacy hold waiting for a person to pick it.
-legacy_holds: []

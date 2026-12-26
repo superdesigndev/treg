@@ -1,0 +1,112 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2690,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: usaspending-awards: page 1: 100 awards, 100 rows so far"
+      ]
+    },
+    "recipe": "usaspending-awards",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.usaspending.gov/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.Af8i_6yY_p_XkBkWOO_yPQNKf1heZBgrVyVA3RsmbogjyFZo7k50DOrFcIJbBEnqxmxgGlUAglWa8DyyGW0EZ7NOt0PVeWsPy0XLrqdOHVvxUUcaSEDZOGuyr_F5iBgvC8qxz4gUl6BYC_Ndda2y02HDOYuY-FRgECPyTj26t-DN4YzQBogKOYf85wrR4rLMhY-d1g8ZjKUrQ6RtrCulmU5JkOi-HLhIgAMNExtemoPM5TEwmtO-3o_nNzYyLsYF1Ejexw",
+  "request_id": "req_623776654a5e1e20",
+  "rows": [
+    {
+      "source_id": "CONT_AWD_68HERW27F0032_6800_68HERC23D0008_6800",
+      "source": "usaspending",
+      "title": "R499 WATER SECTOR CYBERSECURITY SUPPORT SERVICES",
+      "description": null,
+      "language": "en",
+      "buyer": "Environmental Protection Agency",
+      "country": "US",
+      "place": "Falls Church, Virginia",
+      "status": "awarded",
+      "notice_type": "DELIVERY ORDER",
+      "published": "2026-12-11",
+      "deadline": null,
+      "value": 1400000,
+      "currency": "USD",
+      "value_kind": "awarded",
+      "winners": [
+        "GENERAL DYNAMICS INFORMATION TECHNOLOGY, INC."
+      ],
+      "category_codes": [
+        "541620"
+      ],
+      "category_scheme": "naics",
+      "category": "ENVIRONMENTAL CONSULTING SERVICES",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.usaspending.gov/award/CONT_AWD_68HERW27F0032_6800_68HERC23D0008_6800"
+    },
+    {
+      "source_id": "CONT_AWD_2032H527F00002_2050_47QRCA25DU150_4732",
+      "source": "usaspending",
+      "title": "CYBERSECURITY FRAUD ANALYTICS (CFA) RECOMPETE IDENTIFYING, ANALYZING, AND MITIGATING CYBER-RELATED FRAUD AND THREATS TO TAXPAYER INFORMATION, SYSTEMS, AND APPLICATIONS.",
+      "description": null,
+      "language": "en",
+      "buyer": "Department of the Treasury; Internal Revenue Service",
+      "country": "US",
+      "place": "Mclean, Virginia",
+      "status": "awarded",
+      "notice_type": "DELIVERY ORDER",
+      "published": "2026-12-10",
+      "deadline": null,
+      "value": 152315,
+      "currency": "USD",
+      "value_kind": "awarded",
+      "winners": [
+        "GUIDEHOUSE INC."
+      ],
+      "category_codes": [
+        "541320"
+      ],
+      "category_scheme": "naics",
+      "category": "LANDSCAPE ARCHITECTURAL SERVICES",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.usaspending.gov/award/CONT_AWD_2032H527F00002_2050_47QRCA25DU150_4732"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2691,
+  "tool": "usaspending-awards",
+  "usage": {
+    "credits": 0.64
+  }
+}

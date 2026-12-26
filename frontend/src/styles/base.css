@@ -708,6 +708,7 @@ a:hover{text-decoration-color:var(--muted)}
 .badge.unknown{color:var(--muted);border-color:var(--line2);background:none}
 .badge.warn{color:var(--amber);border-color:color-mix(in srgb,var(--amber) 30%,transparent);background:none}
 .tr-state{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+.tr-ended{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
 .role{font-weight:500;font-size:10px;letter-spacing:.09px}
 .role.admin{color:var(--muted)}
 .tgh-n{border-radius:999px}

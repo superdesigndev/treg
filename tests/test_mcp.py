@@ -18,6 +18,7 @@ from test_instagram_oauth_architecture import instagram_apps as instagram_apps
 import json
 import re
 from contextlib import asynccontextmanager
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -401,6 +402,7 @@ async def test_tool_descriptions_name_the_upload_field_and_resource_filters():
     assert "data_base64" in descriptions["call"]
     assert "provider='fishaudio', kind='voice'" in descriptions["resources_list"]
     assert "provider='crawl4ai', kind='monitor'" in descriptions["resources_list"]
+    assert "provider='computesdk', kind='sandbox'" in descriptions["resources_list"]
 
 
 async def test_call_accepts_base64_multipart_uploads_and_resources_list_reads_the_result(
@@ -662,6 +664,81 @@ async def test_a_team_default_token_resolves_its_team(clients):
     assert out.get("team")
     assert out.get("holds_micro") == 0, "summed from the route's holds, which carry no total"
 
+
+
+@pytest.mark.parametrize("kind", ["default", "additional", "agent", "oauth"])
+async def test_a_key_follows_one_team_rename_in_mcp(clients, kind):
+    from treg import mcp
+    from treg.domain.identity import mcp_oauth, session
+
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    if kind == "additional":
+        token = (await clients.post(f"/orgs/{org_id}/api-keys", json={"name": "worker"})).json()["secret"]
+    elif kind == "agent":
+        token = (await clients.post(f"/orgs/{org_id}/agents", json={"name": "worker"})).json()["token"]
+    elif kind == "oauth":
+        token = mcp_oauth.make_access_token(user_id=session.read_identity_claims(token)["uid"], org_id=org_id,
+                                            audience=mcp_oauth.mcp_resource_url(), scope="treg:read")
+    before = await mcp._resolve_org(await mcp._grant(token))
+    response = await clients.patch(f"/orgs/{org_id}", json={"slug": "renamed"})
+    assert response.status_code == 200
+    assert before == (org_id, response.json()["previous_slug"], None)
+    assert await mcp._resolve_org(await mcp._grant(token)) == (org_id, "renamed", None)
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out.get("team") == "renamed" and "balance_usd" in out, out
+
+
+@pytest.mark.parametrize("active", [True, False])
+async def test_pinned_team_lookup_follows_the_alias_regardless_of_activity(clients, monkeypatch, active):
+    from treg import mcp
+
+    team = (await clients.post("/orgs", json={"name": "Old Slug"})).json()
+    org_id, token = team["org_id"], team["token"]
+    renamed = await clients.patch(f"/orgs/{org_id}", headers={"X-Treg-Token": token}, json={"slug": "new-slug"})
+    assert renamed.status_code == 200
+    assert all("previous_slug" not in o for o in (await clients.get("/orgs")).json())
+    grant = await mcp._grant(token)
+    assert grant.team == "old-slug"
+    orgs = await mcp._teams(grant)
+    assert len(orgs) == 2
+    for org in orgs:
+        org["active"] = (org["org_id"] == org_id) == active
+
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    assert await mcp._resolve_org(grant) == (org_id, "new-slug", None)
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=token)
+    assert out["team"] == "new-slug" and "balance_usd" in out
+
+
+@pytest.mark.parametrize("ambiguous", [False, True])
+async def test_missing_or_ambiguous_pin_never_selects_the_active_team(clients, monkeypatch, ambiguous):
+    from treg import mcp
+
+    grant = await mcp._grant(clients.headers["X-Treg-Token"])
+
+    alias = grant.team if ambiguous else None
+    orgs = [{"org_id": 1, "slug": "one", "previous_slug": alias, "active": True},
+            {"org_id": 2, "slug": "two", "previous_slug": alias, "active": False}]
+    monkeypatch.setattr(mcp, "_known_team", AsyncMock(return_value=None))
+    monkeypatch.setattr(mcp, "_teams", AsyncMock(return_value=orgs))
+    org_id, slug, problem = await mcp._resolve_org(grant)
+    assert org_id is slug is None
+    assert "no longer available" in problem["error"]
+
+
+async def test_deleted_team_key_cannot_fall_back_to_the_remaining_team(clients):
+    team = (await clients.post("/orgs", json={"name": "Deleted"})).json()
+    deleted = await clients.delete(f"/orgs/{team['org_id']}", params={"confirm": team["org"]},
+                                   headers={"X-Treg-Token": team["token"]})
+    assert deleted.status_code == 200
+    assert len((await clients.get("/orgs")).json()) == 1
+    async with mcp_session(clients) as c:
+        out = await _call_tool(c, "balance", {}, token=team["token"])
+    assert out["detail"] == "revoked key" and "balance_usd" not in out
 
 
 async def test_a_revoked_team_key_names_the_oauth_repair_not_a_missing_team(clients):
@@ -1076,7 +1153,7 @@ async def test_task_status_translates_http_auth_errors(clients, monkeypatch, sta
     async def refuse(*args, **kwargs):
         raise HTTPException(status, detail="Task lookup refused.", headers={"Retry-After": "15"})
 
-    monkeypatch.setattr(mcp, "_member", refuse)
+    monkeypatch.setattr(mcp.callers, "member", refuse)
     token = clients.headers["X-Treg-Token"]
     async with mcp_session(clients) as client:
         refused = await _call_tool(client, "task_status", {"call_id": "call-1"}, token)
@@ -1103,7 +1180,7 @@ async def test_task_status_reports_a_busy_pool_and_real_retry_delay(clients, mon
         raise busy
 
     if stage == "member":
-        monkeypatch.setattr(mcp, "_member", fail)
+        monkeypatch.setattr(mcp.callers, "member", fail)
     else:
         monkeypatch.setattr(mcp.tasks_app, "look" if stage == "call" else "find", fail)
     monkeypatch.setattr(mcp.analytics, "capture_fault", lambda exc, *, component: captured.append((exc, component)))
@@ -1630,6 +1707,125 @@ async def test_team_402_balance_refusal_keeps_retry_after_when_autotopup_is_on(c
     assert "Auto top-up is enabled" in out["hint"] and "Do not retry paid" not in out["hint"]
     assert "referral" not in out, "credit is on its way; no reason to ask for referrals"
     assert "http://" not in json.dumps(out) and "https://" not in json.dumps(out)
+
+
+@pytest.mark.parametrize("autotopup", [False, True])
+async def test_a_402_for_one_large_call_says_the_cheaper_ones_still_run(clients, monkeypatch, autotopup):
+    """The team has credit and only this call is larger than it: the agent hears both figures and
+    that other paid calls run, never to stop them all."""
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.balance_micro = 7
+        if autotopup:
+            org.autotopup_enabled = True
+            org.autotopup_consented_at = datetime.now(UTC).replace(tzinfo=None)
+        await db.commit()
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    detail = out["body"]["detail"]
+    assert out["status"] == 402 and detail["balance_micro"] == 7
+    needed = f"{detail['estimated_cost_micro'] / 1_000_000:.6f}".rstrip("0")
+    assert f"needs about ${needed} and the team's prepaid balance is $0.000007." in out["hint"]
+    assert "Paid tools that need no more than the balance still run" in out["hint"]
+    assert "paid catalog calls" not in out["hint"] and "will also fail" not in out["hint"]
+    assert ("wait for `retry_after`" in out["hint"]) is autotopup is ("retry_after" in out)
+
+
+def test_the_balance_hint_reads_a_hub_price_and_keeps_the_empty_text():
+    from treg import mcp
+
+    def hint(**detail):
+        return mcp._payment_refusal(402, {"X-Treg-Error": "1"}, {
+            "detail": {"error": "insufficient_balance", **detail}})[1]
+
+    assert "needs about $2.5 and the team's prepaid balance is $1." in hint(
+        balance_micro=1_000_000, price_micro=2_500_000)
+    for empty in ({}, {"balance_micro": 0, "estimated_cost_micro": 5}, {"balance_micro": -3, "price_micro": 5}):
+        assert hint(**empty) == mcp._BALANCE_HINT
+
+
+@pytest.mark.parametrize("fields,says", [
+    ({"balance_micro": 700, "autotopup_threshold_micro": 500}, "raise that threshold under Team → Billing"),
+    ({"balance_micro": 700, "waited_s": 120}, "the next automatic refill cannot start yet"),
+    ({"balance_micro": 0, "waited_s": 120}, "the next automatic refill cannot start yet"),
+])
+async def test_a_402_no_refill_can_follow_never_says_to_wait_and_retry(clients, monkeypatch, fields, says):
+    from datetime import UTC, datetime, timedelta
+
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    now = datetime.now(UTC).replace(tzinfo=None)
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, now
+        for name, value in fields.items():
+            if name == "waited_s":
+                name, value = "autotopup_last_attempt_at", now - timedelta(seconds=value)
+            setattr(org, name, value)
+        await db.commit()
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    assert out["status"] == 402 and out["body"]["detail"]["autotopup_held"]
+    assert "Do not retry" in out["hint"] and says in out["hint"]
+    assert "retry_after" not in out and "retry_after" not in out["hint"]
+    assert ("still run, and so do free tools" in out["hint"]) is (fields["balance_micro"] > 0)
+
+
+async def test_a_402_running_calls_can_cover_keeps_retry_after(clients, monkeypatch):
+    from datetime import UTC, datetime
+
+    from treg.config import get_settings
+    from treg.domain import money as ledger
+    from treg.infra.db import session_maker
+    from treg.models import Org
+
+    monkeypatch.setenv("TREG_PLATFORM_KEY_TIKHUB", "PLATKEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "tikhub")
+    get_settings.cache_clear()
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    token = clients.headers["X-Treg-Token"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_enabled, org.autotopup_consented_at = True, datetime.now(UTC).replace(tzinfo=None)
+        org.balance_micro, org.autotopup_threshold_micro = 1_100, 500
+        await db.commit()
+        await ledger.reserve(db, org_id, "running", 400)
+    try:
+        async with mcp_session(clients) as c:
+            out = await _call_tool(c, "call", {
+                "endpoint_id": "tikhub.tiktok.video.comments", "params": {"aweme_id": "7"}}, token=token)
+    finally:
+        get_settings.cache_clear()
+    assert out["status"] == 402 and out["body"]["detail"]["balance_micro"] == 700
+    assert int(out["retry_after"]) >= 5 and "Do not retry" not in out["hint"]
+    assert "no automatic refill will come" in out["hint"]
+    assert "can pass once calls now running finish, or after a manual top-up" in out["hint"]
 
 
 async def test_a_402_THROUGH_CALL_MEDIA_carries_no_link_either(clients, monkeypatch):
@@ -2832,8 +3028,8 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert all("anyapi.web.scrape" not in hint for hint in hints)
     top = out["siblings"][1]
     assert "params" not in top
-    assert top["observed"] == {key: value for key, value in observations[top["id"]].items()
-                               if value is not None}
+    assert top["observed"] == {"samples": 10_000, "decided": 1_000, "ok_rate": 0.985, "p50_ms": 1100,
+                               "p95_ms": 1900, "last_ok_days": 0, "hit_rate": 0, "hit_samples": 50}
     assert out["siblings"][2]["reviews"] == {"teams": 0}
     assert out["siblings"][3]["reviews"] == reviews
 

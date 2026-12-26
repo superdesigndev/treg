@@ -13,10 +13,10 @@ from fastapi.responses import Response
 from ..application import tasks as tasks_app
 from ..application.call.resolve import END_USER_HEADER
 from ..application.call.run import CallEnded
-from ..domain.identity.access import Caller, require_member
+from ..application.call.types import CallerSnapshot
 from ..infra import org_traffic
 from . import call_request
-from .call import enter_call, note_call_exit
+from .call import call_caller, enter_call, note_call_exit
 
 app = APIRouter()
 router = app
@@ -36,7 +36,7 @@ def _refused(status: int, error: str, call_id: str, message: str) -> Response:
                     headers={"X-Treg-Error": "1", "Cache-Control": "no-store"})
 
 
-async def _task(call_id: str, request: Request, caller: Caller):
+async def _task(call_id: str, request: Request, caller: CallerSnapshot):
     return await tasks_app.find(call_id, caller.org_id, caller.membership.pinned_tags,
                                 request.headers.get(END_USER_HEADER))
 
@@ -48,7 +48,7 @@ def _not_found(call_id: str) -> Response:
 
 @app.post("/tasks/{call_id}")
 async def task_submission(call_id: str, request: Request,
-                          caller: Caller = Depends(require_member)) -> Response:
+                          caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Read the task an async call's answer names. The body is that answer, as received."""
     task = await _task(call_id, request, caller)
     if task is None:
@@ -62,7 +62,7 @@ async def task_submission(call_id: str, request: Request,
 
 @app.get("/tasks/{call_id}")
 async def task_look(call_id: str, request: Request,
-                    caller: Caller = Depends(require_member)) -> Response:
+                    caller: CallerSnapshot = Depends(call_caller)) -> Response:
     """Poll the task once, as the team, and read the answer with the task's descriptor."""
     enter_call(request, caller)
     relayed, client, options = call_request.split(request.headers.raw)

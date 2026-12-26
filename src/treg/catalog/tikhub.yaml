@@ -27,7 +27,6 @@ endpoints:
   # --- TikTok -----------------------------------------------------------------------------------
   - id: tikhub.tiktok.user.profile
     capability: tiktok.user.profile
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_user_profile
@@ -50,7 +49,6 @@ endpoints:
 
   - id: tikhub.tiktok.user.videos
     capability: tiktok.user.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_user_post
@@ -76,7 +74,6 @@ endpoints:
 
   - id: tikhub.tiktok.video.detail
     capability: tiktok.video.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_post_detail
@@ -98,7 +95,6 @@ endpoints:
 
   - id: tikhub.tiktok.video.comments
     capability: tiktok.video.comments
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_post_comment
@@ -122,7 +118,6 @@ endpoints:
 
   - id: tikhub.tiktok.search.videos
     capability: tiktok.search.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/app/v3/fetch_video_search_result
@@ -150,7 +145,6 @@ endpoints:
 
   - id: tikhub.tiktok.hashtag.detail
     capability: tiktok.hashtag.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_tag_detail
@@ -169,7 +163,6 @@ endpoints:
 
   - id: tikhub.tiktok.hashtag.videos
     capability: tiktok.hashtag.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_tag_post
@@ -198,7 +191,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/v1/instagram/v1/fetch_user_info_by_username
@@ -231,7 +223,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: instagram.user.posts
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/v1/instagram/v1/fetch_user_posts
@@ -258,7 +249,6 @@ endpoints:
     status_note: "TikHub removed /youtube/web/get_video_info_v2 (absent from its OpenAPI since at least 2026-08-29; live 404 through treg on 2026-09-27); superseded by the web_v2 route."
     superseded_by: tikhub.youtube-web-v2-get-video-info-v2
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web/get_video_info_v2
@@ -285,7 +275,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.video.comments
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_video_comments
@@ -317,7 +306,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_general_search_v2
@@ -350,7 +338,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.channel.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_channel_videos
@@ -382,7 +369,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /api/v1/twitter/web/fetch_user_profile
@@ -411,7 +397,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /api/v1/twitter/web/fetch_user_post_tweet

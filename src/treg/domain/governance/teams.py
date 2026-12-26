@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from typing import Literal
 
 from sqlalchemy import delete, exists, func, text, tuple_, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,8 +94,9 @@ from ...models import (
 from . import archive_objects, call_removals
 from ..identity import session as sess
 from ..identity import api_keys as managed_keys
-from ..identity.access import membership_by_token, resolve_org, lock_user
-from ..identity.emails import PAYER_DOMAIN
+from ..identity import mcp_oauth
+from ..identity.access import lock_user, membership_by_token, org_by_slug, require_no_memberships, resolve_org
+from ..identity.emails import AGENT_DOMAIN, PAYER_DOMAIN
 
 
 MAX_OWNED_TEAMS = 10
@@ -231,7 +233,8 @@ async def rename_org(db: AsyncSession, org: Org, *, name: str | None = None, slu
 
 
 async def make_org_membership(
-    db: AsyncSession, user: User, name: str, slug_base: str, role: str, webhook_url: str | None = None
+    db: AsyncSession, user: User, name: str, slug_base: str, role: str, webhook_url: str | None = None,
+    *, first_team_only: bool = False,
 ) -> tuple[Org, str]:
     """Create an Org + human Membership with only its signed default credential.
 
@@ -242,6 +245,8 @@ async def make_org_membership(
     slug = await unique_slug(slug_base, db)
     if role == "owner":
         await require_owned_team_slot(db, user.id)
+        if first_team_only:
+            await require_no_memberships(db, user.id)
     org = Org(name=name, slug=slug)
     db.add(org)
     await db.flush()
@@ -258,6 +263,53 @@ async def make_org_membership(
         scope=sess.TEAM_SCOPE,
     )
     return org, token
+
+
+class AgentConflict(Exception):
+    """A roster name cannot safely identify one agent in this team."""
+
+
+def agent_name(org: Org, email: str) -> str:
+    """The roster shows the full local part once the original slug is no longer an alias."""
+    local = email.split("@", 1)[0]
+    for slug in (org.slug, org.previous_slug):
+        prefix = f"agent-{slug}-"
+        if slug and local.startswith(prefix):
+            return local[len(prefix):]
+    return local
+
+
+async def agent_membership(
+    db: AsyncSession, org: Org, shown: str, *, created_by: str,
+) -> tuple[User, Membership, bool]:
+    """Resolve a roster name in this team or create a new identity. Caller commits."""
+    target = f"agent-{org.slug}-{shown}@{AGENT_DOMAIN}"
+    candidates = {target, f"{shown}@{AGENT_DOMAIN}"}
+    if org.previous_slug:
+        candidates.add(f"agent-{org.previous_slug}-{shown}@{AGENT_DOMAIN}")
+    rows = await db.execute(
+        select(User, Membership).join(Membership, Membership.user_id == User.id)
+        .where(Membership.org_id == org.id, User.email.in_(candidates))
+    )
+    matches = [(user, member) for user, member in rows if agent_name(org, user.email) == shown]
+    if len(matches) > 1:
+        raise AgentConflict("multiple agents have this name. Rotate by exact key ID")
+    if matches:
+        user, member = matches[0]
+        shared = select(Membership.id).where(Membership.user_id == user.id, Membership.org_id != org.id)
+        if await db.scalar(select(shared.exists())):
+            raise AgentConflict("this agent identity is shared across teams. Rotate by exact key ID")
+        return user, member, False
+
+    if await db.scalar(select(User.id).where(User.email == target)) is not None:
+        raise AgentConflict("agent name conflicts with an existing identity. Please choose another name")
+    user = User(email=target)
+    db.add(user)
+    await db.flush()
+    member = Membership(user_id=user.id, org_id=org.id, token_hash="", created_by=created_by)
+    db.add(member)
+    await db.flush()
+    return user, member, True
 
 
 async def make_payer_team(db: AsyncSession, network: str, address: str) -> Org:
@@ -294,20 +346,22 @@ async def list_user_orgs(
     *, user_id: int, x_treg_token: str, x_treg_org: str, db: AsyncSession,
 ) -> list[dict]:
     # Active means the membership token's org, or the browser/identity token's selected org.
-    current: int | None = None
-    if x_treg_token and (membership := await membership_by_token(x_treg_token, db)):
+    claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
+    if x_treg_token and claims is None:
+        membership = await membership_by_token(x_treg_token, db)
+        if membership is None or membership.user_id != user_id:
+            return []
         current = membership.org_id
+        memberships = [membership]
     else:
-        claims = sess.read_identity_claims(x_treg_token) if x_treg_token else None
-        # A newly typed Default key is authoritative for its team. Legacy unmarked identity tokens
-        # keep header-first selection during the migration window.
-        ref = ((claims or {}).get("org", "") if (claims or {}).get("scope") == sess.TEAM_SCOPE
-               else x_treg_org or (claims or {}).get("org", ""))
-        org = await resolve_org(ref, db)
+        if sess.is_default_key(claims) and (claims.get("scope") == sess.TEAM_SCOPE or not x_treg_org):
+            org = await org_by_slug(claims["org"], db)
+        else:
+            org = await resolve_org(x_treg_org, db)
         current = org.id if org else None
-    memberships = (
-        await db.execute(select(Membership).where(Membership.user_id == user_id))
-    ).scalars().all()
+        memberships = (
+            await db.execute(select(Membership).where(Membership.user_id == user_id))
+        ).scalars().all()
     org_ids = [membership.org_id for membership in memberships]
     # Batch org and tool-count reads for the org switcher; per-membership queries make this N+1.
     orgs = {
@@ -328,6 +382,7 @@ async def list_user_orgs(
         out.append({
             "org_id": org.id,
             "slug": org.slug,
+            "previous_slug": org.previous_slug,
             "name": org.name,
             "role": membership.role,
             "active": org.id == current,
@@ -812,16 +867,42 @@ async def drop_member_deny_rules(db: AsyncSession, user_id: int, org_id: int | N
     return len(stale)
 
 
+async def count_owners(db: AsyncSession, org_id: int) -> int:
+    """Serialize departures and demotions so two owners cannot both be the last to leave."""
+    owners = await db.scalars(select(Membership.id).where(
+        Membership.org_id == org_id, Membership.role == "owner",
+    ).order_by(Membership.id).with_for_update())
+    return len(owners.all())
+
+
+class LastOwner(Exception):
+    """The only remaining owner cannot leave their team."""
+
+
 async def delete_membership(
     db: AsyncSession, membership: Membership, *, actor_email: str = "",
-) -> None:
+    on_owner: Literal["delete", "keep", "leave"] = "delete",
+) -> bool:
     """Delete one membership and the caller-scoped state that has no meaning without it.
 
     The explicit IdempotentCall delete keeps SQLite tests honest even though their fast schema does
     not enforce foreign keys. The database FK also cascades as the invariant backstop, so a future
     membership-removal door cannot turn token revocation into a 500 by forgetting this helper.
-    Does not commit.
+    Return False if the membership is gone or protected. The caller commits.
     """
+    await lock_user(db, membership.user_id)
+    membership = await db.scalar(select(Membership).where(
+        Membership.id == membership.id, Membership.user_id == membership.user_id,
+        Membership.org_id == membership.org_id, Membership.created_at == membership.created_at,
+    ).execution_options(populate_existing=True))
+    if membership is None:
+        return False
+    if membership.role == "owner":
+        if on_owner == "keep":
+            return False
+        if on_owner == "leave" and await count_owners(db, membership.org_id) <= 1:
+            raise LastOwner
+    await mcp_oauth.retire_membership_grants(db, membership.user_id, membership.org_id)
     user = await db.get(User, membership.user_id)
     await managed_keys.revoke_membership_keys(db, membership, actor_email=(
         actor_email or (user.email if user is not None else membership.created_by)
@@ -830,6 +911,7 @@ async def delete_membership(
         IdempotentCall.membership_id == membership.id))
     await drop_member_deny_rules(db, membership.user_id, membership.org_id)
     await db.delete(membership)
+    return True
 
 
 async def ensure_sso_membership(db: AsyncSession, user: User, org_id: int) -> tuple[Membership, bool]:

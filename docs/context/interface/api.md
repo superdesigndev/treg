@@ -93,9 +93,16 @@ explained in [seo](seo.md).
 ## Auth
 
 `require_member()` resolves a membership token, a team Default key, a legacy identity bearer plus
-`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. A 401 keeps `detail`
-and adds a top-level `hint`, because scripts and older CLIs print it verbatim. Open by design:
-`GET /oauth/callback` (protected by `state`) and `/email/unsubscribe` (protected by its HMAC, see
+`X-Treg-Org`, or a session cookie plus `X-Treg-Org`, and returns a `Caller`. The call
+routes keep its answer for a token a minute ([the caller cache](../architecture/multi-tenancy.md#the-caller-cache)). Its 401 responses
+keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
+For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
+`{"detail": "no session"}`. For a membership-bound key that fails the team's SSO check it returns
+403 `{"detail": "sign in through this team's SSO"}` without updating `last_used_at`. An owner can
+still use a regular sign-in. Sessions and tokens without a membership keep their account view.
+
+Two routes use their own checks. `GET /oauth/callback` checks `state` and
+`/email/unsubscribe` checks its HMAC (see
 [lifecycle email](../architecture/lifecycle-email.md)). `POST /invites/accept` requires the invitee's own
 identity: the code names the invite and the signed-in email must match it. Identity and
 session validation live in `domain.identity.session`, authorization in `domain.identity.access`;
@@ -108,12 +115,22 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
   (`@sandbox.treg.local`, `@public-demo.treg.local`) may remain in a deployment. They are refused
   centrally in `domain/identity/access.py` (`_refuse_sandbox_visitor`, 403) until those rows are
   deleted; never re-add per-route exceptions.
-- An agent token is refused by `require_identity` (so it cannot mint an org it owns), but
-  `GET /auth/me` returns its `org_id`/`org`/`role` so `/orgs/{id}/...` commands work for it.
-- Token audiences are not interchangeable: sessions carry `aud=session` and expiry, identity keys
-  `aud=identity`; bootstrap credentials add `scp=bootstrap` and a seven-day expiry and cannot reach
-  team resources even with `X-Treg-Org`; Default keys carry `scp=team`, an authoritative org and
-  a generation. MCP's internal exchange token is the deliberate 120-second identity exception.
+- A bearer takes precedence over the session cookie, including when refused. Additional and
+  legacy team keys see only their own team in `GET /orgs` and `GET /home`. An agent can use
+  `/home` and learn its own `org_id`/`org`/`role` from `GET /auth/me`. `GET /orgs` refuses it.
+- `POST /tool-requests` uses `optional_credential` for attribution. A refused bearer leaves
+  the request anonymous even when the browser also sends a valid session cookie.
+- `require_person` accepts a browser session, a live Default key or an org-less legacy identity
+  within its SSO scope. It protects CLI token issuance, account revocation, OAuth grant management,
+  referrals, demo creation and reset, pictures and showcase maker actions.
+- `require_onboarding` also accepts bootstrap for `GET /invites/mine` and `POST /onboard/skip`.
+  `require_team_joiner` accepts bootstrap for `POST /orgs`, `POST /onboard/team` and both invite
+  acceptance routes only while the user has no memberships.
+- Sessions carry `aud=session` and an expiry. The session reader rejects `org`, `scp` and `kg`
+  claims. Identity keys carry `aud=identity`. Bootstrap credentials add `scp=bootstrap` and a
+  seven-day expiry and cannot reach team resources even with `X-Treg-Org`. Default keys carry
+  `scp=team`, an authoritative org and a generation. MCP uses an org-less identity token
+  with a 120-second expiry for its internal exchange.
   `token_version` revokes permanent keys (missing `tv` means zero). See
   [auth-secrets](../architecture/auth-secrets.md).
 - `POST /auth/logout` ends that one session on the server, not just in the browser: each session
@@ -138,6 +155,13 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### CLI pairing
 
+`GET /auth/cli-token` validates the presented credential first. For an org-less legacy identity,
+`X-Treg-Org` selects only the destination. A disabled bearer returns 401 even with a valid cookie.
+A disabled destination Default key returns `token: null` with `email`, `org`, `default_key_id` and
+`default_key_state: "disabled"`. The dashboard gets 200 so it can offer Enable. Clients sending
+`X-Treg-Key-Protocol: 1` get 409 with the same fields and a recovery link in top-level `detail`.
+Responses use `Cache-Control: no-store` and `Vary: X-Treg-Key-Protocol`.
+
 `POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
 GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
 `github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
@@ -154,6 +178,14 @@ slug on start rides to the `signup_completed` event as `source`.
 never in a URL; the user types it on the `/login` page, which never reads a code from its link. `POST /auth/cli/approve` requires the session, the same-origin CSRF check, the
 matching code and membership in the chosen team; `GET /auth/cli/poll` hands over the Default key
 exactly once (only a seven-day bootstrap credential when no team was chosen).
+After checking the code, membership and SSO, approval refuses a suspended team with 403 and
+leaves the pairing pending. Both approval and `GET /auth/cli-token` check suspension before
+provisioning a Default key. A disabled key at approval raises `default_key_disabled` internally.
+The response is 409 with `Cache-Control: no-store`. The code, remaining attempts and expiry stay intact, and polling
+still returns `pending`. The page links to Team > API Keys for that team and keeps
+the code so the person can retry after enablement or pick another team. `/auth/cli/orgs` lists
+suspended teams last. The picker disables them without caching key availability and offers
+team creation only for an empty list.
 
 State lives in the database `Ephemeral` table so every worker and instance shares it. Approve
 locks the pairing row with a no-op update (works on PostgreSQL and SQLite), then commits the
@@ -165,31 +197,46 @@ generic non-cacheable 503 with no local fallback. All workers need the same data
 
 ## Managed API keys
 
-A human membership has one signed, team-specific Default key; rotation bumps that row's signed
-generation, so only the prior token for that team stops. Default keys can be disabled but not
-revoked. Additional and Agent keys are random, hash-stored secrets; rotation creates a new row and
+A human membership has one signed, team-specific Default key. Only its assigned person can
+rotate it, which increments the generation for that membership alone. An admin or owner can
+disable the key and must sign in as a person to re-enable it. While disabled, the assignee sees
+`can_rotate_disabled: true` and `can_rotate: false`. Rotation returns 200 with `secret: null`,
+clears last use and leaves the key disabled. Direct revocation is unavailable for Default keys.
+Additional and Agent keys are random, hash-stored secrets. A disabled Additional key refuses rotation
+with 409. Rotating a disabled Agent key through either the key route or `POST /orgs/{id}/agents`
+enables the replacement and records the enablement. Hash-backed rotation creates a new row and
 keeps the hidden predecessor for audit. Revoking an Agent key removes its machine membership and
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
 balance and daily-cap checks always use the resolved membership, not the key.
+
+For a disabled key, `GET /auth/me` and `GET /home` return 401 `disabled key` with
+`X-Treg-Error-Code: disabled_key` and a `hint` ending in `/app#orgs/keys`. The home view shows
+that hint first. Signing in lets the person pick another team. The key stays disabled until
+an admin or owner enables it.
 
 `GET /orgs/{id}/api-keys/spend` and `GET /orgs/{id}/usage/spend` read only the daily spend rollup
 ([money](../architecture/money.md), "Spend per API key"); `ready` is false with no numbers until it
 has caught up once, and `charges` counts settle entries, not calls. A member sees only their own
 keys; the `unattributed` line is admin+.
 
-Agents (`POST /orgs/{id}/agents`): re-POSTing the same name rotates the token and leaves omitted
-fields as they are, so a rotation never changes limits. `connected` checks are one indexed
+Re-POSTing an agent's roster name to `POST /orgs/{id}/agents` rotates its token and preserves
+omitted settings. After a team rename, use the name shown by `GET /orgs/{id}/agents`. An
+ambiguous name or shared identity returns 409. Rotate by exact key ID in that case. If a new
+agent's address is already taken, choose another name. `connected` checks are one indexed
 existence query scoped to the live key, never a history scan; an old key's history cannot confirm
-a new key. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
+a new key. For the days `callrecord` no longer holds whole (before `whole_from`), activity of its agent
+since the key was made, in `CallUsageDay`, answers instead: an agent has one live key at a time. Revoking an agent sweeps its deny rules and idempotent replay cache before deleting the
 membership.
 
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
 `Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
-call as `{tool, at}` (`tool` is null if the audit row was shed). Until then `first_call` is null.
+call as `{tool, at}` (`tool` is null if the audit row was shed, or if `callrecord` begins later than
+that call: the oldest call it still has could be a second one). Until then `first_call` is null.
 The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
 
 1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
+   Calls older than `callrecord` goes back count through `CallUsageDay`, here and for the roster's `connected`.
 2. An active Default or Additional key for this membership with a recorded `last_used_at`.
 3. A live MCP OAuth grant for this user whose family currently points to this team.
 
@@ -227,7 +274,7 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   the audited local-run grant. `delete_secret` and `delete_bundle` refuse a secret still referenced
   by an HTTP binding or a `cli.inject` entry outside what is deleted.
 - **Owner-only binding**: binding or injecting a secret requires owning it
-  (`_require_secret_ownership`); only admin/owner may wire a teammate's secret, which stops a member
+  (`domain.tools.bindings.require_secret_ownership`); only admin/owner may wire a teammate's secret, which stops a member
   laundering a key into a tool they control and extracting it. `update_tool` grandfathers secrets
   already on the tool, so only newly added bindings are checked. The skill importer runs the same
   checks.
@@ -238,6 +285,18 @@ The first match in this sequence of indexed `EXISTS` checks sets `connected` to 
   matching `TREG_RUN_PROOF`, held only by the isolated runner; a refusal writes a `DENY` audit row.
   See [local-run](../architecture/local-run.md).
 - `POST /run` returns 503 unconditionally (AGENTS.md); `_tool_view` reports `server_runnable: false`.
+
+## Catalog pricing
+
+`GET /catalog/pricing` is public and independent of the caller. The rate card groups active,
+browsable endpoints by capability. An endpoint without one has a group of its own. A group's
+`route_id` delegates to its `routed` members. Charge only the chosen provider. Rows reference
+`providers` and `platforms` by slug. Team allowances and private prices do not enter the response.
+
+`price.kind: fixed` gives `usd` per `unit`. Use `estimated` for budgeting only because the
+provider reports the final charge. A `range`, `from` or `up_to`
+provides the applicable `min_usd` or `max_usd` bounds. A `trial` quotes zero with a
+`calls_per_team_day` allowance. An `own_key` row has no platform price. Revalidate with the ETag.
 
 ## Catalog endpoint access
 
@@ -290,10 +349,12 @@ connection for the same reason.
 `GET /orgs/{id}/provider-resources?source=platform` returns only rows the org owns; the
 dashboard's Team resources tab uses it so BYOK account objects are never shown as treg-owned. With
 `source=auto` a team Fish credential relays Fish's own voice list, and `X-Treg-Resource-Source`
-says `byok` or `platform`. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
+says `byok` or `platform`. A resource that ends by itself leaves the list once it has;
+`include_ended=true` adds the latest ones. The raw `/call/fishaudio.voices.list` remains a faithful BYOK relay.
 `GET /orgs/{id}/provider-resources/status` is the dashboard's live read of the team's resources that
-lapse or spend a prepaid balance (renewal date, balance left, `warn`/`danger` alerts, or a per-row
-`error`). Today these are AgentLine numbers ([team accounts](../architecture/team-accounts.md),
+lapse, end by themselves or spend a prepaid balance (renewal or end date, balance left,
+`warn`/`danger` alerts, or a per-row `error`). Today these are AgentLine numbers and ComputeSDK
+sandboxes ([team accounts](../architecture/team-accounts.md),
 "Team resources"). A resource no reader covers is absent from the answer.
 
 ## The call surface
@@ -349,11 +410,11 @@ the provider.
 | 503 `platform_cap_unavailable`, `member_spend_cap_unavailable`, `tag_budget_unavailable`, `trial_allowance_unavailable` | A spend limit that applies to the call could not be read (the database pool timed out, a statement was cancelled, any other error): fail-closed, so no hold and no upstream request, and `Retry-After` jittered like `money_admission_timeout`. treg's own capacity, not the caller's limit: recorded `refused_by=capacity`, never `cap`, and logged once per call as `limit_check_unavailable check=<name> org_id=<id> cause=<db_busy|statement_timeout|error>`. A holdless $0 call is admitted instead (`limit_check_unavailable_admitted`). Not stored under `Idempotency-Key`. |
 | 499 `client_disconnected` | The caller closed its connection before treg read the request body; nothing held, nothing sent upstream. The answer reaches no one; it is logged as the caller-side `caller_disconnected` class, never as a 500. The same holds on the keyless payment road, before any payment is opened. A caller that hangs up while its body is already streaming to the provider is not this refusal. |
 | 429 `member_spend_cap_reached` | The caller's own daily spend limit on treg's keys is reached ([money](../architecture/money.md)); refused before it is sent, not charged. `detail` carries `spent_today_micro`, `daily_spend_cap_micro`, `resets_at` (the next 00:00 UTC) and `retry_after_s`, with `Retry-After` the same. `member_spend_cap_unavailable` (503) when the limit cannot be checked. |
-| 402 `insufficient_balance` | The team's balance cannot cover the reserve on treg's key; refused before any upstream request, nothing held, `Retry-After` set. `detail` carries `balance_micro` (the balance the dashboard and `GET /orgs/{id}/balance` show, the part in the team's allowance included), `estimated_cost_micro`, `topup_url`, `autotopup_enabled`, `provider`, `endpoint_id` and `recovery`. `recovery` is `{"action": "topup", "command": "treg topup"}`, or, for a team with a saved card and auto top-up off, `{"action": "enable_autotopup", "needs": "team_admin", "topup_url", "how"}`: information for a person, with no command, because turning it on takes a team admin and consent given in the dashboard or at a terminal. A hub tool's price refusal (`hub_price_unaffordable`) uses the same error with `tool_id`, `price_micro`, the same `balance_micro` and the same `recovery`, and no `Retry-After` ([money](../architecture/money.md) "The balance-empty mark"). |
+| 402 `insufficient_balance` | The team's balance cannot cover the reserve on treg's key; refused before any upstream request, nothing held, `Retry-After` set. `detail` carries `balance_micro` (the balance the dashboard and `GET /orgs/{id}/balance` show, the part in the team's allowance included), `estimated_cost_micro`, `topup_url`, `autotopup_enabled`, `autotopup_held` (only when auto top-up is on and no refill can follow: `above_threshold` or `waiting`), `retry_can_pass` (beside it: whether calls now running hold enough for this one to pass once they finish), `provider`, `endpoint_id` and `recovery`. `recovery` is `{"action": "topup", "command": "treg topup"}`, or, for a team with a saved card and auto top-up off, `{"action": "enable_autotopup", "needs": "team_admin", "topup_url", "how"}`: information for a person, with no command, because turning it on takes a team admin and consent given in the dashboard or at a terminal. A hub tool's price refusal (`hub_price_unaffordable`) uses the same error with `tool_id`, `price_micro`, the same `balance_micro` and the same `recovery`, and no `Retry-After` ([money](../architecture/money.md) "The balance-empty mark"). |
 | 402 `free_credit_excludes_video` | The endpoint's platform is `purchased_credit_only` (no platform sets it today) and the team's purchased credit, less its open purchased-only holds, cannot cover the reserve; free credit (promotional, referral, bonus, earned) never pays for it, nor `campaign` credit unless its promo campaign allows video. Refused before any upstream request, nothing held; `detail` carries `purchased_balance_micro`, `balance_micro`, `estimated_cost_micro`, `topup_url`. A routed job stops on it. |
 | 403 `funds_required`, `own_key_required` | An installed policy extension's `call_admission` point refused treg's money for this call ([policy extensions](../architecture/policy-extensions.md)); refused before any hold or provider request, never naming the rule. `funds_required` (a team that never bought credit) names `topup_url` and the own-key alternative, `own_key_required` only the own-key alternative. Not charged; `refused_by=policy`; MCP strips the top-up link. |
 | 402 `route_max_cost` | `X-Treg-Route-Max-Cost: <usd>` would be exceeded by the reserve with margin; no charge. No default on a direct call (unlike routed calls); non-numeric is 400. Where the catalog declares `ceiling_param`, treg forwards the remaining ceiling net of margin unless the caller sent that parameter (AGENTS.md non-negotiable 4). |
-| 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. Spooled answers are never stored for replay. |
+| 502 `response_buffer_limit` | Response evidence passed the 8 MiB settlement buffer, or for `spooled_response` the per-body or per-process spool budget (the latter is temporary and worth retrying). Not charged; hold and idempotency claim released. A charged spooled success replays from its answer copy or returns 410. |
 | 404/409 resolution | A named miss resembling a usable own tool returns `hint` and `did_you_mean`; a URL-passthrough tie is 409 naming the tools and the `/call/<name>/<path>` escape hatch; a vendor path matching several catalog rows is 409 `target_ambiguous` with `candidates`. |
 | 400 `sponsored_not_offered`, `sponsored_unsupported`, `sponsored_over_cap`; 400/403/429 `sponsored_refused`; 503 `sponsored_unavailable` | A sponsored call only ([policy-extensions](../architecture/policy-extensions.md), Sponsor points): no sponsor or no forward URL, an endpoint that is not sponsored, an end-user or tagged call, a request dearer than its pool covers per call, the extension's own refusal (its status, message and `Retry-After` as written), no platform key to serve it, or a sponsored service that cannot be reached (`Retry-After: 5`). Every message but a short wait's names the paid call: the same id without the variant. |
 | 503 `sponsored_interrupted`; 504 `sponsored_timeout` | A sponsored call that may have run, so neither message suggests paying for it instead; both carry `Retry-After: 5`. `sponsored_interrupted`: the forward reached the sponsored service, then timed out or broke. `sponsored_timeout`: the call ran past its deadline and was stopped; it is not counted. |
@@ -366,6 +427,10 @@ The MCP call result mirrors these as fields (`result_state` and `call_template` 
 a routed call: `pro`, the default, or `flash` for the rules without a variant).
 An empty provider 4xx still carries `whose_error: provider`. Only treg's own
 `insufficient_balance` is described as the team's balance.
+Its `hint` stops every paid call only when nothing is left: with a positive `balance_micro` below what
+the call needs, it gives both figures and says the paid calls the balance covers still run
+(`_balance_hint`). With `autotopup_held` and `retry_can_pass` false it says not to retry and
+`retry_after` is left out.
 
 ### `Idempotency-Key` on `/call/`
 
@@ -395,8 +460,7 @@ A row that declares `provider_cost` always loses the members it names, and its `
 `/calls` is null; the switch and the header do not apply to it.
 
 With the switch on, a metered 2xx answer, live or an archive hit, reaches the caller without the
-member its row's settlement reads the provider's own charge from (`settle.reported.path`, or
-`cost.reported_charge.path` in today's spelling). Everything else is byte for byte as the provider
+member its row's settlement reads the provider's own charge from (`settle.reported.path`). Everything else is byte for byte as the provider
 sent it; error bodies, non-JSON answers, rows with no such path or a header-reported charge, own-key
 calls, streamed free fetches and spooled answers are relayed as before. The bill, the outcome and
 `X-Treg-Upstream-Failed` are decided first, on the provider's bytes; the archive keeps those bytes.
@@ -444,6 +508,10 @@ with lazy loading forbidden: failure evidence is admin-only. Async status and fi
 [archive](../architecture/archive.md); in the people opt-out's enforce mode it can show an answer
 without some rows (`response.opted_out_rows`) or withhold it (`stored: false`, a `withheld:` note),
 see [suppression](../architecture/suppression.md#enforce-mode).
+
+A stored direct answer can return a temporary `download_url`, `content_type`, `size_bytes` and
+`expires_at` with `response: null`. Anyone with the link can read it. Keep it private and fetch
+it without a team token. Short JSON and text stay in `response.body_text`.
 
 For a routed call, pass the parent ID even if its own `has_result` is false. The result keeps the
 parent's identity and `children`. When `stored` is true, `response.body_text` holds the raw provider
@@ -502,9 +570,10 @@ when it is not). See [agent payments](../architecture/agent-payments.md).
 **`X-Treg-Body-Encoding`** (`base64`, `gzip`, `base64+gzip`): CDN WAFs 403 bodies that match
 injection signatures, which skill recipes and proxied calls legitimately carry. The pure-ASGI
 `_BodyDecodeMiddleware` restores the bytes and fixes `content-length` before routing, so both
-Pydantic routes and the relay see plaintext; malformed is a clean 400. After delivering the
-decoded body it delegates later `receive()` calls to the original channel and forwards only a
-real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
+Pydantic routes and the relay see plaintext; malformed is a clean 400. It runs before
+authentication, so `gzip` may appear once and may expand to at most 32 MiB (413 past it). After
+delivering the decoded body it delegates later `receive()` calls to the original channel and
+forwards only a real `http.disconnect`. The CLI and local proxy use it automatically on a WAF 403.
 
 **Legacy hosts** (`config.LEGACY_PUBLIC_HOSTS`): `_LegacyHostRedirectMiddleware` 301s GET/HEAD
 marketing pages to `public_url` only for anonymous visitors (`treg_session` is host-scoped). The
@@ -574,7 +643,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `/privacy` is the URL given to OAuth providers at app verification; never rename it.
 - `/use-cases/{slug}`: an unknown slug is a 404, not the SPA, so a typo in a live ad is visible,
   and a signed-in visitor is not redirected to `/app`. The HTML is generated from
-  `marketing/landing/*.md`; never hand-edit it. `/resources` is the only page linking them.
+  `marketing/landing/*.md`; never hand-edit it. The published `/resources` is the only page linking them.
 - `/media` (page assets) serves unversioned scripts, styles and text as `no-cache` and images and
   fonts with a one-day max-age; `/vendor/` serves npm-pinned runtimes as immutable. Page videos
   are not in Git: `web/media-videos.json` maps each `/media/` path to a content-addressed copy
@@ -585,7 +654,7 @@ runs (a rejected token) or by an exception handler is rendered too. Routes with 
 - `GET /meta` exposes only public configuration; empty third-party keys mean self-hosted pages
   load neither PostHog nor Intercom. It is also the hosting health check: with the opt-out request check on, it
   answers 503 (same body) until the worker's list is trusted ([suppression](../architecture/suppression.md)). `intercom_secret` never leaves the server: `GET /auth/me`
-  carries its HMAC of the email as `intercom_user_hash`.
+  carries its HMAC of the email as `intercom_user_hash` only for a person.
 - `/sitetrack.js` sets the first-party `treg_utm` first-touch cookie read at team creation;
   `/click-id.js` is empty when conversion tracking is off, so unconfigured deployments set no
   advertising cookies ([ads-conversions](../architecture/ads-conversions.md)).
@@ -599,12 +668,15 @@ treg issues OAuth tokens for [`/mcp/`](../architecture/mcp-oauth.md). The retire
 path reaches the same transport without a redirect. Both forms of its protected-resource
 metadata URL return the `/mcp/` document. Reconnect at `/mcp/` to replace a legacy grant.
 Approval at `/oauth/authorize` is a POST, never a GET.
+`POST /auth/revoke-tokens` invalidates the user's OAuth access tokens, retires refresh tokens
+across all teams and resources and cancels pending authorization codes. The grants disappear from
+`GET /oauth/grants`. Clients must authorize again. Other keys in use and prior team calls still
+count toward `connected` on `GET /orgs/{id}/first-call`.
 
 ## Referrals
 
-**`require_identity`, not `require_member`.** A referral belongs to a person
-(`User.referral_code`); the reward lands in the oldest org they own, so nothing here is scoped by
-`X-Treg-Org`.
+Both routes use `require_person`. A referral belongs to a person (`User.referral_code`).
+The reward lands in the oldest org they own, independent of `X-Treg-Org`.
 
 `GET /referrals` reports `cap.affiliate`, the configured `cap.standard_limit`, and an effective
 `cap.limit` of `null` for an affiliate. Credit amounts, funding threshold and hold stay unchanged.
@@ -646,7 +718,9 @@ serves.** `GET /` otherwise treats any query string as the SPA's. A `ref`, `prom
 tags and the tracking-only parameters in `web._SHARE_LINK_PARAMS` (Dub's `via`, ad-click ids),
 counts as parameterless. The code is parked in `treg_ref` (httponly, lax, 30 days), revalidated
 on read because a cookie is attacker-supplied and reaches a query; an affiliate's Dub click id is
-parked in `treg_dub` the same way ([affiliates](../architecture/affiliates.md)).
+parked in `treg_dub` the same way, on any HTML page a partner's link opens, not only the landing,
+and through `GET /visit` for a page another project serves
+([affiliates](../architecture/affiliates.md)).
 A promo campaign code is parked in `treg_promo` the same way; while the campaign has a spot, a
 signed-out visitor sees a bar offering its amount to new accounts (also on a plain `/` while the
 cookie is parked), and every team-creation door drops the cookie once it has read it; a team the
@@ -668,6 +742,7 @@ before granting and redemption refreshes `user`/`org` first.
 
 `GET /billing/history`: top-up amounts come from credited ledger entries, SSO amounts and invoice
 documents from Stripe; a Stripe document failure never removes ledger-backed rows.
+The first page also has `credits`: the newest 20 grants an operator gave with a `customer_note`.
 `POST /billing/topup` accepts `checkout_source`; it and the `treg_entry_surface` cookie are
 normalized to a fixed allowlist and reach only Stripe metadata, analytics and ledger provenance,
 never the amount or authorization.

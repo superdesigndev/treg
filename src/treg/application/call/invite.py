@@ -92,12 +92,6 @@ def review_endpoint(context: CallContext) -> str | None:
     return None
 
 
-def reviewable(credential_tier: str | None) -> bool:
-    """Calls a review is invited on: direct catalog calls on treg's platform key, and routed
-    calls, whose review is credited to the child that answered (application.feedback)."""
-    return credential_tier in ("platform", "routed")
-
-
 def answer_state(context: CallContext, *, empty: bool = False, pending: bool = False) -> AnswerState:
     """Whether the call returned an answer: pending async hold, judged empty/miss, or answered
     (including unjudged calls such as own-key or endpoints without result rules)."""

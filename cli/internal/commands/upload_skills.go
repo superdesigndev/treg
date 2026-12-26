@@ -134,7 +134,10 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 			}
 		}
 	}
-	catalog := e.uploadCatalog(f)
+	catalog, err := e.uploadCatalog(f)
+	if err != nil {
+		return err
+	}
 	stop := prompt.Spin("scanning 1 skill folder(s)")
 	dets, err := skillscan.ScanSkills(skillsDir, catalog, envNames)
 	stop()
@@ -216,7 +219,7 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 	stop = prompt.Spin("checking what's already registered")
 	existingBundles := map[string][]any{}
 	existingTools := map[string]bool{}
-	rb, err := e.do(c, api.Request{Path: "/bundles"})
+	rb, err := e.uploadRequest(c, api.Request{Path: "/bundles"})
 	if err == nil && rb.Status == 200 {
 		var rows []map[string]any
 		_ = json.Unmarshal(rb.Body, &rows)
@@ -226,7 +229,7 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 	}
 	if err == nil {
 		var rt *api.Response
-		rt, err = e.do(c, api.Request{Path: "/tools"})
+		rt, err = e.uploadRequest(c, api.Request{Path: "/tools"})
 		if err == nil && rt.Status == 200 {
 			var rows []map[string]any
 			_ = json.Unmarshal(rt.Body, &rows)
@@ -239,6 +242,7 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 	if err != nil {
 		return err
 	}
+	var result error
 	ok := 0
 	for _, d := range chosen {
 		var unmet []string
@@ -278,6 +282,7 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 		}
 		payload, err := skillscan.BuildPayload(d, values)
 		if err != nil {
+			result = &output.Exit{Code: 1}
 			outf("  ✗ %s: %v\n", d.Name, err)
 			continue
 		}
@@ -291,7 +296,8 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 			outf("  · %s: a tool with this name already exists (use --replace)\n", d.Name)
 			continue
 		}
-		if r.Status >= 400 {
+		if r.Status >= 300 {
+			result = &output.Exit{Code: 1}
 			outf("  ✗ %s: %d %s\n", d.Name, r.Status, clip(string(r.Body), 100))
 			continue
 		}
@@ -310,5 +316,5 @@ func (e *Env) uploadSkills(f uploadFlags, skillsDir, envPath, cwd string) error 
 	}
 	outf("\nImported %d/%d skills. Share a skill by sending its ↗ link - "+
 		"the page previews it and carries the agent install prompt.\n", ok, len(chosen))
-	return nil
+	return result
 }

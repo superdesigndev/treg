@@ -32,7 +32,6 @@ defaults:
 endpoints:
   - id: replicate.image-gen.flux-schnell
     capability: image-gen.flux-schnell.from_text
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -80,7 +79,6 @@ endpoints:
   - id: replicate.video-gen.seedance-1-lite
     added: '2026-09-04'
     capability: video-gen.seedance-1-lite.from_text
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -128,7 +126,6 @@ endpoints:
   - id: replicate.video-gen.veo-3.1-fast
     added: '2026-09-04'
     capability: video-gen.veo-3-1-fast.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -174,7 +171,6 @@ endpoints:
   - id: replicate.video-gen.kling-4-5-preview
     added: '2026-12-22'
     capability: video-gen.kling-4-5-preview.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -220,7 +216,6 @@ endpoints:
   - id: replicate.predictions.get
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /predictions/{id}
@@ -241,7 +236,6 @@ endpoints:
 
   - id: replicate.image-gen.nano-banana-pro
     capability: image-gen.gemini-3-pro-image.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -286,7 +280,6 @@ endpoints:
 
   - id: replicate.image-gen.nano-banana-2-1
     capability: image-gen.gemini-nano-banana-2-1.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -332,7 +325,6 @@ endpoints:
 
   - id: replicate.image-gen.gpt-image-2
     capability: image-gen.gpt-image-2.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -384,7 +376,6 @@ endpoints:
 
   - id: replicate.image-gen.gpt-image-2-5-flare
     capability: image-gen.gpt-image-2-5.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
@@ -442,7 +433,6 @@ endpoints:
 
   - id: replicate.image-gen.gpt-image-2-5-sunburst
     capability: image-gen.gpt-image-2-5.generate
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST

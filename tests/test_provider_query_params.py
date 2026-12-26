@@ -3,7 +3,7 @@
 
 from treg.domain.catalog import store as cs
 
-ROW = ("  - id: {id}\n    platform: web\n    tier: {tier}\n    method: POST\n    path: /v1/run/{id}\n"
+ROW = ("  - id: {id}\n    platform: web\n    method: POST\n    path: /v1/run/{id}\n"
        "    summary: Run\n    input:\n      body: {{q: {{type: string, required: true}}}}\n{extra}")
 
 
@@ -15,12 +15,12 @@ def test_header_query_params_merge_into_every_row_and_the_row_wins(tmp_path):
     (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
     _write(tmp_path, "demo.yaml",
            "queryParams:\n  jq: {type: string, note: core}\n  fields: {type: string, note: core}\n",
-           [ROW.format(id="demo.core", tier="core", extra=""),
-            ROW.format(id="demo.own", tier="core",
+           [ROW.format(id="demo.core", extra=""),
+            ROW.format(id="demo.own",
                        extra="      queryParams: {jq: {type: string, note: own}}\n")])
     # The core file's block wins over the extended file's.
     _write(tmp_path, "demo.extended.yaml", "queryParams:\n  jq: {type: string, note: extended}\n",
-           [ROW.format(id="demo.ext", tier="extended", extra="")])
+           [ROW.format(id="demo.ext", extra="")])
     cat = cs.load(directory=tmp_path)
     q = {i: cat.by_id[i]["input"]["queryParams"] for i in ("demo.core", "demo.own", "demo.ext")}
     assert q["demo.core"] == {"jq": {"type": "string", "note": "core"}, "fields": {"type": "string", "note": "core"}}
@@ -31,5 +31,5 @@ def test_header_query_params_merge_into_every_row_and_the_row_wins(tmp_path):
 
 def test_no_header_block_leaves_rows_untouched(tmp_path):
     (tmp_path / "capabilities.yaml").write_text("platforms: {web: Web}\ncapabilities: {}\n")
-    _write(tmp_path, "demo.yaml", "", [ROW.format(id="demo.core", tier="core", extra="")])
+    _write(tmp_path, "demo.yaml", "", [ROW.format(id="demo.core", extra="")])
     assert "queryParams" not in cs.load(directory=tmp_path).by_id["demo.core"]["input"]

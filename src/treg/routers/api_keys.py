@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +14,7 @@ from ..application import key_spend
 from ..domain.governance import teams
 from ..domain.identity import api_keys as managed
 from ..domain.identity import session as identity_session
-from ..domain.identity.access import Caller, role_at_least, require_member
+from ..domain.identity.access import Caller, role_at_least, require_member, resolve_member
 from ..domain.identity.emails import is_agent_email, is_machine_email
 from ..infra.db import get_session
 from ..models import ApiKey, ApiKeyEvent, EnterpriseSSO, Membership, Org, User
@@ -71,6 +73,7 @@ def _view(
     own = _assigned(caller, key)
     admin = _admin(caller)
     agent_admin = admin and key.kind == managed.AGENT_KIND
+    own_default = key.kind == managed.DEFAULT_KIND and caller.is_person and own
     return {
         "id": key.id,
         "membership_id": key.membership_id,
@@ -91,13 +94,16 @@ def _view(
         "replacement_key_id": key.replacement_key_id,
         "can_rename": own or agent_admin,
         "can_disable": admin and key.state == managed.ACTIVE,
-        "can_enable": admin and key.state == managed.DISABLED,
+        "can_enable": admin and key.state == managed.DISABLED and (
+            key.kind != managed.DEFAULT_KIND or caller.is_person
+        ),
         "can_revoke": key.kind != managed.DEFAULT_KIND and admin and key.state != managed.REVOKED,
         "can_rotate": (
-            (key.kind == managed.DEFAULT_KIND and own and key.state == managed.ACTIVE)
-            or (key.kind == managed.ADDITIONAL_KIND and own and key.state != managed.REVOKED)
-            or (key.kind == managed.AGENT_KIND and admin and key.state != managed.REVOKED)
+            (own_default and key.state == managed.ACTIVE)
+            or (key.kind == managed.ADDITIONAL_KIND and own and key.state == managed.ACTIVE)
+            or (agent_admin and key.state != managed.REVOKED)
         ),
+        "can_rotate_disabled": own_default and key.state == managed.DISABLED,
         "can_hide": (own or agent_admin) and key.deleted_at is None,
     }
 
@@ -173,7 +179,8 @@ async def list_api_keys(
         if row.kind == managed.AGENT_KIND and org is not None:
             assigned_name = _agent_display_name(row.identity_label, org.slug, org.previous_slug)
         safe_prefix = row.safe_prefix
-        if row.kind == managed.DEFAULT_KIND and user is not None and org is not None:
+        if (row.kind == managed.DEFAULT_KIND and row.state == managed.ACTIVE
+                and user is not None and org is not None):
             safe_prefix = identity_session.make_identity(
                 user.id, user.token_version, org=org.slug,
                 key_generation=row.default_generation,
@@ -229,7 +236,6 @@ async def create_api_key(
         raise HTTPException(status_code=403, detail="viewers cannot create additional keys")
     if is_machine_email(caller.email):
         raise HTTPException(status_code=403, detail="machine identities cannot create human keys")
-    enterprise = await db.get(EnterpriseSSO, org_id)
     secret, prefix, key_hash = managed.mint_secret()
     row = ApiKey(
         org_id=org_id,
@@ -240,7 +246,7 @@ async def create_api_key(
         safe_prefix=prefix,
         key_hash=key_hash,
         state=managed.ACTIVE,
-        sso_org_id=org_id if enterprise is not None and enterprise.enforced else None,
+        sso_org_id=caller.sso_org_id,
         created_by=caller.email,
     )
     db.add(row)
@@ -282,6 +288,8 @@ async def _set_state(
         moved = {"disabled_at": now}
         action = "default_key_disabled" if row.kind == managed.DEFAULT_KIND else "disabled"
     elif target == managed.ACTIVE:
+        if row.kind == managed.DEFAULT_KIND and not caller.is_person:
+            raise HTTPException(403, "sign in to enable a Default key")
         if row.state != managed.DISABLED:
             raise HTTPException(status_code=409, detail="only a disabled key can be enabled")
         moved = {"disabled_at": None}
@@ -328,9 +336,19 @@ async def disable_api_key(
     )
 
 
+async def _key_operator(
+    caller: Caller = Depends(resolve_member), db: AsyncSession = Depends(get_session),
+) -> AsyncIterator[Caller]:
+    """Record usage only after the requested key operation is authorized."""
+    usage = managed.last_used_snapshot(caller.api_key)
+    await db.commit()
+    yield caller
+    managed.touch(usage)
+
+
 @router.post("/orgs/{org_id}/api-keys/{key_id}/enable")
 async def enable_api_key(
-    org_id: int, key_id: int, caller: Caller = Depends(require_member),
+    org_id: int, key_id: int, caller: Caller = Depends(_key_operator),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     return await _set_state(
@@ -351,22 +369,13 @@ async def revoke_api_key(
 @router.post("/orgs/{org_id}/api-keys/{key_id}/rotate")
 async def rotate_api_key(
     org_id: int, key_id: int, response: Response,
-    caller: Caller = Depends(require_member),
+    caller: Caller = Depends(_key_operator),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     old = await _key(org_id, key_id, db, caller)
-    enterprise = await db.get(EnterpriseSSO, org_id)
-    sso_org_id = org_id if enterprise is not None and enterprise.enforced else None
     if old.kind == managed.DEFAULT_KIND:
-        if not _assigned(caller, old):
+        if not caller.is_person or not _assigned(caller, old):
             raise HTTPException(status_code=403, detail="only the assigned human can rotate this key")
-        if old.state != managed.ACTIVE:
-            raise HTTPException(status_code=409, detail="only an active Default key can be rotated")
-        membership = await db.get(Membership, old.membership_id) if old.membership_id else None
-        user = await db.get(User, membership.user_id) if membership else None
-        org = await db.get(Org, org_id)
-        if membership is None or user is None or org is None:
-            raise HTTPException(status_code=409, detail="membership removed or suspended")
         try:
             generation = await managed.rotate_default_generation(
                 db, old, actor_email=caller.email,
@@ -374,15 +383,18 @@ async def rotate_api_key(
             await db.commit()
         except (managed.RotationConflict, IntegrityError) as exc:
             await db.rollback()
-            raise HTTPException(status_code=409, detail="another rotation already replaced this key") from exc
+            raise HTTPException(status_code=409, detail="This key changed. Reload and try again.") from exc
+        response.headers["Cache-Control"] = "no-store"
+        if old.state == managed.DISABLED:
+            return {**_view(old, caller, caller.user.id), "secret": None,
+                    "note": "The Default key was rotated and stays disabled until a team admin enables it."}
         secret = identity_session.make_identity(
-            user.id, user.token_version, org=org.slug,
+            caller.user.id, caller.user.token_version, org=caller.org.slug,
             key_generation=generation,
             scope=identity_session.TEAM_SCOPE,
-            sso_org_id=sso_org_id,
+            sso_org_id=caller.sso_org_id,
         )
-        response.headers["Cache-Control"] = "no-store"
-        return {**_view(old, caller, user.id, safe_prefix=secret[:12]), "secret": secret,
+        return {**_view(old, caller, caller.user.id, safe_prefix=secret[:12]), "secret": secret,
                 "note": "this team's previous Default token stopped working"}
     if old.kind == managed.AGENT_KIND:
         if not _admin(caller):
@@ -393,13 +405,12 @@ async def rotate_api_key(
         user = await db.get(User, membership.user_id) if membership else None
         if membership is None or user is None:
             raise HTTPException(status_code=409, detail="membership removed or suspended")
-        current = await managed.active_agent_key(db, membership.id)
-        if current is None or current.id != old.id:
-            raise HTTPException(status_code=409, detail="only the current agent key can be rotated")
+        enterprise = await db.get(EnterpriseSSO, org_id)
+        user_id = user.id
         try:
             secret, new = await managed.rotate_agent_key(
                 db, membership, user, actor_email=caller.email, expected_key_id=old.id,
-                sso_org_id=sso_org_id,
+                sso_org_id=org_id if enterprise is not None and enterprise.enforced else None,
             )
         except (managed.RotationConflict, IntegrityError) as exc:
             await db.rollback()
@@ -407,11 +418,12 @@ async def rotate_api_key(
     elif old.kind == managed.ADDITIONAL_KIND:
         if not _assigned(caller, old):
             raise HTTPException(status_code=403, detail="only the assigned human can rotate this key")
-        if old.state == managed.REVOKED:
-            raise HTTPException(status_code=409, detail="a revoked key cannot be rotated")
+        if old.state != managed.ACTIVE:
+            raise HTTPException(status_code=409, detail="only an active Additional key can be rotated")
+        user_id = caller.user.id
         try:
             secret, new = await managed.rotate_human_key(
-                db, old, actor_email=caller.email, sso_org_id=sso_org_id,
+                db, old, actor_email=caller.email, sso_org_id=caller.sso_org_id,
             )
         except (managed.RotationConflict, IntegrityError) as exc:
             await db.rollback()
@@ -424,7 +436,7 @@ async def rotate_api_key(
         await db.rollback()
         raise HTTPException(status_code=409, detail="another rotation already replaced this key") from exc
     response.headers["Cache-Control"] = "no-store"
-    return {**_view(new, caller), "secret": secret,
+    return {**_view(new, caller, user_id), "secret": secret,
             "note": "copy this key now; the old key was revoked"}
 
 

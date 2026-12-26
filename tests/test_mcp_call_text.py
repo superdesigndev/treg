@@ -46,7 +46,6 @@ async def _listed(client, token):
 async def test_schemas_match_the_plain_functions(monkeypatch, plain_server):
     settings = get_settings()
     monkeypatch.setattr(settings, "mcp_prior_review_rate", 1)
-    monkeypatch.setattr(settings, "mcp_call_projection_rate", 1)
     async with paired_mcp_session() as client:
         with monkeypatch.context() as patch:
             patch.setattr(mcp.mcp, "list_tools", plain_server.list_tools)
@@ -55,7 +54,7 @@ async def test_schemas_match_the_plain_functions(monkeypatch, plain_server):
     assert plain.keys() == {"call", "catalog_search", "catalog_get"}
     for name, expected in plain.items():
         tool = listed[name]
-        assert tool["inputSchema"]["title"] == f"{name}Arguments"
+        assert "title" not in tool["inputSchema"]
         assert "ctx" not in tool["inputSchema"]["properties"]
         assert to_json(tool["inputSchema"]) == to_json(expected["inputSchema"])
         assert to_json(tool["outputSchema"]) == to_json(expected["outputSchema"])
@@ -75,8 +74,6 @@ def _check_compact(result, schema, *, omit_null=()):
 
 @pytest.mark.parametrize("project", [False, True])
 async def test_only_compact_text_differs_from_the_plain_sdk_wire(clients, monkeypatch, plain_server, project):
-    settings = get_settings()
-    monkeypatch.setattr(settings, "mcp_call_projection_rate", int(project))
     token = clients.headers["X-Treg-Token"]
     body = {"items": [{"name": "雪 café", "score": 1.9e-8, "tags": [None, True]}, {"name": "茶"}]}
     response = httpx.Response(200, json=body, headers={
@@ -99,7 +96,7 @@ async def test_only_compact_text_differs_from_the_plain_sdk_wire(clients, monkey
     assert pretty == to_json(out, indent=2, fallback=str).decode() and "\n  " in pretty
     result = compact.json()["result"]
     text = result["content"][0]["text"]
-    assert _check_compact(result, schema) == out
+    assert _check_compact(result, schema, omit_null=("downloads",)) == out
     assert "雪 café" in text
     assert len(text.encode()) < len(pretty.encode())
     assert compact.content == original.content.replace(to_json(pretty), to_json(text), 1)
@@ -110,27 +107,26 @@ async def test_only_compact_text_differs_from_the_plain_sdk_wire(clients, monkey
         assert structured["projection"] == out["projection"] == {"applied": True, "full_bytes": len(response.content)}
         assert "tags" not in out["body"]["items"][0]
     else:
-        assert "projection" not in structured and "projection" not in out and out["body"] == body
+        assert structured["projection"] is None and "projection" not in out and out["body"] == body
 
 
-@pytest.mark.parametrize("case", ["null", "payment", "refusal", "hidden"])
+@pytest.mark.parametrize("case", ["null", "payment", "refusal", "unknown"])
 async def test_call_text_preserves_nulls_errors_and_refusals(clients, monkeypatch, case):
     token = clients.headers["X-Treg-Token"]
-    monkeypatch.setattr(get_settings(), "mcp_call_projection_rate", 0)
     response = (httpx.Response(402, headers={"X-Treg-Error": "1"}, json={"detail": {"error": "insufficient_balance"}})
                 if case == "payment" else httpx.Response(200, content=b"null"))
     seen = stub_mcp_calls(monkeypatch, lambda _: response)
-    args = {"refusal": {"max_cost_usd": -1}, "hidden": {"response_fields": ["id"]}}.get(case, {})
+    args = {"refusal": {"max_cost_usd": -1}, "unknown": {"fields": ["id"]}}.get(case, {})
     async with paired_mcp_session() as client:
         schema = (await _listed(client, token))["call"]["outputSchema"]
         reply = await _call(client, token, **args)
     result = reply.json()["result"]
-    assert result["isError"] is (case == "hidden")
-    assert len(seen) == (0 if case in ("hidden", "refusal") else 1)
-    if case == "hidden":
-        assert "does not take 'response_fields'" in result["structuredContent"]["error"]
+    assert result["isError"] is (case == "unknown")
+    assert len(seen) == (0 if case in ("unknown", "refusal") else 1)
+    if case == "unknown":
+        assert "does not take 'fields'" in result["structuredContent"]["error"]
         return
-    out = _check_compact(result, schema)
+    out = _check_compact(result, schema, omit_null=("downloads",))
     if case == "null":
         assert out["body"] is None
     elif case == "payment":

@@ -1,0 +1,144 @@
+{
+  "search_id": "search_16523407512f248f10e09ca9c4bc640e",
+  "session_id": "session_16523407512f248f10e09ca9c4bc640e",
+  "results": [
+    {
+      "url": "https://fitzmuseum.cam.ac.uk/",
+      "name": "The Fitzwilliam Museum",
+      "address": "Trumpington St, Cambridge, CB2 1RB",
+      "phone": "01223 332900",
+      "latitude": 52.200213399999996,
+      "longitude": 0.1195238,
+      "distance_km": 1.37,
+      "rating": "excellent",
+      "opening_hours": {
+        "monday": [],
+        "tuesday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "wednesday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "thursday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "friday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "saturday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "sunday": [
+          {
+            "opens": "12:00",
+            "closes": "17:00"
+          }
+        ]
+      },
+      "timezone": "Europe/London",
+      "open_now": false,
+      "description": "A museum showcasing classical art and artefacts, including Asian ceramics, armour, coins, paintings, Egyptian mummies and Roman sculptures. It has a wheelchair-accessible entrance, restroom and seating.",
+      "images": [
+        {
+          "title": "The Fitzwilliam Museum",
+          "image_url": "https://image.wmsm.co/592da004f17ae/the-fitzwilliam-museum-cambridge.jpg?quality=80&width=800&height=600&aspect_ratio=800%3A600",
+          "source_page_url": "https://whichmuseum.com/museum/the-fitzwilliam-museum-cambridge-4225"
+        },
+        {
+          "title": "The Fitzwilliam Museum",
+          "image_url": "https://image.wmsm.co/592da00b8ff7b/the-fitzwilliam-museum-cambridge.jpg?quality=80&width=800&height=600&aspect_ratio=800%3A600",
+          "source_page_url": "https://whichmuseum.com/museum/the-fitzwilliam-museum-cambridge-4225"
+        },
+        "… 3 more item(s) truncated"
+      ]
+    },
+    {
+      "url": "http://maa.cam.ac.uk/",
+      "name": "Museum of Archaeology and Anthropology",
+      "address": "Downing St, Cambridge, CB2 3DZ",
+      "phone": "01223 333516",
+      "latitude": 52.202839999999995,
+      "longitude": 0.12128839999999999,
+      "distance_km": 1.35,
+      "rating": "excellent",
+      "opening_hours": {
+        "monday": [],
+        "tuesday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "wednesday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "thursday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "friday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "saturday": [
+          {
+            "opens": "10:00",
+            "closes": "17:00"
+          }
+        ],
+        "sunday": [
+          {
+            "opens": "12:00",
+            "closes": "17:00"
+          }
+        ]
+      },
+      "timezone": "Europe/London",
+      "open_now": false,
+      "description": "A museum displaying ethnographic objects and archaeological artifacts from Cambridge and around the world, with exhibitions, children’s trails and a gift shop. Wheelchair-accessible entrance and toilet.",
+      "images": [
+        {
+          "title": "Museum of Archaeology and Anthropology – Opening Hours, Tickets & Photos",
+          "image_url": "https://images.museumsatlas.com/museum/museum-of-archaeology-and-anthropology-cambridge-1024.webp",
+          "source_page_url": "https://museumsatlas.com/en/united-kingdom/museum/museum-of-archaeology-and-anthropology/",
+          "width": 1024,
+          "height": 1366
+        },
+        {
+          "title": "Museum of Archaeology and Anthropology",
+          "image_url": "https://image.wmsm.co/51674f099cd1b2c852f9a55ce25f9b33/museum-of-archaeology-and-anthropology-cambridge.jpg?quality=80&width=800&height=600&aspect_ratio=800%3A600",
+          "source_page_url": "https://whichmuseum.com/museum/museum-of-archaeology-and-anthropology-cambridge-4224"
+        },
+        "… 3 more item(s) truncated"
+      ]
+    }
+  ],
+  "usage": [
+    {
+      "name": "sku_search",
+      "count": 1
+    }
+  ]
+}

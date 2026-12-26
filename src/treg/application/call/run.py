@@ -25,6 +25,7 @@ from . import reserve as call_reserve
 from . import sponsored as sponsored_call
 from .controls import Control, Entry
 from .idempotency import _release_idempotent_claim
+from . import notice as user_notice
 from .invite import campaign_words, catalog_endpoint, invitation, review_endpoint
 from .service import _refusal_kind, _tool_called_props, create_call_context, execute_call
 from .types import (
@@ -350,7 +351,7 @@ async def answer_headers(result: CallResult, *, guidance: bool = True) -> tuple[
     if (descriptor := async_descriptor(result.context)) is not None:
         headers = [(name, value) for name, value in headers if name.lower() != b"x-treg-async"]
         headers.append((b"x-treg-async", descriptor))
-    if (hint := await offer_hint(result)) is not None:
+    if (hint := await offer_notice(result) or await offer_hint(result)) is not None:
         headers.append((b"x-treg-hint", hint.kind.encode()))
         if hint.kind == "review":
             headers.append((b"x-treg-review", b"requested"))  # read by CLI <= 0.18
@@ -409,6 +410,26 @@ def routed_alternative(context: CallContext, status: int, *, result_state: str |
     if route is None or endpoint_id not in (route.get("routed_children") or ()):
         return None
     return route["id"]
+
+
+async def offer_notice(result: CallResult) -> Hint | None:
+    """The team's waiting notice, ahead of any invitation, on a fresh answer to a client that shows one. A fault here can only
+    lose the notice."""
+    context, answer = result.context, result.answer
+    client = context.input.client
+    if ("notice" not in hints.accepted_kinds(client.hints, client.name)
+            or context.input.options.end_user is not None
+            or not 200 <= answer.status < 300 or context.result_error or context.submission_pending
+            or any(_header(answer, name) for name in (
+                "x-treg-upstream-failed", "x-treg-idempotent-replay", "x-treg-reserved-micro"))
+            or _header(answer, "x-treg-route-outcome") == "pending"
+            or _header(answer, "x-treg-result-state") == "empty"):
+        return None
+    try:
+        text = await user_notice.take(context)
+        return Hint("notice", text, for_user=True) if text else None
+    except Exception:  # noqa: BLE001 - a fault here can only lose the notice
+        return None
 
 
 async def offer_hint(result: CallResult) -> Hint | None:

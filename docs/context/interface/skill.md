@@ -59,7 +59,7 @@ only what a user should install.
 **`skill.md` and `llms.txt` split the work.** `llms.txt` is the entry point in the
 [llms.txt](https://llmstxt.org) format (H1, summary blockquote, prose without headings, then H2 link
 lists) and restates nothing operational; it links `skill.md` for that. Both state the same money
-rule, so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
+rule and the same setup call (one small real call, then the offers), so change them together. Provider-specific detail (an allowance, voice discovery) lives on the catalog row, in a
 parameter's, the cost's or the row's `note` ([catalog-schema](../architecture/catalog-schema.md#summary-and-note)),
 never in either file.
 

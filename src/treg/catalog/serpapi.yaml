@@ -11,8 +11,8 @@ source:
 # THE PRICES, HOWEVER, CANNOT BE VERIFIED FROM THIS ACCOUNT, and they stay `confidence: documented`
 # deliberately. The key is on the FREE plan (250 searches/month, plan_monthly_price 0.0), so the
 # only thing a before/after read of GET /account.json can observe is the search COUNTER moving by
-# one - which confirms the per_success unit, not the dollar figure. The $0.025 on each entry is the
-# Starter-plan rate transcribed from the pricing page; nobody has watched this account be charged
+# one - which confirms the per_success unit, not the dollar figure. The $0.015 on each entry is the
+# Developer-plan rate transcribed from the pricing page; nobody has watched this account be charged
 # it, because this account is never charged anything. Upgrading these to `verified` therefore needs
 # a paid key, not another verification run. `documented` is enough for Catalog.platform_eligible, so
 # every row in both SerpApi files is served on treg's key wherever a SerpApi platform key is set.
@@ -21,7 +21,8 @@ source:
 #
 #  1. ONE PATH, MANY ENGINES. Every data call is `GET /search` and the target site is chosen by the
 #     `engine` query param. So every entry below shares `path: /search` and differs only in
-#     `engine`. (`/search.json` is the same route; `output=json` is already the default.)
+#     `engine`. (`/search.json` is the same route; `output=json` is already the default.) Every
+#     `engine` is `fixed: true`: another value would run another entry's tool.
 #  2. THE SEARCH TERM IS NOT ALWAYS `q`. Each engine names its query parameter differently —
 #     `q` on google, `search_query` on youtube, `term` on apple_app_store, `text` on the ads
 #     transparency center. Reusing `q` across engines is the most common way to get an empty
@@ -33,8 +34,8 @@ source:
 #  5. BILLING IS PER SUCCESSFUL SEARCH, FLAT ACROSS ENGINES. A Google SERP, a YouTube search and an
 #     App Store search each cost exactly one search — the engine does not change the price. Plans:
 #     Free 250 searches, Starter $25/1,000 ($0.025), Developer $75/5,000 ($0.015), Production
-#     $150/15,000 ($0.010), Big Data $275/30,000 (~$0.0092). The $0.025 recorded on each endpoint
-#     below is the Starter rate, the cheapest monthly plan.
+#     $150/15,000 ($0.010), Big Data $275/30,000 (~$0.0092). The $0.015 recorded on each endpoint
+#     below is the Developer rate.
 #     Failed and CACHED searches are not billed — SerpApi's FAQ is explicit. Since `no_cache`
 #     defaults to false, a repeated identical query is free; setting `no_cache: true` forces a
 #     fresh billable search, so only set it when staleness actually matters.
@@ -49,12 +50,11 @@ source:
 limits: "concurrency and hourly throughput scale with plan"
 pricing_url: https://serpapi.com/pricing  # One request = one billed search regardless of result count. No pay-as-you-go; unused searches reset monthly. Throughput capped at ~20% of monthly volume per hour.; free tier: 2
 defaults:
-  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-12-22', confidence: documented}
+  provenance: {source: docs, source_url: 'https://serpapi.com/pricing', checked: '2026-12-23', confidence: documented}
   bill: {error: charged}
 endpoints:
   - id: serpapi.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -62,7 +62,7 @@ endpoints:
     summary: "Live Google organic results for a keyword — position, title, URL, snippet, by location"
     input:
       queryParams:
-        engine: {type: string, required: true, note: "the engine selector — must be this literal string", example: "google"}
+        engine: {type: string, required: true, enum: [google], fixed: true, note: "the engine selector — must be this literal string", example: "google"}
         q: {type: string, required: true, note: "the search query; Google search operators work here", example: "coffee"}
         location: {type: string, required: false, note: "city-level origin of the search, e.g. \"Austin, Texas, United States\". Mutually exclusive with uule and with lat/lon"}
         uule: {type: string, required: false, note: "Google's encoded location, as an alternative to `location`"}
@@ -88,11 +88,11 @@ endpoints:
         parameter list does not include it. Page with `start`, not `num`; sending `num` is not a
         supported way to widen a page.
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search. $0.025 on Starter ($25 / 1,000 searches), the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search. $0.015 on Developer ($75 / 5,000 searches). Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.organic_results, op: present}, {path: response.organic_results, op: empty}]}
     test_request:
@@ -104,7 +104,6 @@ endpoints:
 
   - id: serpapi.google.ads.transparency
     capability: google.ads.transparency
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -114,7 +113,7 @@ endpoints:
       # SerpApi takes advertiser_id as one comma-separated value; a list a caller passes is sent that way.
       queryArrayEncoding: comma
       queryParams:
-        engine: {type: string, required: true, example: "google_ads_transparency_center"}
+        engine: {type: string, required: true, enum: [google_ads_transparency_center], fixed: true, example: "google_ads_transparency_center"}
         text: {type: string, required: false, note: "free-text advertiser or domain to search for. Supply either this OR advertiser_id — neither is individually mandatory but one is needed", example: "coffee"}
         advertiser_id: {type: array, items: {type: string}, required: false, note: "a specific advertiser id, or several comma-separated"}
         region: {type: string, required: false, note: "geographic region the search originates from. REQUIRED when political_ads is true"}
@@ -127,11 +126,11 @@ endpoints:
         next_page_token: {type: string, required: false, note: "cursor from the previous response's serpapi_pagination"}
       note: "answers arrive in `ad_creatives`. This is the one endpoint in the file whose query param is `text` rather than `q` — and it is optional, because you may identify the advertiser by id instead."
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.025 on Starter, the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_ads_transparency_center", text: "coffee"}
     verified: 2026-07-28
@@ -141,7 +140,6 @@ endpoints:
 
   - id: serpapi.youtube.search.videos
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /search
@@ -149,18 +147,18 @@ endpoints:
     summary: "Search YouTube videos by keyword and get titles, channels, view counts and links"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "youtube"}
+        engine: {type: string, required: true, enum: [youtube], fixed: true, example: "youtube"}
         search_query: {type: string, required: true, note: "THE QUERY PARAM IS `search_query`, NOT `q` — sending `q` to this engine returns nothing", example: "coffee"}
         gl: {type: string, required: false, note: "country code, e.g. us", example: "us"}
         hl: {type: string, required: false, note: "interface language code, e.g. en", example: "en"}
         sp: {type: string, required: false, note: "YouTube's encoded filter/pagination token — carries sort order, upload date and result-type filters"}
       note: "answers arrive in `video_results`; the response may also carry `channel_results`, `movie_results`, `ads_results` and `serpapi_pagination`."
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.025 on Starter, the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.video_results, op: present}, {path: response.video_results, op: empty}]}
     test_request:
@@ -172,7 +170,6 @@ endpoints:
 
   - id: serpapi.app-store.search.apps
     capability: app-store.search.apps
-    platform: app-store
     scope: any_account
     method: GET
     path: /search
@@ -180,7 +177,7 @@ endpoints:
     summary: "Search App Store apps by keyword — titles, developers, ratings and prices"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "apple_app_store"}
+        engine: {type: string, required: true, enum: [apple_app_store], fixed: true, example: "apple_app_store"}
         term: {type: string, required: true, note: "THE QUERY PARAM IS `term`, NOT `q`", example: "coffee"}
         country: {type: string, required: false, note: "two-letter store country; default us", example: "us"}
         lang: {type: string, required: false, note: "four-letter locale; default en-us", example: "en-us"}
@@ -195,11 +192,11 @@ endpoints:
         The engine slug `apple_app_store` is confirmed; note that the docs page is
         serpapi.com/apple-app-store — the /apple-app-store-api form 404s.
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.025 on Starter, the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "apple_app_store", term: "coffee"}
     verified: 2026-07-28
@@ -209,7 +206,6 @@ endpoints:
 
   - id: serpapi.google-play.search.apps
     capability: google-play.search.apps
-    platform: google-play
     scope: any_account
     method: GET
     path: /search
@@ -217,7 +213,7 @@ endpoints:
     summary: "Search apps on Google Play by keyword, or pull a store chart without a keyword"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "google_play"}
+        engine: {type: string, required: true, enum: [google_play], fixed: true, example: "google_play"}
         q: {type: string, required: false, note: "the search term. OPTIONAL on this engine — omit it and supply `chart` to browse top-charts instead of searching", example: "coffee"}
         gl: {type: string, required: false, note: "country code, e.g. us", example: "us"}
         hl: {type: string, required: false, note: "interface language code", example: "en"}
@@ -235,11 +231,11 @@ endpoints:
         store's default browse content, so always send `q` or `chart` deliberately.
         For a single app's detail page SerpApi has a separate `google_play_product` engine.
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.025 on Starter, the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     test_request:
       queryParams: {engine: "google_play", q: "coffee"}
     verified: 2026-07-28
@@ -249,7 +245,6 @@ endpoints:
 
   - id: serpapi.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: GET
     path: /search
@@ -257,7 +252,7 @@ endpoints:
     summary: "Get the keyword suggestions Google autocompletes for a seed term, with relevance scores"
     input:
       queryParams:
-        engine: {type: string, required: true, example: "google_autocomplete"}
+        engine: {type: string, required: true, enum: [google_autocomplete], fixed: true, example: "google_autocomplete"}
         q: {type: string, required: true, note: "the seed keyword", example: "coffee"}
         gl: {type: string, required: false, note: "country code", example: "us"}
         hl: {type: string, required: false, note: "interface language code", example: "en"}
@@ -271,11 +266,11 @@ endpoints:
         index. SerpApi is the right choice for discovering real user phrasings cheaply, and the
         wrong one when the next step needs volume — pair it with a keyword-metrics provider.
     price:
-      value: '0.025'
+      value: '0.015'
       currency: USD
       per: 1
       unit: call
-      note: 1 search, same flat rate as every other engine. $0.025 on Starter, the cheapest monthly plan. Failed and cached searches are free.
+      note: 1 search, same flat rate as every other engine. $0.015 on Developer. Failed and cached searches are free.
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss: {when: [{path: response.suggestions, op: present}, {path: response.suggestions, op: empty}]}
     test_request:
@@ -289,7 +284,6 @@ endpoints:
   - id: serpapi.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /account.json

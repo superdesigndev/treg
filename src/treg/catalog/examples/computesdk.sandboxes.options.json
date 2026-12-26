@@ -1,0 +1,59 @@
+{
+  "byok": {
+    "only": false,
+    "modes": {}
+  },
+  "strategy": "auto",
+  "size": "medium",
+  "options": [
+    {
+      "account": "managed",
+      "provider": "lithosbox",
+      "sizes": [
+        {
+          "name": "xsmall",
+          "label": "1 vCPU · 1 GB",
+          "rate": {
+            "usd": 0.0666,
+            "per": "hour"
+          }
+        },
+        {
+          "name": "small",
+          "label": "1 vCPU · 2 GB",
+          "rate": {
+            "usd": 0.0828,
+            "per": "hour"
+          }
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "maxTimeoutMs": null
+    },
+    {
+      "account": "managed",
+      "provider": "amber",
+      "sizes": [
+        {
+          "name": "small",
+          "label": "1 vCPU · 2 GB",
+          "rate": {
+            "usd": 0.03,
+            "per": "hour"
+          }
+        },
+        {
+          "name": "medium",
+          "label": "2 vCPU · 4 GB",
+          "rate": {
+            "usd": 0.06,
+            "per": "hour"
+          }
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "maxTimeoutMs": null
+    },
+    "… 33 more item(s) truncated"
+  ]
+}

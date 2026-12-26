@@ -32,8 +32,8 @@ API, ADMIN, BACKGROUND = "session_maker", "admin_session_maker", "background_ses
 EXPECTED_MAKERS: dict[str, set[str]] = {
     # Request path.
     "api.py": {API}, "mcp.py": {API}, "routers/resources.py": {API},
-    # An MCP call tool's caller read: `require_member`, closed before the call road starts.
-    "mcp_calls.py": {API},
+    # Caller cache misses read on the API pool. Key usage writes use the background pool.
+    "application/callers.py": {API, BACKGROUND},
     # The CLI's judged search: the caller and the hub's reader in short sessions, closed before the judge.
     "routers/catalog.py": {API},
     "application/agent_payments.py": {API},
@@ -99,7 +99,6 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/hub/runner.py": {API},   # a run lives inside the caller's /call/; its record write is part of that request
     "domain/capacity/marks.py": {API}, "domain/capacity/routes_view.py": {API},
     "domain/capacity/view.py": {API},
-    "domain/identity/api_keys.py": {BACKGROUND},
     # `treg-worker` is its own process; it shares the API pool because nothing else is running in it.
     # `archive retain --dry-run` only reads, so it reads the replica when one is configured.
     "worker.py": {API, "read_session_maker"},
@@ -127,8 +126,8 @@ EXPECTED_MAKERS: dict[str, set[str]] = {
     "application/review_body_audit.py": {API},
     # Runs only inside `treg-worker spend rollup`; same reasoning as `worker.py`.
     "application/key_spend_rollup.py": {API, "read_session_maker"},
-    # Runs only inside `treg-worker usage rollup`; same reasoning as `worker.py`.
-    "application/call_usage_rollup.py": {API},
+    # Runs only inside `treg-worker usage rollup` and `usage keep-last-seen`; same reasoning as `worker.py`.
+    "application/call_usage_rollup.py": {API, "read_session_maker"},
     # Runs only inside `treg-worker tagspend rollup`; same reasoning as `worker.py`.
     "application/tag_spend_rollup.py": {API},
     "application/db_watch.py": {API},  # scheduled worker only
@@ -252,10 +251,11 @@ def _background_sites(tree):
 
 
 BACKGROUND_SITES = {
-    "domain/identity/api_keys.py:_write_last_used": "api_keys last used",
+    "application/callers.py:write_last_used": "api_keys last used",
     "bootstrap.py:_lifespan.lifespan": "adsconv.worker",
     "bootstrap.py:create_app": "catalog observation refresh",
     "audit.py:_write_batch": "audit._flush",
+    "archive.py:_store_first": "archive._store/_touch",
     "archive.py:_store_locked": "archive._store/_touch",
     "archive.py:_touch_write": "archive._store/_touch",
     "archive.py:_object_being_deleted": "archive._store/_touch",

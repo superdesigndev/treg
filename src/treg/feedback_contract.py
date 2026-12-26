@@ -35,11 +35,9 @@ REVIEW_ROWS_DESCRIPTION = (
 )
 
 MarkBasis = Literal["bounced", "cross_checked", "user_said", "impression"]
-MARK_BASES = get_args(MarkBasis)
 MarkVerdict = Literal[
     "correct", "wrong", "stale", "wrong_entity", "missing", "irrelevant", "duplicate", "other",
 ]
-MARK_VERDICTS = get_args(MarkVerdict)
 MARK_DESCRIPTION = (
     "Mark what you found wrong, or confirmed right, in a call's result once you know: an email "
     "bounced, another source disagreed, or the user corrected it. Each item has a verdict and "

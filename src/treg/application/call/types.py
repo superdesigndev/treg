@@ -11,7 +11,8 @@ from typing import (
 
 if TYPE_CHECKING:
     from ...domain.governance.access import DenyRuleView
-    from ...models import Tool
+    from ...models import Media, Tool
+    from .settle import _SharedSpool
     from ...policy import CallAdmissionContext, SponsorGrant
 
 
@@ -305,6 +306,8 @@ class OrgSnapshot:
     stripe_customer_id: str | None = None
     card_on_file: bool = False
     autotopup_disabled_reason: str | None = None
+    autotopup_failures: int = 0
+    autotopup_last_attempt_at: Any = None
 
 
 @dataclass(frozen=True)
@@ -377,6 +380,8 @@ class CallerSnapshot:
                 stripe_customer_id=org.stripe_customer_id,
                 card_on_file=bool(getattr(org, "stripe_default_pm", None)),
                 autotopup_disabled_reason=getattr(org, "autotopup_disabled_reason", None),
+                autotopup_failures=int(getattr(org, "autotopup_failures", 0) or 0),
+                autotopup_last_attempt_at=getattr(org, "autotopup_last_attempt_at", None),
             ),
             api_key_id=key.id if key else None,
             api_key_name=key.name if key else None,
@@ -497,6 +502,9 @@ class CallContext:
     call_ref: str
     meta: Any
     idempotency: tuple[int, str] | None = None
+    answer_copy: Awaitable[Media | None] | None = None
+    answer_files_allowed: bool = False
+    streaming_free_result: bool = False
     target: Any = None
     marketplace: Any = None
     credentials: dict[int, Any] | None = None
@@ -607,6 +615,8 @@ class IdempotentReplay:
     # `(key_hash, content_hash)` when the row dropped its own copy: the bytes are read by
     # `idempotency.resolve_archived_replay` AFTER the request's session closes (non-negotiable 3).
     archive: tuple[str, str] | None = None
+    # A completed row without inline or archive bytes points to the copy by call_ref.
+    answer_copy: bool = False
     # The first answer's `X-Treg-Route-Variant`, restated on replay.
     route_variant: str | None = None
 
@@ -623,3 +633,5 @@ class UpstreamResponse:
     raw_headers: tuple[tuple[bytes, bytes], ...]
     body_stream: AsyncIterator[bytes]
     close: Callable[[], Awaitable[None]]
+    spool: _SharedSpool | None = None
+    truncated: bool = False

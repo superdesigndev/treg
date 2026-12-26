@@ -124,8 +124,7 @@ os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
 for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
-           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
-           "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
+           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
     os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
@@ -135,7 +134,7 @@ for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERC
 for _k in (
     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_ADS_DEVELOPER_TOKEN",
     "LINKEDIN_CLIENT_ID", "LINKEDIN_CLIENT_SECRET",
-    "X_CLIENT_ID", "X_CLIENT_SECRET", "SLACK_CLIENT_ID", "SLACK_CLIENT_SECRET",
+    "X_CLIENT_ID", "X_CLIENT_SECRET",
     "TIKTOK_CLIENT_KEY", "TIKTOK_CLIENT_SECRET",
     "META_CLIENT_ID", "META_CLIENT_SECRET",
     "POSTHOG_KEY", "ADS_CONV_REFRESH_TOKEN",
@@ -161,13 +160,16 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from treg.config import Settings, get_settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 from treg import audit  # noqa: E402
 from treg.api import app  # noqa: E402
 from treg import archive  # noqa: E402
-from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
-from treg.application import media as media_app  # noqa: E402
+from treg.application import callers, media as media_app  # noqa: E402
 
 
 # The OTP-start and other throttles (and the OTP codes) now live in the DB's `ephemeral` table, not in
@@ -574,7 +576,7 @@ async def email_code(client, email):
     return started.json().get("dev_code") or delivered[started.json()["email"]]
 
 
-async def verified_identity(client, email):
+async def _verified_login(client, email):
     """Real OTP proof, on any database."""
     import httpx
 
@@ -583,9 +585,19 @@ async def verified_identity(client, email):
         code = await email_code(client, email)
         proof = await client.post("/auth/email/verify", json={"email": email, "code": code})
         assert proof.status_code == 200, proof.text
-        return proof.json()["token"]
+        return proof
     finally:
         client.cookies = previous_cookies
+
+
+async def verified_identity(client, email):
+    return (await _verified_login(client, email)).json()["token"]
+
+
+async def verified_session(client, email):
+    """Browser credentials for an account action, overriding the client's default bearer."""
+    proof = await _verified_login(client, email)
+    return {"X-Treg-Token": "", "Cookie": f"treg_session={proof.cookies['treg_session']}"}
 
 
 # The `aa` output experiment at 50/50, as `TREG_OUTPUT_EXPERIMENTS` carries it.
@@ -625,9 +637,8 @@ async def delete_account(client, user_id, headers):
 
 async def accept_with_code(client, *, json, headers=None):
     """Redeem an invite code the way an invitee does: prove the invited email, then accept."""
-    token = await verified_identity(client, json["email"])
-    return await client.post("/invites/accept", json=json,
-                             headers={**(headers or {}), "X-Treg-Token": token})
+    session = await verified_session(client, json["email"])
+    return await client.post("/invites/accept", json=json, headers={**(headers or {}), **session})
 
 
 async def unproven_member(client, email):
@@ -722,6 +733,8 @@ async def drain_background_writes():
     managed_keys._last_used_claims.clear()
     # And `treg host`'s background object deleter.
     await media_app.drain()
+    # And the caller cache's reads, which go on when the request that asked is cancelled.
+    await callers.drain()
     # And overflow's budget corrections: one still being retried belongs to the test that made it.
     from treg.application.call import overflow_budget
     await overflow_budget.drain()
@@ -851,6 +864,8 @@ def _reset_call_path_caches():
         # Who a key is, for the hub's lists: remembered a minute, and keys repeat across resets.
         from treg.routers import hub_gate
         hub_gate._readers.clear()
+        # Who a token is, for the call road: ids and tokens repeat across resets.
+        callers.clear()
         # The catalog's agent verdicts: a cached fold of callreview, which reset_db() empties.
         from treg.application import feedback
         feedback.forget_endpoint_verdicts()
@@ -998,7 +1013,7 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     seen = []
 
-    async def run(token, grant, request, *, client_name, invites=False, variant=None):
+    async def run(token, grant, request, *, client_name, invites=False, variant=None, audio_limit=0):
         seen.append(SimpleNamespace(request=request, slug=grant.team, variant=variant,
                                     client=mcp._client_info(token, client_name=client_name, invites=invites)))
         answer = respond(request)
@@ -1009,3 +1024,9 @@ def stub_mcp_calls(monkeypatch, respond) -> list:
 
     monkeypatch.setattr(mcp, "_run_call", run)
     return seen
+
+
+def link_answers(response) -> bool:
+    """A page answers here, or it moved to the site in front of treg.to."""
+    return response.status_code == 200 or (
+        response.status_code == 301 and response.headers["location"].startswith("https://treg.to/"))

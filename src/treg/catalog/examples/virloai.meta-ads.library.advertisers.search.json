@@ -1,0 +1,39 @@
+{
+  "data": [
+    {
+      "page_id": "15087023444",
+      "name": "Nike",
+      "avatar_url": "https://scontent-iad6-1.xx.fbcdn.net/v/t39.30808-1/284964043_10159903868513445_7696353984967674128_n.jpg?stp=dst-jpg_s200x200_tt6&_nc_cat=102&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=418b77&_nc_ohc=pINcWAe9WF4Q7kNvwFVtwNp&_nc_oc=Adqaxf09PFEl7R_agGwYosK9XPuCqpYHrnv12vZY55KIien-4XEEFyfKaFKPOjIaQ88&_nc_zt=24&_nc_ht=scontent-iad6-1.xx&_nc_gid=2BXUxZwb-KrTSP1c-FZBlQ&_nc_ss=7b389&oh=00_AQWs0J4QPEGpSSebChxdA2GAikAJI8mRYVwy44Kl0nHt_g&oe=6B314CB0",
+      "url": "https://www.facebook.com/nike",
+      "verified": true,
+      "likes": 39457166,
+      "category": "Sportswear Store",
+      "instagram_handle": "nike",
+      "instagram_followers": 289479783,
+      "platform_data": {
+        "page_alias": "nike",
+        "entity_type": "person_profile",
+        "verification": "blue_verified",
+        "instagram_verified": true
+      }
+    },
+    {
+      "page_id": "51212153078",
+      "name": "Nike Football",
+      "avatar_url": "https://scontent-iad3-2.xx.fbcdn.net/v/t39.30808-1/387181570_863325755161415_3589774989337788111_n.jpg?stp=dst-jpg_s200x200_tt6&_nc_cat=103&_nc_map=urlgen_bucketless&ccb=1-7&_nc_sid=418b77&_nc_ohc=dpO8bKA5pjsQ7kNvwFjxsH6&_nc_oc=AdofviCMdmb7QFSDLdrtmPR_M8zMXxFp00uN1CgqBbt19dT4Z56JVqDM7ENuB_ShN3w&_nc_zt=24&_nc_ht=scontent-iad3-2.xx&_nc_gid=2BXUxZwb-KrTSP1c-FZBlQ&_nc_ss=7b389&oh=00_AQW8MyZoKSjsax3VQAfyuqighQ3THmiYZUiSPWQ-vPjl_Q&oe=6B315485",
+      "url": "https://www.facebook.com/nikefootball",
+      "verified": true,
+      "likes": 39934993,
+      "category": "Product/service",
+      "instagram_handle": "nikefootball",
+      "instagram_followers": 44420710,
+      "platform_data": {
+        "page_alias": "nikefootball",
+        "entity_type": "person_profile",
+        "verification": "blue_verified",
+        "instagram_verified": true
+      }
+    },
+    "… 13 more item(s) truncated"
+  ]
+}

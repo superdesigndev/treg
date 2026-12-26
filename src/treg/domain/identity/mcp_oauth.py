@@ -26,19 +26,23 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
 
-from sqlalchemy import text
+from sqlalchemy import delete, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
-from ...models import OAuthGrant, OAuthRefresh
+from ...models import Membership, OAuthCode, OAuthGrant, OAuthRefresh, Org
+from .access import sso_team_allowed
 
 # How long an access token lives. Short, because a refresh token will exist to renew it and a leaked
 # access token is only as dangerous as its remaining life.
 ACCESS_TTL_SECONDS = 3600
 
 REFRESH_TTL_S = 30 * 24 * 3600   # a connector the user still uses keeps working for a month
+ACCOUNT_REVOKED_REASON = "account tokens revoked"
+MEMBERSHIP_ENDED_REASON = "membership ended"
+ROTATED_REASON = "rotated"
 
 # Hosted Claude can preserve requested scopes while omitting RFC 8707 resource.
 DIRECTORY_SCOPE = "treg:directory"
@@ -295,7 +299,7 @@ def read_access_token(token: str, *, expected_audience: str) -> dict | None:
 def verify_pkce(verifier: str, challenge: str) -> bool:
     """`S256` only. `plain` is in the spec and is worthless: it makes the challenge equal to the
     secret, so anyone who intercepts the authorization request can redeem the code."""
-    if not verifier or not challenge:
+    if not verifier or not challenge or not verifier.isascii() or not challenge.isascii():
         return False
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return hmac.compare_digest(_b64(digest), challenge)
@@ -476,9 +480,13 @@ async def family_org(family_id: str, db: AsyncSession) -> int | None:
 
 
 def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
-    """One definition of a usable grant token, shared by refresh, listing and team moves."""
+    """Check the refresh token's lifetime, independently of its resource."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return row.retired_at is None and row.expires_at >= now
+
+
+def grant_is_manageable(row: OAuthRefresh) -> bool:
+    return refresh_is_live(row) and not is_legacy_v2_resource(row.resource, row.scope)
 
 
 async def has_live_grant(user_id: int, org_id: int, db: AsyncSession) -> bool:
@@ -511,13 +519,59 @@ async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id:
     return token
 
 
-async def revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
-    """Kill every refresh token descended from one grant.
+async def move_sheets_default(db: AsyncSession, user_id: int, grant: OAuthGrant) -> Membership | None:
+    """Move a Sheets grant off its former default to the first team this sign-in may use."""
+    if grant.sso_org_id == grant.current_org_id:
+        return None
+    candidates = await db.scalars(select(Membership).join(Org, Org.id == Membership.org_id).where(
+        Membership.user_id == user_id, Membership.org_id != grant.current_org_id,
+        Org.suspended.is_(False),
+    ).order_by(Membership.id))
+    for candidate in candidates:
+        if await sso_team_allowed(db, candidate, grant.sso_org_id):
+            grant.current_org_id = candidate.org_id
+            return candidate
+    return None
 
-    Called when a retired token is presented again. We cannot tell a client retrying after a dropped
-    response from a thief replaying a stolen copy — so we assume the worse one, because the cost of
-    being wrong is a re-login rather than someone else's balance.
-    """
+
+async def retire_membership_grants(db: AsyncSession, user_id: int, org_id: int) -> None:
+    """End this membership's consent under the user lock, preserving rotation history."""
+    await db.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id, OAuthCode.org_id == org_id))
+    families = await db.execute(
+        select(OAuthRefresh.family_id, OAuthRefresh.resource, OAuthGrant)
+        .outerjoin(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+        .where(OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None),
+               (OAuthGrant.current_org_id == org_id) | OAuthGrant.family_id.is_(None))
+        .distinct().execution_options(populate_existing=True)
+    )
+    retire = []
+    for family_id, resource, grant in families:
+        grant = grant or await ensure_grant(family_id, db)
+        if grant is None or grant.current_org_id != org_id:
+            continue
+        if is_sheets_resource(resource) and await move_sheets_default(db, user_id, grant):
+            continue
+        retire.append(family_id)
+    if retire:
+        await db.execute(update(OAuthRefresh).where(
+            OAuthRefresh.user_id == user_id, OAuthRefresh.family_id.in_(retire),
+            OAuthRefresh.retired_at.is_(None),
+        ).values(retired_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                 retired_reason=MEMBERSHIP_ENDED_REASON))
+
+
+async def revoke_user_grants(user_id: int, db: AsyncSession) -> None:
+    """End pending and active grants across all resources under the caller's user lock."""
+    await db.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id)
+                     .execution_options(synchronize_session=False))
+    await db.execute(update(OAuthRefresh).where(
+        OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None),
+    ).values(retired_at=datetime.now(timezone.utc).replace(tzinfo=None),
+             retired_reason=ACCOUNT_REVOKED_REASON).execution_options(synchronize_session=False))
+
+
+async def revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
+    """Retire the remaining refresh tokens in one grant family."""
     rows = (await db.execute(select(OAuthRefresh).where(
         OAuthRefresh.family_id == family_id, OAuthRefresh.retired_at.is_(None)))).scalars().all()
     now = datetime.now(timezone.utc).replace(tzinfo=None)

@@ -22,6 +22,11 @@ r = treg.call("google-search-console.sites")
 print(r.data, r.call_id, r.cost_micro)
 ```
 
+`treg.catalog.pricing()` returns the public USD rate card. Each group lists its direct
+endpoints and, when available, a routed ID. Multiply `price.usd` by billable
+units for `fixed` rates. For `estimated` rates, the provider reports the final charge.
+Other values of `price.kind` describe ranges, usage limits and own-key access.
+
 For a call that starts a slow job, `cost_micro` is the amount treg reserved, not the final charge. When the job
 is done, read `charged_micro` from `treg.calls.get(call_id)`.
 
@@ -31,6 +36,10 @@ that UTC time even when `left` is positive. A paused `:free` lookup has no call 
 The plain ID can incur the listed price.
 
 Use `treg.calls.result(call_id)` to recover an answer without calling the provider again.
+A large or binary answer may return `stored: true` with a temporary `download_url`, `content_type`,
+`size_bytes` and `expires_at`. Anyone with the URL can read the file until it expires or is erased.
+Keep the URL private and download it without sending your API token.
+
 For a completed routed call, pass the parent's ID. When `stored` is true, `response.body_text`
 holds the raw provider answer and `served_call_ref` names the child in `children` that supplied it.
 When `stored` is false, check `note`. A routed 202 stays a receipt after the task finishes.

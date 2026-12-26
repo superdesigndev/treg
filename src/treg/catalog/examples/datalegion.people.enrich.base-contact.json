@@ -2,21 +2,21 @@
   "matches": [
     {
       "person": {
-        "legion_id": "sandbox_person_001",
-        "full_name": "jane sandbox",
+        "legion_id": "5a4d1b0c-7e57-5e57-8e57-da7a1e910001",
+        "full_name": "jane legion",
         "first_name": "jane",
         "middle_name": "marie",
         "middle_initial": "m",
-        "last_name": "sandbox",
-        "last_initial": "s",
-        "suffix": "jr",
+        "last_name": "legion",
+        "last_initial": "l",
+        "suffix": null,
         "prefix": "ms",
         "sex": "female",
         "headline": {
-          "cleaned": "senior software engineer at sandbox corp"
+          "cleaned": "test record, not a real person"
         },
         "summary": {
-          "cleaned": "experienced engineer building developer tools."
+          "cleaned": "test record, not a real person"
         },
         "birth_date": "1990-01-10",
         "birth_year": 1990,
@@ -24,42 +24,42 @@
         "birth_day": 10,
         "age": 35,
         "job_title": "senior software engineer",
-        "company_legion_id": "sandbox_company_001",
-        "company_name": "sandbox corp",
-        "company_domain": "sandboxcorp.example.com",
+        "company_legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
+        "company_name": "data legion",
+        "company_domain": "datalegion.ai",
         "company_industry": "software development",
-        "company_size": "51-200",
-        "company_linkedin_url": "https://linkedin.com/company/sandboxcorp",
-        "company_linkedin_id": "98765432",
-        "work_email": "jane.sandbox@example.com",
-        "mobile_phone": "+15555550100",
-        "linkedin_url": "https://linkedin.com/in/janesandbox",
-        "linkedin_id": "123456789",
-        "city": "san francisco",
-        "state": "california",
-        "state_code": "US-CA",
+        "company_size": "1-10",
+        "company_linkedin_url": "https://www.linkedin.com/company/data-legion",
+        "company_linkedin_id": "108994047",
+        "work_email": "jane.legion@datalegion.ai",
+        "mobile_phone": "+13075550100",
+        "linkedin_url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+        "linkedin_id": null,
+        "city": "cheyenne",
+        "state": "wyoming",
+        "state_code": "US-WY",
         "country": "united states",
         "country_code": "US",
         "phones": [
           {
             "type": "mobile",
-            "number": "+15555550100",
+            "number": "+13075550100",
             "current": true
           },
           {
             "type": "landline",
-            "number": "+15555550101",
+            "number": "+13075550101",
             "current": true
           }
         ],
         "emails": [
           {
-            "address": "jane.sandbox@example.com",
+            "address": "jane.legion@datalegion.ai",
             "type": "professional",
             "current": true
           },
           {
-            "address": "jane.s@personal-example.com",
+            "address": "jane-legion@gmail.com",
             "type": "personal",
             "current": true
           }
@@ -68,14 +68,14 @@
           {
             "street_address": "100 main st",
             "address_line_2": "suite 200",
-            "city": "san francisco",
-            "state": "california",
-            "state_code": "US-CA",
+            "city": "cheyenne",
+            "state": "wyoming",
+            "state_code": "US-WY",
             "country": "united states",
             "country_code": "US",
             "continent": "north america",
             "continent_code": "NA",
-            "postal_code": "94105",
+            "postal_code": "82001",
             "postal_code_4": "1000",
             "current": true
           }
@@ -86,22 +86,22 @@
               "cleaned": "senior software engineer"
             },
             "organization": {
-              "legion_id": "sandbox_company_001",
+              "legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
               "name": {
-                "cleaned": "sandbox corp"
+                "cleaned": "data legion"
               },
-              "website": "sandboxcorp.example.com",
-              "linkedin_url": "https://linkedin.com/company/sandboxcorp",
-              "linkedin_id": "98765432",
+              "website": "datalegion.ai",
+              "linkedin_url": "https://www.linkedin.com/company/data-legion",
+              "linkedin_id": "108994047",
               "industry": "software development",
-              "size": "51-200"
+              "size": "1-10"
             },
             "start_date": "2021-03",
             "end_date": null,
             "current": true,
             "tenure_months": 66,
             "description": {
-              "cleaned": "senior software engineer at sandbox corp"
+              "cleaned": "test record, not a real person"
             }
           },
           {
@@ -149,26 +149,26 @@
           }
         ],
         "skills": [
-          {},
-          {},
+          {
+            "cleaned": "python"
+          },
+          {
+            "cleaned": "typescript"
+          },
           "… 1 more item(s) truncated"
         ],
         "languages": [
-          {}
+          {
+            "cleaned": "english",
+            "proficiency": "native"
+          }
         ],
         "socials": [
           {
             "network": "linkedin",
-            "url": "https://linkedin.com/in/janesandbox",
-            "username": "janesandbox",
-            "id": "700000000",
-            "current": true
-          },
-          {
-            "network": "github",
-            "url": "https://github.com/janesandbox",
-            "username": "janesandbox",
-            "id": "700000001",
+            "url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+            "username": "jane-legion-linkedin-test",
+            "id": null,
             "current": true
           }
         ],
@@ -176,7 +176,7 @@
       },
       "match_metadata": {
         "matched_on": [
-          "email"
+          "linkedin_url"
         ],
         "match_type": "exact",
         "match_confidence": "high"

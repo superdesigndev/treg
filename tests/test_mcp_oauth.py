@@ -330,6 +330,7 @@ async def test_the_whole_flow_end_to_end(clients):
 
     approved = await clients.post("/oauth/authorize", data={**params, "org_id": org_id}, follow_redirects=False)
     assert approved.status_code == 302
+    assert not any(h.startswith("treg_dub=") for h in approved.headers.get_list("set-cookie"))
     loc = approved.headers["location"]
     assert loc.startswith("https://client.test/cb?") and "state=xyz" in loc
     code = loc.split("code=")[1].split("&")[0]
@@ -965,6 +966,7 @@ async def test_a_new_account_gets_its_first_team_at_consent(clients):
     r = await clients.post("/oauth/authorize", data={**params, "org_id": 0, "decision": "allow"},
                            follow_redirects=False)
     assert r.status_code == 302 and "code=" in r.headers["location"], r.text
+    assert any(h.startswith('treg_dub="";') and "Max-Age=0" in h for h in r.headers.get_list("set-cookie"))
     code = r.headers["location"].split("code=")[1].split("&")[0]
     tok = await clients.post("/oauth/token", data={
         "grant_type": "authorization_code", "code": code, "redirect_uri": "https://client.test/cb",
@@ -1111,6 +1113,84 @@ async def _as(email: str) -> dict:
     async with session_maker() as db:
         user = (await db.execute(select(User).where(User.email == email))).scalar_one()
     return {"X-Treg-Token": _sess.make_identity(user.id, token_version=user.token_version)}
+
+
+@pytest.mark.parametrize("resource,missing_grant", [
+    ("{mcp}v2", False), ("{mcp}v2/", True),
+    ("https://alias.example/mcp/v2", True), ("https://alias.example/mcp/v2/", False),
+    ("", True),
+])
+async def test_retired_connector_cannot_be_listed_moved_or_refreshed(clients, monkeypatch, resource, missing_grant):
+    from conftest import drain_background_writes, statements_seen
+    from sqlmodel import select
+    from treg.infra.db import session_maker
+    from treg.models import OAuthGrant, OAuthRefresh
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    tokens, client_id, org_id = await _grant_full(clients, "retired@example.test")
+    clients.headers.pop("X-Treg-Token")
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    async with session_maker() as db:
+        row = (await db.execute(select(OAuthRefresh).where(OAuthRefresh.org_id == org_id))).scalar_one()
+        family = row.family_id
+        row.resource = resource.format(mcp=mcp_oauth.mcp_resource_url())
+        if not resource:
+            row.scope = "treg:catalog treg:directory"
+        if missing_grant:
+            await db.delete(await db.get(OAuthGrant, family))
+        await db.commit()
+
+    await drain_background_writes()
+    with statements_seen() as statements:
+        listed = await clients.get("/oauth/grants")
+        assert listed.status_code == 200 and listed.json() == []
+        for team in (other["org"], "unknown-team"):
+            moved = await clients.post(f"/oauth/grants/{family}/team", json={"team": team})
+            assert moved.status_code == 404
+            assert moved.json() == {"detail": f"no live grant '{family}' on this account"}
+        refreshed = await clients.post("/oauth/token", data={
+            "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"], "client_id": client_id})
+        assert refreshed.status_code == 400
+        assert refreshed.json() == {"error": "invalid_grant", "error_description": _RECONNECT}
+    assert all(
+        sql.startswith(("select", "update user set id=user.id ", 'update "user" set id="user".id '))
+        for sql in statements
+    ), statements
+    async with session_maker() as db:
+        grant = await db.get(OAuthGrant, family)
+        if missing_grant:
+            assert grant is None
+        else:
+            assert grant.current_org_id == org_id
+
+
+async def test_grant_management_keeps_current_resources_in_a_mixed_list(clients, monkeypatch):
+    from treg.infra.db import session_maker
+
+    monkeypatch.setattr(get_settings(), "public_host_aliases", ("alias.example",))
+    uid = session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"]
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    other = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    mcp_url = mcp_oauth.mcp_resource_url()
+    async with session_maker() as db:
+        for family, client, resource, scope in [
+            ("current", "current-client", mcp_url, "treg:directory"),
+            ("alias", "alias-client", "https://alias.example/mcp", "treg:directory"),
+            ("sheets", mcp_oauth.SHEETS_CLIENT_ID, mcp_oauth.sheets_resource_url(), mcp_oauth.SHEETS_SCOPE),
+            ("m365", mcp_oauth.M365_CLIENT_ID, mcp_url, "treg:call"),
+            ("legacy", "old-client", mcp_url + "v2/", ""),
+            ("current", "old-client", mcp_url + "v2/", ""),
+        ]:
+            await mcp_oauth.issue_refresh(family_id=family, client_id=client, user_id=uid, org_id=org_id,
+                                          resource=resource, scope=scope, db=db)
+        await db.commit()
+
+    listed = (await clients.get("/oauth/grants")).json()
+    assert {g["grant"] for g in listed} == {"current", "alias", "sheets", "m365"}
+    assert [g["client"] for g in listed if g["grant"] == "current"] == ["current-client"]
+    for grant in listed:
+        moved = await clients.post(f"/oauth/grants/{grant['grant']}/team", json={"team": other["org"]})
+        assert moved.status_code == 200 and moved.json()["team"] == other["org"]
 
 
 async def test_the_team_on_a_grant_can_be_moved_without_reconnecting(clients):
@@ -1324,6 +1404,36 @@ async def test_a_grant_dies_with_the_membership_it_was_consented_under(clients):
         "client_id": client_id})
     assert r.status_code == 400, "a grant must not outlive the membership it was granted under"
     assert "member" in r.json()["error_description"]
+
+
+async def test_removal_without_a_grant_row_uses_the_first_issuance(clients):
+    from sqlmodel import select
+
+    from treg.domain.governance import teams
+    from treg.infra.db import session_maker
+    from treg.models import Membership, OAuthGrant, OAuthRefresh
+
+    tokens, _, original = await _grant_full(clients, "legacy@example.test")
+    clients.headers.pop("X-Treg-Token")
+    destination = (await clients.post("/orgs", json={"name": "Destination"})).json()
+    family = (await clients.get("/oauth/grants")).json()[0]["grant"]
+    moved = await clients.post(f"/oauth/grants/{family}/team", json={"team": destination["org"]})
+    assert moved.status_code == 200
+    rotated = await clients.post("/oauth/token", data={
+        "grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]})
+    assert rotated.status_code == 200
+    async with session_maker() as db:
+        await db.delete(await db.get(OAuthGrant, family))
+        await db.commit()
+        member = await db.scalar(select(Membership).where(Membership.org_id == original))
+        await teams.delete_membership(db, member)
+        await db.commit()
+        first, last = await db.scalars(select(OAuthRefresh).order_by(OAuthRefresh.id))
+        grant = await db.get(OAuthGrant, family)
+        assert (grant.current_org_id, grant.granted_at) == (original, first.created_at)
+        assert first.retired_reason == mcp_oauth.ROTATED_REASON
+        assert last.org_id == destination["org_id"]
+        assert last.retired_reason == mcp_oauth.MEMBERSHIP_ENDED_REASON
 
 
 async def test_a_rotation_started_before_a_move_cannot_drag_the_team_back(clients):
@@ -1630,8 +1740,8 @@ async def test_a_missing_scope_is_a_403_challenge_naming_it(clients):
 async def test_invitation_negotiation_respects_oauth_scopes(clients):
     call_only, _ = await _grant(clients, "call-only-hints@example.test", scope="treg:call")
     full, _ = await _grant(clients, "full-hints@example.test", scope="")
-    assert mcp._accepted_hints(call_only) == "custom"
-    assert mcp._accepted_hints(full) == "review,mark,feedback,custom"
+    assert mcp._accepted_hints(call_only) == "custom,notice"
+    assert mcp._accepted_hints(full) == "review,mark,feedback,custom,notice"
 
 
 async def test_a_call_only_grant_gets_no_prior_review(clients, monkeypatch):

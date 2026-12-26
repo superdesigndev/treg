@@ -15,7 +15,6 @@ endpoints:
     kind: account
     domain: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /v1/credits
@@ -36,7 +35,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.coverage.countries
-    platform: account
     scope: any_account
     method: GET
     path: /v1/countries
@@ -58,7 +56,6 @@ endpoints:
     kind: utility
     domain: account
     capability: account.coverage.regions
-    platform: account
     scope: any_account
     method: GET
     path: /v1/states
@@ -80,7 +77,6 @@ endpoints:
   - id: cloro.ai-search.chatgpt.scrape
     domain: chatgpt
     capability: ai-search.chatgpt.scrape
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/chatgpt
@@ -132,7 +128,6 @@ endpoints:
   - id: cloro.ai-search.chatgpt.shopping
     domain: chatgpt
     capability: ai-search.chatgpt.shopping
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/chatgpt
@@ -186,7 +181,6 @@ endpoints:
     added: '2026-11-04'
     domain: chatgpt
     capability: ai-search.chatgpt.scrape.task
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/async/task
@@ -243,7 +237,6 @@ endpoints:
     kind: utility
     domain: chatgpt
     capability: ai-search.task.status
-    platform: ai-search
     scope: any_account
     method: GET
     path: /v1/async/task/{taskId}
@@ -266,7 +259,6 @@ endpoints:
     status_note: "cloro discontinued its Copilot endpoint: Copilot now blocks logged-out sessions, and every call answers 400 MODEL_UNAVAILABLE at no credit cost."
     domain: copilot
     capability: ai-search.copilot.scrape
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/copilot
@@ -311,7 +303,6 @@ endpoints:
     status_note: "cloro discontinued its Perplexity endpoint: Perplexity now blocks logged-out sessions, and every call answers 400 MODEL_UNAVAILABLE at no credit cost. For a Perplexity answer, use dataforseo.ai-optimization-perplexity-llm-responses-live (the sonar model API)."
     domain: perplexity
     capability: ai-search.perplexity.answer
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/perplexity
@@ -354,7 +345,6 @@ endpoints:
   - id: cloro.ai-search.gemini.scrape
     domain: gemini
     capability: ai-search.gemini.scrape
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/gemini
@@ -405,7 +395,6 @@ endpoints:
     added: '2026-12-17'
     domain: meta_ai
     capability: ai-search.meta_ai.scrape
-    platform: ai-search
     scope: any_account
     method: POST
     path: /v1/monitor/meta-ai
@@ -446,7 +435,6 @@ endpoints:
   - id: cloro.google.serp.ai_mode
     domain: serp
     capability: google.serp.ai_mode
-    platform: google
     scope: any_account
     method: POST
     path: /v1/monitor/aimode
@@ -499,7 +487,6 @@ endpoints:
   - id: cloro.google.serp.organic
     domain: serp
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: POST
     path: /v1/monitor/google
@@ -559,7 +546,6 @@ endpoints:
   - id: cloro.google.serp.news
     domain: serp
     capability: google.serp.news
-    platform: google
     scope: any_account
     method: POST
     path: /v1/monitor/google/news
@@ -613,7 +599,6 @@ endpoints:
     kind: utility
     domain: serp
     capability: google.redirect.resolve
-    platform: google
     scope: any_account
     method: POST
     path: /v1/monitor/google/goto
@@ -646,7 +631,6 @@ endpoints:
   - id: cloro.bing.serp.organic
     domain: serp
     capability: bing.serp.organic
-    platform: bing
     scope: any_account
     method: POST
     path: /v1/monitor/bing
@@ -695,7 +679,6 @@ endpoints:
   - id: cloro.bing.serp.ai_mode
     domain: serp
     capability: bing.serp.ai_mode
-    platform: bing
     scope: any_account
     method: POST
     path: /v1/monitor/bing/aimode

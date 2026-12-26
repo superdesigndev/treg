@@ -20,7 +20,6 @@ endpoints:
   - id: crustdata.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -64,7 +63,6 @@ endpoints:
   - id: crustdata.companies.autocomplete
     domain: companies
     capability: companies.search.filters
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search/autocomplete
@@ -89,7 +87,6 @@ endpoints:
   - id: crustdata.companies.identify
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/identify
@@ -116,7 +113,6 @@ endpoints:
   - id: crustdata.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/enrich
@@ -156,7 +152,6 @@ endpoints:
       ignore_paths: ["next_cursor", "profiles[*].metadata.updated_at"]
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /person/search
@@ -199,7 +194,6 @@ endpoints:
   - id: crustdata.people.autocomplete
     domain: contacts
     capability: people.search.filters
-    platform: people
     scope: any_account
     method: POST
     path: /person/search/autocomplete
@@ -224,7 +218,6 @@ endpoints:
   - id: crustdata.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /person/enrich
@@ -260,7 +253,6 @@ endpoints:
   - id: crustdata.companies.jobs.search
     domain: jobs
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: POST
     path: /job/search

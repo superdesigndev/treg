@@ -36,7 +36,6 @@ pricing_url: https://brightdata.com/pricing
 endpoints:
 - id: brightdata.instagram-posts
   capability: instagram.post.detail
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -80,11 +79,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.instagram-posts.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-  observed_time: 15.9
 - id: brightdata.instagram-comments
   added: '2026-07-28'
   capability: instagram.post.comments
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -166,7 +163,6 @@ endpoints:
   example_response: examples/brightdata.instagram-reels.json
 - id: brightdata.tiktok-profiles
   capability: tiktok.user.profile
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -210,11 +206,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.tiktok-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-  observed_time: 19.44
 - id: brightdata.tiktok-posts
   added: '2026-07-28'
   capability: tiktok.video.detail
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -256,7 +250,6 @@ endpoints:
 - id: brightdata.tiktok-comments
   added: '2026-07-28'
   capability: tiktok.video.comments
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -339,7 +332,6 @@ endpoints:
   people_data: true
   added: '2026-07-28'
   capability: linkedin.company.profile
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -381,7 +373,6 @@ endpoints:
 - id: brightdata.linkedin-posts
   added: '2026-07-28'
   capability: linkedin.post.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -423,7 +414,6 @@ endpoints:
 - id: brightdata.linkedin-jobs
   added: '2026-07-28'
   capability: linkedin.job.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -463,7 +453,6 @@ endpoints:
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
   example_response: examples/brightdata.linkedin-jobs.json
 - id: brightdata.facebook-profiles
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -508,12 +497,10 @@ endpoints:
   example_response: examples/brightdata.facebook-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.user.profile
-  observed_time: 55.5
 - id: brightdata.facebook-posts-by-profile
   people_data: true
   added: '2026-07-28'
   capability: facebook.user.posts
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -553,7 +540,6 @@ endpoints:
   example_response: examples/brightdata.facebook-posts-by-profile.json
 - id: brightdata.facebook-posts-by-post-url
   added: '2026-07-28'
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -596,7 +582,6 @@ endpoints:
 - id: brightdata.facebook-comments
   added: '2026-07-28'
   capability: facebook.post.comments
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -637,7 +622,6 @@ endpoints:
 - id: brightdata.facebook-marketplace
   people_data: true
   added: '2026-07-28'
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -679,7 +663,6 @@ endpoints:
   example_response: examples/brightdata.facebook-marketplace.json
 - id: brightdata.amazon-products
   capability: amazon.product.detail
-  platform: amazon
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -722,7 +705,6 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.amazon-products.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-  observed_time: 1.73
 - id: brightdata.amazon-reviews
   people_data: false
   added: '2026-07-28'
@@ -807,7 +789,6 @@ endpoints:
   example_response: examples/brightdata.amazon-sellers-info.json
 - id: brightdata.x-profiles
   capability: x.user.profile
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -850,11 +831,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.x-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/x/quickstart
-  observed_time: 3.22
 - id: brightdata.x-posts
   added: '2026-07-28'
   capability: x.post.detail
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -895,7 +874,6 @@ endpoints:
   example_response: examples/brightdata.x-posts.json
 - id: brightdata.youtube-channels
   capability: youtube.channel.profile
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -938,11 +916,9 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.youtube-channels.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-  observed_time: 48.22
 - id: brightdata.youtube-videos
   added: '2026-07-28'
   capability: youtube.video.detail
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -984,7 +960,6 @@ endpoints:
 - id: brightdata.youtube-comments
   added: '2026-07-28'
   capability: youtube.video.comments
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1025,7 +1000,6 @@ endpoints:
 - id: brightdata.reddit-posts
   added: '2026-07-28'
   capability: reddit.post.detail
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1067,7 +1041,6 @@ endpoints:
 - id: brightdata.reddit-comments
   added: '2026-07-28'
   capability: reddit.post.comments
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1108,7 +1081,6 @@ endpoints:
   example_response: examples/brightdata.reddit-comments.json
 - id: brightdata.walmart-products
   added: '2026-07-28'
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1150,7 +1122,6 @@ endpoints:
   example_response: examples/brightdata.walmart-products.json
 - id: brightdata.walmart-reviews
   added: '2026-07-28'
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1191,7 +1162,6 @@ endpoints:
   example_response: examples/brightdata.walmart-reviews.json
 - id: brightdata.ebay-products
   added: '2026-07-28'
-  platform: ebay
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1233,7 +1203,6 @@ endpoints:
   example_response: examples/brightdata.ebay-products.json
 - id: brightdata.yelp-businesses
   added: '2026-07-28'
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1275,7 +1244,6 @@ endpoints:
   example_response: examples/brightdata.yelp-businesses.json
 - id: brightdata.yelp-reviews
   added: '2026-07-28'
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1316,7 +1284,6 @@ endpoints:
   example_response: examples/brightdata.yelp-reviews.json
 - id: brightdata.trustpilot-reviews
   added: '2026-07-28'
-  platform: trustpilot
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1399,7 +1366,6 @@ endpoints:
   added: '2026-07-28'
   example_response: examples/brightdata.google-play-apps.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
-  observed_time: 13.05
 - id: brightdata.google-play-reviews
   people_data: false
   added: '2026-07-28'
@@ -1526,7 +1492,6 @@ endpoints:
 - id: brightdata.imdb-media
   added: '2026-07-28'
   capability: imdb.title.detail
-  platform: imdb
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1568,7 +1533,6 @@ endpoints:
 - id: brightdata.threads-profiles
   added: '2026-07-28'
   capability: threads.user.profile
-  platform: threads
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1611,7 +1575,6 @@ endpoints:
   added: '2026-07-28'
   domain: companies
   capability: companies.enrich
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
@@ -1696,7 +1659,6 @@ endpoints:
   added: '2026-07-28'
   domain: other
   capability: companies.reviews
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape

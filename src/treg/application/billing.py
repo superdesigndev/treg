@@ -64,7 +64,7 @@ from ..infra.db import session_maker
 from ..domain.identity.access import Caller, role_at_least
 from ..domain.identity import promotions
 from .call import allowance as call_allowance
-from . import affiliate_bonus, affiliates, enterprise_sso
+from . import affiliate_bonus, affiliates, enterprise_sso, lifecycle_email
 
 
 
@@ -594,13 +594,6 @@ def _arm_if_waiting_for_card(org: Org, *, card_proven: bool = False, paid: bool 
     org.autotopup_failures = 0
     org.autotopup_recovery_pi = None
     return True
-
-
-async def _pm_of_payment_intent(pi_id: str) -> str | None:
-    """The PaymentMethod a succeeded PaymentIntent used — how a Checkout with
-    `setup_future_usage` hands us the card to reuse, without any Stripe.js on our side."""
-    pm_id, _ = await _pm_and_fingerprint(pi_id)
-    return pm_id
 
 
 async def _pm_and_fingerprint(pi_id: str) -> tuple[str | None, str | None]:
@@ -2231,6 +2224,9 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
         "balance_usd": ledger.usd(balance),
         "customer": bool(org.stripe_customer_id),
         "card_on_file": bool(org.stripe_default_pm),
+        # The dashboard's idle-card banner shows below this balance; 0 while it is off.
+        "refused_banner_below_micro": (lifecycle_email.EMPTY_BELOW_MICRO
+                                       if s.balance_refused_banner_enabled else 0),
         # Whether the hosted portal can be opened at all. It hangs off the Stripe customer, which only
         # exists once someone has paid — so the button stays hidden rather than 422-ing a new team.
         "portal": configured() and bool(org.stripe_customer_id),
@@ -2253,6 +2249,7 @@ async def billing_state(db: AsyncSession, org: Org, offer=None) -> dict:
             "month_spend_usd": ledger.usd(spent),
             "cap_reached": autotopup_cap_reached(prefs, spent),
             "disabled_reason": org.autotopup_disabled_reason,
+            "disabled_message": email_mod.autotopup_declined_text(org.autotopup_disabled_reason) or None,
             "failures": int(org.autotopup_failures or 0),
             "last_attempt_at": org.autotopup_last_attempt_at.isoformat() if org.autotopup_last_attempt_at else None,
             "recovery_payment_intent": org.autotopup_recovery_pi,
@@ -2408,7 +2405,8 @@ def _read_history_cursor(value: str) -> dict:
 
 
 async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cursor: str = "") -> dict:
-    """One newest-first timeline; cursors advance only the source rows actually displayed."""
+    """One newest-first timeline; cursors advance only the source rows actually displayed. The first
+    page also names the credits treg gave with a note for the team."""
     if kind not in {"all", "manual", "auto", "subscription"}:
         raise ValueError("invalid billing history filter")
     position = _read_history_cursor(cursor)
@@ -2447,6 +2445,7 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
                     break
                 scan_before = (batch[-1].created_at, batch[-1].id)
             refunded = await _refunded_by_block(db, [b.id for b in blocks[:page_size]])
+        credits = [] if cursor else await ledger.noted_credits_of(db, org_id)
 
     invoices: list[dict] = []
     invoices_ok = True
@@ -2486,6 +2485,8 @@ async def get_payment_history(org_id: int, *, limit: int, kind: str = "all", cur
         item.pop("_position", None)
     return {
         "items": shown,
+        "credits": [{"id": e.id, "amount_micro": e.amount_micro, "note": e.meta["customer_note"],
+                     "created_at": e.created_at.isoformat()} for e in credits],
         "stripe_ok": stripe_ok,
         "subscription_invoices_ok": invoices_ok,
         "next_cursor": _history_cursor(next_pos) if more else None,

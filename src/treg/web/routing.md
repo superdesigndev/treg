@@ -43,6 +43,12 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   every row, and the provider is billed as usual. When no row is left it asks at most 2 more providers, each billed as usual;
   `X-Treg-Route-Max-Cost` caps the total. `from` (YYYY-MM-DD) on company news removes older rows the
   same way, with no header.
+- On Google search tools a row's link can be a `google.com/goto` link, which hides the site.
+  `_treg.destinations` then lists `{index, host}`: `index` is the row's place in the answer's
+  list (`output.results`, or `output.places` on maps; from 0) and `host` is the site its breadcrumb names, without `www.`. It is a host, not the page's
+  URL. A `google.com/goto` row that is not listed names no clear site; when no row can be named the
+  field is absent. For the real page links, call a provider's own search tool whose
+  `treg catalog get` lists `resolve_goto_urls`, with that set to `true` (a much slower answer).
 - When you sent a `domain` on an email find, `_treg.domain_match` (and `X-Treg-Domain-Match`) says
   whether the hit's mailbox domain matches it. A LinkedIn-only provider often returns a former
   employer; the hit is still billed — read the flag before treating the address as current. When
@@ -59,7 +65,11 @@ reference for its `X-Treg-Route-*` options and the `_treg` fields of its answer.
   billed at its own price. `treg --json catalog get <id> | jq .routing.headers` lists a tool's options.
 - An asynchronous provider is polled for up to 60 seconds. If it is still running you get HTTP 202
   with `_treg.outcome: pending`, its poll descriptor, `reserved_micro` and `charged_micro: null`. Do
-  not retry or start another provider: the task may still finish and charge.
+  not retry or start another provider: the task may still finish and charge. When an earlier provider
+  gave a billed answer that did not settle the question, `_treg.kept` holds it (`served_by`,
+  `provider`, `outcome`, `output`, `raw`, plus `detail` and the `domain_match`, `name_match`,
+  `confirmation` or `decision` a finished call carries). Read those before using it, and save it: the
+  finished task returns only its own answer.
 - `catalog_get` (`treg catalog get`) on a routed id shows its price, the first few providers and the
   options only that job has; `limit` (`--limit`) lists more providers.
 

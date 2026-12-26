@@ -372,7 +372,8 @@ capCheapest(eps){
       const n={domain:'domain', website:'website', name:'name', email:'email', linkedin_url:'LinkedIn URL',
                linkedin_handle:'LinkedIn handle', query:'query'};
       return acc.map(a=>a.map(x=>n[x]||x.replace(/_/g,' ')).join(' + ')); },
-    callsOf(e){ return (e && e.observed && e.observed.samples) || 0; },
+    // The server ranks a platform's endpoints by calls and sends the place, not the counts.
+    usageRank(e){ return (e && e.usage_rank) || Infinity; },
 // 141059 → "141k": a count beside a percentage is its denominator, not a figure to read digit by digit.
     // Volumes are shown by band, never exact: how much traffic one provider gets through treg, or how
     // many teams rated it, is not something a comparison needs to the unit.
@@ -423,6 +424,7 @@ tryKeyless(ep, access){
 // Why "Try it" cannot run a tool for this team: the server's own words first, a keyless public row's
 // refusal never reads as needing a key.
 tryUnavailableMessage(ep, access){
+      if(access && access.tier==='restricted' && access.detail) return access.detail;
       if(access && access.missing_message) return access.missing_message;
       if(ep.platform_auth==='anonymous') return (access && access.detail) || 'This free public API is not served here.';
       return this.mkOauth(ep.provider) ? 'Can\'t run this here yet — connect '+(ep.provider_display||ep.provider)+' first, then Run.'

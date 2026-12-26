@@ -1,4 +1,4 @@
-"""The v2 spelling of an endpoint row: one outcome declaration and the cost split into `price`,
+"""An endpoint row: one outcome declaration and what a call costs, split into `price`,
 `provenance`, `reserve`, `settle` and `bill`. Absent keys take the meaning each model states."""
 
 from __future__ import annotations
@@ -105,20 +105,16 @@ class RowsDefault(Model):
 class Rows(Model):
     """`max` binds every tier; `platform_max`, when set, is the smaller bound treg's key serves."""
 
-    param: RequestPath | None = None
+    param: RequestPath
     default: RowsDefault | None = None
     max: int = Field(ge=1)
     platform_max: int | None = Field(default=None, ge=1)
 
     @model_validator(mode="after")
     def _shape(self) -> Rows:
-        if self.param is None and (self.default is None or self.default.source != "legacy"):
-            raise ValueError("rows without param is only a frozen legacy hold (default.source: legacy)")
         if self.default is not None and self.default.value > self.max:
             raise ValueError("rows.default.value exceeds rows.max")
         if self.platform_max is not None:
-            if self.param is None:
-                raise ValueError("rows.platform_max needs a param to bound")
             if self.platform_max >= self.max:
                 raise ValueError("rows.platform_max must be below rows.max; otherwise write max alone")
             if self.default is not None and self.default.value > self.platform_max:
@@ -398,8 +394,8 @@ def _number(text: str) -> int | float:
     return int(value) if value == value.to_integral_value() else float(value)
 
 
-def _legacy_location(path: str, input_schema: dict) -> str:
-    """`query.x` in today's spelling: `pathParams.x` when the endpoint declares it a path parameter."""
+def served_location(path: str, input_schema: dict) -> str:
+    """`query.x` as the served views name it: `pathParams.x` when the endpoint declares it a path parameter."""
     location, _, rest = path.partition(".")
     if location != "query":
         return path
@@ -410,33 +406,33 @@ def _legacy_location(path: str, input_schema: dict) -> str:
 def _row_price(row: dict, input_schema: dict) -> dict:
     out = {"value": _number(row["value"])}
     if row.get("times"):
-        out["times"] = _legacy_location(row["times"], input_schema)
+        out["times"] = served_location(row["times"], input_schema)
     if row.get("times_min") is not None:
         out["times_min"] = row["times_min"]
     return out
 
 
 def floor_rows(price: dict | None, input_schema: dict) -> dict | None:
-    """A price table's rows without their conditions, in today's display shape: what the served
+    """A price table's rows without their conditions, in the served display shape: what the served
     floor (`table_min`) is read from, whether or not that shape can show the conditions."""
     table = (price or {}).get("table")
     return None if table is None else {"table": [_row_price(row, input_schema) for row in table]}
 
 
 def _table_view(table: list[dict], input_schema: dict) -> list[dict] | None:
-    """A price table in today's display shape (`when` as a map of request fields to values), or
-    None when a row has a condition other than one equality, which today's shape cannot show."""
+    """A price table in the served display shape (`when` as a map of request fields to values), or
+    None when a row has a condition other than one equality, which that shape cannot show."""
     rows = []
     for row in table:
         if any(not isinstance(c, dict) or c.get("op") != "equals" for c in row["when"]):
             return None
-        rows.append({"when": {_legacy_location(c["path"], input_schema): c["value"] for c in row["when"]},
+        rows.append({"when": {served_location(c["path"], input_schema): c["value"] for c in row["when"]},
                      **_row_price(row, input_schema)})
     return rows
 
 
 def cost_type(price: dict | None, reserve: dict | None, settle: dict | None, bill: dict) -> str | None:
-    """Today's `cost.type` label of a v2 row, for the views that show one: free, per_result (the
+    """The `cost.type` label of a row, for the views that show one: free, per_result (the
     bill follows a quantity), per_call (a miss is charged) or per_success. A call-priced row whose
     settle is a plugin is per_success: the plugin bills what each answer returned."""
     if price is None:
@@ -457,14 +453,13 @@ def cost_type(price: dict | None, reserve: dict | None, settle: dict | None, bil
 def _reserve_view(reserve: dict, input_schema: dict) -> dict:
     if "rows" in reserve:
         rows = reserve["rows"]
-        view = {"param": _legacy_location(rows["param"], input_schema)} if rows.get("param") else {}
-        return {"rows": {**view, **{k: rows[k] for k in ("default", "max", "platform_max") if k in rows}}}
+        return {"rows": {"param": served_location(rows["param"], input_schema), **{k: rows[k] for k in ("default", "max", "platform_max") if k in rows}}}
     return {"entities": {}} if "entities" in reserve else {}
 
 
 def served_cost(row: dict, input_schema: dict) -> dict | None:
-    """The served cost of a v2 row: its price, provenance, hold and settle forms in today's `cost`
-    shape, so every view and eligibility check that reads `cost` reads a v2 row unchanged. Billing
+    """The served cost of a row: its price, provenance, hold and settle forms in the `cost`
+    shape, so every view and eligibility check reads one block. Billing
     never reads it."""
     price, provenance = row.get("price"), row.get("provenance") or {}
     if price is None:
@@ -514,7 +509,7 @@ def served_cost(row: dict, input_schema: dict) -> dict | None:
 
 
 def served(row: V2Row, input_schema: dict) -> dict:
-    """The v2 keys of a resolved row as plain JSON values: every key present, absence as its stated
+    """The pricing and outcome keys of a resolved row as plain JSON values: every key present, absence as its stated
     meaning (None, or the default `bill`), money as quoted decimal strings, predicates as written;
     and `cost`, the served cost view's source."""
     out = {key: _plain(getattr(row, key)) for key in RESOLVED_KEYS}
@@ -525,7 +520,3 @@ def served(row: V2Row, input_schema: dict) -> dict:
                    **({"cancelled": bill.cancelled} if bill.cancelled is not None else {}),
                    **({"free_when": _plain(bill.free_when)} if bill.free_when is not None else {})}
     return {**out, "cost": served_cost(out, input_schema)}
-
-
-def is_v2(endpoint: dict) -> bool:
-    return "bill" in endpoint

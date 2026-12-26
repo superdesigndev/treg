@@ -25,6 +25,8 @@ RULES: dict[str, tuple[str, ...]] = {
     "branddev": ("key_metadata.credits_remaining",),
     "crawl4ai": ("data.usage.remaining_before", "data.usage.lines.[].proxy",
                  "[].result.usage.remaining_before", "[].result.usage.lines.[].proxy"),
+    "computesdk": ("sandbox.actor", "sandboxes.[].actor", "quote.creditBalanceUsd", "quote.topUpPath",
+                   "plan.creditBalanceUsd", "plan.topUpPath"),
     "dropcontact": ("credits_left",),
     "fiber-ai": ("chargeInfo.lowCreditAlert",),
     "filtrat-finder": ("credits_remaining",),
@@ -47,10 +49,14 @@ def _auto(*paths: str) -> dict[str, object]:
     return dict.fromkeys(paths, AUTO)
 
 
+VIRLO_AUTHOR = ("author.handle", "author.display_name", "author.avatar_url", "author.id")
+
 PLACEHOLDERS: dict[str, dict[str, object]] = {
     "leadsforge": {"clientRequestID": "my-request-123", "jobs.[].clientRequestID": "my-request-123"},
     "lusha": {"billing.lowBalance": False},
     "anymailfinder.account": {**_auto("credits_left"), "email": "person@example.com"},
+    "agentline.account.balance": _auto("account_id", "balance", "account_since", "affordable", "rates", "uk.rates",
+                                       "uk.numbers", "uk.renewals_next_30_days"),
     "apify.account.usage": {
         **_auto("data.id", "data.username", "data.email", "data.createdAt", "data.proxy", "data.plan"),
         "data.isPaying": False, "data.profile.name": "Account Owner", "data.plan.id": "PLAN", "data.plan.tier": "TIER",
@@ -65,6 +71,7 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
     "cloro.account.usage": _auto("remaining", "perCycle", "cycleResetsAt"),
     "companyenrich.account.me": {**_auto("credits", "capabilities"),
                                  "userId": "00000000-0000-0000-0000-000000000000"},
+    "computesdk.sandboxes.costs": _auto("running", "settled", "totalUsd", "byProvider"),
     "crawl4ai.account.usage": {
         **_auto("credit_mc", "free_mc", "spend_cap_mc", "spend_month_mc", "topups"),
         "credit": "100.00", "free": "100.00", "spend_month": "100.00", "free_period": "2026-01",
@@ -118,6 +125,11 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
         "plan_id": "PLAN", "plan_name": "PLAN", "api_key": "REDACTED",
     },
     "sixtyfour.account.balance": _auto("credits"),
+    "tastelabs": _auto("session_id"),
+    "tastelabs.account.usage": _auto("account", "credits.balance", "last_30_days"),
+    "tastelabs.companies.brand.styleguide.status": {"artifacts.*.url": "https://example.com/signed-link"},
+    "tastelabs.web.design.search": {"results.[].screenshot_url": "https://example.com/signed-link",
+                                    "results.[].full_page_screenshot_url": "https://example.com/signed-link"},
     "theirstack.account.balance": _auto("api_credits", "used_api_credits", "ui_credits", "used_ui_credits"),
     "tomba.account.logs": _auto("data.[].id", "data.[].user_id", "data.[].uri", "data.[].params",
                                 "data.[].type", "data.[].route_name", "data.[].country",
@@ -125,6 +137,36 @@ PLACEHOLDERS: dict[str, dict[str, object]] = {
                           | {"data.[].hash": "<scrubbed>", "data.[].ip_address": "203.0.113.10"},
     "tomba.account.rate_limits": _auto("data.*.limits", "data.*.usage"),
     "tomba.account.usage": _auto("data.[].*", "total"),
+    # Virlo: the people in a list who are not the call's own target (commenters, the authors of
+    # search, hashtag and sound results, creators a search found, sound owners).
+    **{f"virloai.{ep}": _auto(*(f"data.[].{f}" for f in VIRLO_AUTHOR), "data.[].url", "data.[].caption") for ep in (
+        "tiktok.search.videos", "instagram.search.reels", "youtube.search.shorts",
+        "tiktok.hashtag.videos", "instagram.hashtag.posts", "youtube.hashtag.videos",
+        "tiktok.video.comments", "instagram.post.comments", "youtube.video.comments",
+    )},
+    "virloai.shortform.search.videos": _auto(
+        "data.videos.[].author.username", "data.videos.[].author.avatar_url", "data.videos.[].author.id",
+        "data.videos.[].url", "data.videos.[].description",
+        "data.videos.[].sound.owner_handle", "data.videos.[].sound.owner_nickname",
+        "data.overview.top_creators.[].username", "data.overview.top_creators.[].avatar_url"),
+    "virloai.creators.search": _auto(
+        "data.creators.[].author_id", "data.creators.[].username", "data.creators.[].display_name",
+        "data.creators.[].bio", "data.creators.[].avatar_url", "data.creators.[].profile_url",
+        "data.creators.[].recent_videos"),
+    "virloai.shortform.sound.videos": _auto("data.[].author.username", "data.[].author.avatar_url",
+                                            "data.[].author.id", "data.[].url", "data.[].description"),
+    "virloai.shortform.format.detail": _auto("data.examples.[].author.username", "data.examples.[].author.avatar_url",
+                                              "data.examples.[].url"),
+    "virloai.shortform.trends.formats": _auto("data.[].examples.[].author.username", "data.[].examples.[].author.avatar_url",
+                                              "data.[].examples.[].url"),
+    "virloai.shortform.trends.hooks": _auto("data.[].video.author_handle", "data.[].video.url"),
+    "virloai.shortform.search.hooks": _auto("data.[].video.author_handle", "data.[].video.url"),
+    "virloai.shortform.videos.top": _auto("data.[].author_id", "data.[].url", "data.[].description"),
+    **{f"virloai.{ep}": _auto("data.[].owner_handle", "data.[].owner_nickname") for ep in (
+        "shortform.trends.sounds", "shortform.trends.sounds.breakout", "shortform.search.sounds",
+        "shortform.creator.sounds",
+    )},
+    "virloai.shortform.sound.detail": _auto("data.owner_handle", "data.owner_nickname"),
 }
 
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?")

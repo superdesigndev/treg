@@ -28,11 +28,17 @@ func githubLogin(t *testing.T, source string, teams []map[string]any, orgsStatus
 		case "POST /auth/github/device/poll":
 			io.WriteString(w, `{"token":"e30.identity","email":"dana.ok+l30d@example.com"}`)
 		case "GET /orgs":
+			if r.Header.Get("X-Treg-Token") != "e30.identity" {
+				t.Error("team list did not use the bootstrap token")
+			}
 			w.WriteHeader(orgsStatus)
 			_ = json.MarshalWrite(w, teams)
 		case "GET /auth/cli-token":
 			io.WriteString(w, `{"org":"acme","token":"acme-key"}`)
 		case "POST /orgs":
+			if r.Header.Get("X-Treg-Token") != "e30.identity" {
+				t.Error("first team creation did not use the bootstrap token")
+			}
 			var body map[string]string
 			_ = json.UnmarshalRead(r.Body, &body)
 			created = append(created, body["name"])
@@ -57,10 +63,15 @@ func githubLogin(t *testing.T, source string, teams []map[string]any, orgsStatus
 	t.Setenv("TREG_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("TREG_URL", registry.URL)
 	t.Setenv("TREG_REF", "")
+	t.Setenv("TREG_TOKEN", "unrelated")
 	poll, open := githubMinPoll, openURL
 	githubMinPoll, openURL = 0, func(string) error { return nil }
 	t.Cleanup(func() { githubMinPoll, openURL = poll, open })
-	if err := NewEnv(config.Load(), false, "").loginWithGitHub(source); err != nil {
+	err := NewEnv(config.Load(), false, "").loginWithGitHub(source)
+	if orgsStatus != 200 && err == nil {
+		t.Fatal("team lookup failure reported success")
+	}
+	if orgsStatus == 200 && err != nil {
 		t.Fatal(err)
 	}
 	return config.Load(), created
@@ -103,7 +114,7 @@ func TestAFailingRegistryLeavesTheSignInAsItWas(t *testing.T) {
 
 func TestAFailedTeamLookupCreatesNoTeam(t *testing.T) {
 	cfg, created := githubLogin(t, "last30days", nil, 503, 200)
-	if len(created) != 0 || cfg.ActiveOrg != "" || cfg.Token != "e30.identity" {
+	if len(created) != 0 || cfg.ActiveOrg != "" || cfg.Token != "" {
 		t.Fatalf("created %v, active %q, token %q: a returning user would get a second team", created, cfg.ActiveOrg, cfg.Token)
 	}
 }

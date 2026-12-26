@@ -16,7 +16,7 @@
 # and are the only ones in this file not machine-derived — treat their paths with more
 # suspicion than the rest. (The core file's two review endpoints have the same origin.)
 # 
-# No scope_gap anywhere: the My Business discovery documents declare no scopes at all, so
+# No scope gap is computed: the My Business discovery documents declare no scopes at all, so
 # coverage cannot be computed from the spec. business.manage — what treg requests — is in
 # practice the single scope the whole family uses. The real gate on this provider is not the
 # scope but Google's separate Business Profile API quota grant, which starts every project at
@@ -60,7 +60,6 @@ endpoints:
 - id: google-business-profile.accountmanagement-mybusinessaccountmanagement-accounts-get
   added: '2026-07-28'
   kind: account
-  platform: google-business
   method: GET
   path: /v1/accounts/{accountsId}
   name: "Business Profile account details by account id"
@@ -384,7 +383,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-attributes-list
   added: '2026-07-28'
   kind: utility
-  platform: google-business
   method: GET
   path: /v1/attributes
   name: "Available listing attributes by category and country"
@@ -431,7 +429,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-categories-list
   added: '2026-07-28'
   kind: utility
-  platform: google-business
   method: GET
   path: /v1/categories
   name: "Search Business Profile categories by name"
@@ -478,7 +475,6 @@ endpoints:
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-categories-batchget
   added: '2026-07-28'
   kind: utility
-  platform: google-business
   method: GET
   path: /v1/categories:batchGet
   name: "Business Profile categories by GConcept ids"
@@ -516,7 +512,6 @@ endpoints:
   capability: google-business.categories
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-chains-get
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/chains/{chainsId}
   name: "Business chain details by chain id"
@@ -538,7 +533,6 @@ endpoints:
   capability: google-business.chains
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-chains-search
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/chains:search
   name: "Search business chains by name"
@@ -564,7 +558,6 @@ endpoints:
   capability: google-business.chains
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-googlelocations-search
   added: '2026-07-28'
-  platform: google-business
   method: POST
   path: /v1/googleLocations:search
   name: "Match your business to Google location records"
@@ -608,7 +601,6 @@ endpoints:
         note: Required. The name of the location to delete.
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-get
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}
   name: "Your business listing as last set by the merchant"
@@ -671,7 +663,6 @@ endpoints:
       note: JSON body — the Location resource; see the method's API reference for its fields
 - id: google-business-profile.verifications-mybusinessverifications-locations-getvoiceofmerchantstate
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/VoiceOfMerchantState
   name: "Voice of Merchant state of your business listing"
@@ -792,7 +783,6 @@ endpoints:
       note: JSON body — the Admin resource; see the method's API reference for its fields
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-getattributes
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/attributes
   name: "Attributes set on your business listing"
@@ -867,7 +857,6 @@ endpoints:
         note: Required. Google identifier for this location in the form of `locations/{location_id}/attributes`.
 - id: google-business-profile.placeactions-mybusinessplaceactions-locations-placeactionlinks-list
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/placeActionLinks
   name: "List place action links on your business listing"
@@ -1004,7 +993,6 @@ endpoints:
       note: JSON body — the PlaceActionLink resource; see the method's API reference for its fields
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-list
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/questions
   name: "List customer questions on your business listing"
@@ -1185,7 +1173,6 @@ endpoints:
 - id: google-business-profile.qanda-mybusinessqanda-locations-questions-answers-upsert
   added: '2026-07-28'
   kind: action
-  platform: google-business
   method: POST
   path: /v1/locations/{locationsId}/questions/{questionsId}/answers:upsert
   name: "Post or update your answer to a listing question"
@@ -1212,7 +1199,6 @@ endpoints:
   capability: google-business.qanda.answer
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-searchkeywords-impressions-monthly-list
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}/searchkeywords/impressions/monthly
   name: "Monthly search keywords, impressions for your listing"
@@ -1324,7 +1310,6 @@ endpoints:
       note: JSON body — the CompleteVerificationRequest resource; see the method's API reference for its fields
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-fetchmultidailymetricstimeseries
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:fetchMultiDailyMetricsTimeSeries
   name: "Daily metrics time series for your business listing"
@@ -1414,7 +1399,6 @@ endpoints:
       note: JSON body — the FetchVerificationOptionsRequest resource; see the method's API reference for its fields
 - id: google-business-profile.businessprofileperformance-businessprofileperformance-locations-getdailymetricstimeseries
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:getDailyMetricsTimeSeries
   name: "Daily time series of one metric for your listing"
@@ -1507,7 +1491,6 @@ endpoints:
   capability: google-business.insights
 - id: google-business-profile.businessinformation-mybusinessbusinessinformation-locations-getgoogleupdated
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v1/locations/{locationsId}:getGoogleUpdated
   name: "Your business listing as it appears live on Google"
@@ -1643,7 +1626,6 @@ endpoints:
       note: JSON body — the GenerateInstantVerificationTokenRequest resource; see the method's API reference for its fields
 - id: google-business-profile.v4-localposts-list
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/localPosts
   name: "List local posts on your business listing"
@@ -1660,7 +1642,6 @@ endpoints:
 - id: google-business-profile.v4-localposts-create
   added: '2026-07-28'
   kind: action
-  platform: google-business
   method: POST
   path: /v4/accounts/{account_id}/locations/{location_id}/localPosts
   name: "Publish a local post on your business listing"
@@ -1676,7 +1657,6 @@ endpoints:
   capability: google-business.posts.create
 - id: google-business-profile.v4-media-list
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/media
   name: "List photos and videos on your business listing"
@@ -1693,7 +1673,6 @@ endpoints:
 - id: google-business-profile.v4-media-create
   added: '2026-07-28'
   kind: action
-  platform: google-business
   method: POST
   path: /v4/accounts/{account_id}/locations/{location_id}/media
   name: "Add a photo or video to your business listing"
@@ -1709,7 +1688,6 @@ endpoints:
   capability: google-business.media.upload
 - id: google-business-profile.v4-reviews-get
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations/{location_id}/reviews/{review_id}
   name: "Read one customer review by review id"
@@ -1741,7 +1719,6 @@ endpoints:
   docs_url: https://developers.google.com/my-business/reference/rest/v4/accounts.locations.reviews
 - id: google-business-profile.v4-reviews-batchget
   added: '2026-07-28'
-  platform: google-business
   method: GET
   path: /v4/accounts/{account_id}/locations:batchGetReviews
   name: "Customer reviews across several of your listings"

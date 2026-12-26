@@ -9,6 +9,7 @@ sources:
   - src/treg/worker.py
   - src/treg/infra/money_trace_runner.py
   - src/treg/infra/loop_stall.py
+  - src/treg/infra/process_memory.py
   - src/treg/infra/money_admission_reporting.py
   - src/treg/call_surface.py
   - src/treg/application/connect.py
@@ -90,6 +91,10 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   interpreter shutdown need. It does not use the process-wide faulthandler timer. A watcher that
   woke late (C code held the GIL) marks its stack `stack_reliable: false`. It never raises into
   startup or shutdown.
+- `infra.process_memory` writes one `process_memory` line per web worker and minute, on Linux only.
+  `rss_mb` rising with `malloc_used_mb` or `python_blocks` means the process still holds the memory;
+  rising with `malloc_free_mb` means it was freed and glibc kept it. Python's small objects have
+  their own allocator, so they show in `python_blocks`, not in the `malloc_*` fields.
 
 ## HTTP middleware
 
@@ -100,7 +105,9 @@ still sends a 500 when an app returns without starting a response on a live conn
 does not hide a genuine missing-response bug. `_DevTitleMiddleware` is registered only when
 `Settings.local_dev` is true; the surface snapshot omits it. `SponsoredForwardMiddleware`
 (`routers/sponsored_forward.py`) is registered first, so it runs innermost, on the roles that serve
-`/call/` ([policy extensions](policy-extensions.md), "Forwarding").
+`/call/` ([policy extensions](policy-extensions.md), "Forwarding"). `AffiliateClickMiddleware`
+(`routers/signup_cookies.py`) runs on every role but the dataplane and skips the calling paths
+([affiliates](affiliates.md), "Click").
 
 `call_surface.split_call_path` lets the pool-saturation and HTTP-exception handlers in
 `bootstrap_handlers.py` treat `/call/` and `/table/` alike (call id, audit,

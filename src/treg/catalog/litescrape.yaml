@@ -33,7 +33,6 @@ proposed_capabilities:
 endpoints:
 - id: litescrape.google.serp.news
   capability: google.serp.news
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -67,7 +66,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.news.json
 - id: litescrape.google.serp.organic
   capability: google.serp.organic
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -361,7 +359,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.organic.json
 - id: litescrape.google.serp.ai_overview
   capability: google.serp.ai_overview
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -654,7 +651,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.ai_overview.json
 - id: litescrape.google.serp.ai_mode
   capability: google.serp.ai_mode
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -753,7 +749,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.ai_mode.json
 - id: litescrape.google.serp.ads
   capability: google.serp.ads
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -830,7 +825,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.ads.json
 - id: litescrape.google.serp.local
   capability: google.serp.local
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -929,7 +923,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.local.json
 - id: litescrape.google.serp.shopping
   capability: google.serp.shopping
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -1068,7 +1061,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.shopping.json
 - id: litescrape.google.shopping.product
   capability: google.shopping.product
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -1173,7 +1165,6 @@ endpoints:
   example_response: examples/litescrape.google.shopping.product.json
 - id: litescrape.google.serp.maps
   capability: google.serp.maps
-  platform: google
   domain: search
   scope: any_account
   method: GET
@@ -1352,7 +1343,6 @@ endpoints:
   example_response: examples/litescrape.google.serp.maps.json
 - id: litescrape.google.maps.reviews
   capability: google.maps.reviews
-  platform: google
   domain: reviews
   scope: any_account
   method: GET
@@ -1451,7 +1441,6 @@ endpoints:
   example_response: examples/litescrape.google.maps.reviews.json
 - id: litescrape.google.maps.contributor_reviews
   capability: google.maps.contributor_reviews
-  platform: google
   domain: reviews
   scope: any_account
   method: GET
@@ -1510,7 +1499,6 @@ endpoints:
   example_response: examples/litescrape.google.maps.contributor_reviews.json
 - id: litescrape.google.maps.popular_times
   capability: google.maps.popular_times
-  platform: google
   domain: places
   scope: any_account
   method: GET
@@ -1570,7 +1558,6 @@ endpoints:
   example_response: examples/litescrape.google.maps.popular_times.json
 - id: litescrape.google.maps.posts
   capability: google.maps.posts
-  platform: google
   domain: places
   scope: any_account
   method: GET
@@ -1632,7 +1619,6 @@ endpoints:
   example_response: examples/litescrape.google.maps.posts.json
 - id: litescrape.google.maps.photo_metadata
   capability: google.maps.photo_metadata
-  platform: google
   domain: places
   scope: any_account
   method: GET
@@ -1691,7 +1677,6 @@ endpoints:
   example_response: examples/litescrape.google.maps.photo_metadata.json
 - id: litescrape.bing.serp.organic
   capability: bing.serp.organic
-  platform: bing
   domain: search
   scope: any_account
   method: GET
@@ -1801,7 +1786,6 @@ endpoints:
   example_response: examples/litescrape.bing.serp.organic.json
 - id: litescrape.bing.maps.search
   capability: bing.maps.search
-  platform: bing
   domain: places
   scope: any_account
   method: GET
@@ -1873,7 +1857,6 @@ endpoints:
   example_response: examples/litescrape.bing.maps.search.json
 - id: litescrape.duckduckgo.serp.organic
   capability: duckduckgo.serp.organic
-  platform: duckduckgo
   domain: search
   scope: any_account
   method: GET
@@ -1954,7 +1937,6 @@ endpoints:
   example_response: examples/litescrape.duckduckgo.serp.organic.json
 - id: litescrape.duckduckgo.maps.search
   capability: duckduckgo.maps.search
-  platform: duckduckgo
   domain: places
   scope: any_account
   method: GET
@@ -2021,7 +2003,6 @@ endpoints:
   example_response: examples/litescrape.duckduckgo.maps.search.json
 - id: litescrape.apple_maps.places
   capability: apple-maps.places
-  platform: apple-maps
   domain: places
   scope: any_account
   method: GET
@@ -2069,7 +2050,6 @@ endpoints:
   example_response: examples/litescrape.apple_maps.places.json
 - id: litescrape.apple_maps.reviews
   capability: apple-maps.reviews
-  platform: apple-maps
   domain: reviews
   scope: any_account
   method: GET
@@ -2117,7 +2097,6 @@ endpoints:
 - id: litescrape.yelp.business.search
   added: '2026-09-29'
   capability: yelp.business.search
-  platform: yelp
   domain: places
   scope: any_account
   method: GET
@@ -2210,7 +2189,6 @@ endpoints:
   strict_query: true
 - id: litescrape.yelp.business.reviews
   capability: yelp.business.reviews
-  platform: yelp
   domain: reviews
   scope: any_account
   method: GET
@@ -2312,7 +2290,6 @@ endpoints:
   example_response: examples/litescrape.yelp.business.reviews.json
 - id: litescrape.tripadvisor.search.general
   capability: tripadvisor.search.general
-  platform: tripadvisor
   domain: places
   scope: any_account
   method: GET
@@ -2410,7 +2387,6 @@ endpoints:
   example_response: examples/litescrape.tripadvisor.search.general.json
 - id: litescrape.tripadvisor.place.detail
   capability: tripadvisor.place.detail
-  platform: tripadvisor
   domain: places
   scope: any_account
   method: GET
@@ -2474,7 +2450,6 @@ endpoints:
   example_response: examples/litescrape.tripadvisor.place.detail.json
 - id: litescrape.tripadvisor.business.reviews
   capability: tripadvisor.business.reviews
-  platform: tripadvisor
   domain: reviews
   scope: any_account
   method: GET
@@ -2554,7 +2529,6 @@ endpoints:
   example_response: examples/litescrape.tripadvisor.business.reviews.json
 - id: litescrape.google_play.search.apps
   capability: google-play.search.apps
-  platform: google-play
   domain: apps
   scope: any_account
   method: GET
@@ -2660,7 +2634,6 @@ endpoints:
   example_response: examples/litescrape.google_play.search.apps.json
 - id: litescrape.google_play.search.games
   capability: google-play.search.games
-  platform: google-play
   domain: apps
   scope: any_account
   method: GET
@@ -2757,7 +2730,6 @@ endpoints:
   example_response: examples/litescrape.google_play.search.games.json
 - id: litescrape.google_play.search.books
   capability: google-play.search.books
-  platform: google-play
   domain: apps
   scope: any_account
   method: GET
@@ -2858,7 +2830,6 @@ endpoints:
   example_response: examples/litescrape.google_play.search.books.json
 - id: litescrape.google_play.search.movies
   capability: google-play.search.movies
-  platform: google-play
   domain: apps
   scope: any_account
   method: GET
@@ -2953,7 +2924,6 @@ endpoints:
   example_response: examples/litescrape.google_play.search.movies.json
 - id: litescrape.google_play.product
   capability: google-play.product
-  platform: google-play
   domain: apps
   scope: any_account
   method: GET
@@ -3023,7 +2993,6 @@ endpoints:
   example_response: examples/litescrape.google_play.product.json
 - id: litescrape.google_play.reviews
   capability: google-play.reviews
-  platform: google-play
   domain: reviews
   scope: any_account
   method: GET
@@ -3126,7 +3095,6 @@ endpoints:
   example_response: examples/litescrape.google_play.reviews.json
 - id: litescrape.app_store.search.apps
   capability: app-store.search.apps
-  platform: app-store
   domain: apps
   scope: any_account
   method: GET
@@ -3209,7 +3177,6 @@ endpoints:
   example_response: examples/litescrape.app_store.search.apps.json
 - id: litescrape.app_store.product
   capability: app-store.product
-  platform: app-store
   domain: apps
   scope: any_account
   method: GET
@@ -3258,7 +3225,6 @@ endpoints:
   example_response: examples/litescrape.app_store.product.json
 - id: litescrape.app_store.reviews
   capability: app-store.reviews
-  platform: app-store
   domain: reviews
   scope: any_account
   method: GET
@@ -3317,7 +3283,6 @@ endpoints:
   example_response: examples/litescrape.app_store.reviews.json
 - id: litescrape.web.fetch
   capability: web.extract
-  platform: web
   domain: extract
   scope: any_account
   method: GET
@@ -3564,7 +3529,6 @@ endpoints:
   example_response: examples/litescrape.web.fetch.json
 - id: litescrape.web.fetch.post
   capability: web.extract.advanced
-  platform: web
   domain: extract
   scope: any_account
   method: POST
@@ -3834,7 +3798,6 @@ endpoints:
   example_response: examples/litescrape.web.fetch.post.json
 - id: litescrape.web.screenshot
   capability: web.screenshot
-  platform: web
   domain: extract
   scope: any_account
   method: GET
@@ -3958,7 +3921,6 @@ endpoints:
   example_response: examples/litescrape.web.screenshot.json
 - id: litescrape.web.screenshot.post
   capability: web.screenshot.advanced
-  platform: web
   domain: extract
   scope: any_account
   method: POST
@@ -4110,7 +4072,6 @@ endpoints:
 - id: litescrape.web.screenshot.download
   added: '2026-09-29'
   capability: web.screenshot.download
-  platform: web
   domain: extract
   kind: utility
   scope: own_account

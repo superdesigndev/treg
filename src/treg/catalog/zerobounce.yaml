@@ -19,7 +19,6 @@ endpoints:
       ignore_paths: [processed_at]
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: GET
     path: /v2/validate
@@ -51,7 +50,6 @@ endpoints:
   - id: zerobounce.people.email.find
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /v2/guessformat
@@ -92,7 +90,6 @@ endpoints:
   - id: zerobounce.companies.email_pattern
     domain: companies
     capability: companies.email_pattern
-    platform: companies
     scope: any_account
     method: GET
     path: /v2/guessformat

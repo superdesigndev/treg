@@ -1336,7 +1336,8 @@ def _call(org_id: int, estimate: int = 600, **fields) -> MarketplaceCall:
                   base_url="https://example.invalid", host="example.invalid"),
         upstream="https://example.invalid/call", consumed=set(), endpoint_id="test.allowance",
         provider="test", tier="platform", cost_type="per_call", estimate_micro=estimate,
-        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": estimate}, **fields)
+        settlement_basis={"amount": {"kind": "observed"}, "fallback_micro": estimate},
+        cost_terms={"provider": "test", "method": "GET"}, **fields)
 
 
 async def _per_call_holds(org_id: int) -> list[str]:

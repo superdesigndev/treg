@@ -1,0 +1,37 @@
+{
+  "data": [
+    {
+      "id": "7721827818514678534",
+      "text": "bro only appears on my fyp once every 20 years 😭😂",
+      "published_at": "2026-12-21T18:35:51.000Z",
+      "likes": 3541,
+      "reply_count": 19,
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false
+      }
+    },
+    {
+      "id": "7721823501891552039",
+      "text": "Lame is the GOAT",
+      "published_at": "2026-12-21T18:19:11.000Z",
+      "likes": 9946,
+      "reply_count": 49,
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": true
+      }
+    },
+    "… 9 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "qLc0gXJ6t9k3cqC-cqm6ZZj_n_G9Xb5HfFaod3m_8MJiCN5A-MgmoYz-8Q6_wDiR-GAu_s7mDVg2ciPsZe2lNa5ysJJ7yLSKQxJCDKU_xg7GwZtGHn_HdhDEyNcaWfMs-WoxEKcTTCGOeDQqv79l9ON7t4M1puXhUpE7zFFTlU68eCK5AibW87Hjc0T8QEXF7dHVAw3AsrLwkkEia04HQiM1QxmPkNIx58YU-Qy8lJgEMoigswhBvSq0_-TZMCF1XtJ_MoqpbrgD0Sbm2g",
+    "has_more": true
+  }
+}

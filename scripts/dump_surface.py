@@ -38,8 +38,6 @@ def _configure_test_environment() -> None:
         "LINKEDIN_CLIENT_SECRET",
         "X_CLIENT_ID",
         "X_CLIENT_SECRET",
-        "SLACK_CLIENT_ID",
-        "SLACK_CLIENT_SECRET",
         "TIKTOK_CLIENT_KEY",
         "TIKTOK_CLIENT_SECRET",
         "META_CLIENT_ID",

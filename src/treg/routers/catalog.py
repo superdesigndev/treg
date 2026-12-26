@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import time
 from collections.abc import Callable
+from pathlib import Path
+from threading import Lock
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
@@ -20,6 +23,7 @@ from ..application import discovery_events
 from ..application import output_experiments
 from ..application import feedback as feedback_app
 from ..application import legacy_cli
+from ..application import public_skills
 from ..application import view_context
 from ..application.call import route_rules as route_rules_app
 from ..application.catalog_reader import CatalogReader
@@ -112,6 +116,66 @@ def _endpoint_observation_reader(request: Request) -> endpoint_stats.EndpointObs
     return request.app.state.endpoint_observation_reader
 
 
+def _pricing_body(cat: catalog_store.Catalog) -> bytes:
+    logos = Path(__file__).resolve().parents[1] / "web" / "logos"
+    provider_icons = {p.stem for p in logos.glob("*.svg")}
+    platform_icons = {p.stem for p in (logos / "platforms").glob("*.svg")}
+    providers: dict[str, dict] = {}
+    platforms: dict[str, dict] = {}
+    groups: dict[tuple[str | None, str], dict] = {}
+    routes = {ep["capability"]: ep for ep in cat.endpoints
+              if ep["kind"] == "routed" and not ep.get("status") and not catalog_store.paused(ep)
+              and catalog_store.routed_live(ep, cat)} if catalog_store.routed_discovery_on() else {}
+    for ep in cat.endpoints:
+        if ep.get("status") or not catalog_store.browsable(ep) or catalog_store.paused(ep):
+            continue
+        provider = ep["provider"]
+        if provider not in providers:
+            providers[provider] = {"name": _provider_display(provider), "logo": provider in provider_icons}
+        cap = ep.get("capability")
+        route = routes.get(cap)
+        slug = (route or ep)["platform"]
+        platform = cat.platforms[slug]
+        platforms[slug] = {"label": platform["label"], "category": platform["category"],
+                           "logo": slug in platform_icons}
+        key = (cap, cap or ep["id"])
+        if key not in groups:
+            groups[key] = {"capability": cap, "name": cat.capabilities.get(cap) or ep["name"],
+                           "platform": slug, "route_id": route["id"] if route else None, "endpoints": []}
+        cost = cat.cost_view(ep.get("cost"), provider)
+        groups[key]["endpoints"].append({
+            "id": ep["id"], "name": ep["name"], "provider": provider,
+            "routed": bool(route and ep["id"] in route["routed_children"]),
+            "price": pricing.unit_price(cost, cat.platform_eligible(ep)),
+        })
+    return json.dumps({"currency": "USD", "providers": providers, "platforms": platforms,
+                       "groups": list(groups.values())}, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+_price_cache: tuple[catalog_store.Catalog, frozenset[str], bool, bytes, str] | None = None
+_price_lock = Lock()
+
+
+@app.get("/catalog/pricing")
+def catalog_pricing(request: Request) -> Response:
+    """Public provider rates in USD, grouped by capability. Each ungrouped tool has its own row.
+    Estimated unit prices can differ from final charges. Rates exclude team allowances and discounts."""
+    global _price_cache
+    with _price_lock:
+        cat = catalog_store.load()
+        paused, discovery = catalog_store.paused_providers(), catalog_store.routed_discovery_on()
+        cache = _price_cache
+        if cache is None or cache[0] is not cat or cache[1:3] != (paused, discovery):
+            body = _pricing_body(cat)
+            tag = f'W/"{hashlib.sha256(body).hexdigest()}"'
+            cache = _price_cache = (cat, paused, discovery, body, tag)
+    body, tag = cache[3:]
+    headers = {"Cache-Control": "public, max-age=60, s-maxage=300", "ETag": tag}
+    if tag in (value.strip() for value in request.headers.get("if-none-match", "").split(",")):
+        return Response(status_code=304, headers=headers)
+    return Response(content=body, media_type="application/json", headers=headers)
+
+
 @app.get("/catalog/platforms")
 async def catalog_platforms() -> dict:
     """Open: the platform shelves of the endpoint catalog, busiest first, and the display name of
@@ -131,8 +195,9 @@ async def catalog_platform(request: Request, response: Response, slug: str, incl
     browse view is data + action. `?include_hidden=1` returns the whole surface (each endpoint still
     carries `kind`, so a client can file the plumbing behind an expander); `hidden_count` always
     reports how many were set aside so a caller can label that expander without a second request.
-    Each endpoint carries `observed`, what its served calls say, so the shelf can lead with what
-    agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
+    Each endpoint carries `observed`, what its served calls say, its call counts as lower bounds
+    (`stats.CALL_BANDS`), and a called one `usage_rank`, its place by calls on this platform, so the
+    shelf can lead with what agents actually use. A row the caller may call with `:free` carries `daily_free`, with the
     paste-ready `:free` line while available; its numbers make the answer the reader's own,
     never kept by a shared cache, and without them it is the same for every reader."""
     from .sponsored import callers_of   # sponsored imports call, which imports this module
@@ -170,10 +235,13 @@ async def platform_answer(slug: str, include_hidden: int = 0,
     pairs: list[tuple[dict, dict]] = []
     verdicts = await _verdicts_or_empty()
     stats = await _observed_or_empty(observations, [ep["id"] for ep in eps]) if observations else {}
+    ranks = endpoint_stats.usage_ranks(stats)
     for ep in eps:
         view = _with_reviews(catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat), verdicts)
         if ep["id"] in stats:
-            view["observed"] = stats[ep["id"]]
+            view["observed"] = endpoint_stats.banded(stats[ep["id"]])
+        if ep["id"] in ranks:
+            view["usage_rank"] = ranks[ep["id"]]
         pairs.append((ep, view))
         if ep["capability"]:
             grouped.setdefault(ep["capability"], []).append(view)
@@ -474,7 +542,8 @@ def _cli_search_event(request: Request, who_reads: CatalogReader, out: dict | No
             verdict=out.get("verdict") if out else None, sort=sort or None, added_within_days=added_within_days,
             free_only=free, daily_free_unsupported=bool((out or {}).get("daily_free_unsupported")),
             judge_ms=meta.get("judge_ms"), judge_error=meta.get("judge_error"),
-            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"))
+            baseline_empty=meta.get("baseline_empty"), found=meta.get("found"),
+            skill_matched=meta.get("skill_matched"))
         asker = _cli_asker(request, who_reads, meta.get("team"))
         if outcome == "ok" and "routed_price_v2" in asker.arms:
             mode = request.headers.get("x-treg-catalog-output")
@@ -572,6 +641,10 @@ async def catalog_search(request: Request, response: Response, q: str = "", limi
         raise
     if private:
         _private(response)
+    if engine == "agent" and not (free or sort or added_within_days) and (skill := public_skills.match(q)):
+        meta["skill_matched"] = skill.name
+        if _arms(request).get("public_skill") != "hidden":
+            out = {"skill": skill_card(skill), **out}
     _cli_search_event(request, who_reads, out, meta, started=started, q=q, sort=sort,
                       added_within_days=added_within_days, free=free, outcome="ok" if out["results"] else "empty")
     token = request.headers.get("x-treg-token", "")
@@ -628,6 +701,22 @@ async def search_answer(who_reads: CatalogReader, client_ip: str, q: str, limit:
             if free and not daily_free.available_now(row["daily_free"]):
                 row.pop("call_template", None)
     return out, private
+
+
+def skill_card(skill: public_skills.Skill) -> dict:
+    """A public skill as a search and `get` name it."""
+    return {"id": skill.name, "title": skill.title, "summary": skill.summary,
+            **({"price": skill.price} if skill.price else {}), "page": skill.page}
+
+
+@app.get("/catalog/skills")
+async def catalog_skills() -> dict:
+    """Open: the public skills this deployment lists, in the order its skill site shows them, and
+    `page`, where that site shows them all. `prompt` is what a person pastes into their agent to run one."""
+    return {"page": public_skills.shelf_url(),
+            "skills": [skill_card(s) | {"price": s.price, "price_measured_on": s.price_measured_on,
+                                        "category": s.category, "cover": s.cover, "prompt": s.prompt}
+                       for s in public_skills.listed()]}
 
 
 def _mark_routes(rows: list[dict], cat) -> None:
@@ -689,10 +778,10 @@ async def _keyword_search(who_reads: CatalogReader, q: str, limit: int, cat,
     results = [
         # The evidence that decided the order, shown rather than merely applied: a caller comparing
         # two rows should be able to see WHY one is above the other.
-        (dict(ep) | {"score": None if led else score, "observed": stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if led else score, "observed": stats.get(ep["id"])}
+         | {"score": None if led else score, "observed": endpoint_stats.banded(stats.get(ep["id"]))}
          | _wallet(ep))
         for ep, score in ranked
     ]
@@ -785,10 +874,10 @@ async def _agent_search(who_reads: CatalogReader, client_ip: str, q: str, limit:
                 found=page.found)
     led = catalog_store.led_by(q, cat)
     results = [
-        (dict(ep) | {"score": None, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": None if page.judged or led else score, "observed": page.stats.get(ep["id"])})
+         | {"score": None if page.judged or led else score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     results = catalog_store.group_routed(results, max_children=catalog_store.MAX_ROUTED_CHILDREN)[:limit]
@@ -817,10 +906,10 @@ async def _added_search(who_reads: CatalogReader, q: str, limit: int, opts: cata
         q, cat, limit, opts, caller=search_app.Caller(hub_slug=slug, hub_email=email),
         observed=lambda ids: _observed_or_empty(observations, ids), only=only)
     results = [
-        (dict(ep) | {"score": score, "observed": page.stats.get(ep["id"])}) if ep.get("kind") == "hub" else
+        (dict(ep) | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}) if ep.get("kind") == "hub" else
         (catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
          | catalog_store.endpoint_context(ep, cat)
-         | {"score": score, "observed": page.stats.get(ep["id"])})
+         | {"score": score, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))})
         for ep, score in page.rows
     ]
     window = f"in the last {opts.days} days" if opts.days else "yet"
@@ -848,7 +937,7 @@ async def _free_search(q: str, limit: int, cat, observations: endpoint_stats.End
     results = [
         catalog_store.endpoint_view(ep, _provider_display(ep["provider"]), cat)
         | catalog_store.endpoint_context(ep, cat)
-        | {"score": score if q.strip() else None, "observed": page.stats.get(ep["id"])}
+        | {"score": score if q.strip() else None, "observed": endpoint_stats.banded(page.stats.get(ep["id"]))}
         for ep, score in page.rows
     ]
     hints = ([f"treg catalog get {results[0]['id']}   # params, cost and an example response"] if results
@@ -929,6 +1018,11 @@ async def _your_values(who_reads: CatalogReader, db: AsyncSession, ep: dict) -> 
                                 "an alert email may only be yours."}
 
 
+def _ranked_siblings(siblings: list[dict], cat: catalog_store.Catalog) -> list[dict]:
+    return [row | {"observed": endpoint_stats.banded(row.get("observed"))}
+            for row in sorted(siblings, key=lambda row: _sibling_sort_key(row, cat))]
+
+
 def _sibling_sort_key(row: dict, cat: catalog_store.Catalog) -> tuple:
     observed = row.get("observed") or {}
     latency = observed.get("p50_ms")
@@ -1001,6 +1095,8 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
         if variant == call_variant.SPONSORED and base in cat.by_id:
             endpoint_id = base
     ep = cat.by_id.get(endpoint_id)
+    if ep is None and (skill := public_skills.named(endpoint_id)):
+        return {"skill": skill_card(skill) | {"files": public_skills.file_urls(skill), "text": skill.text}}, private
     if ep is None:
         # A hub tool (a maker's tool made of tools) answers here too, so an agent that holds the
         # id reads its contract the same way it reads a catalog endpoint. Unlisted: never in
@@ -1046,7 +1142,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     # And what other teams' agents said after using each of them (`reviews`, where there are any):
     # the other half of the choice, attached here for the same reason as `observed`.
     verdicts = await _verdicts_or_empty()
-    view = _with_reviews(view | {"observed": stats.get(endpoint_id)} | overflow | _wallet(ep),
+    view = _with_reviews(view | {"observed": endpoint_stats.banded(stats.get(endpoint_id))} | overflow | _wallet(ep),
                          verdicts)
     siblings = [_with_reviews(s | {"observed": stats.get(s["id"])}, verdicts, quotes=False) for s in siblings]
     # Hub tools treg approved for this job sit beside its providers, with a seeded success rate while they are new. Shown for comparison only: they are
@@ -1055,7 +1151,7 @@ async def endpoint_answer(endpoint_id: str, who_reads: CatalogReader,
     from .hub_gate import reader_of
     slug, email = await reader_of(who_reads, db)
     siblings += await hub_app.capability_siblings(db, ep.get("capability") or "", org_slug=slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
 
     routing = None
     if ep.get("kind") == "routed":
@@ -1217,7 +1313,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
         stats = await _observed_or_empty(observations, [s["id"] for s in siblings])
         siblings = [s | {"observed": stats.get(s["id"])} for s in siblings]
     siblings += await hub_app.capability_siblings(db, capability, exclude=row.tool_id, org_slug=org_slug, email=email)
-    siblings.sort(key=lambda row: _sibling_sort_key(row, cat))
+    siblings = _ranked_siblings(siblings, cat)
     mine = next(iter(await hub_app.capability_siblings(db, capability, org_slug=org_slug, email=email) if capability else []), None)
     mine = mine if mine and mine["id"] == row.tool_id else None
     return {
@@ -1250,7 +1346,7 @@ async def _hub_endpoint_view(endpoint_id: str, db: AsyncSession,
             "readme": row.readme,
             "capability": capability or None,
             "capability_description": cat.capabilities.get(capability, "") if capability else "",
-            **({"observed": mine["observed"]} if mine else {}),
+            **({"observed": endpoint_stats.banded(mine["observed"])} if mine else {}),
         },
         "provider": {"display_name": org.slug if org else "", "kind": "hub maker"},
         "siblings": siblings,
@@ -1329,6 +1425,8 @@ async def _endpoint_view(answer: view.Answer) -> str | view.Rendered:
         return job or catalog_views.failure_text(catalog_views.unknown_endpoint(endpoint_id, answer.object()))
     if answer.status != 200:
         return _refusal_text(answer)
+    if skill := answer.object().get("skill"):
+        return catalog_views.skill_text(skill)
     return await _endpoint_text(request, answer.object(), endpoint_id, _limit(request))
 
 
@@ -1347,7 +1445,7 @@ async def _endpoint_text(request: Request, body: dict, endpoint_id: str, limit: 
     costs = await _routed_costs(request, arms, catalog_views.priced_routed_ids(body))
     shown = catalog_views.endpoint_prices(body, arms, costs, limit=limit, pinned=lambda _: pin)
     ep = catalog_store.load().by_id.get(e["id"])
-    table = pricing.price_table(ep, e.get("cost")) if ep is not None and e.get("kind") != "routed" else None
+    table = pricing.price_table(ep) if ep is not None and e.get("kind") != "routed" else None
     page, help_lines = catalog_views.endpoint(body, access=access, pinned=lambda _: pin, limit=limit,
                                               base_url=get_settings().public_url, shown=shown, price_table=table)
     if ep is not None and call_variant.read(endpoint_id)[1] and "daily_free" not in e:

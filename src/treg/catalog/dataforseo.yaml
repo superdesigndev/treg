@@ -82,7 +82,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/summary/live
@@ -124,7 +123,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/backlinks/live
@@ -168,7 +166,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/referring_domains/live
@@ -208,7 +205,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/anchors/live
@@ -256,7 +252,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/bulk_ranks/live
@@ -293,7 +288,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.competitors
     capability: web.backlinks.competitors
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/competitors/live
@@ -333,7 +327,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: POST
     path: /serp/google/organic/live/regular
@@ -349,6 +342,7 @@ endpoints:
         depth: {type: integer, required: false, note: "results to return, default 10, max 200 — billed per 10 results", example: 10}
         device: {type: string, required: false, note: "desktop (default) | mobile"}
         os: {type: string, required: false, note: "windows/macos for desktop, android/ios for mobile"}
+        resolve_goto_urls: {type: boolean, required: false, note: "true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds: allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing"}
       note: |
         POST body is an array with exactly 1 task object (Live endpoints do not support multi-task arrays).
         `/live/regular` is the cheap variant used here: plain organic + a few SERP feature types.
@@ -381,12 +375,11 @@ endpoints:
     added: '2026-07-28'
     example_response: examples/dataforseo.google.serp.organic.json
     docs_url: https://docs.dataforseo.com/v3/serp/google/organic/live/regular
-    note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
+    note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
 
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.volume
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /keywords_data/google_ads/search_volume/live
@@ -428,7 +421,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/related_keywords/live
@@ -477,7 +469,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.domain.ranked_keywords
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/ranked_keywords/live
@@ -519,7 +510,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.page.audit
     capability: web.page.audit
-    platform: web
     scope: any_account
     method: POST
     path: /on_page/instant_pages
@@ -557,7 +547,6 @@ endpoints:
   - id: dataforseo.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /appendix/user_data

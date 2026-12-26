@@ -1,0 +1,60 @@
+{
+  "id": "04033162-c9d0-4830-b0e9-129c9d028e5e",
+  "status": "completed",
+  "mode": "fast",
+  "reference_url": "https://linear.app",
+  "candidate_url": "https://linear.app/pricing",
+  "updated_at": "2026-12-23T16:16:20.993406Z",
+  "reference_submission_id": "2d5700f8-e367-4065-8599-a4de6b20b08b",
+  "candidate_submission_id": "afc71cc6-b66f-4435-82b6-4b18e2fd36a8",
+  "is_public": false,
+  "api_key_name": null,
+  "created_at": "2026-12-23T16:15:53.549866Z",
+  "completed_at": "2026-12-23T16:16:20.993406Z",
+  "error": null,
+  "score": null,
+  "recommendations": [],
+  "fixes": [],
+  "partial": false,
+  "skip_reason": null,
+  "findings": [
+    {
+      "priority": "P2",
+      "category": "colors",
+      "element": "secondary/light blue",
+      "issue": "secondary color off palette",
+      "found": "#D0D6E0",
+      "expected": "#E2E3E5",
+      "source": "hard_verifier",
+      "color_family": "colors.secondary[0]",
+      "color_type": "cool color",
+      "members": [],
+      "member_count": 0
+    },
+    {
+      "priority": "P2",
+      "category": "surfaces",
+      "element": "texture_classification[0]",
+      "issue": "texture differs",
+      "found": "glass_blur",
+      "expected": "gradient_linear",
+      "source": "hard_verifier",
+      "color_family": null,
+      "color_type": null,
+      "members": [],
+      "member_count": 0
+    },
+    "… 3 more item(s) truncated"
+  ],
+  "finding_counts": {
+    "p1": 0,
+    "p2": 4,
+    "p3": 1
+  },
+  "member_counts": {
+    "p1": 0,
+    "p2": 4,
+    "p3": 4
+  },
+  "overall_adherence": "on_brand"
+}

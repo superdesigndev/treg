@@ -37,7 +37,6 @@ endpoints:
   - id: exa.web.search
     domain: search
     capability: web.search
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -91,7 +90,6 @@ endpoints:
   - id: exa.web.search.lite
     domain: search
     capability: web.search
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -141,7 +139,6 @@ endpoints:
   - id: exa.web.search.deep
     domain: search
     capability: web.search.deep
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -182,7 +179,6 @@ endpoints:
   - id: exa.people.search
     domain: people
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /search
@@ -231,7 +227,6 @@ endpoints:
       ignore_paths: ["requestId"]
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /search
@@ -278,7 +273,6 @@ endpoints:
   - id: exa.web.search.news
     domain: search
     capability: web.search.news
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -327,7 +321,6 @@ endpoints:
   - id: exa.web.search.publications
     domain: search
     capability: web.search.publications
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -377,7 +370,6 @@ endpoints:
   - id: exa.web.search.podcasts
     domain: search
     capability: web.search.podcasts
-    platform: web
     scope: any_account
     method: POST
     path: /search
@@ -426,7 +418,6 @@ endpoints:
   - id: exa.web.contents.get
     domain: contents
     capability: web.extract
-    platform: web
     scope: any_account
     method: POST
     path: /contents
@@ -472,7 +463,6 @@ endpoints:
     status_note: "Find Similar is deprecated. For related-page discovery, use exa.web.search with a query describing the page; /search does not accept the old url parameter."
     domain: search
     capability: web.similar
-    platform: web
     scope: any_account
     method: POST
     path: /findSimilar
@@ -525,7 +515,6 @@ endpoints:
   - id: exa.creators.search
     domain: creators
     capability: creators.search
-    platform: creators
     scope: any_account
     method: POST
     path: /search
@@ -572,7 +561,6 @@ endpoints:
   - id: exa.instagram.search.users
     domain: creators
     capability: instagram.search.users
-    platform: instagram
     scope: any_account
     method: POST
     path: /search
@@ -609,7 +597,6 @@ endpoints:
   - id: exa.web.answer
     domain: answer
     capability: web.answer
-    platform: web
     scope: any_account
     method: POST
     path: /answer
@@ -648,7 +635,6 @@ endpoints:
     added: '2026-12-13'
     domain: agent
     capability: research.deep
-    platform: research
     scope: any_account
     method: POST
     path: /agent/runs
@@ -711,7 +697,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.status
-    platform: research
     scope: any_account
     method: GET
     path: /agent/runs/{id}
@@ -736,7 +721,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.cancel
-    platform: research
     scope: any_account
     method: POST
     path: /agent/runs/{id}/cancel
@@ -760,7 +744,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.stop
-    platform: research
     scope: any_account
     method: POST
     path: /agent/runs/{id}/stop
@@ -785,7 +768,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.events
-    platform: research
     scope: any_account
     method: GET
     path: /agent/runs/{id}/events
@@ -812,7 +794,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.list
-    platform: research
     scope: own_account
     method: GET
     path: /agent/runs
@@ -836,7 +817,6 @@ endpoints:
     kind: utility
     domain: agent
     capability: research.deep.delete
-    platform: research
     scope: any_account
     method: DELETE
     path: /agent/runs/{id}
