@@ -18,6 +18,18 @@ def usd(micro) -> str:
     return f"{sign}${v:,.2f}" if v >= 1 else f"{sign}${v:.4f}"
 
 
+def ledger_row(e: dict) -> tuple[str, str]:
+    """The kind and description `treg balance` shows for one ledger row. A team's allowance hold
+    is refilled and closed with `reserve` and `release` rows on `allowance:<org>`, which are money
+    moved into and back out of that hold, not a call's reservation; show them as allowance rows."""
+    meta = e.get("meta") or {}
+    what = e.get("endpoint_id") or meta.get("reason") or ""
+    if meta.get("allowance") and str(e.get("call_id") or "").startswith("allowance:") \
+            and e["kind"] in ("reserve", "release"):
+        return "allowance", f"{'refill' if e['kind'] == 'reserve' else 'release'}{f' ({what})' if what else ''}"
+    return e["kind"], what
+
+
 def home_description(catalog_tools: str | None = None) -> str:
     return f"The tool catalog for your agent. Search and call {catalog_tools or 'its'} tools"
 
@@ -117,8 +129,8 @@ def balance(b: dict, *, team: str, autotopup: dict | None) -> str:
     lines += ["", "  recent ledger"]
     for e in items:
         when = (e.get("created_at") or "")[:19].replace("T", " ")
-        what = e.get("endpoint_id") or (e.get("meta") or {}).get("reason") or ""
-        lines.append(f"    {when}  {e['kind']:<9} {usd(e['amount_micro']):>10}  {what}")
+        kind, what = ledger_row(e)
+        lines.append(f"    {when}  {kind:<9} {usd(e['amount_micro']):>10}  {what}")
     return "\n".join([*lines, "", ""])
 
 

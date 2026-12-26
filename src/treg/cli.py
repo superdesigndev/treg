@@ -4524,8 +4524,8 @@ def cmd_balance(args, cfg) -> None:
         when = (e.get("created_at") or "")[:19].replace("T", " ")
         amount = _usd(e["amount_micro"])
         sign = _G if e["amount_micro"] > 0 else _M
-        what = e.get("endpoint_id") or (e.get("meta") or {}).get("reason") or ""
-        print(f"    {when}  {e['kind']:<9} {sign}{amount:>10}{_R}  {_M}{what}{_R}")
+        kind, what = account_views.ledger_row(e)
+        print(f"    {when}  {kind:<9} {sign}{amount:>10}{_R}  {_M}{what}{_R}")
     print()
 
 
