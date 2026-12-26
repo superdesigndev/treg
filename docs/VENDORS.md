@@ -51,12 +51,13 @@ through two steps:
    the catalog file, a logo, and a description with the evidence from its own live run against your
    account. Use a team address for the contact email; the repository is public. Never put a key in
    the pull request.
-2. **What the pull request cannot carry.** Back on the console: a test key (stored encrypted, used
-   only to test your API), a contact for a shared Slack channel, and your price for treg.
+2. **What the pull request cannot carry.** Back on the console: a production key (stored encrypted),
+   an invitation for treg to the account that owns it, a contact for a shared Slack channel, and
+   your price for treg.
 
 ## After the pull request
 
-Maintainers re-run every check with the test key, correct any price that disagrees with their
+Maintainers re-run every check with that key, correct any price that disagrees with their
 meter, and reach you on the contact you gave. Once it merges, agents can find and call your API,
 and treg shows each endpoint's measured success rate and latency next to its price: reliability is
 your ranking.
