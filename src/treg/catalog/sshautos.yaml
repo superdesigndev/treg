@@ -1,0 +1,249 @@
+provider: sshautos
+source:
+  docs: https://api.ssh.autos/docs/
+  openapi: https://api.ssh.autos/keys/openapi.json
+  curated: 2026-12-24
+limits: "10 attempts per minute per account, one active prepaid search across the pilot. Run requests sequentially. On 429 wait before retrying. After 100 empty or failed attempts per account in a rolling day, searches pause."
+pricing_url: https://api.ssh.autos/pricing/
+defaults:
+  provenance: {source: docs, source_url: 'https://api.ssh.autos/pricing/', checked: '2026-12-24', confidence: documented}
+proposed_capabilities:
+  procurement.tenders.eu: Search EU public tenders and contract awards (TED)
+  procurement.tenders.uk: Search UK public contract notices and awards (Contracts Finder)
+  procurement.tenders.sa: Search Saudi public tenders on Etimad
+  procurement.qualifications.sa: Search Saudi qualification invitations (Etimad)
+  procurement.projects.sa: Search Saudi planned procurement (Etimad)
+  procurement.tenders.in: Search India international bids (GeM)
+  procurement.tenders.ma: Search Morocco public contracts (PMMP)
+  procurement.tenders.bd: Search Bangladesh government tenders (e-GP)
+  procurement.tenders.qa: Search Qatar open tenders (Monaqasat)
+  procurement.tenders.ungm: Search United Nations procurement (UNGM)
+proposed_people_data:
+  procurement.tenders.eu: false
+  procurement.tenders.uk: false
+  procurement.tenders.sa: false
+  procurement.qualifications.sa: false
+  procurement.projects.sa: false
+  procurement.tenders.in: false
+  procurement.tenders.ma: false
+  procurement.tenders.bd: false
+  procurement.tenders.qa: false
+  procurement.tenders.ungm: false
+endpoints:
+  - id: sshautos.procurement.tenders.sa
+    added: '2026-12-24'
+    capability: procurement.tenders.sa
+    scope: any_account
+    method: POST
+    path: /sa/etimad/tenders
+    name: Saudi government tenders (Etimad)
+    summary: "Search Saudi public tenders on Etimad for buyer, reference, deadlines, document price and source link. Returns one page of listings."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {type: string, required: false, note: "Search term, up to 50 characters. Omit to list without a keyword.", example: "صيانة"}
+        referenceNumber: {type: string, required: false, note: "Etimad tender reference number, up to 20 characters."}
+        status: {type: string, required: false, enum: [any, open, closed, offersOpening, offersExamination, awarding, awarded], note: "Tender stage, default any", example: open}
+        tenderType: {type: string, required: false, enum: [any, publicTender, directPurchase, limitedTender, reverseAuction, twoStageFirst, twoStageSecond, publicTenderOldSystem, directPurchaseOldSystem, frameworkAgreement, designContest, nationalTransformation, revenueSharing, majorCompanies], note: "Procurement method, default any", example: publicTender}
+        maxResults: {type: integer, required: false, min: 1, max: 10, note: "Maximum tenders to return. Defaults to 10.", example: 1}
+    test_request: {body: {status: open, maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 10, source: docs}, max: 10}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.qualifications.sa
+    added: '2026-12-24'
+    capability: procurement.qualifications.sa
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /sa/etimad/qualifications
+    name: Saudi qualification invitations (Etimad)
+    summary: "Saudi government qualification invitations on Etimad (active list)"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 50 characters."}
+        agency: {"type": "string", "required": false, "note": "Agency name, up to 100 characters."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 24, "note": "Maximum records to return. Defaults to 24.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 24, source: docs}, max: 24}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.projects.sa
+    added: '2026-12-24'
+    capability: procurement.projects.sa
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /sa/etimad/future-projects
+    name: Saudi planned procurement (Etimad)
+    summary: "Saudi government future projects on Etimad: planned procurement by expected quarter"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 50 characters."}
+        agency: {"type": "string", "required": false, "note": "Agency name, up to 100 characters."}
+        fromQuarter: {"type": "string", "required": false, "note": "YYYY-Qn, defaults to the current quarter in Riyadh."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 24, "note": "Maximum records to return. Defaults to 24.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 24, source: docs}, max: 24}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.in
+    added: '2026-12-24'
+    capability: procurement.tenders.in
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /in/gem/global-tenders
+    name: India international bids (GeM)
+    summary: "Search GeM international tender listings"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 150 characters."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 10, "note": "Maximum records to return. Defaults to 5.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 5, source: docs}, max: 10}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.ma
+    added: '2026-12-24'
+    capability: procurement.tenders.ma
+    scope: any_account
+    method: POST
+    path: /ma/marchespublics/tenders
+    name: Morocco public contracts (PMMP)
+    summary: "Morocco public procurement open consultations from the current listing. The source closes overnight from midnight to 07:30 Morocco time."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 25, "note": "Maximum records to return. Defaults to 10.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 10, source: docs}, max: 25}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.bd
+    added: '2026-12-24'
+    capability: procurement.tenders.bd
+    scope: any_account
+    method: POST
+    path: /bd/egp/tenders
+    name: Bangladesh government tenders (e-GP)
+    summary: "Bangladesh e-GP live government tenders"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 160 characters."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 50, "note": "Maximum records to return. Defaults to 10.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 10, source: docs}, max: 50}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.qa
+    added: '2026-12-24'
+    capability: procurement.tenders.qa
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /qa/monaqasat/tenders
+    name: Qatar open tenders (Monaqasat)
+    summary: "Search open Qatar government tenders on Monaqasat"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 200 characters."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 5, "note": "Maximum records to return. Defaults to 3.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 3, source: docs}, max: 5}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.uk
+    added: '2026-12-24'
+    capability: procurement.tenders.uk
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /uk/procurement/tenders
+    name: UK tenders (Find a Tender or Contracts Finder)
+    summary: "Search UK Find a Tender or Contracts Finder. A keyword scan stops after five consecutive unmatched pages. An empty page set does not rule out older matches."
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        sources: {"type": "array", "required": false, "items": {"enum": ["fts", "cf"], "type": "string"}, "maxItems": 1, "note": "Select one source, fts (default) or cf."}
+        keyword: {"type": "string", "required": false, "note": "Search text, up to 200 characters."}
+        maxItems: {"type": "integer", "required": false, "min": 1, "max": 5, "note": "Maximum records to return. Defaults to 3.", "example": 1}
+    test_request: {body: {maxItems: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxItems, default: {value: 3, source: docs}, max: 5}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.eu
+    added: '2026-12-24'
+    capability: procurement.tenders.eu
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /eu/ted/tenders
+    name: European procurement notices (TED)
+    summary: "Search European public procurement notices on TED"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        query: {"type": "string", "required": false, "note": "Search text, up to 200 characters."}
+        countries: {"type": "array", "required": false, "items": {"type": "string"}, "maxItems": 5, "note": "Buyer country codes."}
+        cpvCodes: {"type": "array", "required": false, "items": {"type": "string"}, "maxItems": 5, "note": "Common Procurement Vocabulary codes."}
+        noticeTypes: {"type": "array", "required": false, "items": {"enum": ["planning", "competition", "dir-awa-pre", "result", "cont-modif"], "type": "string"}, "maxItems": 5, "note": "TED notice categories."}
+        openForBidsOnly: {"type": "boolean", "required": false, "note": "Limit to notices open for bids. Defaults to false."}
+        maxResults: {"type": "integer", "required": false, "min": 1, "max": 20, "note": "Maximum records to return. Defaults to 10.", "example": 1}
+    test_request: {body: {maxResults: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxResults, default: {value: 10, source: docs}, max: 20}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/
+  - id: sshautos.procurement.tenders.ungm
+    added: '2026-12-24'
+    capability: procurement.tenders.ungm
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /ungm/tenders
+    name: United Nations procurement (UNGM)
+    summary: "UN procurement notices from UNGM (United Nations Global Marketplace), up to 10 per call"
+    body_allowlist: true
+    input:
+      bodyType: json
+      body:
+        keywords: {"type": "string", "required": false, "note": "Search text, up to 200 characters."}
+        maxItems: {"type": "integer", "required": false, "min": 1, "max": 10, "note": "Maximum records to return. Defaults to 5.", "example": 1}
+    test_request: {body: {maxItems: 1}}
+    price: {value: '1.00', currency: USD, per: 1000, unit: row}
+    reserve: {rows: {param: body.maxItems, default: {value: 5, source: docs}, max: 10}}
+    settle: {count: {path: response.records}}
+    miss: {when: {path: response.records, op: empty}}
+    docs_url: https://api.ssh.autos/docs/

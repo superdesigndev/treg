@@ -3390,6 +3390,33 @@ FIRECRAWL = OAuthProvider(
     probe_path="/v2/team/credit-usage",
 )
 
+SSHAUTOS = OAuthProvider(
+    service="sshautos",
+    display_name="SSH Autos",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ssh_…",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://api.ssh.autos/signup/",
+    setup_action_label="Get an SSH Autos API key",
+    setup_steps=(
+        "Create an account and save the account code privately, or sign in.",
+        "Open the dashboard, select Create key and copy the API key shown once.",
+        "Add prepaid credit on the dashboard to run searches.",
+    ),
+    setup_note="Key checks are free. Searches cost $0.001 per returned record. Empty results and errors are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search public procurement notices across Saudi Arabia, India, Morocco, Bangladesh, Qatar, the EU, the UK and the United Nations.",
+    base_url="https://api.ssh.autos/v1",
+    docs_url="https://api.ssh.autos/docs/",
+    probe_path="/me",
+)
+
+
 CRAWL4AI = OAuthProvider(
     service="crawl4ai",
     display_name="Crawl4AI",
@@ -5119,6 +5146,8 @@ REGISTRY: dict[str, OAuthProvider] = {
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
+        # Research and public data
+        SSHAUTOS,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
