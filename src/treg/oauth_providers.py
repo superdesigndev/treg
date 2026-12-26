@@ -2217,6 +2217,34 @@ TYPESAFE = OAuthProvider(
     probe_path="/v1/models",
 )
 
+MAILDIGNITY = OAuthProvider(
+    service="maildignity",
+    display_name="MailDignity",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="md_live_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://maildignity.com/auth",
+    setup_action_label="Get your MailDignity API key",
+    setup_steps=(
+        "Sign up at maildignity.com: 50 free checks for 7 days, no card.",
+        "Open the dashboard, create an API key and copy it (it starts with md_live_).",
+    ),
+    setup_note="Each audit uses one check from the plan; the account check on /me is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Judge an outgoing email draft before it is sent: a PASS / REVIEW / FAIL verdict on "
+        "pressure, presumption and flattery, with the flagged lines and fixes."
+    ),
+    base_url="https://maildignity.com/api/public/v1",
+    docs_url="https://maildignity.com/docs",
+    # Free: 200 with the account's plan and quota for a good key; 401 for a bad one.
+    probe_path="/me",
+)
+
 REPLICATE = OAuthProvider(
     service="replicate",
     display_name="Replicate",
@@ -5105,7 +5133,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
-        TYPESAFE,
+        TYPESAFE, MAILDIGNITY,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
         TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,

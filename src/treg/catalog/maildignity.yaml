@@ -1,0 +1,60 @@
+provider: maildignity
+source:
+  docs: https://maildignity.com/docs
+  openapi: null
+  curated: '2026-12-23'
+# One check from the account's plan per audit, full or fast. The quota is taken before the engine
+# runs; requests refused earlier (401, 400, 402, 429) are not billed. Re-sending identical text
+# (same key, mode, context and prospect) within 10 minutes returns the stored result for free,
+# marked `already_checked: true`.
+limits: "10 requests a second per key; over the limit answers 429 with Retry-After"
+pricing_url: https://maildignity.com/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://maildignity.com/#pricing', checked: '2026-12-23', confidence: documented}
+  bill: {free_when: {path: response.already_checked, op: present}}
+proposed_capabilities:
+  ai-judge.email.audit: "Judge an outgoing email draft (cold outreach, sales, follow-up) for pressure, presumption, flattery and time demands: a PASS / REVIEW / FAIL verdict with the flagged lines"
+proposed_people_data:
+  ai-judge.email.audit: false
+endpoints:
+  - id: maildignity.ai-judge.email.audit
+    added: '2026-12-23'
+    capability: ai-judge.email.audit
+    platform: ai-judge
+    scope: any_account
+    method: POST
+    path: /check
+    name: "Audit an email draft"
+    summary: "Audit one email draft and return a PASS / REVIEW / FAIL `verdict`, a `summary`, the flagged `issues` (type, severity, quoted snippet, fix) and, on REVIEW, a `repaired_body`."
+    note: "`repaired_body` is empty on PASS and on FAIL: a FAIL needs a rewrite, not a patch. The email text is not stored."
+    input:
+      body:
+        email_text: {type: string, required: true, minLength: 1, maxLength: 8000, note: "the full draft, subject line optional", example: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?"}
+        mode: {type: string, required: false, enum: [full, fast], note: "default full; fast is the row maildignity.ai-judge.email.audit.fast", example: "full"}
+        context: {type: string, required: false, enum: [cold, personal], note: "default cold; personal judges everyday or warm emails less strictly", example: "cold"}
+        prospect: {type: object, required: false, note: "optional recipient context: {name, company, role}, each up to 100 characters", example: {company: "Acme Agency", role: "Founder"}}
+    test_request:
+      body: {email_text: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?", mode: "full", context: "cold"}
+    price: {value: '0.018', currency: USD, per: 1, unit: call, note: "one check; an identical re-check within 10 minutes can come back free with already_checked: true (best effort)"}
+    people_data: false
+    docs_url: https://maildignity.com/docs
+
+  - id: maildignity.ai-judge.email.audit.fast
+    added: '2026-12-23'
+    capability: ai-judge.email.audit
+    platform: ai-judge
+    scope: any_account
+    method: POST
+    path: /check
+    name: "Fast audit of an email draft"
+    summary: "Run the fast gate only and return a PASS / REVIEW / FAIL `verdict` with `flagged` rules and their scores (0 to 1), without quoted snippets, fixes or a rewrite."
+    note: "A quick pre-send gate that is stricter than the full audit and can flag drafts the full audit passes; use maildignity.ai-judge.email.audit for the final verdict."
+    input:
+      body:
+        email_text: {type: string, required: true, minLength: 1, maxLength: 8000, note: "the full draft, subject line optional", example: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?"}
+        mode: {type: string, required: true, enum: [fast], note: "must be fast", example: "fast"}
+    test_request:
+      body: {email_text: "Hi Stefan, we built a shared inbox for agency teams. If client email is spread across personal inboxes, it might help. Would a two-line overview be useful?", mode: "fast"}
+    price: {value: '0.018', currency: USD, per: 1, unit: call, note: "one check, same as a full audit"}
+    people_data: false
+    docs_url: https://maildignity.com/docs
