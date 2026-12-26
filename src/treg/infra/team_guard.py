@@ -32,9 +32,13 @@ from sqlalchemy.types import Integer
 # - HOLD_GUARD, the allowance charge writer's (a team has one allowance hold): exclusive by
 #   whatever may delete that hold, before it locks the hold row or claims a queued charge, so a
 #   writer holding it shared never waits on a row the deleter has locked.
+# - FOLD_GUARD, the allowance fold's: exclusive by whatever applies the team's whole queue of
+#   charges, before it locks the hold row, so it waits for every fold that has claimed rows and
+#   no fold holding it shared waits on a row the drain has locked. After HOLD_GUARD, by everyone.
 TEAM_GUARD = 0x7465616D  # "team"
 AUDIT_GUARD = 0x61756474  # "audt"
 HOLD_GUARD = 0x686F6C64  # "hold"
+FOLD_GUARD = 0x666F6C64  # "fold"
 
 
 def _postgres(db: AsyncSession) -> bool:
