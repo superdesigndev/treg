@@ -114,6 +114,7 @@ _KNOWN: dict[str, tuple[str, str, str]] = {
     "apify": ("cash", "manual", "api"),
     "twelvedata": ("requests", "subscription", "api"),
     "financialdatasets": ("credits", "auto_recharge", "manual"),
+    "filingdelta": ("credits", "manual", "api"),
     "fishaudio": ("cash", "manual", "api"),
     "agentline": ("cash", "manual", "api"),
     "computesdk": ("cash", "manual", "api"),
