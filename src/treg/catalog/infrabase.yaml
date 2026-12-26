@@ -1,0 +1,91 @@
+provider: infrabase
+source:
+  docs: https://infrabase.ai/api/query/docs
+  openapi: null
+  curated: '2026-12-17'
+limits: "No key. Read-only JSON, cached for about an hour. Search returns up to 50 results a call, paged with limit and offset. The data is CC-BY-4.0, so credit Infrabase.ai and link https://infrabase.ai when it reaches a user."
+pricing_url: https://infrabase.ai/api/query/docs
+proposed_capabilities:
+  infrabase.tools.search: "Search a hand-verified directory of AI infrastructure tools"
+  infrabase.models.prices: "Token prices per model and provider, read off the provider's own page"
+  infrabase.models.price_changes: "Recorded changes to AI model token prices"
+
+# Every row is served anonymously. The API needs no credential and has no paid tier. We check each
+# listing and price by hand against the vendor's own page. updated_at, verified_on and source_url on
+# the rows say when and where.
+defaults:
+  provenance: {source: observed, source_url: 'https://infrabase.ai/api/query/docs', checked: '2026-12-17', confidence: verified}
+  price: {value: '0', currency: USD, unit: call, note: "Free and keyless. CC-BY-4.0, so credit Infrabase.ai and link https://infrabase.ai when the data reaches a user."}
+
+endpoints:
+  - id: infrabase.tools.search
+    added: '2026-12-17'
+    platform_auth: anonymous
+    domain: search
+    capability: infrabase.tools.search
+    platform: infrabase
+    scope: any_account
+    method: GET
+    path: /api/query
+    name: "Search AI infrastructure tools"
+    summary: "Search the Infrabase directory by text, category, job, HQ country or GDPR status. Each result has the tagline, pricing, jobs, data handling facts and a link to its Infrabase page."
+    input:
+      queryParams:
+        q: {type: string, required: false, note: "text matched against name, tagline, description and jobs", example: inference}
+        slug: {type: string, required: false, note: "exact product slug; returns that one product", example: agentmail}
+        category: {type: string, required: false, note: "category slug", example: inference-apis}
+        job: {type: string, required: false, note: "matches a product's primary or secondary job, for example gpu-compute or llm-observability; the full list is on the docs page", example: gpu-compute}
+        gdpr: {type: boolean, required: false, example: true}
+        hq_country: {type: string, required: false, note: "country code as stored", example: SE}
+        sort: {type: string, required: false, enum: [name, github_stars, updated], default: name, example: name}
+        order: {type: string, required: false, enum: [asc, desc], default: asc, example: asc}
+        limit: {type: integer, required: false, default: 20, min: 1, max: 50, note: "values above 50 are capped", example: 5}
+        offset: {type: integer, required: false, default: 0, note: "loop with offset=next_offset until next_offset is null; there is no page parameter and sending one answers 400", example: 0}
+    note: "A search with no match answers 200 with count 0. Unknown parameters are ignored. An invalid value for a known one answers 400 with a plain-text message."
+    test_request: {queryParams: {q: inference, limit: 1}}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    people_data: false
+    docs_url: https://infrabase.ai/api/query/docs
+
+  - id: infrabase.models.prices
+    added: '2026-12-17'
+    platform_auth: anonymous
+    domain: search
+    capability: infrabase.models.prices
+    platform: infrabase
+    scope: any_account
+    method: GET
+    path: /api/query/prices
+    name: "AI model token prices by provider"
+    summary: "List token prices per model and provider, per 1M tokens in the currency the provider publishes. Each row has the page it came from and the date we checked it."
+    input:
+      queryParams:
+        model: {type: string, required: false, note: "model slug", example: gpt-oss-120b}
+        provider: {type: string, required: false, note: "provider slug, as in the search endpoint", example: deepinfra}
+        kind: {type: string, required: false, enum: [llm, decision], note: "without it both kinds are returned", example: llm}
+    note: "Prices are stored as published and never converted. The derived block has approximate USD values at the ECB rate named in fx_rate and fx_date, so use it for sorting only. A model or provider with no rows answers 200 with count 0."
+    test_request: {queryParams: {model: gpt-oss-120b}}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    people_data: false
+    docs_url: https://infrabase.ai/api/query/docs
+
+  - id: infrabase.models.price_changes
+    added: '2026-12-17'
+    platform_auth: anonymous
+    domain: search
+    capability: infrabase.models.price_changes
+    platform: infrabase
+    scope: any_account
+    method: GET
+    path: /api/query/price-changes
+    name: "Recorded AI model price changes"
+    summary: "List recorded changes to verified on-demand model prices, newest first. Each row has the date, model, provider, price before and after, percent change and the source page."
+    input:
+      queryParams:
+        model: {type: string, required: false, note: "model slug", example: glm-5-3}
+        provider: {type: string, required: false, note: "provider slug", example: inceptron}
+    note: "A re-check that finds the same price is not a change. Each row says if the provider changed its price or we corrected an earlier reading. A model or provider with no recorded change answers 200 with count 0."
+    test_request: {queryParams: {model: glm-5-3}}
+    miss: {when: {path: response.count, op: equals, value: 0}}
+    people_data: false
+    docs_url: https://infrabase.ai/api/query/docs
