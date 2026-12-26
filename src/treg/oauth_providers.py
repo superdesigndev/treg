@@ -2071,6 +2071,30 @@ MINIMAX = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+GETVIDEOFRAMES = OAuthProvider(
+    service="getvideoframes",
+    display_name="GetVideoFrames",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="gvf_live_...",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://getvideoframes.com/developers/dashboard/",
+    setup_action_label="Get your GetVideoFrames API key",
+    setup_steps=(
+        "Sign in to GetVideoFrames and open the developer dashboard.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Completed jobs use credits; failed jobs and the usage check are free.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary="Turn a public video URL into still frames at exact times, evenly spaced or at an interval.",
+    base_url="https://api.getvideoframes.com/v1",
+    docs_url="https://getvideoframes.com/developers/",
+    probe_path="/usage",  # free; an invalid key gets a 401 here
+)
+
 FISHAUDIO = OAuthProvider(
     service="fishaudio",
     display_name="Fish Audio",
@@ -5103,7 +5127,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, GETVIDEOFRAMES, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
         REPLICATE,
