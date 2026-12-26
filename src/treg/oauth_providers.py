@@ -1732,6 +1732,28 @@ DROPLEADS = OAuthProvider(
     ),
 )
 
+LEAD411 = OAuthProvider(
+    service="lead411", display_name="Lead411", auth_kind="key",
+    token_label="API key", token_placeholder="your Lead411 API key",
+    token_header="X-API-KEY", token_format="{secret}",
+    setup_url="https://www.lead411.com",
+    setup_action_label="Get your Lead411 API key",
+    setup_steps=(
+        "Sign in to Lead411 and open Settings, then the API key tab.",
+        "Copy the API key, or generate a new one.",
+    ),
+    setup_note="Search and company lookups are free. Unlocking a contact spends 1 credit. The quota check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search people and companies, enrich records, and unlock work emails and phones.",
+    base_url="https://api.lead411.com/v3",
+    docs_url="https://api.lead411.com/v3/docs/",
+    probe_path="/get_customer_quota",
+    probe_method="POST",
+    probe_json={},
+    # Valid key 200; invalid key 401 {"status":"error","message":"invalid api key"}.
+)
+
 QUICKENRICH = OAuthProvider(
     service="quickenrich", display_name="QuickEnrich", auth_kind="key",
     token_label="API key", token_placeholder="your QuickEnrich API key",
@@ -5102,7 +5124,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
-        QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
+        LEAD411, QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
         TYPESAFE,
