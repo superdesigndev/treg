@@ -29,6 +29,14 @@ async def published(kind: str) -> dict:
     return row.payload if row else {"status": "warming", "task_results": {}}
 
 
+def banded(doc: dict) -> dict:
+    """Totals as the public page gets them: call counts as lower bounds, whatever was saved."""
+    return doc | {"task_results": {
+        task: [row | {key: call_band(row[key]) for key in ("runs", "hit_samples", "time_samples") if key in row}
+               for row in rows]
+        for task, rows in doc["task_results"].items()}}
+
+
 async def _live_rows(observed_since: datetime | None = None):
     cutoff = now() - timedelta(days=30)
     if observed_since is not None:
@@ -208,9 +216,7 @@ def summarize_live(rows, catalog, traffic=None, *, observed_since: datetime | No
                 "quality_win_rate": round(100 * stats["wins"] / comparable, 1) if comparable >= 20 else None,
                 "current_catalog_price_usd": cv.get("usd") if cv else None,
                 "price_unit": (current.get("cost") or {}).get("unit") if current else None})
-        output.sort(key=lambda x: (-x["runs"], x["provider"]))
-        result[task] = [row | {key: call_band(row[key]) for key in ("runs", "hit_samples", "time_samples")}
-                        for row in output]
+        result[task] = sorted(output, key=lambda x: (-x["runs"], x["provider"]))
     doc = {"status": "live", "source": "Direct treg calls for hit rate and time; checked Web Arena runs for quality",
            "window_days": 30, "updated_at": now().isoformat() + "Z", "task_results": result,
            "observed_since": observed_since.isoformat() + "Z" if observed_since else None,

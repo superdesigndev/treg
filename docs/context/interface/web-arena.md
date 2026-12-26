@@ -112,7 +112,7 @@ successful seed; a failed pass leaves existing totals in place.
 
 `web_arena_publications.refresh_live` joins call observations with checked quality from completed
 runs (`summarize_live`) into one content-free `WebArenaPublication`, read by the preview and the
-public leaderboard. Quality wins are Battle-only (they need simultaneous checked comparisons);
+public leaderboard, which shows its call counts as bands (`banded`). Quality wins are Battle-only (they need simultaneous checked comparisons);
 repeat inputs count once per provider. The `treg-worker arena insights` cron collects on each tick
 whose enrichment pass did not fail, and calls `refresh_live_if_due`, which skips the full rolling-window read while totals are fresh;
 `treg-worker web-arena totals` refreshes manually. Local development reads recent calls and quality
