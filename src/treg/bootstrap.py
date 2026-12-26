@@ -92,6 +92,7 @@ _CONTROL_ROUTE_KEYS: frozenset[RouteKey] = frozenset({
     ('/catalog/platforms', ('GET',), 'catalog_platforms'),
     ('/catalog/platforms/{slug}', ('GET',), 'catalog_platform'),
     ('/catalog/search', ('GET',), 'catalog_search'),
+    ('/catalog/skills', ('GET',), 'catalog_skills'),
     ('/catalog/find', ('GET',), 'catalog_find'),
     ('/catalog/providers/{service}', ('GET',), 'catalog_provider'),
     ('/catalog/endpoints/{endpoint_id}', ('GET',), 'catalog_endpoint'),
@@ -799,6 +800,13 @@ async def pool_gauge(*, sample_s: float = _POOL_GAUGE_SAMPLE_S,
         await asyncio.sleep(sample_s)
 
 
+def configure_key_usage() -> None:
+    from .application import callers
+    from .domain.identity import api_keys
+
+    api_keys.configure_last_used_writer(callers.write_last_used)
+
+
 def configure_provider_labels() -> None:
     """Composition seam: search reads a provider's display name through the catalog domain's hook,
     so the domain never imports the provider registry."""
@@ -942,6 +950,8 @@ def _lifespan(role: AppRole):
             await segment_lookup.warm()
             from .application.call import suppression as suppression_app
             await suppression_app.warm()
+            from .application import public_skills
+            await public_skills.warm()
             # Targeted review invitations read their per-endpoint counts once before serving.
             from .application import review_targets
             await review_targets.warm()
@@ -967,6 +977,7 @@ def _lifespan(role: AppRole):
                                 if suppression_app.enabled() else None)
             segment_lookup_task = (asyncio.create_task(segment_lookup.keep_fresh())
                                      if segment_lookup.enabled() else None)
+            skills_task = asyncio.create_task(public_skills.keep_fresh()) if public_skills.enabled() else None
             # Idle allowance holds go back to the balance (money.md "Allowance"). Runs wherever
             # background work runs, listed teams or not: a hold outlives its team's listing.
             from .application import allowance_sweep
@@ -1022,7 +1033,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, trim_task, memory_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task, segment_lookup_task,
+                        allowance_task, suppression_task, segment_lookup_task, skills_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()
@@ -1078,6 +1089,7 @@ def create_app(role: AppRole = "all", *, archive_object_store=None) -> FastAPI:
     configure_table_price()
     keyslots.check_accounts()  # an unusable TREG_PLATFORM_ACCOUNTS entry refuses to start
     configure_provider_labels()
+    configure_key_usage()
     configure_agent_payments()
 
     expose_docs = role != "dataplane"

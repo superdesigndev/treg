@@ -345,7 +345,7 @@ ended, does not block, and is not listed: it keeps that copy unless it is named.
 - the error evidence a row holds becomes `<erased>` (`evidence_retention.erase_for_calls`); a
   column that held none stays NULL, so a successful call does not read as a failure. The three
   call row changes here are also made on every copy of `callrecord` that exists
-  ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id"), and
+  ([data-model](data-model.md), "weekly partitions and a 64-bit id"), and
   the calls that lose their archive pointers or stored URL are listed for copies kept outside this
   database ([data-model](data-model.md), "Removals of call records");
 - the archive pointers on the rows go (`archive_*`, `served_content_hash`), so
@@ -894,7 +894,8 @@ so a per-endpoint change rate weighs each event by its `sample_weight`.
 
 ## Admin surfaces
 
-`GET /admin/archive` reports totals and per-endpoint rows from the running totals.
+`GET /admin/archive` reports totals and per-endpoint rows from the running totals. `hits` alone counts
+call records, so only from `hits_since` on (null: from the first call on).
 `/admin/archive/keys` reads versions in one columns-only query (`body IS NOT NULL`), never loading
 bodies.
 

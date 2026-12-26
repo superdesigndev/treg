@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { runInNewContext } from 'node:vm'
+import keys from '../src/state/keys.js'
 import { expect, test, vi } from 'vitest'
 import { exampleBanners } from '../src/pages/getting-started-art'
 
@@ -63,3 +67,38 @@ test.each([
   expect(steps.copy).toContain('treg login')
   expect(steps.copy).not.toContain(SAMPLE)
 })
+
+test.each([[false, 7], [true, null]])('Enable requires both admin rights and an id (%s, %s)', async (canAdmin, defaultKeyId) => {
+  const api = vi.fn()
+  await keys.enableDefaultKey.call({ canAdmin, defaultKeyId, api })
+  expect(api).not.toHaveBeenCalled()
+})
+
+for (const arena of ['enrich-arena', 'web-arena']) {
+  const source = readFileSync(resolve(__dirname, '../../src/treg/web', arena, 'arena.js'), 'utf8')
+  let prepareSetup: (this: any) => Promise<void>
+  const Vue = { createApp: ({ methods }: any) => { prepareSetup = methods.prepareSetup; return { mount() {} } } }
+  runInNewContext(source, { window: { Vue }, Vue, TregAgentSetup: {} })
+  test.each([
+    ['disabled', null, 1], ['disabled', 'ignore', 1], ['active', null, 1], ['active', 'usable', 2],
+  ] as const)(arena + ' setup handles a %s Default with token %s', async (state, token, step) => {
+    const vm = { user: {}, team: 'selected', setupStep: 1, setupSequence: 0, setupLoading: false,
+      setupToken: 'cached', setupCopied: true, setupShowToken: true, setupError: '', setupExampleCopied: 'x',
+      api: vi.fn().mockResolvedValue({ default_key_state: state, token }) }
+    await prepareSetup.call(vm)
+    expect(vm.api).toHaveBeenCalledWith('/auth/cli-token', {}, 'selected')
+    expect(vm).toMatchObject({ setupStep: step, setupToken: step === 2 ? token : null, setupShowToken: false,
+      setupCopied: false, setupExampleCopied: '', setupLoading: false, setupDisabled: state === 'disabled' })
+    if (state === 'disabled') expect(vm.setupError).toMatch(/disabled.*team admin.*Team > API Keys/)
+    else if (!token) expect(vm.setupError).toContain('Could not load')
+    else expect(vm.setupError).toBe('')
+  })
+
+  test.each(['team', 'user', 'setupSequence'])(arena + ' ignores disabled replies after a %s change', async field => {
+    const vm: any = { user: {}, team: 'selected', setupStep: 1, setupSequence: 0,
+      api: async () => { vm[field] = null; return { default_key_state: 'disabled', token: 'old' } } }
+    await prepareSetup.call(vm)
+    expect(vm.setupDisabled).toBe(false)
+    expect(vm.setupError).toBe('')
+  })
+}

@@ -7,12 +7,12 @@ from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import case, func
+from sqlalchemy import case, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import analytics, crypto, email as email_sender, health, localrun
+from .. import analytics, audit, crypto, email as email_sender, health, localrun
 from .. import oauth_providers
 from .. import providers as _providers
 from ..application import call_record_partitions, call_usage, key_spend
@@ -42,6 +42,7 @@ from ..domain.identity.access import (
     Identity,
     NoTeam,
     lock_first_team,
+    lock_user,
     require_identity,
     require_member,
     require_onboarding,
@@ -218,13 +219,6 @@ def _require_owner_of(org_id: int, caller: Caller) -> None:
     """Owner-only actions (change roles, delete org). Token is org-scoped, so must match."""
     if caller.org_id != org_id or caller.role != "owner":
         raise HTTPException(status_code=403, detail="owner role in this org is required")
-
-
-async def _count_owners(org_id: int, db: AsyncSession) -> int:
-    rows = (
-        await db.execute(select(Membership).where(Membership.org_id == org_id, Membership.role == "owner"))
-    ).scalars().all()
-    return len(rows)
 
 
 async def _used_today_by_user(db: AsyncSession, org_id: int) -> dict[str, int]:
@@ -915,12 +909,13 @@ async def remove_member(
             select(Membership).where(Membership.org_id == org_id, Membership.user_id == user_id)
         )
     ).scalar_one_or_none()
-    if membership is None:
+    if membership is None or not await teams.delete_membership(
+        db, membership, actor_email=caller.email, on_owner="keep",
+    ):
+        if membership is not None and membership.role == "owner":
+            raise HTTPException(status_code=403, detail="owners cannot be removed")
         raise HTTPException(status_code=404, detail="not a member of this org")
-    if membership.role == "owner":  # only an owner manages owners; an admin cannot remove one
-        raise HTTPException(status_code=403, detail="owners cannot be removed")
     await enterprise_sso.block_removed_member(db, org_id, user_id, caller.user.id)
-    await teams.delete_membership(db, membership, actor_email=caller.email)
     await db.commit()
     return {"removed": user_id}
 
@@ -933,6 +928,8 @@ async def set_member_role(
     _require_owner_of(org_id, caller)  # only an owner changes roles (incl. transferring ownership)
     if body.role not in ROLE_RANK:
         raise HTTPException(status_code=422, detail=f"role must be one of {sorted(ROLE_RANK)}")
+    if body.role != "owner":
+        await lock_user(db, user_id)
     membership = (
         await db.execute(
             select(Membership).where(Membership.org_id == org_id, Membership.user_id == user_id)
@@ -951,7 +948,7 @@ async def set_member_role(
             await teams.require_owned_team_slot(db, user_id)
         except teams.OwnedTeamLimitReached as exc:
             raise _owned_team_limit_error() from exc
-    if membership.role == "owner" and body.role != "owner" and await _count_owners(org_id, db) <= 1:
+    if membership.role == "owner" and body.role != "owner" and await teams.count_owners(db, org_id) <= 1:
         raise HTTPException(status_code=409, detail="cannot demote the last owner — promote another owner first")
     await enterprise_sso.record_role_change(db, org_id, actor=caller.user.id,
         subject=user_id, from_role=membership.role, to_role=body.role)
@@ -966,9 +963,11 @@ async def leave_org(
 ) -> dict:
     if caller.org_id != org_id:  # token is org-scoped: you leave the org whose token you present
         raise HTTPException(status_code=403, detail="use this org's token to leave it")
-    if caller.role == "owner" and await _count_owners(org_id, db) <= 1:
-        raise HTTPException(status_code=409, detail="you are the last owner — transfer ownership or delete the org")
-    await teams.delete_membership(db, caller.membership, actor_email=caller.email)
+    try:
+        if not await teams.delete_membership(db, caller.membership, actor_email=caller.email, on_owner="leave"):
+            raise HTTPException(status_code=404, detail="not a member of this org")
+    except teams.LastOwner as exc:
+        raise HTTPException(409, "you are the last owner — transfer ownership or delete the org") from exc
     await db.commit()
     return {"left_org": org_id}
 
@@ -1083,8 +1082,12 @@ async def list_agents(
     # One EXISTS per agent: a DISTINCT over (org_id, user_email) reads every call each agent ever
     # made, because Postgres before 18 cannot skip-scan to the next email.
     seen = set((await db.execute(
-        select(User.email).where(User.email.in_(agent_emails), select(CallRecord.id).where(
-            CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists())
+        select(User.email).where(User.email.in_(agent_emails), or_(
+            select(CallRecord.id).where(
+                CallRecord.org_id == org_id, CallRecord.user_email == User.email).exists(),
+            # Calls from before `callrecord` begins are still counted by day.
+            select(CallUsageDay.day).where(
+                CallUsageDay.org_id == org_id, CallUsageDay.user_email == User.email).exists()))
     )).scalars().all()) if agent_emails else set()
     out: list[dict] = []
     for m in memberships:
@@ -1149,13 +1152,20 @@ async def team_first_call(
     response.headers["Cache-Control"] = "no-store"
     first_call = None
     if caller.org.first_call_at is not None:
-        row = (await db.execute(
+        # `callrecord` may begin later than the team did, and the oldest call it still has may then be a
+        # second one. Ids count from 1, so a table that begins there was never cut.
+        begins = (await db.execute(select(CallRecord.id, CallRecord.created_at)
+                                   .order_by(CallRecord.id).limit(1))).first()
+        cut = (begins is not None and begins.id > 1
+               and caller.org.first_call_at - audit.CHILD_ROWS_MARGIN < begins.created_at)
+        row = None if cut else (await db.execute(
             select(CallRecord.endpoint_id, CallRecord.tool_name, CallRecord.created_at)
             .where(CallRecord.org_id == org_id, CallRecord.kind == "call",
-                   CallRecord.status_code >= 200, CallRecord.status_code < 400)
+                   CallRecord.status_code >= 200, CallRecord.status_code < 400,
+                   CallRecord.created_at <= caller.org.first_call_at + audit.CHILD_ROWS_MARGIN)
             .order_by(CallRecord.created_at, CallRecord.id).limit(1)
         )).first()
-        # The audit row can be shed under load; first_call_at is not, so it still answers.
+        # The audit row can also be shed under load; first_call_at still answers then.
         first_call = ({"tool": row.endpoint_id or row.tool_name, "at": row.created_at.isoformat()}
                       if row else {"tool": None, "at": caller.org.first_call_at.isoformat()})
         return {"connected": True, "first_call": first_call}
@@ -1163,6 +1173,10 @@ async def team_first_call(
     seen = (await db.execute(select(select(CallRecord.id).where(
         CallRecord.org_id == org_id, CallRecord.user_email > "",
     ).exists()))).scalar_one()
+    if not seen:   # activity from before `callrecord` begins is still counted by day
+        seen = (await db.execute(select(select(CallUsageDay.day).where(
+            CallUsageDay.org_id == org_id, CallUsageDay.user_email > "",
+        ).exists()))).scalar_one()
     if not seen:
         seen = (await db.execute(select(select(ApiKey.id).where(
             ApiKey.org_id == org_id, ApiKey.membership_id == caller.membership.id,

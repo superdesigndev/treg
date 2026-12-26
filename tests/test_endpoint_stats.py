@@ -8,8 +8,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
 from httpx import AsyncClient
 
+from treg import mcp as mcp_server
 from treg.domain.catalog import stats as endpoint_stats
 from treg.application import catalog_stats
 from treg.api import app
@@ -340,3 +342,54 @@ async def test_ok_rate_excludes_router_fallbacks_and_counts_first_choice_only(cl
     assert got["fallback.only"]["samples"] == 8
     assert got["fallback.only"]["decided"] == 0
     assert got["fallback.only"]["ok_rate"] is None
+
+
+def _published_counts(node) -> list[int]:
+    if isinstance(node, dict):
+        own = [node[key] for key in ("samples", "decided", "hit_samples") if isinstance(node.get(key), int)]
+        return own + [n for value in node.values() for n in _published_counts(value)]
+    return [n for value in node for n in _published_counts(value)] if isinstance(node, list) else []
+
+
+async def test_open_answers_carry_call_bands_and_a_rank_never_the_exact_counts(clients: AsyncClient, monkeypatch):
+    """Exact counts, summed over the open catalog, are the registry's whole traffic."""
+    calls: dict[str, int] = {}
+
+    class Reader:
+        async def get_many(self, endpoint_ids):
+            for endpoint_id in endpoint_ids:
+                calls.setdefault(endpoint_id, 1_234_567 + len(calls))
+            return {i: {"samples": calls[i], "decided": 45_678, "ok_rate": 0.98, "p50_ms": 40, "p95_ms": 90,
+                        "last_ok_days": 0, "hit_rate": 0.9, "hit_samples": 6_789} for i in endpoint_ids}
+
+        def pending(self, endpoint_ids):
+            return False
+
+    monkeypatch.setattr(app.state, "endpoint_observation_reader", Reader())
+    monkeypatch.setattr(mcp_server, "_endpoint_observation_reader", Reader())
+    shelf = (await clients.get("/catalog/platforms/tiktok")).json()
+    rows = [e for d in shelf["domains"] for r in d["rows"] for e in r["endpoints"]]
+    assert sorted(rows, key=lambda e: e["usage_rank"]) == sorted(rows, key=lambda e: -calls[e["id"]])
+    assert {e["usage_rank"] for e in rows} == set(range(1, len(rows) + 1))
+
+    for path in ("/catalog/platforms/tiktok?include_hidden=1", "/catalog/search?q=tiktok+comments",
+                 "/catalog/search?q=tiktok+comments&engine=agent", "/catalog/search?q=tiktok&sort=newest",
+                 f"/catalog/endpoints/{EP}"):
+        answer = await clients.get(path)
+        assert answer.status_code == 200, (path, answer.text[:300])
+        counts = _published_counts(answer.json())
+        assert counts and set(counts) <= {100_000, 10_000, 1_000}, (path, sorted(set(counts)))
+
+    found = await mcp_server._catalog_search_impl("tiktok comments")
+    assert found["results"] and {r["samples"] for r in found["results"]} == {100_000}
+
+    provider = await clients.get("/tools/tikhub")
+    assert "100k+ calls measured" in provider.text
+
+
+@pytest.mark.parametrize("calls, band, label", [
+    (0, 0, "0"), (19, 19, "19"), (20, 20, "20+"), (99, 50, "50+"), (999, 100, "100+"),
+    (1_000, 1_000, "1k+"), (99_999, 10_000, "10k+"), (5_000_000, 100_000, "100k+")])
+def test_a_call_count_is_published_as_the_band_it_reaches(calls, band, label):
+    assert endpoint_stats.call_band(calls) == band
+    assert endpoint_stats.calls_label(calls) == label

@@ -328,5 +328,7 @@ def test_import_alias_says_its_new_name(tmp_path, live, go_bin):
     for m in (py_m, go_m):
         m.write("project/.env", "OPENAI_API_KEY=x\n")
     py, go = both(py_m, go_m, go_bin, ["import", "env", "--all"], cwd=_project_cwd)
-    same_run(py, go, py_m, go_m)
+    assert py.code == 0 and "secret failed (401)" in py.text
+    assert go.code == 1 and "Registered" not in go.text and "secret failed" not in go.text
+    assert go.err == py.err + "/tools failed (HTTP 401): not authenticated\n"
     assert go.err.startswith("note: `treg import` is now `treg upload`")

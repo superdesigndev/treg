@@ -67,10 +67,8 @@ func reviewCmd(env *Env) *cobra.Command {
 			switch r.Status {
 			case 400:
 				code, message = "not_catalog_call", "Reviews require a catalog call, not a team's own tool."
-			case 401:
-				code, message = "authentication_required", "Sign in with `treg login`, or check the configured token."
-			case 403:
-				code, message = "access_denied", "Check the active team and your token's permissions."
+			case 401, 403:
+				return env.receiptAuthError(r)
 			case 404:
 				code, message = "not_found", "Call record not found in the active team; it may not be written yet. Retry shortly."
 			case 422:

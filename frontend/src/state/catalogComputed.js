@@ -1,6 +1,6 @@
 import { isJobQuery } from './find.js'
 
-// The shelf's order: the last 30 days' calls, most first; then the jobs more providers do; then by
+// The shelf's order: most used first (a comparison by its most used endpoint); then the jobs more providers do; then by
 // title, so an unused shelf still reads in a stable order.
 const byTitle = new Intl.Collator()
 // How many of a shelf's most used items lead as cards: two rows at the widest layout.
@@ -9,7 +9,7 @@ const isPlumbing = e => e.kind === 'account' || e.kind === 'utility'
 // A comparison lists the endpoints that do the job, not the router and not plumbing (a poll that
 // reads a submitted job's result shares the job's capability but takes no input of the job's own).
 const isCompared = e => e.kind !== 'routed' && !isPlumbing(e)
-const byUse = (a, b) => (b.usage - a.usage) || (b.provN - a.provN) || byTitle.compare(a.title, b.title)
+const byUse = (a, b) => (a.usageRank === b.usageRank ? 0 : a.usageRank - b.usageRank) || (b.provN - a.provN) || byTitle.compare(a.title, b.title)
 
 // What each comparison column means, on hover or focus of its heading (comparisonColumns).
 const COL_TIPS = {
@@ -153,9 +153,7 @@ platProviders(){  // providers with endpoints here, in catalog order
         const range=this.priceRange(direct);
         return {job:true, key:r.capability, slug:r.compare, row:r, title:r.title, hint:r.description, hay:r.hay, logos:provs.slice(0,5), logosFew:provs.slice(0,3), range,
                 routed:r.endpoints.find(e=>e.kind==='routed')||null, provN:provs.length,
-                // A Smart Router call is also recorded on every provider it tries, so the providers'
-                // own calls already count it; adding the routed row too would count it twice.
-                usage:direct.reduce((n,e)=>n+this.callsOf(e), 0),
+                usageRank:Math.min(...direct.map(e=>this.usageRank(e))),
                 meta:provs.length+' providers'+(range ? ' · '+range : '')}; })
         .sort(byUse); },
 // What the shelf's lists filter by as you type: a name or a word. A described job is not a filter
@@ -169,7 +167,7 @@ platProviders(){  // providers with endpoints here, in catalog order
         for(const e of r.endpoints){
           if(e.kind==='routed' || r.compare && !isPlumbing(e)) continue;
           const title=r.endpoints.length===1 ? r.title : this.clip(e.name||e.summary||r.description, 90);
-          out.push({id:e.id, title, e, mgmt:!!r.compare || r.mgmt, usage:this.callsOf(e), provN:1,
+          out.push({id:e.id, title, e, mgmt:!!r.compare || r.mgmt, usageRank:this.usageRank(e), provN:1,
                     hay:(title+' '+e.provider+' '+(e.provider_display||'')+' '+(e.summary||'')+' '+e.id).toLowerCase()}); } }
       return out.sort(byUse); },
 // The shelf itself, most used first, whether one provider serves an item or several: the head of it
@@ -181,7 +179,7 @@ platShelf(){ const q=this.platFilterQ; return q ? this.platShelfIndex.filter(t=>
 platTop(){ return this.platShelf.slice(0, PLAT_TOP); },
 platRest(){ return this.platShelf.slice(PLAT_TOP); },
 // Only a measured count earns "Most used"; with none (a fresh server), the order is the tie-break's.
-platTopMeasured(){ return this.platTop.some(t=>t.usage>0); },
+platTopMeasured(){ return this.platTop.some(t=>t.usageRank<Infinity); },
 // The lists under the cards. Plumbing is looked up, not browsed: its head until asked for the rest,
 // or all of it while a search is narrowing it.
 platSections(){

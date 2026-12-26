@@ -10,7 +10,7 @@ platform's margin, so an org admin — who may see their own bill — must be re
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -22,6 +22,7 @@ from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
 from treg.models import CallRecord, LedgerEntry
+from treg.routers import admin
 
 ADMIN = "ENV-ADMIN-SECRET"
 
@@ -298,3 +299,18 @@ async def test_recovery_ignores_vendor_priced_providers(c: AsyncClient):
     async with session_maker() as db:
         out = await reconcile.shared_plan_recovery(db, _since())
     assert all(p["provider"] != "dataforseo" for p in out["providers"])
+
+
+@pytest.mark.parametrize("report", ["reconcile/drift", "reconcile/repeats", "errors"])
+async def test_a_report_says_from_when_call_records_reach_back(c: AsyncClient, monkeypatch, report: str):
+    """Older calls are gone from `callrecord`: the window is what the report covers, not what was asked."""
+    begins = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(days=4)
+
+    async def whole_from(db):
+        return begins
+    monkeypatch.setattr(admin, "whole_from", whole_from)
+    asked = "days" if report == "errors" else "since_days"
+    body = (await c.get(f"/admin/{report}?{asked}=30", headers=_a())).json()
+    assert body["since"] == begins.isoformat()
+    body = (await c.get(f"/admin/{report}?{asked}=1", headers=_a())).json()
+    assert body["since"] > begins.isoformat()

@@ -1407,7 +1407,7 @@ async def use_case_job_page(request: Request, job: str,
                                "so compare on the unit you will actually be billed in."]
             if reliable:
                 md += ["", f"### {spec.get('q_reliable', 'Which is the most reliable?')}", ""]
-                md += [f"- {p['name']}: {pct(p['ok_rate'])} over {p['samples']} calls, {ms(p['p50'])} median"
+                md += [f"- {p['name']}: {pct(p['ok_rate'])} over {endpoint_stats.calls_label(p['samples'])} calls, {ms(p['p50'])} median"
                        for p in reliable[:6]]
                 md += ["", "Measured on treg.to traffic; not a controlled benchmark."]
             md += ["", f"### {spec.get('q_compare', 'How do they compare?')}", ""]
@@ -1486,7 +1486,7 @@ async def use_case_job_page(request: Request, job: str,
         return '<span style="color:var(--muted2)">no dollar rate published</span>'
 
     def rel_cell(p: dict) -> str:
-        return (f'{pct(p["ok_rate"])} <span style="color:var(--muted2)">({p["samples"]} calls)</span>'
+        return (f'{pct(p["ok_rate"])} <span style="color:var(--muted2)">({endpoint_stats.calls_label(p["samples"])} calls)</span>'
                 if p["samples"] else '<span style="color:var(--muted2)">not yet measured</span>')
 
     def prov_table(rows_: list[dict]) -> str:
@@ -1559,7 +1559,7 @@ async def use_case_job_page(request: Request, job: str,
         if reliable:
             rel_rows = "".join(
                 f'<tr><td><b>{_logo(p["domain"], p["name"])}{_esc_html(p["name"])}</b></td>'
-                f'<td>{pct(p["ok_rate"])}</td><td>{ms(p["p50"])}</td><td style="color:var(--muted2)">{p["samples"]} calls</td></tr>'
+                f'<td>{pct(p["ok_rate"])}</td><td>{ms(p["p50"])}</td><td style="color:var(--muted2)">{endpoint_stats.calls_label(p["samples"])} calls</td></tr>'
                 for p in reliable[:6])
             inner.append(f'<h3 id="reliable">{_esc_html(spec.get("q_reliable", "Which is the most reliable?"))}</h3>'
                          '<div class="tablewrap"><table><thead><tr><th>Provider</th><th>Success</th><th>Median</th>'
@@ -1946,7 +1946,7 @@ async def workflow_page(request: Request, slug: str,
                "| # | Step | What the agent asks | Provider used | Price | Success rate |", "|---|---|---|---|---|---|"]
         for i, s in enumerate(steps, 1):
             price = f"{money(s['usd'])} per {s['unit']}" if s["usd"] else "no dollar rate published"
-            rel = (f"{pct(s['ok_rate'])} over {s['samples']} calls, {ms(s['p50'])} median" if s["samples"]
+            rel = (f"{pct(s['ok_rate'])} over {endpoint_stats.calls_label(s['samples'])} calls, {ms(s['p50'])} median" if s["samples"]
                    else "a verdict on rows already fetched" if s["decision"] else "not yet measured")
             tool = f"call it as `{s['ep_id']}`" if s["decision"] else f"`{s['ep_id']}`"
             md.append(f"| {i} | {s['name']} | {s['asks']} | {s['provider_name']} ({tool}, {s['providers']} providers, "
@@ -2007,7 +2007,7 @@ async def workflow_page(request: Request, slug: str,
             return '<span style="color:var(--muted2)">a verdict on rows already fetched</span>'
         if not s["samples"]:
             return '<span style="color:var(--muted2)">not yet measured</span>'
-        return (f'{pct(s["ok_rate"])} <span style="color:var(--muted2)">({s["samples"]} calls'
+        return (f'{pct(s["ok_rate"])} <span style="color:var(--muted2)">({endpoint_stats.calls_label(s["samples"])} calls'
                 + (f', {ms(s["p50"])} median' if s["p50"] else "") + ')</span>')
 
     step_rows = "".join(
@@ -2682,7 +2682,7 @@ async def tools_provider(service: str, db: AsyncSession = Depends(get_session),
     o_p50 = o_p50s[len(o_p50s) // 2] if o_p50s else None
     measured = ""
     if o_samples:
-        measured = f"{o_samples:,} calls measured"
+        measured = f"{endpoint_stats.calls_label(o_samples)} calls measured"
         if o_ok_rate is not None:
             measured += f" · {round(o_ok_rate * 100)}% ok"
         if o_p50:

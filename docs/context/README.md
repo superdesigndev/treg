@@ -39,6 +39,7 @@ Regenerate this index with `python3 .agents/skills/tools-registry-context/script
 | [Process-local organization traffic logs](architecture/org-traffic.md) | shipped |
 | [Policy extensions - decision points a private abuse policy can plug into](architecture/policy-extensions.md) | shipped |
 | [The proxy - faithful credential-injecting relay + tool resolution](architecture/proxy-model.md) | shipped |
+| [Public skills - a skill site's list in search and get](architecture/public-skills.md) | shipped |
 | [Replay - recorded exchanges re-run through one checkout's billing, outcome and routing code](architecture/replay.md) | shipped |
 | [Route rules - a published provider order per segment of a routed capability](architecture/route-rules.md) | building |
 | [SDKs - thin TypeScript and Python clients over the HTTP API, released apart from the CLI](architecture/sdks.md) | building |

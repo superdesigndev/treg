@@ -3028,8 +3028,8 @@ async def test_catalog_get_preserves_sibling_order_and_comparison_evidence(clien
     assert all("anyapi.web.scrape" not in hint for hint in hints)
     top = out["siblings"][1]
     assert "params" not in top
-    assert top["observed"] == {key: value for key, value in observations[top["id"]].items()
-                               if value is not None}
+    assert top["observed"] == {"samples": 10_000, "decided": 1_000, "ok_rate": 0.985, "p50_ms": 1100,
+                               "p95_ms": 1900, "last_ok_days": 0, "hit_rate": 0, "hit_samples": 50}
     assert out["siblings"][2]["reviews"] == {"teams": 0}
     assert out["siblings"][3]["reviews"] == reviews
 

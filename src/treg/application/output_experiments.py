@@ -1,6 +1,5 @@
 """Output experiments: which arm of each running experiment a caller is in, for catalog answers
-and the team MCP tool list (docs/context/architecture/data-model.md,
-"Output experiments").
+and team MCP replies (docs/context/architecture/data-model.md, "Output experiments").
 
 An experiment is a factor: a fixed set of arms (`FACTORS`, the control first), dealt by
 `hash(salt, unit) % 100` over integer weights that sum to 100. Each factor has its own salt, so
@@ -35,9 +34,9 @@ FACTORS: dict[str, tuple[str, ...]] = {
     "routed_price": ("control", "typical_p90"),
     "routed_price_v2": ("control", "typical", "typical_p90"),
     "price_units": ("control", "per_1k"),
-    "mcp_schema_titles": ("control", "strip"),
     "mcp_get_siblings": ("control", "cap_10"),
     "mcp_media_lift": ("control", "lift"),
+    "public_skill": ("control", "hidden"),
 }
 
 

@@ -588,6 +588,10 @@ class Invite(SQLModel, table=True):
     created_at: NaiveUTC = Field(default_factory=_now)
 
 
+# SQLite gives a rowid alias only to a column declared exactly INTEGER PRIMARY KEY.
+_AUDIT_ID = BigInteger().with_variant(Integer(), "sqlite")
+
+
 class CallRecord(SQLModel, table=True):
     """Audit: who called which tool, in which org, when, with what result. Written off the
     request path (fire-and-forget) so it never adds latency to a proxied call.
@@ -629,7 +633,9 @@ class CallRecord(SQLModel, table=True):
                             postgresql_where=text("api_key_id IS NOT NULL"),
                             sqlite_where=text("api_key_id IS NOT NULL")),)
 
-    id: int | None = Field(default=None, primary_key=True)
+    # 64-bit. On PostgreSQL the table is partitioned by week on `created_at` and its primary key
+    # is (id, created_at); ids come from one sequence, so `id` alone still names one row.
+    id: int | None = Field(default=None, primary_key=True, sa_type=_AUDIT_ID)
     # No foreign key (revision 0140): data-model.md, "Call-path tables have no foreign key to `org`".
     org_id: int | None = Field(default=None)
     user_email: str = Field(index=True)
@@ -747,7 +753,7 @@ class CallRecord(SQLModel, table=True):
     outcome: str | None = Field(default=None)
     # True when this row was a router fallback attempt (after an earlier non-skipped candidate
     # in the same routed plan); False for direct calls and the first non-skipped candidate
-    # asked. NULL on rows written before 0122: those infer fallback from `:r<n>` (`n >= 1`).
+    # asked. NULL on rows written before 0170: those infer fallback from `:r<n>` (`n >= 1`).
     routed_fallback: bool | None = Field(default=None)
     # A routed parent's link to the answer its caller received: the `call_ref` of the child attempt
     # whose body is the `raw` returned (the winner; an upgrade's own served child; under a merge the

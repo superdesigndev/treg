@@ -13,6 +13,7 @@ from sqlmodel import select
 from ..config import get_settings
 from ..domain import web_arena_scores as scores
 from ..domain.catalog import store as catalog_store
+from ..domain.catalog.stats import call_band
 from ..infra.db import session_maker
 from ..models import WebArenaPublication, WebArenaRun
 from ..timeutil import utcnow_naive as now
@@ -207,7 +208,9 @@ def summarize_live(rows, catalog, traffic=None, *, observed_since: datetime | No
                 "quality_win_rate": round(100 * stats["wins"] / comparable, 1) if comparable >= 20 else None,
                 "current_catalog_price_usd": cv.get("usd") if cv else None,
                 "price_unit": (current.get("cost") or {}).get("unit") if current else None})
-        result[task] = sorted(output, key=lambda x: (-x["runs"], x["provider"]))
+        output.sort(key=lambda x: (-x["runs"], x["provider"]))
+        result[task] = [row | {key: call_band(row[key]) for key in ("runs", "hit_samples", "time_samples")}
+                        for row in output]
     doc = {"status": "live", "source": "Direct treg calls for hit rate and time; checked Web Arena runs for quality",
            "window_days": 30, "updated_at": now().isoformat() + "Z", "task_results": result,
            "observed_since": observed_since.isoformat() + "Z" if observed_since else None,

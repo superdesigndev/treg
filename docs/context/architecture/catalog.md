@@ -36,7 +36,7 @@ sources:
   - src/treg/alembic/versions/0038_endpoint_day_stats.py
   - src/treg/alembic/versions/0066_endpointdaystat_verdicts.py
   - src/treg/alembic/versions/0155_routed_cost_day.py
-  - src/treg/alembic/versions/0157_callrecord_routed_fallback.py
+  - src/treg/alembic/versions/0170_callrecord_routed_fallback.py
   - src/treg/catalog/capabilities.yaml
   - src/treg/catalog/aliases.yaml
   - src/treg/catalog/id_aliases.yaml
@@ -928,6 +928,10 @@ What treg adds is what only it sees: success rate, p50/p95 latency, last success
 endpoint, on `/catalog/endpoints/{id}` for the endpoint **and every sibling**, because that page is
 where the choice is made. Endpoint detail lists the routed sibling first, then siblings callable on
 treg's key with approved hub tools, then siblings that need another credential.
+
+Call counts leave the server only as bands (`stats.banded`), on every open answer and page: exact ones,
+summed over the catalog, are the registry's whole traffic. Rank and weight on the exact observation
+first; a client that orders by use reads `usage_rank`.
 
 `TREG_ROUTE_PROVIDER_SAMPLE_PCT` admits a shared-key provider into routed plans for a percentage of
 questions, hashed so a retry gets the same decision. It gates eligibility only; direct calls and a

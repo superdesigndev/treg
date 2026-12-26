@@ -124,8 +124,7 @@ os.environ["TREG_EMAIL_DEV_MODE"] = "true"  # tests need the returned OTP code (
 os.environ["TREG_RESEND_API_KEY"] = ""  # never fire a real Resend send from the test suite (send_otp/send_invite skip when empty)
 os.environ["TREG_PROXY_SSRF_CHECK"] = "false"
 for _k in ("ARCHIVE_BODY_EVENT_SAMPLE_PERCENT", "ARCHIVE_CHANGE_OBSERVATION_PERCENT", "CLI_CALL_EVENT_SAMPLE_PERCENT",
-           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT",
-           "MCP_TOOLS_LIST_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
+           "TOOL_CALLED_SAMPLE_PERCENT", "HINT_EVENT_SAMPLE_PERCENT", "MCP_BALANCE_EVENT_SAMPLE_PERCENT"):
     os.environ[f"TREG_{_k}"] = "100"
 # Blank every registry credential so the suite NEVER inherits a developer's real .env. Settings
 # reads .env, and a real env var beats it — so without this, a machine with Google/X/LinkedIn
@@ -161,10 +160,13 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from treg.config import Settings, get_settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 from treg import audit  # noqa: E402
 from treg.api import app  # noqa: E402
 from treg import archive  # noqa: E402
-from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
 from treg.application import callers, media as media_app  # noqa: E402

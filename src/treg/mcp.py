@@ -82,11 +82,12 @@ from .application import callers, daily_free
 from .application import media as media_app
 from .application import feedback as feedback_app
 from .application import catalog_search as search_app
-from .application import discovery_events, old_calls, output_experiments
+from .application import discovery_events, old_calls, output_experiments, public_skills
 from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
+from .application.call import cost as call_cost
 from .application.call import route_rules as route_rules_app
 from .application.call.evidence import platform_answer_mask
 from .application.call.service import answer_copy_forbidden
@@ -115,7 +116,7 @@ from .feedback_contract import (
     FEEDBACK_DESCRIPTION, MARK_DESCRIPTION, REVIEW_ROWS_DESCRIPTION, FeedbackCategory, MarkBasis,
     MarkVerdict, ReviewUsefulness,
 )
-from .domain.catalog.stats import EndpointObservationReader
+from .domain.catalog.stats import EndpointObservationReader, call_band
 from .infra import org_traffic, request_cpu
 
 _READS = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False,
@@ -318,9 +319,8 @@ def _unknown_argument_hint(name: str, arguments: dict, unknown: list[str]) -> st
     return f"For GET, HEAD or DELETE, use `params={{...}}` for path and query parameters. For POST, PUT or PATCH, {write}"
 
 
-def _call_arguments(fn: Callable, *, show_projection: bool = False) -> list[str]:
-    return [p for p in inspect.signature(fn).parameters
-            if p != "ctx" and (p != "response_fields" or show_projection)]
+def _call_arguments(fn: Callable) -> list[str]:
+    return [p for p in inspect.signature(fn).parameters if p != "ctx"]
 
 
 def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], accepted: list[str]) -> dict:
@@ -334,11 +334,8 @@ def _unknown_argument_refusal(name: str, arguments: dict, unknown: list[str], ac
                      "Call `catalog_search` if you need an `endpoint_id`. ")
     hint += _unknown_argument_hint(name, arguments, unknown)
     if name == "call" and "fields" in unknown:
-        if "response_fields" in accepted:
-            hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
-                                       "or put a provider's own fields parameter in params, query, or body.")
-        else:
-            hint = hint.rstrip(".") + ". Put the provider's own fields parameter in params, query, or body."
+        hint = hint.rstrip(".") + (". Use response_fields to select JSON paths from the reply, "
+                                   "or put a provider's own fields parameter in params, query, or body.")
     return {
         "error": f"{name} does not take {', '.join(repr(u) for u in unknown)}; nothing was sent",
         "hint": hint,
@@ -376,7 +373,7 @@ class _UnknownCallArguments:
         if ctx.method != "tools/call" or name not in self._tools or not isinstance(arguments, dict):
             return await call_next(ctx)
         started = time.monotonic()
-        accepted = _call_arguments(globals()[self._tools[name]], show_projection=name == "call" and _shows_projection(ctx))
+        accepted = _call_arguments(globals()[self._tools[name]])
         unknown = sorted(set(arguments) - set(accepted))
         if not unknown:
             return await call_next(ctx)
@@ -589,6 +586,33 @@ class _SkillsGate:
         return result
 
 
+def _with_skill_rule(text: str | None) -> str | None:
+    return text and text.replace(_SEARCH_CALL_GUIDANCE, f"{_SKILL_RULE} {_SEARCH_CALL_GUIDANCE}")
+
+
+class _PublicSkillsNote:
+    """While the deployment lists public skills, the instructions and `catalog_search` say what `skill` is."""
+
+    async def __call__(
+        self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
+    ) -> HandlerResult:
+        result = await call_next(ctx)
+        if ctx.method not in ("tools/list", "initialize", "server/discover") or not public_skills.listed():
+            return result
+
+        def noted(item: Any, field: str) -> Any:
+            if isinstance(item, dict):
+                return {**item, field: _with_skill_rule(item.get(field))}
+            return item.model_copy(update={field: _with_skill_rule(getattr(item, field))})
+
+        if ctx.method != "tools/list":
+            return noted(result, "instructions")
+        wire = isinstance(result, dict)
+        tools = [noted(tool, "description") if (tool["name"] if isinstance(tool, dict) else tool.name) == "catalog_search"
+                 else tool for tool in (result["tools"] if wire else result.tools)]
+        return {**result, "tools": tools} if wire else result.model_copy(update={"tools": tools})
+
+
 class _OpenAIClientGate:
     """For OpenAI's clients only: no `review` or `mark` tool and no sentence about them
     in the instructions (`_OPENAI_INSTRUCTIONS`)."""
@@ -614,53 +638,25 @@ class _OpenAIClientGate:
         return result
 
 
-def _shows_projection(ctx: ServerRequestContext[Any, Any]) -> bool:
-    headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
-    raw = headers.get("authorization") or headers.get("Authorization") or ""
-    return _call_projection_arm(raw.removeprefix("Bearer ").removeprefix("bearer ").strip()) == "treatment"
-
-
-def _experiment_bearer(headers: Any) -> str:
-    raw = headers.get("authorization") or headers.get("Authorization") or ""
-    scheme, _, rest = raw.strip().partition(" ")
-    return rest.strip() if scheme.lower() == "bearer" else ""
-
-
 class _CallSchemaGate:
-    """Hide optional call features independently without editing the SDK's shared tool."""
+    """Hide prior when unavailable and omit null sibling totals from catalog_get."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
     ) -> HandlerResult:
         result = await call_next(ctx)
-        if ctx.method == "tools/call":
-            name = (ctx.params or {}).get("name")
-            if name not in ("call", "catalog_get"):
-                return result
+        if ctx.method == "tools/call" and (ctx.params or {}).get("name") == "catalog_get":
             content = (result.get("structuredContent") if isinstance(result, dict)
                        else getattr(result, "structured_content", None))
-            if not isinstance(content, dict):
+            # The SDK pads optional fields with null. Only a capped list carries a total.
+            if not isinstance(content, dict) or "siblings_total" not in content or content["siblings_total"] is not None:
                 return result
-            if name == "catalog_get":
-                # The SDK pads optional fields with null. Only a capped list carries a total.
-                stripped = {k: v for k, v in content.items() if k != "siblings_total" or v is not None}
-            else:
-                if _shows_projection(ctx) or "projection" not in content:
-                    return result
-                stripped = {k: v for k, v in content.items() if k != "projection"}
-            if len(stripped) == len(content):
-                return result
+            stripped = {k: v for k, v in content.items() if k != "siblings_total"}
             if isinstance(result, dict):
                 return {**result, "structuredContent": stripped}
             return result.model_copy(update={"structured_content": stripped})
-        if ctx.method != "tools/list":
-            return result
-        hidden_inputs = set()
-        if not _shows_prior(getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
-            hidden_inputs.add("prior")
-        if not _shows_projection(ctx):
-            hidden_inputs.add("response_fields")
-        if not hidden_inputs:
+        if ctx.method != "tools/list" or _shows_prior(
+                getattr(getattr(ctx, "request", None), "headers", None), _client_name(ctx)):
             return result
 
         def strip(tool: Any) -> Any:
@@ -668,15 +664,12 @@ class _CallSchemaGate:
             name = tool.get("name") if wire else getattr(tool, "name", None)
             if name != "call":
                 return tool
-            hidden = {"inputSchema" if wire else "input_schema": hidden_inputs}
-            if "response_fields" in hidden_inputs:
-                hidden["outputSchema" if wire else "output_schema"] = {"projection"}
-            updates = {}
-            for key, names in hidden.items():
-                schema = tool.get(key) if wire else getattr(tool, key, None)
-                if isinstance(schema, dict) and "properties" in schema:
-                    props = {k: v for k, v in schema["properties"].items() if k not in names}
-                    updates[key] = {**schema, "properties": props}
+            key = "inputSchema" if wire else "input_schema"
+            schema = tool.get(key) if wire else getattr(tool, key, None)
+            if not isinstance(schema, dict) or "prior" not in schema.get("properties", {}):
+                return tool
+            props = {k: v for k, v in schema["properties"].items() if k != "prior"}
+            updates = {key: {**schema, "properties": props}}
             return {**tool, **updates} if wire else tool.model_copy(update=updates)
 
         if isinstance(result, dict) and isinstance(result.get("tools"), list):
@@ -766,7 +759,7 @@ def _strip_schema_titles(schema: Any) -> Any:
 
 
 class _LeanSchemaGate:
-    """Shape the visible team tool list for this bearer without changing the registered tools."""
+    """Strip schema title annotations from the team tool list without changing the registered tools."""
 
     async def __call__(
         self, ctx: ServerRequestContext[Any, Any], call_next: CallNext
@@ -774,9 +767,6 @@ class _LeanSchemaGate:
         result = await call_next(ctx)
         if ctx.method != "tools/list":
             return result
-        headers = getattr(getattr(ctx, "request", None), "headers", None) or {}
-        token = _experiment_bearer(headers)
-        arms = output_experiments.arms(token)
 
         def shape(tool: Any) -> Any:
             wire = isinstance(tool, dict)
@@ -793,44 +783,11 @@ class _LeanSchemaGate:
         tools = result.get("tools") if isinstance(result, dict) else getattr(result, "tools", None)
         if not isinstance(tools, list):
             return result
-        if arms.get("mcp_schema_titles") == "strip":
-            tools = [shape(tool) for tool in tools]
-            result = ({**result, "tools": tools} if isinstance(result, dict)
-                      else result.model_copy(update={"tools": tools}))
-        if token:
-            _capture_tools_list_served(ctx, headers, token, arms, tools)
-        return result
+        tools = [shape(tool) for tool in tools]
+        return {**result, "tools": tools} if isinstance(result, dict) else result.model_copy(update={"tools": tools})
 
 
-def _capture_tools_list_served(ctx: ServerRequestContext[Any, Any], headers: Any, token: str,
-                               arms: output_experiments.Arms, tools: list) -> None:
-    try:
-        if not analytics.enabled():
-            return
-        arm = _call_projection_arm(token)
-        if arm not in ("treatment", "control"):
-            if "mcp_schema_titles" not in arms:
-                return
-            arm = None
-        weight = analytics.sample_weight(get_settings().mcp_tools_list_event_sample_percent)
-        if weight is None:
-            return
-        exposed = False
-        for tool in tools:
-            wire = isinstance(tool, dict)
-            if (tool.get("name") if wire else tool.name) == "call":
-                schema = tool.get("inputSchema", tool.get("input_schema")) if wire else tool.input_schema
-                exposed = "response_fields" in (schema or {}).get("properties", {})
-                break
-        _capture_mcp_event("mcp_tools_list_served", token, {
-            "projection_arm": arm,
-            "response_fields_exposed": exposed,
-            "tool_count": len(tools),
-            "sample_weight": weight,
-        }, host=_host_of(ctx, headers))
-    except Exception:  # noqa: BLE001 - telemetry must not interrupt tools/list
-        pass
-
+catalog_store.configure_table_price(call_cost.table_price)
 
 # The catalog's size, quoted in the listing text a human reads in a connector directory. Generated,
 # never typed: see `catalog_store.headline_counts`.
@@ -854,6 +811,10 @@ _SEARCH_CALL_GUIDANCE = (
     "when price_varies is true and you need pricing details or a routing plan, or when you need "
     "optional parameters or the full provider ranking. "
     f"{_CALL_PRICE_NOTICE}"
+)
+_SKILL_RULE = (
+    "If the answer has `skill`, it is written steps for a whole job: when they could help with your task, "
+    "read them with catalog_get."
 )
 _BASE_INSTRUCTIONS = (
     f"treg serves external and live data and generative models: {_CATALOG_DOMAINS_SUMMARY}, "
@@ -890,7 +851,7 @@ mcp = MCPServer(
                 _OAuthScopeGate(_V1_TOOL_SCOPES),
                 _UnknownCallArguments(_TEAM_CALL_TOOLS),
                 _CallValidationTelemetry(_TEAM_CALL_TOOLS), _CallBodyLast(),
-                _LeanSchemaGate(), _HubToolsGate(), _OpenAIClientGate(), _CallSchemaGate()],
+                _LeanSchemaGate(), _HubToolsGate(), _PublicSkillsNote(), _OpenAIClientGate(), _CallSchemaGate()],
 )
 for resource in mcp_skills.resources():
     mcp.add_resource(resource)
@@ -924,7 +885,7 @@ class SearchResult(TypedDict, total=False):
     added: str | None            # the UTC day the tool reached the catalog (YYYY-MM-DD); null on a routed row
     score: float | None          # the lexical score; null on a judged answer (no probability is shown)
     works: float | None          # measured success rate, or null when there isn't enough evidence
-    samples: int | None          # how many real calls that rate stands on
+    samples: int | None          # at least how many real calls that rate stands on
 
 
 class SearchJob(TypedDict, total=False):
@@ -935,6 +896,7 @@ class SearchJob(TypedDict, total=False):
 
 class SearchOut(TypedDict, total=False):
     query: str | None
+    skill: dict[str, Any] | None  # written steps for the whole job; `read` says how to get them
     count: int | None
     total_matches: int | None
     results: list[SearchResult] | None
@@ -1085,6 +1047,7 @@ class HubMineOut(TypedDict, total=False):
 
 
 class CatalogGetOut(TypedDict, total=False):
+    skill: dict[str, Any] | None           # a public skill's id answers with this alone: `text` is its SKILL.md
     endpoint: dict[str, Any] | None        # the full catalog entry: params, cost, observed reliability,
                                            # and `reviews` (what other teams' agents said after using it)
     provider: dict[str, Any] | None
@@ -1497,10 +1460,6 @@ def _mcp_caller_id(token: str) -> str | None:
     return caller_key(token)
 
 
-def _call_projection_arm(token: str) -> str:
-    return _caller_arm(token, get_settings().mcp_call_projection_rate, "call-projection")
-
-
 def _email_deadline_arm(token: str) -> str:
     return _caller_arm(token, get_settings().mcp_email_deadline_rate, "email-deadline")
 
@@ -1639,7 +1598,7 @@ def _capture_call_refused(
     token: str = "", raw_endpoint_id: Any = None, did_you_mean_count: int | None = None,
     org_problem: dict | None = None, ctx: ServerRequestContext[Any, Any] | None = None,
     scope: dict | None = None, host: tuple[str, str] | None = None,
-    team_slug: str | None = None, arguments: dict | None = None, unknown_arguments: list[str] | None = None,
+    team_slug: str | None = None, unknown_arguments: list[str] | None = None,
 ) -> None:
     if not analytics.enabled():
         return
@@ -1663,10 +1622,9 @@ def _capture_call_refused(
         if unknown_arguments and token:
             unknown_arguments = [name for name in unknown_arguments if name != token[:64]]
         ep = variant = base = None
-        inline = ""
         shape = {}
         if isinstance(raw_endpoint_id, str):
-            path, _, inline = raw_endpoint_id.partition("?")
+            path = raw_endpoint_id.partition("?")[0]
             try:
                 base, variant = call_variant.split(path)
             except call_variant.UnknownVariant:
@@ -1687,27 +1645,6 @@ def _capture_call_refused(
             "duration_ms": _elapsed_ms(started),
             **shape,
         }, source="mcp", team_slug=team_slug, host=host)
-        if (tool == "call" and get_settings().mcp_call_projection_rate > 0
-                and isinstance(arguments, dict)
-                and (fields := arguments.get("response_fields")) is not None and fields != []):
-            fp = None
-            if base:
-                try:
-                    from .application import hub as hub_app
-
-                    is_hub = ep is None and hub_app.enabled() and hub_app.is_hub_id_shape(base)
-                    body = arguments.get("body")
-                    method, reads_query = _call_method(arguments.get("method"), ep, body, is_hub)
-                    pairs, body = _call_inputs(ep, inline, reads_query, arguments.get("params"),
-                                               arguments.get("query"), body)
-                    if arguments.get("form") is not None or arguments.get("uploads"):
-                        body = (arguments.get("form"), arguments.get("uploads"))
-                    fp = _projection_request_fp(token, method, base, pairs, body)
-                except Exception:  # noqa: BLE001 - keep the refusal event when other arguments are malformed
-                    fp = None
-            _capture_call_projection(token, team_slug, ep, _call_projection_arm(token), fields, fp,
-                                     out={"projection": {"reason": failure_kind}}, full_bytes=0,
-                                     returned_bytes=0, projection_ms=None, host=host)
     except Exception:  # noqa: BLE001 - telemetry must not interrupt the refusal
         pass
 
@@ -1796,6 +1733,8 @@ async def _signed_in(grant: _Grant) -> auth_use_cases.CurrentIdentity | None:
     and that route's `HTTPException` for any other refusal."""
     try:
         return await auth_use_cases.current_identity(grant.credential, "")
+    except auth_use_cases.TeamSSORequired as exc:
+        raise HTTPException(403, str(exc)) from exc
     except auth_use_cases.IdentityLookupError:
         return None
     except HTTPException as exc:
@@ -2498,13 +2437,22 @@ def _capture_catalog_search(
             daily_free_template_shown=sponsored_templates if results else 0,
             daily_free_unsupported=bool(offered.unsupported), judge_ms=meta.get("judge_ms"),
             judge_error=meta.get("judge_error"), baseline_empty=meta.get("baseline_empty"),
-            found=meta.get("found"))
+            found=meta.get("found"), skill_matched=meta.get("skill_matched"))
         if "routed_price_v2" in arms and results:
             props.update(meta["search_prices"].search_properties())
         asker = _asker(token, host, access_slug or meta.get("team_slug"), arms)
         discovery_events.capture(discovery_events.SEARCH_EVENT, token, asker, props)
     except Exception:  # noqa: BLE001
         pass
+
+
+def _with_skill(result: SearchOut, skill: public_skills.Skill) -> SearchOut:
+    from .routers.catalog import skill_card
+
+    read = f'catalog_get(endpoint_id="{skill.name}")'
+    first = f"If the skill could help with your task, read its steps: {read}."
+    return {"query": result.get("query"), "skill": skill_card(skill) | {"read": f"{read}: {catalog_views.SKILL_HELP}"},
+            **result, "next": " ".join(filter(None, (first, result.get("next"))))}
 
 
 @_db_tool
@@ -2553,6 +2501,10 @@ async def _run_catalog_search(
         if result.get("results") and not result.get("error"):
             _show_search_prices(result, shown)
             meta["search_prices"] = shown
+        if not (result.get("error") or free or sort or added_within_days) and (skill := public_skills.match(query)):
+            meta["skill_matched"] = skill.name
+            if arms.get("public_skill") != "hidden":
+                result = _with_skill(result, skill)
         out = result
         return out
     finally:
@@ -2865,7 +2817,7 @@ async def _catalog_search_impl(
             "score": None if page.judged or led else score,
             # The measured half of the answer, at the step where the agent is choosing.
             "works": obs.get("ok_rate"),
-            "samples": obs.get("samples") or 0,
+            "samples": call_band(obs.get("samples") or 0),
         })
     out = {"query": query, "count": len(results), "total_matches": total, "results": results}
     next_call = "follow its hints" if any(_uses_call_media(ep) for ep, _ in ranked) else "call(...)"
@@ -3462,6 +3414,8 @@ async def _catalog_get_impl(
         if isinstance(detail, str):
             failure["detail"] = detail
         return finish(failure, "error", status_code)
+    if skill := out.get("skill"):
+        return finish({"skill": skill, "hints": [catalog_views.SKILL_NOTE]}, "ok", 200)
     # Lifted onto the result so the schema advertises it: the direct price is not the only price
     # a "free" endpoint can bill.
     ep = (out.get("endpoint") or {}) if isinstance(out, dict) else {}
@@ -3738,17 +3692,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     started = time.monotonic()
     token = _bearer(ctx) if ctx else ""
     refused = partial(_capture_call_refused, tool="call", started=started,
-                      token=token, raw_endpoint_id=endpoint_id, host=None if ctx else ("", ""),
-                      arguments={"response_fields": response_fields, "method": method, "query": query, "params": params,
-                                 "body": body, "form": form, "uploads": uploads}
-                      if response_fields is not None and response_fields != [] else None)
+                      token=token, raw_endpoint_id=endpoint_id, host=None if ctx else ("", ""))
     if not token:
         refused("missing_token")
         return _need_token()
-    if response_fields is not None and _call_projection_arm(token) != "treatment":
-        refused("unknown_argument")
-        return _unknown_argument_refusal("call", {"endpoint_id": endpoint_id, "method": method},
-                                         ["response_fields"], _call_arguments(call))
     if _leaves_route(endpoint_id):
         refused("unsafe_endpoint_id")
         return _UNSAFE_ID_ERROR | {"endpoint_id": endpoint_id}
@@ -3775,6 +3722,10 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
     from .application import hub as hub_app
     is_hub = (ep is None and hub_app.enabled()
               and hub_app.is_hub_id_shape(endpoint_id))
+    if ep is None and public_skills.named(endpoint_id) is not None:
+        refused("skill_called")
+        return {"error": f"{endpoint_id!r} is a skill, not a tool",
+                "hint": f'read it with catalog_get(endpoint_id="{endpoint_id}"), then follow its steps'}
     if ep is None and not is_hub and "/" not in endpoint_id:
         near = catalog_store.near_ids(endpoint_id, cat, keep=_catalog_recovery_visible)
         refused("unknown_endpoint", did_you_mean_count=len(near))
@@ -3986,7 +3937,7 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                             **({"routed_async_wait_budget_s": budget_s} if budget_s is not None else {}))
     r, outcome = reply.response, reply.outcome
     if forward_refusal := outcome.get("forward_refusal"):
-        refused(forward_refusal, team_slug=grant.team, arguments=None)
+        refused(forward_refusal, team_slug=grant.team)
 
     out = _call_receipt(endpoint_id, reply)
     if deadline_arm in ("treatment", "control") and analytics.enabled() and not out.get("replayed"):
@@ -4113,10 +4064,8 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                 and not out.get("downloads") and reply.answer_copy is None):
             out["body"]["hint"] = ("For native MCP audio, use call_media(endpoint_id=..., body=...) with the "
                                     "same headers. A new call may incur another charge.")
-    if (response_fields or (
-            get_settings().mcp_call_projection_rate > 0 and r.is_success and len(r.content) >= 32 * 1024)):
-        await _finish_call_projection(out, r, response_fields, ep, token=token, slug=slug, method=method,
-                                      query=query_pairs, body=(form, uploads) if "files" in kw else the_body)
+    if response_fields:
+        await _finish_call_projection(out, r, response_fields, ep)
     if r.is_success and not isinstance(out["body"], _Binary):
         _large_answer_hint(out, r, ctx)
     # Clients that truncate the reply still see the receipt and recovery guidance.
@@ -4167,80 +4116,22 @@ def _project_call_body(body: dict | list, fields: list[str], ep: dict | None, fu
     return projected, meta
 
 
-def _projection_request_fp(token: str, method: str, endpoint_id: str, query: list[tuple[str, str]], body: Any) -> str:
-    from .domain.identity import session
-
-    if isinstance(body, str):
-        try:
-            body = json.loads(body)
-        except (ValueError, RecursionError):
-            pass
-    parts = (_mcp_caller_id(token) or "", method, endpoint_id, sorted(query), body)
-    material = jsontext.dumps_bytes(parts, sort_keys=True, separators=(",", ":"))
-    return hmac.new(session.derived_key("mcp-request-fp"), material, hashlib.sha256).hexdigest()[:16]
-
-
-def _capture_call_projection(
-    token: str, slug: str | None, ep: dict | None, arm: str, fields: Any, request_fp: str | None, *,
-    out: dict, full_bytes: int, returned_bytes: int, projection_ms: int | None,
-    host: tuple[str, str] | None = None,
-) -> None:
-    if get_settings().mcp_call_projection_rate <= 0:
-        return
-    meta = out.get("projection", {})
-    passed = fields is not None and fields != []
-    _capture_mcp_event("mcp_call_projection", token, {
-        "arm": arm, "exposed": arm == "treatment", "fields_passed": passed,
-        "applied": meta.get("applied", False), "reason": meta.get("reason"),
-        "fields_count": len(fields) if isinstance(fields, list) else int(passed),
-        "missing_count": len(meta.get("missing_fields", [])) + meta.get("missing_fields_omitted", 0),
-        "full_bytes": full_bytes, "returned_bytes": returned_bytes,
-        "endpoint_id": ep["id"] if ep else None, "call_id": out.get("call_id"),
-        "replayed": bool(out.get("replayed")), "request_fp": request_fp, "projection_ms": projection_ms,
-    }, team_slug=slug, host=host)
-
-
-async def _finish_call_projection(
-    out: dict, r: httpx.Response, fields: list[str] | None, ep: dict | None, *,
-    token: str, slug: str | None, method: str, query: list[tuple[str, str]], body: Any,
-) -> None:
-    full_bytes = len(r.content)
-    projection_ms = None
-    if fields:
-        started = time.monotonic()
-        try:
-            reason = _projection_skip_reason(out, r)
-            if reason is None:
-                project = partial(_project_call_body, out["body"], fields, ep, full_bytes)
-                out["body"], out["projection"] = (
-                    await asyncio.to_thread(project) if full_bytes > _RESULT_JSON_THREAD_CHARS else project())
-                projection_ms = _elapsed_ms(started)
-        except jsonshape.JSONDepthError:
-            reason = "too_deep"
-        except jsonshape.JSONComplexityError:
-            reason = "too_complex"
-        except Exception:  # noqa: BLE001 - keep the paid answer if projection fails
-            reason = "unsupported_json"
-        if reason is not None:
-            out["projection"] = {"applied": False, "reason": reason}
+async def _finish_call_projection(out: dict, r: httpx.Response, fields: list[str], ep: dict | None) -> None:
     try:
-        if not analytics.enabled() or get_settings().mcp_call_projection_rate <= 0:
-            return
-        arm = _call_projection_arm(token)
-        if not fields and arm not in ("treatment", "control"):
-            return
-
-        def measure() -> tuple[str, int]:
-            fp = _projection_request_fp(token, method, out["endpoint_id"], query, body)
-            size = (len(jsontext.dumps_bytes(out["body"], separators=(",", ":")))
-                    if out.get("projection", {}).get("applied") else full_bytes)
-            return fp, size
-
-        request_fp, returned_bytes = await asyncio.to_thread(measure)
-        _capture_call_projection(token, slug, ep, arm, fields, request_fp, out=out, full_bytes=full_bytes,
-                                 returned_bytes=returned_bytes, projection_ms=projection_ms)
-    except Exception:  # noqa: BLE001 - telemetry must not interrupt a paid answer
-        pass
+        reason = _projection_skip_reason(out, r)
+        if reason is None:
+            full_bytes = len(r.content)
+            project = partial(_project_call_body, out["body"], fields, ep, full_bytes)
+            out["body"], out["projection"] = (
+                await asyncio.to_thread(project) if full_bytes > _RESULT_JSON_THREAD_CHARS else project())
+    except jsonshape.JSONDepthError:
+        reason = "too_deep"
+    except jsonshape.JSONComplexityError:
+        reason = "too_complex"
+    except Exception:  # noqa: BLE001 - keep the paid answer if projection fails
+        reason = "unsupported_json"
+    if reason is not None:
+        out["projection"] = {"applied": False, "reason": reason}
 
 
 def _call_receipt(endpoint_id: str, reply: mcp_calls.Reply) -> dict[str, Any]:
@@ -6408,7 +6299,7 @@ class RequireAuthForProtectedTools:
                 arguments = params.get("arguments") if isinstance(params, dict) else None
                 endpoint_id = arguments.get("endpoint_id") if isinstance(arguments, dict) else None
                 _capture_call_refused("insufficient_scope", tool=tool, started=started,
-                                      raw_endpoint_id=endpoint_id, scope=scope, arguments=arguments)
+                                      raw_endpoint_id=endpoint_id, scope=scope)
             return scope_verdict
         return verdict
 

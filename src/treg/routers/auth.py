@@ -697,7 +697,9 @@ def _login_page_html(login_id: str, *, session_email: str | None, github: bool, 
         '<div class="hint" id="hint"></div>'
         '<div id="code-row" style="display:none"><input id="code" inputmode="numeric" autocomplete="one-time-code" '
         'placeholder="6-digit code" onkeyup="if(event.key===\'Enter\')verifyCode()">'
-        '<button class="btn primary" onclick="verifyCode()">Sign in</button></div></div>']
+        '<button class="btn primary" onclick="verifyCode()">Sign in</button>'
+        '<button class="btn" id="resend" onclick="resendCode()">Didn\'t receive the email? Send again</button>'
+        '<div class="hint" id="resent" role="status"></div></div></div>']
     if github or google:
         doors.append('<div class="div">or sign in with</div>')
     if github:
@@ -845,7 +847,7 @@ async function loadOrgs(){const box=document.getElementById('orgpick');if(!box)r
   tn.appendChild(nm);tn.appendChild(mt);b.appendChild(tn);
   if(first&&orgs.length===1){const c=document.createElement('span');c.textContent='→';b.appendChild(c)}
   box.appendChild(b)})}
-async function sendCode(){err('');const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
+async function sendCode(){err('');document.getElementById('resent').textContent='';const em=document.getElementById('em').value.trim();if(!em)return err('Enter your email address.');
  const b=document.querySelector('#email-row button');if(b.disabled)return;b.disabled=true;
  try{const t=window.tregCaptcha?await window.tregCaptcha.token('email_start'):'';  // /captcha.js
   const d=await post('/auth/email/start',{email:em,captcha_token:t});
@@ -855,8 +857,17 @@ async function sendCode(){err('');const em=document.getElementById('em').value.t
   const ch=document.createElement('a');ch.href='#';ch.textContent='change';h.appendChild(ch);
   ch.onclick=e=>{e.preventDefault();h.textContent='';document.getElementById('code-row').style.display='none';
    document.getElementById('email-row').style.display='';document.getElementById('em').focus()};
-  document.getElementById('code').focus();
+  document.getElementById('code').focus();resendCountdown();return true;
  }catch(e){err(e.message)}finally{b.disabled=false}}
+async function resendCode(){const b=document.getElementById('resend');b.disabled=true;
+ if(await sendCode()){document.getElementById('code').value='';
+  document.getElementById('resent').textContent='New code sent. Check spam too. Only the newest code works.'}
+ else b.disabled=false}
+let resendTimer=0;
+function resendCountdown(){const b=document.getElementById('resend'),until=Date.now()+30000;clearInterval(resendTimer);
+ const tick=()=>{const left=Math.ceil((until-Date.now())/1000);b.disabled=left>0;
+  b.textContent=left>0?'Send again in '+left+'s':"Didn't receive the email? Send again";if(left<=0)clearInterval(resendTimer)};
+ resendTimer=setInterval(tick,500);tick()}
 async function verifyCode(){err('');const em=document.getElementById('em').value.trim(),co=document.getElementById('code').value.trim();
  if(!co)return err('Enter the 6-digit code from the email.');
  try{await post('/auth/email/verify',{email:em,code:co,cli_pairing:true});
@@ -892,6 +903,8 @@ async def auth_me(
     broke `isPersonal` and join-by-code."""
     try:
         identity = await auth_use_cases.current_identity(x_treg_token, treg_session)
+    except auth_use_cases.TeamSSORequired as exc:
+        raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(status_code=401, detail="no session") from exc
     out = {"email": identity.email, "onboarded": identity.onboarded,
@@ -1512,7 +1525,12 @@ async def auth_cli_token(
         )
     except auth_use_cases.IdentityLookupError as exc:
         raise HTTPException(403, str(exc), headers={"Cache-Control": "no-store"}) from exc
-    response.headers["Cache-Control"] = "no-store"
+    if result["default_key_state"] == "disabled" and _client(request) == "cli":
+        response.status_code = 409
+        result["detail"] = (
+            f"The Default key for {result['org']} is disabled. "
+            f"A team admin can enable it at {get_settings().public_url.rstrip('/')}/app#orgs/keys"
+        )
     return result
 
 

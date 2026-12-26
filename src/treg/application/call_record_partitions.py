@@ -40,7 +40,7 @@ from .tag_spend_rollup import database_now, open_writers
 
 TABLE = "callrecord"
 STAGED = "callrecord_partitioned"   # the partitioned table alembic 0165 builds, filled by `backfill`
-LEGACY = "callrecord_legacy"        # the name the plain table takes once the partitioned one replaces it
+LEGACY = "callrecord_legacy"        # the plain table after alembic 0169
 WEEKS_AHEAD = 4
 LOCK_TIMEOUT = "3s"
 DETACH_TIMEOUT = "60s"
@@ -48,7 +48,7 @@ DETACH_TIMEOUT = "60s"
 # can still commit: it reads the highest id, then waits at most this long for every transaction
 # that began before that moment to end.
 WRITERS_WAIT_SECONDS = 300.0
-# The staged table's comment (JSON) is what a run and the swap (alembic 0168) continue from.
+# The staged table's comment (JSON) is what a run and the swap (alembic 0169) continue from.
 # When the first run started: rows copied then can still get a late value.
 NOTE_BACKFILL_STARTED = "backfill_started_at"
 # Every row up to this id, down to the lowest copied one, is copied, and none can still commit there.
@@ -78,6 +78,10 @@ DELETED_TEAM_BATCH = 10_000
 ERASURE_LOCK_KEY = 0x63726572
 # How long a batch leaves its locks free after a team deletion kept it from starting.
 COPY_LOCK_RETRY_SECONDS = 0.2
+# Alembic 0160's settings for the plain `callrecord`; a partition does not inherit its parent's.
+STORAGE = ("autovacuum_vacuum_insert_scale_factor = 0, autovacuum_vacuum_insert_threshold = 5000000, "
+           "autovacuum_analyze_scale_factor = 0.02, autovacuum_freeze_min_age = 0, "
+           "autovacuum_vacuum_cost_delay = 10, autovacuum_vacuum_cost_limit = 200")
 _NAME = re.compile(rf"^{TABLE}_w(\d{{4}})(\d{{2}})(\d{{2}})$")
 _ADVISORY_KEY = 0x63726563  # one creator at a time; any constant no other advisory lock uses
 
@@ -127,7 +131,8 @@ async def _attach(db, week: date, parent: str) -> None:
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": _ADVISORY_KEY})
     if week in await _attached(db, parent):
         return
-    await db.execute(text(f"CREATE TABLE IF NOT EXISTS {name} (LIKE {parent} INCLUDING DEFAULTS)"))
+    await db.execute(text(f"CREATE TABLE IF NOT EXISTS {name} (LIKE {parent} INCLUDING DEFAULTS) "
+                          f"WITH ({STORAGE})"))
     await db.execute(text(
         f"ALTER TABLE {parent} ATTACH PARTITION {name} FOR VALUES FROM ('{week}') TO ('{end}')"))
 
@@ -168,8 +173,7 @@ async def drop_expired(retention_days: int, *, session_factory=session_maker) ->
         if not expired:
             return dropped
         # DETACH ... CONCURRENTLY runs as two transactions of its own, so it cannot run in one.
-        async with own_connection(session_factory.kw["bind"].url, lock_timeout=LOCK_TIMEOUT,
-                                  statement_timeout=DETACH_TIMEOUT) as connection:
+        async with own_connection(lock_timeout=LOCK_TIMEOUT, statement_timeout=DETACH_TIMEOUT) as connection:
             for _, name, attached, pending in expired:
                 if attached:
                     how = "FINALIZE" if pending else "CONCURRENTLY"
@@ -188,9 +192,31 @@ async def maintain(*, session_factory=session_maker) -> dict:
                                "which day on callrecord is whole, and a recount would replace right counts.")
     dropped = await drop_expired(get_settings().callrecord_retention_days,
                                  session_factory=session_factory)
-    if created or dropped:
-        log.info("callrecord partitions: created %s, dropped %s", created, dropped)
-    return {"created": created, "dropped": dropped}
+    analyzed = await analyze_if_stale(session_factory=session_factory)
+    if created or dropped or analyzed:
+        log.info("callrecord partitions: created %s, dropped %s, analyzed %s", created, dropped, analyzed)
+    return {"created": created, "dropped": dropped, "analyzed": analyzed}
+
+
+async def analyze_if_stale(*, session_factory=session_maker) -> bool:
+    """ANALYZE the partitioned `callrecord` when its own row estimate is below 90 % of its
+    partitions' -> whether it did. Autovacuum analyzes each partition but never the
+    partitioned parent, whose statistics the planner uses for queries over all weeks. The staged
+    table before the swap is analyzed by the swap itself (alembic 0169), not here."""
+    async with session_factory() as db:
+        if await _relkind(db, TABLE) != "p":
+            return False
+        own, parts = (await db.execute(text("""
+            SELECT (SELECT reltuples FROM pg_class WHERE oid = to_regclass(:name)),
+                   (SELECT COALESCE(SUM(GREATEST(c.reltuples, 0)), 0) FROM pg_class c
+                    JOIN pg_inherits i ON i.inhrelid = c.oid
+                    WHERE i.inhparent = to_regclass(:name))"""), {"name": TABLE})).one()
+        await db.commit()
+        stale = parts > 0 and (own or 0) < 0.9 * parts
+        if stale:
+            await db.execute(text(f"ANALYZE {TABLE}"))
+            await db.commit()
+    return stale
 
 
 async def ensure_for_release() -> int:
@@ -283,6 +309,28 @@ async def _write_note(db, note: dict) -> None:
     await db.commit()
 
 
+async def _swap_lacks(db) -> str | None:
+    """What the role of this session lacks for the swap, which renames both tables and moves the id
+    sequence: better known before days of copying than after."""
+    row = (await db.execute(text("""
+        SELECT current_user, string_agg(DISTINCT c.oid::regclass::text, ', ')
+                 FILTER (WHERE NOT pg_has_role(c.relowner, 'USAGE')),
+               count(DISTINCT c.relowner),
+               bool_and(has_schema_privilege(c.relnamespace, 'CREATE'))
+        FROM pg_class c WHERE c.oid IN (to_regclass(:live), to_regclass(:staged),
+                                        to_regclass(pg_get_serial_sequence(:live, 'id')))"""),
+        {"live": TABLE, "staged": STAGED})).one()
+    await db.commit()
+    role, not_owned, owners, may_create = row
+    if not_owned:
+        return f"role {role} does not own {not_owned}, which the swap must rename"
+    if owners > 1:
+        return f"{TABLE}, {STAGED} and the id sequence must have one owner for the swap"
+    if not may_create:
+        return f"role {role} may not create tables in the schema of {TABLE}"
+    return None
+
+
 async def replica_lag_seconds() -> float:
     """How far the read replica's replay is behind, in seconds; 0 without a replica (the read
     pool is then the primary, where `pg_last_xact_replay_timestamp()` is NULL)."""
@@ -354,8 +402,9 @@ async def backfill(days: int, *, batch_rows: int = BACKFILL_BATCH_ROWS, max_seco
     """Copy the last `days` days of call records from the plain `callrecord` into
     `callrecord_partitioned`, which nothing reads yet
     -> {phase, copied, batches, reached, done, waiting, deleted_orphans, replica_waits, resynced}, with
-    `busy: True` and nothing done when another backfill holds the lock
-    (`phase: "before_swap"`, or None when there is nothing to copy into).
+    `busy: True` and nothing done when another backfill holds the lock, or `refused` and why
+    (`phase: "before_swap"`, or None when there is nothing to copy into). 0169 refuses to swap a large
+    table until this has run, and again when it last ran long ago. After the swap it refuses.
 
     Rows keep their ids. Each batch is one transaction over a bounded id range, and no batch
     takes a lock a reader or a writer waits for. A run first copies what was written since the
@@ -410,6 +459,10 @@ async def _backfill(out: dict, *, cutoff, batch_rows: int, pause: float, max_rep
         return not spent()
 
     async with session_factory() as db:
+        if await _relkind(db, TABLE) == "p":
+            return {**out, "done": False, "refused":
+                    f"{TABLE} is the partitioned table already; the backfill is for before the swap (alembic "
+                    f"0169). Older calls stay in {LEGACY}, and are shown from ClickHouse (TREG_OLD_CALLS_URL)"}
         if await _relkind(db, TABLE) != "r" or await _relkind(db, STAGED) != "p":
             return out
         out["phase"] = "before_swap"
@@ -420,6 +473,8 @@ async def _backfill(out: dict, *, cutoff, batch_rows: int, pause: float, max_rep
         if cache != 1:
             return {**out, "done": False,
                     "refused": f"the id sequence of {TABLE} has CACHE {cache}; the copy needs CACHE 1"}
+        if lacks := await _swap_lacks(db):
+            return {**out, "done": False, "refused": lacks}
         note = await staged_note(db)
         if NOTE_BACKFILL_STARTED not in note:
             note[NOTE_BACKFILL_STARTED] = utcnow_naive().isoformat()

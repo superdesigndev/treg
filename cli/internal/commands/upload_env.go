@@ -12,12 +12,16 @@ import (
 
 	"github.com/superdesigndev/treg/cli/internal/api"
 	"github.com/superdesigndev/treg/cli/internal/ojson"
+	"github.com/superdesigndev/treg/cli/internal/output"
 	"github.com/superdesigndev/treg/cli/internal/prompt"
 	"github.com/superdesigndev/treg/cli/internal/providers"
 )
 
 func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
-	catalog := e.uploadCatalog(f)
+	catalog, err := e.uploadCatalog(f)
+	if err != nil {
+		return err
+	}
 	text := readEnvText(envPath)
 	dets := providers.ScanEnv(text, catalog)
 	actions := providers.PlanActions(dets)
@@ -84,6 +88,7 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 		showSkipped(deferred)
 		return nil
 	}
+	var result error
 	c := e.Client()
 	if len(chosen) > 0 {
 		var need []string
@@ -109,6 +114,7 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 			if a.Combine != nil {
 				u, pw := values[a.Combine[0]], values[a.Combine[1]]
 				if u == "" || pw == "" {
+					result = &output.Exit{Code: 1}
 					outf("  ✗ %s: %s/%s missing in the env - skipped\n", a.ToolName, a.Combine[0], a.Combine[1])
 					continue
 				}
@@ -116,6 +122,7 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 			} else {
 				val = values[a.SecretName]
 				if val == "" {
+					result = &output.Exit{Code: 1}
 					outf("  ✗ %s: %s has no value in the env - skipped\n", a.ToolName, a.SecretName)
 					continue
 				}
@@ -147,7 +154,8 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 			if err != nil {
 				return err
 			}
-			if rs.Status >= 400 {
+			if rs.Status >= 300 {
+				result = &output.Exit{Code: 1}
 				outf("  ✗ %s: secret failed (%d) %s\n", a.ToolName, rs.Status, clip(string(rs.Body), 100))
 				continue
 			}
@@ -166,7 +174,12 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 			if err != nil {
 				return err
 			}
-			if rt.Status >= 400 {
+			if rt.Status == 409 {
+				outf("  · %s: already registered (use --replace)\n", a.ToolName)
+				continue
+			}
+			if rt.Status >= 300 {
+				result = &output.Exit{Code: 1}
 				outf("  ✗ %s: tool failed (%d) %s\n", a.ToolName, rt.Status, clip(string(rt.Body), 100))
 				continue
 			}
@@ -196,7 +209,7 @@ func (e *Env) uploadEnv(f uploadFlags, envPath string) error {
 		}
 	}
 	showSkipped(deferred)
-	return nil
+	return result
 }
 
 func showSkipped(skipped []*providers.Action) {
@@ -264,7 +277,7 @@ func (e *Env) oauthConnect(c *api.Client, d providers.Detection, vals map[string
 	}
 	if r.Status != 200 {
 		outf("  ✗ %s: /oauth/start failed (%d) %s\n", d.Provider, r.Status, clip(string(r.Body), 100))
-		return nil
+		return &output.Exit{Code: 1}
 	}
 	var start map[string]any
 	_ = json.Unmarshal(r.Body, &start)
@@ -273,7 +286,7 @@ func (e *Env) oauthConnect(c *api.Client, d providers.Detection, vals map[string
 	state, sOK := start["state"].(string)
 	if !rOK || !cOK || !sOK {
 		outf("  ✗ %s: unexpected /oauth/start response - skipped\n", d.Provider)
-		return nil
+		return &output.Exit{Code: 1}
 	}
 	outf("    1. Ensure this redirect URI is allowed in the %s OAuth app:\n       %s\n", d.Provider, redirect)
 	outf("    2. Open to authorize:\n       %s\n    Waiting… (Ctrl-C to skip this one)\n", consent)
@@ -285,29 +298,25 @@ func (e *Env) oauthConnect(c *api.Client, d providers.Detection, vals map[string
 		case <-interrupt:
 			outf("\n  · %s: skipped (Ctrl-C)\n", d.Provider)
 			return nil
-		case <-time.After(2 * time.Second):
+		case <-time.After(oauthPollInterval):
 		}
-		s, err := c.Do(api.Request{Path: "/oauth/status/" + state})
+		st, err := pollOAuth(c, state)
 		if err != nil {
-			continue
+			return err
 		}
-		var st map[string]any
-		if json.Unmarshal(s.Body, &st) != nil {
-			continue
-		}
-		switch st["status"] {
+		switch st.String("status") {
 		case "done":
-			if id := str(st["secret_id"]); id != "" {
+			if id := ojson.Text(st.Value("secret_id")); id != "" {
 				outf("  ✓ %s connected (oauth secret id %s)\n", d.Provider, id)
 			} else {
 				outf("  ✓ %s connected\n", d.Provider)
 			}
 			return nil
 		case "error":
-			outf("  ✗ %s: %s\n", d.Provider, cmp.Or(str(st["detail"]), "the connection failed"))
-			return nil
+			outf("  ✗ %s: %s\n", d.Provider, cmp.Or(st.String("detail"), "the connection failed"))
+			return &output.Exit{Code: 1}
 		}
 	}
 	outf("  ✗ %s: timed out waiting for authorization.\n", d.Provider)
-	return nil
+	return &output.Exit{Code: 1}
 }

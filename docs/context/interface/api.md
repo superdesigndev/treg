@@ -97,7 +97,9 @@ explained in [seo](seo.md).
 routes keep its answer for a token a minute ([the caller cache](../architecture/multi-tenancy.md#the-caller-cache)). Its 401 responses
 keep `detail` and add a top-level `hint` that scripts and older CLIs can print verbatim.
 For an unknown token or a missing or expired session, `GET /auth/me` returns 401 with only
-`{"detail": "no session"}`.
+`{"detail": "no session"}`. For a membership-bound key that fails the team's SSO check it returns
+403 `{"detail": "sign in through this team's SSO"}` without updating `last_used_at`. An owner can
+still use a regular sign-in. Sessions and tokens without a membership keep their account view.
 
 Two routes use their own checks. `GET /oauth/callback` checks `state` and
 `/email/unsubscribe` checks its HMAC (see
@@ -153,6 +155,13 @@ org scoping and roles are in [multi-tenancy](../architecture/multi-tenancy.md).
 
 ### CLI pairing
 
+`GET /auth/cli-token` validates the presented credential first. For an org-less legacy identity,
+`X-Treg-Org` selects only the destination. A disabled bearer returns 401 even with a valid cookie.
+A disabled destination Default key returns `token: null` with `email`, `org`, `default_key_id` and
+`default_key_state: "disabled"`. The dashboard gets 200 so it can offer Enable. Clients sending
+`X-Treg-Key-Protocol: 1` get 409 with the same fields and a recovery link in top-level `detail`.
+Responses use `Cache-Control: no-store` and `Vary: X-Treg-Key-Protocol`.
+
 `POST /auth/github/device/start` and `POST /auth/github/device/poll` are `treg login --github`:
 GitHub's device flow, with no treg page. Start (per-IP window) asks GitHub for a device code under
 `github_device_client_id` (else `github_client_id`; that app needs Device Flow on), keeps it
@@ -190,8 +199,12 @@ generic non-cacheable 503 with no local fallback. All workers need the same data
 
 A human membership has one signed, team-specific Default key. Only its assigned person can
 rotate it, which increments the generation for that membership alone. An admin or owner can
-disable the key and must sign in as a person to re-enable it. Direct revocation is unavailable
-for Default keys. Additional and Agent keys are random, hash-stored secrets. Rotation creates a new row and
+disable the key and must sign in as a person to re-enable it. While disabled, the assignee sees
+`can_rotate_disabled: true` and `can_rotate: false`. Rotation returns 200 with `secret: null`,
+clears last use and leaves the key disabled. Direct revocation is unavailable for Default keys.
+Additional and Agent keys are random, hash-stored secrets. A disabled Additional key refuses rotation
+with 409. Rotating a disabled Agent key through either the key route or `POST /orgs/{id}/agents`
+enables the replacement and records the enablement. Hash-backed rotation creates a new row and
 keeps the hidden predecessor for audit. Revoking an Agent key removes its machine membership and
 all its keys; revoking a human key never removes the human membership. Only creation and permitted
 rotation return a secret, and every credential response is `Cache-Control: no-store`. Billing,
@@ -218,10 +231,12 @@ membership.
 
 `GET /orgs/{id}/first-call` (any member, `no-store`) reports Getting started's progress. Once
 `Org.first_call_at` is set, `connected` is true and `first_call` gives the team's earliest successful
-call as `{tool, at}` (`tool` is null if the audit row was shed). Until then `first_call` is null.
+call as `{tool, at}` (`tool` is null if the audit row was shed, or if `callrecord` begins later than
+that call: the oldest call it still has could be a second one). Until then `first_call` is null.
 The first match in this sequence of indexed `EXISTS` checks sets `connected` to true.
 
 1. A team call or check-in with `user_email > ""`. This index range skips anonymous refresh-reuse audits.
+   Calls older than `callrecord` goes back count through `CallUsageDay`, here and for the roster's `connected`.
 2. An active Default or Additional key for this membership with a recorded `last_used_at`.
 3. A live MCP OAuth grant for this user whose family currently points to this team.
 

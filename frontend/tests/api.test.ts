@@ -1,3 +1,6 @@
+import keys from '../src/state/keys.js'
+import session from '../src/state/session.js'
+import tickets from '../src/state/tickets.js'
 import { afterEach, expect, test, vi } from 'vitest'
 import { ApiError, requestJson } from '../src/api'
 
@@ -53,4 +56,24 @@ test('a validation refusal reads as its messages, not a list', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({ detail }, { status: 422 })))
   await expect(requestJson('/tools', { method: 'POST', body: '{}' }, {}, vi.fn(), () => true))
     .rejects.toMatchObject({ status: 422, detail: 'a name is 1-128 characters', message: 'a name is 1-128 characters' })
+})
+
+test('token login explicitly selects a confirmed org on Default reads and rechecks', async () => {
+  const fetcher = vi.fn().mockImplementation(async () => Response.json({
+    org: 'selected', default_key_id: 7, default_key_state: 'active', token: 'team-key',
+  }))
+  vi.stubGlobal('fetch', fetcher)
+  const vm: any = { ...session, ...keys, ...tickets, elements: {}, token: 'login', sessionMode: false,
+    activeOrgId: null, activeSlugNow: null, activeOrg: null }
+  await vm.loadDefaultToken()
+  expect(fetcher).not.toHaveBeenCalled()
+  Object.assign(vm, { activeOrgId: 4, activeOrg: { slug: 'selected' }, activeSlugNow: 'selected' })
+  await vm.loadDefaultToken()
+  await vm.fetchDefaultToken({ cache: 'no-store' })
+  expect(fetcher).toHaveBeenCalledTimes(2)
+  for (const [path, init] of fetcher.mock.calls) {
+    expect(path).toBe('/auth/cli-token')
+    expect(init.headers).toMatchObject({ 'X-Treg-Token': 'login', 'X-Treg-Org': 'selected' })
+  }
+  expect(vm.myToken).toBe('team-key')
 })

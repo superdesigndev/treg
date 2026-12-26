@@ -70,22 +70,39 @@ async createAgent(){ const name=(this.agentName||'').trim();
            await this.finishCredentialIssue(issue,{...r,connected:false,rotated:false});
            if(live()){ this.snipAgent=null; this.agentName=''; this.agentAccessMode=null; this.agentToolSel={}; this.promoteHint=''; this.promotePending=null; }
            if(this.view==='orgs' && this.credentialIssue===issue) await this.loadOrgAdmin(); }
-      catch(e){ this.failCredentialIssue(issue); }
+      catch(e){ await this.failCredentialIssue(issue,e); }
       finally{ if(live()) this.agentBusy=false; } },
-// Rotate = create with the SAME name: the server replaces the token hash, so the old one dies.
-    // We deliberately send only name/role/cap — the server leaves every field we DON'T send as it is,
-    // so the agent's tool ACL and project scope survive a rotate.
-    async rotateAgent(a, confirmed=false){ const mark='rotate-'+a.user_id;
-      if(this.credentialIssue) return;
-      if(!confirmed && this.confirmAgent!==mark){ this.confirmAgent=mark; return; }
+agentKeysFor(userId){ return this.currentAgentKeys.filter(k=>k.user_id===userId); },
+async prepareAgentRotation(agent){
+      if(!this.canAdmin || this.credentialIssue || !agent.user_id) return;
+      const live=this.ticket('agentRotation');
+      this.agentErr='';
+      let keys=this.agentKeysFor(agent.user_id);
+      if(!keys.length){
+        await this.loadApiKeys();
+        if(!live() || this.credentialIssue || !this.canAdmin) return;
+        keys=this.agentKeysFor(agent.user_id);
+      }
+      if(keys.length!==1){
+        this.agentErr='Could not identify a unique current key for this agent. Check API Keys before rotating.';
+        return;
+      }
+      const [key]=keys;
+      return {org_id:this.activeOrgId, user_id:agent.user_id, key_id:key.id, state:key.state};
+    },
+async rotateAgent(agent, binding){
+      if(!this.canAdmin || this.credentialIssue || binding?.org_id!==this.activeOrgId) return;
+      const keys=this.agentKeysFor(agent.user_id), key=keys[0];
+      if(keys.length!==1 || binding.user_id!==agent.user_id || binding.key_id!==key.id || binding.state!==key.state){
+        this.agentErr='The agent key changed. Review it and confirm rotation again.';
+        return;
+      }
       const issue=this.beginCredentialIssue('agent'); if(!issue) return;
-      const orgId=issue.org_id, live=this.ticket('agentIssue');
-      this.confirmAgent=null; this.agentBusy=true; this.agentErr='';
-      try{ const r=await this.api('/orgs/'+orgId+'/agents',{method:'POST',headers:{'content-type':'application/json'},
-             body:JSON.stringify({name:a.name, role:a.role, daily_call_cap:a.daily_call_cap})});
-           await this.finishCredentialIssue(issue,{...r,connected:false,rotated:true});
-           if(this.view==='orgs' && this.credentialIssue===issue){ this.snipAgent=null; await this.loadOrgAdmin(); } }
-      catch(e){ this.failCredentialIssue(issue); }
+      const live=this.ticket('agentIssue');
+      this.agentBusy=true; this.agentErr='';
+      try{ const r=await this.api('/orgs/'+issue.org_id+'/api-keys/'+key.id+'/rotate',{method:'POST'});
+        await this.finishRotation(issue,key,r,agent); }
+      catch(e){ await this.failCredentialIssue(issue,e); }
       finally{ if(live()) this.agentBusy=false; } },
 showAgentSetup(a){ if(this.credentialIssue) return; this.agentSnip='prompt';
       this.snipAgent=(this.snipAgent && this.snipAgent.user_id===a.user_id) ? null : a; },

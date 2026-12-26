@@ -268,8 +268,10 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   last-owner guard blocks demoting or leaving as sole owner (transfer = promote, then step down). Owners
   cannot be removed. Deleting a sole owner's account promotes the most senior person left
   ([super-admin](super-admin.md), "Deleting an account").
-- **`delete_membership`** (remove, leave, revoke agent) deletes that caller's `DenyRule`s and
-  `IdempotentCall` rows; an account deletion sweeps every org's rules for the user. Org-wide rules are
+- **`delete_membership`** takes the user lock and rechecks the original membership before ending
+  [OAuth grants and codes](mcp-oauth.md#codes-and-refresh), revoking keys and deleting that caller's
+  `DenyRule`s and `IdempotentCall` rows. Directory and SSO batches remove one user at a time in
+  ascending user ID order. Account deletion sweeps every org's rules for the user. Org-wide rules are
   untouched. SQLite does not enforce FKs, so the suite alone cannot catch a dangling row here.
 - **`cascade_delete_org`** with `ORG_SCOPED_MODELS` (`domain/governance/teams.py`) is the only team
   deletion path: owner delete, admin force-delete, reapers and demo reset all use it, and
@@ -286,8 +288,9 @@ name, so nothing gates on it. Scoping a detected agent means minting it a token.
   team with no foreign key, [data-model](data-model.md)) once more: those deletes wait for every
   transaction that updated the team row or holds a guard (an audit batch, a fold), so the rows
   those committed while the walk ran are taken too.
-  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the plain
-  table it replaces) exists, that last pass deletes the team's rows there too ([data-model](data-model.md), "preparing weekly partitions and a 64-bit id").
+  While `callrecord_partitioned` (the table the backfill fills) or `callrecord_legacy` (the table
+  `callrecord` replaced) exists, that last pass deletes the team's rows there too
+  ([data-model](data-model.md), "weekly partitions and a 64-bit id").
 - **Invites** are one-time and expire after `INVITE_TTL_DAYS` (410). Inviting an existing member is
   409; a new invite supersedes the prior pending one for that email. Every
   invite, a repeat to the same address included, counts against a daily limit per team and per
@@ -327,11 +330,11 @@ sessions and keys. Rules a change must keep:
 - A profile links by stable profile and IdP ids; later email changes need review, never silent
   reassignment. A new account needs an email on a verified organization domain; an existing global
   account needs a concurrent normal treg session for the same verified user before first linking.
-- After enforcement, non-owners need a signed SSO session for this team; an SSO session or derived
-  token reaches only that team. The owner keeps a regular-login recovery path. A regular session
-  cannot mint a Default key for an enforced team. Earlier non-owner bearer keys and pre-enforcement
-  OAuth grants stop authorizing the team. CLI pairing, OAuth issuance, exchange, refresh and use all
-  recheck SSO scope.
+- After enforcement, non-owners need SSO proof for this team. Human keys inherit the verified
+  sign-in scope even while enforcement is off. An owner's regular login can still mint keys, but
+  they carry no SSO proof and lose team access if the owner is demoted under enforcement.
+  Agent keys carry the team id when issued under enforcement. CLI pairing, OAuth issuance,
+  exchange, refresh and use all recheck SSO scope.
 - Directory Sync: once a directory is connected, sign-in requires a matching active roster user;
   inactive or deleted users lose membership and keys. Only directories in the `linked` state count,
   so a disconnected directory cannot authorize anyone. Groups never map to roles. WorkOS event ids

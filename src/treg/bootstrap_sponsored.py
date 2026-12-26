@@ -103,6 +103,7 @@ def create_sponsored_app() -> FastAPI:
     bootstrap.configure_table_price()
     keyslots.check_accounts()
     bootstrap.configure_provider_labels()
+    bootstrap.configure_key_usage()
 
     app = FastAPI(title="treg sponsored calls", version="0.0.1", lifespan=_lifespan,
                   openapi_url=None, docs_url=None, redoc_url=None)

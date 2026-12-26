@@ -67,7 +67,9 @@ export default {
                 <section v-else-if="defaultKeyState==='disabled'" class="rd-setup-panel">
                   <p class="rd-panel-label">Your API key</p>
                   <p class="rd-token-help">This team's Default key is disabled, so it is hidden and cannot be used.</p>
-                  <button class="btn sm" @click="enableDefaultKey" :disabled="keyBusy">{{keyBusy?'…':'Enable key'}}</button>
+                  <button v-if="canAdmin && defaultKeyId" class="btn sm" @click="enableDefaultKey" :disabled="keyBusy">{{keyBusy?'…':'Enable key'}}</button>
+                  <p v-else-if="!canAdmin" class="rd-token-help">Ask a team admin to enable it in Team &gt; API Keys.</p>
+                  <p v-if="keyErr" role="alert" class="banner">{{keyErr}}</p>
                 </section>
                 </template>
                 <section v-if="startStage" class="rd-setup-panel rd-agent-status" :class="'is-'+startStage" role="status" aria-live="polite">

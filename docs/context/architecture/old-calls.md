@@ -106,6 +106,11 @@ on any difference or failed read.
 The background jobs that look back at calls read this database only. They have to follow old calls to
 ClickHouse before `TREG_CALLRECORD_RETENTION_DAYS` drops them.
 
+Alembic `0169` leaves the calls it does not copy in `callrecord_legacy`, where no reader looks. It
+refuses unless the copy begins a whole day before the line, since ids and times do not rise in the same
+order and the calls between would be shown by neither side ([deploy](../ops/deploy.md), "Swapping the
+call record table"). The same erasure gap opens then, not only with retention.
+
 ## Readers
 
 - **`GET /activity`** asks for as many old rows as the page lacks. When they cannot be read it still

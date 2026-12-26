@@ -59,9 +59,10 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
 
 - Authentication loads the key first and the live membership second, so disable and revoke take
   effect without touching role, access, cap or billing data. Revoke is permanent.
-- Rotation uses a conditional row update as its cross-process claim, then revokes the old row and
-  links it to one new row; a competing request gets 409 rather than a second replacement. Revoked
-  rows, key events and Activity snapshots stay for audit; none holds a complete secret.
+- Rotation claims the exact state read. A concurrent disable that wins the update makes rotation
+  return 409. Hash-backed rotation revokes the old row and links it to one replacement. Only an
+  active Additional key can rotate. Admins can rotate a disabled Agent key through either route,
+  which records `rotated` on the old key and `enabled` on the active replacement.
 - A signed Default key carries its membership's `default_generation` as `kg`. New rows start at
   a random positive 30-bit value, so each membership gets a fresh starting generation even if
   the team reuses a slug. Rotation increments it in place. Older keys without `kg` match only
@@ -71,13 +72,14 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
   `live_default_key` compares generations. A disabled key returns 401 `disabled key` even
   for an older generation. A missing membership or row, a revoked key or a stale generation
   on an active key returns 401 `revoked key`. Neither refusal updates `last_used_at`.
-- Only a person can rotate their own active Default key. Enabling a disabled Default requires
-  a person with admin or owner access. Additional and Agent keys retain their team permissions.
-  A bootstrap or MCP OAuth bridge token cannot act for the account.
+- Only the assigned person can rotate a Default key. Rotation preserves disablement and signs
+  nothing while disabled. The previous generation stays invalid after an admin or owner signs
+  in as a person and enables the key. Bootstrap and MCP OAuth bridge tokens cannot act for the account.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
-  a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write. `GET /auth/me` records managed key use this way too. Browser sessions, bootstrap tokens
-  and MCP OAuth bridge tokens leave last use untouched.
+  a best-effort background update. Rotation clears it atomically with the generation change.
+  Both the throttle and the update use the key id and generation captured at authentication,
+  including when a key rotates itself. `GET /auth/me` also records managed key use. Browser
+  sessions, bootstrap tokens and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.

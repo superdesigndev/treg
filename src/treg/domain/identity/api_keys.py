@@ -10,6 +10,7 @@ import asyncio
 import logging
 import secrets
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 
 from sqlalchemy import or_, update
@@ -20,7 +21,6 @@ from sqlmodel import select
 from ... import crypto
 from . import session as identity_session
 from .emails import is_agent_email, is_machine_email
-from ...infra.db import background_session_maker
 from ...models import ApiKey, ApiKeyEvent, Membership, User
 from ...timeutil import utcnow_naive
 
@@ -33,12 +33,11 @@ DISABLED = "disabled"
 REVOKED = "revoked"
 
 # Last-used time is display metadata, not an authentication authority. Never update the key row in
-# the authentication transaction. One process schedules at most one best-effort write for a key in
-# this window, and the database predicate protects the same bound across processes.
+# the authentication transaction. Throttle successful writes per generation, also across processes.
 _LAST_USED_INTERVAL = timedelta(minutes=5)
 _LAST_USED_CACHE_MAX = 4096
 _LAST_USED_WRITERS = 1
-_last_used_claims: OrderedDict[int, datetime] = OrderedDict()
+_last_used_claims: OrderedDict[tuple[int, int], datetime] = OrderedDict()
 _last_used_tasks: set[asyncio.Task] = set()
 _last_used_gate: tuple[asyncio.AbstractEventLoop, asyncio.Semaphore] | None = None
 
@@ -192,11 +191,12 @@ async def _claim_rotation(db: AsyncSession, old: ApiKey, now: datetime) -> None:
     and then returns rowcount 0. SQLite can instead report a busy write; that is also a controlled
     conflict for this operation.
     """
+    observed_state = old.state
     try:
         result = await db.execute(
             update(ApiKey).where(
                 ApiKey.id == old.id,
-                ApiKey.state.in_((ACTIVE, DISABLED)),
+                ApiKey.state == observed_state,
                 ApiKey.replacement_key_id.is_(None),
             ).values(state=REVOKED, revoked_at=now, deleted_at=now)
             .execution_options(synchronize_session=False)
@@ -226,9 +226,9 @@ async def rotate_agent_key(
     old = await active_agent_key(db, membership.id)
     if expected_key_id is not None and (old is None or old.id != expected_key_id):
         raise RotationConflict
-    now = utcnow_naive()
+    was_disabled = old is not None and old.state == DISABLED
     if old is not None:
-        await _claim_rotation(db, old, now)
+        await _claim_rotation(db, old, utcnow_naive())
         audit_event(db, old, actor_email, "rotated")
     secret, prefix, key_hash = mint_secret()
     new = ApiKey(
@@ -248,6 +248,8 @@ async def rotate_agent_key(
     if old is not None:
         old.replacement_key_id = new.id
     audit_event(db, new, actor_email, "created" if old is None else "rotation_replacement_created")
+    if was_disabled:
+        audit_event(db, new, actor_email, "enabled")
     membership.token_hash = key_hash  # compatibility column during the staged migration
     return secret, new
 
@@ -260,7 +262,7 @@ async def rotate_human_key(
     sso_org_id: int | None = None,
 ) -> tuple[str, ApiKey]:
     """Atomically rotate one additional human key and return its one-time replacement secret."""
-    if old.kind != ADDITIONAL_KIND:
+    if old.kind != ADDITIONAL_KIND or old.state != ACTIVE:
         raise RotationConflict
     await _claim_rotation(db, old, utcnow_naive())
     audit_event(db, old, actor_email, "rotated")
@@ -286,7 +288,8 @@ async def rotate_human_key(
 
 async def rotate_default_generation(db: AsyncSession, key: ApiKey, *, actor_email: str) -> int:
     """Atomically invalidate one signed Default token without creating another key row."""
-    if key.kind != DEFAULT_KIND or key.state != ACTIVE:
+    observed_state = key.state
+    if key.kind != DEFAULT_KIND or observed_state not in (ACTIVE, DISABLED):
         raise RotationConflict
     generation = key.default_generation
     try:
@@ -294,10 +297,9 @@ async def rotate_default_generation(db: AsyncSession, key: ApiKey, *, actor_emai
             update(ApiKey).where(
                 ApiKey.id == key.id,
                 ApiKey.kind == DEFAULT_KIND,
-                ApiKey.state == ACTIVE,
+                ApiKey.state == observed_state,
                 ApiKey.default_generation == generation,
-            ).values(default_generation=generation + 1)
-            .execution_options(synchronize_session=False)
+            ).values(default_generation=generation + 1, last_used_at=None)
         )
     except OperationalError as exc:
         detail = str(exc).lower()
@@ -306,7 +308,6 @@ async def rotate_default_generation(db: AsyncSession, key: ApiKey, *, actor_emai
         raise
     if result.rowcount != 1:
         raise RotationConflict
-    key.default_generation = generation + 1
     audit_event(db, key, actor_email, "default_key_rotated")
     return key.default_generation
 
@@ -369,59 +370,85 @@ def _writer_gate() -> asyncio.Semaphore:
     return _last_used_gate[1]
 
 
-async def _write_last_used(key_id: int, seen_at: datetime) -> bool:
-    """Conditionally persist display metadata on the background pool.
+LastUsedWriter = Callable[[int, int, datetime], Awaitable[bool]]
+_write_last_used: LastUsedWriter | None = None
 
-    A failed best-effort write must not change an authentication result. Returning ``False`` lets
-    the scheduler release its in-process throttle claim so a later request can retry.
-    """
+
+def configure_last_used_writer(writer: LastUsedWriter) -> None:
+    global _write_last_used
+    _write_last_used = writer
+
+
+async def record_last_used(db: AsyncSession, key_id: int, generation: int, seen_at: datetime) -> bool:
+    await db.execute(
+        update(ApiKey).where(
+            ApiKey.id == key_id,
+            ApiKey.default_generation == generation,
+            or_(
+                ApiKey.last_used_at.is_(None),
+                ApiKey.last_used_at < seen_at - _LAST_USED_INTERVAL,
+            ),
+        ).values(last_used_at=seen_at)
+    )
+    return True
+
+
+def _release_claim(claim: tuple[int, int], seen_at: datetime) -> None:
+    if _last_used_claims.get(claim) is seen_at:
+        del _last_used_claims[claim]
+
+
+async def _run_last_used(claim: tuple[int, int], seen_at: datetime) -> None:
+    written = False
     try:
         async with _writer_gate():
-            async with background_session_maker() as db:
-                await db.execute(
-                    update(ApiKey).where(
-                        ApiKey.id == key_id,
-                        or_(
-                            ApiKey.last_used_at.is_(None),
-                            ApiKey.last_used_at < seen_at - _LAST_USED_INTERVAL,
-                        ),
-                    ).values(last_used_at=seen_at)
-                )
-                await db.commit()
-                return True
+            if _write_last_used is not None:
+                written = await _write_last_used(*claim, seen_at)
     except Exception as exc:  # noqa: BLE001 - optional metadata must not fail authentication
         logging.getLogger("treg").warning(
-            "managed-key last-used update failed for key %s: %s", key_id, exc,
+            "managed-key last-used update failed for key %s: %s", claim[0], exc,
         )
-        return False
+    finally:
+        if not written:
+            _release_claim(claim, seen_at)
 
 
-async def _run_last_used(key_id: int, seen_at: datetime) -> None:
-    await _write_last_used(key_id, seen_at)
-
-
-def touch(key: ApiKey | None, now: datetime | None = None) -> None:
-    """Schedule a bounded, throttled last-used update after authentication has committed."""
+def last_used_snapshot(key: ApiKey | None) -> tuple[int, int, datetime | None] | None:
     if key is None or key.id is None:
+        return None
+    return key.id, key.default_generation, key.last_used_at
+
+
+def touch(usage: tuple[int, int, datetime | None] | None, now: datetime | None = None) -> None:
+    """Schedule a bounded, throttled last-used update after authentication has committed."""
+    if usage is None or _write_last_used is None:
         return
+    key_id, generation, last_used_at = usage
+    claim = (key_id, generation)
     seen_at = now or utcnow_naive()
     cutoff = seen_at - _LAST_USED_INTERVAL
-    if key.last_used_at is not None and key.last_used_at >= cutoff:
+    if last_used_at is not None and last_used_at >= cutoff:
         return
-    claimed_at = _last_used_claims.get(key.id)
+    claimed_at = _last_used_claims.get(claim)
     if claimed_at is not None and claimed_at >= cutoff:
         return
-    _last_used_claims[key.id] = seen_at
-    _last_used_claims.move_to_end(key.id)
+    _last_used_claims[claim] = seen_at
+    _last_used_claims.move_to_end(claim)
     while len(_last_used_claims) > _LAST_USED_CACHE_MAX:
         _last_used_claims.popitem(last=False)
     try:
-        task = asyncio.create_task(_run_last_used(key.id, seen_at))
+        task = asyncio.create_task(_run_last_used(claim, seen_at))
     except RuntimeError:
-        _last_used_claims.pop(key.id, None)
+        _release_claim(claim, seen_at)
         return
+
+    def done(task: asyncio.Task) -> None:
+        _last_used_tasks.discard(task)
+        if task.cancelled():  # Cancellation can precede the coroutine's first step.
+            _release_claim(claim, seen_at)
+
     _last_used_tasks.add(task)
-    task.add_done_callback(_last_used_tasks.discard)
+    task.add_done_callback(done)
 
 
 async def drain_last_used() -> None:

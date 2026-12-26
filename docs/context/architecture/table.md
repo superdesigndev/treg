@@ -83,9 +83,10 @@ client, so an MCP token never works here and this token never works on MCP.
 - **The grant is the person's, not one team's.** The consent page (`routers.auth._sheets_consent_page`)
   has no team picker; the token carries the person's first team as a default, and each request picks
   a team with `X-Treg-Org`, checked as a key is (membership, role, suspension; kept a minute by
-  [the caller cache](multi-tenancy.md#the-caller-cache)). A
-  refresh whose default team the person left moves the default to another of their teams; only
-  leaving every team ends the grant. `GET /table-account` lists every team the OAuth sign-in may use
+  [the caller cache](multi-tenancy.md#the-caller-cache)). Losing the default membership moves the
+  grant to the first remaining active team allowed by the original sign-in, in membership order.
+  If none qualifies, the grant ends. Refresh applies the same rule to a missing membership.
+  `GET /table-account` lists every team the OAuth sign-in may use
   (respecting SSO scope and required SSO), or the key's one team with a team key.
 
 Lifetimes and refresh rotation are the MCP ones (`mcp_oauth.ACCESS_TTL_SECONDS`, `REFRESH_TTL_S`).

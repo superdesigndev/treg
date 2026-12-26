@@ -315,7 +315,6 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
-    mcp_call_projection_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
     mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
@@ -1451,6 +1450,10 @@ class Settings(BaseSettings):
 
     mcp_skills_enabled: bool = False
 
+    # The index of a public skill site (`https://<host>/skills/index.json`). Set, `catalog search`
+    # may name one of its skills, `catalog get <skill>` reads it, and `/catalog/skills` lists them.
+    public_skills_url: str = ""
+
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
     # engineer is testing the protocol end to end.
@@ -1573,8 +1576,6 @@ class Settings(BaseSettings):
     tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
     hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
-    # The share of `mcp_tools_list_served` events sent.
-    mcp_tools_list_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
     mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
@@ -2036,6 +2037,11 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The From, on another domain, of a sign-in code asked for again while the last one is unused: a
+    # block on `email_from`'s domain then cannot stop sign-in. Empty = `email_from` every time. The
+    # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
+    otp_retry_from: str = ""
+    otp_retry_resend_api_key: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the

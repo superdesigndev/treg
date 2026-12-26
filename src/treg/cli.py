@@ -5999,6 +5999,9 @@ def _catalog_get(endpoint_id: str, cfg, *, limit: int | None = None) -> None:
     if r.status_code != 200:
         _fail_response(r)
     body = r.json()
+    if skill := body.get("skill"):
+        print(catalog_views.skill_text(skill), end="")
+        return
     e = body["endpoint"]
     if e.get("kind") == "hub":
         _emit(catalog_views.head(e) | catalog_views.hub(e))

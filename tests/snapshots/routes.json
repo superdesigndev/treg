@@ -95,6 +95,15 @@
       "GET",
       "HEAD"
     ],
+    "name": "catalog_skills",
+    "path": "/catalog/skills"
+  },
+  {
+    "kind": "APIRoute",
+    "methods": [
+      "GET",
+      "HEAD"
+    ],
     "name": "catalog_find",
     "path": "/catalog/find"
   },

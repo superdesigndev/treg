@@ -139,7 +139,97 @@ document.addEventListener('DOMContentLoaded', () => {
   const error = modal?.querySelector('#em-err');
   const codeButton = modal?.querySelector('#em-btn1');
   const provider = modal?.querySelector('a[href="/auth/github"], a[href="/auth/google"]');
-  if (!email || !emailStep || !codeStep || !error || !codeButton || !provider) return;
+  if (!email || !emailStep || !codeStep || !error || !codeButton) return;
+
+  const codeInput = codeStep.querySelector('#em-code');
+  const resend = document.createElement('button');
+  resend.type = 'button';
+  resend.id = 'em-resend';
+  resend.className = codeButton.className;
+  resend.style.cssText = 'width:100%;margin-top:8px';
+  const resendLabel = "Didn't receive the email? Send again";
+  resend.textContent = resendLabel;
+  const resent = document.createElement('div');
+  resent.setAttribute('role', 'status');
+  resent.style.cssText = 'font-size:12px;line-height:1.5;margin-top:8px';
+  codeStep.append(resend, resent);
+  let ticking = 0;
+  const countdown = () => {
+    const until = Date.now() + 30000;
+    clearInterval(ticking);
+    const tick = () => {
+      const left = Math.ceil((until - Date.now()) / 1000);
+      resend.disabled = left > 0;
+      resend.style.opacity = left > 0 ? '.5' : '';
+      resend.textContent = left > 0 ? `Send again in ${left}s` : resendLabel;
+      if (left <= 0) clearInterval(ticking);
+    };
+    ticking = setInterval(tick, 500);
+    tick();
+  };
+  const sentTo = document.createElement('div');
+  sentTo.style.cssText = 'font-size:12px;line-height:1.5;margin:12px 0 8px;overflow-wrap:anywhere';
+  const sentAddress = document.createElement('b');
+  const change = document.createElement('button');
+  change.type = 'button';
+  change.textContent = 'change';
+  change.setAttribute('aria-label', 'Change email');
+  change.style.cssText = 'all:unset;cursor:pointer;text-decoration:underline;text-underline-offset:3px';
+  change.addEventListener('focus', () => { change.style.outline = change.matches(':focus-visible') ? '2px solid' : ''; });
+  change.addEventListener('blur', () => { change.style.outline = ''; });
+  sentTo.append('Code sent to ', sentAddress, ' · ', change);
+  codeStep.prepend(sentTo);
+  const codeButtonLabel = codeButton.textContent;
+  change.addEventListener('click', () => {
+    codeStep.style.display = 'none';
+    emailStep.style.display = '';
+    codeButton.disabled = false;
+    codeButton.textContent = codeButtonLabel;
+    codeInput.value = '';
+    error.textContent = '';
+    resent.textContent = '';
+    email.focus();
+    email.select();
+  });
+  // Each page shows this step itself once it has sent a code.
+  let shown = false;
+  new MutationObserver(() => {
+    const now = codeStep.style.display !== 'none';
+    if (now && !shown) {
+      sentAddress.textContent = email.value.trim();
+      countdown();
+    }
+    shown = now;
+  }).observe(codeStep, {attributes: true, attributeFilter: ['style']});
+  resend.addEventListener('click', async () => {
+    const address = email.value.trim();
+    resend.disabled = true;
+    resend.style.opacity = '.5';
+    resend.textContent = 'Sending…';
+    error.textContent = '';
+    error.style.color = '';
+    resent.textContent = '';
+    try {
+      const captcha_token = window.tregCaptcha ? await window.tregCaptcha.token('email_start') : '';
+      const response = await fetch('/auth/email/start', {
+        method: 'POST', headers: {'content-type': 'application/json'},
+        body: JSON.stringify({email: address, captcha_token}),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail || 'Could not send a new code. Try again.');
+      codeInput.value = data.dev_code || '';
+      resent.textContent = 'New code sent. Check spam too. Only the newest code works.';
+      codeInput.focus();
+      countdown();
+    } catch (cause) {
+      error.textContent = cause.message;
+      resend.textContent = resendLabel;
+      resend.disabled = false;
+      resend.style.opacity = '';
+    }
+  });
+
+  if (!provider) return;
 
   // Put the email code first on every page, while preserving each page's existing
   // email-code, Google, GitHub, captcha and post-login handlers.
