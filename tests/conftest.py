@@ -160,10 +160,13 @@ from fastapi import FastAPI, Request  # noqa: E402
 from fastapi.responses import JSONResponse  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
+from treg.config import Settings, get_settings  # noqa: E402
+
+Settings.model_config["env_file"] = None
+
 from treg import audit  # noqa: E402
 from treg.api import app  # noqa: E402
 from treg import archive  # noqa: E402
-from treg.config import get_settings  # noqa: E402
 from treg.infra.db import reset_db  # noqa: E402
 from treg.domain.identity import api_keys as managed_keys  # noqa: E402
 from treg.application import callers, media as media_app  # noqa: E402

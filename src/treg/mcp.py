@@ -87,6 +87,7 @@ from .application.caller_keys import caller_key
 from . import user_notice
 from .application import call_events as call_events_app
 from .application import tasks as tasks_app
+from .application.call import cost as call_cost
 from .application.call import route_rules as route_rules_app
 from .application.call.evidence import platform_answer_mask
 from .application.call.service import answer_copy_forbidden
@@ -785,6 +786,8 @@ class _LeanSchemaGate:
         tools = [shape(tool) for tool in tools]
         return {**result, "tools": tools} if isinstance(result, dict) else result.model_copy(update={"tools": tools})
 
+
+catalog_store.configure_table_price(call_cost.table_price)
 
 # The catalog's size, quoted in the listing text a human reads in a connector directory. Generated,
 # never typed: see `catalog_store.headline_counts`.
