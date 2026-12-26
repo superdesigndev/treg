@@ -33,11 +33,12 @@ from ...models import Secret
 from ...domain.capacity import marks as capacity_marks
 from ...domain.capacity import rate_observe
 from ...domain.capacity import signatures as capacity_signatures
-from ...domain.capacity.fair_share import NO_SLOT, ShareBusy, fair_share
+from ...domain.capacity.fair_share import NO_SLOT, ShareBusy, Slot, fair_share
 from ...domain.capacity.fair_share import RETRY_AFTER_S as RETRY_AFTER_SHARE_S
 from ...domain.capacity.view import view as capacity_view
 from ...infra.upstream.inflight import RETRY_AFTER_S as RETRY_AFTER_INFLIGHT_S
 from ...infra.upstream.inflight import UpstreamBusy, inflight as upstream_inflight
+from ...infra.upstream.limiter import DEFAULT_MAX_WAIT_MS
 from ...infra.upstream.limiter import limiter as provider_limiter
 from ...infra.upstream.relay import (
     identify_as_treg, readable_encodings_only, relay, scope_shared_idempotency_key, tag_partner, tag_shared_client)
@@ -139,6 +140,9 @@ from ...domain import money as ledger  # noqa: F401 - tests patch the money modu
 
 
 _UNREAD = object()
+# How long a place taken before the reserve may sit unused while the reserve waits (the money
+# queue, a row lock). Past it the place goes back to the line and the call takes one again.
+_IDLE_PLACE_S = 1.0
 
 
 class _ApplicationRequest:
@@ -165,6 +169,22 @@ class _ApplicationRequest:
         self.lease: asyncio.Task | None = None
         self.backpressure = None  # the team's place while it is throttled, released at the end
         self.answered: suppression_rehearse.Answered | None = None
+        self.place = NO_SLOT  # the fair-share place taken before the reserve, until the relay uses it
+        self.place_timer: asyncio.TimerHandle | None = None
+
+    def hold_place(self, slot: Slot) -> None:
+        self.place = slot
+        if slot.held:
+            self.place_timer = asyncio.get_running_loop().call_later(_IDLE_PLACE_S, slot.release)
+
+    def use_place(self) -> Slot:
+        """The place held for this call, now the caller's to release; `NO_SLOT` when there is none
+        or it sat unused for `_IDLE_PLACE_S` and went back."""
+        if self.place_timer is not None:
+            self.place_timer.cancel()
+            self.place_timer = None
+        slot, self.place = self.place, NO_SLOT
+        return slot if slot.held else NO_SLOT
 
 
 _TASK_ANSWER_MAX = 2 * 1024 * 1024
@@ -229,6 +249,7 @@ async def execute_call(context: CallContext, upstream_client: httpx.AsyncClient)
     finally:
         if request.lease is not None:
             request.lease.cancel()
+        request.use_place().release()
         if request.backpressure is not None:
             request.backpressure.release()
         context.idempotency = request.state.idem_claim
@@ -682,6 +703,51 @@ def _gateway_request_failure(exc: httpx.RequestError) -> GatewayFailed:
     return GatewayFailed(
         kind, status_code=502,
         detail=f"upstream request failed: {str(exc) or type(exc).__name__}")
+
+
+def _place_before_money(mk: MarketplaceCall) -> bool:
+    """Whether this metered call takes its fair-share place before its reserve, so a refusal for
+    a full provider moves no money. Not where a stored answer may serve it: that needs no place,
+    and is looked up after the reserve."""
+    if mk.tier != "platform" or get_settings().fair_share_wait_s <= 0:
+        return False
+    if archive.serving() and archive.markable(
+            catalog_store.load().by_id.get(mk.endpoint_id), mk.endpoint_id):
+        return False
+    return capacity_view.concurrency_pool(
+        mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot))[1] > 0
+
+
+async def _share_place(mk: MarketplaceCall, org_id: int, smoothed: list[str]) -> Slot:
+    """Fair share (domain/capacity/fair_share.py): every team shares this account's places; a full
+    provider hands the next free place to the team with the fewest calls in progress. The caller
+    holds the place until the answer is read, and releases it on every path."""
+    # Each of treg's accounts has its own places (`keyslots.capacity_key`).
+    pool, cap = capacity_view.concurrency_pool(
+        mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot))
+    wait_s = get_settings().fair_share_wait_s
+    if not cap or wait_s <= 0:
+        return NO_SLOT
+    try:
+        slot = await fair_share.acquire(
+            keyslots.capacity_key(pool, mk.key_slot), org_id, cap, max_wait_s=wait_s,
+            team_ceiling_percent=get_settings().fair_share_team_ceiling_percent)
+    except ShareBusy as busy:
+        raise GatewayFailed("share_busy", status_code=429, detail={
+            "error": "share_busy", "provider": mk.provider,
+            "endpoint_id": mk.endpoint_id, "active": busy.active,
+            "retry_after_s": RETRY_AFTER_SHARE_S,
+            "message": (
+                f"your team holds its largest share of {mk.provider}'s places; "
+                f"not charged, try again shortly" if busy.reason == "team_ceiling"
+                else f"{mk.provider} is fully used"
+                + (f" and your team already has {busy.active} calls in "
+                   f"progress on it" if busy.active else "")
+                + f"; not charged, try again in {RETRY_AFTER_SHARE_S} s")},
+            retry_after_s=RETRY_AFTER_SHARE_S) from None
+    if slot.waited_ms:
+        smoothed.append(f"share_wait={slot.waited_ms}")
+    return slot
 
 
 def _now_ms() -> int:
@@ -2227,6 +2293,28 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             status=503, note="treg: own account exhausted - trying overflow",
             force_trigger="exhausted", refusal=_exhausted)
 
+    def _audit_unanswered(exc: CallFailure, *, charged_micro: int | None, duration_ms: int) -> None:
+        """The record of a call no provider body answers. treg's own detail is the explanation
+        instead, and it is the one worth keeping: this carries a full provider and refresh,
+        timeout, injection and SSRF 502s."""
+        renderings = _safe_secret_renderings(tool, secrets)
+        _audit(exc.status_code, charged_micro=charged_micro,
+               refused_by="policy" if exc.kind in routed._QUOTA_REFUSALS
+               else "capacity" if exc.kind == "share_busy"
+               else "own_credit" if exc.kind == "own_key_out_of_credit" else None,
+               duration_ms=duration_ms, answered=False, failure=exc,
+               error_request=(
+                   _ERROR_MASKING_FAILED if renderings is None else
+                   _caller_request_snippet(
+                       request.query_params.items,
+                       request.headers.get("content-type", ""),
+                       tool, caller_body, renderings)),
+               error_response=(
+                   _ERROR_MASKING_FAILED if renderings is None else
+                   _redact_snippet(f"treg: {exc.detail}", renderings, _ERROR_RESPONSE_MAX)))
+
+    spaced = False  # smoothed (its rate token spent) before the reserve, not at the relay
+    before_reserve_ms = 0
     # Metered — treg's own money is about to be spent (tier 4's platform key, or a registry OAuth
     # connect on a pay-per-use app), so take the money FIRST. Dispatch admission below releases
     # this hold if a later local check or endpoint quota refuses the call. A sponsored call moves
@@ -2239,19 +2327,47 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # Rendered BEFORE the reserve while `tool` is live. The application closes its reservation
         # session before returning a 402, so refusal evidence cannot rely on a later ORM load.
         refusal_secrets = _safe_secret_renderings(tool, secrets)
-        request.context.finalization = FinalizationState.PENDING
+        unspent = None  # the rate token to give back when the call ends before its relay
         try:
             if request.backpressure is None:
                 request.backpressure = await backpressure_admit(caller.org_id)
+            if _place_before_money(mk):
+                # The place first, then the money: a full provider refuses with no hold opened. The
+                # wait in line holds no connection and no money. Account and rate token as at the
+                # relay: picked together, before the place, so no place is held while smoothing.
+                before_started = _now_ms()
+                keyslots.assign(mk)
+                spaced = True
+                early_rl = keyslots.rate_bucket(mk.provider, mk.endpoint_id, mk.key_slot)
+                try:
+                    if early_rl is not None:
+                        # A wait past the smoother's cap takes no token, so there is none to return.
+                        if provider_limiter.pending_wait_s(*early_rl) * 1000 <= DEFAULT_MAX_WAIT_MS:
+                            unspent = early_rl
+                        if waited := await provider_limiter.acquire(*early_rl):
+                            smoothed.append(f"wait={waited}")
+                    request.hold_place(await _share_place(mk, caller.org_id, smoothed))
+                finally:
+                    before_reserve_ms = _now_ms() - before_started
+            request.context.finalization = FinalizationState.PENDING
             # Before every reserve path: holdless and allowance reserves take no hold to gate on.
             await trial.take_place(mk, caller)
             await _platform_reserve(mk, caller, meta=meta, call_ref=call_ref, allow_holdless=True,
                                     allow_allowance=True, mark_in_flight=bool(idem_key))
             request.context.finalization = FinalizationState.OPEN
+            unspent = None
         except asyncio.CancelledError:
-            await _finish_cancelled_call(request, mk, call_ref)
+            request.use_place().release()
+            # Before the money there is no hold to look for, only the idempotency label.
+            reserving = request.context.finalization is not FinalizationState.NONE
+            await _finish_cancelled_call(request, mk if reserving else None, call_ref)
             raise
         except CallFailure as exc:
+            request.use_place().release()
+            if exc.kind == "share_busy":  # no trial place and no hold yet: nothing to return
+                request.state.call_cost_micro = 0
+                _audit_unanswered(exc, charged_micro=0, duration_ms=before_reserve_ms)
+                raise
             # A call refused for MONEY (402 empty balance / 429 daily cap) must appear in the activity
             # feed, charged 0. Keep the detail: every 429 maps to `cap`, which covers a member call cap, a
             # tag call or spend cap, the platform ceiling, a trial allowance and a demo-IP limit, and only
@@ -2273,9 +2389,13 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             raise
         except Exception:
             # Infrastructure trouble (a pool checkout timeout, a dropped connection): nothing was
-            # sent, so the trial place goes back and the original error propagates.
+            # sent, so the places go back and the original error propagates.
+            request.use_place().release()
             await trial.finish_place(mk, keep=False)
             raise
+        finally:
+            if unspent is not None:
+                provider_limiter.refund(*unspent)
     body = b""
     cut: suppression_answer.Checked | None = None  # the answer without the opted-out rows, when any went
     task_answer: bytes | None = None
@@ -2283,7 +2403,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
     response: UpstreamResponse | None = None
     sent = False   # the request left for the provider: a cancel from here on may follow its effect
     own_credit_key = None
-    started = _now_ms()
+    started = _now_ms() - before_reserve_ms  # the wait in line counts wherever it was spent
     try:
         # treg keeps oauth tokens fresh: refresh in place if stale, before injecting. Inside the
         # try on purpose — a failed refresh after a reserve must release the hold (502 path below).
@@ -2301,7 +2421,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
         # `tool`/`secrets`/`caller.org` stay usable without a reload.
         await db.commit()
         await _open_credentials(secrets, audit=False)  # a value the refresh just replaced
-        share_slot = NO_SLOT
+        share_slot = request.use_place()
         inflight_slot = None
         rl = None
         try:
@@ -2336,7 +2456,7 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                     upstream_request.raw_headers, catalog_store.load().partner_headers.get(mk.provider),
                     mk.provider, mk.tool))
                 rl = keyslots.rate_bucket(mk.provider, mk.endpoint_id, mk.key_slot)
-                if rl is not None:
+                if rl is not None and not spaced:
                     waited = await provider_limiter.acquire(*rl)
                     if waited:
                         smoothed.append(f"wait={waited}")
@@ -2454,34 +2574,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
                         detail=own_key_credit.refusal(
                             held, provider=mk.provider, endpoint_id=mk.endpoint_id),
                         retry_after_s=held.retry_after_s())
-                share_pool, cap = (capacity_view.concurrency_pool(
-                    mk.provider, mk.endpoint_id, keyslots.capacity_slot(mk.key_slot))
-                                   if platform_tier else ("", 0))
-                if cap and (wait_s := get_settings().fair_share_wait_s) > 0:
-                    # Fair share (domain/capacity/fair_share.py): every team shares this account's
-                    # places; a full provider hands the next free place to the team with the fewest
-                    # calls in progress. Held until the answer is read, released on every path below.
-                    try:
-                        # Each of treg's accounts has its own places (`keyslots.capacity_key`).
-                        share_slot = await fair_share.acquire(
-                            keyslots.capacity_key(share_pool, mk.key_slot), caller.org_id, cap,
-                            max_wait_s=wait_s,
-                            team_ceiling_percent=get_settings().fair_share_team_ceiling_percent)
-                    except ShareBusy as busy:
-                        raise GatewayFailed("share_busy", status_code=429, detail={
-                            "error": "share_busy", "provider": mk.provider,
-                            "endpoint_id": mk.endpoint_id, "active": busy.active,
-                            "retry_after_s": RETRY_AFTER_SHARE_S,
-                            "message": (
-                                f"your team holds its largest share of {mk.provider}'s places; "
-                                f"not charged, try again shortly" if busy.reason == "team_ceiling"
-                                else f"{mk.provider} is fully used"
-                                + (f" and your team already has {busy.active} calls in "
-                                   f"progress on it" if busy.active else "")
-                                + f"; not charged, try again in {RETRY_AFTER_SHARE_S} s")},
-                            retry_after_s=RETRY_AFTER_SHARE_S) from None
-                    if share_slot.waited_ms:
-                        smoothed.append(f"share_wait={share_slot.waited_ms}")
+                if platform_tier and not share_slot.held:
+                    share_slot = await _share_place(mk, caller.org_id, smoothed)
                 if mk is not None:
                     try:
                         inflight_slot = upstream_inflight.acquire(
@@ -2769,23 +2863,8 @@ async def _execute_call(request: _ApplicationRequest, upstream_client: httpx.Asy
             return await _serve_overflow_instead(
                 status=429, note="treg: provider rate window full", force_trigger="burst",
                 refusal=lambda: rate_refusal, keep_refusal=True)
-        # No provider body exists on this branch. treg's own detail is the explanation instead, and
-        # it is the one worth keeping: this branch carries refresh, timeout, injection and SSRF 502s.
-        _renderings = _safe_secret_renderings(tool, secrets)
-        _audit(exc.status_code, charged_micro=0 if metered or free_poll else None,
-               refused_by="policy" if exc.kind in routed._QUOTA_REFUSALS
-               else "capacity" if exc.kind == "share_busy"
-               else "own_credit" if exc.kind == "own_key_out_of_credit" else None,
-               duration_ms=_now_ms() - started, answered=False, failure=exc,
-               error_request=(
-                   _ERROR_MASKING_FAILED if _renderings is None else
-                   _caller_request_snippet(
-                       request.query_params.items,
-                       request.headers.get("content-type", ""),
-                       tool, caller_body, _renderings)),
-               error_response=(
-                   _ERROR_MASKING_FAILED if _renderings is None else
-                   _redact_snippet(f"treg: {exc.detail}", _renderings, _ERROR_RESPONSE_MAX)))
+        _audit_unanswered(exc, charged_micro=0 if metered or free_poll else None,
+                          duration_ms=_now_ms() - started)
         if (exc.kind == "own_key_out_of_credit"
                 and _own_key_fallback_due(request, mk, exc.status_code, caller_body_read,
                                           account_out=True)

@@ -18,8 +18,9 @@ The rule is max-min fairness on the places, and it never leaves a place empty wh
    fewest-first choice is per process, so this ceiling is what keeps a light team's place free
    across processes.
 
-DB-free on purpose, like the rate limiter (infra/upstream/limiter.py): it runs after the DB phase
-ended and before the relay. The line and the fewest-first choice are per process. With the shared
+DB-free on purpose, like the rate limiter (infra/upstream/limiter.py): a call waits here with no
+database session open, before its reserve where no stored answer may serve it, else right before the
+relay. The line and the fewest-first choice are per process. With the shared
 store configured (infra/provider_concurrency.py) the `cap` is per account across every process:
 every call queues, and each process asks the store for places on the account's behalf, as many at
 once as it has free places and waiting calls (one at a time, with backoff, after the store said the
@@ -183,6 +184,10 @@ class Slot:
         self._gate, self._provider, self._team, self.waited_ms = gate, provider, team, waited_ms
         self.lease = lease
         self.team_lease: provider_concurrency.Lease | None = None
+
+    @property
+    def held(self) -> bool:
+        return self._gate is not None
 
     def release(self) -> None:
         if self.team_lease is not None:

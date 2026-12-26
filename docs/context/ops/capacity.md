@@ -29,6 +29,7 @@ sources:
   - tests/test_capacity_smoothing.py
   - src/treg/domain/capacity/fair_share.py
   - tests/test_capacity_fair_share.py
+  - tests/test_place_before_money.py
   - src/treg/infra/provider_concurrency.py
   - tests/test_provider_concurrency_redis.py
   - src/treg/domain/capacity/rate_observe.py
@@ -222,7 +223,7 @@ the `_CONCURRENCY` default, per account; a failed read keeps the last reading, a
 `STALE_AFTER` gives way to the default. An endpoint family with its own
 allowance (`_ENDPOINT_CONCURRENCY`: a name, a limit and its endpoints) has its own places, which
 replace the provider's for those endpoints and do not draw from them. `fair_share.py` applies max-min fairness
-on those places, DB-free, after the DB phase and around the relay (platform tier only):
+on those places, DB-free, with no session open (platform tier only):
 
 1. A free place with no one waiting is taken at once.
 2. When every place is taken the call waits in one line; each freed place goes to the waiting call
@@ -231,9 +232,26 @@ on those places, DB-free, after the DB phase and around the relay (platform tier
 3. After `fair_share_wait_s` (0 turns the gate off) the call leaves as the typed `share_busy` 429,
    not charged. A routed job reads it as a child error and asks its next provider.
 
-The place is held until the answer is read and released in the relay block's `finally` on every
-path; a streamed free answer releases when the relay block ends. A wait shows in `X-Treg-Smoothed`
-as `share_wait=<ms>`.
+The place comes before the money. A metered call picks its account, spends its rate token and takes
+its place (`service._share_place`) before the reserve, so a `share_busy` refusal opens no hold and
+writes nothing to the ledger; only the call record is written. The exception is an endpoint a
+stored answer may serve (`service._place_before_money`: the archive serves and the row is
+`archive.markable`): a stored answer needs no place and is looked up after the reserve, so there,
+and on a call that reserves nothing, the place is taken right before the relay and a refusal
+releases the hold.
+
+The wait in line stays: every place that frees goes to a waiting call, so a call that waits often
+gets one, and nothing this process knows says beforehand that it will not. It sees its own line
+and its own hand-outs, not the other processes' lines or when a running call will end. Only the
+team ceiling (below) is certain, and it refuses at once.
+
+A place taken before the reserve is bounded: one still unused after `service._IDLE_PLACE_S` (a
+reserve queued on the team's balance) goes back to the line, and the call takes one again before
+its relay. `_ApplicationRequest.use_place` hands the place to the relay block, whose `finally`
+releases it once the answer is read; a reserve that refuses, fails or is cancelled returns it with
+the unspent rate token, and `execute_call` returns whatever is left. A streamed free answer releases
+when the relay block ends. A wait shows in `X-Treg-Smoothed` as `share_wait=<ms>` and counts in the
+call's `duration_ms`.
 
 The line is per process; the cap is per account across processes. With `TREG_KV_URL` set each
 process asks the shared store for places (`infra/provider_concurrency.py`, one Redis sorted set per

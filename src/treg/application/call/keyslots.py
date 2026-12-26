@@ -10,7 +10,8 @@ A provider can sit behind several treg-owned accounts (`TREG_PLATFORM_ACCOUNTS`,
    rotate per provider. Only the accounts that serve the endpoint count (`serving`): an account
    that lists its endpoints serves those alone, and an endpoint no account lists is served by the
    accounts without a list. A provider that issues one key per product is configured this way. An account the sweep read below its drain mark is passed over while another
-   is not. This one is chosen right before the relay, not during resolution, so the choice and the
+   is not. This one is chosen right before the relay (or before the reserve, by a call that takes
+   its fair-share place there), not during resolution, so the choice and the
    token it takes happen in one step.
 
 The primary account's credentials are the deployment's own fields, so a call on it carries no

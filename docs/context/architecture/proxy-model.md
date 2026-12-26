@@ -964,7 +964,9 @@ refusal (the shared rate window in [capacity](../ops/capacity.md) is the refusin
 1. **Spacer** (`infra/upstream/limiter.py`): one call per `window_s / limit` per bucket, a token
    bucket of capacity one, because a burst of `limit` at t=0 is legal for a classic bucket and
    exactly what a sliding-window provider 429s. A call waits at most `DEFAULT_MAX_WAIT_MS`, then
-   proceeds; the hold is placed, so the org pays latency, never money. The limit comes from
+   proceeds: the org pays latency, never money. A call that takes its fair-share place before its
+   reserve ([capacity](../ops/capacity.md)) spends its token just before that place, and gets it back
+   when it is refused there or by the reserve. The limit comes from
    `view.rate_limit` (`CapacityPolicy.rate_limit`); an endpoint with its own upstream allowance
    (`policy._ENDPOINT_RATE_LIMITS`, `view.rate_bucket`) is its own bucket, as is a family of
    endpoints that share one (`policy._ENDPOINT_RATE_FAMILIES`) and each non-primary account. In-process because its wait needs no round trip, so each replica adds its own

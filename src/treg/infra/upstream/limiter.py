@@ -3,11 +3,11 @@
 Burst-429s on tier 4 (leadsforge 27% of calls, crustdata 34%, leadmagic bursting to 26 req/s
 against a 300/min limit) are self-inflicted concurrency, not capacity: many callers sharing one
 key. A call that would exceed the provider's published rate waits — briefly, bounded — instead of
-being relayed into a 429 the caller cannot fix. The hold is already placed, so the wait costs the
-org latency, never money; beyond `max_wait_ms` the call proceeds as today (no refusal here, ever).
+being relayed into a 429 the caller cannot fix. The wait costs the org latency, never money;
+beyond `max_wait_ms` the call proceeds as today (no refusal here, ever).
 
-In-process and DB-free on purpose: this runs between "DB phase ended" and the relay, where the
-call must hold no connection, and its wait needs no round trip. Each replica adds its own
+In-process and DB-free on purpose: the call holds no connection here (right before the relay, or
+before its reserve when it takes a fair-share place there), and its wait needs no round trip. Each replica adds its own
 allowance; the shared window (domain/capacity/rate_observe.py) is what holds the declared rate
 across replicas.
 """

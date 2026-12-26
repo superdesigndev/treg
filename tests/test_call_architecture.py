@@ -161,9 +161,10 @@ _DATAPLANE_DERIVED_WRITES = {
         (money.reserve_in_transaction, "MemberSpend"),
     ),
     # A platform call holds a renewed lease on the provider account's shared concurrency places
-    # (Redis, after the DB phase ended) until its answer is read; expiry frees a crashed holder's.
+    # (Redis, with no session open; taken before the reserve where no stored answer can serve the
+    # call) until its answer is read; expiry frees a crashed holder's.
     "provider_concurrency_lease": (
-        (service._execute_call, "fair_share.acquire"),
+        (service._share_place, "fair_share.acquire"),
         (fair_share._Pool._ask, "provider_concurrency.try_acquire"),
         (provider_concurrency.try_acquire_slot, "store.acquire_slot"),
         (provider_concurrency.Lease._renew, "self.store.renew_slot"),
@@ -523,7 +524,7 @@ _EXPECTED_DERIVED_WRITE_SITES = {
      "provider_resources.rename"),
     ("application/call/service.py", "_apply_managed_resource_result",
      "provider_resources.tombstone"),
-    ("application/call/service.py", "_execute_call", "fair_share.acquire"),
+    ("application/call/service.py", "_share_place", "fair_share.acquire"),
     ("domain/capacity/fair_share.py", "_ask", "provider_concurrency.try_acquire"),
     ("domain/capacity/fair_share.py", "_team_place", "provider_concurrency.try_acquire"),
     ("infra/provider_concurrency.py", "try_acquire_slot", "store.acquire_slot"),
