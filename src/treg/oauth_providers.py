@@ -1460,6 +1460,31 @@ HUNTER = OAuthProvider(
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
 )
 
+KATASEND = OAuthProvider(
+    service="katasend",
+    display_name="Kata Send",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Kata Send API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://katasend.com/signup",
+    setup_action_label="Get your Kata Send API key",
+    setup_steps=(
+        "Sign up at Kata Send and open Connect.",
+        "Copy your API key.",
+    ),
+    setup_note="Each email sent is billed; the account check and reading replies are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Send one-to-one emails from warmed mailboxes, read the replies and answer them.",
+    base_url="https://api.katasend.com/v1",
+    docs_url="https://katasend.com/docs/email-api",
+    probe_path="/account",  # free; an invalid key gets a 401 here
+)
+
 DANSUGC = OAuthProvider(
     service="dansugc",
     display_name="DansUGC",
@@ -5101,7 +5126,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         GOOGLE_ADS, YOUTUBE,
         LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, KATASEND, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
         TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
         OPENROUTER, NAREV,
