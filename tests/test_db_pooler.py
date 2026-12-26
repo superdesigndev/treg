@@ -57,7 +57,7 @@ async def test_the_api_pool_takes_its_own_url_and_session_work_stays_direct(load
     assert module._db_url == DIRECT
     assert module._engine.sync_engine in money_trace._pooled_engines
     assert not module._engine.sync_engine.pool._pre_ping, "the checkout round trip replaces it"
-    assert module._admin_engine.sync_engine.pool._pre_ping
+    assert not module._admin_engine.sync_engine.pool._pre_ping, "tested by `_test_unless_just_used`"
 
     with caplog.at_level(logging.INFO, logger="treg"):
         module.log_connection_budget()

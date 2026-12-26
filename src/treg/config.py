@@ -577,6 +577,9 @@ class Settings(BaseSettings):
     # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
     # them (`infra.db.trim_idle_connections`). 0 keeps them open.
     db_pool_idle_s: float = Field(default=15.0, ge=0)
+    # Seconds after its last clean use during which a direct pool hands a connection out without
+    # testing it first (`infra.db._test_unless_just_used`). 0 tests on every checkout.
+    db_test_idle_s: float = Field(default=0.5, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is

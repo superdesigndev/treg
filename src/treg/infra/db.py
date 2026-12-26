@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import select as os_select
+import time
 from collections import deque
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -16,7 +18,7 @@ from asyncpg.exceptions import (CannotConnectNowError, ConnectionDoesNotExistErr
                                TooManyConnectionsError)
 from asyncpg.exceptions import InterfaceError as AsyncpgInterfaceError
 from sqlalchemy import Engine, bindparam, event, exists, inspect, literal, select, text, union_all
-from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, DisconnectionError, InterfaceError, InvalidatePoolError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.engine import make_url
@@ -28,7 +30,7 @@ from ..config import get_settings
 from . import money_trace
 
 # `expire_on_commit=False` so objects stay usable after commit without a reload round-trip.
-# On a real (non-SQLite) DB, add production pool hygiene: pre-ping to drop dead connections
+# On a real (non-SQLite) DB, add production pool hygiene: test a connection before it is handed out
 # (Postgres/PgBouncer close idle ones, otherwise a post-idle request 500s) and a recycle window,
 # sized against the relay's concurrency so bursts don't starve the pool and time out.
 _db_url = get_settings().database_url
@@ -311,6 +313,77 @@ def _wait_for_a_server_on_checkout(engine) -> None:
             raise DisconnectionError(str(exc)) from exc
 
 
+def _nothing_from_the_server(dbapi_connection) -> bool:
+    """True when the connection is open and its socket holds nothing unread. A server that ends an
+    idle session sends an error and closes the socket, both readable here at once, even when the
+    event loop has not come round to them. No I/O. Whatever stops the look (Windows has no
+    `select.poll`) answers False, so the connection is tested."""
+    try:
+        driver = dbapi_connection.driver_connection
+        transport = driver._transport
+        if driver.is_closed() or transport.is_closing():
+            return False
+        waiting = os_select.poll()
+        waiting.register(transport.get_extra_info("socket").fileno(), os_select.POLLIN)
+        return not waiting.poll(0)
+    except Exception:  # noqa: BLE001 - not known quiet, so test it
+        return False
+
+
+# Keys of a pooled connection's `info`, which SQLAlchemy clears when it opens a replacement.
+_LAST_GOOD_USE = "treg_last_good_use"   # monotonic time of the connect or of the last clean return
+_STATEMENTS_OK = "treg_statements_ok"   # this checkout: absent = none ran, False = one failed
+
+
+def _test_unless_just_used(engine, window_s: float) -> None:
+    """Pre-ping a connection on checkout (three round trips with asyncpg) only when it has not
+    proved itself within `window_s`: opened, or returned to the pool after statements that all
+    succeeded. A checkout that ran no statement proves nothing and leaves the time as it was.
+
+    A connection lost to an error ends the trust in every connection of the pool: each is tested
+    once before its own next clean return counts again, so nothing stays off after a recovery. A
+    failed test invalidates the whole pool, as SQLAlchemy's own pre-ping does."""
+    sync_engine = engine.sync_engine
+    lost_at = float("-inf")
+
+    @event.listens_for(sync_engine, "connect")
+    def opened(_dbapi_connection, record) -> None:
+        record.info[_LAST_GOOD_USE] = time.monotonic()
+
+    @event.listens_for(sync_engine, "after_cursor_execute")
+    def succeeded(connection, *_statement) -> None:
+        connection.info.setdefault(_STATEMENTS_OK, True)
+
+    @event.listens_for(sync_engine, "handle_error")
+    def failed(context) -> None:
+        connection = context.connection   # None for a pre-ping or a refused connect
+        if connection is not None and not connection.closed and not connection.invalidated:
+            connection.info[_STATEMENTS_OK] = False
+
+    @event.listens_for(sync_engine, "invalidate")
+    def lost(_dbapi_connection, _record, exception) -> None:
+        nonlocal lost_at
+        if isinstance(exception, Exception):   # a cancelled request says nothing about the server
+            lost_at = time.monotonic()
+
+    @event.listens_for(sync_engine, "checkin")
+    def returned(dbapi_connection, record) -> None:
+        all_succeeded = record.info.pop(_STATEMENTS_OK, None)
+        if dbapi_connection is None or all_succeeded is False:
+            record.info.pop(_LAST_GOOD_USE, None)
+        elif all_succeeded:
+            record.info[_LAST_GOOD_USE] = time.monotonic()
+
+    @event.listens_for(sync_engine, "checkout")
+    def test_unless_just_used(dbapi_connection, record, _proxy) -> None:
+        good = record.info.get(_LAST_GOOD_USE)
+        if (good is not None and good > lost_at and time.monotonic() - good < window_s
+                and _nothing_from_the_server(dbapi_connection)):
+            return
+        if not sync_engine.dialect._do_ping_w_event(dbapi_connection):
+            raise InvalidatePoolError()
+
+
 def _application_name(connection: str, pooled: bool = False) -> str:
     """The `application_name` of a pool's or a single-use connection's sessions. Through a pooler it
     is the service's alone: PgBouncer sets a server connection's `application_name` again whenever
@@ -328,16 +401,19 @@ def _new_engine(name: str, url: str | None = None):
     500. Slots only bound concurrent DB PHASES, which are milliseconds — a `/call/` holds no
     connection during its upstream round trip (`call_tool` commits before `relay()`).
 
-    A pool that `_pooler_urls` routes through a pooler waits for a server on checkout instead of
-    pre-pinging (`_wait_for_a_server_on_checkout`)."""
+    A direct pool tests a connection on checkout unless it was used within `db_test_idle_s`
+    (`_test_unless_just_used`); 0 is SQLAlchemy's pre-ping on every checkout. A pool that
+    `_pooler_urls` routes through a pooler waits for a server on every checkout instead
+    (`_wait_for_a_server_on_checkout`): a recent use does not say that a server is free now."""
     spec = POOL_SPECS[name]
     pooled = url is None and name in _pooler_urls
     db_url = url or _pooler_urls.get(name) or _db_url
     kwargs: dict = {"future": True}
     is_sqlite = db_url.startswith("sqlite")
+    test_idle_s = 0 if is_sqlite or pooled else get_settings().db_test_idle_s
     if not is_sqlite:
         kwargs.update(
-            pool_pre_ping=not pooled, pool_recycle=300, pool_timeout=_POOL_TIMEOUT_S,
+            pool_pre_ping=not pooled and not test_idle_s, pool_recycle=300, pool_timeout=_POOL_TIMEOUT_S,
             pool_size=spec["pool_size"], max_overflow=spec["max_overflow"],
             poolclass=_TrimmedPool,
         )
@@ -356,6 +432,8 @@ def _new_engine(name: str, url: str | None = None):
     money_trace.install_engine(engine.sync_engine, pool_name=name, pooled=pooled)
     if pooled:
         _wait_for_a_server_on_checkout(engine)
+    if test_idle_s:
+        _test_unless_just_used(engine, test_idle_s)
     if is_sqlite and name != "read":
         # SQLite's default journal makes a commit wait for every open read and blocks new reads
         # meanwhile, up to the 5 s lock timeout ("database is locked"). WAL lets reads and the one

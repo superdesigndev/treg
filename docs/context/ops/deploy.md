@@ -288,6 +288,25 @@ never pass through because SQLAlchemy treats some as unlimited. `bootstrap.pool_
 per-pool peak, capacity and headroom: resize from measurements, one pool at a time. A larger pool
 does not repair a slow scan, lock queue or missing index.
 
+A direct pool tests a connection on checkout (a pre-ping, three round trips with asyncpg) unless it
+was used within `TREG_DB_TEST_IDLE_S` (0.5 by default; 0 tests on every checkout)
+(`_test_unless_just_used`). Used means opened, or returned after statements that all succeeded; a
+failed statement, a cancelled one, an invalidation or a checkout without a statement does not count.
+Before a test is skipped, the connection's socket is looked at without waiting
+(`_nothing_from_the_server`): the end of a session (a terminate, a server restart) is readable
+there, so the connection is tested, found dead and replaced, and the caller sees nothing. Where the
+look is not possible (Windows has no `select.poll`), every checkout is tested. A session whose end
+is still on its way when the connection is handed out gives its caller the plain server error of any
+lost connection, as it does right after a test that passed. The first such error retires every
+connection the pool opened before it, so at most the connections idle at that moment can each fail
+one request; and any connection lost to an error has each other one tested once before the skip
+applies to it again. A money step cut off this way is not sent again: a reserve leaves no hold, a
+settle leaves the hold to `reap_stale_holds`. Keep the time short: a network path that dropped the
+connection may answer with a reset only once something is sent, which no look at the socket can see,
+so a longer time lets more idle connections fail a request each, while a busy process skips nearly
+every test at half a second already. `tests/test_db_recent_connection.py` pins this against a real
+server.
+
 A connection the pool closes or terminates has its socket aborted afterwards if it is still open
 (`_abort_socket_after_close`). asyncpg marks a connection closing before its graceful close waits
 on anything, and its abort does nothing once that mark is set, so a close interrupted by a
@@ -314,8 +333,9 @@ connection is free, for up to its `query_wait_timeout`, and then closes the clie
 which asyncpg reports like any dropped connection. So a pool behind it does not pre-ping: each
 checkout makes one round trip bounded like `pool_timeout`
 (`_wait_for_a_server_on_checkout`), which raises the pool's own `TimeoutError`, hence the same 503,
-when no server is free in time, and replaces a dropped connection as a pre-ping would. On a timeout
-the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
+when no server is free in time, and replaces a dropped connection as a pre-ping would.
+`TREG_DB_TEST_IDLE_S` does not skip it: a recent use does not say that a server is free now. On a
+timeout the connection is terminated, not closed: asyncpg's close waits for the cancel of the queued
 statement, which PgBouncer answers only once a server is free. A statement after the checkout can
 still wait for a server; only `query_wait_timeout` bounds it.
 
