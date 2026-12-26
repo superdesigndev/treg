@@ -39,10 +39,9 @@ DEV_KEYS="$DEV_HOME/dev-keys.env"           # stable dev-only Fernet + session k
 # command string tmux runs. Add a flag to the list to pass it through.
 PASSTHROUGH=""
 # Keys never go here (they would sit in the tmux command line): put them in $DEV_KEYS, which the
-# server sources. The first-run onboarding, for instance, reads TREG_ONBOARDING_TREG_TOKEN,
-# TREG_ONBOARDING_GITHUB_TOKEN and TREG_AI_GATEWAY_API_KEY from there.
-for _v in TREG_HUB_ENABLED TREG_TABLE_ENABLED TREG_TABLE_TEAMS TREG_TABLE_USERS TREG_SHEETS_REDIRECT_URIS \
-          TREG_ONBOARDING_V2 TREG_ONBOARDING_V2_EMAILS TREG_ONBOARDING_TREG_URL; do
+# server sources. The /jev demo, for instance, reads TREG_JEV_TREG_TOKEN and TREG_AI_GATEWAY_API_KEY
+# from there.
+for _v in TREG_HUB_ENABLED TREG_PUBLIC_SKILLS_URL TREG_TABLE_ENABLED TREG_TABLE_TEAMS TREG_TABLE_USERS TREG_SHEETS_REDIRECT_URIS; do
   [ -n "${!_v:-}" ] && PASSTHROUGH="$PASSTHROUGH $_v=${!_v}"
 done
 # This script's own three come LAST so they always win: the dev stack keeps its own sqlite database

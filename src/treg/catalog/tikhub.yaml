@@ -13,11 +13,20 @@ source:
 # this file `confidence: verified`.
 pricing_url: https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info
 
+# Both tiers. TikHub bills every 2xx, a miss or an embedded error envelope included; a 4xx or 5xx is
+# free by the status gate.
+defaults:
+  bill: {miss: charged, error: charged}
+  provenance:
+    source: rate_card_api
+    source_url: https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info
+    checked: '2026-07-28'
+    confidence: verified
+
 endpoints:
   # --- TikTok -----------------------------------------------------------------------------------
   - id: tikhub.tiktok.user.profile
     capability: tiktok.user.profile
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_user_profile
@@ -30,7 +39,9 @@ endpoints:
       note: "one of uniqueId | secUid; uniqueId preferred"
     test_request:
       queryParams: {uniqueId: "tiktok"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified, note: charged on 2xx only}
+    price: {value: '0.001', currency: USD, per: 1, unit: call, note: charged on 2xx only}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.userInfo.user.uniqueId, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.user.profile.json
@@ -38,7 +49,6 @@ endpoints:
 
   - id: tikhub.tiktok.user.videos
     capability: tiktok.user.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_user_post
@@ -53,7 +63,10 @@ endpoints:
         post_item_list_request_type: {type: integer, required: false, note: "sort type (default 0)"}
     test_request:
       queryParams: {secUid: "MS4wLjABAAAAv7iSuuXDJGDvJkmH_vz1qkDZYo1apxgzaxdBSeIuPiM", count: 5}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when: {any: [{path: response.data.itemList, op: absent}, {path: response.data.itemList, op: empty}]}
     verified: 2026-10-04
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.user.videos.json
@@ -61,7 +74,6 @@ endpoints:
 
   - id: tikhub.tiktok.video.detail
     capability: tiktok.video.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_post_detail
@@ -73,7 +85,9 @@ endpoints:
         region: {type: string, required: false, note: "region code affecting content region; default US", example: "US"}
     test_request:
       queryParams: {itemId: "7606449212716305678"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.itemInfo.itemStruct, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.video.detail.json
@@ -81,7 +95,6 @@ endpoints:
 
   - id: tikhub.tiktok.video.comments
     capability: tiktok.video.comments
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_post_comment
@@ -95,7 +108,9 @@ endpoints:
         current_region: {type: string, required: false}
     test_request:
       queryParams: {aweme_id: "7606449212716305678", count: 5}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.comments, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.video.comments.json
@@ -103,7 +118,6 @@ endpoints:
 
   - id: tikhub.tiktok.search.videos
     capability: tiktok.search.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/app/v3/fetch_video_search_result
@@ -121,7 +135,9 @@ endpoints:
         region: {type: string, required: false, note: "region code; default US"}
     test_request:
       queryParams: {keyword: "coffee", count: 5}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.search_item_list, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.search.videos.json
@@ -129,7 +145,6 @@ endpoints:
 
   - id: tikhub.tiktok.hashtag.detail
     capability: tiktok.hashtag.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_tag_detail
@@ -140,7 +155,7 @@ endpoints:
         tag_name: {type: string, required: true, note: "hashtag without the '#'", example: "coffee"}
     test_request:
       queryParams: {tag_name: "coffee"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.hashtag.detail.json
@@ -148,7 +163,6 @@ endpoints:
 
   - id: tikhub.tiktok.hashtag.videos
     capability: tiktok.hashtag.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /api/v1/tiktok/web/fetch_tag_post
@@ -161,7 +175,7 @@ endpoints:
         cursor: {type: integer, required: false, example: 0}
     test_request:
       queryParams: {challengeID: "14104", count: 5}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.tiktok.hashtag.videos.json
@@ -177,18 +191,25 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/v1/instagram/v1/fetch_user_info_by_username
     summary: "Public Instagram profile by username"
+    note: "Timeline post count and highlight_reel_count are 0 for public accounts that have posts: treat those two fields as absent; followers and biography are populated."
     name: "Instagram profile by username"
     input:
       queryParams:
         username: {type: string, required: true, note: "handle without the '@'", example: "instagram"}
     test_request:
       queryParams: {username: "instagram"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified, note: the v3 equivalent (/instagram/v3/get_user_profile) costs 0.008}
+    price:
+      value: '0.001'
+      currency: USD
+      per: 1
+      unit: call
+      note: the v3 equivalent (/instagram/v3/get_user_profile) costs 0.008
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.data.user, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.instagram.user.profile.json
@@ -202,7 +223,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: instagram.user.posts
-    platform: instagram
     scope: any_account
     method: GET
     path: /api/v1/instagram/v1/fetch_user_posts
@@ -215,7 +235,9 @@ endpoints:
         max_id: {type: string, required: false, note: "pagination cursor"}
     test_request:
       queryParams: {user_id: "25025320", count: 5}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.items, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.instagram.user.posts.json
@@ -225,9 +247,8 @@ endpoints:
   - id: tikhub.youtube.video.detail
     status: retired
     status_note: "TikHub removed /youtube/web/get_video_info_v2 (absent from its OpenAPI since at least 2026-08-29; live 404 through treg on 2026-09-27); superseded by the web_v2 route."
-    superseded_by: tikhub.x.youtube-web-v2-get-video-info-v2
+    superseded_by: tikhub.youtube-web-v2-get-video-info-v2
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web/get_video_info_v2
@@ -240,7 +261,7 @@ endpoints:
         video_id: {type: string, required: true, note: "the v= parameter of the watch URL", example: "dQw4w9WgXcQ"}
     test_request:
       queryParams: {video_id: "dQw4w9WgXcQ"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.youtube.video.detail.json
@@ -254,7 +275,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.video.comments
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_video_comments
@@ -270,7 +290,9 @@ endpoints:
         need_format: {type: boolean, required: false}
     test_request:
       queryParams: {video_id: "dQw4w9WgXcQ", language_code: "en-US"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.comments, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.youtube.video.comments.json
@@ -284,7 +306,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_general_search_v2
@@ -301,7 +322,9 @@ endpoints:
         sort_by: {type: string, required: false, note: "relevance | upload_date | view_count | rating"}
     test_request:
       queryParams: {keyword: "coffee", type: "video"}
-    cost: {type: per_success, value: 0.002, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.002', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.videos, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.youtube.search.videos.json
@@ -315,7 +338,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: youtube.channel.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /api/v1/youtube/web_v2/get_channel_videos
@@ -330,7 +352,9 @@ endpoints:
         need_format: {type: boolean, required: false}
     test_request:
       queryParams: {channel_id: "UCX6OQ3DkcsbYNE6H8uQQuVA", language_code: "en-US"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.videos, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.youtube.channel.videos.json
@@ -345,7 +369,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /api/v1/twitter/web/fetch_user_profile
@@ -358,7 +381,9 @@ endpoints:
       note: "one of screen_name | rest_id"
     test_request:
       queryParams: {screen_name: "elonmusk"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.profile, op: absent}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.x.user.profile.json
@@ -372,7 +397,6 @@ endpoints:
     # YouTube web_v2 and X route is flagged 0). Not a spec problem: path and params come from the
     # OpenAPI spec and the request never reaches the upstream. Re-run after topping up the account.
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /api/v1/twitter/web/fetch_user_post_tweet
@@ -386,7 +410,9 @@ endpoints:
       note: "one of screen_name | rest_id"
     test_request:
       queryParams: {screen_name: "elonmusk"}
-    cost: {type: per_success, value: 0.001, currency: USD, per: 1, unit: call, source: rate_card_api, source_url: 'https://api.tikhub.io/api/v1/tikhub/user/get_all_endpoints_info', checked: '2026-07-28', confidence: verified}
+    price: {value: '0.001', currency: USD, per: 1, unit: call}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.data.timeline, op: empty}}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/tikhub.x.user.posts.json

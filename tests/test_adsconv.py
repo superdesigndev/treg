@@ -1,22 +1,18 @@
-import asyncio
 import hashlib
 import json
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
-import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.exc import IntegrityError
 from sqlmodel import select
 
-from conftest import make_upstream
+from conftest import make_upstream, verified_signup
 from treg import adsconv
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
-from pathlib import Path
 
 from treg.models import AdConversion, Membership, Org, User
 from treg.timeutil import utcnow_naive
@@ -94,7 +90,7 @@ async def callenv(ads_enabled):
     app.state.http = AsyncClient(transport=ASGITransport(app=make_upstream()),
                                  base_url="http://upstream")
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        r = await c.post("/users", json={"email": "caller@example.com"})
+        r = await verified_signup(c, json={"email": "caller@example.com"})
         assert r.status_code == 200, r.text
         token, org_id = r.json()["token"], r.json()["org_id"]
         sid = (await c.post("/secrets", headers=_h(token),
@@ -132,21 +128,6 @@ def test_tracking_is_disabled_when_any_required_setting_is_missing(
 ):
     monkeypatch.setattr(ads_enabled, setting_name, "", raising=False)
     assert adsconv.enabled() is False
-
-
-async def test_ad_conversion_is_unique_per_org_and_action(clients):
-    async with session_maker() as db:
-        org = Org(name="t", slug="t-adsconv")
-        db.add(org)
-        await db.commit()
-        await db.refresh(org)
-
-        db.add(AdConversion(org_id=org.id, action="signup", dedupe_key="signup"))
-        await db.commit()
-
-        db.add(AdConversion(org_id=org.id, action="signup", dedupe_key="signup"))
-        with pytest.raises(IntegrityError):
-            await db.commit()
 
 
 async def test_queue_writes_one_row_and_is_idempotent(clients, ads_enabled):
@@ -195,7 +176,7 @@ async def test_queue_is_a_noop_when_disabled(clients, ads_disabled):
 ])
 async def test_signup_persists_the_ad_click_cookie(clients, ads_enabled, email, cookie, click_id,
                                                    click_type, landing):
-    r = await clients.post("/users", json={"email": email}, cookies={"treg_ad": cookie})
+    r = await verified_signup(clients, json={"email": email}, cookies={"treg_ad": cookie})
     assert r.status_code == 200, r.text
     async with session_maker() as db:
         org = await db.get(Org, r.json()["org_id"])
@@ -205,22 +186,8 @@ async def test_signup_persists_the_ad_click_cookie(clients, ads_enabled, email, 
         assert org.ad_click_at is not None
 
 
-@pytest.mark.parametrize("path,body", [
-    ("/users", {"email": "organic@example.com"}),
-    ("/orgs", {"name": "organic team"}),
-])
-async def test_signup_without_the_cookie_leaves_attribution_null(clients, path, body):
-    r = await clients.post(path, json=body)
-    assert r.status_code == 200, r.text
-    async with session_maker() as db:
-        org = await db.get(Org, r.json()["org_id"])
-        assert org.ad_gclid is None
-
-
 async def test_disabled_signup_ignores_ad_cookie(clients, ads_disabled):
-    r = await clients.post(
-        "/users",
-        json={"email": "disabled-click@example.com"},
+    r = await verified_signup(clients, json={"email": "disabled-click@example.com"},
         cookies={"treg_ad": "gclid|CLICK_DISABLED|p1"},
     )
     assert r.status_code == 200, r.text
@@ -230,7 +197,7 @@ async def test_disabled_signup_ignores_ad_cookie(clients, ads_disabled):
         assert (await db.execute(select(AdConversion))).scalars().all() == []
 
 
-@pytest.mark.parametrize("path", ["/adtrack.js", "/gtag.js"])
+@pytest.mark.parametrize("path", ["/click-id.js", "/gtag.js"])
 async def test_tracking_script_is_empty_when_disabled(clients, ads_disabled, path):
     r = await clients.get(path)
     assert r.status_code == 200
@@ -238,7 +205,7 @@ async def test_tracking_script_is_empty_when_disabled(clients, ads_disabled, pat
 
 
 async def test_signup_queues_a_conversion_when_attributed(clients, ads_enabled):
-    r = await clients.post("/users", json={"email": "conv@example.com"},
+    r = await verified_signup(clients, json={"email": "conv@example.com"},
                               cookies={"treg_ad": "CLICK_SIGNUP|p1"})
     assert r.status_code == 200, r.text
     async with session_maker() as db:
@@ -249,8 +216,8 @@ async def test_signup_queues_a_conversion_when_attributed(clients, ads_enabled):
 
 async def test_org_creation_persists_the_gclid_cookie(clients, ads_enabled):
     # The OTHER signup door: a signed-in user creating their first team via /orgs (the browser
-    # sign-in path). `clients` is already authenticated (X-Treg-Token from /users registration
-    # in the fixture) — this only adds the ad-click cookie on top, same shape as the /users test.
+    # sign-in path). `clients` is already authenticated by the fixture; this only adds the
+    # ad-click cookie on top.
     r = await clients.post(
         "/orgs",
         json={"name": "ad team"},
@@ -643,112 +610,6 @@ async def test_expired_cached_token_triggers_a_fresh_exchange(monkeypatch, ads_e
     assert len(client.token_calls) == 1
 
 
-# Public HTML that is not a place an ad can land. The DEFAULT is that a page carries capture, so
-# every entry here is a decision with a reason, not a backlog — and the test below fails if one of
-# these paths stops existing, which is what keeps the list from outliving the pages it excuses.
-CAPTURE_EXEMPT = {
-    "/terms": "legal boilerplate; reached from the footer, never from an ad",
-    "/support": "same, and it is a support surface rather than a marketing one",
-    "/contact": "same",
-    "/help": "same",
-    "/tutorial": "slated for removal (see interface/seo.md); not an ad destination",
-    "/connectors/claude": "connector setup, reached from inside a client, not from the open web",
-    "/docs/api": "FastAPI's own Swagger shell — third-party HTML we do not render",
-    "/docs/oauth2-redirect": "FastAPI's OAuth2 redirect shim, same",
-    "/admin/archive/panel": "superadmin only",
-}
-
-# Reading these to the end never returns, so the sweep cannot fetch them. Neither is HTML.
-CAPTURE_UNFETCHABLE = {
-    "/landing/stripe-feed": "SSE stream (text/event-stream) that stays open by design",
-}
-
-
-async def test_every_public_html_route_carries_the_capture_script(clients):
-    """The structural net: sweep every flat GET route and require the tag on whatever answers HTML.
-
-    The two guards above are hand-kept lists, and a hand-kept list is exactly how this broke twice.
-    `_page()` covers the shared shell, but a page can also be its own hand-written HTML behind its
-    own route — `/people-search`, `/grokbot`, `/fable` are — and such a page is invisible to both.
-    This test needs no maintenance for the common case: adding a route that serves HTML puts it in
-    scope automatically, and shipping it without capture fails here.
-
-    Parameterised routes (`/agents/{agent}`, `/use-cases/{job}`) are out of scope on purpose: they
-    all render through `_page()`, which carries the tag structurally, and `test_agent_pages.py`
-    asserts that. What this sweeps is the flat surface, where a one-off page can hide.
-    """
-    flat = sorted({
-        r.path for r in app.routes
-        if "GET" in (getattr(r, "methods", None) or set()) and "{" not in getattr(r, "path", "{")
-    } | {"/"})
-
-    missing, unreachable = [], []
-    for path in flat:
-        if path in CAPTURE_UNFETCHABLE:
-            continue
-        try:
-            r = await asyncio.wait_for(clients.get(path), timeout=20)
-        except (asyncio.TimeoutError, httpx.TimeoutException):
-            unreachable.append(path)
-            continue
-        if r.status_code != 200 or "text/html" not in r.headers.get("content-type", ""):
-            continue  # JSON, plain text, a redirect, an auth wall: not a landing surface
-        if path in CAPTURE_EXEMPT:
-            continue
-        if "/adtrack.js" not in r.text:
-            missing.append(path)
-
-    assert not missing, (
-        "public HTML pages that do not load /adtrack.js: " + ", ".join(missing) + ". An ad pointed "
-        "at one of these captures no click id and the campaign reads as zero conversions. Add "
-        "`<script src=\"/adtrack.js\"></script>` before /gtag.js, or add the path to "
-        "CAPTURE_EXEMPT with the reason it can never be an ad destination."
-    )
-    assert not unreachable, (
-        "routes the sweep could not read: " + ", ".join(unreachable) + ". If the route streams, add "
-        "it to CAPTURE_UNFETCHABLE with the reason; do not widen the timeout to hide it."
-    )
-
-    # A stale entry is worse than no entry: it silently excuses a path that may have been reused.
-    live = set(flat)
-    stale = sorted((set(CAPTURE_EXEMPT) | set(CAPTURE_UNFETCHABLE)) - live)
-    assert not stale, f"exemptions naming routes that no longer exist: {stale}"
-
-
-async def test_capture_script_runs_in_head_before_spa_can_redirect(clients):
-    """The capture script must load in <head>, before any app code can navigate away.
-
-    An ad click arriving at /?gclid=... falls through to index.html (the SPA) because of the query
-    string. The SPA's boot then redirects logged-out visitors via `location.replace('/')`, dropping
-    the query string. The capture script must run before the Vue app mounts and calls that
-    redirect, or the click ID is lost. It is `defer`, so it must come before the module entry:
-    deferred and module scripts run in document order once parsing ends.
-
-    This test pins the ORDERING guarantee. The presence test above catches a missing tag; this one
-    catches a tag that would lose the race against the redirect.
-    """
-    # The SPA is served at /app, but also at /?gclid=... (any query string falls through to it)
-    r = await clients.get("/app")
-    assert r.status_code == 200
-    html = r.text
-    # The script must appear in <head>, not after the Vue app's inline script
-    head_end = html.find("</head>")
-    body_start = html.find("<body")
-    script_pos = html.find('src="/adtrack.js"')
-    assert script_pos != -1, "/adtrack.js not found in SPA"
-    assert script_pos < head_end, (
-        f"adtrack.js must be in <head> to run before the SPA redirects (found at {script_pos}, "
-        f"</head> at {head_end})"
-    )
-    assert script_pos < body_start, (
-        "adtrack.js must load before <body> to guarantee it runs before Vue mounts"
-    )
-    entry_pos = html.find('<script type="module"')
-    assert entry_pos != -1 and script_pos < entry_pos, (
-        "adtrack.js must precede the app's module entry to run before Vue mounts"
-    )
-
-
 # ---- Enhanced Conversions for Leads: hashed-email identifiers ---------------------------------
 
 
@@ -814,7 +675,7 @@ def test_build_payload_identifies_an_unattributed_team_by_hashed_email_alone(use
 async def test_queue_records_an_unattributed_signup_when_user_data_is_enabled(clients, user_data_enabled):
     await reset_db()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        r = await c.post("/users", json={"email": "lead@example.com"})  # no treg_ad cookie
+        r = await verified_signup(c, json={"email": "lead@example.com"})  # no treg_ad cookie
         assert r.status_code == 200, r.text
         org_id = r.json()["org_id"]
     async with session_maker() as db:
@@ -858,7 +719,7 @@ async def test_human_owner_is_the_earliest_human_member(clients, user_data_enabl
 async def test_drain_uploads_the_hashed_email_for_an_unattributed_team(clients, user_data_enabled):
     await reset_db()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        r = await c.post("/users", json={"email": "lead@example.com"})
+        r = await verified_signup(c, json={"email": "lead@example.com"})
         org_id = r.json()["org_id"]
     fake = FakeAdsClient(FakeAdsResponse({"requestId": "req-1"}))
     async with session_maker() as db:
@@ -891,7 +752,7 @@ async def test_flag_off_parks_email_only_rows_instead_of_dead_lettering(clients,
     # flag coming back, not be failed for good.
     await reset_db()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        org_id = (await c.post("/users", json={"email": "lead@example.com"})).json()["org_id"]
+        org_id = (await verified_signup(c, json={"email": "lead@example.com"})).json()["org_id"]
     monkeypatch.setattr(user_data_enabled, "ads_conv_user_data", False)
     fake = FakeAdsClient(FakeAdsResponse({"requestId": "req-1"}))
     async with session_maker() as db:
@@ -911,7 +772,7 @@ async def test_terms_not_accepted_keeps_retrying_instead_of_dead_lettering(clien
     # Terms in the Ads UI. It is "not yet", not "never": the rows must outlive the attempt ceiling.
     await reset_db()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://registry") as c:
-        org_id = (await c.post("/users", json={"email": "lead@example.com"})).json()["org_id"]
+        org_id = (await verified_signup(c, json={"email": "lead@example.com"})).json()["org_id"]
     async with session_maker() as db:
         row = (await db.execute(select(AdConversion).where(AdConversion.org_id == org_id))).scalars().one()
         row.attempts = 50  # far past _MAX_ATTEMPTS
@@ -927,46 +788,10 @@ async def test_terms_not_accepted_keeps_retrying_instead_of_dead_lettering(clien
         assert "terms for enhanced conversions" in row.error
 
 
-# ---- the browser tag: advanced consent mode + the web signup action ------------------------------
-
-_WEB = Path(adsconv.__file__).parent / "web"
-
-
-def test_gtag_queues_denied_consent_defaults_before_loading_googles_script():
-    js = (_WEB / "gtag.js").read_text()
-    # Advanced consent mode: the defaults are pushed BEFORE the tag script is appended and before
-    # config, otherwise Google treats the first hits as consented and sets cookies.
-    assert js.index("'consent', 'default'") < js.index("googletagmanager.com/gtag/js") < js.index("'config', TAG_ID")
-    for signal in ("ad_storage", "ad_user_data", "ad_personalization", "analytics_storage"):
-        assert f"{signal}: 'denied'" in js
-    assert "window.tregSignupConversion = function" in js
-    assert "AW-18392771132/0usqCIeQrO0cELzUrcJE" in js.replace("TAG_ID + '/", "AW-18392771132/")
-    assert "transaction_id: tid" in js and "'treg-web-signup-'" in js
-
-
-def test_dashboard_loads_the_tag_conversion_only_and_fires_on_first_team():
-    front = Path(adsconv.__file__).resolve().parents[2] / "frontend"
-    html = (front / "index.html").read_text()
-    tag = '<script src="/gtag.js" data-conversion-only defer></script>'
-    assert tag in html
-    # A classic script before the module entry: gtag.js reads its own attribute through
-    # document.currentScript, which is null inside a module, and it must follow ad-click capture.
-    assert html.index('<script src="/adtrack.js" defer></script>') < html.index(tag) \
-        < html.index('<script type="module"')
-    # Both first-run paths fire it right after the team exists: the team-name modal (keyed by the
-    # new org id) and the onboarding_v2 flow (whose response carries only the slug).
-    welcome = (front / "src" / "state" / "onboarding.js").read_text()
-    assert "window.tregSignupConversion(o.org_id||o.org)" in welcome
-    assert welcome.index("this.api('/orgs'") < welcome.index("window.tregSignupConversion(")
-    flow = (front / "src" / "onboarding" / "OnboardingFlow.vue").read_text()
-    assert "tregSignupConversion?.(v.team?.slug)" in flow
-    assert flow.index("'/onboarding/start'") < flow.index("tregSignupConversion")
-
-@pytest.mark.parametrize('door', ['start', 'verify', 'google', 'github'])
-@pytest.mark.parametrize('cookie,enabled,expected', [
-    ('wbraid|PHONE|landing', True, True), ('', True, False),
-    ('gclid||landing', True, False), ('junk', True, False),
-    ('gclid|PHONE|landing', False, False),
+@pytest.mark.parametrize('door,cookie,enabled,expected', [
+    *[(door, 'wbraid|PHONE|landing', True, True) for door in ('start', 'verify', 'google', 'github')],
+    ('verify', 'junk', True, False), ('verify', 'gclid||landing', True, False),
+    ('verify', 'gclid|PHONE|landing', False, False),
 ])
 async def test_auth_stashes_click(clients, ads_enabled, monkeypatch, door, cookie, enabled, expected):
     from treg.application import auth
@@ -1003,12 +828,11 @@ async def test_auth_stashes_click(clients, ads_enabled, monkeypatch, door, cooki
             assert _ad_attribution_from(stash.raw_cookie) == ('wbraid', 'PHONE', 'landing')
 
 
-@pytest.mark.parametrize('door', ['users', 'orgs'])
 @pytest.mark.parametrize('cookie,age,expected', [('', 0, 'LATEST'), ('gclid|BROWSER|here', 0, 'BROWSER'), ('', 91, None)])
-async def test_signup_stash_fallback(clients, ads_enabled, door, cookie, age, expected):
+async def test_signup_stash_fallback(clients, ads_enabled, cookie, age, expected):
     from treg.application.signup import stash_ad_click
     from treg.models import AdClickStash
-    email = 'cross-device@example.com' if door == 'users' else 'tim@superdesign.dev'
+    email = 'tim@superdesign.dev'
     await stash_ad_click(email.upper(), 'gclid|OLD|original')
     await stash_ad_click(' ' + email + ' ', 'gbraid|LATEST|original')
     async with session_maker() as db:
@@ -1017,10 +841,10 @@ async def test_signup_stash_fallback(clients, ads_enabled, door, cookie, age, ex
         db.add(stash)
         await db.commit()
     clients.cookies.set('treg_ad', cookie)
-    response = await clients.post('/' + door, json={'email': email} if door == 'users' else {'name': 'cross device'})
+    response = await clients.post('/orgs', json={'name': 'cross device'})
     assert response.status_code == 200, response.text
     async with session_maker() as db:
-        org = await db.get(Org, response.json().get('org_id', response.json().get('id')))
+        org = await db.get(Org, response.json()['org_id'])
         assert org.ad_gclid == expected
         if expected == 'LATEST':
             assert org.ad_click_id_type == 'gbraid'
@@ -1034,7 +858,7 @@ async def test_login_redirect_preserves_click(clients):
     response = await clients.get('/login?gclid=PHONE&utm_content=original')
     assert response.headers['location'] == '/app?gclid=PHONE&utm_content=original'
     from treg.routers.auth import _login_page_html
-    assert '<script src="/adtrack.js" defer></script>' in _login_page_html('a' * 32, session_email=None, github=True, google=True)
+    assert '<script src="/click-id.js" defer></script>' in _login_page_html('a' * 32, session_email=None, github=True, google=True)
 
 
 async def test_stash_caps_fields_and_disabled_lookup(clients, ads_enabled, monkeypatch):

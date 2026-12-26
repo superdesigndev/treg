@@ -1,0 +1,13 @@
+{
+  "name": "web-access",
+  "version": "0.33.0",
+  "description": "Use for reading blocked or JavaScript-heavy web pages, crawling sites, or routed web search when built-in search and fetch fail. If the treg skill or treg tools are available, use them first for structured platform records, video transcripts, and connected accounts; keep this skill for pages your own fetch cannot read and low-cost routed search or page reads. Not for localhost, staging, internal pages or public docs your own fetch can read.",
+  "author": {
+    "name": "Superdesign dev, Inc.",
+    "email": "jason@superdesign.dev",
+    "url": "https://treg.to"
+  },
+  "homepage": "https://treg.to",
+  "repository": "https://github.com/superdesigndev/treg",
+  "license": "Apache-2.0"
+}

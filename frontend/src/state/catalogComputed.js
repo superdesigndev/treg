@@ -5,6 +5,10 @@ import { isJobQuery } from './find.js'
 const byTitle = new Intl.Collator()
 // How many of a shelf's most used items lead as cards: two rows at the widest layout.
 const PLAT_TOP = 6
+const isPlumbing = e => e.kind === 'account' || e.kind === 'utility'
+// A comparison lists the endpoints that do the job, not the router and not plumbing (a poll that
+// reads a submitted job's result shares the job's capability but takes no input of the job's own).
+const isCompared = e => e.kind !== 'routed' && !isPlumbing(e)
 const byUse = (a, b) => (b.usage - a.usage) || (b.provN - a.provN) || byTitle.compare(a.title, b.title)
 
 // What each comparison column means, on hover or focus of its heading (comparisonColumns).
@@ -16,13 +20,16 @@ const COL_TIPS = {
 }
 
 export default {
-mkProvider(){ return this.providers.find(p=>p.service===this.mkService)||null; },
+mkProvider(){ const p=this.providers.find(p=>p.service===this.mkService); if(p) return p;
+      // a keyless public provider is not in the Connect listing: its page reads the catalog's record
+      // a paused provider keeps the paused page (the Connect listing leaves paused providers out too)
+      const d=this.mkToolData, c=d && d.provider;
+      return c && c.auth_kind==='public' && !this.mkPaused ? {...c, configured:true} : null; },
 mkPaused(){ return this.providerPaused(this.mkService); },
 mkAccounts(){ return this.connAccounts.filter(a=>a.service===this.mkService); },
 // Which capabilities ANY account here already holds — a page-level "you have this" summary,
     // since the permission list describes the integration, not one account.
     mkGranted(){ const s=new Set(); for(const a of this.mkAccounts) for(const cap of ((a.c&&a.c.capabilities)||[])) s.add(cap); return s; },
-// ---- endpoint catalog ----
     // Platform tiles grouped by the category the catalog assigns each platform. "Other" (the
     // taxonomy's bucket for things like `account`) gets no tile — those capabilities are only
     // meaningful inside a platform page, not as a destination of their own.
@@ -30,10 +37,6 @@ mkAccounts(){ return this.connAccounts.filter(a=>a.service===this.mkService); },
     // from the data, so a category the catalog invents tomorrow still gets a shelf and a tab (sorted
     // to the end) instead of vanishing. A hint is optional for the same reason.
     platCategories(){
-      // The founder's reading order. The answer engines (ChatGPT, Perplexity, Gemini…) used to be
-      // their own shelf; they are SEO now, unfeatured, so they surface inside its "see more" row
-      // rather than as a category of six. The list is a lookup, not a schema — a category the
-      // catalog invents tomorrow still gets a shelf, sorted to the end.
       const order=['Enrichment','SEO/AEO','Social','Advertising','E-commerce','Reviews & Apps','AI generation','Community'];
       const hints={
         'AI generation':'video, image, voice and music models, the same model over several routes priced side by side',
@@ -51,7 +54,7 @@ mkAccounts(){ return this.connAccounts.filter(a=>a.service===this.mkService); },
       const rest=Object.keys(by).filter(c=>!order.includes(c)).sort();
       return known.concat(rest).map(c=>({category:c, hint:hints[c]||'', items:by[c]}));
     },
-// The catalog's size as a headline ("3,300+"), from the platform shelves already loaded: rounded
+// The catalog's size as a headline, from the platform shelves already loaded: rounded
     // down to the hundred so it never overstates, and empty until the list arrives so no stale
     // number is ever shown.
     toolCountText(){
@@ -121,7 +124,6 @@ platProviders(){  // providers with endpoints here, in catalog order
       // registry. Depending on that async registry made the entire row flicker away locally. `treg`
       // is the synthetic router, not a provider page a person can open.
       return seen.filter(s=>s!=='treg'); },
-// ---- the shelf's rows ----
     // Which endpoints file together (a job several providers do, or one endpoint alone) is decided by
     // the server (catalog_store.domain_rows), so the CLI, the API and this page cannot disagree about
     // what a platform contains. What is added here is presentation: the title a row shows, whether it
@@ -136,23 +138,22 @@ platProviders(){  // providers with endpoints here, in catalog order
           // agents and stays whole (the card's hover). The server picks `name` over `summary` where a
           // curated name exists; the clip guards the rows where one does not yet.
           title:this.clip(r.title||r.description, 90),
-          mgmt: eps.every(e=>e.kind==='account'||e.kind==='utility'),
+          mgmt: eps.every(isPlumbing),
           hay: ((r.title||'')+' '+r.description+' '+r.domain+' '+(r.capability||'')+' '+eps.map(e=>
                  e.provider+' '+(e.provider_display||'')+' '+(e.name||'')+' '+e.path+' '+e.summary).join(' ')).toLowerCase()});
       }
       return out; },
-// ---- the shelf, read as comparisons and tools ----
     // A capability at least two providers serve on the shelf is the one place a comparison means
     // something, so it gets a card and a page of its own. The server marks those rows (`compare`,
     // the key its URL uses; `Catalog.compared`). Everything else is a TOOL, opened in the drawer.
     // Plumbing (account/utility) stays folded at the foot.
     platComparisons(){
       return this.platRowsAll.filter(r=>r.compare).map(r=>{
-        const direct=r.endpoints.filter(e=>e.kind!=='routed'), provs=[...new Set(direct.map(e=>e.provider))];
+        const direct=r.endpoints.filter(isCompared), provs=[...new Set(direct.map(e=>e.provider))];
         const range=this.priceRange(direct);
         return {job:true, key:r.capability, slug:r.compare, row:r, title:r.title, hint:r.description, hay:r.hay, logos:provs.slice(0,5), logosFew:provs.slice(0,3), range,
                 routed:r.endpoints.find(e=>e.kind==='routed')||null, provN:provs.length,
-                // An auto-routed call is also recorded on every provider it tries, so the providers'
+                // A Smart Router call is also recorded on every provider it tries, so the providers'
                 // own calls already count it; adding the routed row too would count it twice.
                 usage:direct.reduce((n,e)=>n+this.callsOf(e), 0),
                 meta:provs.length+' providers'+(range ? ' · '+range : '')}; })
@@ -160,16 +161,15 @@ platProviders(){  // providers with endpoints here, in catalog order
 // What the shelf's lists filter by as you type: a name or a word. A described job is not a filter
     // (no row contains a sentence); the finder answers it above the lists, which stay whole.
     platFilterQ(){ return isJobQuery(this.platQ) ? '' : this.platQ.trim().toLowerCase(); },
-// Every endpoint on the shelf that is not part of a comparison card, one line each, built once per
+// Every endpoint on the shelf that no comparison card lists (a compared job's plumbing included), one line each, built once per
     // shelf; the search box only filters it.
     platToolIndex(){
       const out=[];
       for(const r of this.platRowsAll){
-        if(r.compare) continue;
         for(const e of r.endpoints){
-          if(e.kind==='routed') continue;
+          if(e.kind==='routed' || r.compare && !isPlumbing(e)) continue;
           const title=r.endpoints.length===1 ? r.title : this.clip(e.name||e.summary||r.description, 90);
-          out.push({id:e.id, title, e, mgmt:r.mgmt, usage:this.callsOf(e), provN:1,
+          out.push({id:e.id, title, e, mgmt:!!r.compare || r.mgmt, usage:this.callsOf(e), provN:1,
                     hay:(title+' '+e.provider+' '+(e.provider_display||'')+' '+(e.summary||'')+' '+e.id).toLowerCase()}); } }
       return out.sort(byUse); },
 // The shelf itself, most used first, whether one provider serves an item or several: the head of it
@@ -196,9 +196,20 @@ platEpById(){ const m={}; for(const r of this.platRowsAll) for(const e of r.endp
     drawerEp(){ if(!this.drawerTool) return null;
       return (this.view==='provider' ? this.mkToolById : this.platEpById)[this.drawerTool]||null; },
 drawerInfo(){ const i=this.drawerTool && this.epInfo[this.drawerTool]; return i&&i.data||null; },
+// The row's caveat rides only on the tool's own detail, never on the list the drawer opened from.
+    drawerNote(){ const d=this.drawerInfo; return d && d.endpoint && d.endpoint.note || ''; },
 // The comparison a URL names, by its key (`enrich` on the companies shelf is `companies.enrich`).
     platComparison(){ return this.platCap ? this.platComparisons.find(j=>j.slug===this.platCap)||null : null; },
 platCapRow(){ return this.platComparison ? this.platComparison.row : null; },
+// Smart Router's daily free calls for this reader (`daily_free` on the platform answer): a team's
+    // numbers when signed in, none for a reader treg does not know, absent on a job without.
+    // Only the active team's: an answer asked for another team (or before the session resolved) is
+    // being asked for again (refreshPlatformOffers).
+    platFree(){ const r=this.platComparison && this.platComparison.routed;
+      return r && this.platDataTeam===this.activeSlugNow && r.daily_free || null; },
+// What the Smart Router card copies: the :free line while free calls are left, the paid one otherwise.
+    platAutoLine(){ const r=this.platComparison && this.platComparison.routed, f=this.platFree;
+      return r && f && f.left!==0 && f.call_template ? {...r, call_template:f.call_template} : r; },
 platComparisonData(){ const i=this.platComparisonLead && this.epInfo[this.platComparisonLead]; return i&&i.data||null; },
 // Measured reliability by endpoint id, from the lead's detail: the endpoint itself and its siblings.
     platObserved(){ const d=this.platComparisonData, m={}; if(!d) return m;
@@ -207,7 +218,7 @@ platComparisonData(){ const i=this.platComparisonLead && this.epInfo[this.platCo
 platAccepts(){ const m={}; for(const p of (((this.platComparisonData||{}).routing)||{}).plan||[]) m[p.endpoint_id]=p.accepts; return m; },
 platComparisonRows(){
       const row=this.platCapRow; if(!row) return [];
-      const eps=row.endpoints.filter(e=>e.kind!=='routed');
+      const eps=row.endpoints.filter(isCompared);
       const perProv={}; for(const e of eps) perProv[e.provider]=(perProv[e.provider]||0)+1;
       const rows=eps.map(e=>{ const o=this.platObserved[e.id];
         return {e, id:e.id, twin:perProv[e.provider]>1, takes:this.takesLabel(this.platAccepts[e.id]),
@@ -243,11 +254,13 @@ drawerIds(){
     drawerNext(){ const e=this.drawerEp; if(!e) return '';
       if(this.providerPaused(e.provider)) return 'paused';
       if(this.catEndpointConnected(e)) return 'copy';
+      // a public provider this server has not enabled: nothing to copy or try, its calls are refused
+      if(this.endpointAccessLabel(e)==='Not enabled on this server') return 'off';
       if(this.provAuthKind(e.provider)==='oauth') return 'connect';
       return e.platform_eligible===false ? 'key' : 'copy'; },
 // Everything else worth knowing, as one quiet line instead of a row of chips.
     drawerFacts(){ const e=this.drawerEp; if(!e) return '';
-      const access={'Platform + BYOK':"treg's key or yours", 'Platform access':"treg's key", 'BYOK only':'your own key only'}[this.endpointAccessLabel(e)] || this.endpointAccessLabel(e);
+      const access={'Platform + BYOK':"treg's key or yours", 'Platform access':"treg's key", 'BYOK only':'your own key only', 'Free, no key':'free, no key needed', 'Not enabled on this server':'not enabled on this server: refused unless your team registered its own tool for its host'}[this.endpointAccessLabel(e)] || this.endpointAccessLabel(e);
       return [access, e.verified ? 'verified live '+this.verdictDate(e.verified) : 'not yet verified live',
               e.scope==='own_account' ? 'reads the account you connect' : e.scope==='any_account' ? 'any public account' : ''].filter(Boolean).join(' · '); },
 // A provider's tools by platform (GET /catalog/providers/<service>), for its provider page.
@@ -267,8 +280,8 @@ catalogExtra(){  // catalog patterns not already in the own list — the union d
 sortedInvites(){  // the clicked email link's team first, then newest-first (the API's order)
       return [...this.pendingInvites].sort((a,b)=>(b.org_id===this.inviteLinkOrg?1:0)-(a.org_id===this.inviteLinkOrg?1:0)); },
 selectedInvites(){ return this.sortedInvites.filter(i=>this.inviteSel[i.id]); },
-inviteFirstRun(){ return !this.myOrgs.some(o=>!this.isPersonal(o)); },
 // no real team yet → decline offers create-team
+inviteFirstRun(){ return !this.myOrgs.some(o=>!this.isPersonal(o)); },
     activityRows(){  // calls + runs from `/activity`, one time-sorted feed (ISO strings compare fine)
       // Cost precedence: what was CHARGED (settle amount; 0 on a release — the estimate alone would
       // over-report a refunded call as spend), else observed, else the estimate (old rows / own-key).
@@ -341,9 +354,9 @@ epTryCliCall(){ if(!this.epTry) return '';
       for(const p of this.epTryVisibleParams.filter(p=>p.location==='header'&&String(p.value)!==''))
         s+=` --header ${p.name}=${JSON.stringify(String(p.value))}`;
       if(this.epTryBodyType==='multipart'){
-        for(const p of this.epTryMultipart.filter(p=>!String(p.type).includes('file')&&String(p.value)!==''))
+        for(const p of this.epTryMultipart.filter(p=>!p.file&&String(p.value)!==''))
           s+=` --form ${p.name}=${JSON.stringify(String(p.value))}`;
-        for(const p of this.epTryMultipart.filter(p=>String(p.type).includes('file')))
+        for(const p of this.epTryMultipart.filter(p=>p.file))
           s+=` --upload ${p.name}=@${p.name==='voices'?'<reference-audio>':'<file>'}`;
       }else if(method!=='GET' && this.epTryBody.trim()) s+=` --data ${this.epTryShellBody}`;
       if(this.epTry.id==='fishaudio.tts.s2-1-pro') s+=' > speech.mp3';
@@ -360,15 +373,14 @@ epTryCurl(){ if(!this.epTry) return '';
       let s=`curl -X ${method} "${url}" \\\n  -H "X-Treg-Token: ${tok}"`;
       if(this.sessionMode && this.activeSlugNow) s+=` \\\n  -H "X-Treg-Org: ${this.activeSlugNow}"`;  // minted identity token needs the org header
       if(this.epTryAuthMethod) s+=` \\\n  -H "X-Treg-Authorization-Method: ${this.epTryAuthMethod}"`;
-      for(const p of this.epTryVisibleParams.filter(p=>p.location==='header'&&String(p.value)!=='')) s+=` \\\n  -H "${p.name}: ${String(p.value).replace(/"/g,'\\"')}"`;
+      for(const p of this.epTryVisibleParams.filter(p=>p.location==='header'&&String(p.value)!=='')) s+=` \\\n  -H "${p.name}: ${String(p.value).replace(/["\\]/g,'\\$&')}"`;
       if(this.epTryBodyType==='multipart'){
-        for(const p of this.epTryMultipart.filter(p=>!String(p.type).includes('file')&&String(p.value)!=='')) s+=` \\\n  -F "${p.name}=${String(p.value).replace(/"/g,'\\"')}"`;
-        for(const p of this.epTryMultipart.filter(p=>String(p.type).includes('file'))) s+=` \\\n  -F "${p.name}=@${p.name==='voices'?'<reference-audio>':'<file>'}"`;
+        for(const p of this.epTryMultipart.filter(p=>!p.file&&String(p.value)!=='')) s+=` \\\n  -F "${p.name}=${String(p.value).replace(/["\\]/g,'\\$&')}"`;
+        for(const p of this.epTryMultipart.filter(p=>p.file)) s+=` \\\n  -F "${p.name}=@${p.name==='voices'?'<reference-audio>':'<file>'}"`;
       }else if(method!=='GET' && this.epTryBody.trim()) s+=` \\\n  -H "Content-Type: application/json" \\\n  --data ${this.epTryShellBody}`;
       if(this.epTry.id==='fishaudio.tts.s2-1-pro') s+=' \\\n  --output speech.mp3';
       return s; },
-// token + team embedded HERE ONLY (a copy-and-run-now context) — the setup line elsewhere stays clean
-    epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
+epTrySetupLine(){ const S=this.activeSlugNow||'<team-slug>', T=this.myToken||'<YOUR_TOKEN>';
       return `set up treg — ${this.proxy}/llms.txt with team ${S} token: ${T}`; },
 epTryAgentUse(){ if(!this.epTry) return '';
       if(this.epTry.id==='fishaudio.voices.list') return 'Use treg resources_list with provider=fishaudio and kind=voice. It returns the connected Fish account when BYOK exists, otherwise this team’s platform-created voices.';

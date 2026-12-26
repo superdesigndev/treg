@@ -16,15 +16,15 @@ source:
 
 limits: "Graph API business-use-case limits"
 pricing_url: https://developers.facebook.com/docs/instagram-api/
+defaults:
+  echoes_credential: true  # Graph writes the request's access_token into paging.next and paging.previous
 endpoints:
   - id: instagram.instagram.user.profile
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.user.profile
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}
@@ -36,7 +36,11 @@ endpoints:
       queryParams:
         fields: {type: string, required: true, note: "comma-separated", example: "id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count"}
       note: "the same shape reads ANOTHER public professional account through the business_discovery edge: fields=business_discovery.username(their_handle){followers_count,media_count} on YOUR id — public metrics only, and only for professional accounts"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; Meta rate-limits per app and per account rather than charging per call}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; Meta rate-limits per app and per account rather than charging per call
     test_request:
       pathParams: {ig_user_id: "17841439917904520"}
       queryParams: {fields: "id,username,name,biography,website,profile_picture_url,followers_count,follows_count,media_count"}
@@ -46,13 +50,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-user
 
   - id: instagram.instagram.user.posts
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.user.posts
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/media
@@ -67,7 +69,11 @@ endpoints:
         since: {type: string, required: false, note: "Unix timestamp"}
         until: {type: string, required: false}
       note: "media_type is IMAGE | VIDEO | CAROUSEL_ALBUM; a carousel's frames come from the children{media_url} sub-field. Stories are a different edge (/stories) and expire after 24h"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     test_request:
       pathParams: {ig_user_id: "17841439917904520"}
       queryParams: {fields: "id,caption,media_type,permalink,timestamp,like_count,comments_count", limit: 2}
@@ -77,13 +83,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-user/media
 
   - id: instagram.instagram.post.comments
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_comments]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.post.comments
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_media_id}/comments
@@ -96,7 +100,11 @@ endpoints:
         fields: {type: string, required: false, example: "id,text,username,timestamp,like_count,replies{id,text,username,timestamp}"}
         limit: {type: integer, required: false, example: 25}
       note: "reads comments on YOUR OWN media only — instagram_basic does not open other accounts' comment threads (use the scraped any_account route for those). Replying needs instagram_manage_comments, which treg does not request"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     test_request:
       pathParams: {ig_media_id: "17953960824194864"}
       queryParams: {fields: "id,text,username,timestamp,like_count", limit: 5}
@@ -106,13 +114,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/comments
 
   - id: instagram.instagram.account.insights
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_insights]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.account.insights
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/insights
@@ -128,7 +134,11 @@ endpoints:
         since: {type: string, required: false, note: "Unix timestamp; a single call spans at most 30 days and cannot reach back beyond 2 years", example: "1751328000"}
         until: {type: string, required: false}
       note: "needs instagram_manage_insights. `impressions` and `profile_views` are RETIRED on v25 — asking for them fails the whole call; use the metric_type=total_value trio (reach, accounts_engaged, total_interactions) instead, as the test_request does. Demographic breakdowns (follower_demographics) require metric_type=total_value plus a breakdown parameter and are only returned once the account has 100+ followers"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     test_request:
       pathParams: {ig_user_id: "17841439917904520"}
       queryParams: {metric: "reach,accounts_engaged,total_interactions", period: "day", metric_type: "total_value"}
@@ -138,13 +148,11 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/insights
 
   - id: instagram.instagram.media.insights
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_insights]
     required_resource: instagram_professional_account
     token_type: instagram_user
     capability: instagram.media.insights
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_media_id}/insights
@@ -156,7 +164,11 @@ endpoints:
       queryParams:
         metric: {type: string, required: true, note: "supported names depend on media_type — reach/saved/likes/comments/shares apply broadly; video and reel media add views and watch-time metrics", example: "reach,saved,likes,comments,shares,total_interactions"}
       note: "needs instagram_manage_insights. Asking for a metric the media type does not support fails the whole call, so branch on media_type from instagram.user.posts first"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     test_request:
       pathParams: {ig_media_id: "17953960824194864"}
       queryParams: {metric: "reach,saved,likes,comments,shares"}
@@ -166,9 +178,8 @@ endpoints:
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights
 
   # --- direct messages (the `manage` capability, scope instagram_manage_messages) -------------
-  - id: instagram.x.user-messages
+  - id: instagram.user-messages
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_messages]
     required_resource: instagram_professional_account
@@ -177,7 +188,6 @@ endpoints:
       instagram-login: /{ig_user_id}/conversations
       facebook-page: /{page_id}/conversations
     capability: instagram.messages.list
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_user_id}/conversations
@@ -192,13 +202,16 @@ endpoints:
         fields: {type: string, required: false, note: "request participants and messages together when preparing a reply", example: "id,updated_time,participants,messages{id,from,to,message,created_time}"}
         limit: {type: integer, required: false, example: 25}
       note: "Direct Instagram Login uses the Instagram Professional account id and an Instagram User token. Existing Facebook-backed connections use the linked Page id, add platform=instagram, and keep the same public endpoint id. Conversation ids are Graph API ids; an instagram.com/direct/t/... browser thread id is not interchangeable."
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "requires an account with a real customer-initiated Instagram conversation; verify deliberately in the App Review demo"
     docs_url: https://developers.facebook.com/docs/messenger-platform/instagram/features/conversation
 
   - id: instagram.instagram.message.send
     added: '2026-09-01'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_manage_messages]
     required_resource: instagram_professional_account
@@ -208,7 +221,6 @@ endpoints:
       facebook-page: /{page_id}/messages
     kind: action
     capability: instagram.message.send
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/messages
@@ -223,7 +235,11 @@ endpoints:
         message: {type: object, required: true, note: "message payload; this text form is the simplest App Review demonstration", example: {text: "Thanks for your message — this reply was sent through treg."}}
       bodyType: json
       note: "Direct Instagram Login uses the Instagram Professional account id and an Instagram User token. Existing Facebook-backed connections keep the Page route and Page token. This is a reply surface, not cold outreach: the recipient must have initiated contact and Meta's messaging-window and policy rules apply."
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "write action — sends a real DM; requires a deliberate manual App Review test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/messenger-platform/instagram/features/send-message
 
@@ -246,14 +262,12 @@ endpoints:
   # before a batch. Containers expire 24h after creation.
   - id: instagram.instagram.media.container.create
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: action
     capability: instagram.media.container.create
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/media
@@ -273,20 +287,22 @@ endpoints:
         collaborators: {type: string, required: false, note: "JSON array of @handles invited as collaborators; not allowed on stories"}
         location_id: {type: string, required: false, note: "a Facebook Page id that has a location"}
       note: "step 1 of the publish flow. Needs instagram_content_publish (treg's `post` capability — a `read` connection 403s here) and returns {id: <container id>}. A VIDEO container is not ready when this returns: poll instagram.media.container.status until status_code is FINISHED before publishing, or the publish call fails. Stories have no carousel — publish each story as its own container"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; Meta caps publishing at 100 API-published posts per 24-hour moving period (carousels count as one) rather than charging per call}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; Meta caps publishing at 100 API-published posts per 24-hour moving period (carousels count as one) rather than charging per call
     unverified: "write action — part of publishing to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/instagram-platform/content-publishing
 
   - id: instagram.instagram.media.container.status
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: utility
     capability: instagram.media.container.status
-    platform: instagram
     scope: own_account
     method: GET
     path: /{ig_container_id}
@@ -298,20 +314,22 @@ endpoints:
       queryParams:
         fields: {type: string, required: true, note: "status_code is the one that matters; add `status` for the human-readable failure reason", example: "status_code,status"}
       note: "step 2, skippable only for a plain image. status_code is EXPIRED | ERROR | FINISHED | IN_PROGRESS | PUBLISHED. Video transcoding takes tens of seconds to several minutes — poll at ~30s intervals and give up after ~9 minutes rather than hammering it. ERROR is terminal: build a new container, do not retry the publish"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account / platform rate limits apply}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account / platform rate limits apply
     unverified: "part of the publish flow — only reachable with a container id that a write call produced"
     docs_url: https://developers.facebook.com/docs/instagram-platform/reference/instagram-media
 
   - id: instagram.instagram.post.publish
     added: '2026-07-28'
-    authorization_method: instagram-login
     authorization_methods: [instagram-login, facebook-page]
     required_scopes: [instagram_business_basic, instagram_business_content_publish]
     required_resource: instagram_professional_account
     token_type: instagram_user
     kind: action
     capability: instagram.post.create
-    platform: instagram
     scope: own_account
     method: POST
     path: /{ig_user_id}/media_publish
@@ -323,6 +341,10 @@ endpoints:
       queryParams:
         creation_id: {type: string, required: true, note: "the container id from instagram.media.container.create — for a carousel this is the PARENT container, never a child", example: "17890000000000000"}
       note: "step 3, and the point of no return. Returns {id: <media id>}; the shareable link needs a second call, GET /{media_id}?fields=permalink. A container that was already published, has expired (24h) or errored answers with an error rather than republishing. Meta's limit of 100 API-published posts per 24-hour moving period (carousels count as one) is enforced here — read the remaining allowance at GET /{ig_user_id}/content_publishing_limit before a batch"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; counts against the 100 API-published posts per 24-hour moving period (carousels count as one) rather than a per-call price}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; counts against the 100 API-published posts per 24-hour moving period (carousels count as one) rather than a per-call price
     unverified: "write action — this publishes to a real account; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.facebook.com/docs/instagram-platform/content-publishing

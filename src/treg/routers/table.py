@@ -1,8 +1,8 @@
 """HTTP adapter for `/table/<tool id>`: the same call as `/call/<tool id>`, answered as rows and columns.
 
-Only the ending differs from `/call/`: the call runs through `run_call_surface` (the same gates, key
-injection, hold and settle, audit row and `Idempotency-Key`), then `application.table` reads the
-answer and converts it. Behind `TREG_TABLE_ENABLED` (+ `TREG_TABLE_TEAMS` / `TREG_TABLE_USERS`).
+Only the ending differs from `/call/`: the call runs through `run_call_surface` and `run_call` (the
+same gates, key injection, hold and settle, audit row and `Idempotency-Key`), then
+`application.table` reads the answer and converts it. Behind `TREG_TABLE_ENABLED` (+ `TREG_TABLE_TEAMS` / `TREG_TABLE_USERS`).
 """
 
 from __future__ import annotations
@@ -11,11 +11,12 @@ from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import JSONResponse, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ..application import callers
 from ..application import table as table_app
-from ..domain.identity.access import Caller, require_member
+from ..application.call.types import CallerSnapshot
 from ..infra.db import get_session
 from ..infra import org_traffic
-from .call import run_call_surface
+from .call import call_caller, run_call_surface
 
 app = APIRouter()
 router = app
@@ -28,12 +29,12 @@ async def table_caller(
     x_treg_org: str = Header(default=""),
     treg_session: str = Cookie(default=""),
     db: AsyncSession = Depends(get_session),
-) -> Caller:
-    """The caller of a table route: a treg key or session as everywhere (`require_member`), or a
+) -> CallerSnapshot:
+    """The caller of a table route: a treg key or session as on `/call/` (`call_caller`), or a
     "treg for Sheets" OAuth access token (`Authorization: Bearer`, audience `<base>/table`).
 
-    The OAuth token is exchanged here, the way MCP exchanges its own (`mcp._internal_auth`): checked,
-    then presented to `require_member` as a two-minute identity for the person it names, with the team
+    The OAuth token is exchanged here, the way MCP exchanges its own (`mcp._grant`): checked,
+    then presented like a key as a two-minute identity for the person it names, with the team
     from `X-Treg-Org` (else the token's default team). So membership, role, suspension and every team
     rule are the same checks a key gets. Only the table routes accept it: an MCP token has another
     audience and fails here; this token fails on MCP and on every other route."""
@@ -52,15 +53,17 @@ async def table_caller(
             team = org.slug if org is not None else ""
         # The token must never reach the provider: /table/ passes caller headers on, as /call/ does.
         request.state.table_oauth = True
-        identity = session.make_identity(user.id, token_version=user.token_version, ttl=120)
-        return await require_member(request, x_treg_token=identity, x_treg_org=team,
-                                    treg_session="", db=db)
-    return await require_member(request, x_treg_token=x_treg_token, x_treg_org=x_treg_org,
-                                treg_session=treg_session, db=db)
+        request.state.table_sso_org_id = claims.get("sso_org_id")
+        identity = session.make_identity(user.id, token_version=user.token_version, ttl=120,
+                                         sso_org_id=claims.get("sso_org_id"))
+        await db.commit()   # the caller is read on its own connection, and the call goes upstream
+        return await callers.member(identity, team)
+    return await call_caller(request, x_treg_token, x_treg_org, treg_session, db)
 
 
-async def _table_answer(request: Request, context, upstream, rest: str) -> Response:
-    status, body, headers = await table_app.table_answer(context, upstream, rest)
+async def _table_answer(request: Request, result) -> Response:
+    context = result.context
+    status, body, headers = await table_app.table_answer(context, result.answer, context.input.raw_rest)
     response = JSONResponse(body, status_code=status)
     for name, value in headers:
         response.headers[name.decode("latin-1")] = value.decode("latin-1")
@@ -75,11 +78,10 @@ async def _table_answer(request: Request, context, upstream, rest: str) -> Respo
 async def table_tool(
     rest: str,
     request: Request,
-    caller: Caller = Depends(table_caller),
+    caller: CallerSnapshot = Depends(table_caller),
 ):
     """One call, answered as `{shape, columns, rows, ...}` (docs/context/architecture/table.md)."""
-    org_traffic.identify(request.scope, caller.org_id,
-                         api_key_id=caller.api_key.id if caller.api_key else None)
+    org_traffic.identify(request.scope, caller.org_id, api_key_id=caller.api_key_id)
     if not table_app.enabled_for(caller.org.slug, caller.email):
         # Answered here, not raised: a raised 404 on a call surface is stamped and audited as a
         # refusal, and with the flag off this route must look like it does not exist.
@@ -91,7 +93,7 @@ async def table_tool(
 
 
 @app.get("/table-columns/{tool_id:path}", include_in_schema=False)
-async def table_columns(tool_id: str, caller: Caller = Depends(table_caller)):
+async def table_columns(tool_id: str, caller: CallerSnapshot = Depends(table_caller)):
     """The columns `/table/<tool id>` will answer with, free: no provider call, no charge, no audit
     row. A separate path, not `/table/...?preview=1`: `/table/` passes every query parameter to the
     provider, as `/call/` does."""
@@ -106,15 +108,17 @@ async def table_columns(tool_id: str, caller: Caller = Depends(table_caller)):
 
 
 @app.get("/table-account", include_in_schema=False)
-async def table_account(request: Request, caller: Caller = Depends(table_caller),
+async def table_account(request: Request, caller: CallerSnapshot = Depends(table_caller),
                         db: AsyncSession = Depends(get_session)):
     """Who is signed in and which teams can pay, with their balances: the add-on's panel header and
-    team switch. With a "treg for Sheets" token: every team of the person. With a team key: that one
-    team (a team key speaks for one team only)."""
+    team switch. With a "treg for Sheets" token: every team this sign-in may use. With a team key:
+    that one team (a team key speaks for one team only)."""
     if not table_app.enabled_for(caller.org.slug, caller.email):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
     every = bool(getattr(request.state, "table_oauth", False))
     return {"email": caller.email, "active_team": caller.org.slug,
             "teams": await table_app.account_teams(db, user_id=caller.user.id,
-                                                   only_org_id=None if every else caller.org_id)}
+                                                   only_org_id=None if every else caller.org_id,
+                                                   oauth=every,
+                                                   oauth_sso_org_id=getattr(request.state, "table_sso_org_id", None))}
 

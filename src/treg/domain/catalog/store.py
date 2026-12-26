@@ -9,8 +9,8 @@ SERVER-SIDE ONLY. The CLI must never import this (it pulls in pyyaml, which is a
 `treg catalog` is a thin client over the /catalog/* endpoints like every other CLI command.
 
 The data is read-only and changes only on deploy, so it is parsed once and cached in the process.
-A missing or half-written catalog dir degrades to an empty catalog rather than failing startup —
-serving no endpoints is a worse product, not a broken server.
+Every endpoint file is read through the strict models of `schema`: a file or row they reject, or a
+duplicate id, fails the load (CI validates the same models first). A missing catalog dir is empty.
 """
 
 from __future__ import annotations
@@ -19,21 +19,26 @@ import json
 import math
 import re
 import shlex
-from collections.abc import Callable
+from bisect import bisect_right
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
-import yaml
+from . import params, schema
+from .schema import CONFIDENCES, COST_SOURCES, COST_UNITS  # noqa: F401 - re-exported vocabulary
 
 # The YAML data ships at the package root (`src/treg/catalog/`), not next to this module.
 CATALOG_DIR = Path(__file__).resolve().parents[2] / "catalog"
 EXAMPLES_DIRNAME = "examples"
+EXAMPLE_MAX_BYTES = 10_000
 CAPABILITIES_FILE = "capabilities.yaml"
 FX_FILE = "fx.yaml"
 ALIASES_FILE = "aliases.yaml"
 CONTRACTS_FILE = "contracts.yaml"   # capability contracts (routing)
 ADAPTERS_FILE = "adapters.yaml"     # per-endpoint adapters (routing)
+ID_ALIASES_FILE = "id_aliases.yaml"  # another id a tool answers to -> its id
 
 # What an endpoint IS, so the marketplace can browse the useful surface and tuck the plumbing away:
 #   data    — fetch/scrape/enrich a resource (the DEFAULT when `kind:` is absent).
@@ -56,6 +61,11 @@ def browsable(ep: dict) -> bool:
     "treg", which the brand rules say must never appear as a vendor."""
     return ep["kind"] not in HIDDEN_KINDS and ep.get("kind") != "routed"
 
+def _no_cache_providers() -> frozenset[str]:
+    from ...config import get_settings
+    return get_settings().no_cache_providers_set
+
+
 def paused_providers() -> frozenset[str]:
     from ...config import get_settings
     return get_settings().paused_providers_set
@@ -67,28 +77,42 @@ def paused(ep: dict) -> bool:
     return ep.get("provider", "") in paused_providers()
 
 
-# How much the recorded PRICE is worth as evidence (cost.confidence). It is a claim about the
-# price, not about the endpoint: `verified: 2026-07-28` says the route answered, `confidence:
-# verified` says the money figure was confirmed against something re-checkable.
-#   verified   — observed in real billing, or read from the provider's own live rate card
-#   documented — transcribed from the provider's docs / pricing page (docs lie, and prices move)
-#   inferred   — derived from an adjacent price (a sibling route, a plan average)
-#   unknown    — no figure at all; `value` must be null and `note` must say why
-CONFIDENCES = ("verified", "documented", "inferred", "unknown")
-# Where the figure came from. `observed` is evidenced by the captured example + the provider's own
-# reported charge rather than a URL; every other source names one.
-COST_SOURCES = ("rate_card_api", "docs", "observed", "vendor_email", "inferred")
-# What `per` counts: "value currency per <per> <unit>". Under `currency: unit` the provider bills in
-# its own meter and `unit` names that meter (see `Catalog.cost_view`).
-COST_UNITS = ("call", "result", "row", "record", "keyword", "page", "character", "utf8_byte", "review",
-              "section", "employee", "GB", "ad", "month", "line", "target", "domain", "item",
-              "post", "user",
-              "api_unit", "analysis_unit", "retrieval_unit", "index_item_unit", "quota_row",
-              "verifier_credit", "step")
 # A platform key spends OUR money on a caller's behalf, so it is allowed only where the price is
 # machine-computable and provenanced. `account`-kind routes are the provider's own bookkeeping —
 # never worth spending on — and `own_account` scope needs the caller's own credential by definition.
 PLATFORM_INELIGIBLE_KINDS = frozenset({"account"})
+
+
+class EndpointIndex(dict):
+    """A map keyed by endpoint id (`by_id`, `adapters`). A lookup also finds an entry by any alias of
+    its id; iterating yields each entry once, under its own id. The id to record, price or limit by
+    is the row's `id`, never the text that found it."""
+
+    def __init__(self, rows: dict[str, dict], aliases: dict[str, str]):
+        super().__init__(rows)
+        self._aliases = aliases
+
+    def __missing__(self, key: str) -> dict:
+        return super().__getitem__(self._aliases[key])
+
+    def __contains__(self, key: object) -> bool:
+        return super().__contains__(key) or super().__contains__(self._aliases.get(key))
+
+    def get(self, key, default=None):
+        row = super().get(key)
+        return row if row is not None else super().get(self._aliases.get(key), default)
+
+
+def _by_capability(endpoints: Iterable[dict], adapters: dict) -> dict[str, list[dict]]:
+    """capability -> the rows that serve it, in catalog order: a row's own capability, and any other
+    its adapter was verified for."""
+    serving: dict[str, list[dict]] = {}
+    for e in endpoints:
+        adapter = adapters.get(e["id"])
+        for capability in {e["capability"], *(adapter.verified_capabilities if adapter else ())}:
+            if capability:
+                serving.setdefault(capability, []).append(e)
+    return serving
 
 
 @dataclass(frozen=True)
@@ -98,6 +122,8 @@ class Catalog:
     # Credits are PROVIDER-scoped, never a currency: one scrapecreators credit and one lusha credit
     # are unrelated, so this cannot live in `fx` alongside CNY.
     credit_rates: dict[str, float | None] = field(default_factory=dict)
+    # service -> meter -> the day its rate was confirmed; the meter of a credit is "".
+    rates_checked: dict[str, dict[str, str]] = field(default_factory=dict)
     # service -> {"usd", "fee_usd_month"} for rates TREG SET (fx.yaml `kind: treg_shared_plan`).
     # Kept separately because two consumers need the distinction: the reconcile recovery report
     # computes fee-vs-collected from it, and any surface explaining provenance must say whose price
@@ -108,7 +134,7 @@ class Catalog:
     # capped free taste served on treg's own free-tier key. Endpoints whose catalog cost is `free`
     # do not consume it. The allowance lives beside the zero because at $0 the price gives no brake
     # — the cap is the only per-team congestion control, so an entry without one is invalid
-    # (check_fx). application.call.reserve._enforce_trial_allowance reads this.
+    # (check_fx). application.call.trial.take_place reads this.
     trial_pools: dict[str, int] = field(default_factory=dict)
     # provider service -> meter name -> USD per one unit of that meter (fx.yaml `unit_rates_usd`).
     # Providers that bill in a proprietary meter (Semrush API units, Majestic's three pools, Moz's
@@ -119,32 +145,99 @@ class Catalog:
     capabilities: dict[str, str] = field(default_factory=dict)   # id -> description
     # id -> a short title for people, where the description (written for agents too) runs long
     capability_titles: dict[str, str] = field(default_factory=dict)
+    capability_people_data: dict[str, bool] = field(default_factory=dict)
     endpoints: list[dict] = field(default_factory=list)          # normalized endpoint dicts
     # query word -> catalog words that mean the same thing (aliases.yaml) — search-time only
     aliases: dict[str, list[str]] = field(default_factory=dict)
     # lazy per-instance search index (see _search_fields) — never part of identity or repr
     _search_fields: list | None = field(default=None, init=False, repr=False, compare=False)
     _compared: dict | None = field(default=None, init=False, repr=False, compare=False)  # see compared()
+    _search_text: list | None = field(default=None, init=False, repr=False, compare=False)  # see _search_text()
     # lazy per-instance find index (see find_recall.index) — same pattern as _search_fields
     _find_index: object | None = field(default=None, init=False, repr=False, compare=False)
     _provider_phrases: list | None = field(default=None, init=False, repr=False, compare=False)  # see provider_phrases()
     _provider_focus: dict | None = field(default=None, init=False, repr=False, compare=False)  # see _reaches()
+    _platform_accounts: dict | None = field(default=None, init=False, repr=False, compare=False)  # see platform_accounts()
+    _retention_forbidden: frozenset | None = field(default=None, init=False, repr=False, compare=False)  # see retention_forbidden()
+    _async_references: dict | None = field(default=None, init=False, repr=False, compare=False)  # see async_references()
+    _capability_rows: dict | None = field(default=None, init=False, repr=False, compare=False)  # see for_capability()
     by_id: dict[str, dict] = field(default_factory=dict)
     provider_meta: dict[str, dict] = field(default_factory=dict)  # service -> {limits, pricing_url, docs}
+    # service -> {in, name, unit}: a caller ceiling forwarded as an upstream query param.
+    # Kept off provider_meta so catalog reads do not grow a new public field.
+    ceiling_params: dict[str, dict] = field(default_factory=dict)
+    client_headers: dict[str, str] = field(default_factory=dict)
+    partner_headers: dict[str, str] = field(default_factory=dict)
     contracts: dict = field(default_factory=dict)   # capability -> routing.Contract
     adapters: dict = field(default_factory=dict)    # endpoint id -> routing.Adapter (verified flag set)
+    id_aliases: dict[str, str] = field(default_factory=dict)  # another id a tool answers to -> its id
+
+    def id_of(self, recorded: str) -> str:
+        """The tool's id today, for an id a stored row was written with before a rename."""
+        return self.id_aliases.get(recorded, recorded)
+
+    def recorded_as(self, endpoint_ids: Iterable[str]) -> list[str]:
+        """Every id rows of these tools may be stored under: their ids and all their aliases."""
+        ids = set(endpoint_ids)
+        return [*ids, *(alias for alias, endpoint_id in self.id_aliases.items() if endpoint_id in ids)]
+
+    def kinds_recorded_as(self, kind: str) -> list[str]:
+        """Every kind rows of this resource kind may be stored under: a job kind (`poll:<id>`,
+        `fetch:<id>`) names a tool, so it is also stored under that tool's former ids."""
+        verb, _, endpoint_id = kind.partition(":")
+        if verb not in ("poll", "fetch") or not endpoint_id:
+            return [kind]
+        return [f"{verb}:{each}" for each in self.recorded_as([self.id_of(endpoint_id)])]
 
     def for_capability(self, capability: str) -> list[dict]:
-        return [e for e in self.endpoints if capability and (
-            e["capability"] == capability or
-            (e["id"] in self.adapters and capability in self.adapters[e["id"]].verified_capabilities)
-        )]
+        if self._capability_rows is None:
+            object.__setattr__(self, "_capability_rows", _by_capability(self.endpoints, self.adapters))
+        return list(self._capability_rows.get(capability, ()))
 
     def for_platform(self, slug: str) -> list[dict]:
         return [e for e in self.endpoints if e["platform"] == slug]
 
     def for_provider(self, service: str) -> list[dict]:
         return [e for e in self.endpoints if e["provider"] == service]
+
+    def retention_forbidden(self, service: str | None) -> bool:
+        """True when every row of the provider says `response_retention: forbidden`: no answer of
+        that provider may be kept, whichever of its routes a call reaches, catalog row or not."""
+        if self._retention_forbidden is None:
+            rows: dict[str, list[bool]] = {}
+            for e in self.by_id.values():
+                rows.setdefault(e["provider"], []).append(e.get("response_retention") == "forbidden")
+            object.__setattr__(self, "_retention_forbidden",
+                               frozenset(p for p, flags in rows.items() if all(flags)))
+        return bool(service) and service in self._retention_forbidden
+
+    def platform_accounts(self) -> dict[str, frozenset[str]]:
+        """provider -> the treg accounts its rows name (`platform_account`). A provider listed here
+        issues one key per product: each of its rows is served by the one account it names, or by
+        the primary when it names none, and never by a pooled key."""
+        if self._platform_accounts is None:
+            named: dict[str, set[str]] = {}
+            # by_id, not endpoints: a retired or broken row still says its provider never pools.
+            for e in self.by_id.values():
+                if e.get("platform_account"):
+                    named.setdefault(e["provider"], set()).add(e["platform_account"])
+            object.__setattr__(self, "_platform_accounts", {k: frozenset(v) for k, v in named.items()})
+        return self._platform_accounts
+
+    def async_references(self, provider: str | None, endpoint_id: str | None) -> list[tuple[str, dict]]:
+        """How the provider's async descriptors name this tool: ("poll" | "fetch", the parameter that
+        carries the job's id) for each, in catalog order. Empty when no job is read through it."""
+        if self._async_references is None:
+            found: dict[tuple, list[tuple[str, dict]]] = {}
+            for e in self.endpoints:
+                descriptor = e.get("async") or {}
+                poll, result = descriptor.get("poll") or {}, descriptor.get("result") or {}
+                for kind, target, param in (("poll", poll.get("endpoint"), poll.get("param")),
+                                            ("fetch", result.get("fetch"), result.get("fetch_param"))):
+                    if target and isinstance(param, dict):
+                        found.setdefault((e.get("provider"), target), []).append((kind, param))
+            object.__setattr__(self, "_async_references", found)
+        return list(self._async_references.get((provider, endpoint_id), ()))
 
     def compared(self) -> dict[tuple[str, str], frozenset[str]]:
         """The capabilities worth a comparison, (platform, capability) -> its providers: at least two
@@ -195,11 +288,19 @@ class Catalog:
         usd = (round(value * rate / per, 9)
                if isinstance(value, (int, float)) and rate is not None and per > 0 else None)
         out = {**cost, "usd": usd}
+        meter = str(cost.get("unit")) if cur == "unit" else "" if cur == "credit" else None
+        rate_checked = self.rates_checked.get(provider or "", {}).get(meter)
+        if usd and rate_checked and cost.get("checked"):
+            out["checked"] = max(str(cost["checked"]), rate_checked)
         # Optional presentation metadata describes the charge unit without changing billing.
         display = cost.get("display") or {}
         if usd is not None and display:
             grouped = display.get("grouped", False)
             out["display_usd"] = round(usd * per, 9) if grouped else usd
+            if isinstance(display.get("value"), (int, float)):
+                # The price of one `unit` when it is not the reserve unit: a job held at its
+                # 500-page maximum but billed per page shows the page price. Billing reads `usd`.
+                out["display_usd"] = round(display["value"] * rate, 9)
             unit = display["unit"]
             if grouped and per == 1_000_000:
                 out["display_unit"] = f"1M {unit}"
@@ -215,6 +316,11 @@ class Catalog:
         floor = cost.get("table_min")
         if isinstance(floor, (int, float)) and rate is not None and per > 0 and usd is not None:
             out["usd_min"] = min(usd, round(floor * rate / per, 9))
+        # `usd_default` is what the table holds for a call that takes every declared default, the
+        # figure a table is quoted at (`advertised_usd`); reserve and eligibility still read `usd`.
+        quoted = cost.get("table_default")
+        if isinstance(quoted, (int, float)) and rate is not None and per > 0 and usd is not None:
+            out["usd_default"] = round(quoted * rate / per, 9)
         # A meter-priced table is advertised as a unit rate; `usd`/`usd_min` stay the reserve
         # ceiling and floor for a whole call.
         span = cost.get("table_rate")
@@ -237,15 +343,17 @@ class Catalog:
         `usd` is the reserve unit: for `per` > 1 it is the linear slice (Hunter Domain Search
         → $0.00245/email). When `display.grouped` is set, `display_usd` is the chargeable
         event — one search credit, one started block — which is what a live successful call
-        actually bills and what `usd_per_call` must say. Settlement still reads `usd`.
+        actually bills and what `usd_per_call` must say. A price table without a `display` is
+        quoted at `usd_default`, its hold for a call that takes every declared default, not at its
+        ceiling. Settlement still reads `usd`.
         """
         if not cost or cost.get("varies"):
             return None  # a routed row whose children bill misses: the note carries the range
-        shown = cost.get("display_usd")
-        if isinstance(shown, (int, float)) and not isinstance(shown, bool):
-            return shown
-        usd = cost.get("usd")
-        return usd if isinstance(usd, (int, float)) and not isinstance(usd, bool) else None
+        for key in ("display_usd", "usd_default", "usd"):
+            value = cost.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return value
+        return None
 
     def platform_eligible(self, endpoint: dict) -> bool:
         """May treg serve this endpoint with a PLATFORM key, billed to the caller's balance?
@@ -253,7 +361,7 @@ class Catalog:
         One predicate, so the API, the validator and the proxy cannot drift apart. A missing or
         unknown price must read as "refuse", never as free (docs/context/architecture/catalog.md,
         Cost). Three things must hold: the USD cost is computable, the price provenance is at least
-        `documented` (2026-07-31 policy: a provider-published rate is billable — `verified` remains
+        `documented` (a provider-published rate is billable - `verified` remains
         the gold standard the drift reports police; `inferred`/`unknown` stay refused), and the
         route is not the caller's own account's business (`own_account` scope / `account` kind).
         The live-verified stamp is deliberately NOT required anymore: a broken route fails
@@ -274,11 +382,8 @@ class Catalog:
         cost = self.cost_view(endpoint.get("cost"), endpoint.get("provider"))
         if not cost or cost.get("usd") is None:
             return False
-        # A FREE route needs no price provenance: `confidence` exists to say how much we trust a
-        # NUMBER we are about to charge, and there is no number here. Requiring it anyway refused 61
-        # endpoints across 8 providers — 28 of Hunter's 35 — as though "costs nothing" were the same
-        # answer as "we don't know", which is the exact distinction the rest of this file is careful
-        # to keep apart.
+        # A FREE route needs no price provenance: `confidence` says how much we trust a NUMBER we
+        # are about to charge, and there is no number here.
         priced_or_free = (cost.get("type") == "free" and not cost.get("usd")) \
             or cost.get("confidence") in ("verified", "documented")
         kind = endpoint.get("kind") or DEFAULT_KIND
@@ -312,46 +417,30 @@ def load(*, refresh: bool = False, directory: Path | None = None) -> Catalog:
     return _CACHE
 
 
-# libyaml's C parser reads the catalog about 9x faster than the pure-Python one (141 files: 7.7 s ->
-# 0.9 s), with the same safe constructor and the same resolvers, so the documents are identical.
-# A worker process pays the whole load on its first call; at pure-Python speed that was ~27 s on a
-# small instance, longer than the async worker's per-poll timeout.
-_SafeBase = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-
-
-class _Loader(_SafeBase):
-    """SafeLoader that keeps timestamps as the strings they were written as. The validator accepts
-    `checked: 2026-09-01` unquoted, and a `date` object in a served row breaks every plain
-    `json.dumps` of it (the /catalog/find stream did exactly that on the video-gen rows)."""
-
-
-_Loader.yaml_implicit_resolvers = {
-    ch: [(tag, rx) for tag, rx in rs if tag != "tag:yaml.org,2002:timestamp"]
-    for ch, rs in yaml.SafeLoader.yaml_implicit_resolvers.items()}
+def _core_first(path: Path) -> tuple[str, bool]:
+    name = path.name.removesuffix(".yaml")
+    return (name.removesuffix(".extended"), name.endswith(".extended"))
 
 
 def _read_yaml(path: Path) -> dict:
-    try:
-        data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)  # noqa: S506 - SafeLoader subclass
-    except (OSError, yaml.YAMLError):
+    """A shared catalog file (taxonomy, rates, aliases, routing): absent reads as empty, unparsable
+    fails the load."""
+    if not path.is_file():
         return {}
+    data = schema.read_yaml(path)
     return data if isinstance(data, dict) else {}
 
 
-def effective_async_descriptor(default: object, override: object = None) -> object:
-    """The descriptor an endpoint actually follows: its own block, else the provider file's default.
-
-    An endpoint block REPLACES the provider default wholesale - a descriptor is one protocol, and
-    a protocol that differs in one axis (MiniMax v2 versus v1) differs in its poll target, status
-    vocabulary and result location together, so a field-wise merge only ever produced descriptors
-    nobody had written down. ``false`` is the explicit opt-out for utility and synchronous rows
-    sharing a file with async submissions; absence means inherit. Non-mapping values pass through
-    for the validator to reject."""
-    if override is False:
-        return None
-    if override is None:
-        return default
-    return override
+def _with_query_params(input_schema: object, shared: dict) -> dict:
+    """`input` with the provider's shared query parameters added under names it does not declare.
+    Accepts the flat `{name: spec}` form and the `{properties: {...}}` form an endpoint may use."""
+    inp = dict(input_schema) if isinstance(input_schema, dict) else {}
+    own = inp.get("queryParams")
+    if isinstance(own, dict) and isinstance(own.get("properties"), dict):
+        inp["queryParams"] = {**own, "properties": {**shared, **own["properties"]}}
+    else:
+        inp["queryParams"] = {**shared, **(own if isinstance(own, dict) else {})}
+    return inp
 
 
 def _table_floor(cost: object, input_schema: object) -> float | None:
@@ -382,7 +471,8 @@ def _table_floor(cost: object, input_schema: object) -> float | None:
             continue
         value = float(row["value"])
         if isinstance(row.get("times"), str):
-            low = row.get("times_min", fields.get(row["times"], {}).get("min"))
+            spec = fields.get(row["times"], {})
+            low = row.get("times_min", spec.get("minItems" if spec.get("type") == "array" else "min"))
             value *= float(low) if isinstance(low, (int, float)) and low > 0 else 1.0
         floors.append(value)
     return min(floors) if floors else None
@@ -414,6 +504,70 @@ def _table_rate(cost: object) -> tuple[float, float, str] | None:
     return (min(values), max(values), meter)
 
 
+_ABSENT = object()
+
+
+def _defaults(block: object, sample: object) -> dict:
+    """One input block's fields as a default call sends them: each field's declared `default`, a
+    required field's `test_request` value, else the one value its enum admits; nested objects
+    likewise. Other fields are left out."""
+    out: dict = {}
+    for name, spec in (block.items() if isinstance(block, dict) else ()):
+        if not isinstance(spec, dict):
+            continue
+        given = sample.get(name, _ABSENT) if isinstance(sample, dict) else _ABSENT
+        enum = spec.get("enum")
+        value = (spec["default"] if "default" in spec
+                 else given if spec.get("required") and given is not _ABSENT
+                 else enum[0] if spec.get("required") and isinstance(enum, list) and len(enum) == 1
+                 else _ABSENT)
+        nested = spec.get("properties")
+        if isinstance(nested, dict) and (value is _ABSENT or isinstance(value, dict)):
+            inner = _defaults(nested, given)
+            if inner or value is not _ABSENT:
+                value = {**(value if isinstance(value, dict) else {}), **inner}
+        if value is not _ABSENT:
+            out[name] = value
+    return out
+
+
+def default_request(ep: dict) -> dict:
+    """The request a call that takes every declared default sends (`_defaults`), in the
+    `queryParams` / `pathParams` / `body` shape the hold prices."""
+    sample = ep.get("test_request") if isinstance(ep.get("test_request"), dict) else {}
+    out = {}
+    for location in ("queryParams", "pathParams", "body"):
+        block = (ep.get("input") or {}).get(location)
+        if isinstance(block, dict) and isinstance(block.get("properties"), dict):
+            block = block["properties"]
+        out[location] = _defaults(block, sample.get(location))
+    return out
+
+
+def _no_table_price(ep: dict, request: dict) -> None:
+    return None
+
+
+_table_price: Callable[[dict, dict], object] = _no_table_price
+
+
+def configure_table_price(price: Callable[[dict, dict], object]) -> None:
+    """Composition seam (`bootstrap`): what a price table holds for a request, in the table's own
+    currency per `per` units, read from the call runtime's pricer, which this domain does not
+    import. The catalog quotes each table at its default request (`table_default`); unconfigured,
+    a table is quoted at its ceiling. A catalog loaded before this is loaded again."""
+    global _table_price, _CACHE
+    if price is not _table_price:
+        _table_price, _CACHE = price, None
+
+
+def _table_default(ep: dict) -> float | None:
+    if (ep.get("price") or {}).get("table") is None:
+        return None
+    value = _table_price(ep, default_request(ep))
+    return None if value is None else float(value)
+
+
 def _parse(directory: Path) -> Catalog:
     if not directory.is_dir():
         return Catalog()
@@ -425,22 +579,47 @@ def _parse(directory: Path) -> Catalog:
         for slug, v in (taxonomy.get("platforms") or {}).items()
     }
     capabilities = dict(taxonomy.get("capabilities") or {})
+    capability_people_data = _people_data_map(taxonomy.get("capability_people_data"), "capability_people_data")
+    proposed_people_data: dict[str, bool] = {}
 
     endpoints: list[dict] = []
     by_id: dict[str, dict] = {}
     provider_meta: dict[str, dict] = {}
-    # Sorted so a rebuild is deterministic; `<service>.extended.yaml` sorts right after
-    # `<service>.yaml`, and both land under the same provider (curation splits a provider's
-    # core operations from the long tail across two files).
-    for path in sorted(directory.glob("*.yaml")):
-        if path.name in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE):
-            continue
-        doc = _read_yaml(path)
+    ceiling_params: dict[str, dict] = {}
+    client_headers: dict[str, str] = {}
+    partner_headers: dict[str, str] = {}
+    # Sorted so a rebuild is deterministic; `<service>.yaml` is read right before
+    # `<service>.extended.yaml`, and both land under the same provider (curation splits a
+    # provider's core operations from the long tail across two files). Reading the core file first
+    # makes it authoritative: its header facts and its endpoint ids win over the extended file's.
+    docs = [schema.read_endpoint_file(path) for path in sorted(directory.glob("*.yaml"), key=_core_first)
+            if path.name not in (CAPABILITIES_FILE, FX_FILE, ALIASES_FILE, CONTRACTS_FILE, ADAPTERS_FILE, ID_ALIASES_FILE)]
+    defaults = schema.provider_defaults(docs)
+    files = [(d.path, d.raw) for d in docs]
+    doc_tier = {d.path: d.tier for d in docs}
+    # Query parameters a provider takes on every call (AnyAPI's response-budget controls) are
+    # declared once at the file header and merged into each endpoint's `input.queryParams`; the
+    # endpoint's own declaration of a name wins. Resolved before any endpoint is read, so the core
+    # file's block also reaches the extended file's endpoints.
+    provider_query_params: dict[str, dict] = {}
+    for path, doc in files:
+        block = doc.get("queryParams")
+        provider = doc.get("provider") or path.name.split(".")[0]
+        if isinstance(block, dict) and block:
+            provider_query_params.setdefault(provider, block)
+    for path, doc in files:
         provider = doc.get("provider") or path.name.split(".")[0]
         # A capability a provider file proposes is not yet in the shared taxonomy, but it is
         # already the join key of its endpoints — carry its description so the API can label it.
         for cap, desc in (doc.get("proposed_capabilities") or {}).items():
             capabilities.setdefault(cap, desc)
+        for cap, decided in _people_data_map(doc.get("proposed_people_data"), "proposed_people_data").items():
+            if cap not in (doc.get("proposed_capabilities") or {}):
+                raise ValueError(f"{path.name}: proposed_people_data names no proposed capability: {cap}")
+            if proposed_people_data.setdefault(cap, decided) != decided:
+                raise ValueError(f"{path.name}: proposed_people_data {cap}: {str(decided).lower()} disagrees with "
+                                 "another provider file's proposal")
+            capability_people_data.setdefault(cap, decided)
         # Provider-wide facts live once at the top of the file, not on every endpoint; the detail
         # view reunites them with the endpoint. `<service>.extended.yaml` fills only what its core
         # file left blank, so the curated file stays authoritative.
@@ -456,33 +635,42 @@ def _parse(directory: Path) -> Catalog:
         _validate_cache(doc.get("cache"), header=True)
         if doc.get("cache") and not meta.get("cache"):
             meta["cache"] = doc["cache"]
-        for raw in doc.get("endpoints") or []:
-            if not isinstance(raw, dict) or not raw.get("id"):
-                continue
+        # A provider that accepts a caller ceiling as a query param states it once.
+        rule = doc.get("ceiling_param")
+        if isinstance(rule, dict):
+            ceiling_params.setdefault(provider, rule)
+        # A provider that splits usage per customer names the header for treg's per-team code.
+        header = doc.get("client_header")
+        if isinstance(header, str) and header:
+            client_headers.setdefault(provider, header.lower())
+        header = doc.get("partner_header")
+        if isinstance(header, str) and header:
+            partner_headers.setdefault(provider, header.lower())
+        for raw in doc["endpoints"]:
+            raw = schema.merge(raw, defaults.get(provider))
+            row = schema.parse_row(raw, path.name)
             if "cache" not in raw and meta.get("cache") is not None:
                 raw = {**raw, "cache": meta["cache"]}
-            # Same inheritance for the provider's SUCCESS rule. A vendor's "HTTP 200 always, read
-            # `code`" convention is one fact about the whole provider, and stating it per endpoint
-            # means an ingest that adds routes silently ships them without one — 33 of justoneapi's
-            # 260 were missing it, and settle.py bills the estimate when it cannot tell a failure
-            # from a hit.
-            if "expect" not in raw and doc.get("expect") is not None:
-                raw = {**raw, "expect": doc["expect"]}
-            effective_async = effective_async_descriptor(doc.get("async"), raw.get("async"))
-            if effective_async is not None:
-                raw = {**raw, "async": effective_async}
+            if "response_retention" not in raw and doc.get("response_retention") is not None:
+                raw = {**raw, "response_retention": doc["response_retention"]}
+            if provider in provider_query_params:
+                raw = {**raw, "input": _with_query_params(raw.get("input"), provider_query_params[provider])}
+            ep = {**_normalize(raw, provider, directory), "tier": doc_tier[path]}
+            ep.update(schema.served(row, ep["input"]))
             # A price table's floor rides with the cost so every price surface can show the honest
             # range instead of the fallback ceiling alone (cost_view derives `usd_min` from it).
-            floor = _table_floor(raw.get("cost"), raw.get("input"))
-            if floor is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_min": floor}}
-            span = _table_rate(raw.get("cost"))
-            if span is not None:
-                raw = {**raw, "cost": {**raw["cost"], "table_rate": list(span[:2]),
-                                        "table_rate_unit": span[2]}}
-            ep = _normalize(raw, provider, directory)
-            if ep["id"] in by_id:  # first file wins; ids are unique by validator contract
-                continue
+            if (floor := _table_floor(schema.v2.floor_rows(ep["price"], ep["input"]), ep["input"])) is not None:
+                ep["cost"]["table_min"] = floor
+            if (span := _table_rate(ep["cost"])) is not None:
+                ep["cost"].update(table_rate=list(span[:2]), table_rate_unit=span[2])
+            if (quoted := _table_default(ep)) is not None:
+                ep["cost"] = {**ep["cost"], "table_default": quoted}
+            if ep["id"] in by_id:
+                raise schema.CatalogSchemaError(f"{path.name}: duplicate endpoint id {ep['id']}")
+            if ":" in ep["id"]:
+                raise schema.CatalogSchemaError(
+                    f"{path.name}: endpoint id {ep['id']} contains ':', which starts a call variant")
+            ep["people_data"] = raw.get("people_data")
             by_id[ep["id"]] = ep
             # Marked endpoints stay addressable by id so a caller holding yesterday's id gets the
             # provider's retirement story and replacement. Browse/search/census all read
@@ -491,11 +679,15 @@ def _parse(directory: Path) -> Catalog:
             if not ep["status"]:
                 endpoints.append(ep)
 
+    for ep in by_id.values():
+        _resolve_people_data(ep, capability_people_data)
     for ep in endpoints:  # a platform seen only in provider files still deserves a label
         platforms.setdefault(ep["platform"], {"label": ep["platform"], "category": "Other"})
     # Routing: contracts + adapters, each adapter verified against its endpoint's fixtures, then one
     # GENERATED `treg.<capability>` row per capability with ≥ 2 verified children (routing/synthetic).
     contracts, adapters = _load_routing(directory, by_id)
+    id_aliases = _read_id_aliases(directory, by_id)
+    by_id, adapters = EndpointIndex(by_id, id_aliases), EndpointIndex(adapters, id_aliases)
     aliases = {
         str(k).lower(): [str(v).lower() for v in (vals if isinstance(vals, list) else [vals])]
         for k, vals in (_read_yaml(directory / ALIASES_FILE).get("aliases") or {}).items()
@@ -525,23 +717,68 @@ def _parse(directory: Path) -> Catalog:
                        for meter, v in (meters or {}).items()}
         for service, meters in (fx_doc.get("unit_rates_usd") or {}).items()
     }
+    rates_checked: dict[str, dict[str, str]] = {}
+    for section in ("credit_rates_usd", "unit_rates_usd"):
+        for service, entry in (fx_doc.get(section) or {}).items():
+            for meter, v in ({"": entry} if section == "credit_rates_usd" else entry or {}).items():
+                if isinstance(v, dict) and v.get("checked"):
+                    rates_checked.setdefault(str(service), {})[str(meter)] = str(v["checked"])
     # A title renames a job for people only, so one naming no job is a typo: fail the load, loudly.
     capability_titles = dict(taxonomy.get("capability_titles") or {})
     if unknown := sorted(set(capability_titles) - set(capabilities)):
         raise ValueError(f"capability_titles name no capability: {', '.join(unknown)}")
-    cat = Catalog(fx=fx, credit_rates=credit_rates, unit_rates=unit_rates,
+    if unknown := sorted(set(capability_people_data) - set(capabilities)):
+        raise ValueError(f"capability_people_data names no capability: {', '.join(unknown)}")
+    cat = Catalog(fx=fx, credit_rates=credit_rates, rates_checked=rates_checked, unit_rates=unit_rates,
                   shared_plans=shared_plans, trial_pools=trial_pools, platforms=platforms,
-                  capabilities=capabilities, capability_titles=capability_titles, endpoints=endpoints, by_id=by_id,
-                  provider_meta=provider_meta, aliases=aliases, contracts=contracts, adapters=adapters)
+                  capabilities=capabilities, capability_titles=capability_titles,
+                  capability_people_data=capability_people_data, endpoints=endpoints, by_id=by_id,
+                  provider_meta=provider_meta, ceiling_params=ceiling_params, client_headers=client_headers, partner_headers=partner_headers, aliases=aliases,
+                  contracts=contracts, adapters=adapters, id_aliases=id_aliases)
     from .routing.synthetic import routed_endpoint
+    serving = _by_capability(endpoints, adapters)
     for cap, contract in contracts.items():
         if not contract.routed:  # admission-only contract: never a treg.<capability> row
             continue
-        row = routed_endpoint(contract, cat.for_capability(cap), adapters, cat.cost_view)
+        row = routed_endpoint(contract, serving.get(cap, []), adapters, cat.cost_view, _table_price)
         if row is not None and row["id"] not in by_id:
+            _resolve_routed_people_data(row, by_id, capability_people_data)
             by_id[row["id"]] = row
             endpoints.append(row)
     return cat
+
+
+def _read_id_aliases(directory: Path, by_id: dict[str, dict]) -> dict[str, str]:
+    aliases = _read_yaml(directory / ID_ALIASES_FILE).get("aliases") or {}
+    for alias, endpoint_id in aliases.items():
+        if alias in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} is already a tool's id")
+        if endpoint_id not in by_id:
+            raise schema.CatalogSchemaError(f"{ID_ALIASES_FILE}: {alias} names no tool: {endpoint_id}")
+    return aliases
+
+
+def _people_data_map(value: object, where: str) -> dict[str, bool]:
+    if value is None:
+        return {}
+    if not isinstance(value, dict) or any(not isinstance(v, bool) for v in value.values()):
+        raise ValueError(f"{where} maps a capability id to true or false")
+    return dict(value)
+
+
+def _resolve_people_data(ep: dict, by_capability: dict[str, bool]) -> None:
+    decided = ep["people_data"]
+    if decided is None:
+        decided = by_capability.get(ep["capability"])
+    ep["people_data_set"] = decided is not None
+    ep["people_data"] = decided is True
+
+
+def _resolve_routed_people_data(row: dict, by_id: dict[str, dict], by_capability: dict[str, bool]) -> None:
+    row["people_data"] = None
+    _resolve_people_data(row, by_capability)
+    if not row["people_data"] and any(by_id[c]["people_data"] for c in row["routed_children"]):
+        row["people_data"] = row["people_data_set"] = True
 
 
 def _load_routing(directory: Path, by_id: dict[str, dict]):
@@ -557,12 +794,7 @@ def _load_routing(directory: Path, by_id: dict[str, dict]):
             return json.loads((directory / EXAMPLES_DIRNAME / name).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-    try:
-        return load_routing(directory, by_id, _read_yaml, _example)
-    except Exception:  # noqa: BLE001 — a broken routing file must not take the catalog down
-        import logging
-        logging.getLogger("treg.catalog").warning("routing files failed to load", exc_info=True)
-        return {}, {}
+    return load_routing(directory, by_id, _read_yaml, _example)
 
 
 # The subject an endpoint is ABOUT, within its platform — the section a platform page files it
@@ -582,16 +814,13 @@ DOMAIN_KEYWORDS: tuple[tuple[str, str], ...] = (
     ("feed", "feed"), ("publish", "publishing"),
 )
 DOMAIN_OTHER = "other"
-# Path segments that say how a route is CALLED, not what it is about. DataForSEO ends every
-# synchronous route in `/live`, which read as a subject and filed 33 unrelated SEO endpoints under a
-# "live" heading — the same trap for a version prefix or a `/json` suffix.
+# Path segments that say how a route is CALLED, not what it is about: DataForSEO ends every
+# synchronous route in `/live`; the same trap for a version prefix or a `/json` suffix.
 DOMAIN_NOISE = {"live", "task_post", "task_get", "task_ready", "tasks_ready", "tasks_fixed",
                 "json", "html", "xml", "api", "rest", "open", "web", "app", "mobile", "desktop",
                 # provider BRAND/family segments: how the vendor organises its API, not what the
-                # route is about — reading them as a subject put a "dataforseo_labs" heading on the
-                # Google page. Filtered here so such routes classify by their function keywords.
-                # `web_vN` is the "web" delivery marker with a version glued on (TikHub's
-                # `/xiaohongshu/web_v3/…`); left in, it grew a "web_v3"/"web_v2" section per platform.
+                # route is about. `web_vN` is the "web" delivery marker with a version glued on
+                # (TikHub's `/xiaohongshu/web_v3/…`).
                 "dataforseo_labs", "appendix", "ai_optimization", "web_v2", "web_v3", "web_v4"}
 _VERSION_SEG = re.compile(r"v\d+(?:\.\d+)*")
 _WORD_SEG = re.compile(r"[a-z][a-z0-9_]*")
@@ -620,9 +849,8 @@ def _domain(raw: dict, capability: str, platform: str) -> str:
     # The PATH only, never the summary. Prose says "the Live SERP API…" and "your own post…" about
     # endpoints that are neither, and one false heading is worse than a row in `other`: a section a
     # visitor doesn't trust is a section they stop reading. Match keywords at WORD boundaries, not by
-    # raw substring: substring put an "ads" section on the People page (it lives inside `leads`) and a
-    # "user" one on abuse reports (inside `abuser`). A stem key (`keyword` → `keywords`) still matches
-    # by prefix; a short key (`ads`, `llm`) must hit a whole word, so `ads` ≠ `leads`/`adset`.
+    # raw substring. A stem key (`keyword` → `keywords`) still matches by prefix; a short key (`ads`,
+    # `llm`) must hit a whole word, so `ads` ≠ `leads`/`adset`.
     words = [w.lower() for seg in segments for w in _WORDS.findall(seg)]
     for key, domain in DOMAIN_KEYWORDS:
         stem = key.rstrip("_")  # `ad_` → `ad`: the singular still matches the `ad`/`adGroup` word
@@ -636,35 +864,6 @@ def _domain(raw: dict, capability: str, platform: str) -> str:
     return candidates[0] if len(candidates) > 1 else DOMAIN_OTHER
 
 
-def _effective_cost(raw: dict):
-    """The price to display: the declared cost block, else the price the verifier OBSERVED.
-
-    Providers that price per API family (DataForSEO) ship no per-route cost block, which left every
-    row reading "—" even after live verification had recorded the provider's own stated charge.
-    An observed price is real money that was actually billed — better display data than silence.
-    Zero observed cost means the call was genuinely free (some routes bill nothing).
-
-    An observed price is also the STRONGEST provenance the catalog has: the figure is what the
-    provider itself reported charging for that exact call, on the date in `verified`. So the
-    synthesized block carries `source: observed, confidence: verified` and needs no `source_url` —
-    its evidence is the captured example response, not a page that might have moved since. Without
-    a `verified` date there is no date to stand behind, and the price stays unprovenanced."""
-    cost = raw.get("cost")
-    if isinstance(cost, dict) and (cost.get("value") is not None or cost.get("table") is not None
-                                   or cost.get("type") == "free"):
-        return cost
-    oc = raw.get("observed_cost")
-    if oc is None:
-        return cost or None
-    when = str(raw.get("verified") or "")
-    seen = {"source": "observed", "confidence": "verified", "checked": when} if when else {}
-    if oc == 0:
-        return {"type": "free", "value": 0, "currency": "USD", "per": 1, "unit": "call", **seen,
-                "note": "no charge observed at verification"}
-    return {"type": "per_call", "value": oc, "currency": "USD", "per": 1, "unit": "call", **seen,
-            "note": "price observed at live verification (provider-reported charge)"}
-
-
 _IGNORE_PATH = re.compile(r"(?:[A-Za-z0-9_][A-Za-z0-9_-]*|\[\*\])(?:\[\*\])*(?:\.[A-Za-z0-9_][A-Za-z0-9_-]*(?:\[\*\])*)*")
 
 
@@ -672,10 +871,6 @@ def _validate_cache(cache, *, header: bool = False, scope: str = "") -> None:
     if not isinstance(cache, dict):
         return
     if "sharing" in cache:
-        # Whose question an answer is (docs/context/architecture/archive.md, "Sharing") is an
-        # ENDPOINT judgment: a provider's licence permitting storage says nothing about whether
-        # the answer depends on who asked, so a header may not declare it for every endpoint
-        # below, and an `own_account` answer is about the credential's account by definition.
         if header:
             raise ValueError("cache.sharing is declared per endpoint, never on a provider header")
         if cache["sharing"] != "public":
@@ -690,11 +885,19 @@ def _validate_cache(cache, *, header: bool = False, scope: str = "") -> None:
         raise ValueError("cache.ignore_paths must be a list of dot paths with optional [*] array wildcards")
 
 
+GENERATED_MEDIA_PLATFORMS = frozenset({"image-gen", "video-gen", "voice-gen", "music-gen"})
+
+
 def _normalize(raw: dict, provider: str, directory: Path) -> dict:
     _validate_cache(raw.get("cache"), scope=str(raw.get("scope") or ""))
     capability = raw.get("capability") or ""
-    platform = raw.get("platform") or (capability.split(".")[0] if capability else "other")
+    platform = capability.split(".")[0] if capability else raw.get("platform") or "other"
+    methods = list(raw.get("authorization_methods") or [])
     verified = raw.get("verified")
+    keeps_nothing = provider.lower() in _no_cache_providers()
+    generated = platform in GENERATED_MEDIA_PLATFORMS
+    cache = raw.get("cache")
+    declared = cache.get("mode") if isinstance(cache, dict) else cache
     return {
         "id": str(raw["id"]),
         "provider": provider,
@@ -702,46 +905,50 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "platform": platform,
         "domain": _domain(raw, capability, platform),
         "scope": raw.get("scope") or "",
-        # what the endpoint IS (see KINDS): default `data`, so every un-annotated route stays on the
-        # browse surface and only the deliberately-marked plumbing (account/utility) is tucked away.
         "kind": str(raw.get("kind") or DEFAULT_KIND).strip().lower() or DEFAULT_KIND,
         "method": (raw.get("method") or "GET").upper(),
         "path": raw.get("path") or "",
         # Optional alternate provider host. Resolution accepts it only when the provider registry
         # maps this exact hostname to an approved HTTPS base URL and credential profile.
         "host": str(raw.get("host") or "").strip().lower(),
-        # optional short display title; `summary` stays the provider's own description, verbatim
         "name": str(raw.get("name") or "").strip(),
         "summary": raw.get("summary") or "",
+        **({"note": note} if (note := str(raw.get("note") or "").strip()) else {}),
         "input": raw.get("input") or {},
-        # Provider-owned OAuth routes can support more than one explicit grant. Keep this generic
-        # metadata on the normalized row so resolution and every client read the same contract.
-        "authorization_method": str(raw.get("authorization_method") or ""),
-        "authorization_methods": list(raw.get("authorization_methods") or []),
+        "authorization_method": methods[0] if methods else "",
+        "authorization_methods": methods,
         "authorization_paths": dict(raw.get("authorization_paths") or {}),
         "required_scopes": list(raw.get("required_scopes") or []),
         "required_resource": str(raw.get("required_resource") or ""),
         "token_type": str(raw.get("token_type") or ""),
-        # the request the verifier actually made — a proven set of values, which is what makes
-        # `call_template` a paste-ready line rather than a shape with placeholders in it
         "test_request": raw.get("test_request") or {},
-        # The provider's OWN success rule ("HTTP 200 always; `code` 0 means it worked"). It was a
-        # verification-only field (scripts/catalog_verify.py); settle.py now reads it so a
-        # per_success endpoint with no routing adapter can still tell a vendor-side failure from a
-        # hit. Without it treg bills the estimate for a body the VENDOR gave away free.
-        "expect": raw.get("expect") or None,
-        # How an async submission is followed to a terminal result. Provider-file defaults have
-        # already been merged above; consumers always see the complete effective descriptor.
+        **({"raw_response": raw["raw_response"]} if raw.get("raw_response") else {}),
         "async": raw.get("async") or None,
         # Opaque shared-account objects created/read by legacy async endpoint pairs. Resolution
         # enforces `requires`; the buffered successful response persists every `produces` path.
         "resource_ownership": raw.get("resource_ownership") or None,
+        # Where a job's status answer holds direct download links to its result file on the
+        # provider's own server, and the row that reads that result through treg.
+        "result_links": raw.get("result_links") or None,
         # User-visible long-lived objects created on a shared provider account.
         "managed_resource": raw.get("managed_resource") or None,
         # A metered 2xx too large to buffer (inline media): read to disk and settled from the
         # keys its usage terms read (application/call/settle.py `_spool_response`).
         "spooled_response": raw.get("spooled_response") is True,
+        # The provider writes the credential treg injected into a successful answer (Meta's Graph
+        # API puts `access_token` in its paging links): the call path masks this row's answers.
+        "echoes_credential": raw.get("echoes_credential") is True,
+        **({"provider_cost": raw["provider_cost"]} if raw.get("provider_cost") else {}),
         "platform_request": raw.get("platform_request") or None,
+        **({"own_key_fallback": False} if raw.get("own_key_fallback") is False else {}),
+        **({"platform_check": raw["platform_check"]} if raw.get("platform_check") else {}),
+        **({"platform_query": raw["platform_query"]} if raw.get("platform_query") else {}),
+        # Request fields that must carry the calling team's own label on treg's shared key, so
+        # objects a provider keeps per label (monitors, schedules, feeds) stay one team's.
+        "team_label": raw.get("team_label") or None,
+        # Request fields that, when sent, may only name the caller's own verified email on treg's
+        # shared key (an alert address), so a shared account never mails a stranger.
+        "caller_email": raw.get("caller_email") or None,
         # How treg serves the catalog fallback after the team's own tool/credential ladder misses.
         # Absent means the provider credential is required. `anonymous` means the verified public
         # upstream route is called with no injected credential; catalog validation limits that
@@ -753,34 +960,30 @@ def _normalize(raw: dict, provider: str, directory: Path) -> dict:
         "strict_query": raw.get("strict_query") is True,
         "strict_body": raw.get("strict_body") is True,
         "body_allowlist": raw.get("body_allowlist") is True,
-        "cost": _effective_cost(raw),
-        # Absent `tier` means core: the curated first wave predates the split, and treating an
-        # unmarked endpoint as extended would hide it from the platform view entirely.
-        "tier": raw.get("tier") or "core",
         # The archive's per-endpoint cache policy (absent ⇒ forbidden — see archive.policy);
         # inherited from the file header unless the endpoint declares its own.
         # Generated media and its task/result utilities must never replay shared-account ids.
         # Enforce this for core and generated extended rows without changing their public kind.
-        "cache": "forbidden" if platform in {"image-gen", "video-gen", "voice-gen", "music-gen"} else raw.get("cache"),
+        # A deployment's no-cache providers (TREG_NO_CACHE_PROVIDERS) keep nothing either.
+        "cache": "forbidden" if keeps_nothing or generated else cache,
+        # Preserve an explicit licence ban that the generated-media cache default would hide.
+        **({"storage_forbidden": True} if generated and declared == "forbidden" else {}),
+        "response_retention": "forbidden" if keeps_nothing else raw.get("response_retention"),
         "verified": str(verified) if verified else None,
-        # the UTC day this tool reached main (catalog.md "`added`"); every provider row carries one
         "added": str(raw.get("added") or "") or None,
-        # {status, means} — a status the provider uses for "asked and answered: no result" (PDL
-        # 404s a person it has no record of). Only endpoints with evidenced miss semantics carry
-        # it; for everything else an error status means what it says.
-        "miss": raw.get("miss") or None,
-        # {status, when?, means} — the provider's answer for "the target itself does not exist" (a
-        # scraped site's own 404): a routed call ends with it instead of asking the next provider.
-        "not_found": raw.get("not_found") or None,
+        # The first UTC day whose observations describe the service as it is now; ranking and the
+        # published call figures drop the days before it (the provider replaced the service).
+        "observed_from": str(raw.get("observed_from") or "") or None,
         # A provider can retire/move a route after an agent has cached its id. Keep that id in
         # `by_id`, but remove it from discovery and return the migration story on direct lookup.
         "status": str(raw.get("status") or "").strip().lower(),
         "status_note": str(raw.get("status_note") or "").strip(),
-        # A route that WORKS upstream but that treg's own plan/subscription cannot serve (a
-        # provider tier the shared key lacks). Unlike `status` it stays in discovery — a team's
-        # own key may well serve it — but it is never a platform offer, and the reason rides on
-        # the row so an agent learns "bring your own key" BEFORE the 403, not from it.
+        # A route that WORKS upstream but that treg's own plan cannot serve. Unlike `status` it
+        # stays in discovery (a team's own key may serve it) but is never a platform offer.
         "platform_blocked": str(raw.get("platform_blocked") or "").strip(),
+        # The one treg account (a `TREG_PLATFORM_ACCOUNTS` label, or `primary`) that serves this
+        # row, for a provider whose keys each work on one product only. Absent on every other row.
+        **({"platform_account": str(raw["platform_account"]).strip()} if raw.get("platform_account") else {}),
         "superseded_by": str(raw.get("superseded_by") or "").strip(),
         "docs_url": raw.get("docs_url") or "",
         "example_file": _example_file(raw, directory),
@@ -819,22 +1022,100 @@ def example_path(endpoint_id: str) -> Path | None:
     return CATALOG_DIR / EXAMPLES_DIRNAME / ep["example_file"]
 
 
-# ---- shaping ---------------------------------------------------------------------------------
+_COST_EVIDENCE = frozenset({"note", "source", "source_url", "checked", "confidence"})
 
-def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None) -> dict:
-    """The public JSON shape of one endpoint (the dashboard + CLI render this)."""
+
+def cost_row(ep: dict, cat: Catalog) -> dict | None:
+    """An endpoint's price as a comparison row shows it: the cost view without its evidence."""
+    cost = cat.cost_view(ep["cost"], ep["provider"])
+    return {k: v for k, v in cost.items() if k not in _COST_EVIDENCE} if cost else cost
+
+
+_QUOTE_COST = frozenset({"type", "value", "currency", "per", "unit", "usd", "usd_min", "varies", "display_usd",
+                         "display_unit", "display_prefix", "display_suffix", "rate_usd", "rate_usd_min", "rate_unit",
+                         "trial_calls_per_team_day"})
+
+
+def quote_cost(cost: dict | None) -> dict | None:
+    """A cost as one line of a routed quote reads it: the price and its unit, not how it settles.
+    What every row would repeat is left out: `per` 1, a USD `value` (it is `usd`), and the `unit` of a
+    price per one of them (the `type` says it)."""
+    if not cost:
+        return cost
+    usd_native = cost.get("currency", "USD") == "USD" and cost.get("usd") is not None
+    per_one = (cost.get("per") or 1) == 1
+    return {k: v for k, v in cost.items() if k in _QUOTE_COST
+            and not (k == "per" and per_one)
+            and not (k in ("value", "currency") and usd_native)
+            and not (k == "unit" and per_one and cost.get("usd") is not None)}
+
+
+def sibling_view(ep: dict, provider_display: str, cat: Catalog) -> dict:
+    """One row of an endpoint's comparison with the other providers of its job; the full view is
+    that endpoint's own detail."""
     return {
         "id": ep["id"],
         "provider": ep["provider"],
         "provider_display": provider_display,
-        # short display title (may be ""); clients fall back to `summary` when absent
+        "name": ep.get("name") or "",
+        "scope": ep["scope"],
+        "kind": ep.get("kind") or DEFAULT_KIND,
+        "cost": cost_row(ep, cat),
+        "platform_eligible": cat.platform_eligible(ep),
+        "status": ep.get("status") or None,
+        "status_note": ep.get("status_note") or None,
+        "superseded_by": ep.get("superseded_by") or None,
+        "verified": ep["verified"],
+        "params": [k for where in ("pathParams", "queryParams", "body")
+                   if isinstance(params := (ep.get("input") or {}).get(where), dict) for k in params],
+    }
+
+
+_PARAM_SLOTS = ("queryParams", "pathParams", "body", "headers")
+
+
+def public_input(inp: dict | None) -> dict | None:
+    """A row's input as agents read it: each parameter spec without `linkedin`, which only the
+    people opt-out check reads."""
+    if not inp:
+        return None
+    return {where: _public_block(where, value) for where, value in inp.items()}
+
+
+def _public_block(where: str, value: object) -> object:
+    if where not in _PARAM_SLOTS or not isinstance(value, dict):
+        return value
+    if where == "body" and params.body_fields(value)[0] is not value:
+        return _public_spec(value)
+    return {name: _public_spec(spec) for name, spec in value.items()}
+
+
+def _public_spec(spec: object) -> object:
+    if not isinstance(spec, dict):
+        return spec
+    out = {key: value for key, value in spec.items() if key != "linkedin"}
+    if isinstance(props := spec.get("properties"), dict):
+        out["properties"] = {name: _public_spec(child) for name, child in props.items()}
+    if isinstance(spec.get("items"), dict):
+        out["items"] = _public_spec(spec["items"])
+    return out
+
+
+def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None, *,
+                  detail: bool = False) -> dict:
+    """The public JSON shape of one endpoint (the dashboard + CLI render this). `detail` is the
+    endpoint's own page, which alone carries the row's `note`: lists and search leave it out."""
+    return {
+        "id": ep["id"],
+        "provider": ep["provider"],
+        "provider_display": provider_display,
         "name": ep.get("name") or "",
         "summary": ep["summary"],
+        **({"note": ep["note"]} if detail and ep.get("note") else {}),
         "method": ep["method"],
         "path": ep["path"],
         "scope": ep["scope"],
         "tier": ep["tier"],
-        # data | action | account | utility — the front-end hides account/utility behind an expander
         "kind": ep.get("kind") or DEFAULT_KIND,
         **({
             "authorization_method": ep.get("authorization_method") or None,
@@ -844,51 +1125,40 @@ def endpoint_view(ep: dict, provider_display: str, cat: Catalog | None = None) -
             "required_resource": ep.get("required_resource") or None,
             "token_type": ep.get("token_type") or None,
         } if ep.get("authorization_methods") or ep.get("authorization_method") else {}),
-        # the section of its platform page this row files under (see `_domain`)
         "domain": ep.get("domain") or DOMAIN_OTHER,
-        # the whole point of a row is the call it stands for, so the line that makes it is part of
-        # the row — not a second request away
         "call_template": call_template(ep),
         "cost": cat.cost_view(ep["cost"], ep["provider"]) if cat else ep["cost"],
         "async": ep.get("async"),
-        # whether treg may serve this route with its OWN key, billed to the caller's balance —
-        # a fact about the row that decides whether the caller needs a credential at all, so it
-        # rides on the row rather than being re-derived per client (see `Catalog.platform_eligible`)
         "platform_eligible": cat.platform_eligible(ep) if cat else None,
-        # A public upstream route can be served without treg's provider key. This is declarative
-        # endpoint metadata, not provider logic in the relay.
         **({"platform_auth": "anonymous"} if ep.get("platform_auth") == "anonymous" else {}),
-        # WHY the platform can't serve an otherwise-working route (plan/tier gap on treg's own
-        # subscription) — so "bring your own key" is said up front instead of discovered via a 403.
         "platform_blocked": ep.get("platform_blocked") or None,
-        # "no match" semantics, when the endpoint has them — an agent that reads `miss` stops
-        # treating an expected empty answer as a failed call (and stops retrying it).
-        "miss": ({k: v for k, v in ep["miss"].items() if k != "when"} if isinstance(ep.get("miss"), dict) else ep.get("miss")),
-        # "the target does not exist" semantics, only on the tools that declare them
+        "miss": ({k: v for k, v in ep["miss"].items() if k not in ("when", "plugin", "ok_when", "ok_plugin")}
+                 if isinstance(ep.get("miss"), dict) and "status" in ep["miss"] else None),
         **({"not_found": {k: v for k, v in ep["not_found"].items() if k != "when"}} if isinstance(ep.get("not_found"), dict) else {}),
         # Only direct-id lookups can return a marked row; discovery surfaces never include one.
         "status": ep.get("status") or None,
         "status_note": ep.get("status_note") or None,
         "superseded_by": ep.get("superseded_by") or None,
         "verified": ep["verified"],
-        # the UTC day the tool reached main; None on a generated routed row (see `added_keep`)
         "added": ep.get("added") or None,
         "docs_url": ep["docs_url"],
         "has_example": bool(ep["example_file"]),
-        # the request schema, split by location (pathParams/queryParams/body + notes) — without it
-        # the dashboard can show what comes BACK (example_response) but not what to SEND
-        "input": ep.get("input") or None,
+        "input": public_input(ep.get("input")),
         **({"strict_query": True} if ep.get("strict_query") else {}),
         **({"strict_body": True} if ep.get("strict_body") else {}),
         **({"body_allowlist": True} if ep.get("body_allowlist") else {}),
-        # the exact request that live-verified this endpoint — the Try-it drawer prefills from it
-        # verbatim (it also carries the ground truth the input spec can't express: whether the
-        # body is a bare object or an ARRAY of tasks, which dataforseo requires)
+        # also carries what the input spec can't: a bare body vs an ARRAY of tasks (dataforseo)
         "test_request": ep.get("test_request") or None,
-        # A generated routed row (`treg.<capability>`) names the children it chooses among, so a
-        # discovery surface can draw the hierarchy without a second request.
         **({"routed_children": list(ep.get("routed_children") or [])} if ep.get("kind") == "routed" else {}),
+        **({"miss_billed_by": _charging_on_miss(ep, cat)} if detail and cat and ep.get("kind") == "routed" else {}),
     }
+
+
+def _charging_on_miss(ep: dict, cat: Catalog) -> list[str]:
+    """The children of a routed `ep` that charge for an answer counted as a miss: the ones its
+    price note counts, so a child priced at $0 is left out."""
+    return [i for i in ep.get("miss_billed_by") or ()
+            if i in cat.by_id and (cat.cost_view(cat.by_id[i].get("cost"), cat.by_id[i]["provider"]) or {}).get("usd")]
 
 
 MAX_ROUTED_CHILDREN = 5  # children shown under a routed parent in discovery; the rest are in `catalog get`
@@ -905,7 +1175,16 @@ def routed_discovery_on() -> bool:
 def routed_parent(cat: Catalog, capability: str | None) -> dict | None:
     """The routed row (`treg.<capability>`) a job leads with, or None where the job has none."""
     parent = cat.by_id.get(f"treg.{capability}") if capability else None
-    return parent if parent is not None and parent.get("kind") == "routed" else None
+    return parent if parent is not None and parent.get("kind") == "routed" and routed_live(parent, cat) else None
+
+
+def routed_live(ep: dict, cat: Catalog) -> bool:
+    """Whether a routed row has a child this deployment can still offer: one that is neither
+    marked nor paused. A row with none would answer every call with no provider to ask."""
+    if not paused_providers():
+        return True
+    return any((child := cat.by_id.get(cid)) is not None and not child.get("status") and not paused(child)
+               for cid in ep.get("routed_children") or ())
 
 
 def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = None) -> list[dict]:
@@ -915,20 +1194,16 @@ def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = N
     where the group sits; within it, "let treg choose" leads and the specific providers follow.
 
     `max_children` caps each group: a search page is a list of JOBS, and one capability's 24
-    providers must not eat the whole result budget (`find leads`, 2026-08-28: people.search's
-    children pushed people.email.find to one line and people.enrich off the page). The children
-    kept are the best-ranked ones; the parent row is stamped `children_hidden` = how many were cut,
-    and the full ranked list is one `catalog get <parent>` away.
+    providers must not eat the whole result budget. The children kept are the best-ranked ones;
+    the parent row is stamped `children_hidden` = how many were cut, and the full ranked list is
+    one `catalog get <parent>` away.
 
     `TREG_ROUTED_DISCOVERY=off` turns the STEERING off and returns the rows untouched: routed
     endpoints stay callable, priced and reachable by id — search simply stops leading with them, as
     it did before routing shipped. Whether the router answers well and whether every agent should
     be pointed at it by default are different questions; this is the switch for the second one."""
     if not routed_discovery_on():
-        # Not merely "do not group": before routing shipped these rows did not exist, and a routed
-        # row still MATCHES a keyword search on its own summary, so leaving it in would keep
-        # steering by the back door. Off means search never surfaces one; `catalog get <id>` and
-        # `POST /call/<id>` are untouched.
+        # A routed row still matches keyword search on its own summary, so off drops it too.
         return [r for r in rows if key(r).get("kind") != "routed"]
     routed_caps = {key(r)["capability"] for r in rows if key(r).get("kind") == "routed"}
     if not routed_caps:
@@ -952,7 +1227,7 @@ def group_routed(rows: list[dict], key=lambda r: r, max_children: int | None = N
         v = key(r)
         cap = v["capability"]
         # An approved hub tool of this job stays in its group and is never cut: it is not one of
-        # the router's providers, and `catalog get <parent>` would not list it (hub-listing round 3).
+        # the router's providers, and `catalog get <parent>` would not list it.
         if cap in routed_caps and v.get("kind") not in ("routed", "hub"):
             if shown.get(cap, 0) >= max_children:
                 if cap in parents:
@@ -1001,9 +1276,7 @@ def domain_rows(pairs: list[tuple[dict, dict]], capabilities: dict[str, str],
     def _ep_rank(v: dict):
         # Within one capability: cheapest first (free counts as cheapest; unpriced last — an
         # unknown price must not lead a comparison), then the curated core route before ingested
-        # ones, then live-verified before unproven, then stable alpha. Before this existed the
-        # order was an accident of filename sorting ("tikhub.extended.yaml" < "tikhub.yaml"), which
-        # put the canonical core route at the BOTTOM of its own row.
+        # ones, then live-verified before unproven, then stable alpha.
         usd = (v.get("cost") or {}).get("usd")
         return (usd is None, usd if usd is not None else 0.0,
                 v.get("tier") != "core", not v.get("verified"),
@@ -1039,41 +1312,52 @@ def domain_rows(pairs: list[tuple[dict, dict]], capabilities: dict[str, str],
     return [{"domain": d, "rows": sections[d]} for d in order]
 
 
-# ---- near misses -----------------------------------------------------------------------------
 def _id_shape(endpoint_id: str) -> tuple[str, list[str]]:
     """`(provider, comparable tokens)` for an endpoint id.
 
-    The provider is the FIRST DOT-DELIMITED SEGMENT, kept whole — not the first word of a
-    tokenisation. Ten providers are hyphenated (`google-ads`, `meta-ad-library`,
-    `google-search-console`, …), and splitting on non-alphanumerics turned `google-ads` into
-    `google`, which matches no provider, so every near miss under those ten silently returned
-    nothing at all.
-
-    The `x` tier marker is then stripped only where it can BE a tier marker — the second segment —
-    instead of everywhere. Dropping the token `x` globally erased the name of the provider that is
-    literally called `x` (X/Twitter, 173 endpoints), so even a correct `x.*` id resolved to nothing.
-    Both bugs made the report-#1 fix quietly inert across ~17% of the catalog while its test, which
-    only used single-word providers, went on passing.
+    Keep the first segment whole, including provider hyphens. In the second segment `x` marks
+    the extended tier on direct ids and names the platform on routed ids.
     """
+    endpoint_id = endpoint_id.partition("?")[0].partition("#")[0]
     head, _, rest = endpoint_id.strip().lower().partition(".")
-    if rest.startswith("x."):
+    if head != "treg" and rest.startswith("x."):
         rest = rest[2:]
     return head, [t for t in _SPLIT.split(rest) if t]
 
 
-def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
+def _provider_spelling(provider: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", provider)
+
+
+def _near_id_usable(ep: dict, cat: Catalog, keep: Callable[[dict], bool] | None) -> bool:
+    if ep.get("status") or paused(ep) or (keep is not None and not keep(ep)):
+        return False
+    if ep.get("kind") == "routed":
+        if not routed_discovery_on():
+            return False
+        return any(
+            (child := cat.by_id.get(cid)) is not None
+            and not child.get("status")
+            and not paused(child)
+            and (keep is None or keep(child))
+            for cid in ep.get("routed_children") or ()
+        )
+    return True
+
+
+def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3, *,
+             keep: Callable[[dict], bool] | None = None) -> list[str]:
     """Real ids close to one that doesn't exist — for the answer to an unknown id.
 
     An id is not free text: an agent that has one and is told only "no endpoint 'x'" has hit a dead
     end mid-plan, and the usual next move is to invent another id and fail again. Almost every real
-    miss is one of three shapes — a dropped tier segment (`lusha.companies-signals` for
-    `lusha.x.companies-signals`, which is what a model does when it relays an id through a summary),
-    a singular/plural slip, or a stale id we retired — and all three are one comparison away from
-    the right answer.
+    miss is a singular/plural slip (`lusha.company-signals` for `lusha.companies-signals`) or a
+    stale id we retired, and both are one comparison away from the right answer.
 
     Deliberately cheap and predictable, in this order: same provider and the same remaining segments
     ignoring the tier marker, then a shared-token overlap ranked by how much of the id matched. No
-    edit-distance library, no fuzzy threshold to tune.
+    edit-distance library, no fuzzy threshold to tune. `keep` lets a caller limit suggestions
+    to the endpoints available on its surface.
     """
     provider, want = _id_shape(endpoint_id)
     if not want:
@@ -1083,17 +1367,19 @@ def near_ids(endpoint_id: str, cat: Catalog, limit: int = 3) -> list[str]:
     # claim that the caller mistyped, and `apollo.people.email.find` is not a typo for
     # `hunter.people.email.find` — it is a different vendor, a different price and a different
     # credential. On a path that spends money, "did you mean <competitor>?" is provider routing
-    # wearing a spellcheck's clothes, which is exactly what the charter says treg does not do:
-    # treg compares providers side by side and the CALLER chooses. (The first cut of this scored
-    # cross-provider matches and merely preferred the same provider — via `r[2] != provider`, which
-    # compared a full id against a bare provider token and was therefore true every time, so even
-    # that preference never applied. `fake.companies-signals` confidently answered
-    # `lusha.x.companies-signals`.)
-    if provider not in cat.provider_meta:
-        return []
+    # wearing a spellcheck's clothes, which is exactly what treg does not do:
+    # treg compares providers side by side and the CALLER chooses.
+    if provider != "treg" and provider not in cat.provider_meta:
+        spelling = _provider_spelling(provider)
+        if not spelling:
+            return []
+        matches = [name for name in cat.provider_meta if _provider_spelling(name) == spelling]
+        if len(matches) != 1:
+            return []
+        provider = matches[0]
     exact, scored = [], []
     for eid, ep in cat.by_id.items():
-        if ep.get("provider") != provider:
+        if ep.get("provider") != provider or not _near_id_usable(ep, cat, keep):
             continue
         _, have = _id_shape(eid)
         if not have:
@@ -1120,11 +1406,6 @@ def unknown_id_hint(endpoint_id: str, cat: Catalog) -> str:
     return f"search for it instead: treg catalog search {tail!r}"
 
 
-# ---- search ----------------------------------------------------------------------------------
-# Deliberately plain: token containment over a few weighted fields. The catalog is ~2k endpoints of
-# curated English, so an embedding index would add a dependency and a build step to beat "tiktok
-# comments" by nothing. Ranking has to be PREDICTABLE above all — an agent that can't guess why a row
-# won can't refine its query.
 _SPLIT = re.compile(r"[^a-z0-9\u3400-\u9fff]+")
 
 # what a token hit is worth, by where it landed
@@ -1143,6 +1424,12 @@ def _tokens(text: str) -> list[str]:
 # miss allowance apply to the words that matter. Never words that select ("open", "search", "list").
 _STOPWORDS = frozenset("""a an and are as at be by can do does for from how i in is it its me my
     of on or that the this to was what when where which who will with you your""".split())
+
+
+def content_words(text: str) -> list[str]:
+    """The distinct words of `text` that search would score, in order: no function words, no
+    single letters. Each one costs search a pass over the catalog."""
+    return list(dict.fromkeys(t for t in _tokens(text) if t not in _STOPWORDS and len(t) > 1))
 
 
 def _haystacks(ep: dict, cat: Catalog) -> list[tuple[int, str]]:
@@ -1175,8 +1462,7 @@ WHOLE_WORD_BELOW = 4
 
 def _needles(variants: list[str], whole: bool = False) -> list[str]:
     """Each variant as it must appear at the START of a word: " search" matches "search" and
-    "searches", never "research" (2026-10-10: a research-task status row tied with every search
-    tool on "web search" and its measured success put it first). With `whole` (the word is a short
+    "searches", never "research". With `whole` (the word is a short
     provider name) the first variant matches only whole, or with a plural "s". CJK has no spaces
     between words, so a CJK variant keeps matching anywhere."""
     out: list[str] = []
@@ -1203,10 +1489,42 @@ def _search_fields(cat: Catalog) -> list[tuple[dict, list[tuple[int, str]]]]:
     return cached
 
 
+def _search_text(cat: Catalog) -> list[tuple[list[int], str, list[int]]]:
+    """`_search_fields` turned on its side: for each field, every row's weight, every row's text
+    joined into one string, and where each row starts in it. One `str.find` over the joined text
+    replaces a Python loop over the rows, and search runs on the event loop."""
+    cached = cat._search_text
+    if cached is None:
+        cached = []
+        for column in zip(*(fields for _, fields in _search_fields(cat))):
+            starts, at = [], 0
+            for _, text in column:
+                starts.append(at)
+                at += len(text) + 1
+            # No needle holds a newline, so a hit never spans two rows.
+            cached.append(([w for w, _ in column], "\n".join(text for _, text in column), [*starts, at]))
+        object.__setattr__(cat, "_search_text", cached)  # frozen dataclass, deliberate
+    return cached
+
+
+def _weights(needles: Iterable[str], cat: Catalog) -> list[int]:
+    """For every row of `_search_fields`, the weight of its best field holding one of `needles`
+    (0: none does)."""
+    out = [0] * len(cat.endpoints)
+    for weights, text, starts in _search_text(cat):
+        for needle in needles:
+            at = text.find(needle)
+            while at >= 0:
+                n = bisect_right(starts, at) - 1
+                out[n] = max(out[n], weights[n])
+                at = text.find(needle, starts[n + 1])
+    return out
+
+
 # A token matching more than this share of the catalog selects nothing — it may still add score
-# where it matches, but a row is never punished for missing it. Statistical stopwords: "data" (33%),
-# "api" (50%), "get" (40%) are corpus filler no hand list would keep up with, while "search" (22%)
-# and "tiktok" (19%) stay required. Measured 2026-08-20 over 2,791 endpoints.
+# where it matches, but a row is never punished for missing it. Statistical stopwords: "data",
+# "api", "get" are corpus filler no hand list would keep up with, while "search" and "tiktok" stay
+# required.
 SOFT_DF_SHARE = 0.25
 
 
@@ -1227,7 +1545,7 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     weights, idf, and the admission gate (which tokens are required, and how many must hit).
     `stems` lets each word also match as its stem's prefix (a provider-named search only)."""
     raw = _tokens(query)
-    # single letters can never select ("K&L" tokenizes to k + l, df 2,039 and 2,512) — they only
+    # single letters can never select ("K&L" tokenizes to k + l) - they only
     # inflated the number of matches a row needed elsewhere
     tokens = [t for t in raw if t not in _STOPWORDS and len(t) > 1] or raw
     if not tokens:
@@ -1241,18 +1559,21 @@ def _match(query: str, cat: Catalog, stems: bool = False):
     # platform token matches: same-pattern rows still sum identical floats, ties survive.
     boost = [2 if tok in cat.platforms else 1 for tok in tokens]
     rows = _search_fields(cat)
+    # One column of row weights per DIFFERENT word: a list of tool ids pasted as a query says
+    # "tikhub" and "fetch" dozens of times.
+    by_word: dict[str, list[int]] = {}
+    for tok, vs, b in zip(tokens, variants, boost):
+        if tok not in by_word:
+            by_word[tok] = [b * w for w in _weights(vs, cat)]
     if hidden := paused_providers():
-        rows = [row for row in rows if row[0]["provider"] not in hidden]
+        shown = [n for n, (ep, _) in enumerate(rows) if ep["provider"] not in hidden
+                 and (ep.get("kind") != "routed" or routed_live(ep, cat))]
+        rows = [rows[n] for n in shown]
+        by_word = {tok: [column[n] for n in shown] for tok, column in by_word.items()}
     total = len(rows)
-    best: list[list[int]] = []
-    df = [0] * len(tokens)
-    for _, fields in rows:
-        per_tok = [b * max((w for w, text in fields if any(v in text for v in vs)), default=0)
-                   for vs, b in zip(variants, boost)]
-        best.append(per_tok)
-        for i, w in enumerate(per_tok):
-            if w:
-                df[i] += 1
+    columns = [by_word[tok] for tok in tokens]
+    best: list[tuple[int, ...]] = list(zip(*columns))
+    df = [total - column.count(0) for column in columns]
     idf = [math.log(1 + (total - d + 0.5) / (d + 0.5)) for d in df]
     required = [i for i, d in enumerate(df) if d <= SOFT_DF_SHARE * total] \
         or list(range(len(tokens)))
@@ -1283,6 +1604,13 @@ def search(query: str, cat: Catalog, limit: int = 25,
     same scoped or not. `keep` (the `added` window, `added_keep`) works the same way: it drops rows,
     never rescores them, and a routed parent rides in only if it passes it too.
     """
+    scored = _ranked(query, cat, platform, keep)
+    return scored[:max(limit, 0)], len(scored)
+
+
+def _ranked(query: str, cat: Catalog, platform: str | None,
+            keep: Callable[[dict], bool] | None) -> list[tuple[dict, float]]:
+    """Every row `search` admits, best first."""
     focus = provider_focus(query, cat)
     if focus is not None:
         named, rest = focus
@@ -1293,12 +1621,12 @@ def search(query: str, cat: Catalog, limit: int = 25,
             # The named provider's rows first, each still in its own relevance order.
             scored = [(ep, round(s + top + 1, 4)) if ep["provider"] in named else (ep, s) for ep, s in scored]
             scored.sort(key=_search_order)
-            return scored[:max(limit, 0)], len(scored)
+            return scored
     scored = _scored(query, cat, platform, keep)
     scored = [r for r in with_routed_parents(scored, cat)
               if (not platform or r[0]["platform"] == platform) and (keep is None or keep(r[0]))]
     scored.sort(key=_search_order)
-    return scored[:max(limit, 0)], len(scored)
+    return scored
 
 
 def _search_order(row: tuple[dict, float]):
@@ -1328,8 +1656,13 @@ def _scored(query: str, cat: Catalog, platform: str | None, keep: Callable[[dict
     return scored
 
 
-# ---- a provider named in the query ---------------------------------------------------------------
-_provider_label: Callable[[str], str] = lambda provider: provider
+def _provider_label(provider: str) -> str:
+    return provider
+
+
+def provider_label(provider: str) -> str:
+    """A provider's display name ("pdl" -> "People Data Labs"), or its id when none is configured."""
+    return _provider_label(provider)
 
 
 def configure_provider_labels(label: Callable[[str], str]) -> None:
@@ -1426,7 +1759,7 @@ def with_routed_parents(scored: list[tuple[dict, float]], cat: Catalog) -> list[
     """A routed parent (`treg.<capability>`) rides in whenever one of its children is in `scored`, at
     the best child's score: `find leads` matches `leadsforge.people.email.find` on the PROVIDER's
     name, and the row an agent should see first for that job is the one where treg chooses among
-    every provider — which contains no word of that query (2026-08-28). Shared by `search` and the
+    every provider - which contains no word of that query. Shared by `search` and the
     judged page (`candidates` deliberately holds no routed rows), so both pages steer alike."""
     present = {ep["id"] for ep, _ in scored}
     best_child: dict[str, tuple[dict, float]] = {}
@@ -1465,7 +1798,7 @@ def candidates(query: str, cat: Catalog, limit: int = 30, platform: str | None =
 
 def score_extra(query: str, cat: Catalog,
                 extra: list[tuple[dict, list[tuple[int, str]]]]) -> list[tuple[dict, float]]:
-    """Score rows that are NOT in the catalog (a listed hub tool, docs/hub-listing-decisions.md)
+    """Score rows that are NOT in the catalog (a listed hub tool)
     with the SAME tokens, aliases, platform boost, idf and admission gate as `search`, so they rank
     by relevance beside catalog rows with no boost. `extra` is `[(row, haystacks)]` in the shape
     `_haystacks` produces. The idf is the catalog's: one extra row cannot move it."""
@@ -1487,9 +1820,24 @@ def score_extra(query: str, cat: Catalog,
     return out
 
 
+def matches_every_word(query: str, ep: dict, cat: Catalog) -> bool:
+    """Whether `ep`'s searched fields hold every word `search` scores for `query`, matched as
+    `search` matches them (word starts, aliases). `search` itself admits a row that misses one
+    word in three."""
+    raw = _tokens(query)
+    tokens = [t for t in raw if t not in _STOPWORDS and len(t) > 1] or raw
+    if not tokens:
+        return False
+    short = _short_provider_names(cat)
+    fields = [_padded(text) for _, text in _haystacks(ep, cat)]
+    return all(any(v in text for text in fields
+                   for v in _needles([tok, *cat.aliases.get(tok, ())], whole=tok in short))
+               for tok in tokens)
+
+
 def merge_by_score(primary: list[tuple[dict, float]], extra: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Merge a second ranked list into the first by descending score. On a tie the primary (catalog)
-    rows stay first: a hub tool gets no boost (docs/hub-listing-decisions.md, decision 2)."""
+    rows stay first: a hub tool gets no boost."""
     out = list(primary)
     for ep, score in sorted(extra, key=lambda r: -r[1]):
         at = len(out)
@@ -1527,15 +1875,10 @@ def near_misses(query: str, cat: Catalog, limit: int = 3) -> list[dict]:
 
 
 # The ceiling on how many equal-scoring rows the evidence sort may consider. Scoring is token
-# containment over three fields, so ties are the NORM, not the exception: "ad library" scores every
-# one of its 24 matches a 6, and the answer to "which 8 do I show?" was then file order.
-#
-# Sized against the real catalog rather than guessed. The tie group straddling a default limit of 8
-# is 17 rows for "ad library", 24 for "email", 88 for "company", 127 for "backlinks" — but 523 for
-# the bare word "tiktok". Taking the whole group unconditionally would put a 523-id `IN` clause
-# behind every search on an OPEN, unauthenticated route, so the group is taken whole up to this
-# ceiling and the caller is TOLD when it was not (see `rank_band`) — a bounded cut that announces
-# itself, rather than the silent one this fix set out to remove.
+# containment over three fields, so ties are the NORM, not the exception. A bare platform word ties
+# hundreds of rows, and taking the whole group would put a huge `IN` clause behind every search on
+# an OPEN, unauthenticated route, so the group is taken whole up to this ceiling and the caller is
+# TOLD when it was not (see `rank_band`).
 RERANK_BAND = 250
 
 
@@ -1548,25 +1891,20 @@ def rank_band(query: str, cat: Catalog, limit: int, platform: str | None = None,
     already dropped the best-measured row cannot put it back. `tie_truncated` is true when the group
     ran past `RERANK_BAND` and the evidence therefore did not get to see all of it.
     """
-    rows, total = search(query, cat, max(limit, 0), platform, keep)
+    ranked = _ranked(query, cat, platform, keep)
+    rows, total = ranked[:max(limit, 0)], len(ranked)
     if not rows or len(rows) >= total:
         return rows, total, False
     # One row PAST the ceiling, so "was the group actually cut?" is observed rather than inferred.
-    # Inferring it from `len(kept) >= RERANK_BAND` cried truncation whenever the group happened to
-    # fill the ceiling exactly — telling the caller to narrow a query that had in fact been ranked
-    # in full.
     # The ceiling bounds the EXTRA rows the tie sweep pulls in; it must never return fewer than the
-    # caller asked for. (Shipped surfaces clamp to 100 and 25, so this was unreachable in
-    # production — but a helper that silently under-delivers is a trap for the next call site.)
+    # caller asked for.
     ceiling = max(limit, RERANK_BAND)
-    wider, _ = search(query, cat, ceiling + 1, platform, keep)
     edge = rows[-1][1]
-    group = [r for r in wider if r[1] >= edge]
+    group = [r for r in ranked[:ceiling + 1] if r[1] >= edge]
     kept = group[:ceiling]
     return kept, total, len(group) > len(kept)
 
 
-# ---- recently added tools -------------------------------------------------------------------
 # Two optional search options, the same on every surface (catalog.md "`added`"): a window of the
 # last N days and a newest-first sort. Without them search is exactly what it was.
 ADDED_DAYS_MAX = 365        # a longer window is capped here and the answer says so
@@ -1617,16 +1955,24 @@ def added_keep(opts: AddedOptions) -> Callable[[dict], bool] | None:
     return lambda ep: bool(ep.get("added")) and str(ep["added"]) >= since
 
 
+def both(keep: Callable[[dict], bool] | None, only: Callable[[dict], bool] | None) -> Callable[[dict], bool] | None:
+    """A row filter keeping what each of the two keeps; either may be None, meaning every row."""
+    if keep is None or only is None:
+        return keep or only
+    return lambda ep: keep(ep) and only(ep)
+
+
 def newest_first(rows: list[tuple[dict, float]]) -> list[tuple[dict, float]]:
     """Newest `added` first; a stable sort, so one day's tools keep the order they came in."""
     return sorted(rows, key=lambda row: str(row[0].get("added") or ""), reverse=True)
 
 
-def added_rows(query: str, cat: Catalog, opts: AddedOptions) -> tuple[list[tuple[dict, float]], int]:
-    """Every row an active option set admits, best match first (newest first with no words or
-    with `newest`): the whole match set, not a band, because a newest-first page must see the
-    newest match wherever it ranked."""
-    keep = added_keep(opts)
+def added_rows(query: str, cat: Catalog, opts: AddedOptions,
+               only: Callable[[dict], bool] | None = None) -> tuple[list[tuple[dict, float]], int]:
+    """Every row an active option set admits (and `only`, when given, keeps), best match first
+    (newest first with no words or with `newest`): the whole match set, not a band, because a
+    newest-first page must see the newest match wherever it ranked."""
+    keep = both(added_keep(opts), only)
     if query.strip():
         rows, total = search(query, cat, len(cat.endpoints), keep=keep)
     else:
@@ -1649,22 +1995,20 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
     is a number nobody can predict or argue with. Unmeasured sits ABOVE measured-poor and below
     measured-good — a new endpoint is an unknown, not a suspect.
     """
-    def bucket(ep: dict) -> int:
-        rate = (stats.get(ep["id"]) or {}).get("ok_rate")
-        if rate is None:
-            return 1        # no evidence either way (or too few samples to publish one)
-        # `ok_rate` is computed from DECIDED samples only — 2xx against 5xx, with 4xx excluded as
-        # the caller's fault — so a 0 here means the provider failed every call that was its to
-        # answer. Reading "never worked" off anything wider (an earlier revision used a
-        # sample-count-based `any_ok`) demotes a healthy endpoint the moment one agent sends bad
-        # parameters, which is the failure `endpoint_stats`' 4xx rule exists to prevent.
-        if rate == 0:
-            return 3
-        return 0 if rate >= 0.9 else 2
+    from ...config import get_settings
+    tiers = get_settings().ranking_tier_map
+
+    def callable_(ep: dict) -> bool:
+        return cat.platform_eligible(ep) if cat else True
+
+    def quality(ep: dict) -> int:
+        tier = tiers.get(ep.get("capability") or "", {}).get(ep.get("provider") or "")
+        return 0 if tier == "good" else 2 if tier == "bad" else 1
 
     def price(ep: dict) -> float:
-        cost = (cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")) or {}
-        usd = cost.get("usd")
+        cost = cat.cost_view(ep.get("cost"), ep.get("provider")) if cat else ep.get("cost")
+        usd = cat.advertised_usd(cost) if cat else None
+        usd = usd if usd is not None else (cost or {}).get("usd")
         return float(usd) if isinstance(usd, (int, float)) else float("inf")
 
     # Evidence outranks curation — a core row that has never once answered is not the better
@@ -1673,19 +2017,45 @@ def rerank(rows: list[tuple[dict, float]], stats: dict[str, dict],
     # over the curated answer trades relevance for change: "tiktok comments" would lead with
     # douyin danmaku because it is cheap.
     return sorted(rows, key=lambda row: (
-        -row[1], bucket(row[0]), row[0]["tier"] != "core", price(row[0]),
-        not row[0]["verified"], row[0]["id"]))
+        -row[1], not callable_(row[0]), quality(row[0]), reliability_band(stats.get(row[0]["id"])),
+        row[0]["tier"] != "core", price(row[0]), not row[0]["verified"], row[0]["id"]))
 
 
-# ---- call template ---------------------------------------------------------------------------
+def reliability_band(observed: dict | None) -> int:
+    rate = (observed or {}).get("ok_rate")
+    if rate is None:
+        return 2
+    if rate == 0:
+        return 5
+    n = (observed or {}).get("decided") or (observed or {}).get("samples") or 0
+    low, high = _wilson(rate, n)
+    if low >= 0.9:
+        return 0
+    if low >= 0.8:
+        return 1
+    if high >= 0.8:
+        return 2
+    return 3 if rate >= 0.6 else 4
+
+
+def _wilson(rate: float, n: int, z: float = 1.96) -> tuple[float, float]:
+    if n <= 0:
+        return rate, rate
+    centre = rate + z * z / (2 * n)
+    margin = z * math.sqrt(rate * (1 - rate) / n + z * z / (4 * n * n))
+    scale = 1 + z * z / n
+    return (centre - margin) / scale, (centre + margin) / scale
+
+
+
 def _placeholder(spec: dict):
     example = spec.get("example")
     if example not in (None, ""):
-        # Keep structured examples structured until the wire encoder sees them. Stringifying a
-        # list here produced Python repr (`['US']`) before the JSON/comma metadata had any chance
-        # to choose its representation; booleans likewise became capitalized Python `True`.
+        # Keep structured examples structured until the wire encoder sees them: str() here would
+        # give Python repr (`['US']`, `True`) before the JSON/comma metadata could choose.
         return example
-    return f"<{spec.get('type') or 'value'}>"
+    declared = spec.get("type")
+    return f"<{declared if isinstance(declared, str) and declared else 'value'}>"
 
 
 def wire_value(value) -> str:
@@ -1758,8 +2128,81 @@ def unflatten_dotted(flat: dict) -> dict:
     return nested
 
 
-def call_template(ep: dict) -> str:
-    """A paste-ready `treg call …` line for this endpoint.
+@dataclass(frozen=True)
+class CallTemplateParts:
+    method: str
+    authorization_method: str
+    path_params: dict
+    query_params: dict
+    body: Any
+    body_type: str | None
+    files: dict
+
+
+def call_template_parts(
+    ep: dict, your_values: dict | None = None, *, merge_path_params: bool = False,
+) -> CallTemplateParts:
+    inp = ep.get("input") or {}
+    test = ep.get("test_request") or {}
+    methods = tuple(ep.get("authorization_methods") or ())
+    auth = str(ep.get("authorization_method") or (methods[0] if methods else ""))
+    path_params = _required_examples(inp.get("pathParams"), auth) | (test.get("pathParams") or {})
+    query_params = _required_examples(inp.get("queryParams"), auth) | (test.get("queryParams") or {})
+    if merge_path_params:
+        path_params, query_params = {}, path_params | query_params
+
+    body = test.get("body")
+    if body is None:
+        body = _required_examples(inp.get("body"), auth) or None
+    if your_values:
+        body_values = {}
+        slots = {
+            "pathParams": query_params if merge_path_params else path_params,
+            "queryParams": query_params,
+            "body": body_values,
+        }
+        for dotted, value in your_values.items():
+            slot, _, name = dotted.partition(".")
+            if slot in slots:
+                slots[slot][name] = value
+        if body_values:
+            body = {**(body or {}), **body_values}
+
+    return CallTemplateParts(
+        method=ep["method"],
+        authorization_method=auth if len(methods) <= 1 else "",
+        path_params=path_params,
+        query_params=query_params,
+        body=body,
+        body_type=test.get("bodyType") or inp.get("bodyType"),
+        files=test.get("files") or {},
+    )
+
+
+def zero_price(ep: dict) -> bool:
+    """Whether a direct row's own catalog price is $0 (`cost.type: free`)."""
+    return ep.get("kind") != "routed" and (ep.get("cost") or {}).get("type") == "free"
+
+
+def zero_price_children(ep: dict) -> tuple[str, ...]:
+    """The children of a routed `ep` priced at $0; empty for any other row."""
+    by_id = load().by_id
+    return tuple(i for i in ep.get("routed_children") or () if i in by_id and zero_price(by_id[i]))
+
+
+def zero_price_example(ep: dict) -> dict:
+    """`ep` with an example request its children priced at $0 can serve: a routed row's own example may
+    name an identity only a paid child takes."""
+    adapters = [a for i in zero_price_children(ep) if (a := load().adapters.get(i)) is not None]
+    body = (ep.get("test_request") or {}).get("body") or {}
+    if any(set(accepted) <= body.keys() for a in adapters for accepted in a.accepts):
+        return ep
+    example = next((a.test_identity for a in adapters if a.test_identity), None)
+    return {**ep, "test_request": {"body": dict(example)}} if example else ep
+
+
+def call_template(ep: dict, variant: str = "") -> str:
+    """A paste-ready `treg call …` line for this endpoint, or for its call `variant` (`<id>:free`).
 
     Values come from `test_request` first — that request was actually run against the live API on the
     verification date, so the line is known-good rather than merely well-shaped.
@@ -1768,25 +2211,16 @@ def call_template(ep: dict) -> str:
     tool (the server walks the marketplace credential ladder), and path `{placeholders}` ride as
     `--query` params the server substitutes — so the line is copy-paste-true for everyone.
     """
-    inp = ep.get("input") or {}
-    test = ep.get("test_request") or {}
-    authorization_methods = tuple(ep.get("authorization_methods") or ())
-    authorization_method = str(ep.get("authorization_method") or "")
-    if not authorization_method and authorization_methods:
-        authorization_method = authorization_methods[0]
-
-    parts = ["treg call", ep["id"]]
-    if ep["method"] != "GET":
-        parts += ["--method", ep["method"]]
-    # A static catalog template cannot know which grants this team already connected. Let the
-    # resolver choose the sole existing grant, or the ordered default when both/none exist. A
-    # single-method endpoint stays explicit because there is no alternate route to suppress.
-    if authorization_method and len(authorization_methods) <= 1:
-        parts += ["--authorization-method", authorization_method]
+    template = call_template_parts(ep)
+    parts = ["treg call", f"{ep['id']}:{variant}" if variant else ep["id"]]
+    if template.method != "GET":
+        parts += ["--method", template.method]
+    if template.authorization_method:
+        parts += ["--authorization-method", template.authorization_method]
     # Path params first (the server folds them into the path), then query params proper.
-    for name, value in {**_required_examples(inp.get("pathParams"), authorization_method), **(test.get("pathParams") or {})}.items():
+    for name, value in template.path_params.items():
         parts += ["--query", shlex.quote(f"{name}={wire_value(value)}")]
-    for name, value in {**_required_examples(inp.get("queryParams"), authorization_method), **(test.get("queryParams") or {})}.items():
+    for name, value in template.query_params.items():
         for encoded in query_values(ep, name, value):
             # Quote the COMPLETE argv token, not just its value. `name=['US']` lost its inner
             # quotes after shell parsing and became either an unmatched glob (zsh) or `[US]`;
@@ -1794,8 +2228,7 @@ def call_template(ep: dict) -> str:
             # same request the structured MCP path sends.
             parts += ["--query", shlex.quote(f"{name}={encoded}")]
 
-    body = test.get("body") if test.get("body") is not None else (
-        _required_examples(inp.get("body"), authorization_method) or None)
+    body = template.body
     # `is not None`, not truthiness: `body: {}` is a real stored test request — a POST that takes no
     # arguments but still requires a JSON body — and dropping `--data '{}'` from the line hands the
     # reader a command that differs from the one that was tested, on handlers that reject an empty
@@ -1803,7 +2236,7 @@ def call_template(ep: dict) -> str:
     # treg can faithfully relay a caller-supplied GET body, but generated shell commands never add
     # one: too many clients/proxies silently discard it. The stored test request can still preserve
     # the provider's unusual verification contract without printing a misleading paste-ready line.
-    if body is not None and ep["method"] != "GET":
+    if body is not None and template.method != "GET":
         # Catalog schemas flatten nested JSON as dotted keys (`params.domain`). MCP callers
         # nest the object themselves; the paste-ready command must do the same expansion so
         # `--data` is a valid wire body rather than a flat object Serpstat (and JSON-RPC)
@@ -1813,6 +2246,38 @@ def call_template(ep: dict) -> str:
         parts += ["--data", shlex.quote(json.dumps(
             body, separators=(",", ":"), ensure_ascii=False))]
     return " ".join(parts)
+
+
+def provider_auth_hint(ep: dict, *, own_credential_action: str = "") -> str:
+    from ...config import get_settings
+
+    if ep.get("platform_auth") == "anonymous":
+        return "no provider key required"
+    if ep.get("status"):
+        return f"endpoint is {ep['status']}"
+    if ep.get("kind") == "routed":
+        return "key injected server-side for the selected provider"
+    provider = ep["provider"]
+    settings = get_settings()
+    if load().platform_eligible(ep) and settings.platform_key_for(provider):
+        account = ep.get("platform_account")
+        if not account or any(slot.slot == account for slot in settings.platform_slots(provider)):
+            return "key injected server-side"
+    hint = f"requires your own connected {provider} credential"
+    return f"{hint} - {own_credential_action}" if own_credential_action else hint
+
+
+def overflow_billing_hint(provider: str, fields: dict) -> str | None:
+    via = fields.get("overflow_via")
+    price = fields.get("overflow_price_usd")
+    unit = fields.get("overflow_price_unit")
+    if not via or price is None or not unit:
+        return None
+    return (
+        f"when treg's own {provider} account is out this may be served through the "
+        f"overflow relay ({via}) and bill ${price:g} per {unit} instead "
+        "of the direct price; the answer says so (X-Treg-Served-Via / served_via)"
+    )
 
 
 def _input_hint(ep: dict) -> str:
@@ -1852,14 +2317,22 @@ def tool_examples(service: str) -> list[dict]:
     return out
 
 
-def headline_counts(cat: Catalog) -> tuple[str, int]:
+_HEADLINE: tuple[Catalog, tuple[str, str]] | None = None
+
+
+def headline_counts(cat: Catalog) -> tuple[str, str]:
     """The two numbers every agent-facing surface quotes, taken from the loaded catalog instead of
-    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred with a trailing "+",
-    and the providers behind them. Six hand-written copies once disagreed with each other and the
-    smallest undersold the catalog by six hundred endpoints; generated, the number cannot drift."""
+    typed by hand: direct (non-routed) endpoints rounded DOWN to the hundred and the providers
+    behind them rounded DOWN to the ten, each with a trailing "+". Rounded down, a copy generated
+    earlier still tells the truth while the catalog grows."""
+    global _HEADLINE
+    if _HEADLINE is not None and _HEADLINE[0] is cat:
+        return _HEADLINE[1]
     direct = [e for e in cat.by_id.values() if e.get("kind") != "routed"]
     providers = {e.get("provider") for e in direct if e.get("provider")}
-    return f"{len(direct) // 100 * 100:,}+", len(providers)
+    counts = f"{len(direct) // 100 * 100:,}+", f"{len(providers) // 10 * 10:,}+"
+    _HEADLINE = cat, counts
+    return counts
 
 
 def empty_is_failure(endpoint_id: str) -> bool:

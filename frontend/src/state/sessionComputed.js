@@ -6,6 +6,8 @@ activeOrg(){
       if(this.sessionMode){ return this.myOrgs.find(o=>o.slug===this.activeSlug) || this.myOrgs[0] || null; }
       const a=this.cfg.orgs[this.cfg.active]; return a ? {slug:this.cfg.active, name:a.name, role:a.role, org_id:a.org_id} : null;
     },
+// treg turns end users on per team; the /orgs rows carry it in both sign-in modes.
+endUsersOn(){ return this.myOrgs.some(o=>o.slug===this.activeSlugNow && o.end_users_enabled); },
 activeName(){ const a=this.activeOrg; return a ? (a.name||a.slug) : ''; },
 renameDirty(){ const a=this.activeOrg||{}, n=this.renameName.trim(), s=this.renameSlug.trim();
       return !!((n && n!==a.name) || (s && s!==a.slug)); },
@@ -40,18 +42,18 @@ cliShowHtml(){
       ].join('\n');
       return this.tutHL(t,'cmd');
     },
+credentialScope(){ return [this.activeOrgId, this.activeSlugNow, this.activeOrg?.slug, this.sessionMode ? null : this.token]; },
 activeOrgId(){ return this.activeOrg ? this.activeOrg.org_id : null; },
 canAdmin(){ return ['admin','owner'].includes(this.activeRole); },
 canRegister(){ return this.activeRole!=='viewer'; },
 // members+ may create secrets/tools
     secretRowsReady(){ return this.secretRows.filter(r=>(r.name||'').trim()&&r.value).length; },
-// The names the marketplace credential ladder actually matches: tier 2 finds an org secret
+// The names the credential ladder actually matches: tier 2 finds an org secret
     // NAMED exactly for the provider (Secret.name == service), so these are the names worth
     // suggesting — a key called APOLLO_API_KEY works as a plain secret but the catalog never sees it.
     keyNameSuggestions(){ return (this.providers||[])
       .filter(p=>this.pastedCredential(p))
       .sort((a,b)=>a.service.localeCompare(b.service)); },
-// ---- detail pages ----
     accessNames(){  // the grantable universe: tool names + recipe-only skill names (an integration
       // skill is reachable through its tool's name; recipe-only bundles need their own entry)
       return [...new Set([...this.tools.map(t=>t.name), ...this.recipes.map(r=>r.name)])].sort(); }

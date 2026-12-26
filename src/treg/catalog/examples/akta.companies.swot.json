@@ -1,0 +1,74 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "strengths": [
+      {
+        "source": [
+          "http://canva.com/"
+        ],
+        "details": "Canva AI 2.0's Conversational Design, Agentic Orchestration, and Living Memory turn Canva from a static design tool into an execution layer for AI-driven marketing workflows. With proprietary models at 7x faster / 30x cheaper inference and integrations into Claude, ChatGPT, Gemini, and Copilot, Canva is positioning as the default place where AI-conversation becomes AI-deliverable — a category with no direct incumbent and massive TAM expansion beyond traditional design seats.",
+        "headline": "Canva AI 2.0 becomes the visual layer for agentic work"
+      },
+      {
+        "source": [
+          "https://www.cityam.com/canva-brings-on-brand-editable-design-into-google-gemini/"
+        ],
+        "details": "Embedding Canva Connected Apps across every major AI assistant (ChatGPT, Claude, Gemini, Copilot, Perplexity) creates a top-of-funnel channel that doesn't exist for Adobe or Microsoft Designer. Each assistant prompt is a free impression and trial — likely accelerating MAU growth beyond the 250M–265M base and pulling more users into Canva's monetization funnel at near-zero CAC.",
+        "headline": "AI-assistant distribution unlocks new acquisition flywheel"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "weakness": [
+      {
+        "source": [
+          "https://www.zdnet.com/article/adobe-express-vs-canva-compared-2026/"
+        ],
+        "details": "Adobe Express is bundled into Creative Cloud (already at deep enterprise penetration) and Microsoft Designer ships free with Microsoft 365. As IT procurement consolidates design tools into broader productivity contracts, Canva's standalone $15/mo subscription becomes harder to defend. Canva's enterprise wedge must repeatedly justify itself against 'good enough' tools that come pre-paid with the desktop and productivity stack.",
+        "headline": "Adobe + Microsoft bundling squeezes Canva's moat"
+      },
+      {
+        "source": [
+          "https://www.cityam.com/canva-brings-on-brand-editable-design-into-google-gemini/"
+        ],
+        "details": "ChatGPT, Claude, Gemini, Copilot, and Perplexity now let users generate visual assets without visiting canva.com. If the dominant user journey becomes 'prompt in assistant → output image' rather than 'open Canva → design,' Canva risks becoming a downstream rendering utility — ceding brand relationships, template ecosystem value, and willingness-to-pay to the assistant layer.",
+        "headline": "AI assistants absorb the design creation flow"
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "key_risks": [
+      {
+        "source": [
+          "https://www.financialexpress.com/life/technology-canva-cto-brendan-humphreys-steps-down-after-12-years-take-a-look-at-recent-tech-industry-exits-4225005/"
+        ],
+        "details": "Brendan Humphreys, CTO for 12 years, stepped down effective June 19, 2026 — months after the Canva AI 2.0 launch and during a major platform pivot. Simon Newton (ex-Google/Uber) inherits the role mid-flight, creating execution risk across AI infrastructure, Magic Layers, and agentic orchestration roadmaps.",
+        "headline": "Long-tenured CTO departure at the worst possible time"
+      },
+      {
+        "source": [
+          "https://tech-insider.org/au/australian-tech-startups-2026/"
+        ],
+        "details": "Most recent reliable valuations put Canva at $42B (May 2026), down from a reported $65B following the mid-2025 secondary share sale. While still massive, the ~35% mark-down reflects broader late-stage private market repricing and could foreshadow tighter terms at IPO.",
+        "headline": "Valuation reset from $65B to $42B signals private-market compression"
+      },
+      "… 4 more item(s) truncated"
+    ],
+    "key_highlights": [
+      {
+        "source": [
+          "https://www.famouscampaigns.com/2026/05/the-famous-qa-with-kristine-segrist/"
+        ],
+        "details": "Canva reports 265M+ monthly active users (May 2026 source) across 190+ countries, with 95%+ of Fortune 500 companies using the platform. 31M paying subscribers and 75M+ customers worldwide provide a deep monetization funnel and unmatched enterprise reach among design SaaS players.",
+        "headline": "Massive global user base of 265M+ MAU with deep enterprise penetration"
+      },
+      {
+        "source": [
+          "https://bayelsawatch.com/canva-statistics/"
+        ],
+        "details": "Canva has been profitable for 8 consecutive years — a rare outcome for a venture-backed SaaS company of its size. This contrasts with many peers and validates the freemium-to-paid economics and operational discipline of the business.",
+        "headline": "Eight consecutive years of profitability at scale"
+      },
+      "… 5 more item(s) truncated"
+    ]
+  },
+  "credits_consumed": 0.5
+}

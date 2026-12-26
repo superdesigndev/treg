@@ -25,10 +25,15 @@ source:
 
 limits: "10,000 quota units/day by default; raises require a review"
 pricing_url: https://developers.google.com/youtube/v3/determine_quota_cost  # A SEARCH costs 100 units; a list costs 1. Search burns the daily budget ~100x faster — prefer list when you already hold ids.; free tier: 10000 quota units/day
+defaults:
+  cache:
+    mode: forbidden
+    license_quote: "for no longer than 30 calendar days"
+    source_url: https://developers.google.com/youtube/terms/developer-policies
+    checked: '2026-12-19'
 endpoints:
   - id: youtube.youtube.channel.profile
     capability: youtube.channel.profile
-    platform: youtube
     scope: own_account
     method: GET
     path: /youtube/v3/channels
@@ -41,7 +46,11 @@ endpoints:
         id: {type: string, required: false, note: "UC… channel id — use INSTEAD of mine to read any public channel", example: "UCX6OQ3DkcsbYNE6H8uQQuVA"}
         forHandle: {type: string, required: false, note: "@handle — resolves a handle to a channel", example: "@MrBeast"}
       note: "exactly one of mine | id | forHandle. contentDetails.relatedPlaylists.uploads from part=contentDetails is the uploads playlist id needed by youtube.channel.videos.uploads"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with the connected account; 1 quota unit of the project''s 10,000/day'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; 1 quota unit of the project's 10,000/day
     test_request:
       queryParams: {part: "snippet,statistics", id: "UCBR8-60-B28hp2BmDPdntcQ"}
     verified: 2026-07-28
@@ -51,7 +60,6 @@ endpoints:
 
   - id: youtube.youtube.channel.videos
     capability: youtube.channel.videos
-    platform: youtube
     scope: own_account
     method: GET
     path: /youtube/v3/search
@@ -68,7 +76,11 @@ endpoints:
         order: {type: string, required: false, note: "date (default relevance) | rating | title | viewCount", example: "date"}
         maxResults: {type: integer, required: false, note: "1–50, default 5", example: 25}
         pageToken: {type: string, required: false, note: "nextPageToken from the previous response"}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with the connected account; 100 quota units — the daily 10,000 allows ~100 of these calls'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; 100 quota units — the daily 10,000 allows ~100 of these calls
     test_request:
       queryParams: {part: "snippet", channelId: "UCBR8-60-B28hp2BmDPdntcQ", type: "video", maxResults: 2}
     verified: 2026-07-28
@@ -81,7 +93,6 @@ endpoints:
     # its public videos, and reading a playlist costs 1 unit against search.list's 100. Use this
     # unless you specifically need private/unlisted videos or a non-chronological order.
     capability: youtube.channel.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/playlistItems
@@ -94,7 +105,7 @@ endpoints:
         maxResults: {type: integer, required: false, note: "1–50, default 5", example: 50}
         pageToken: {type: string, required: false}
       note: "returns ids and snippets only — pass contentDetails.videoId into youtube.video.detail for view counts"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; 1 quota unit}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account; 1 quota unit}
     test_request:
       queryParams: {part: "snippet", playlistId: "UUBR8-60-B28hp2BmDPdntcQ", maxResults: 2}
     verified: 2026-07-28
@@ -106,7 +117,6 @@ endpoints:
     # any_account: videos.list serves ANY public video id once you hold a token — the OAuth
     # credential authenticates the caller, it does not restrict which video can be read.
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/videos
@@ -117,7 +127,11 @@ endpoints:
         part: {type: string, required: true, note: "snippet=title/description/tags, statistics=counts, contentDetails=duration", example: "snippet,statistics,contentDetails"}
         id: {type: string, required: true, note: "video id (the v= parameter of the watch URL); up to 50 comma-separated ids in one call", example: "dQw4w9WgXcQ"}
       note: "batching 50 ids costs the same 1 unit as one id — always batch"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; 1 quota unit per call regardless of how many ids}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; 1 quota unit per call regardless of how many ids
     test_request:
       queryParams: {part: "snippet,statistics", id: "dQw4w9WgXcQ"}
     verified: 2026-07-28
@@ -127,7 +141,6 @@ endpoints:
 
   - id: youtube.youtube.video.comments
     capability: youtube.video.comments
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/commentThreads
@@ -142,7 +155,7 @@ endpoints:
         pageToken: {type: string, required: false}
         textFormat: {type: string, required: false, note: "html (default) | plainText", example: "plainText"}
       note: "returns top-level threads; each carries up to 5 replies — fetch the rest via comments.list with parentId. Videos with comments disabled answer 403 commentsDisabled"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with the connected account; 1 quota unit}
+    price: {value: '0', currency: USD, unit: call, note: included with the connected account; 1 quota unit}
     test_request:
       queryParams: {part: "snippet", videoId: "dQw4w9WgXcQ", maxResults: 2}
     verified: 2026-07-28
@@ -152,7 +165,6 @@ endpoints:
 
   - id: youtube.youtube.search.videos
     capability: youtube.search.videos
-    platform: youtube
     scope: any_account
     method: GET
     path: /youtube/v3/search
@@ -168,7 +180,11 @@ endpoints:
         regionCode: {type: string, required: false, note: "ISO 3166-1 alpha-2", example: "US"}
         maxResults: {type: integer, required: false, note: "1–50, default 5", example: 10}
       note: "search results carry NO statistics — pass the returned video ids to youtube.video.detail for view/like counts"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with the connected account; 100 quota units — the most expensive Data API method, ~100 searches exhausts a day'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with the connected account; 100 quota units — the most expensive Data API method, ~100 searches exhausts a day
     test_request:
       queryParams: {part: "snippet", q: "design tutorial", type: "video", maxResults: 2}
     verified: 2026-07-28
@@ -191,7 +207,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: youtube.video.upload
-    platform: youtube
     scope: own_account
     method: POST
     path: /upload/youtube/v3/videos
@@ -207,7 +222,11 @@ endpoints:
         status: {type: object, required: true, note: "{\"privacyStatus\": \"private\"|\"unlisted\"|\"public\", \"selfDeclaredMadeForKids\": false} — selfDeclaredMadeForKids is legally required and YouTube rejects the upload without it", example: {privacyStatus: "private", selfDeclaredMadeForKids: false}}
       bodyType: json
       note: "NOT on the usual host path: uploads go to /upload/youtube/v3/videos, and the metadata JSON above is only the FIRST leg. With uploadType=resumable this call returns HTTP 200 and a `Location` header — a session URL you then PUT the video bytes to (in one PUT, or in ranged chunks using Content-Range for resumability). Needs the `post` capability (youtube.upload); a `read` connection 403s. Upload the thumbnail afterwards via youtube.video.thumbnail.set — snippet.thumbnails on this call is ignored"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'no money, but 1,600 of the project''s 10,000 daily quota units — roughly six uploads a day across ALL connected channels'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: no money, but 1,600 of the project's 10,000 daily quota units — roughly six uploads a day across ALL connected channels
     unverified: "write action — this publishes to a real channel; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.google.com/youtube/v3/docs/videos/insert
 
@@ -215,7 +234,6 @@ endpoints:
     added: '2026-07-28'
     kind: action
     capability: youtube.video.thumbnail.set
-    platform: youtube
     scope: own_account
     method: POST
     path: /upload/youtube/v3/thumbnails/set
@@ -229,7 +247,11 @@ endpoints:
         image: {type: string, required: true, note: "the raw image bytes as the request body (Content-Type: image/jpeg or image/png), NOT a JSON field and NOT a URL — 2 MB cap, 1280x720 recommended", example: "<binary image body>"}
       bodyType: form
       note: "same /upload/ host path as the video upload. Custom thumbnails need the channel to be verified — an unverified channel gets HTTP 403 forbidden even though the scope is correct, which reads like a permissions bug and is not one"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'no money; 50 of the project''s 10,000 daily quota units'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: no money; 50 of the project's 10,000 daily quota units
     unverified: "write action — modifies a real published video; requires a deliberate manual test, never an automated verify run"
     docs_url: https://developers.google.com/youtube/v3/docs/thumbnails/set
 

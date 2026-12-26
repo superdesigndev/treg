@@ -34,13 +34,12 @@ source:
   - https://brightdata.com/pricing
 pricing_url: https://brightdata.com/pricing
 endpoints:
-- id: brightdata.x.instagram-posts
-  tier: extended
+- id: brightdata.instagram-posts
   capability: instagram.post.detail
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lk5ns7kz21pck8jpis, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -53,6 +52,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Instagram - Posts' dataset
         example: gd_lk5ns7kz21pck8jpis
+        enum: [gd_lk5ns7kz21pck8jpis]
       format:
         type: string
         required: false
@@ -60,6 +60,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram post URL
         example:
@@ -72,30 +73,19 @@ endpoints:
       format: json
     body:
     - url: https://www.instagram.com/p/DbTY2uSG3Oj/
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.instagram-posts.json
+  example_response: examples/brightdata.instagram-posts.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-  observed_time: 15.9
-- id: brightdata.x.instagram-comments
+- id: brightdata.instagram-comments
   added: '2026-07-28'
-  tier: extended
   capability: instagram.post.comments
-  platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -115,32 +105,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram post URL to fetch its comments
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.instagram-posts; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_ltppn085pokosxh13, format: json}
+    body: [{"url": "https://www.instagram.com/p/DbTY2uSG3Oj/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-- id: brightdata.x.instagram-reels
+  example_response: examples/brightdata.instagram-comments.json
+- id: brightdata.instagram-reels
+  people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: instagram
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lyclm20il4r5helnj, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -153,6 +139,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Instagram - Reels' dataset
         example: gd_lyclm20il4r5helnj
+        enum: [gd_lyclm20il4r5helnj]
       format:
         type: string
         required: false
@@ -160,77 +147,26 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Instagram reel URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.instagram-posts; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lyclm20il4r5helnj, format: json}
+    body: [{"url": "https://www.instagram.com/reel/DbRPLCfysc5/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-- id: brightdata.x.instagram-hashtag-info
-  added: '2026-07-28'
-  tier: extended
-  platform: instagram
-  scope: any_account
-  method: POST
-  path: /datasets/v3/scrape
-  resource_ownership:
-    produces:
-    - {kind: snapshot, path: snapshot_id}
-  name: "Instagram hashtag details by hashtag page URL"
-  summary: Instagram hashtag information
-  input:
-    queryParams:
-      dataset_id:
-        type: string
-        required: true
-        note: pinned to the documented 'Instagram hashtag information' dataset
-        example: gd_lp9xgqvwrt2wc2jjy
-      format:
-        type: string
-        required: false
-        note: json (default) | ndjson | csv
-    body:
-      input:
-        type: array
-        required: true
-        note: one object per target — an Instagram hashtag page URL
-        example:
-        - url: https://example.com/
-    bodyType: json
-    note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.instagram-posts; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
-  docs_url: https://docs.brightdata.com/datasets/scrapers/instagram/quickstart
-- id: brightdata.x.tiktok-profiles
-  tier: extended
+  example_response: examples/brightdata.instagram-reels.json
+- id: brightdata.tiktok-profiles
   capability: tiktok.user.profile
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l1villgoiiidt09ci, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -243,6 +179,7 @@ endpoints:
         required: true
         note: pinned to the documented 'TikTok - Profiles' dataset
         example: gd_l1villgoiiidt09ci
+        enum: [gd_l1villgoiiidt09ci]
       format:
         type: string
         required: false
@@ -250,6 +187,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok profile URL, documented pattern https://www.tiktok.com/@username
         example:
@@ -262,30 +200,19 @@ endpoints:
       format: json
     body:
     - url: https://www.tiktok.com/@tiktok
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.tiktok-profiles.json
+  example_response: examples/brightdata.tiktok-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-  observed_time: 19.44
-- id: brightdata.x.tiktok-posts
+- id: brightdata.tiktok-posts
   added: '2026-07-28'
-  tier: extended
   capability: tiktok.video.detail
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lu702nij2f790tmv9h, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -298,6 +225,7 @@ endpoints:
         required: true
         note: pinned to the documented 'TikTok - Posts' dataset
         example: gd_lu702nij2f790tmv9h
+        enum: [gd_lu702nij2f790tmv9h]
       format:
         type: string
         required: false
@@ -305,33 +233,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok video URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lu702nij2f790tmv9h, format: json}
+    body: [{"url": "https://www.tiktok.com/@owlcitymusic/video/7218694761253735723"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-- id: brightdata.x.tiktok-comments
+  example_response: examples/brightdata.tiktok-posts.json
+- id: brightdata.tiktok-comments
   added: '2026-07-28'
-  tier: extended
   capability: tiktok.video.comments
-  platform: tiktok
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -351,32 +273,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok video URL to fetch its comments
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lkf2st302ap89utw5k, format: json}
+    body: [{"url": "https://www.tiktok.com/@owlcitymusic/video/7218694761253735723"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok/quickstart
-- id: brightdata.x.tiktok-shop-products
+  example_response: examples/brightdata.tiktok-comments.json
+- id: brightdata.tiktok-shop-products
   added: '2026-07-28'
-  tier: extended
   platform: tiktok-shop
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_m45m1u911dsa4274pi, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -389,6 +306,7 @@ endpoints:
         required: true
         note: pinned to the documented 'TikTok Shop' dataset
         example: gd_m45m1u911dsa4274pi
+        enum: [gd_m45m1u911dsa4274pi]
       format:
         type: string
         required: false
@@ -396,33 +314,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a TikTok Shop product URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_m45m1u911dsa4274pi, format: json}
+    body: [{"url": "https://www.tiktok.com/shop/pdp/1729385508414442302"}]
+  skipped: sibling verified via brightdata.tiktok-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/tiktok-shop/quickstart
-- id: brightdata.x.linkedin-company-info
+  example_response: examples/brightdata.tiktok-shop-products.json
+- id: brightdata.linkedin-company-info
+  people_data: true
   added: '2026-07-28'
-  tier: extended
   capability: linkedin.company.profile
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l1vikfnt1wgvvqz95w, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -435,6 +348,7 @@ endpoints:
         required: true
         note: pinned to the documented 'LinkedIn company information' dataset
         example: gd_l1vikfnt1wgvvqz95w
+        enum: [gd_l1vikfnt1wgvvqz95w]
       format:
         type: string
         required: false
@@ -442,33 +356,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn company page URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.linkedin.user.profile (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l1vikfnt1wgvvqz95w, format: json}
+    body: [{"url": "https://www.linkedin.com/company/microsoft"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-- id: brightdata.x.linkedin-posts
+  example_response: examples/brightdata.linkedin-company-info.json
+- id: brightdata.linkedin-posts
   added: '2026-07-28'
-  tier: extended
   capability: linkedin.post.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lyy3tktm25m4avu764, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -481,6 +389,7 @@ endpoints:
         required: true
         note: pinned to the documented 'LinkedIn posts' dataset
         example: gd_lyy3tktm25m4avu764
+        enum: [gd_lyy3tktm25m4avu764]
       format:
         type: string
         required: false
@@ -488,33 +397,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn post URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.linkedin.user.profile (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lyy3tktm25m4avu764, format: json}
+    body: [{"url": "https://www.linkedin.com/posts/satyanadella_today-we-are-announcing-a-series-of-updates-activity-7487546696537923584-Itvi"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-- id: brightdata.x.linkedin-jobs
+  example_response: examples/brightdata.linkedin-posts.json
+- id: brightdata.linkedin-jobs
   added: '2026-07-28'
-  tier: extended
   capability: linkedin.job.detail
-  platform: linkedin
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lpfll7v5hcqtkxl6l, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -527,6 +430,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Linkedin job listings information' dataset
         example: gd_lpfll7v5hcqtkxl6l
+        enum: [gd_lpfll7v5hcqtkxl6l]
       format:
         type: string
         required: false
@@ -534,31 +438,25 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a LinkedIn job listing URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lpfll7v5hcqtkxl6l, format: json}
+    body: [{"url": "https://www.linkedin.com/jobs/view/4442669023"}]
   skipped: sibling verified via brightdata.linkedin.user.profile (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/linkedin/quickstart
-- id: brightdata.x.facebook-profiles
-  tier: extended
-  platform: facebook
+  example_response: examples/brightdata.linkedin-jobs.json
+- id: brightdata.facebook-profiles
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_mf0urb782734ik94dz, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -571,6 +469,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Facebook - Profiles' dataset
         example: gd_mf0urb782734ik94dz
+        enum: [gd_mf0urb782734ik94dz]
       format:
         type: string
         required: false
@@ -578,6 +477,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook profile or Page URL
         example:
@@ -590,31 +490,21 @@ endpoints:
       format: json
     body:
     - url: https://www.facebook.com/facebook
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  miss: {plugin: brightdata.no_records}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.facebook-profiles.json
+  example_response: examples/brightdata.facebook-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.user.profile
-  observed_time: 55.5
-- id: brightdata.x.facebook-posts-by-profile
+- id: brightdata.facebook-posts-by-profile
+  people_data: true
   added: '2026-07-28'
-  tier: extended
   capability: facebook.user.posts
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -634,32 +524,26 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook Page URL to fetch its recent posts
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.facebook-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lkaxegm826bjpoo9m5, format: json}
+    body: [{"url": "https://www.facebook.com/facebook"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
-- id: brightdata.x.facebook-posts-by-post-url
+  example_response: examples/brightdata.facebook-posts-by-profile.json
+- id: brightdata.facebook-posts-by-post-url
   added: '2026-07-28'
-  tier: extended
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lyclm1571iy3mv57zw, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -672,6 +556,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Facebook - Posts by post URL' dataset
         example: gd_lyclm1571iy3mv57zw
+        enum: [gd_lyclm1571iy3mv57zw]
       format:
         type: string
         required: false
@@ -679,34 +564,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a single Facebook post URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.facebook-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lyclm1571iy3mv57zw, format: json}
+    body: [{"url": "https://www.facebook.com/reel/1634870324219177"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.post.detail
-- id: brightdata.x.facebook-comments
+  example_response: examples/brightdata.facebook-posts-by-post-url.json
+- id: brightdata.facebook-comments
   added: '2026-07-28'
-  tier: extended
   capability: facebook.post.comments
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -726,32 +605,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook post URL to fetch its comments
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.facebook-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lkay758p1eanlolqw8, format: json}
+    body: [{"url": "https://www.facebook.com/reel/1634870324219177"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
-- id: brightdata.x.facebook-marketplace
+  example_response: examples/brightdata.facebook-comments.json
+- id: brightdata.facebook-marketplace
+  people_data: true
   added: '2026-07-28'
-  tier: extended
-  platform: facebook
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lvt9iwuh6fbcwmx1a, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -764,6 +638,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Facebook Marketplace' dataset
         example: gd_lvt9iwuh6fbcwmx1a
+        enum: [gd_lvt9iwuh6fbcwmx1a]
       format:
         type: string
         required: false
@@ -771,33 +646,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Facebook Marketplace listing URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.facebook-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lvt9iwuh6fbcwmx1a, format: json}
+    body: [{"url": "https://www.facebook.com/marketplace/item/1656586118821988/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/facebook/quickstart
   capability: facebook.marketplace.item.detail
-- id: brightdata.x.amazon-products
-  tier: extended
+  example_response: examples/brightdata.facebook-marketplace.json
+- id: brightdata.amazon-products
   capability: amazon.product.detail
-  platform: amazon
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l7q7dkf244hwjntr0, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -810,6 +679,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Amazon products' dataset
         example: gd_l7q7dkf244hwjntr0
+        enum: [gd_l7q7dkf244hwjntr0]
       format:
         type: string
         required: false
@@ -817,6 +687,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon product (dp) URL
         example:
@@ -829,29 +700,19 @@ endpoints:
       format: json
     body:
     - url: https://www.amazon.com/dp/B08N5WRWNW
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.amazon-products.json
+  example_response: examples/brightdata.amazon-products.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-  observed_time: 1.73
-- id: brightdata.x.amazon-reviews
+- id: brightdata.amazon-reviews
+  people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: amazon
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -871,78 +732,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon product URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_le8e811kzy4ggddlq, format: json}
+    body: [{"url": "https://www.amazon.com/dp/B08N5WRWNW"}]
+  skipped: sibling verified via brightdata.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-- id: brightdata.x.amazon-best-sellers
+  example_response: examples/brightdata.amazon-reviews.json
+- id: brightdata.amazon-sellers-info
   added: '2026-07-28'
-  tier: extended
-  capability: amazon.bestsellers.list
   platform: amazon
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
-  resource_ownership:
-    produces:
-    - {kind: snapshot, path: snapshot_id}
-  name: "Amazon best-seller products by category URL"
-  summary: Amazon best seller products
-  input:
-    queryParams:
-      dataset_id:
-        type: string
-        required: true
-        note: pinned to the documented 'Amazon best seller products' dataset
-        example: gd_l1vijixj9g2vp7563
-      format:
-        type: string
-        required: false
-        note: json (default) | ndjson | csv
-    body:
-      input:
-        type: array
-        required: true
-        note: one object per target — an Amazon best-sellers category URL
-        example:
-        - url: https://example.com/
-    bodyType: json
-    note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
-  docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-- id: brightdata.x.amazon-sellers-info
-  added: '2026-07-28'
-  tier: extended
-  platform: amazon
-  scope: any_account
-  method: POST
-  path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lhotzucw1etoe5iw1k, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -955,6 +765,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Amazon sellers info' dataset
         example: gd_lhotzucw1etoe5iw1k
+        enum: [gd_lhotzucw1etoe5iw1k]
       format:
         type: string
         required: false
@@ -962,32 +773,26 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Amazon seller storefront URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.amazon-products; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lhotzucw1etoe5iw1k, format: json}
+    body: [{"url": "https://www.amazon.com/sp?seller=A2L77EE7U53NWQ"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/amazon/quickstart
-- id: brightdata.x.x-profiles
-  tier: extended
+  example_response: examples/brightdata.amazon-sellers-info.json
+- id: brightdata.x-profiles
   capability: x.user.profile
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lwxmeb2u1cniijd7t4, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1000,6 +805,7 @@ endpoints:
         required: true
         note: pinned to the documented 'X (formerly Twitter) - Profiles' dataset
         example: gd_lwxmeb2u1cniijd7t4
+        enum: [gd_lwxmeb2u1cniijd7t4]
       format:
         type: string
         required: false
@@ -1007,6 +813,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an X/Twitter profile URL
         example:
@@ -1019,30 +826,18 @@ endpoints:
       format: json
     body:
     - url: https://x.com/X
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.x-profiles.json
+  example_response: examples/brightdata.x-profiles.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/x/quickstart
-  observed_time: 3.22
-- id: brightdata.x.x-posts
+- id: brightdata.x-posts
   added: '2026-07-28'
-  tier: extended
   capability: x.post.detail
-  platform: x
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lwxkxvnf1cynvib9co, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1055,6 +850,7 @@ endpoints:
         required: true
         note: pinned to the documented 'X (formerly Twitter) - Posts' dataset
         example: gd_lwxkxvnf1cynvib9co
+        enum: [gd_lwxkxvnf1cynvib9co]
       format:
         type: string
         required: false
@@ -1062,32 +858,26 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an X/Twitter post URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.x-profiles; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lwxkxvnf1cynvib9co, format: json}
+    body: [{"url": "https://x.com/jack/status/20"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/x/quickstart
-- id: brightdata.x.youtube-channels
-  tier: extended
+  example_response: examples/brightdata.x-posts.json
+- id: brightdata.youtube-channels
   capability: youtube.channel.profile
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lk538t2k2p1k3oos71, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1100,6 +890,7 @@ endpoints:
         required: true
         note: pinned to the documented 'YouTube - Channels' dataset
         example: gd_lk538t2k2p1k3oos71
+        enum: [gd_lk538t2k2p1k3oos71]
       format:
         type: string
         required: false
@@ -1107,6 +898,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube channel URL
         example:
@@ -1119,30 +911,18 @@ endpoints:
       format: json
     body:
     - url: https://www.youtube.com/@YouTube
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.youtube-channels.json
+  example_response: examples/brightdata.youtube-channels.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-  observed_time: 48.22
-- id: brightdata.x.youtube-videos
+- id: brightdata.youtube-videos
   added: '2026-07-28'
-  tier: extended
   capability: youtube.video.detail
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lk56epmy2i5g7lzu0k, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1155,6 +935,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Youtube - Videos posts' dataset
         example: gd_lk56epmy2i5g7lzu0k
+        enum: [gd_lk56epmy2i5g7lzu0k]
       format:
         type: string
         required: false
@@ -1162,33 +943,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube video URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.youtube-channels; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lk56epmy2i5g7lzu0k, format: json}
+    body: [{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-- id: brightdata.x.youtube-comments
+  example_response: examples/brightdata.youtube-videos.json
+- id: brightdata.youtube-comments
   added: '2026-07-28'
-  tier: extended
   capability: youtube.video.comments
-  platform: youtube
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1208,33 +983,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a YouTube video URL to fetch its comments
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.youtube-channels; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lk9q0ew71spt1mxywf, format: json}
+    body: [{"url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/youtube/quickstart
-- id: brightdata.x.reddit-posts
+  example_response: examples/brightdata.youtube-comments.json
+- id: brightdata.reddit-posts
   added: '2026-07-28'
-  tier: extended
   capability: reddit.post.detail
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lvz8ah06191smkebj4, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1247,6 +1016,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Reddit - Posts' dataset
         example: gd_lvz8ah06191smkebj4
+        enum: [gd_lvz8ah06191smkebj4]
       format:
         type: string
         required: false
@@ -1254,33 +1024,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Reddit post (thread) URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lvz8ah06191smkebj4, format: json}
+    body: [{"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/reddit/quickstart
-- id: brightdata.x.reddit-comments
+  example_response: examples/brightdata.reddit-posts.json
+- id: brightdata.reddit-comments
   added: '2026-07-28'
-  tier: extended
   capability: reddit.post.comments
-  platform: reddit
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1300,32 +1064,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Reddit post URL to fetch its comments
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  miss: {when: {path: response, op: empty}}
+  test_request:
+    queryParams: {dataset_id: gd_lvzdpsdlw09j6t702, format: json}
+    body: [{"url": "https://www.reddit.com/r/IAmA/comments/z1c9z/i_am_barack_obama_president_of_the_united_states/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/reddit/quickstart
-- id: brightdata.x.walmart-products
+  example_response: examples/brightdata.reddit-comments.json
+- id: brightdata.walmart-products
   added: '2026-07-28'
-  tier: extended
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l95fol7l1ru6rlo116, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1338,6 +1097,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Walmart - products' dataset
         example: gd_l95fol7l1ru6rlo116
+        enum: [gd_l95fol7l1ru6rlo116]
       format:
         type: string
         required: false
@@ -1345,33 +1105,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Walmart product URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l95fol7l1ru6rlo116, format: json}
+    body: [{"url": "https://www.walmart.com/ip/Apple-AirPods-Pro-2nd-Generation/1752657021"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/walmart/quickstart
   capability: walmart.product.detail
-- id: brightdata.x.walmart-reviews
+  example_response: examples/brightdata.walmart-products.json
+- id: brightdata.walmart-reviews
   added: '2026-07-28'
-  tier: extended
-  platform: walmart
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1391,33 +1145,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Walmart product URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_mpql1v8g2o8o6l1wzd, format: json}
+    body: [{"url": "https://www.walmart.com/ip/Apple-AirPods-Pro-2nd-Generation/1752657021"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/walmart/quickstart
   capability: walmart.product.reviews
-- id: brightdata.x.ebay-products
+  example_response: examples/brightdata.walmart-reviews.json
+- id: brightdata.ebay-products
   added: '2026-07-28'
-  tier: extended
-  platform: ebay
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_ltr9mjt81n0zzdk1fb, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1430,6 +1178,7 @@ endpoints:
         required: true
         note: pinned to the documented 'eBay' dataset
         example: gd_ltr9mjt81n0zzdk1fb
+        enum: [gd_ltr9mjt81n0zzdk1fb]
       format:
         type: string
         required: false
@@ -1437,33 +1186,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an eBay listing URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_ltr9mjt81n0zzdk1fb, format: json}
+    body: [{"url": "https://www.ebay.com/itm/256405874437"}]
   skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/ebay/quickstart
   capability: ebay.product.detail
-- id: brightdata.x.yelp-businesses
+  example_response: examples/brightdata.ebay-products.json
+- id: brightdata.yelp-businesses
   added: '2026-07-28'
-  tier: extended
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lgugwl0519h1p14rwk, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1476,6 +1219,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Yelp businesses overview' dataset
         example: gd_lgugwl0519h1p14rwk
+        enum: [gd_lgugwl0519h1p14rwk]
       format:
         type: string
         required: false
@@ -1483,33 +1227,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Yelp business page URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lgugwl0519h1p14rwk, format: json}
+    body: [{"url": "https://www.yelp.com/biz/katzs-delicatessen-new-york"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/yelp/quickstart
   capability: yelp.business.profile
-- id: brightdata.x.yelp-reviews
+  example_response: examples/brightdata.yelp-businesses.json
+- id: brightdata.yelp-reviews
   added: '2026-07-28'
-  tier: extended
-  platform: yelp
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1529,79 +1267,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Yelp business page URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lgzhlu9323u3k24jkv, format: json}
+    body: [{"url": "https://www.yelp.com/biz/katzs-delicatessen-new-york"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/yelp/quickstart
   capability: yelp.business.reviews
-- id: brightdata.x.tripadvisor-hotels
+  example_response: examples/brightdata.yelp-reviews.json
+- id: brightdata.trustpilot-reviews
   added: '2026-07-28'
-  tier: extended
-  platform: tripadvisor
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
-  resource_ownership:
-    produces:
-    - {kind: snapshot, path: snapshot_id}
-  name: "Tripadvisor hotel listing by URL"
-  summary: Tripadvisor Hotel Listings
-  input:
-    queryParams:
-      dataset_id:
-        type: string
-        required: true
-        note: pinned to the documented 'Tripadvisor Hotel Listings' dataset
-        example: gd_mapan2y3gii0v83rh
-      format:
-        type: string
-        required: false
-        note: json (default) | ndjson | csv
-    body:
-      input:
-        type: array
-        required: true
-        note: one object per target — a Tripadvisor hotel listing URL
-        example:
-        - url: https://example.com/
-    bodyType: json
-    note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
-  docs_url: https://docs.brightdata.com/datasets/scrapers/tripadvisor/quickstart
-  capability: tripadvisor.hotel.detail
-- id: brightdata.x.trustpilot-reviews
-  added: '2026-07-28'
-  tier: extended
-  platform: trustpilot
-  scope: any_account
-  method: POST
-  path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1621,32 +1307,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Trustpilot business profile URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lm5zmhwd2sni130p, format: json}
+    body: [{"url": "https://www.trustpilot.com/review/www.amazon.com"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/trustpilot/quickstart
   capability: trustpilot.business.reviews
-- id: brightdata.x.google-play-apps
-  tier: extended
+  example_response: examples/brightdata.trustpilot-reviews.json
+- id: brightdata.google-play-apps
   platform: google-play
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lsk382l8xei8vzm4u, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1659,6 +1340,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Google Play Store' dataset
         example: gd_lsk382l8xei8vzm4u
+        enum: [gd_lsk382l8xei8vzm4u]
       format:
         type: string
         required: false
@@ -1666,6 +1348,7 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Google Play app listing URL
         example:
@@ -1678,29 +1361,19 @@ endpoints:
       format: json
     body:
     - url: https://play.google.com/store/apps/details?id=com.google.android.youtube
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
   verified: '2026-07-30'
   added: '2026-07-28'
-  example_response: examples/brightdata.x.google-play-apps.json
+  example_response: examples/brightdata.google-play-apps.json
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
-  observed_time: 13.05
-- id: brightdata.x.google-play-reviews
+- id: brightdata.google-play-reviews
+  people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: google-play
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1720,32 +1393,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Google Play app listing URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_m6zagkt024uwvvwuyu, format: json}
+    body: [{"url": "https://play.google.com/store/apps/details?id=com.whatsapp"}]
+  skipped: sibling verified via brightdata.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
   docs_url: https://docs.brightdata.com/datasets/scrapers/google-play/quickstart
-- id: brightdata.x.app-store-apps
+  example_response: examples/brightdata.google-play-reviews.json
+- id: brightdata.app-store-apps
   added: '2026-07-28'
-  tier: extended
   platform: app-store
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_lsk9ki3u2iishmwrui, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1758,6 +1426,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Apple App Store' dataset
         example: gd_lsk9ki3u2iishmwrui
+        enum: [gd_lsk9ki3u2iishmwrui]
       format:
         type: string
         required: false
@@ -1765,32 +1434,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Apple App Store app listing URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_lsk9ki3u2iishmwrui, format: json}
+    body: [{"url": "https://apps.apple.com/us/app/whatsapp-messenger/id310633997"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/app-store/quickstart
-- id: brightdata.x.app-store-reviews
+  example_response: examples/brightdata.app-store-apps.json
+- id: brightdata.app-store-reviews
+  people_data: false
   added: '2026-07-28'
-  tier: extended
   platform: app-store
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1810,33 +1475,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an Apple App Store app listing URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.x.google-play-apps; same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_m734msue16e0adkbit, format: json}
+    body: [{"url": "https://apps.apple.com/us/app/whatsapp-messenger/id310633997"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/app-store/quickstart
-- id: brightdata.x.imdb-media
+  example_response: examples/brightdata.app-store-reviews.json
+- id: brightdata.imdb-media
   added: '2026-07-28'
-  tier: extended
   capability: imdb.title.detail
-  platform: imdb
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l1vikf2h1a4t6x8qzu, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1849,6 +1508,7 @@ endpoints:
         required: true
         note: pinned to the documented 'IMDB media' dataset
         example: gd_l1vikf2h1a4t6x8qzu
+        enum: [gd_l1vikf2h1a4t6x8qzu]
       format:
         type: string
         required: false
@@ -1856,79 +1516,27 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — an IMDb title URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l1vikf2h1a4t6x8qzu, format: json}
+    body: [{"url": "https://www.imdb.com/title/tt0111161/"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/imdb/quickstart
-- id: brightdata.x.xiaohongshu-posts
+  example_response: examples/brightdata.imdb-media.json
+- id: brightdata.threads-profiles
   added: '2026-07-28'
-  tier: extended
-  capability: xiaohongshu.note.detail
-  platform: xiaohongshu
-  scope: any_account
-  method: POST
-  path: /datasets/v3/scrape
-  resource_ownership:
-    produces:
-    - {kind: snapshot, path: snapshot_id}
-  name: "Xiaohongshu post details by URL"
-  summary: Xiaohongshu - posts
-  input:
-    queryParams:
-      dataset_id:
-        type: string
-        required: true
-        note: pinned to the documented 'Xiaohongshu - posts' dataset
-        example: gd_mj5ejq771oauz0bz85
-      format:
-        type: string
-        required: false
-        note: json (default) | ndjson | csv
-    body:
-      input:
-        type: array
-        required: true
-        note: one object per target — a Xiaohongshu post URL
-        example:
-        - url: https://example.com/
-    bodyType: json
-    note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
-  docs_url: https://docs.brightdata.com/datasets/scrapers/xiaohongshu/quickstart
-- id: brightdata.x.threads-profiles
-  added: '2026-07-28'
-  tier: extended
   capability: threads.user.profile
-  platform: threads
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_mde7jg3ld2h3hnnf2, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -1941,6 +1549,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Threads - Profiles' dataset
         example: gd_mde7jg3ld2h3hnnf2
+        enum: [gd_mde7jg3ld2h3hnnf2]
       format:
         type: string
         required: false
@@ -1948,80 +1557,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Threads profile URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_mde7jg3ld2h3hnnf2, format: json}
+    body: [{"url": "https://www.threads.net/@zuck"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/threads/quickstart
-- id: brightdata.x.telegram-channels
-  added: '2026-07-28'
-  tier: extended
-  capability: telegram.channel.info
-  platform: telegram
-  scope: any_account
-  method: POST
-  path: /datasets/v3/scrape
-  resource_ownership:
-    produces:
-    - {kind: snapshot, path: snapshot_id}
-  name: "Telegram channel details by URL"
-  summary: Telegram
-  input:
-    queryParams:
-      dataset_id:
-        type: string
-        required: true
-        note: pinned to the documented 'Telegram' dataset
-        example: gd_lnlpb47l1ztqrqz7oc
-      format:
-        type: string
-        required: false
-        note: json (default) | ndjson | csv
-    body:
-      input:
-        type: array
-        required: true
-        note: one object per target — a Telegram channel URL
-        example:
-        - url: https://example.com/
-    bodyType: json
-    note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
-  docs_url: https://docs.brightdata.com/datasets/scrapers/telegram/quickstart
-- id: brightdata.x.companies-crunchbase
+  example_response: examples/brightdata.threads-profiles.json
+- id: brightdata.companies-crunchbase
   added: '2026-07-28'
   domain: companies
-  tier: extended
   capability: companies.enrich
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l1vijqt9jfj7olije, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -2034,6 +1591,7 @@ endpoints:
         required: true
         note: pinned to the documented 'Crunchbase companies information' dataset
         example: gd_l1vijqt9jfj7olije
+        enum: [gd_l1vijqt9jfj7olije]
       format:
         type: string
         required: false
@@ -2041,45 +1599,41 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Crunchbase company page URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l1vijqt9jfj7olije, format: json}
+    body: [{"url": "https://www.crunchbase.com/organization/openai"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
-- id: brightdata.x.companies-glassdoor-info
+  example_response: examples/brightdata.companies-crunchbase.json
+- id: brightdata.companies-glassdoor-info
   added: '2026-07-28'
   domain: companies
-  tier: extended
   platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_request: {queryParams.dataset_id: gd_l7j0bx501ockwldaqf, queryParams.type: null}
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
   name: "Glassdoor company profile by page URL"
-  summary: Glassdoor companies information (Public web data)
+  summary: Glassdoor companies overview information
   input:
     queryParams:
       dataset_id:
         type: string
         required: true
-        note: pinned to the documented 'Glassdoor companies information (Public web data)' dataset
-        example: gd_l1vik5c8204suup7nc
+        note: pinned to the documented 'Glassdoor companies overview information' dataset
+        example: gd_l7j0bx501ockwldaqf
+        enum: [gd_l7j0bx501ockwldaqf]
       format:
         type: string
         required: false
@@ -2087,34 +1641,28 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Glassdoor company page URL
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l7j0bx501ockwldaqf, format: json}
+    body: [{"url": "https://www.glassdoor.com/Overview/Working-at-Google-EI_IE9079.11,17.htm"}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
-- id: brightdata.x.companies-glassdoor-reviews
+  example_response: examples/brightdata.companies-glassdoor-info.json
+- id: brightdata.companies-glassdoor-reviews
   added: '2026-07-28'
   domain: other
-  tier: extended
   capability: companies.reviews
-  platform: companies
   scope: any_account
   method: POST
   path: /datasets/v3/scrape
+  platform_blocked: "One URL can return an unbounded number of records, and a run past one minute continues as a background job on treg's key with no record cap; connect your own Bright Data key."
   resource_ownership:
     produces:
     - {kind: snapshot, path: snapshot_id}
@@ -2134,22 +1682,18 @@ endpoints:
     body:
       input:
         type: array
+        items: {type: object}
         required: true
         note: one object per target — a Glassdoor company page URL to fetch its reviews
         example:
         - url: https://example.com/
     bodyType: json
     note: same generic runner as brightdata.web.scrape.structured with dataset_id fixed to this dataset (see that entry and brightdata.instagram.user.profile in the core file for the pattern). >1 minute falls back to HTTP 202 + snapshot_id — use brightdata.web.scrape.job.start for anything beyond a handful of URLs. Exact required body fields were not individually re-confirmed per dataset here; verify against the dataset's own quickstart page before high-volume use.
-  cost:
-    type: per_result
-    value: 0.0015
-    currency: USD
-    per: 1
-    unit: record
-    source: docs
-    source_url: https://brightdata.com/pricing
-    checked: '2026-07-28'
-    confidence: documented
-    note: $1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use
-  skipped: sibling verified via brightdata.web.scrape.structured (core); same generic POST /datasets/v3/scrape runner, only dataset_id differs, no per-endpoint logic to diverge on (see file header, 2026-07-28 verify pass). Not re-called to conserve budget.
+  price: {value: '0.0015', currency: USD, unit: record, note: "$1.50 per 1000 records delivered, pay-per-success — the general Web Scraper API rate documented for this product family; some datasets carry different published rates, confirm on brightdata.com/pricing before volume use"}
+  test_request:
+    queryParams: {dataset_id: gd_l7j1po0921hbu0ri1z, format: json}
+    body: [{"url": "https://www.glassdoor.com/Reviews/Google-Reviews-E9079.htm", "days": 30}]
+  verified: '2026-11-10'
   docs_url: https://docs.brightdata.com/datasets/scrapers/companies/quickstart
+
+  example_response: examples/brightdata.companies-glassdoor-reviews.json

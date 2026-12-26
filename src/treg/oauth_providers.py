@@ -16,6 +16,9 @@ the user, and it asks for authority the capability doesn't need.
 
 from __future__ import annotations
 
+import hashlib
+import hmac
+import json
 from dataclasses import dataclass, replace
 from urllib.parse import urlsplit
 
@@ -69,12 +72,13 @@ class OAuthProvider:
     # plain terms. Not a tagline — someone scanning a grid of twenty is deciding whether this is
     # the thing that answers their question.
     summary: str = ""
-    # ---- how the credential is obtained --------------------------------------------------
     # "oauth"  — treg holds an approved app; the user consents and supplies nothing.
     # "token"  — the user brings their OWN bot/app token. Correct where a workspace-scoped bot
     #            is the natural unit (Slack): our app can't be installed into their workspace on
     #            their behalf, and a shared app would put treg between them and their own data.
     #            Setup is a form, not a redirect, so the provider carries the instructions.
+    # "public" — a keyless public API: nothing to connect or verify. Its catalog rows are served
+    #            only as `platform_auth: anonymous`; the provider is left out of the Connect listing.
     auth_kind: str = "oauth"
     token_label: str = ""  # "Bot token"
     token_placeholder: str = ""  # "xoxb-…"
@@ -119,9 +123,9 @@ class OAuthProvider:
     examples: tuple[dict, ...] = ()
     docs_url: str = ""
     # A cheap authenticated GET on base_url that proves the credential still works, mirroring the
-    # env-import catalog's `probe`. Registry tools had none, so they showed "unchecked" on the Tools
-    # page forever — health could never say more than "nothing has called this yet". It must live on
-    # base_url, NOT discover_base_url: the probe runs against the provisioned tool's own host.
+    # env-import catalog's `probe`; without one, health can never say more than "nothing has called
+    # this yet". It must live on base_url, NOT discover_base_url: the probe runs against the
+    # provisioned tool's own host.
     probe_path: str = ""
     # An ABSOLUTE URL to verify a pasted key against, used only at connect time when the cheapest
     # key-check lives on a DIFFERENT host than base_url — Semrush's free unit-balance endpoint is on
@@ -159,10 +163,17 @@ class OAuthProvider:
     # cannot prove the primary half until the user supplies the second; these statuses mean
     # "store it as unchecked and continue the pair setup", never "verified".
     probe_deferred_statuses: tuple[int, ...] = ()
+    # On treg's key, each team is served by its own sub-account that treg opens at the provider
+    # under treg's main account (docs/context/architecture/team-accounts.md). The relay injects that
+    # team's key, never the main key, except on a row that names `platform_account: primary`.
+    team_accounts: bool = False
 
     # Per-provider auth quirks. Defaults match Google, which is the common case.
     auth_params: dict[str, str] | None = None  # extra ?query on the consent URL
     pkce: bool = False  # S256 challenge/verifier (X requires it)
+    # TikTok treats a localhost redirect as a desktop app and then requires PKCE, with the
+    # challenge as hex SHA-256 rather than base64url. A web redirect (treg.to) sends none.
+    pkce_loopback_hex: bool = False
     token_endpoint_auth_method: str = "client_secret_post"  # or client_secret_basic (X)
     # OAuth2 says the client identifier is `client_id` and scopes are space-delimited. TikTok obeys
     # neither: it reads `client_key` and splits scopes on commas. Both are snapshotted onto the
@@ -179,6 +190,13 @@ class OAuthProvider:
     # Instagram Login uses a different long-lived exchange and a renewable 60-day access token.
     # Empty keeps the standard provider behavior; "instagram" snapshots that protocol on PendingOAuth.
     long_lived_exchange_style: str = ""
+    # Meta apps with "Require App Secret" refuse every server call whose token is not paired with
+    # `appsecret_proof` = HMAC-SHA256(app secret, token). Declared on the profiles that ride treg's
+    # Meta app; `appsecret_proof()` below decides when one is owed.
+    appsecret_proof: bool = False
+    # The shape of the access tokens this platform writes into its own answers. A call on an end
+    # user's connection never returns one (`evidence.hide_issued_tokens`).
+    issued_token: str = ""
     # One logical catalog provider can expose explicit, separate grants. Each method selects a
     # protocol profile without changing the provider id or duplicating its endpoint catalog.
     authorization_methods: tuple[OAuthAuthorizationMethod, ...] = ()
@@ -189,6 +207,13 @@ class OAuthProvider:
     connect_default_capability_name: str = ""
     # Method used while the semantic default method is still behind a registry review key.
     review_fallback_authorization_method: str = ""
+    # Scopes the provider refuses for accounts without a role on treg's app until its app review
+    # is approved, keyed by the review key in `TREG_OAUTH_REVIEW_PENDING`; a grant still lists
+    # them. `review_refusal` is the JSON path of the provider's error code and the codes it uses
+    # for that refusal; `app_reviewer` is the company that runs the review.
+    review_scopes: tuple[tuple[str, tuple[str, ...]], ...] = ()
+    review_refusal: tuple[str, tuple[int, ...]] = ("", ())
+    app_reviewer: str = ""
     # Method assigned to grants created before explicit method identity existed. Empty means the
     # provider's normal default. This keeps compatibility policy in provider metadata.
     legacy_authorization_method: str = ""
@@ -200,21 +225,22 @@ class OAuthProvider:
     extra_credential_note: str = ""
     extra_credential_label: str = ""  # what to call it in the UI, e.g. "Developer token"
     extra_credential_header: str = ""  # the header it's injected as, e.g. "developer-token"
-    extra_credential_location: str = "header"  # "header" | "query" | "json"
-    extra_credential_param: str = ""  # query/JSON name; header remains the compatibility default
+    extra_credential_location: str = "header"  # "header" | "query" | "json" | "path"
+    # query/JSON name, or the `{placeholder}` a path credential fills; header remains the default
+    extra_credential_param: str = ""
     # Settings attribute holding TREG's own value for it. When set, users supply nothing and the
     # tool is provisioned with a platform binding; the per-user prompt is only the fallback.
     extra_credential_setting: str = ""
     # TIER 4 ONLY: settings attribute holding treg's own second credential for platform-served
     # calls, when the extra credential is PER-USER (extra_credential_setting stays empty so a
     # user's connect never rides treg's half of the pair — Tomba rejects a mismatched key/secret).
-    # `platform_bindings` appends it as a second header binding; user connections are untouched.
+    # `platform_bindings` appends it as a second binding; user connections are untouched.
     platform_extra_setting: str = ""
 
-    # Some providers bill the OWNER OF THE APP per use, whoever's token made the call — X moved to
-    # prepaid pay-per-use in Feb 2026 (per resource read, per post written; no plans). For those,
+    # Some providers bill the OWNER OF THE APP per use, whoever's token made the call - X bills
+    # prepaid pay-per-use (per resource read, per post written; no plans). For those,
     # a registry connect rides treg's app and every call spends treg's credits, so the proxy meters
-    # it against the org's balance (api.py, same reserve→settle path as tier 4) when the deployment
+    # it against the org's balance (the same reserve→settle path as tier 4) when the deployment
     # allow-lists the provider (`TREG_OAUTH_BILLED_PROVIDERS` — see config.oauth_billed_set).
     # The rates are the provider-level DEFAULTS, used when the called route has no priced catalog
     # entry; a curated endpoint's own `cost` (catalog/x.yaml) wins when the path matches one.
@@ -230,6 +256,13 @@ class OAuthProvider:
     @property
     def extra_credential_name(self) -> str:
         return self.extra_credential_param or self.extra_credential_header
+
+    @property
+    def credential_path_params(self) -> frozenset[str]:
+        """Catalog path placeholders the credential fills, never the caller."""
+        if self.needs_extra_credential and self.extra_credential_location == "path":
+            return frozenset({self.extra_credential_name})
+        return frozenset()
 
     @property
     def platform_extra_credential(self) -> str:
@@ -256,6 +289,12 @@ class OAuthProvider:
     discover_nested_key: str = ""
     discover_id_field: str = "id"
     discover_label_field: str = ""
+    # Listings return one page at a time. `discover_paging` names how to ask for the next one:
+    # "google" follows `nextPageToken` as `pageToken`; "graph" follows Meta's `paging.next`, also
+    # inside nested edges of the extra listing. A non-zero size asks for that many rows per page
+    # (`pageSize` or `limit`); leave it 0 for an API without a size parameter.
+    discover_paging: str = ""
+    discover_page_size: int = 0
     # Some providers expose delegated assets through an agency or portfolio endpoint instead of
     # the primary account listing. `discover_extra_path` is a second listing fetched with the same
     # credential. Each row can hold primary-shaped resources at the dotted paths declared in
@@ -299,8 +338,7 @@ class OAuthProvider:
     # properties those reports need on analyticsadmin. The credential already covers both — Google
     # scopes are per-capability, not per-host — but /call/ resolution is per-HOST, so without a
     # second Tool row the agent is trapped: the admin path 404s on the data host (Google) and the
-    # admin host 404s in treg ("no registered tool"). Observed live: 13 calls / 7 orgs stuck at
-    # exactly that wall while runReport itself worked fine. Each entry provisions one extra Tool
+    # admin host 404s in treg ("no registered tool"). Each entry provisions one extra Tool
     # bound to the SAME secret: {"suffix", "base_url", optional "probe_path", optional "examples"}.
     # The suffix names it `<connection>-<suffix>` so a second account's tools stay distinct too.
     extra_tools: tuple = ()
@@ -312,7 +350,7 @@ class OAuthProvider:
     resource_example: dict | None = None
 
     # Some listings return only ids — Google Ads' listAccessibleCustomers gives
-    # ["customers/6186675831", …] and nothing else. "6186675831" tells a user nothing about which
+    # ["customers/1234567890", …] and nothing else. "1234567890" tells a user nothing about which
     # account they're choosing, so a provider can declare a per-row lookup for the human name.
     # `{id}` is the bare id (the last path segment of the resource id).
     enrich_path: str = ""  # POSTed to discovery_base + this
@@ -467,7 +505,6 @@ class OAuthProvider:
             ) from None
 
 
-# ---- the registry ------------------------------------------------------------------------
 # One shared Google OAuth client covers Search Console, Analytics, Business Profile, Tag Manager
 # and YouTube — but each is registered separately so a connect only ever requests its own
 # capability's scopes. Google Ads is the exception: its developer token is welded to a dedicated
@@ -547,9 +584,14 @@ GOOGLE_ANALYTICS = OAuthProvider(
     # properties are nested one level down inside each account summary.
     resource_label="property",
     resource_label_plural="properties",
+    catalog_targets=(
+        CatalogTarget(host="analyticsadmin.googleapis.com", base_url="https://analyticsadmin.googleapis.com"),
+    ),
     discover_base_url="https://analyticsadmin.googleapis.com",
     discover_path="/v1beta/accountSummaries",
     discover_key="accountSummaries",
+    discover_paging="google",
+    discover_page_size=200,  # the API maximum; the default is 50
     discover_nested_key="propertySummaries",
     discover_id_field="property",
     discover_label_field="displayName",
@@ -590,12 +632,20 @@ GOOGLE_BUSINESS_PROFILE = OAuthProvider(
         "Your listings, reviews and local posts. Read what customers are saying and reply as the business."
     ),
     base_url="https://mybusinessaccountmanagement.googleapis.com",
+    catalog_targets=tuple(
+        CatalogTarget(host=f"{api}.googleapis.com", base_url=f"https://{api}.googleapis.com")
+        for api in ("businessprofileperformance", "mybusiness", "mybusinessbusinessinformation",
+                    "mybusinessnotifications", "mybusinessplaceactions", "mybusinessqanda",
+                    "mybusinessverifications")
+    ),
     docs_url="https://developers.google.com/my-business",
     resource_label="account",
     # base_url is mybusinessaccountmanagement, so the probe and the listing share a path here.
     probe_path="/v1/accounts",
     discover_path="/v1/accounts",
     discover_key="accounts",
+    discover_paging="google",
+    discover_page_size=20,  # the API default and maximum
     discover_id_field="name",
     discover_label_field="accountName",
 )
@@ -643,6 +693,7 @@ GOOGLE_TAG_MANAGER = OAuthProvider(
     probe_path="/tagmanager/v2/accounts",
     discover_path="/tagmanager/v2/accounts",
     discover_key="account",
+    discover_paging="google",  # accounts.list takes pageToken but no pageSize
     discover_id_field="path",
     discover_label_field="name",
     resource_example={
@@ -781,6 +832,30 @@ LINKEDIN = OAuthProvider(
     identity_ref_format="urn:li:person:{id}",
 )
 
+POSTIZ = OAuthProvider(
+    service="postiz",
+    display_name="Postiz",
+    auth_uri="https://platform.postiz.com/oauth/authorize",
+    token_uri="https://api.postiz.com/oauth/token",
+    # One capability: a Postiz token acts on the whole workspace the user approves, and Postiz
+    # grants the same two scopes to every app, so a narrower choice would not change the token.
+    scopes={"write": ["mcp:read", "mcp:write"]},
+    client_id_setting="postiz_client_id",
+    client_secret_setting="postiz_client_secret",
+    category="Social media",
+    summary=(
+        "Schedule posts to all your social channels and read how they performed."
+    ),
+    base_url="https://api.postiz.com/public/v1",
+    docs_url="https://docs.postiz.com/public-api/introduction",
+    resource_label="workspace",
+    # /me names the workspace the token acts on, and with an OAuth token also the user who approved it.
+    probe_path="/me",
+    identity_path="/me",
+    identity_id_path="organization.id",
+    identity_label_path="organization.name",
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -833,7 +908,7 @@ X = OAuthProvider(
     # becomes a manual-reconnect chore in ~2 hours.
     scopes={
         "read": ["tweet.read", "users.read", "offline.access"],
-        "write": ["tweet.read", "tweet.write", "users.read", "offline.access"],
+        "write": ["tweet.read", "tweet.write", "media.write", "users.read", "offline.access"],
     },
     client_id_setting="x_client_id",
     client_secret_setting="x_client_secret",
@@ -854,7 +929,7 @@ X = OAuthProvider(
     identity_id_path="data.id",
     identity_label_path="data.username",
     # X bills treg's app per use (prepaid credits, no plans — docs.x.com/x-api/getting-started/
-    # pricing, re-read 2026-08-18). The card prices EVERY resource type separately, so these two
+    # pricing). The card prices EVERY resource type separately, so these two
     # numbers are only a FALLBACK for a path no catalog entry claims (a route X ships that we have
     # not re-ingested): the post-read rate for a GET, the post-write rate for anything else. Both
     # catalog files now price every known route from the card itself — `catalog_ingest.X_RATES` —
@@ -905,6 +980,7 @@ TIKTOK = OAuthProvider(
     client_id_param="client_key",  # not client_id — TikTok ignores the OAuth2 spelling
     scope_separator=",",  # not a space
     auth_params={},  # TikTok rejects Google's access_type/prompt
+    pkce_loopback_hex=True,  # a local dev server's localhost callback is a desktop redirect to TikTok
     resource_label="account",
     # One connection = one authorized creator, so there is nothing to pick; identity_* labels it
     # instead of showing an empty picker. Cheap, authenticated, and returns a human name.
@@ -939,13 +1015,20 @@ _META_CONSENT_NOTICE = (
 # Pages and Instagram accounts are OWNED by a Business portfolio, where the member has
 # business-level access and no personal Page role — without this scope /me/businesses answers
 # "Missing Permission" and those assets are undiscoverable, so the connect consents cleanly and
-# then offers an empty picker. (The scope already has Advanced Access on our Meta app.)
+# then offers an empty picker.
 _FB_READ = ["pages_show_list", "pages_read_engagement", "read_insights", "business_management"]
 
 # One request walks the Business graph: each business row holds owned_pages and client_pages
 # (the agency case), every entry shaped exactly like a /me/accounts row — so the same
 # discover_id_field/label_field read both listings.
 _META_BIZ_PAGE_LISTS = ("owned_pages.data", "client_pages.data")
+
+# Graph API error codes 10 and 200 mean the app itself lacks the permission, whatever the token
+# holds. https://developers.facebook.com/docs/graph-api/guides/error-handling
+_META_PERMISSION_REFUSAL = ("error.code", (10, 200))
+
+# https://developers.facebook.com/docs/facebook-login/guides/access-tokens
+_META_ISSUED_TOKEN = r"(?:EAA|IGA|IGQ)[A-Za-z0-9_-]{30,}"
 
 FACEBOOK = OAuthProvider(
     service="facebook",
@@ -972,6 +1055,14 @@ FACEBOOK = OAuthProvider(
     },
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
+    appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
+    review_scopes=(
+        ("page-engagement", ("pages_manage_engagement", "pages_read_user_content")),
+        ("page-messages", ("pages_messaging",)),
+    ),
+    review_refusal=_META_PERMISSION_REFUSAL,
+    app_reviewer="Meta",
     category="Social media",
     summary=(
         "Your Pages' posts, comments and reach — and publishing to them."
@@ -985,6 +1076,8 @@ FACEBOOK = OAuthProvider(
     # A user can administer several Pages, so which one this connection acts on is a real choice.
     discover_path="/me/accounts?fields=id,name",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     discover_extra_path="/me/businesses?fields=owned_pages{id,name},client_pages{id,name}",
@@ -1040,6 +1133,7 @@ INSTAGRAM = OAuthProvider(
     },
     client_id_setting="instagram_client_id",
     client_secret_setting="instagram_client_secret",
+    issued_token=_META_ISSUED_TOKEN,
     category="Social media",
     summary=(
         "Your Instagram media, comments and insights, plus publishing to your account."
@@ -1052,6 +1146,15 @@ INSTAGRAM = OAuthProvider(
     long_lived_exchange_style="instagram",
     default_capability_name="manage",
     review_fallback_authorization_method="facebook-page",
+    review_scopes=(
+        ("instagram-login", (
+            "instagram_business_content_publish", "instagram_business_manage_comments",
+            "instagram_business_manage_messages",
+        )),
+        ("page-messages", ("instagram_manage_messages", "pages_messaging")),
+    ),
+    review_refusal=_META_PERMISSION_REFUSAL,
+    app_reviewer="Meta",
     legacy_authorization_method="facebook-page",
     authorization_methods=(
         OAuthAuthorizationMethod(
@@ -1126,6 +1229,7 @@ INSTAGRAM = OAuthProvider(
                 ("auth_uri", _META_AUTH), ("token_uri", _META_TOKEN),
                 ("client_id_setting", "meta_client_id"),
                 ("client_secret_setting", "meta_client_secret"),
+                ("appsecret_proof", True),
                 ("base_url", _META_BASE),
                 ("docs_url", "https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-facebook-login"),
                 ("consent_notice", _META_CONSENT_NOTICE), ("auth_params", {}),
@@ -1135,6 +1239,7 @@ INSTAGRAM = OAuthProvider(
                 ("identity_label_path", ""), ("identity_required", False),
                 ("discover_path", "/me/accounts?fields=instagram_business_account{id,username}"),
                 ("discover_key", "data"),
+                ("discover_paging", "graph"), ("discover_page_size", 100),
                 ("discover_id_field", "instagram_business_account.id"),
                 ("discover_label_field", "instagram_business_account.username"),
                 ("discover_extra_path", "/me/businesses?fields=owned_pages{instagram_business_account{id,username}},client_pages{instagram_business_account{id,username}}"),
@@ -1187,6 +1292,8 @@ META_ADS = OAuthProvider(
     },
     client_id_setting="meta_client_id",
     client_secret_setting="meta_client_secret",
+    appsecret_proof=True,
+    issued_token=_META_ISSUED_TOKEN,
     category="Advertising",
     summary=(
         "Ad accounts, campaigns and performance across Facebook and Instagram, with full campaign management."
@@ -1198,16 +1305,17 @@ META_ADS = OAuthProvider(
     long_lived_exchange=True,
     resource_label="ad account",
     resource_label_plural="ad accounts",
-    # Returns act_<id> together with the account's name, so the picker shows "Superdesign Pty Ltd"
+    # Returns act_<id> together with the account's name, so the picker shows "Acme Pty Ltd"
     # rather than an opaque number — no enrichment pass needed, unlike Google Ads.
     discover_path="/me/adaccounts?fields=id,name,account_id",
     discover_key="data",
+    discover_paging="graph",
+    discover_page_size=100,  # Graph's default page is 25
     discover_id_field="id",
     discover_label_field="name",
     probe_path="/me?fields=id,name",
 )
 
-# ---- API-key providers (auth_kind="key") ------------------------------------------------------
 # The user pastes an API key instead of consenting through an OAuth app treg owns. Same connect
 # mechanic as Slack's bot token — verify against a probe, store as an env secret, auto-provision the
 # tool — differing only in the header (or query param) the key rides in and the "where do I get a
@@ -1237,7 +1345,7 @@ APOLLO = OAuthProvider(
     base_url="https://api.apollo.io/api/v1",
     docs_url="https://docs.apollo.io/reference/authentication",
     # Free auth check. It answers HTTP 200 even for a BAD key ({"healthy":true,"is_logged_in":false});
-    # validity is the is_logged_in field, so the probe must read it, not the status (verified live).
+    # validity is the is_logged_in field, so the probe must read it, not the status.
     probe_path="/auth/health",
     token_verify_field="is_logged_in",
 )
@@ -1293,8 +1401,36 @@ AKTA = OAuthProvider(
     docs_url="https://docs.akta.pro",
     # Trailing slash matters: /company/search (no slash) 307-redirects to /company/search/, and we
     # don't follow redirects with the key attached. Hitting the slashed path directly returns a clean
-    # 401 {"detail":"Invalid API key"} for a bad key (verified live).
+    # 401 {"detail":"Invalid API key"} for a bad key.
     probe_path="/v1/company/search/?query=canva.com",
+)
+
+AIRSCALE = OAuthProvider(
+    service="airscale",
+    display_name="Airscale",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Airscale API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    # Airscale's firewall answers 403 (Cloudflare 1010) to library defaults such as Python-urllib.
+    required_headers=(("User-Agent", "treg/1.0 (+https://treg.to)"),),
+    setup_url="https://app.airscale.io/?tab=key",
+    setup_action_label="Get your Airscale API key",
+    setup_steps=(
+        "Sign in to Airscale.",
+        "Open Settings → API keys and copy your workspace API key.",
+    ),
+    setup_note="Checking the credit balance is free; successful work email, personal email, and mobile lookups spend credits.",
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find work emails, personal emails, and mobile phone numbers.",
+    base_url="https://api.airscale.io/v1",
+    docs_url="https://docs.airscale.io/api-reference/api-overview",
+    probe_path="/credits",
+    probe_method="POST",
+    probe_json={},
 )
 
 HUNTER = OAuthProvider(
@@ -1322,6 +1458,76 @@ HUNTER = OAuthProvider(
     base_url="https://api.hunter.io/v2",
     docs_url="https://hunter.io/api-documentation/v2",
     probe_path="/account",  # free — consumes no search/verification/enrichment credits
+)
+
+DANSUGC = OAuthProvider(
+    service="dansugc",
+    display_name="DansUGC",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="dsk_…",
+    # Bearer header only; DansUGC accepts no query-param key.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://dansugc.com/dashboard/api-keys?utm_source=treg",
+    setup_action_label="Get your DansUGC API key",
+    setup_steps=(
+        "Sign in to DansUGC (any plan) and open Dashboard → Developers.",
+        "Create a secret key (it starts with dsk_) and copy it; it is shown once.",
+    ),
+    setup_note="Any DansUGC account's key covers these B-roll endpoints. Licensing a clip spends "
+               "account credits; search, filters, clip details and the key check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Search and license real-human UGC reaction clips (never AI) for ads and organic posts.",
+    base_url="https://dansugc.com/api/v1",
+    docs_url="https://dansugc.com/docs",
+    probe_path="/broll/filters",  # free, read-only — a bad key gets 401 {"error":"Invalid API key"}
+)
+
+
+MOBIUSENGINE_JOBS = OAuthProvider(
+    service="mobiusengine-jobs",
+    display_name="MobiusEngine.ai Jobs Data",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your MobiusEngine.ai Jobs Data API key",
+    # The key rides in x-api-key (Authorization: Bearer is accepted too); the header keeps it out of logged URLs.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://jobs.mobiusengine.ai/login?utm_source=treg&utm_medium=connect",
+    setup_action_label="Get your MobiusEngine.ai Jobs Data API key",
+    setup_steps=(
+        "Open jobs.mobiusengine.ai and sign in with Google. New accounts start with a 10 cent credit; add your LinkedIn profile on the account page, or the key answers 403 profile_required.",
+        "Copy the API key shown on your first sign-in (it is shown once; more can be made under API keys).",
+        "Add funds on your account page (jobs.mobiusengine.ai/app) when the credit is used: calls are charged per job from that balance.",
+    ),
+    setup_note="Billed per job from a prepaid balance. The balance, usage, meta and rates routes are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search and count open jobs from employers' own career sites, including Workday, Greenhouse, Lever, Ashby and SmartRecruiters, with an optional 300-character description preview.",
+    base_url="https://jobs-api.arihaan.ai",
+    docs_url="https://jobs.mobiusengine.ai/docs?utm_source=treg&utm_medium=docs",
+    probe_path="/v1/balance",  # free; a bad or missing key gets HTTP 401 {"error": {"code": "unauthorized", ...}}
+)
+
+# Keyless: the Job Board API answers every GET without authentication, so there is nothing to
+# connect or probe. Rows are `platform_auth: anonymous`; no EU host is listed.
+GREENHOUSE = OAuthProvider(
+    service="greenhouse",
+    display_name="Greenhouse Job Board",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="List a company's open jobs, departments and offices from its Greenhouse job board, with pay ranges and application questions.",
+    base_url="https://boards-api.greenhouse.io/v1",
+    docs_url="https://docs.greenhouse.io/job-board.html",
 )
 
 ANYAPI = OAuthProvider(
@@ -1374,14 +1580,14 @@ SUMBLE = OAuthProvider(
     base_url="https://api.sumble.com/v9", docs_url="https://docs.sumble.com/api/api",
     probe_path="/technologies/find", probe_method="POST",
     probe_json={"query": "treg-nonexistent-probe-20260909"},
-    # Live 2026-09-09: bogus Bearer 401; valid key 200 with credits_used=0.
+    # Bogus Bearer 401; valid key 200 with credits_used=0.
 )
 
 MOLTSETS = OAuthProvider(
     service="moltsets", display_name="MoltSets", auth_kind="key",
     token_label="API key", token_placeholder="ms_…",
     token_header="Authorization", token_format="Bearer {secret}",
-    # Required on every API call as of 2026-09-16. Pin a descriptive value for connection
+    # Required on every API call. Pin a descriptive value for connection
     # probes and all BYOK/platform calls instead of relying on httpx's incidental default.
     required_headers=(("User-Agent", "treg/1.0 (+https://treg.to)"),),
     setup_url="https://app.moltsets.com/dashboard/api_keys",
@@ -1395,7 +1601,7 @@ MOLTSETS = OAuthProvider(
     base_url="https://api.moltsets.com/api/v1/tools",
     docs_url="https://docs.moltsets.com/",
     probe_path="/get_account", probe_method="POST", probe_json={},
-    # Live 2026-09-16: bogus Bearer 401; valid key 200. Account calls consume no records.
+    # Bogus Bearer 401; valid key 200. Account calls consume no records.
 )
 
 OPENMART = OAuthProvider(
@@ -1412,7 +1618,7 @@ OPENMART = OAuthProvider(
     summary="Search and enrich businesses, find decision makers and contact details, and detect technologies.",
     base_url="https://api.openmart.ai", docs_url="https://app.openmart.com/api-docs",
     probe_path="/api/v2/credit-balance", probe_method="GET",
-    # Live 2026-09-17: missing and bogus Bearer keys returned 401; a valid key returned 200.
+    # Missing and bogus Bearer keys returned 401; a valid key returned 200.
 )
 
 HARVESTAPI = OAuthProvider(
@@ -1428,7 +1634,7 @@ HARVESTAPI = OAuthProvider(
     category="Enrichment",
     summary="Retrieve LinkedIn profiles, companies, jobs, posts and ads, and find leads and emails.",
     base_url="https://api.harvestapi.io", docs_url="https://docs.harvestapi.io",
-    probe_path="/users/my-api-user",  # Internal only; live bad key 401, valid key 200.
+    probe_path="/users/my-api-user",  # Internal only; bad key 401, valid key 200.
 )
 
 FETCHINIO = OAuthProvider(
@@ -1462,6 +1668,19 @@ SIXTYFOUR = OAuthProvider(
     summary="Research people and companies, search for prospects, and find or verify contact details.",
     base_url="https://api.sixtyfour.ai", docs_url="https://docs.sixtyfour.ai/introduction",
     probe_path="/check-balance",
+)
+
+LEADOCEAN = OAuthProvider(
+    service="leadocean", display_name="LeadOcean", auth_kind="key",
+    token_label="API key", token_placeholder="your LeadOcean API key",
+    token_header="x-api-key", token_format="{secret}",
+    setup_url="https://leadocean.io/", setup_action_label="Get your LeadOcean API key",
+    setup_steps=("Sign in to LeadOcean and copy an API key.", "Paste the key here."),
+    setup_note="Search and enrichment consume provider records. Connection verification is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment", summary="Search and enrich people and companies, and find contact details.",
+    base_url="https://api.leadocean.io", docs_url="https://leadocean.io/docs",
+    probe_path="/v1/account",
 )
 
 BLITZAPI = OAuthProvider(
@@ -1528,7 +1747,7 @@ QUICKENRICH = OAuthProvider(
     base_url="https://app.quickenrich.io", docs_url="https://app.quickenrich.io/docs",
     probe_path="/api/employees/contact-finder", probe_method="POST",
     probe_json={"company_url": {"include": ["treg-probe-nonexistent.invalid"], "exclude": []}, "per_page": 1},
-    # Live 2026-09-08: bad key 401; valid free key 200, credits_used=0.
+    # Bad key 401; valid free key 200, credits_used=0.
 )
 
 PROSPEO = OAuthProvider(
@@ -1545,7 +1764,7 @@ PROSPEO = OAuthProvider(
     category="Enrichment",
     summary="Search and enrich people and companies, including verified work emails and mobiles.",
     base_url="https://api.prospeo.io", docs_url="https://prospeo.io/api-docs",
-    # Live 2026-09-16: GET returned 200 for the platform key and 400 INVALID_API_KEY for garbage.
+    # GET returned 200 for the platform key and 400 INVALID_API_KEY for garbage.
     # The same free route is the capacity collector; Prospeo's data routes are POST, this one is GET.
     probe_path="/account-information", probe_method="GET",
 )
@@ -1565,7 +1784,7 @@ AIARK = OAuthProvider(
     summary="Search people and companies, find verified emails and mobiles, and enrich profiles.",
     base_url="https://api.ai-ark.com/api/developer-portal",
     docs_url="https://docs.ai-ark.com/",
-    # Live 2026-09-17: missing and bogus keys returned 401; the assigned key returned 200.
+    # Missing and bogus keys returned 401; the assigned key returned 200.
     probe_path="/v1/payments/credits", probe_method="GET",
 )
 
@@ -1583,7 +1802,7 @@ WIZA = OAuthProvider(
     category="Enrichment",
     summary="Search professional profiles and companies, enrich company data, and run contact reveal jobs.",
     base_url="https://wiza.co", docs_url="https://docs.wiza.co/",
-    # Live 2026-09-16: a bogus Bearer key returned 401; the assigned key returned 200.
+    # A bogus Bearer key returned 401; the assigned key returned 200.
     # This route is internal and is also the free capacity collector.
     probe_path="/api/meta/credits", probe_method="GET",
 )
@@ -1602,7 +1821,7 @@ LIMADATA = OAuthProvider(
     category="Enrichment",
     summary="Enrich people and companies, find contact details, search a B2B database, and research the web.",
     base_url="https://api.limadata.com", docs_url="https://api.limadata.com/docs/basic_v2",
-    # Live 2026-09-17: POST with {} is a free 400 for the assigned key and 401 for a bogus key.
+    # POST with {} is a free 400 for the assigned key and 401 for a bogus key.
     probe_path="/api/v1/search/web", probe_method="POST", probe_json={},
     probe_reject_statuses=(401, 403),
 )
@@ -1621,7 +1840,7 @@ GETLEADSIO = OAuthProvider(
     category="Enrichment",
     summary="Search a business-contact database, enrich people, and find company contacts and signals.",
     base_url="https://app.getleads.io", docs_url="https://www.getleads.io/docs/",
-    # Live 2026-09-16: bogus Bearer 401; valid key 200; the documented route costs zero credits.
+    # Bogus Bearer 401; valid key 200; the documented route costs zero credits.
     probe_path="/api/v1/usage/fair-use", probe_method="GET",
 )
 
@@ -1629,9 +1848,9 @@ SCRUBBY = OAuthProvider(
     service="scrubby", display_name="Scrubby", auth_kind="key",
     token_label="API key", token_placeholder="your Scrubby API key",
     token_header="x-api-key", token_format="{secret}",
-    # Live: Scrubby's edge rejected Python's default urllib User-Agent before the request reached
-    # the API. Pin a descriptive value for probes and all BYOK/platform calls; required_headers
-    # intentionally overwrites any caller-supplied User-Agent.
+    # Scrubby's edge rejects Python's default urllib User-Agent before the request reaches the API.
+    # Pin a descriptive value for probes and all BYOK/platform calls; required_headers intentionally
+    # overwrites any caller-supplied User-Agent.
     required_headers=(("User-Agent", "treg/1.0 (+https://treg.to)"),),
     setup_url="https://app.scrubby.io/",
     setup_action_label="Get your Scrubby API key",
@@ -1665,7 +1884,7 @@ ZEROBOUNCE = OAuthProvider(
     summary="Verify email deliverability and inspect validation usage and credit balance.",
     base_url="https://api.zerobounce.net",
     docs_url="https://www.zerobounce.net/docs/email-validation-api-quickstart",
-    # Live 2026-09-17: no/bogus key returned 403; the assigned key returned 200. Use usage rather
+    # No/bogus key returned 403; the assigned key returned 200. Use usage rather
     # than getcredits for connection verification because getcredits reports a bad key as the
     # HTTP-200 sentinel {"Credits": -1}. Dates are a valid closed historical range.
     probe_path="/v2/getapiusage?start_date=2026-01-01&end_date=2026-12-31",
@@ -1686,7 +1905,7 @@ DATAGMA = OAuthProvider(
     summary="Find work emails and mobile numbers, enrich people and companies, and detect job changes.",
     base_url="https://gateway.datagma.net",
     docs_url="https://datagmaapi.readme.io/reference/getting-started-with-your-api",
-    # Live 2026-09-18: the assigned key returned 200 and a bogus key returned 401. This free
+    # The assigned key returned 200 and a bogus key returned 401. This free
     # account route remains internal; catalog callers never receive its account payload.
     probe_path="/api/ingress/v1/mine", probe_method="GET",
 )
@@ -1709,7 +1928,7 @@ TRYKITT = OAuthProvider(
     summary="Find verified work emails and verify email deliverability, including catch-all addresses.",
     base_url="https://api.trykitt.ai",
     docs_url="https://documenter.getpostman.com/view/479833/2s93m62NHf",
-    probe_path="/credit",  # Live: valid zero balance is 200; garbage key is 401.
+    probe_path="/credit",  # valid zero balance is 200; garbage key is 401.
 )
 
 CONTACTOUT = OAuthProvider(
@@ -1725,7 +1944,43 @@ CONTACTOUT = OAuthProvider(
     summary="Find work emails, personal emails and phones from LinkedIn; search people and companies.",
     base_url="https://api.contactout.com", docs_url="https://api.contactout.com/",
     probe_path="/v1/stats", token_ok_field="status_code", token_ok_value="200",
-    # Live: garbage token returns HTTP 401; the supplied platform token returns 200.
+    # Garbage token returns HTTP 401; the supplied platform token returns 200.
+)
+
+
+CONTACTOUT_HASHED = OAuthProvider(
+    service="contactout-hashed", display_name="ContactOut Hashed Emails", auth_kind="key",
+    token_label="API token", token_placeholder="your ContactOut API token",
+    token_header="token", token_format="{secret}",
+    setup_url="https://contactout.com/meeting",
+    setup_action_label="Get your ContactOut API token",
+    setup_steps=("Request API access from ContactOut and copy your API token.",),
+    setup_note="Your own key is billed by ContactOut, never metered by treg. Connection checks use the account stats endpoint.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Hashed personal emails of LinkedIn profiles, for ad platform audience uploads.",
+    base_url="https://api.contactout.com", docs_url="https://api.contactout.com/",
+    probe_path="/v1/stats", token_ok_field="status_code", token_ok_value="200",
+)
+
+ORBISEARCH = OAuthProvider(
+    service="orbisearch",
+    display_name="OrbiSearch",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your OrbiSearch API key",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://orbisearch.com/dashboard/api-keys",
+    setup_action_label="Get your OrbiSearch API key",
+    setup_steps=("Sign in to OrbiSearch and copy an API key from the dashboard.",),
+    setup_note="A free credit-balance check verifies the key. Your own key is billed by OrbiSearch.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Verify email addresses, find work emails, and enrich companies.",
+    base_url="https://api.orbisearch.com",
+    docs_url="https://orbisearch.com/docs",
+    probe_path="/v1/credits",
 )
 
 MILLIONVERIFIER = OAuthProvider(
@@ -1752,7 +2007,7 @@ MILLIONVERIFIER = OAuthProvider(
     base_url="https://api.millionverifier.com",
     docs_url="https://developer.millionverifier.com/",
     probe_path="/api/v3/credits",
-    # Live 2026-09-08: HTTP 200 {result: error, error: apikey_not_found} for a garbage key.
+    # HTTP 200 {result: error, error: apikey_not_found} for a garbage key.
     # Do not require a truthy credits balance: a valid exhausted account can still connect.
     token_reject_field="error",
 )
@@ -1839,6 +2094,63 @@ FISHAUDIO = OAuthProvider(
     probe_reject_statuses=(401, 403),
 )
 
+AGENTLINE = OAuthProvider(
+    service="agentline",
+    display_name="AgentLine",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="al_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://agentline.cloud/dashboard",
+    setup_action_label="Get your AgentLine API key",
+    setup_steps=(
+        "Sign in to AgentLine and open Dashboard → API keys.",
+        "Create a key (it starts with al_live_) and copy it; it is shown once.",
+    ),
+    setup_note="Calls, phone numbers and text messages spend your AgentLine balance; agents, "
+               "knowledge, contacts, webhooks and the balance check are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Give an AI agent its own phone number, then have it place calls, answer calls and "
+            "send texts.",
+    base_url="https://api.agentline.cloud",
+    docs_url="https://api.agentline.cloud/docs",
+    # Free and read-only. GET /v1/voices is no probe: it answers 200 without a key.
+    probe_path="/v1/billing/balance",
+    token_verify_field="account_id",
+    team_accounts=True,
+)
+
+COMPUTESDK = OAuthProvider(
+    service="computesdk",
+    display_name="ComputeSDK",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your ComputeSDK API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://platform.computesdk.com",
+    setup_action_label="Get your ComputeSDK API key",
+    setup_steps=(
+        "Sign in to the ComputeSDK platform and open API keys.",
+        "Create an organization API key and copy it.",
+    ),
+    setup_note="A sandbox spends your ComputeSDK credit for as long as it runs; prices, quotes, dry "
+               "runs, commands and files are free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Other",
+    summary="Start a cloud sandbox on one of many hosts, run commands in it, move files in and out, "
+            "and open what it serves.",
+    base_url="https://platform.computesdk.com",
+    docs_url="https://docs.computesdk.com",
+    probe_path="/api/v1/billing/balance",
+)
+
 OPENROUTER = OAuthProvider(
     service="openrouter",
     display_name="OpenRouter",
@@ -1859,6 +2171,50 @@ OPENROUTER = OAuthProvider(
     base_url="https://openrouter.ai/api/v1",
     docs_url="https://openrouter.ai/docs/guides/overview/multimodal/video-generation",
     probe_path="/key",
+)
+
+NAREV = OAuthProvider(
+    service="narev",
+    display_name="Narev Pricing API",
+    auth_kind="public",
+    auth_uri="",
+    token_uri="",
+    scopes={},
+    client_id_setting="",
+    client_secret_setting="",
+    category="Research & public data",
+    summary="Compare AI model prices across providers and look up model and provider metadata.",
+    base_url="https://api.narev.ai",
+    docs_url="https://www.narev.ai/docs/pricing-api/index",
+)
+
+
+TYPESAFE = OAuthProvider(
+    service="typesafe",
+    display_name="TypeSafe",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your TypeSafe API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://console.typesafe.ai",
+    setup_action_label="Get your TypeSafe API key",
+    setup_steps=(
+        "Sign in to the TypeSafe API console.",
+        "Create an API key and copy it.",
+    ),
+    setup_note="Billed per input token; listing models is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="AI generation",
+    summary=(
+        "Ask Jev typed questions about evidence you supply: a label, a score, a yes/no "
+        "probability or where something is in an image. A judge, not a writer."
+    ),
+    base_url="https://api.typesafe.ai",
+    docs_url="https://docs.typesafe.ai",
+    # Free: 200 with the account's models for a good key; 401 authentication_error for a bad one.
+    probe_path="/v1/models",
 )
 
 REPLICATE = OAuthProvider(
@@ -1903,7 +2259,7 @@ REAPI = OAuthProvider(
     base_url="https://reapi.ai/api/v1",
     docs_url="https://reapi.ai/docs",
     # No free account route: a valid key answers the unknown task id with 404, a bad one with 401
-    # ({"error":{"code":10003,"message":"Invalid API key."}}, observed 2026-09-14).
+    # ({"error":{"code":10003,"message":"Invalid API key."}}).
     probe_path="/tasks/probe",
     probe_reject_statuses=(401, 403),
 )
@@ -1933,7 +2289,7 @@ GOOGLE_AI = OAuthProvider(
     base_url="https://generativelanguage.googleapis.com/v1beta",
     docs_url="https://ai.google.dev/gemini-api/docs/image-generation",
     # A bad key answers 400 API_KEY_INVALID, 401 UNAUTHENTICATED (a malformed AQ. key) or 403
-    # (none), observed 2026-09-29; listing models is free.
+    # (none); listing models is free.
     probe_path="/models?pageSize=1",
 )
 
@@ -2023,6 +2379,34 @@ TIKHUB = OAuthProvider(
     probe_path="/api/v1/tikhub/user/get_user_info",  # account info — the natural key check
 )
 
+GETXAPI = OAuthProvider(
+    service="getxapi",
+    display_name="GetXAPI",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your GetXAPI API key",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://www.getxapi.com/signup",
+    setup_action_label="Get your GetXAPI API key",
+    setup_steps=(
+        "Sign up at GetXAPI; a new account gets a small free credit.",
+        "Open the dashboard, create an API key and copy it.",
+    ),
+    setup_note="Every data call is billed, a not-found included; the account check is free.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=(
+        "Read public X (Twitter) data: search posts and accounts, profiles, timelines, followers, "
+        "replies, threads, articles, lists, communities, Spaces and trends."
+    ),
+    base_url="https://api.getxapi.com",
+    docs_url="https://docs.getxapi.com",
+    # Free: 200 with the account's balance for a good key; 401 {"error": "Invalid API key"} for a bad one.
+    probe_path="/account/me",
+)
+
 BRIGHTDATA = OAuthProvider(
     service="brightdata",
     display_name="Bright Data",
@@ -2046,8 +2430,7 @@ BRIGHTDATA = OAuthProvider(
     base_url="https://api.brightdata.com",
     docs_url="https://docs.brightdata.com/api-reference/authentication",
     # Account status: free, answers 200 for a valid token and 401 "Invalid credentials" for a bad one
-    # (verified live 2026-08-13). The old inferred /datasets/v3/datasets was not a real route — it
-    # 404'd "Cannot GET" even with a valid token, so every real key was refused at connect.
+    # (/datasets/v3/datasets is not a real route: it 404s "Cannot GET" even with a valid token).
     probe_path="/status",
 )
 
@@ -2129,11 +2512,10 @@ JUSTONEAPI = OAuthProvider(
     summary="A second social-scraping backend — TikTok, Instagram, YouTube, X, Weibo, Xiaohongshu and more.",
     base_url="https://api.justoneapi.com",
     docs_url="https://docs.justoneapi.com/en/usage",
-    # A bad token returns HTTP 401 {"code":100,"message":"TOKEN INVALID/UNACTIVATE"} (verified live), so
+    # A bad token returns HTTP 401 {"code":100,"message":"TOKEN INVALID/UNACTIVATE"}, so
     # the standard status check rejects it. A valid token on this endpoint returns code:0 (~1 credit).
-    # The param is camelCase `uniqueId` — with the old snake_case `unique_id` the API answered HTTP 400
-    # "must input one of them (uniqueId or secUid)" and a VALID token was refused at connect
-    # (verified live 2026-08-13).
+    # The param is camelCase `uniqueId`: snake_case `unique_id` answers HTTP 400 "must input one of
+    # them (uniqueId or secUid)".
     probe_path="/api/tiktok/get-user-detail/v1?uniqueId=tiktok",
 )
 
@@ -2160,13 +2542,41 @@ SCRAPECREATORS = OAuthProvider(
     base_url="https://api.scrapecreators.com",
     docs_url="https://docs.scrapecreators.com",
     # Free credit check. It answers HTTP 200 even for a BAD key ({"success":true,"creditCount":0}),
-    # so validity is the creditCount field, not the status (verified live 2026-07-28). A real key
+    # so validity is the creditCount field, not the status. A real key
     # with 0 credits also fails, which is right: such a key gets 402 on every data endpoint anyway.
     probe_path="/v1/account/credit-balance",
     token_verify_field="creditCount",
 )
 
-# ---- SEO API-key providers -------------------------------------------------------------------
+
+VIRLOAI = OAuthProvider(
+    service="virloai",
+    display_name="Virlo",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="virlo_tkn_...",
+    # token_header / token_format default to Authorization: Bearer {secret}
+    setup_url="https://virlo.ai",
+    setup_action_label="Get your Virlo API key",
+    setup_steps=(
+        "Sign in to Virlo and open Settings, then API.",
+        "Create a key and copy it.",
+    ),
+    setup_note=("Data calls spend credits; the balance check is free. Live platform reads cost "
+                "one credit even when they return nothing."),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary=("Find what is trending in short-form video on TikTok, Reels and Shorts (topics, "
+             "formats, sounds, hooks and hashtags), search videos and creators, and read live "
+             "videos, comments, transcripts and Meta ads."),
+    base_url="https://api.virlo.ai/v1",
+    docs_url="https://dev.virlo.ai/docs",
+    # Free: 200 with the balance for a good key; 401 invalid_api_key or missing_api_key otherwise.
+    probe_path="/account/balance",
+)
+
 
 DATAFORSEO = OAuthProvider(
     service="dataforseo",
@@ -2244,7 +2654,7 @@ MOZ = OAuthProvider(
     docs_url="https://moz.com/api/docs",
     # POST /usage_data {} is Moz's quota meter: free, and it answers 200 even when the account's row
     # quota is exhausted — so it probes key VALIDITY without ever spending or false-alarming on an
-    # empty quota. (/quota, probed before 2026-07-28, is not a real V2 route: the API's own error
+    # empty quota. (/quota is not a real V2 route: the API's own error
     # message enumerates the valid actions and /quota is absent — see src/treg/catalog/moz.yaml.)
     probe_method="POST",
     probe_path="/usage_data",
@@ -2308,7 +2718,6 @@ SERPSTAT = OAuthProvider(
     token_reject_field="error",
 )
 
-# ---- more Enrichment API-key providers -------------------------------------------------------
 
 LUSHA = OAuthProvider(
     service="lusha",
@@ -2503,6 +2912,40 @@ CRUSTDATA = OAuthProvider(
     probe_path="/account/credits",
 )
 
+THEIRSTACK = OAuthProvider(
+    service="theirstack", display_name="TheirStack", auth_kind="key",
+    token_label="API key", token_placeholder="your TheirStack API key",
+    setup_url="https://app.theirstack.com/",
+    setup_action_label="Get your TheirStack API key",
+    setup_steps=("Sign in to TheirStack and open your workspace settings.",
+                 "Create or copy an API key and paste it here."),
+    setup_note="Jobs and company data spend API credits. The balance check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search jobs and companies, inspect technologies and buying intent, and browse filter catalogs.",
+    base_url="https://api.theirstack.com",
+    docs_url="https://theirstack.com/en/docs/what-is-theirstack",
+    probe_path="/v0/billing/credit-balance",
+)
+
+
+JOBSPIPE = OAuthProvider(
+    service="jobspipe", display_name="JobsPipe", auth_kind="key",
+    token_label="API key", token_placeholder="your JobsPipe API key (jp_live_…)",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://jobspipe.dev/signup",
+    setup_action_label="Get your JobsPipe API key",
+    setup_steps=("Sign up at JobsPipe (new accounts get 1,000 free credits, once).",
+                 "Open the dashboard, create an API key and copy it."),
+    setup_note="Each job costs a credit the first time your account pulls it in a month; repeats, empty pages, counts and company suggestions are free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search job postings with full descriptions and pay, poll for new ones, benchmark salaries by country and read company technologies.",
+    base_url="https://api.jobspipe.dev",
+    docs_url="https://jobspipe.dev/docs",
+    probe_path="/v1/account",  # free; a bad key gets 401
+)
+
 
 AVIATO = OAuthProvider(
     service="aviato",
@@ -2560,7 +3003,7 @@ EXA = OAuthProvider(
     ),
     base_url="https://api.exa.ai",
     docs_url="https://docs.exa.ai/reference/getting-started",
-    # Exa has no free account route (/v0/teams/me answers 404 on every key, 2026-08-27). The cheapest
+    # Exa has no free account route (/v0/teams/me answers 404 on every key). The cheapest
     # authenticated call is /contents on a cached public page: $0.001, 401 INVALID_API_KEY on a bad key.
     probe_path="/contents",
     probe_method="POST",
@@ -2656,14 +3099,15 @@ PARALLEL = OAuthProvider(
         "Create or copy a key.",
     ),
     setup_note=(
-        "Search, Extract and Entity Search spend your Parallel balance. Connecting reads "
+        "Every search, extract and research call spends your Parallel balance. Connecting reads "
         "the free monitor count, which spends nothing."
     ),
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="SEO",
-    summary="Search the web, extract pages, and find people or companies from a description.",
+    summary="Search the web, images, places, products, flights and hotels, extract pages, find "
+            "people or companies, and run cited web research.",
     base_url="https://api.parallel.ai",
     docs_url="https://docs.parallel.ai/getting-started/overview",
     # Free read: a bogus key answers 401 {"code":16,"message":"Invalid API key (C.1)"}.
@@ -2774,6 +3218,69 @@ SERPER = OAuthProvider(
     ),
     docs_url="https://serper.dev/playground",
     probe_path="/account",
+)
+
+SEARCHAPI = OAuthProvider(
+    service="searchapi",
+    display_name="SearchApi",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your SearchApi API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.searchapi.io/api_tokens",
+    setup_action_label="Get your SearchApi API key",
+    setup_steps=(
+        "Sign up or sign in at SearchApi and open API Keys.",
+        "Copy your API key and paste it here.",
+    ),
+    setup_note=(
+        "Every engine bills one search per call, including a search that finds no results; "
+        "requests that fail are free. treg checks the free account endpoint when you connect "
+        "the key."
+    ),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Search Google, Bing, YouTube, Amazon and other engines and marketplaces in real "
+            "time, as structured JSON.",
+    base_url="https://www.searchapi.io/api/v1",
+    docs_url="https://www.searchapi.io/docs/google",
+    probe_path="/me",  # free account usage; 401 on a bad key
+)
+
+BRAVESEARCH = OAuthProvider(
+    service="bravesearch", display_name="Brave Search", auth_kind="key",
+    token_label="Search API key", token_placeholder="your Brave Search API key",
+    token_header="X-Subscription-Token", token_format="{secret}",
+    setup_url="https://api-dashboard.search.brave.com/app/keys",
+    setup_action_label="Get your Brave Search API key",
+    setup_steps=("Activate the Search plan in Brave's API dashboard.",
+                 "Create a Search API key and paste it here."),
+    setup_note="Brave has no key-readable balance endpoint. Connecting checks the key with one paid web search.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search Brave's web, news, images, videos and places, and retrieve LLM context.",
+    base_url="https://api.search.brave.com/res",
+    docs_url="https://api-dashboard.search.brave.com/documentation",
+    probe_path="/v1/web/search?q=example.com&count=1",
+)
+
+LOCALFALCON = OAuthProvider(
+    service="localfalcon", display_name="Local Falcon", auth_kind="key",
+    token_label="API key", token_placeholder="your Local Falcon API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://www.localfalcon.com/api/credentials/",
+    setup_action_label="Get your Local Falcon API key",
+    setup_steps=("Enable On-Demand API access on your Local Falcon account.",
+                 "Copy your API key from the API Credentials page and paste it here."),
+    setup_note="Connecting checks the key with the free grid-points endpoint.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Check where a business ranks in Google Maps across a grid of points, and search Maps by keyword.",
+    base_url="https://api.localfalcon.com",
+    docs_url="https://docs.localfalcon.com/",
+    probe_path="/v1/grid/?lat=40.7484&lng=-73.9857&grid_size=3&radius=1&measurement=mi",
 )
 
 LITESCRAPE = OAuthProvider(
@@ -2890,7 +3397,7 @@ CRAWL4AI = OAuthProvider(
     token_label="API key",
     token_placeholder="sk_live_…",
     # Bearer, not the also-accepted `x-api-key`, matching every Crawl4AI doc example. A bogus or
-    # missing key answers 401 {"error": "sign in"} on the probe (live 2026-10-05).
+    # missing key answers 401 {"error": "sign in"} on the probe.
     token_header="Authorization",
     token_format="Bearer {secret}",
     setup_url="https://api.crawl4ai.com/dashboard/",
@@ -2912,6 +3419,10 @@ CRAWL4AI = OAuthProvider(
     base_url="https://api.crawl4ai.com",
     docs_url="https://api.crawl4ai.com/docs",
     probe_path="/v1/billing/balance",  # free: reads the credit balance, spends nothing
+    catalog_targets=(
+        # Lead (company and people search) answers from its own gate; the same key, same Bearer header.
+        CatalogTarget(host="gate.crawl4ai.com", base_url="https://gate.crawl4ai.com"),
+    ),
 )
 
 SPIDERCLOUD = OAuthProvider(
@@ -3008,8 +3519,9 @@ CLORO = OAuthProvider(
         "Create a key and copy it — the full key is shown only once.",
     ),
     setup_note=(
-        "Every monitor call spends credits from your cloro balance (Google 5, AI Mode / Gemini / "
-        "Perplexity 6, ChatGPT / Copilot 7, each including the +2 sync surcharge; optional "
+        "Every monitor call spends credits from your cloro balance (Google Search / Bing Search 5, "
+        "Google AI Mode / Bing AI Mode / Gemini / Meta AI 6, "
+        "ChatGPT 7, each including the +2 sync surcharge; optional "
         "include flags and US state targeting add more). The free plan grants 500 credits a "
         "month. Connecting spends nothing — the probe is the free credit-balance route."
     ),
@@ -3018,26 +3530,19 @@ CLORO = OAuthProvider(
     client_id_setting="", client_secret_setting="",
     category="SEO",
     summary=(
-        "Ask ChatGPT, Gemini, Copilot, Perplexity and Google AI Mode a prompt from any country and "
-        "read the answer, its cited sources and its shopping cards as structured data — plus "
-        "Google Search and Google News SERPs."
+        "Ask ChatGPT, Gemini, Google AI Mode, Bing AI Mode and Meta AI a prompt from supported "
+        "countries and read the answer and its cited sources as structured data — plus "
+        "Google Search, Google News and Bing Search SERPs."
     ),
     base_url="https://api.cloro.dev",
     docs_url="https://cloro.dev/docs/api-reference/introduction",
     # Credit balance: free, charges nothing, and separates a bad key from a good one distinctly.
     # A well-formed but unknown key answers 401 INVALID_OR_EXPIRED_API_KEY, a malformed one 401
-    # INVALID_API_KEY_FORMAT, and no header at all 401 MISSING_API_KEY (all verified live
-    # 2026-09-05). A valid key answers 200 with the balance.
+    # INVALID_API_KEY_FORMAT, and no header at all 401 MISSING_API_KEY. A valid key answers 200
+    # with the balance.
     probe_path="/v1/credits",
 )
 
-
-# ---- more Enrichment API-key providers (2026-08 category expansion) ---------------------------
-# Eight providers added together to deepen Enrichment: company/people enrichment with prospecting
-# search (CompanyEnrich, Ocean.io), email finding & verification (Tomba, Findymail, Icypeas,
-# LeadsForge), company signals — funding, hiring, technographics (PredictLeads), and brand assets
-# (Brand.dev). Every entry below was live-verified against the real API on 2026-08-20, including
-# the bogus-key rejection each probe comment records.
 
 COMPANYENRICH = OAuthProvider(
     service="companyenrich",
@@ -3070,14 +3575,41 @@ COMPANYENRICH = OAuthProvider(
     ),
     base_url="https://api.companyenrich.com",
     docs_url="https://docs.companyenrich.com",
-    # /me is free (spends no credits), needs auth, and returns the credit balance — the natural key
-    # check. VERIFIED live 2026-08-20: a valid key gets 200 with {credits:{used,total}}; the key
-    # "bogus123" gets a clean HTTP 401 with an application/problem+json body
-    # ({"title":"Unauthorized","status":401,"detail":"Invalid or no authorization token provided..."}),
+    # /v2/me is free (spends no credits), needs auth, and returns the credit balance — the natural key
+    # check. A valid key gets 200 with {credits:{used,total}}; the key
+    # "bogus123" gets a clean HTTP 401 with an application/problem+json body titled "Unauthorized"
+    # whose detail reads "Invalid or no authorization token provided...",
     # as does a request with no Authorization header at all. No status-lies-about-the-key problem
     # here, so none of token_verify_field / token_ok_field / token_reject_field is needed, and the
     # default reject-on-status behavior is correct.
-    probe_path="/me",
+    probe_path="/v2/me",
+)
+
+
+FUNDABLE = OAuthProvider(
+    service="fundable",
+    display_name="Fundable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Fundable API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://www.tryfundable.ai/api-access/",
+    setup_action_label="Get your Fundable API key",
+    setup_steps=(
+        "Sign up for a Fundable account.",
+        "Open API Access and create an API key.",
+        "Copy the key and paste it here.",
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Search companies, funding rounds, investors and people, and retrieve their funding histories.",
+    base_url="https://www.tryfundable.ai/api/v1",
+    docs_url="https://docs.tryfundable.ai",
+    # Free industry search rejects a bogus key with HTTP 401 INVALID_API_KEY.
+    probe_path="/industry/search?name=software",
 )
 
 
@@ -3088,7 +3620,7 @@ OCEANIO = OAuthProvider(
     token_label="API token",
     token_placeholder="your Ocean.io API token",
     # The token rides in its own header, spelled `X-Api-Token` in the docs and `x-api-token` in the
-    # OpenAPI spec; HTTP header names are case-insensitive and both were confirmed live. A query form
+    # OpenAPI spec; HTTP header names are case-insensitive, so both work. A query form
     # `?apiToken=<token>` ALSO works, but that would put the token in a URL the proxy records, so the
     # header wins — and sending BOTH at once is a documented 400 ("Conflicting API tokens provided in
     # query parameters and headers"), which is another reason to inject exactly one form.
@@ -3229,7 +3761,7 @@ TRESTLEIQ = OAuthProvider(
     summary="Validate phone numbers, contact details, and US postal addresses.",
     base_url="https://api.trestleiq.com",
     docs_url="https://docs.trestleiq.com/api-reference",
-    # Live 2026-09-21: a bogus key returned 403; this provider-owned invalid-number sandbox
+    # A bogus key returned 403; this provider-owned invalid-number sandbox
     # fixture returned 200. Trestle bills the probe as one Phone Validation query.
     probe_path="/3.0/phone_intel?phone=%2B13005550100&is_sandbox=true",
     probe_cost_micro=15_000,
@@ -3279,6 +3811,51 @@ HLRLOOKUP = OAuthProvider(
 )
 
 
+FORAGER = OAuthProvider(
+    service="forager",
+    display_name="Forager",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Forager API key",
+    token_header="X-API-KEY",
+    token_format="{secret}",
+    # Every paid route carries the account id the key belongs to: /api/{account_id}/datastorage/...
+    # A wrong id answers 403, so the id is the second half of the credential and fills the path.
+    extra_credential_label="Account ID",
+    extra_credential_location="path",
+    extra_credential_param="account_id",
+    platform_extra_setting="platform_key_forager_account",
+    extra_credential_note=(
+        "Forager puts your account ID in the address of every data call. Add it after the key "
+        "(My Account page, or accounts[0].id from GET /api/users/current/); treg fills it in "
+        "wherever a path says {account_id}."
+    ),
+    setup_url="https://app.forager.ai/keys",
+    setup_action_label="Get your Forager API key and account ID",
+    setup_steps=(
+        "Sign up at app.forager.ai and open API to create and copy a key.",
+        "Copy your Account ID from the My Account page. Paste the key here, then add the ID.",
+    ),
+    setup_note=(
+        "Lookups and searches spend plan credits only when they return data: a person or company "
+        "search page is 1 credit, a job search page 2, a personal or work email 5, a phone number "
+        "15 (9 with most_coverage). Counts, autocomplete and the balance check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find people, companies and job posts, look up a person by LinkedIn, email or phone, and "
+        "get their phone numbers, personal and work emails, and a website's tech stack."
+    ),
+    base_url="https://api-v2.forager.ai",
+    docs_url="https://docs.forager.ai/",
+    # Free, and needs no account id: 200 with the user and its accounts for a good key, 403
+    # {"detail": "Authentication credentials were not provided."} for a bad or missing one.
+    probe_path="/api/users/current/",
+    probe_reject_statuses=(401, 403),
+)
+
+
 PREDICTLEADS = OAuthProvider(
     service="predictleads",
     display_name="PredictLeads",
@@ -3286,9 +3863,9 @@ PREDICTLEADS = OAuthProvider(
     token_label="API key : API token pair",
     token_placeholder="key:token — both values from Your Subscription Plans, joined by a colon",
     # PredictLeads authenticates with TWO secrets and BOTH must be present on every request
-    # (verified live 2026-08-20: key-only -> 401, token-only -> 401, both -> 200). The documented
+    # (key-only -> 401, token-only -> 401, both -> 200). The documented
     # transports are the X-Api-Key + X-Api-Token headers or api_key/api_token query params — but the
-    # API ALSO accepts standard HTTP Basic with `key:token` (verified live: 200 with the real pair,
+    # API ALSO accepts standard HTTP Basic with `key:token` (200 with the real pair,
     # 401 for a bogus pair), which fits the one-slot pasted credential exactly like DataForSEO's
     # login:password. Base64 is handled at paste time (token_encode), so `Basic {secret}` renders
     # the same at connect and on every proxy call, and neither value ever rides in a URL.
@@ -3315,8 +3892,8 @@ PREDICTLEADS = OAuthProvider(
     ),
     base_url="https://predictleads.com/api/v3",
     docs_url="https://docs.predictleads.com/v3/api_endpoints",
-    # FREE — spends no credits (verified live 2026-08-20: three consecutive calls left
-    # monthly_credits_used unchanged). A bad pair returns a clean 401 with
+    # FREE - spends no credits (repeated calls leave monthly_credits_used unchanged). A bad pair
+    # returns a clean 401 with
     # {"error":{"type":"unauthorized","message":"Authentication failed."}} — no body-field
     # trickery needed.
     probe_path="/api_subscription",
@@ -3329,7 +3906,7 @@ FINDYMAIL = OAuthProvider(
     auth_kind="key",
     token_label="API key",
     token_placeholder="your Findymail API key",
-    # Authorization: Bearer {secret} — the defaults; confirmed live 2026-08-20.
+    # Authorization: Bearer {secret} - the defaults.
     # The app is behind a bot wall for anonymous requests (every path answers 403), so the exact
     # deep link to the key page could not be confirmed from outside a session — this points at the
     # app root, which is always correct. Deep-link it once someone with a session checks.
@@ -3355,7 +3932,7 @@ FINDYMAIL = OAuthProvider(
     # THE LOAD-BEARING QUIRK: Findymail is a Laravel app that only speaks JSON when asked. Our probe
     # sends no `Accept` header, so a BAD key does not 401 — it 302-redirects to the HTML login page.
     # 302 is < 400, so the default "any >=400 is a bad key" rule would have ACCEPTED a garbage key.
-    # Two gates close it, both verified live on 2026-08-20:
+    # Two gates close it:
     #   probe_reject_statuses names 302 explicitly (with Accept: application/json the same request
     #       returns 401 {"message":"Unauthenticated."}, so both statuses are listed), and
     #   token_verify_field reads `email` off the JSON body — the account's login address, present on
@@ -3368,6 +3945,217 @@ FINDYMAIL = OAuthProvider(
     token_verify_field="email",
 )
 
+DESCOVO = OAuthProvider(
+    service="descovo", display_name="Descovo", auth_kind="key",
+    token_label="API key", token_placeholder="your Descovo API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://descovo.com/app/keys",
+    setup_action_label="Get your Descovo API key",
+    setup_steps=("Sign in to Descovo (new accounts start with 500 credits) and open API keys.",
+                 "Create a key and copy it."),
+    setup_note=(
+        "Search is 1 credit per person, company or job returned; counts are free. A reveal is "
+        "charged only for the fields it finds: 2 credits for a work email, 3 for a direct phone. "
+        "A match or live profile is 2. Misses and the balance check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Search people, companies and job posts, reveal a person's work email, personal email or "
+        "phone from LinkedIn, match and live-refresh profiles, and verify emails."
+    ),
+    base_url="https://api.descovo.com/v1",
+    docs_url="https://descovo.com/docs/rest",
+    # Free: 200 {"data": {"available", "used", "limit", "resetsOn"}} for a good key; 403
+    # {"error": {"code": "forbidden"}} for a bad one.
+    probe_path="/credits",
+)
+
+
+UPCELL = OAuthProvider(
+    service="upcell", display_name="Upcell", auth_kind="key",
+    token_label="API key", token_placeholder="your Upcell API key",
+    token_header="Authorization", token_format="{secret}",
+    setup_url="https://upcell.io",
+    setup_action_label="Ask Upcell for an API key",
+    setup_steps=("Contact Upcell; API keys are issued by their team, not self-serve.",
+                 "Copy the key they send you."),
+    setup_note=(
+        "A mobile number found is charged; a lookup with no number and the usage check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a person's mobile number from LinkedIn, an email, or their name and company.",
+    base_url="https://app.upcell.io",
+    docs_url="https://api.upcell.io/docs/dataenrichment/data-enrichment-api",
+    # Free: 200 {"valid": true, ...} for a good key; 401 {"error": "Invalid API key"} for a bad one.
+    probe_path="/validate-api-key", probe_method="POST",
+)
+
+
+SURFE = OAuthProvider(
+    service="surfe", display_name="Surfe", auth_kind="key",
+    token_label="API key", token_placeholder="your Surfe API key",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://app.surfe.com/api-settings",
+    setup_action_label="Get your Surfe API key",
+    setup_steps=("Sign in to Surfe and open API Settings.",
+                 "Create an API key and copy it; each user has one key at a time."),
+    setup_note=(
+        "A mobile number found is charged; a lookup with no number and the credit check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find a person's mobile number from LinkedIn, or their name and company.",
+    base_url="https://api.surfe.com",
+    docs_url="https://developers.surfe.com/",
+    # Free: 200 with the credit balances for a good key; 401 for a bad one.
+    probe_path="/v1/credits",
+)
+
+
+DATALEGION = OAuthProvider(
+    service="datalegion", display_name="Data Legion", auth_kind="key",
+    token_label="API key", token_placeholder="your Data Legion API key",
+    token_header="API-Key", token_format="{secret}",
+    setup_url="https://www.datalegion.ai/dashboard/api-keys",
+    setup_action_label="Get your Data Legion API key",
+    setup_steps=("Sign up at Data Legion; a new team starts on a free trial.",
+                 "Open API Keys in the dashboard, create a key and copy it."),
+    setup_note=(
+        "One credit is one record returned; a lookup or search that finds nothing is free, and so "
+        "are the clean, validate and hash helpers. Data Legion issues one key per product, and a "
+        "key answers only its own product's tools: your key serves the products your team bought."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Enrich a person or company, find a person's mobile, work email or personal email, search "
+        "people and companies by filters, SQL or a plain-English description, and clean, validate "
+        "or hash identifiers."
+    ),
+    base_url="https://api.datalegion.ai",
+    docs_url="https://www.datalegion.ai/docs/introduction",
+    # Free: 200 {"valid": true, ...} for a good key; 401 {"error": "unauthorized"} for a bad one.
+    probe_path="/utility/validate",
+    probe_method="POST",
+    probe_json={"full_name": "Jane Roe"},
+)
+
+
+MILLIONPHONES = OAuthProvider(
+    service="millionphones", display_name="MillionPhones", auth_kind="key",
+    token_label="API key", token_placeholder="mp_live_...",
+    token_header="x-api-key", token_format="{secret}",
+    setup_url="https://millionphones.com/api-keys",
+    setup_action_label="Get your MillionPhones API key",
+    setup_steps=("Sign in to MillionPhones (a free account needs no card) and open API keys.",
+                 "Create a key and copy it; it starts with mp_live_."),
+    setup_note=(
+        "A found mobile number is 10 credits, a found work email 1 (free once the phone is "
+        "unlocked), a phone check 1, an email check 0.1, and each new person or company in a "
+        "search 0.1. Misses, repeats, counts, filters and the balance check are free."
+    ),
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find a person's mobile number and work email from LinkedIn or name and company, verify "
+        "phones and emails, and search people and companies."
+    ),
+    base_url="https://millionphones.com/v1",
+    docs_url="https://millionphones.com/docs",
+    # Free: 200 {"remaining", "used", "plan"} for a good key, even one with 0 credits left;
+    # 401 {"error": "Invalid API key."} for a bad one.
+    probe_path="/credits",
+)
+
+
+ANYMAILFINDER = OAuthProvider(
+    service="anymailfinder", display_name="Anymail Finder", auth_kind="key",
+    token_label="API key", token_placeholder="your Anymail Finder API key",
+    token_header="Authorization", token_format="{secret}",
+    setup_url="https://app.anymailfinder.com/api",
+    setup_action_label="Get your Anymail Finder API key",
+    setup_steps=("Sign in to Anymail Finder and open the API page.",
+                 "Enable the API if needed, then copy the key."),
+    setup_note="Email searches and verification use credits; the account balance check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find verified work emails by person, company or decision-maker role, and verify addresses.",
+    base_url="https://api.anymailfinder.com",
+    docs_url="https://anymailfinder.com/email-finder-api/docs",
+    probe_path="/v5.1/account", token_verify_field="email",
+)
+
+ENROW = OAuthProvider(
+    service="enrow", display_name="Enrow", auth_kind="key",
+    token_label="API key", token_placeholder="your Enrow API key",
+    token_header="x-api-key", token_format="{secret}",
+    setup_url="https://app.enrow.io/",
+    setup_action_label="Get your Enrow API key",
+    setup_steps=("Sign in to Enrow and open API Settings.", "Copy your API key."),
+    setup_note="Email and phone searches use credits; the account check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find and verify professional emails and find phone numbers.",
+    base_url="https://api.enrow.io",
+    docs_url="https://docs.enrow.io/api-overview",
+    probe_path="/account/info",
+)
+
+
+FILTRAT = OAuthProvider(
+    service="filtrat", display_name="Filtrat", auth_kind="key",
+    token_label="API key", token_placeholder="your Filtrat API key (ak_…)",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://filtrat.io/app/api",
+    setup_action_label="Get your Filtrat API key",
+    setup_steps=("Sign in to Filtrat and open API & Integrations.", "Create an API key and copy it."),
+    setup_note="Verifications and found emails spend credits; unknown, catch-all and not-found answers and the account check are free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Verify email addresses (with catch-all resolution) and find work emails from a name and domain.",
+    base_url="https://filtrat.io/v1",
+    docs_url="https://filtrat.io/v1/docs",
+    probe_path="/credits/balance",  # free; a bad key gets 401
+)
+
+FILTRAT_FINDER = OAuthProvider(
+    service="filtrat-finder", display_name="Filtrat Email Finder", auth_kind="key",
+    token_label="API key", token_placeholder="your Filtrat API key (ak_…)",
+    token_header="Authorization", token_format="Bearer {secret}",
+    setup_url="https://filtrat.io/app/api",
+    setup_action_label="Get your Filtrat API key",
+    setup_steps=("Sign in to Filtrat and open API & Integrations.", "Create an API key and copy it."),
+    setup_note="Found emails spend credits; not-found answers and the account check are free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find work emails from a name and company domain, confirmed on catch-all domains too.",
+    base_url="https://filtrat.io/v1",
+    docs_url="https://filtrat.io/v1/docs",
+    probe_path="/credits/balance",  # free; a bad key gets 401
+)
+
+
+
+DROPCONTACT = OAuthProvider(
+    service="dropcontact", display_name="Dropcontact", auth_kind="key",
+    token_label="API key", token_placeholder="your Dropcontact API key",
+    token_header="X-Access-Token", token_format="{secret}",
+    setup_url="https://app.dropcontact.com/",
+    setup_action_label="Get your Dropcontact API key",
+    setup_steps=("Sign in to Dropcontact and open Integrations & API.",
+                 "Copy your API key and paste it here."),
+    setup_note="Email and contact enrichment spend credits on verified results. Connection verification reads the balance without spending a credit.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find and verify B2B work emails, enrich contacts and companies, and clean job titles.",
+    base_url="https://api.dropcontact.com",
+    docs_url="https://developer.dropcontact.com/",
+    probe_path="/v1/enrich/all", probe_method="POST", probe_json={"data": [{}]},
+    token_reject_field="error",
+)
+
 
 BRANDDEV = OAuthProvider(
     service="branddev",
@@ -3376,7 +4164,7 @@ BRANDDEV = OAuthProvider(
     token_label="API key",
     token_placeholder="your Context.dev API key",
     # token_header / token_format default to Authorization: Bearer {secret} — which is exactly
-    # what this API wants (verified live on the Context.dev host 2026-09-28).
+    # what this API wants (on the Context.dev host).
     setup_url="https://context.dev",
     setup_action_label="Get your Context.dev API key",
     setup_steps=(
@@ -3395,7 +4183,7 @@ BRANDDEV = OAuthProvider(
     docs_url="https://docs.context.dev",
     # There is NO free account/usage route on this API (every /v1/account, /v1/usage, /v1/key
     # guess answers 403 "does not exist"). The probe is therefore the Coresignal pattern: call
-    # the data route with NO parameters. Observed live on the Context.dev host 2026-09-28:
+    # the data route with NO parameters. On the Context.dev host:
     #   valid key   -> 400 {"error_code":"INPUT_VALIDATION_ERROR", ... credits_consumed: 0}
     #   bogus key   -> 401 {"error_code":"NOT_FOUND","message":"API key not found …"}
     # so 400 must count as "key accepted" and only 401/403 as a rejection. The probe is FREE.
@@ -3421,21 +4209,85 @@ ICYPEAS = OAuthProvider(
         "Sign in to Icypeas and open the API section in the sidebar.",
         "Enable API access, then copy your API key.",
     ),
-    setup_note="Email finding, scraping and lead-database rows spend credits; counting matches and reading results are free.",
+    setup_note="Email finding, phone search, scraping and lead-database rows spend credits; counting matches and reading results are free. A found phone costs 20 credits, and a miss is free.",
     auth_uri="", token_uri="",
     scopes={},
     client_id_setting="", client_secret_setting="",
     category="Enrichment",
-    summary="Find and verify work emails, scan domains, reverse-lookup profiles, and search a people and company database.",
+    summary="Find and verify work emails, find phone numbers, scan domains, reverse-lookup profiles, and search a people and company database.",
     base_url="https://app.icypeas.com/api",
     docs_url="https://api-doc.icypeas.com/",
-    # The results-read route is free and needs no prior search: with a valid key it answers
-    # 200 {"success":true,...}; with a garbage key it answers a clean
-    # 401 {"error":"UserNotFoundError","code":"user_not_found_error"} (observed live 2026-08-20).
-    # It is a POST, so the probe carries a body.
+    # The results-read route is free and needs no prior search. A body of only {"limit": 1}
+    # is now a 200 validation error (mode or id is required). {"mode": "single", "limit": 1}
+    # answers 200 {"success": true} for a valid key. A garbage key answers
+    # 401 {"error":"UserNotFoundError","code":"user_not_found_error"}.
     probe_path="/bulk-single-searchs/read",
     probe_method="POST",
-    probe_json={"limit": 1},
+    probe_json={"mode": "single", "limit": 1},
+)
+
+
+FIRMABLE = OAuthProvider(
+    service="firmable",
+    display_name="Firmable",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Firmable partner API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://developer.firmable.ai/pricing",
+    setup_action_label="See Firmable pricing",
+    setup_steps=(
+        "Firmable issues the partner key and partner ID directly. Contact support@firmable.ai.",
+    ),
+    setup_note=(
+        "Company or person profile $0.25, tech stack $2.00, AI adoption $0.25 "
+        "(with evidence $3.00), yes/no answer $0.0625 (with reasoning $0.125)."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company and people data across 13 markets, with the source and date on every fact: "
+        "profiles, tech stack, yes/no decisions and AI adoption."
+    ),
+    base_url="https://api.firmable.com",
+    docs_url="https://docs.firmable.com",
+    # No free route in the partner API. A valid key with no identifier answers 400 and is not
+    # charged; an invalid key answers 401. TO CONFIRM with the Treg key.
+    probe_path="/partner/treg/companies/enrich",
+    probe_reject_statuses=(401, 403),
+)
+
+
+MAPSDATA = OAuthProvider(
+    service="mapsdata",
+    display_name="MapsData",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="mdk_live_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://mapsdata.ai/settings/api-keys",
+    setup_action_label="Get your MapsData API key",
+    setup_steps=(
+        "Sign in to MapsData and open Settings, then API keys.",
+        "Create a key and copy it. It is shown once.",
+    ),
+    setup_note=(
+        "A scrape spends one Scraping Credit per lead delivered with an email; leads without one "
+        "are free. Category, region, usage and job reads are free, and so is connection "
+        "verification. API access comes with every paid plan, including the trial."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Build lists of local businesses from Google Maps, with each one's email, phone, website and rating.",
+    base_url="https://mapsdata.ai/api/v1",
+    docs_url="https://mapsdata.ai/api",
+    probe_path="/usage",  # free; a bogus Bearer key answers 401 {"error": {"code": "invalid_api_key"}}
 )
 
 
@@ -3446,7 +4298,7 @@ LEADSFORGE = OAuthProvider(
     token_label="API key",
     token_placeholder="your LeadsForge API key",
     # The vendor's Swagger declares a bare `apiKey` in the Authorization header, and the API accepts
-    # BOTH the raw key and `Bearer <key>` (both returned 200 on /balance, 2026-08-20). We send the
+    # BOTH the raw key and `Bearer <key>` (both return 200 on /balance). We send the
     # Bearer form — these are the transport defaults, spelled out here because the spec is ambiguous.
     token_header="Authorization",
     token_format="Bearer {secret}",
@@ -3473,13 +4325,70 @@ LEADSFORGE = OAuthProvider(
     base_url="https://api.leadsforge.ai/public/v1",
     docs_url="https://api.leadsforge.ai/public/swagger/doc.json",
     # Free, and it rejects cleanly: a bogus key returns 401 {"message":"invalid api key",
-    # "code":"invalid_api_key"} and a missing key 401 {"message":"missing api key"} (verified live
-    # 2026-08-20). No token_verify_field / probe_reject_statuses needed — the status alone is honest.
+    # "code":"invalid_api_key"} and a missing key 401 {"message":"missing api key"}. No
+    # token_verify_field / probe_reject_statuses needed - the status alone is honest.
     probe_path="/balance",
 )
 
 
-# ---- Creator / influencer data (Enrichment shelf, 2026-08-21) ---------------------------------
+VILLAGE = OAuthProvider(
+    service="village",
+    display_name="Village.ai",
+    auth_kind="key",
+    token_label="API token",
+    token_placeholder="your Village.ai API token",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://village.ai/settings#api-token",
+    setup_action_label="Get your Village.ai API token",
+    setup_steps=(
+        "Sign in to Village.ai and open Settings, then API Token.",
+        "Copy your personal API token. It acts as you, so keep it private.",
+    ),
+    setup_note=(
+        "Cached lookups are free, every account gets 100 credits a month with no credit card, and "
+        "email reveals are pay-on-success: no email found, no credit."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Find the warmest intro path through your team to any person or company. Free cached "
+        "people, company and reverse email enrichment for sales, recruiting, fundraising and job "
+        "search."
+    ),
+    base_url="https://api.village.ai",
+    docs_url="https://docs.village.ai/api-reference/introduction",
+    probe_path="/v2/user/me",  # free; a bad token gets HTTP 401 (verified live 2026-10-07)
+)
+
+ATLY = OAuthProvider(
+    service="atly",
+    display_name="Atly",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Atly API key (atly_…)",
+    # Atly also accepts `Authorization: Bearer <key>`.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://agentic-api.atly.com/v2/docs",
+    setup_action_label="Get a free Atly API key",
+    setup_steps=(
+        "POST https://agentic-api.atly.com/v2/keys with {\"email\": \"you@example.com\"}; the key comes back in the response.",
+        "Optional: POST https://agentic-api.atly.com/v2/keys/verify with {\"email\", \"code\"} (the 6-digit code emailed to you), sending the key as X-API-Key, to move that key to the verified daily quota.",
+    ),
+    setup_note="Every operation is free. A key is limited by a daily quota, larger once its email is verified.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Find places by intent (work friendly, gluten free, cappuccino) near a city or point, ranked by a score from reviews, with quotable review statements.",
+    base_url="https://agentic-api.atly.com/v2",
+    docs_url="https://agentic-api.atly.com/v2/docs",
+    probe_path="/keys/me",  # free, uses no quota; a bad key gets HTTP 401 (verified live 2026-10-27)
+)
+
 
 INFLUENCERSCLUB = OAuthProvider(
     service="influencersclub",
@@ -3511,18 +4420,13 @@ INFLUENCERSCLUB = OAuthProvider(
     docs_url="https://docs.influencers.club/",
     # Free and rejects cleanly: a bogus key answers 401 {"detail":"Token is invalid",
     # "code":"authentication_failed"}, a missing one 401 "Authentication credentials were not
-    # provided." (verified live 2026-08-21). THE TRAILING SLASH IS LOAD-BEARING: it is a Django app,
+    # provided." THE TRAILING SLASH IS LOAD-BEARING: it is a Django app,
     # and the slash-less path 301s, which the probe would read as "not a 401" (the Akta trap).
     probe_path="/public/v1/accounts/credits/",
 )
 
 
-# ---- Advertising API-key providers (ad intelligence) -----------------------------------------
-
-# ---- Market data API-key providers -------------------------------------------------------------
-# The first category added under the shared-plan pricing ladder (docs/SHARED-PLAN-PRICING-PLAN.md);
-# provider selection: docs/MARKET-DATA-CATEGORY-RESEARCH.md. CoinGecko leads because it is the one
-# true credit-priced provider in the sector — its fx.yaml entry divides like Hunter's.
+# Market data API-key providers.
 
 COINGECKO = OAuthProvider(
     service="coingecko",
@@ -3549,7 +4453,7 @@ COINGECKO = OAuthProvider(
     summary="Crypto prices, market caps, volume and history across 17,000+ coins and 1,000+ exchanges.",
     base_url="https://pro-api.coingecko.com/api/v3",
     docs_url="https://docs.coingecko.com/reference/authentication",
-    # Free probe; validity is the HTTP status. Verified live 2026-08-14: a bogus key answers 401
+    # Free probe; validity is the HTTP status. A bogus key answers 401
     # {"status":{"error_code":10002,...}} on the pro host, so the default reject-on-status works.
     probe_path="/ping",
 )
@@ -3577,8 +4481,8 @@ POLYGON = OAuthProvider(
     summary="US stocks, options, indices, forex and crypto — real-time and deep history, tick-level.",
     base_url="https://api.polygon.io",
     docs_url="https://polygon.io/docs",
-    # Free-tier listable reference call; a bogus key answers 401 "Unknown API Key" (verified live
-    # 2026-08-14), so the default reject-on-status works.
+    # Free-tier listable reference call; a bogus key answers 401 "Unknown API Key", so the default
+    # reject-on-status works.
     probe_path="/v3/reference/tickers?limit=1",
 )
 
@@ -3605,7 +4509,7 @@ FINNHUB = OAuthProvider(
     summary="Real-time quotes, company fundamentals, earnings, and news sentiment.",
     base_url="https://finnhub.io/api/v1",
     docs_url="https://finnhub.io/docs/api",
-    # One free-tier quote; a bogus key answers 401 {"error":"Invalid API key."} (verified live 2026-08-14).
+    # One free-tier quote; a bogus key answers 401 {"error":"Invalid API key."}.
     probe_path="/quote?symbol=AAPL",
 )
 
@@ -3631,7 +4535,7 @@ TWELVEDATA = OAuthProvider(
     summary="Equities, forex and crypto quotes and time series across global exchanges.",
     base_url="https://api.twelvedata.com",
     docs_url="https://twelvedata.com/docs",
-    # One-credit quote; a bogus key answers 401 {"code":401,...} (verified live 2026-08-14).
+    # One-credit quote; a bogus key answers 401 {"code":401,...}.
     probe_path="/quote?symbol=AAPL",
 )
 
@@ -3657,7 +4561,7 @@ FMP = OAuthProvider(
     summary="Company fundamentals: statements, ratios, profiles, earnings and institutional data.",
     base_url="https://financialmodelingprep.com/api/v3",
     docs_url="https://site.financialmodelingprep.com/developer/docs",
-    # Free-tier profile call; a bogus key answers 401 {"Error Message": ...} (verified live 2026-08-14).
+    # Free-tier profile call; a bogus key answers 401 {"Error Message": ...}.
     probe_path="/profile/AAPL",
 )
 
@@ -3684,7 +4588,7 @@ EODHD = OAuthProvider(
     base_url="https://eodhd.com/api",
     docs_url="https://eodhd.com/financial-apis/",
     # A bogus key answers 401 with a PLAIN-TEXT body ("Unauthenticated") — fine, the connect verify
-    # only JSON-parses JSON responses and rejects on status (verified live 2026-08-14).
+    # only JSON-parses JSON responses and rejects on status.
     probe_path="/eod/AAPL.US?fmt=json",
 )
 
@@ -3710,7 +4614,7 @@ MARKETSTACK = OAuthProvider(
     summary="Global end-of-day and intraday stock prices — simple, cheap, 70+ exchanges.",
     base_url="https://api.marketstack.com/v1",
     docs_url="https://marketstack.com/documentation",
-    # A bogus key answers 401 {"error":{"code":"invalid_access_key",...}} (verified live 2026-08-14).
+    # A bogus key answers 401 {"error":{"code":"invalid_access_key",...}}.
     probe_path="/eod?symbols=AAPL",
 )
 
@@ -3737,7 +4641,7 @@ TIINGO = OAuthProvider(
     docs_url="https://www.tiingo.com/documentation/general/overview",
     # NOT /api/test — that endpoint answers 200 with prose for a BAD key ("Auth Token was not
     # correct"), the Apollo trap. The daily-metadata endpoint 403s cleanly {"detail":"Invalid
-    # token."} (verified live 2026-08-14), so reject-on-status works with this probe instead.
+    # token."}, so reject-on-status works with this probe instead.
     probe_path="/tiingo/daily/aapl",
 )
 
@@ -3784,9 +4688,9 @@ FINANCIALDATASETS = OAuthProvider(
 )
 
 
-# Alpha Vantage is DELIBERATELY absent. Its API served real quote data to a garbage key (verified
-# live 2026-08-14: bogus key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with
-# an upsell note), so a pasted key can never be validated at connect — the ScrapeCreators rule:
+# Alpha Vantage is DELIBERATELY absent. Its API serves real quote data to a garbage key (bogus
+# key -> HTTP 200 with the IBM quote; even premium endpoints answer 200 with an upsell note), so a
+# pasted key can never be validated at connect - the ScrapeCreators rule:
 # never ship a key provider whose key cannot be checked. Its fx.yaml shared-plan pilot rate is
 # unaffected (platform-tier serving uses OUR OWN subscribed key, which needs no connect verify).
 
@@ -3885,7 +4789,6 @@ SERPAPI = OAuthProvider(
     probe_path="/account",  # free account/plan snapshot; 401 on bad key
 )
 
-# ---- Advertising OAuth platforms (UNCONFIGURED until this deployment registers a dev app) ------
 # These list as `configured: false` until treg holds each platform's client id/secret. Microsoft +
 # Snapchat fit the existing OAuth machinery (Microsoft additionally needs the user's own developer
 # token, like Google Ads). TikTok Ads is NON-STANDARD OAuth and needs oauth.py + binding work before
@@ -3975,43 +4878,263 @@ PINTEREST_ADS = OAuthProvider(
     probe_path="/user_account",  # cheap token check once configured; auto-provisions a Bearer tool
 )
 
+CORPOAPI = OAuthProvider(
+    service="corpoapi",
+    display_name="Corpo API",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Corpo API key (ck_live_...)",
+    # The key rides in X-API-Key (Authorization: Bearer is accepted too); the header keeps it out of
+    # logged URLs.
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://corpoapi.com/app/signup",
+    setup_action_label="Get your Corpo API key",
+    setup_steps=(
+        "Sign up at corpoapi.com. New accounts get 100 free paid calls, no card.",
+        "Open API keys in the dashboard and create a key.",
+        "Copy the key (ck_live_...) and paste it here.",
+    ),
+    setup_note=(
+        "Company records, officers, owners, documents, financials, verification and VAT checks are "
+        "$0.05 per paid call; search, coverage and the usage check are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Company data from official business registers in 86 jurisdictions: search, register "
+        "record, officers, shareholders and UBOs, filings, financials, KYB verification and EU VAT."
+    ),
+    base_url="https://api.corpoapi.com",
+    docs_url="https://docs.corpoapi.com",
+    # /v1/usage is free and needs auth. Checked 2026-11-03: a valid key gets 200 with the account's
+    # usage totals; "ck_live_" plus 32 zeros and "garbage" both get HTTP 401 application/problem+json
+    # with code "invalid_api_key"; no key gets 401 "missing_api_key".
+    probe_path="/v1/usage",
+)
+
+
+ASHBY = OAuthProvider(
+    service="ashby",
+    display_name="Ashby job boards",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Every open job on a company's Ashby job board, with full descriptions and posted pay.",
+    base_url="https://api.ashbyhq.com",
+    docs_url="https://developers.ashbyhq.com/docs/public-job-posting-api",
+)
+
+
+WORKABLE = OAuthProvider(
+    service="workable",
+    display_name="Workable",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="List a company's open jobs from its Workable careers page, with descriptions. Free, no key.",
+    # Workable documents www.workable.com/api/accounts/{subdomain}; that answers 302 to this host,
+    # and the relay never follows redirects, so the catalog targets the redirect's host directly.
+    base_url="https://apply.workable.com",
+    docs_url="https://workable.readme.io/reference/jobs-1",
+)
+
+
+SMARTRECRUITERS = OAuthProvider(
+    service="smartrecruiters",
+    display_name="SmartRecruiters",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Open job postings from employers hiring on SmartRecruiters: search one company's board and read full job ads. Free, no key.",
+    base_url="https://api.smartrecruiters.com",
+    docs_url="https://developers.smartrecruiters.com/docs/posting-api",
+)
+
+
+HIREBASE = OAuthProvider(
+    service="hirebase",
+    display_name="Hirebase",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="hb_...",
+    # The key rides in x-api-key; the header keeps it out of logged URLs.
+    token_header="x-api-key",
+    token_format="{secret}",
+    setup_url="https://www.hirebase.org/signup",
+    setup_action_label="Get your Hirebase API key",
+    setup_steps=(
+        "Create an account at hirebase.org/signup.",
+        "Copy your key from Profile, then API Key (it starts with hb_).",
+        "The Free plan includes 500 jobs, 50 companies, 25 insights and 3 salary benchmarks a month; paid plans raise them.",
+    ),
+    setup_note="Billed per job or company returned from a monthly allowance; insights and salary benchmarks are counted per call. A company's tech stack counts as one company. An empty job or company page is free; an insights call is counted even when it finds nothing.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="Search fresh job postings read from employers' own career pages, match jobs to a candidate profile, list a company's open jobs, find companies by the technologies they use, read a company's tech stack and get salary percentiles for a role and place.",
+    base_url="https://api.hirebase.org/v2",
+    docs_url="https://www.hirebase.org/docs",
+    probe_path="/billing/usage/summary",  # free; a bad key gets HTTP 401 {"detail": "Invalid API key"}
+)
+
+
+# Lever's Postings API serves every published posting without a key. The API key Lever documents
+# applies only to the application POST, which is not listed.
+LEVER = OAuthProvider(
+    service="lever",
+    display_name="Lever",
+    auth_kind="public",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Jobs data",
+    summary="List a company's open jobs on its Lever careers site, with full descriptions, or read one posting.",
+    base_url="https://api.lever.co",
+    catalog_targets=(CatalogTarget(host="api.eu.lever.co", base_url="https://api.eu.lever.co"),),
+    docs_url="https://github.com/lever/postings-api",
+)
+
+LEEWOU = OAuthProvider(
+    service="leewou",
+    display_name="Leewou",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Leewou API key (lw_live_…)",
+    # `Authorization: Bearer <key>`; keys in a URL are refused.
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.leewou.com/settings/api/keys",
+    setup_action_label="Get your Leewou API key",
+    setup_steps=(
+        "Sign up at leewou.com and open Settings, then API, then Keys.",
+        "Create a key and copy it (it is shown once). A workspace's first key comes with 1,000 free credits.",
+    ),
+    setup_note=(
+        "Credits are spent only when data comes back: search 1 per creator returned, profile 3, "
+        "full report 80 (the same creator is free again for 30 days), contacts 20 when anything is found, "
+        "a post or a page of its comments 2, a transcript 4. Filter values and the credit check are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Find Instagram, TikTok and YouTube creators by niche and audience demographics, then get audience reports, contacts, posts and transcripts.",
+    base_url="https://api.leewou.com/v1",
+    docs_url="https://api.leewou.com/docs",
+    # Free; a made-up key answers 401 {"error": {"code": "invalid_api_key", ...}}, a missing one 401 missing_api_key.
+    probe_path="/account/credits",
+)
+
+UPSPRING = OAuthProvider(
+    service="upspring",
+    display_name="Upspring",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Upspring API key (upk_…)",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://app.upspring.ai",
+    setup_action_label="Get your Upspring API key",
+    setup_steps=(
+        "Sign up or sign in at app.upspring.ai. A REST key is issued in seconds, with no sales call.",
+        "Copy the key that starts with upk_.",
+    ),
+    setup_note=(
+        "Self-serve: anyone can register at app.upspring.ai and get a token immediately. "
+        "Upspring plans bill in credits: 1 credit for lists and searches, 3 for one ad or landing page, 5 for an advertiser brief, resolve or compare. "
+        "The key check on GET /v1/docs is unmetered. An invalid key returns 401 public-api-invalid-key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Advertising",
+    summary="Live ads and advertiser intelligence across 15M+ domains, with spend and traffic tiers.",
+    base_url="https://public-api.upspring.ai",
+    docs_url="https://public-api.upspring.ai/v1/docs/ui",
+    probe_path="/v1/docs",  # auth required, unmetered; invalid key: 401 public-api-invalid-key
+)
+
+TASTELABS = OAuthProvider(
+    service="tastelabs",
+    display_name="Taste Labs",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Taste Labs API key (taste_…)",
+    token_header="X-API-Key",
+    token_format="{secret}",
+    setup_url="https://engine.tastelabs.com/app/api-keys",
+    setup_action_label="Get your Taste Labs API key",
+    setup_steps=(
+        "Sign up at engine.tastelabs.com. A new account starts with 200 free credits.",
+        "Open API keys in the dashboard and create a key. Keys start with taste_.",
+    ),
+    setup_note=(
+        "Taste Labs bills in credits: 1 for a search, 20 for an extraction, 10 or 30 for a "
+        "brand adherence check. A failed job and an empty search are refunded. Account and job reads "
+        "are free."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Research & public data",
+    summary="Search curated design inspiration, extract a site's design system and check a page "
+            "against a brand.",
+    base_url="https://api.tastelabs.com",
+    docs_url="https://docs.tastelabs.com",
+    probe_path="/v2/account",  # free; an invalid key gets 401 UNAUTHORIZED
+)
+
 REGISTRY: dict[str, OAuthProvider] = {
     p.service: p
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
-        ANYAPI, APOLLO, PDL, AKTA, HUNTER, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, BLITZAPI, DROPLEADS,
+        AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
-        TRYKITT, CONTACTOUT, MILLIONVERIFIER, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
-        OPENROUTER,
+        TRYKITT, CONTACTOUT, CONTACTOUT_HASHED, MILLIONVERIFIER, ORBISEARCH, BOUNCEBAN, CRUNCHBASE, MINIMAX, FISHAUDIO,
+        OPENROUTER, NAREV,
+        TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
-        SCRAPECREATORS,
+        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, LITESCRAPE, CLORO,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
-        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, AVIATO,
-        COMPANYENRICH, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, PREDICTLEADS, FINDYMAIL, BRANDDEV, ICYPEAS, LEADSFORGE,
-        INFLUENCERSCLUB,
+        LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        INFLUENCERSCLUB, LEEWOU, VILLAGE,
+        # Places: intent-scored local search
+        ATLY,
         # Market data API-key providers
         COINGECKO, POLYGON, FINNHUB, TWELVEDATA, FMP, EODHD, MARKETSTACK, TIINGO,
         FINANCIALDATASETS,
         # Advertising: API-key ad intelligence + unconfigured OAuth ad platforms
-        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI,
+        SPYFU, APIFY, META_AD_LIBRARY, SERPAPI, DANSUGC, UPSPRING,
         MICROSOFT_ADS, SNAPCHAT_ADS, TIKTOK_ADS, PINTEREST_ADS,
+        # Phone numbers, calls and text messages for agents
+        AGENTLINE, COMPUTESDK,
     )
 }
 
-DEFAULT_CAPABILITY = "read"
 
 # Shelf order in the marketplace. Anything carrying a category not named here sorts last, so a
 # provider added without one is visible rather than lost between the shelves.
 CATEGORY_ORDER = ("AI generation", "SEO", "Advertising", "Social media", "Enrichment",
-                  "Market data", "Research & public data", "Community", "Other")
+                  "Market data", "Research & public data", "Jobs data", "Community", "Other")
 
 
 def get(service: str) -> OAuthProvider | None:
@@ -4055,10 +5178,17 @@ def legacy_aliases(url: str) -> list[str]:
     return []
 
 
-def credentials(provider: OAuthProvider) -> tuple[str, str]:
-    """treg's own client id/secret for this provider. Raises if the deployment hasn't set them —
-    a provider without credentials is listed as unconfigured rather than failing mid-consent."""
+def _app_name(profile: OAuthProvider) -> str:
+    return profile.client_id_setting.removesuffix("_client_id")
+
+
+def credentials(provider: OAuthProvider, host: str = "") -> tuple[str, str]:
+    """treg's own client id/secret for this provider, or the app `oauth_host_apps` sets for `host`.
+    Raises if the deployment hasn't set them — a provider without credentials is listed as
+    unconfigured rather than failing mid-consent."""
     s = get_settings()
+    if override := s.oauth_host_apps.get(host, {}).get(_app_name(provider)):
+        return override["client_id"], override["client_secret"]
     client_id = getattr(s, provider.client_id_setting, "") or ""
     client_secret = getattr(s, provider.client_secret_setting, "") or ""
     if not (client_id and client_secret):
@@ -4068,6 +5198,69 @@ def credentials(provider: OAuthProvider) -> tuple[str, str]:
             f"TREG_{provider.client_secret_setting.upper()})"
         )
     return client_id, client_secret
+
+
+def platform_refresh_blob(service: str, method: str, blob: dict) -> dict | None:
+    """The blob to refresh one of treg's own connections with: the current client secret, sent only
+    to the provider's own token endpoint. None when the connection is not one of treg's apps, or when
+    its refresh sends no client secret."""
+    provider = REGISTRY.get(service or "")
+    if provider is None or not blob.get("refresh_include_client", True):
+        return None
+    try:
+        profile = provider.profile_for_authorization(method or "")
+    except ValueError:
+        return None
+    if not (profile.client_id_setting and profile.client_secret_setting and profile.token_uri):
+        return None
+    if not (client_secret := _app_secret(profile, str(blob.get("client_id") or ""))):
+        return None
+    return {**blob, "client_secret": client_secret, "token_uri": profile.token_uri}
+
+
+def _app_secret(profile: OAuthProvider, client_id: str) -> str:
+    """The secret of treg's own app `client_id`: the configured one or a host override's."""
+    if not client_id:
+        return ""
+    s = get_settings()
+    apps = [(getattr(s, profile.client_id_setting, "") or "", getattr(s, profile.client_secret_setting, "") or "")]
+    apps += [(o["client_id"], o["client_secret"]) for host_apps in s.oauth_host_apps.values()
+             if (o := host_apps.get(_app_name(profile)))]
+    return next((secret for cid, secret in apps if cid == client_id and secret), "")
+
+
+def appsecret_proof(profile: OAuthProvider, client_id: str, token: str, url: str) -> str | None:
+    """Meta's `appsecret_proof` for `token`, or None when none is owed.
+
+    Only for a profile that declares it, a token issued to treg's own configured app (a team's own
+    app keeps its own rules), and a request to that profile's own API hosts, so a blob or custom tool
+    a team controls can never have a proof computed for another destination.
+    """
+    if not (profile.appsecret_proof and client_id and token):
+        return None
+    hosts = {urlsplit(profile.base_url).hostname, urlsplit(profile.discovery_base).hostname}
+    if (urlsplit(str(url)).hostname or "").lower() not in hosts:
+        return None
+    if not (app_secret := _app_secret(profile, client_id)):
+        return None
+    return hmac.new(app_secret.encode(), token.encode(), hashlib.sha256).hexdigest()
+
+
+def connection_appsecret_proof(secret, binding: dict, raw: str, url: str) -> str | None:
+    """`appsecret_proof()` for the token an OAuth `binding` injects from `secret` (decrypted `raw`)."""
+    provider = REGISTRY.get(secret.provider or "")
+    if provider is None or secret.kind != "oauth" or binding.get("injector") != "oauth":
+        return None
+    try:
+        profile = provider.profile_for_authorization(secret.authorization_method or "")
+        blob = json.loads(raw)
+    except ValueError:
+        return None
+    if not isinstance(blob, dict):
+        return None
+    token = blob.get(binding.get("secret_field") or "access_token")
+    return appsecret_proof(profile, str(blob.get("client_id") or ""),
+                           token if isinstance(token, str) else "", url)
 
 
 def is_configured(provider: OAuthProvider) -> bool:
@@ -4133,6 +5326,7 @@ SCOPE_LABELS: dict[str, str] = {
     "users.read": "See profiles, including your own",
     "offline.access": "Stay connected without asking you to sign in again",
     "tweet.write": "Post, reply and delete as you",
+    "media.write": "Upload pictures and videos for your posts",
     # TikTok
     "user.info.basic": "See your account's basic profile",
     "user.info.profile": "See your display name, bio and avatar",
@@ -4192,6 +5386,57 @@ def scope_label(scope: str) -> str:
     a far worse failure than showing the raw string for one line.
     """
     return SCOPE_LABELS.get(scope, scope)
+
+
+def review_pending_scopes(provider: OAuthProvider | None, granted: list[str]) -> list[str]:
+    """Granted scopes the provider still refuses because treg's app review is pending."""
+    if provider is None:
+        return []
+    return connection_authorization.review_pending_scopes(
+        provider.review_scopes, granted, get_settings().oauth_review_pending_set,
+    )
+
+
+def review_pending_note(provider: OAuthProvider, scopes: list[str]) -> str:
+    """The connection's note: these granted scopes wait for the provider's review of treg's app."""
+    reviewer = provider.app_reviewer or provider.display_name
+    return (
+        f"Pending {reviewer} App Review: {provider.display_name} refuses {', '.join(scopes)} "
+        "for accounts without a role on treg's app until the review is approved. Reconnecting "
+        "does not change this."
+    )
+
+
+def review_refusal_note(provider: OAuthProvider, scopes: list[str]) -> str:
+    """A refused call's note. The refusal code is also the provider's general permission error,
+    so it says what may be the reason, not what is."""
+    reviewer = provider.app_reviewer or provider.display_name
+    return (
+        f"This may be because {reviewer} has not yet approved {', '.join(scopes)} for treg's "
+        "app; if the call needs one of these, reconnecting will not help."
+    )
+
+
+def review_refusal_scopes(
+    provider: OAuthProvider | None, granted: list[str], body: object,
+    endpoint: dict | None = None, stored_method: str = "",
+) -> list[str]:
+    """Review-pending scopes behind a provider error body that says the app lacks a permission.
+
+    When the catalog declares the called endpoint's scopes, only those are named, and none when
+    the endpoint needs no pending scope."""
+    if provider is None:
+        return []
+    path, codes = provider.review_refusal
+    if not connection_authorization.is_review_refusal(path, codes, body):
+        return []
+    pending = review_pending_scopes(provider, granted)
+    if not endpoint or not endpoint.get("required_scopes"):
+        return pending
+    method_name = provider.authorization_method_name(stored_method)
+    method = next((m for m in provider.authorization_methods if m.name == method_name), None)
+    needed = set(connection_authorization.required_scopes(endpoint, method))
+    return [scope for scope in pending if scope in needed]
 
 
 def listing() -> list[dict]:
@@ -4257,6 +5502,8 @@ def listing() -> list[dict]:
             "supports_discovery": p.supports_discovery,
             "has_identity": p.has_identity,
             "auth_kind": p.auth_kind,
+            # whether this server serves the provider's keyless rows (its allow-list)
+            "enabled": get_settings().platform_provider_enabled(p.service),
             "token_label": p.token_label,
             "token_placeholder": p.token_placeholder,
             "setup_url": p.setup_url,
@@ -4284,7 +5531,7 @@ def listing() -> list[dict]:
         # Grouped first, alphabetical within a shelf — so the dashboard can render the shelves by
         # walking the list once instead of re-sorting what the registry already knows.
         for p in sorted(
-            (p for p in REGISTRY.values() if not is_paused(p.service)),
+            (p for p in REGISTRY.values() if not is_paused(p.service) and p.auth_kind != "public"),
             key=lambda p: (
                 CATEGORY_ORDER.index(p.category) if p.category in CATEGORY_ORDER else len(CATEGORY_ORDER),
                 p.display_name,
@@ -4293,10 +5540,8 @@ def listing() -> list[dict]:
     ]
 
 
-# Moved from api.py (2026-08-27) so BOTH callers — the relay path in api and the archive's
-# refresh worker — reach the ONE authoritative builder without the worker importing api
-# (the routers→api import boundary forbids that chain).
-def platform_bindings(provider, account: str | None = None) -> list[dict]:
+# One authoritative builder for every caller.
+def platform_bindings(provider, account: str | None = None, *, main_account: bool = False) -> list[dict]:
     """Tier 4's injection: the SAME header/param shape a pasted key of this provider gets
     (`_provider_bindings`), except the value is named rather than carried — `relay` reads
     `platform_setting` from settings at call time. That is the whole security model: treg's key is
@@ -4306,7 +5551,9 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
     `token_encode` is carried for HTTP Basic providers so the injector can ensure Base64 encoding,
     matching `_provider_bindings` for tiers 1/2. `account` names which of treg's accounts for the
     provider the relay injects (`application/call/keyslots.py`); the primary is the deployment's
-    own fields and carries none."""
+    own fields and carries none. On a provider with team accounts each binding also carries
+    `team_account`, and the relay injects the calling team's own key instead, unless the row is
+    served by the main account (`main_account`)."""
     setting = platform_setting_name(provider.service)
     encode_attr = {"token_encode": provider.token_encode} if provider.token_encode else {}
     if provider.token_location in {"query", "json"}:
@@ -4332,4 +5579,6 @@ def platform_bindings(provider, account: str | None = None) -> list[dict]:
                          "format": "{secret}"})
     if account not in (None, PRIMARY_SLOT):
         bindings = [{**b, "account": f"{provider.service}/{account}"} for b in bindings]
+    if provider.team_accounts and not main_account:
+        bindings = [{**b, "team_account": provider.service} for b in bindings]
     return bindings

@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -68,37 +67,23 @@ async def reserve_in_transaction(
     return (await db.execute(statement)).scalar_one_or_none()
 
 
-async def release_reservation_in_transaction(
-    db: AsyncSession, aggregator: str, estimate_micro: int, *, day: str | None = None,
-) -> OverflowSpend | None:
-    """Return an unconsumed estimate without counting a call. Does NOT commit."""
-    statement = update(OverflowSpend).where(
-        OverflowSpend.aggregator == aggregator,
-        OverflowSpend.day == (day or utc_day()),
-    ).values(
-        cost_micro=OverflowSpend.cost_micro - int(estimate_micro),
-        updated_at=utcnow_naive(),
-    ).returning(OverflowSpend).execution_options(populate_existing=True)
-    return (await db.execute(statement)).scalar_one_or_none()
-
-
 async def add_in_transaction(db: AsyncSession, aggregator: str, cost_micro: int, delta_micro: int,
-                             *, day: str | None = None) -> OverflowSpend:
-    """Add one call to the day's row. Does NOT commit: the caller owns the transaction (the child
-    settle, or the shadow probe's own short session)."""
+                             *, calls: int = 1, day: str | None = None) -> OverflowSpend:
+    """Add to the day's row: one completed call, or with `calls=0` only a correction of its
+    reserved spend. Does NOT commit: the caller owns the transaction."""
     day = day or utc_day()
     now = utcnow_naive()
     statement = _insert_for(db)(OverflowSpend).values(
         aggregator=aggregator,
         day=day,
-        calls=1,
+        calls=int(calls),
         cost_micro=int(cost_micro),
         delta_micro=int(delta_micro),
         updated_at=now,
     ).on_conflict_do_update(
         index_elements=[OverflowSpend.aggregator, OverflowSpend.day],
         set_={
-            "calls": OverflowSpend.calls + 1,
+            "calls": OverflowSpend.calls + int(calls),
             "cost_micro": OverflowSpend.cost_micro + int(cost_micro),
             "delta_micro": OverflowSpend.delta_micro + int(delta_micro),
             "updated_at": now,

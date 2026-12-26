@@ -11,9 +11,9 @@ import SignInDialog from './components/SignInDialog.vue'
 const {
   catalog: CatalogPage, connections: ConnectionsPage, find: SearchPage, provider: ProviderPage, platform: PlatformPage, tools: ToolsPage,
   detail: DetailPage, secrets: SecretsPage, resources: TeamResourcesPage, orgs: TeamPage, activity: ActivityPage,
-  admin: AdminPage, start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
+  start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
 } = pages
-export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, AdminPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
+export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
 </script>
 
 <template>
@@ -55,6 +55,11 @@ export default { ...controller, components: { ...controller.components, ...dialo
           </span>
         </div>
 
+        <div v-if="balanceRefused && !publicCatalog" class="banner auth-warning" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span>This team's balance is {{moneyGlance(Math.max(0,billing.balance_micro))}}, so {{billing.balance_micro>0?'calls that cost more than this':'paid calls'}} are refused. A card is saved, but auto top-up is off.</span>
+          <button v-if="!(view==='orgs' && orgTab==='billing')" class="btn sm primary" @click="orgTab='billing'; go('orgs')">Open Billing</button>
+        </div>
+
         <!-- CATALOG: every platform, by category -->
         <CatalogPage v-if="view==='catalog'" />
 
@@ -64,10 +69,10 @@ export default { ...controller, components: { ...controller.components, ...dialo
         <!-- FIND: /search, a described job answered over the platform pile -->
         <SearchPage v-if="view==='find'" />
 
-        <!-- MARKETPLACE: one integration -->
+        <!-- CATALOG: one integration -->
         <ProviderPage v-if="view==='provider' && (mkProvider || mkPaused)" />
 
-        <!-- MARKETPLACE: one platform, from the endpoint catalog -->
+        <!-- CATALOG: one platform, from the endpoint catalog -->
         <PlatformPage v-if="view==='platform'" />
 
         <ToolsPage v-if="view==='tools'" />
@@ -75,21 +80,15 @@ export default { ...controller, components: { ...controller.components, ...dialo
         <!-- DETAIL (shareable deep links: /app/skills/<name> + /app/tools/<name>) -->
         <DetailPage v-if="view==='detail' && detail" />
 
-        <!-- SECRETS -->
         <SecretsPage v-if="view==='secrets'" />
 
         <TeamResourcesPage v-if="view==='resources'" />
 
-        <!-- ORGS -->
         <TeamPage v-if="view==='orgs'" />
 
-        <!-- ACTIVITY -->
         <ActivityPage v-if="view==='activity'" />
 
-        <!-- ADMIN -->
-        <AdminPage v-if="view==='admin'" />
 
-        <!-- GETTING STARTED -->
         <GettingStartedPage v-if="view==='start'" />
 
         <!-- REFERRALS — a person's link and everyone who used it. A top-level view (never nested):
@@ -98,7 +97,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
         <HubPage v-if="view==='hub'" />
         <HubRunPage v-if="view==='run'" />
 
-        <!-- HELP -->
         <HelpPage v-if="view==='help'" />
       </main>
     </div>
@@ -115,7 +113,12 @@ export default { ...controller, components: { ...controller.components, ...dialo
     <div v-if="keyConfirm" class="scrim" role="dialog" aria-modal="true" aria-labelledby="key-confirm-title" v-dialog="() => { keyConfirm=null }" @click.self="keyConfirm=null">
       <div class="modal" style="width:min(470px,94vw);padding:18px 20px">
         <h3 id="key-confirm-title" style="margin:0">{{keyConfirm.action==='rotate'?'Rotate':keyConfirm.action==='disable'?'Disable':keyConfirm.action==='revoke'?'Revoke':'Hide'}} “{{keyConfirm.key.name}}”?</h3>
-        <p v-if="keyConfirm.action==='rotate'" class="sub" style="margin:12px 0 0"><template v-if="keyConfirm.key.kind==='default_human'">This team's current Getting Started token will stop working immediately. The replacement will be shown next and remain revealable on Getting Started.</template><template v-else>The current key will stop working immediately. The replacement will be shown next so you can update every client using it.</template></p>
+        <p v-if="keyConfirm.action==='rotate'" class="sub" style="margin:12px 0 0">
+          <template v-if="keyConfirm.key.kind==='default_human' && keyConfirm.key.state==='disabled'">The replacement will stay disabled and hidden until a team admin enables it.</template>
+          <template v-else-if="keyConfirm.key.kind==='agent' && keyConfirm.key.state==='disabled'">The replacement will be active and shown once so you can update the agent.</template>
+          <template v-else-if="keyConfirm.key.kind==='default_human'">This team's current Getting Started token will stop working immediately. The replacement will be shown next and remain revealable on Getting Started.</template>
+          <template v-else>The current key will stop working immediately. The replacement will be shown next so you can update every client using it.</template>
+        </p>
         <p v-else-if="keyConfirm.action==='disable'" class="sub" style="margin:12px 0 0">Calls using this key will stop until you enable it again. Its value will not change.</p>
         <p v-else-if="keyConfirm.action==='revoke'" class="sub" style="margin:12px 0 0"><template v-if="keyConfirm.key.kind==='agent'">This removes the agent from the team and revokes all its keys. Historical Activity will remain available.</template><template v-else>This key will stop working permanently. Historical Activity will remain available.</template></p>
         <p v-else class="sub" style="margin:12px 0 0">This revoked key will disappear from the API Keys list. Historical Activity will remain available.</p>
@@ -124,10 +127,8 @@ export default { ...controller, components: { ...controller.components, ...dialo
       </div>
     </div>
 
-    <!-- REGISTER SKILL (bundle) -->
-    <!-- Marketplace dialogs. App-ROOT level, like every other dialog: nested inside the
-         catalog view's template they simply did not render on an integration page, so
-         Connect looked dead and the modal appeared on the list view once you navigated back. -->
+    <!-- Catalog dialogs. App-ROOT level, like every other dialog: nested inside the catalog
+         view's template they do not render on an integration page. -->
     <ConnectTokenDialog v-if="tokenAsk" />
 
     <!-- TOP UP. Four presets + Other, the bonus each earns, and auto top-up as a toggle that is
@@ -145,7 +146,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
     <ExtraCredentialDialog v-if="newSkill" />
 
-    <!-- ADD / EDIT TOOL -->
     <EditToolDialog v-if="newTool" />
 
     <!-- JOIN BY CODE -->
@@ -163,10 +163,8 @@ export default { ...controller, components: { ...controller.components, ...dialo
          users already in other teams. Decline → create-your-own (first run) or just close. -->
     <AcceptInvitesDialog v-if="inviteChoice && pendingInvites.length" />
 
-    <!-- FIRST-RUN WELCOME: name your team → pick your agent → the setup line (the primary onboarding path) -->
+    <!-- FIRST-RUN WELCOME: pick your agent → the setup line → a first prompt (the team is already made) -->
     <WelcomeDialog v-if="welcome.on" />
-    <OnboardingFlow v-if="onboardingPreviewOn" key="preview" preview @done="onboardingPreviewOn=false" />
-    <OnboardingFlow v-else-if="onboardingV2On" key="first-run" @done="onboardingV2On=false" @fallback="onboardingV2On=false; openWelcome()" />
 
     <!-- CREATE TEAM -->
     <div class="scrim" role="dialog" aria-labelledby="new-team-title" aria-modal="true" v-if="newOrg" v-dialog="() => { newOrg=false }" @click.self="newOrg=false">
@@ -188,14 +186,13 @@ export default { ...controller, components: { ...controller.components, ...dialo
         </div></div>
     </div>
 
-    <!-- COPY -->
     <CopyToolDialog v-if="copyTool" />
 
     <!-- INSTALL A RECIPE (recipe-only bundle: how to install/use, no proxy call) -->
     <div class="scrim" role="dialog" aria-labelledby="install-recipe-title" aria-modal="true" v-if="copyRecipe" v-dialog="() => { copyRecipe=null }" @click.self="copyRecipe=null">
       <div class="modal"><div class="hd"><b id="install-recipe-title">Install “{{copyRecipe.name}}”</b><button class="btn sm ico" @click="copyRecipe=null" aria-label="Close">✕</button></div>
         <div style="padding:16px 18px">
-          <div class="tabs"><button v-for="t in ['cURL','CLI','Claude Code']" :key="t" :class="{active:recipeTab===t}" @click="recipeTab=t">{{t}}</button></div>
+          <div class="tabs"><button v-for="t in ['CLI','Claude Code']" :key="t" :class="{active:recipeTab===t}" @click="recipeTab=t">{{t}}</button></div>
           <p class="explain">A recipe is know-how (a <span class="mono">SKILL.md</span>), not an API - you don't call it, you <b>install</b> it into <span class="mono">.claude/skills/</span> so an agent can use it.</p>
           <pre class="code" v-html="recipeSnip.html"></pre>
           <div style="margin-top:12px"><button class="btn primary" @click="copy(recipeSnip.text)">⧉ {{copied?'Copied!':'Copy'}}</button></div>
@@ -212,9 +209,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
         </div></div>
     </div>
 
-    <!-- LIST AS VENDOR (an instruction the vendor pastes into THEIR coding agent; it raises the PR) -->
-    <ImportSkillDialog v-if="vendorAsk" />
-
     <!-- REQUEST A TOOL (a "the catalog doesn't have X" report — saved server-side, steers what gets keyed next) -->
     <RequestToolDialog v-if="reqAsk" />
 
@@ -224,18 +218,16 @@ export default { ...controller, components: { ...controller.components, ...dialo
     <!-- VIEW A RECIPE (the SKILL.md content) -->
     <RecipeDialog v-if="viewRecipe" />
 
-    <!-- TRY -->
     <!-- USE drawer: one entry point, two verbs — API call (proxy) / CLI run (server) -->
     <RunToolDialog v-if="tryTool" />
 
-    <!-- Try a MARKETPLACE endpoint right here. Same relay as any call — served by the org's own
-         key when one exists, else by a verified public upstream route when declared, else treg's
-         key billed to the team balance — and logged in Activity exactly like a CLI call. -->
     <!-- Activity → one call. The archive's copy of what was asked and what came back (metered
          platform calls only — own-key and own-tool calls are relayed without being stored). -->
     <CallDetailsDialog v-if="callView" />
+    <!-- Try a catalog endpoint right here. Same relay as any call - served by the org's own
+         key when one exists, else by a verified public upstream route when declared, else treg's
+         key billed to the team balance - and logged in Activity exactly like a CLI call. -->
     <TryEndpointDialog v-if="epTry" />
-    <!-- YOUR AVATAR (account menu) -->
     <UserAvatarDialog v-if="avatarDialog" />
 
     <!-- Toasts, bottom right: a newer dashboard build is live, and the access reminder (fired when
@@ -250,10 +242,10 @@ export default { ...controller, components: { ...controller.components, ...dialo
     </div>
   </template>
 
-  <!-- SIGN-IN MODAL — a SIBLING of both branches. It used to live inside the logged-out
-       landing, which meant the public catalog (which renders the app shell, not that branch)
-       had no way to sign anyone in and every CTA had to navigate away to find one. -->
+  <!-- SIGN-IN MODAL - a SIBLING of both branches, so the public catalog (which renders the app
+       shell, not the logged-out landing) can sign anyone in without navigating away. -->
   <FishVoiceDialog v-if="fishVoiceDialog" />
+  <SandboxDialog v-if="sandboxDialog" />
   <SignInDialog  />
 </div>
 </div>

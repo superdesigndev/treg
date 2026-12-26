@@ -4,17 +4,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..application import billing
-from ..config import get_settings
-from ..domain import money as ledger
-from ..domain.identity.access import Caller, _role_at_least, require_member
+from .. import analytics, user_notice
+from ..application import billing, referrals, view_context
+from ..domain.identity.access import Caller, require_member
 from ..infra.db import get_session
 from ..models import Org
-from .auth_helpers import _is_https
+from . import view
+from .auth_helpers import trusted_public_base
 from .orgs import _require_admin_of
+from .views import account as account_views
 
 
-# app is the APIRouter alias so mechanically moved @app decorators stay byte-identical.
 app = APIRouter()
 
 
@@ -35,6 +35,7 @@ def _translate_billing_error(exc: billing.BillingJourneyError) -> HTTPException:
 async def org_balance(
     org_id: int, limit: int = 20, offset: int = 0,
     caller: Caller = Depends(require_member), db: AsyncSession = Depends(get_session),
+    request: Request = None,
 ) -> dict:
     """The org's prepaid balance. Amounts are integer micro-USD (`*_micro`) with a display-only USD
     twin — never compute against the USD field (see domain/money on why money is integers here).
@@ -47,46 +48,29 @@ async def org_balance(
     """
     if caller.org_id != org_id:
         raise HTTPException(status_code=403, detail="not a member of this org")
-    detailed = _role_at_least(caller.role, "admin")
-    limit = max(1, min(limit, 200))
-    offset = max(0, offset)
-    balance = await ledger.balance_of(db, org_id)
-    # Auto-top-up's trigger point until phase 3 calls it right after `reserve`. Fire-and-forget by
-    # contract (see billing.maybe_schedule_autotopup): it starts a background task at most, so no
-    # Stripe latency lands in this response, and reading a balance can therefore never be slow.
-    billing.maybe_schedule_autotopup(caller.org)
-    blocks = await ledger.blocks_of(db, org_id)
-    holds = await ledger.open_holds_of(db, org_id)
-    entries = await ledger.entries_of(db, org_id, limit=limit, offset=offset)
-    return {
-        "org_id": org_id,
-        "balance_micro": balance,
-        "balance_usd": ledger.usd(balance),
-        "promo_grant_micro": get_settings().promo_grant_micro,
-        # admin+ only — see the docstring: the wallet is everyone's, the purchase history is not
-        "blocks": [] if not detailed else [
-            {"id": b.id, "kind": b.kind, "amount_micro": b.amount_micro,
-             "remaining_micro": b.remaining_micro, "remaining_usd": ledger.usd(b.remaining_micro),
-             "currency": b.currency, "expires_at": b.expires_at.isoformat() if b.expires_at else None,
-             "created_at": b.created_at.isoformat() if b.created_at else None}
-            for b in blocks
-        ],
-        "holds": [
-            {"call_id": h.id, "endpoint_id": h.endpoint_id, "amount_micro": h.amount_micro,
-             "created_at": h.created_at.isoformat() if h.created_at else None}
-            for h in holds
-        ],
-        "entries": {
-            "limit": limit, "offset": offset,
-            "items": [] if not detailed else [
-                {"id": e.id, "kind": e.kind, "amount_micro": e.amount_micro,
-                 "amount_usd": ledger.usd(e.amount_micro), "block_id": e.block_id,
-                 "call_id": e.call_id, "endpoint_id": e.endpoint_id, "meta": e.meta,
-                 "created_at": e.created_at.isoformat() if e.created_at else None}
-                for e in entries
-            ],
-        },
-    }
+    answer = await billing.balance_of(db, caller, limit=limit, offset=offset)
+    if (request is not None and request.headers.get("user-agent", "").startswith("treg/")
+            and (answer.get("balance_micro") or 0) <= 0 and not caller.org.autotopup_enabled
+            and (offer := await referrals.share_offer_or_none(caller.user.id)) is not None):
+        text, _ = user_notice.referral(offer, channel="cli", opening="Your team's treg balance is $0.")
+        answer = {**answer, "user_notice": text}
+        analytics.capture(caller.email, "referral_offer_shown", {"surface": "cli", "tool": "balance"},
+                          groups={"team": caller.org.slug})
+    return answer
+
+
+@view.renders(org_balance)
+async def _balance_view(answer: view.Answer) -> str:
+    if answer.status >= 400:
+        return account_views.as_json(answer.json())
+    caller = await view.quietly(view.caller_of(answer.request))
+    if caller is None:
+        return account_views.balance(answer.object(), team="", autotopup=None)
+    autotopup = await view.quietly(view_context.autotopup(caller))
+    text = account_views.balance(answer.object(), team=caller.org.slug if caller.org else "", autotopup=autotopup)
+    if notice := answer.object().get("user_notice"):
+        text = f"{text.rstrip()}\n\n  user_notice: {notice}\n\n"
+    return text
 
 
 balance_router = app
@@ -124,12 +108,8 @@ def _billing_org(caller: Caller) -> Org:
 
 
 def _return_base(request: Request) -> str:
-    """Where Stripe sends the payer back — the deployment they were actually using, not whatever
-    `public_url` says, so a local or preview server returns to itself."""
-    host = request.headers.get("host", "")
-    if not host:
-        return ""
-    return f"{'https' if _is_https(request) else request.url.scheme}://{host}"
+    """Where Stripe sends the payer back: this deployment, on the alias they were using."""
+    return trusted_public_base(request)
 
 
 @app.get("/billing")
@@ -189,17 +169,16 @@ async def billing_autotopup(
 @app.get("/billing/history")
 async def billing_history(
     limit: int = Query(24, ge=1, le=100),
+    kind: str = Query("all"),
+    cursor: str = Query("", max_length=2048),
     caller: Caller = Depends(require_member),
 ) -> dict:
-    """This team's completed top-ups, newest first, each with its invoice PDF or card receipt.
-
-    Read-only in both directions: it moves no money, and the amounts come from our own credit blocks
-    rather than from Stripe, so the history can never contradict the balance. Stripe is asked only for
-    the document links, and `stripe_ok: false` says they were unavailable — the payments listed are
-    still correct.
-    """
+    """This team's paged top-ups and SSO invoices, newest first, with document links."""
     org = _billing_org(caller)
-    return await billing.get_payment_history(org.id, limit=limit)
+    try:
+        return await billing.get_payment_history(org.id, limit=limit, kind=kind, cursor=cursor)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e)) from e
 
 
 @app.post("/billing/portal")
@@ -227,10 +206,7 @@ app = APIRouter()
 async def billing_stripe_webhook(request: Request) -> dict:
     """Stripe → treg: the ONLY door through which a payment becomes balance.
 
-    A DIFFERENT endpoint from the landing demo's `/stripe/webhook`, with a different signing secret:
-    they are different Stripe accounts' events with different consequences, and sharing a path would
-    mean one secret could authorize the other's effects. 404 when unconfigured, so a deploy without the
-    secret exposes no unauthenticated POST surface.
+    404 when unconfigured, so a deploy without the secret exposes no unauthenticated POST surface.
     """
     try:
         result = await billing.process_webhook(

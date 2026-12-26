@@ -43,7 +43,7 @@ export function loadScript(src: string): Promise<void> {
       const script = document.createElement('script')
       script.src = src
       script.onload = () => resolve()
-      // The Help view has empty fallbacks for missing data, as it did when the tag failed.
+      // The Help view has empty fallbacks for missing data.
       script.onerror = () => { scripts.delete(src); console.error('Failed to load', src); resolve() }
       document.head.appendChild(script)
     })
@@ -64,7 +64,6 @@ export const pages = {
   resources: lazy(() => import('./pages/TeamResourcesPage.vue')),
   orgs: lazy(() => import('./pages/TeamPage.vue')),
   activity: lazy(() => import('./pages/ActivityPage.vue')),
-  admin: lazy(() => import('./pages/AdminPage.vue')),
   start: lazy(() => import('./pages/GettingStartedPage.vue')),
   referrals: lazy(() => import('./pages/ReferralsPage.vue')),
   hub: lazy(() => import('./pages/HubPage.vue')),
@@ -76,8 +75,8 @@ export const pages = {
 type View = keyof typeof pages
 
 export const dialogs = {
-  OnboardingFlow: lazy(() => import('./onboarding/OnboardingFlow.vue')),
   FishVoiceDialog: lazy(() => import('./dialogs/FishVoiceDialog.vue')),
+  SandboxDialog: lazy(() => import('./dialogs/SandboxDialog.vue')),
   ConnectTokenDialog: lazy(() => import('./dialogs/ConnectTokenDialog.vue')),
   TopUpDialog: lazy(() => import('./dialogs/TopUpDialog.vue')),
   AgentGuideDialog: lazy(() => import('./dialogs/AgentGuideDialog.vue')),
@@ -88,7 +87,6 @@ export const dialogs = {
   AcceptInvitesDialog: lazy(() => import('./dialogs/AcceptInvitesDialog.vue')),
   WelcomeDialog: lazy(() => import('./dialogs/WelcomeDialog.vue')),
   CopyToolDialog: lazy(() => import('./dialogs/CopyToolDialog.vue')),
-  ImportSkillDialog: lazy(() => import('./dialogs/ImportSkillDialog.vue')),
   RequestToolDialog: lazy(() => import('./dialogs/RequestToolDialog.vue')),
   ShareDialog: lazy(() => import('./dialogs/ShareDialog.vue')),
   RecipeDialog: lazy(() => import('./dialogs/RecipeDialog.vue')),
@@ -139,7 +137,7 @@ export function prefetchAfterBoot(vm: Dashboard) {
     const member = vm.authed && !vm.publicCatalog
     const views: View[] = member
       ? ['start', 'catalog', 'connections', 'tools', 'activity', 'orgs', 'platform', 'provider', 'detail', 'secrets',
-         'resources', 'referrals', 'hub', 'run', ...(vm.isAdmin ? ['admin' as const] : [])]
+         'resources', 'referrals', 'hub', 'run']
       : ['catalog', 'platform']
     const queue: Lazy[] = [...views.map(v => pages[v]), ...(member ? Object.values(dialogs) : [])]
     for (const component of queue) { await idle(); await prefetch(component) }

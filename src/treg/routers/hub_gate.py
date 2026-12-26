@@ -14,12 +14,12 @@ from fastapi import HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import hub as hub_app
+from ..application.catalog_reader import CatalogReader
 from ..config import get_settings
 
 
 # Who a credential is, remembered briefly: while a list limits the hub, every open request that
-# carries a key asks, and each answer costs 3 to 5 database reads (review after the deploy,
-# 2026-09-26: catalog search had cost none). Only visibility rides on it, never access: a revoked
+# carries a key asks, and each answer costs several database reads. Only visibility rides on it, never access: a revoked
 # key still fails every route that checks it.
 _READER_TTL_S = 60.0
 _READER_MAX = 2048
@@ -46,25 +46,25 @@ def remember(key: str, who: tuple[str | None, str | None]) -> None:
 
 
 async def reader(request: Request, db: AsyncSession) -> tuple[str | None, str | None]:
-    """(team slug, sign-in email) of the request's reader, or (None, None). Resolved only while a
-    list limits the hub: with no list the answer never changes what the reader sees."""
+    """(team slug, sign-in email) of the request's reader, or (None, None)."""
+    return await reader_of(CatalogReader.of_headers(request.headers, request.cookies), db)
+
+
+async def reader_of(who_reads: CatalogReader, db: AsyncSession) -> tuple[str | None, str | None]:
+    """(team slug, sign-in email) of `who_reads`, or (None, None). Resolved only while a list
+    limits the hub: with no list the answer never changes what the reader sees."""
     s = get_settings()
     if not s.hub_enabled or not s.hub_limited:
         return None, None
-    token = request.headers.get("x-treg-token", "")
-    auth = request.headers.get("authorization", "")
-    if not token and auth.lower().startswith("bearer "):
-        token = auth[7:].strip()
-    cookie = request.cookies.get("treg_session", "")
+    token, cookie, org = who_reads.credential, who_reads.session, who_reads.org
     if not token and not cookie:
         return None, None
-    org = request.headers.get("x-treg-org", "")
     key = _reader_key("http", token, cookie, org)
     if (hit := remembered(key)) is not None:
         return hit
     from ..domain.identity.access import require_member
     try:
-        caller = await require_member(request, x_treg_token=token, x_treg_org=org, treg_session=cookie, db=db)
+        caller = await require_member(None, x_treg_token=token, x_treg_org=org, treg_session=cookie, db=db)
     except HTTPException:
         caller = None
     who = ((caller.org.slug if caller.org is not None else None), caller.email) if caller is not None else (None, None)

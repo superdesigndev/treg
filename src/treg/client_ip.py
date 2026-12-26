@@ -14,16 +14,19 @@ from __future__ import annotations
 
 import ipaddress
 import logging
+import re
 import time
 from collections.abc import Mapping
+from functools import lru_cache
 
 from .config import get_settings
 
 log = logging.getLogger("treg")
 _MISSING_LOG_EVERY_S = 60.0
-_last_missing_log = 0.0
+_last_missing_log = float("-inf")
 _shape_reported = False
 _EDGE_HEADERS = ("cf-connecting-ip", "true-client-ip", "x-real-ip", "forwarded")
+_ASN = re.compile(r"[0-9]{1,10}")
 
 
 def _report_shape(lower: Mapping[str, str]) -> None:
@@ -80,17 +83,45 @@ def from_headers(headers: Mapping[str, str], peer: str | None) -> str:
     return _ip(peer) or (peer or "?")
 
 
+@lru_cache(maxsize=8)
+def exempt_networks(spec: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    """The networks a comma-separated `TREG_RATE_LIMIT_EXEMPT_IPS` names; a bare address is a
+    one-host network. ValueError on anything else."""
+    return tuple(ipaddress.ip_network(part.strip(), strict=False)
+                 for part in spec.split(",") if part.strip())
+
+
+def exempt(ip: str) -> bool:
+    """True when the deployment exempts this address from per-IP rate windows."""
+    nets = exempt_networks(get_settings().rate_limit_exempt_ips)
+    if not nets:
+        return False
+    addr = _ip(ip)
+    return addr is not None and any(ipaddress.ip_address(addr) in net for net in nets)
+
+
 def of(request) -> str:
     """The client address of a Starlette/FastAPI request."""
     return from_headers(request.headers, request.client.host if request.client else None)
 
 
-def forwarding_headers(ip: str) -> dict[str, str]:
-    """Headers that make an in-process relay (MCP -> API) resolve to `ip` under the same rules."""
-    if not _ip(ip):
-        return {}
-    headers = {"X-Forwarded-For": ", ".join([ip] * max(1, get_settings().trusted_proxy_hops))}
-    name = get_settings().client_ip_header.strip()
-    if name:
-        headers[name] = ip
-    return headers
+def edge_headers() -> frozenset[str]:
+    """The headers only the edge sets, as configured and lowercased: `TREG_CLIENT_IP_HEADER` and
+    `TREG_CLIENT_ASN_HEADER`. They describe the caller to treg and never go on to another service."""
+    s = get_settings()
+    return frozenset({s.client_ip_header.strip().lower(), s.client_asn_header.strip().lower()} - {""})
+
+
+def asn_of(headers: Mapping[str, str]) -> str:
+    """The client's autonomous system number from `TREG_CLIENT_ASN_HEADER`; "" when that is unset,
+    absent or not digits."""
+    name = get_settings().client_asn_header.strip().lower()
+    value = next((v for k, v in headers.items() if k.lower() == name), "").strip() if name else ""
+    return value if _ASN.fullmatch(value) else ""
+
+
+# What the main service sets on a sponsored forward, and the sponsored service trusts only with the
+# secret (routers/sponsored.py): never a caller's to send.
+SPONSORED_FORWARD_HEADER = "X-Treg-Sponsored-Forward"
+FORWARDED_IP_HEADER = "X-Treg-Client-Ip"
+FORWARDED_ASN_HEADER = "X-Treg-Client-Asn"

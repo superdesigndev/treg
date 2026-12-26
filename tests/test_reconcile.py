@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from conftest import make_upstream
+from conftest import make_upstream, verified_signup, seed_teams
 
 from treg import reconcile
 from treg.api import app
@@ -48,6 +48,7 @@ async def c(monkeypatch):
 
 async def _calls(rows: list[dict]) -> None:
     """Seed marketplace telemetry rows. Defaults are a platform-tier dataforseo call."""
+    await seed_teams(*{r.get("org_id", 1) for r in rows})
     async with session_maker() as db:
         for i, r in enumerate(rows):
             db.add(CallRecord(
@@ -64,6 +65,7 @@ async def _calls(rows: list[dict]) -> None:
 
 async def _settles(rows: list[dict]) -> None:
     """Seed settle ledger entries. `amount` is the POSITIVE charge; the column is signed negative."""
+    await seed_teams(*{r.get("org_id", 1) for r in rows})
     async with session_maker() as db:
         for i, r in enumerate(rows):
             db.add(LedgerEntry(
@@ -178,6 +180,16 @@ async def test_spend_backs_the_margin_out_of_the_charge(c: AsyncClient, monkeypa
     get_settings.cache_clear()
 
 
+async def test_spend_backs_a_tenth_margin_out_to_the_micro(c: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_MARGIN", "0.1")
+    get_settings.cache_clear()
+    await _settles([{"amount": 1100}])
+    async with session_maker() as db:
+        out = await reconcile.provider_spend(db, _since())
+    assert out["providers"][0]["provider_cost_est_micro"] == 1000
+    get_settings.cache_clear()
+
+
 # ---- repeat rate -------------------------------------------------------------------------------
 async def test_repeat_rate_counts_distinct_params(c: AsyncClient):
     await _calls([
@@ -212,7 +224,7 @@ async def test_repeat_rate_top_repeated_only_lists_actual_repeats(c: AsyncClient
 # ---- the endpoints + their gate ----------------------------------------------------------------
 @pytest.mark.parametrize("report", ["drift", "spend", "repeats"])
 async def test_reconcile_endpoints_require_superadmin(c: AsyncClient, report: str):
-    u = (await c.post("/users", json={"email": "orgadmin@x.dev"})).json()  # owner of their own org
+    u = (await verified_signup(c, json={"email": "orgadmin@x.dev"})).json()  # owner of their own org
     assert (await c.get(f"/admin/reconcile/{report}", headers=_h(u["token"]))).status_code == 403
     assert (await c.get(f"/admin/reconcile/{report}")).status_code == 401
     r = await c.get(f"/admin/reconcile/{report}", headers=_a())
@@ -241,8 +253,7 @@ async def test_window_start_is_clamped(c: AsyncClient):
 # ---- shared-plan recovery (the monthly review's input) -----------------------------------------
 async def test_recovery_over_recovered_says_lower(c: AsyncClient):
     """Collected far above the (window-scaled) fee: the report must say so and suggest the rate at
-    which the MEASURED volume breaks even (fee ÷ calls) — the review rule from
-    docs/SHARED-PLAN-PRICING-PLAN.md applied mechanically.
+    which the MEASURED volume breaks even (fee ÷ calls) — the review rule applied mechanically.
 
     The fixture window is ONE day, so the monthly fee scales to 1/30 before comparison. The first
     version of this test assumed 30 days and failed against a correct report; the expectation now

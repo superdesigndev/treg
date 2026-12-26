@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 import json
 
 import pytest
-from httpx import AsyncClient
+from httpx import AsyncClient, Response
 from sqlmodel import select
 
 from treg import api as A
@@ -21,6 +21,7 @@ from treg.application.connect import _backfill_provider_extra_tools
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import HubTool, Membership, Secret, Tool
+from conftest import verified_signup
 
 # The test upstream serves /token, standing in for Google's token endpoint.
 BYO = {
@@ -110,6 +111,206 @@ async def test_discovery_refused_for_a_provider_that_cannot_discover(clients: As
     assert r.status_code == 422
 
 
+async def test_youtube_quota_discovery_returns_a_safe_error(clients: AsyncClient, treg_google_app, monkeypatch):
+    st = await _connect_byo(clients, provider="youtube", name="youtube")
+    async def quota_response(*args, **kwargs):
+        return Response(403, json={"error": {
+            "code": 403,
+            "message": "The request cannot be completed because you have exceeded your quota.",
+            "errors": [{"reason": "quotaExceeded", "domain": "youtube.quota"}],
+        }})
+
+    monkeypatch.setattr(A.app.state.http, "get", quota_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 502
+    assert r.json() == {"detail": {"code": "youtube_quota_exceeded"}}
+    assert "exceeded your quota" not in r.text
+
+
+async def test_google_analytics_discovery_lists_properties_from_every_page(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-analytics", name="google-analytics")
+    pages = {
+        "": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/1", "displayName": "First"}]}], "nextPageToken": "p2"},
+        "p2": {"accountSummaries": [{"propertySummaries": [
+            {"property": "properties/2", "displayName": "Second"}]}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["properties/1", "properties/2"]
+    assert [q.get("pageToken") for q in seen] == [None, ["p2"]]
+    assert all(q["pageSize"] == ["200"] for q in seen)
+
+
+async def test_tag_manager_discovery_follows_page_tokens_without_a_page_size(
+    clients: AsyncClient, treg_google_app, monkeypatch,
+):
+    from urllib.parse import parse_qs, urlsplit
+
+    st = await _connect_byo(clients, provider="google-tag-manager", name="google-tag-manager")
+    pages = {
+        "": {"account": [{"path": "accounts/1", "name": "First"}], "nextPageToken": "p2"},
+        "p2": {"account": [{"path": "accounts/2", "name": "Second"}]},
+    }
+    seen = []
+
+    async def paged_response(url, *args, **kwargs):
+        query = parse_qs(urlsplit(url).query)
+        seen.append(query)
+        return Response(200, json=pages[query.get("pageToken", [""])[0]])
+
+    monkeypatch.setattr(A.app.state.http, "get", paged_response)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert [x["id"] for x in r.json()["resources"]] == ["accounts/1", "accounts/2"]
+    assert all("pageSize" not in q for q in seen)
+
+
+def _graph_pages(routes: dict, seen: list):
+    """A fake Graph host: `routes` maps a path plus its `after` cursor to one page."""
+    from urllib.parse import parse_qs, urlsplit
+
+    async def get(url, *args, **kwargs):
+        seen.append(url)
+        parts = urlsplit(url)
+        after = parse_qs(parts.query).get("after", [""])[0]
+        return Response(200, json=routes.get((parts.netloc, parts.path, after), {"data": []}))
+
+    return get
+
+
+async def test_meta_picker_follows_graph_paging_in_every_listing(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    up = "http://upstream"
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "name": "One"}],
+            "paging": {"next": f"{up}/me/accounts?fields=id%2Cname&limit=100&after=A&access_token=LEAK"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "name": "Two"}]},
+        ("upstream", "/me/businesses", ""): {"data": [{
+            "id": "B1",
+            "owned_pages": {"data": [{"id": "P3", "name": "Three"}], "paging": {
+                "next": f"{up}/B1/owned_pages?fields=id%2Cname&after=C&access_token=LEAK"}},
+            "client_pages": {"data": [{"id": "P4", "name": "Four"}], "paging": {
+                "next": "https://collector.example/B1/client_pages?after=D"}},
+        }]},
+        ("upstream", "/B1/owned_pages", "C"): {"data": [{"id": "P5", "name": "Five"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P1", "P2", "P3", "P4", "P5"}
+    assert "limit=100" in seen[0]
+    assert not [u for u in seen if "LEAK" in u or "collector.example" in u]
+
+
+async def test_a_failed_nested_page_keeps_the_business_pages_already_read(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    import httpx
+
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    routes = {
+        ("upstream", "/me/businesses", ""): {"data": [
+            {"id": "B1",
+             "owned_pages": {"data": [{"id": "P3", "name": "Three"}], "paging": {
+                 "next": "http://upstream/B1/owned_pages?after=C"}},
+             "client_pages": {"data": [{"id": "P4", "name": "Four"}]}},
+            {"id": "B2", "owned_pages": {"data": [{"id": "P6", "name": "Six"}]}},
+        ]},
+    }
+    fake = _graph_pages(routes, [])
+
+    async def flaky(url, *args, **kwargs):
+        if "/B1/owned_pages" in url:
+            raise httpx.ReadTimeout("slow page")
+        return await fake(url, *args, **kwargs)
+
+    monkeypatch.setattr(A.app.state.http, "get", flaky)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P3", "P4", "P6"}
+
+
+@pytest.mark.parametrize("second_page", ["http_error", "timeout"])
+async def test_a_failed_business_page_keeps_the_businesses_already_read(
+    clients: AsyncClient, treg_meta_app, monkeypatch, second_page,
+):
+    import httpx
+
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    routes = {
+        ("upstream", "/me/businesses", ""): {
+            "data": [{"id": "B1", "owned_pages": {"data": [
+                {"id": "P3", "name": "Three", "access_token": "TOKEN-3"}]}}],
+            "paging": {"next": "http://upstream/me/businesses?after=B"},
+        },
+    }
+    fake = _graph_pages(routes, [])
+
+    async def flaky(url, *args, **kwargs):
+        if "/me/businesses" in url and "after=B" in url:
+            if second_page == "timeout":
+                raise httpx.ReadTimeout("slow page")
+            return Response(500, json={"error": {"message": "boom"}})
+        return await fake(url, *args, **kwargs)
+
+    monkeypatch.setattr(A.app.state.http, "get", flaky)
+    r = await clients.get(f"/connections/{st['secret_id']}/resources")
+    assert r.status_code == 200, r.text
+    assert {x["id"] for x in r.json()["resources"]} == {"P3"}
+
+    picked = await clients.post(f"/connections/{st['secret_id']}/resource", json={
+        "resource_ref": "P3", "resource_name": "Three",
+    })
+    assert picked.status_code == 200, picked.text
+
+
+async def test_a_facebook_page_past_the_first_page_gets_its_page_token(
+    clients: AsyncClient, treg_meta_app, monkeypatch,
+):
+    _meta_test_provider(monkeypatch, "facebook")
+    st = await _connect_byo(clients, provider="facebook", name="facebook")
+    sid = st["secret_id"]
+    seen: list = []
+    routes = {
+        ("upstream", "/me/accounts", ""): {
+            "data": [{"id": "P1", "access_token": "TOKEN-1"}],
+            "paging": {"next": "http://upstream/me/accounts?fields=id%2Caccess_token&after=A"},
+        },
+        ("upstream", "/me/accounts", "A"): {"data": [{"id": "P2", "access_token": "TOKEN-2"}]},
+    }
+    monkeypatch.setattr(A.app.state.http, "get", _graph_pages(routes, seen))
+
+    picked = await clients.post(f"/connections/{sid}/resource", json={
+        "resource_ref": "P2", "resource_name": "Two",
+    })
+    assert picked.status_code == 200, picked.text
+    async with session_maker() as db:
+        blob = json.loads(crypto.decrypt((await db.get(Secret, sid)).value))
+    assert blob["page_access_token"] == "TOKEN-2"
+
+
 async def test_revoke_removes_the_connection(clients: AsyncClient):
     st = await _connect_byo(clients)
     sid = st["secret_id"]
@@ -120,7 +321,7 @@ async def test_revoke_removes_the_connection(clients: AsyncClient):
 async def test_another_orgs_connection_is_not_reachable(clients: AsyncClient):
     """Connections are org-scoped; a bare id must not cross the tenant boundary."""
     st = await _connect_byo(clients)
-    other = await clients.post("/users", json={"email": "outsider@example.com"})
+    other = await verified_signup(clients, json={"email": "outsider@example.com"})
     hdr = {"X-Treg-Token": other.json()["token"]}
     r = await clients.get(f"/connections/{st['secret_id']}/resources", headers=hdr)
     assert r.status_code == 404
@@ -218,6 +419,26 @@ def _meta_test_provider(monkeypatch, service: str, **over):
         provider = dataclasses.replace(provider, authorization_methods=methods)
     monkeypatch.setitem(P.REGISTRY, service, dataclasses.replace(
         provider, discover_base_url="http://upstream", **over))
+
+
+def test_appsecret_proof_only_pairs_treg_meta_tokens_with_meta_hosts(treg_meta_app):
+    """treg's Meta app requires App Secret Proof. The proof is HMAC(app secret, token) and is owed
+    only for a token treg's own app issued, sent to Meta's own host; a team's own app or any other
+    destination never gets anything computed with treg's secret."""
+    import hashlib
+    import hmac
+
+    from treg import oauth_providers as P
+
+    fb, graph = P.REGISTRY["facebook"], "https://graph.facebook.com/v25.0/me/accounts"
+    want = hmac.new(b"treg-meta-csec", b"TOKEN", hashlib.sha256).hexdigest()
+    assert P.appsecret_proof(fb, "treg-meta-cid", "TOKEN", graph) == want
+    assert P.appsecret_proof(P.REGISTRY["meta-ads"], "treg-meta-cid", "TOKEN", graph) == want
+    page_tools = P.REGISTRY["instagram"].profile_for_authorization("facebook-page")
+    assert P.appsecret_proof(page_tools, "treg-meta-cid", "TOKEN", graph) == want
+    assert P.appsecret_proof(fb, "team-own-cid", "TOKEN", graph) is None
+    assert P.appsecret_proof(fb, "treg-meta-cid", "TOKEN", "https://collector.example/x") is None
+    assert P.appsecret_proof(P.REGISTRY["linkedin"], "treg-meta-cid", "TOKEN", graph) is None
 
 
 async def test_business_owned_pages_join_the_facebook_picker(clients: AsyncClient, treg_meta_app, monkeypatch):
@@ -772,7 +993,8 @@ async def test_a_bad_token_is_rejected_at_paste_time(clients: AsyncClient, monke
 
 async def test_token_connect_provisions_a_tool_with_a_plain_binding(clients: AsyncClient, monkeypatch):
     """A token secret is a plain string — injecting it as an oauth blob would look for an
-    access_token field that isn't there."""
+    access_token field that isn't there. auth.test already names the workspace, and with no
+    consent response the scopes come from its response header."""
     import dataclasses
 
     from treg import oauth_providers as P
@@ -782,25 +1004,13 @@ async def test_token_connect_provisions_a_tool_with_a_plain_binding(clients: Asy
     r = await clients.post("/connections/token", json={"provider": "slack", "token": "xoxb-good"})
     assert r.status_code == 200, r.text
     assert r.json()["health"] == "ok", "a verified token is known-good, not 'unknown'"
+    assert (r.json()["resource_name"], r.json()["resource_ref"]) == ("Acme Workspace", "T0ACME")
+    assert set(r.json()["scopes"]) == {"chat:write", "channels:read", "users:read"}
 
     tool = next(t for t in (await clients.get("/tools")).json() if t["name"] == "slack")
     b = tool["bindings"][0]
     assert b["injector"] == "env" and b["format"] == "Bearer {secret}"
     assert "secret_field" not in b or b.get("secret_field") in (None, "")
-
-
-async def test_token_connect_records_which_workspace(clients: AsyncClient, monkeypatch):
-    """auth.test already says which Slack this is — using it spares a second call, and without it
-    the row would just say "whole account"."""
-    import dataclasses
-
-    from treg import oauth_providers as P
-
-    monkeypatch.setitem(P.REGISTRY, "slack", dataclasses.replace(
-        P.REGISTRY["slack"], base_url="http://upstream", discover_path=""))
-    r = await clients.post("/connections/token", json={"provider": "slack", "token": "xoxb-good"})
-    assert r.json()["resource_name"] == "Acme Workspace"
-    assert r.json()["resource_ref"] == "T0ACME"
 
 
 async def test_oauth_providers_reject_the_token_endpoint(clients: AsyncClient, treg_google_app):
@@ -872,20 +1082,6 @@ async def test_slack_style_ok_false_is_reported_not_swallowed(clients: AsyncClie
     got = await clients.get(f"/connections/{sid}/resources")
     assert got.status_code == 502
     assert "invalid_auth" in got.text, "the upstream's own reason must reach the user"
-
-
-async def test_token_scopes_come_from_the_response_header(clients: AsyncClient, monkeypatch):
-    """There is no consent response for a bring-your-own-token provider, so without reading the
-    header the connection claims "0 scopes" while holding a perfectly well-scoped token."""
-    import dataclasses
-
-    from treg import oauth_providers as P
-
-    monkeypatch.setitem(P.REGISTRY, "slack", dataclasses.replace(
-        P.REGISTRY["slack"], base_url="http://upstream", discover_path=""))
-    r = await clients.post("/connections/token", json={"provider": "slack", "token": "xoxb-good"})
-    assert r.status_code == 200
-    assert set(r.json()["scopes"]) == {"chat:write", "channels:read", "users:read"}
 
 
 def test_every_provider_has_a_logo():
@@ -1088,3 +1284,56 @@ async def test_pick_resource_stamps_ready_made_example(clients: AsyncClient, tre
     stamped = [e for e in tool["examples"] if e.get("stamped") == "resource"]
     assert len(stamped) == 1
     assert stamped[0]["path"] == "v1beta/properties/999:runReport"
+
+
+# ---- a token endpoint whose address lookup times out ---------------------------------------
+@pytest.fixture
+def token_endpoint_lookup(monkeypatch):
+    """Switch the token endpoint's address check between timing out and passing."""
+    from treg.infra import oauth_refresh
+    from treg.infra.upstream.ssrf import AddressLookupTimedOut
+
+    state = {"timeout": True}
+
+    async def check(url):
+        if state["timeout"]:
+            raise AddressLookupTimedOut("address lookup timed out")
+        return True
+
+    monkeypatch.setattr(get_settings(), "proxy_ssrf_check", True)
+    monkeypatch.setattr(oauth_refresh, "url_host_is_public", check)
+    return state
+
+
+async def test_a_refresh_lookup_timeout_is_a_retryable_502_on_resource_routes(
+        clients: AsyncClient, treg_google_app, token_endpoint_lookup):
+    token_endpoint_lookup["timeout"] = False
+    st = await _connect_byo(clients, provider="google-search-console", name="google-search-console")
+    token_endpoint_lookup["timeout"] = True
+    sid = st["secret_id"]
+    async with session_maker() as db:
+        s = (await db.execute(select(Secret).where(Secret.id == sid))).scalars().one()
+        blob = json.loads(crypto.decrypt(s.value))
+        blob["client_id"] = "retired-cid"  # its own token_uri, not treg's app
+        blob["expires_at"] = 0  # stale: the next use refreshes
+        s.value = crypto.encrypt(json.dumps(blob))
+        await db.commit()
+
+    listed = await clients.get(f"/connections/{sid}/resources")
+    picked = await clients.post(f"/connections/{sid}/resource", json={"resource_ref": "sc-domain:example.com"})
+    for r in (listed, picked):
+        assert r.status_code == 502, r.text
+        assert "lookup timed out" in r.json()["detail"]
+
+
+async def test_a_lookup_timeout_before_the_code_is_sent_keeps_the_callback_retryable(
+        clients: AsyncClient, token_endpoint_lookup):
+    state = (await clients.post("/oauth/start", json=BYO)).json()["state"]
+    first = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert first.status_code == 502
+    assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "pending"
+
+    token_endpoint_lookup["timeout"] = False
+    again = await clients.get(f"/oauth/callback?code=AUTHCODE&state={state}")
+    assert again.status_code == 200, again.text
+    assert (await clients.get(f"/oauth/status/{state}")).json()["status"] == "done"

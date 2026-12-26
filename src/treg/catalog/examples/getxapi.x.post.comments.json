@@ -1,0 +1,132 @@
+{
+  "tweetId": "20",
+  "reply_count": 36,
+  "has_more": true,
+  "next_cursor": "DAAKCgABHZHCt1E__pULAAIAAAGoRW1QQzZ3QUFBZlEvZ0dKTjB2R3AvQUFBQUNVZFp0dWp6TmVRSFIxa0xlbWpHaEVjSFdTalhvblhZUzRkWk5CZUxGZUE4UjFsQytUMUdqQklIV1F4cnJ2YkFQQWRaR1BKakZZeHJCMWt3OCtCR3ZHbUhXUTI3OGNiUUlNZFkvSFc3bG94d3gxazE1NTRHd0hrSFdSaUVCTWJ3SDRkWkJlV1cxcGh5QjF4dy80NFcxQ0RIV1FWNWR1YVFja2RaQStNeFJwd1B4MVdQSHVCbGhIYUhXUkI5YlVXOGNZZFpKT2RjdHF3M0Ixa1JFbEhGNUcxQUFBQUFBQUFBQlFkWStta3oxZWhwUjFrTU1WUVdvRDFIV1FqTXcyYUlaRWRaRFZxZFJkd1F4MWtqRmpsbTVCOEhXUUt2Mm9iSU1RZFpHUGJUVmZBMVIxa3FiNkYxaEJhSFdQeElyR2FVRFlkWkZxV2xC… [623 chars total]",
+  "replies": [
+    {
+      "type": "tweet",
+      "id": "2117814651073478687",
+      "url": "https://x.com/HRB_Q8/status/2117814651073478687",
+      "twitterUrl": "https://twitter.com/HRB_Q8/status/2117814651073478687",
+      "text": "@jack Hello, you oldest of tweeters.🚬",
+      "source": null,
+      "retweetCount": 10,
+      "replyCount": 3,
+      "likeCount": 1823,
+      "quoteCount": 6,
+      "viewCount": 229251,
+      "createdAt": "Wed Nov 04 03:02:14 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 9,
+      "isReply": true,
+      "inReplyToId": "20",
+      "conversationId": "20",
+      "media": [],
+      "entities": {
+        "hashtags": [],
+        "symbols": [],
+        "timestamps": [],
+        "urls": [],
+        "user_mentions": [
+          {
+            "id_str": "12",
+            "indices": [
+              0,
+              5
+            ],
+            "name": "jack",
+            "screen_name": "jack"
+          }
+        ],
+        "media": []
+      },
+      "card": null,
+      "poll": null,
+      "inReplyToUserId": "12",
+      "author": {
+        "type": "user",
+        "userName": "HRB_Q8",
+        "url": "https://x.com/HRB_Q8",
+        "id": "757078832",
+        "name": "ابو فيصل الحربي",
+        "isVerified": false,
+        "isBlueVerified": true,
+        "profilePicture": "https://pbs.twimg.com/profile_images/2114582759788171264/wg99f0Gc_normal.jpg",
+        "coverPicture": "https://pbs.twimg.com/profile_banners/757078832/1792990802",
+        "description": "حين يكون المستهدف وطن \nيصبح الحياد \" خيانة \" \nوالصمت \" تواطئ \"🇸🇦🇰🇼",
+        "location": "الجهراء, دولة الكويت",
+        "followers": 851456,
+        "following": 795036,
+        "tweets": 35831,
+        "listed": 299,
+        "createdAt": "Tue Aug 14 12:36:31 +0000 2012",
+        "canDm": true,
+        "website": null,
+        "protected": false,
+        "favouritesCount": 13390
+      },
+      "retweeted_tweet": null,
+      "display_text_range": [
+        6,
+        37
+      ],
+      "inReplyToUsername": "jack",
+      "quoted_tweet": null
+    },
+    {
+      "type": "tweet",
+      "id": "2117876456118251587",
+      "url": "https://x.com/example_user/status/2117876456118251587",
+      "twitterUrl": "https://x.com/example_user/status/2117876456118251587",
+      "text": "An example reply.",
+      "source": null,
+      "retweetCount": 1,
+      "replyCount": 1,
+      "likeCount": 304,
+      "quoteCount": 0,
+      "viewCount": 84546,
+      "createdAt": "Wed Nov 04 07:07:50 +0000 2026",
+      "lang": "en",
+      "bookmarkCount": 6,
+      "isReply": true,
+      "inReplyToId": "20",
+      "conversationId": "20",
+      "media": [],
+      "entities": {},
+      "card": null,
+      "poll": null,
+      "inReplyToUserId": "12",
+      "author": {
+        "type": "user",
+        "userName": "example_user_2",
+        "url": "https://x.com/example_user_2",
+        "id": "1000000002",
+        "name": "Example User 2",
+        "isVerified": false,
+        "isBlueVerified": false,
+        "profilePicture": "https://pbs.twimg.com/profile_images/example_400x400.jpg",
+        "coverPicture": null,
+        "description": "",
+        "location": "",
+        "followers": 2856,
+        "following": 1090,
+        "tweets": 22037,
+        "listed": 17,
+        "createdAt": "Thu Jul 04 12:07:56 +0000 2013",
+        "canDm": true,
+        "website": null,
+        "protected": false,
+        "favouritesCount": 8552
+      },
+      "retweeted_tweet": null,
+      "display_text_range": [
+        6,
+        14
+      ],
+      "inReplyToUsername": "jack",
+      "quoted_tweet": null
+    },
+    "… 34 more item(s) truncated"
+  ]
+}

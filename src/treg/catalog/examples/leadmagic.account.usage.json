@@ -1,8 +1,8 @@
 {
-  "credits": 1979.15,
+  "credits": 100.0,
   "is_frozen": false,
-  "credits_frozen": 0,
-  "credits_liquid": 1979.15,
+  "credits_frozen": 100,
+  "credits_liquid": 100.0,
   "credit_freeze_message": null,
   "credit_freeze_plan_hint": null
 }

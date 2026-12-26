@@ -3,13 +3,9 @@ source:
   docs: https://docs.apollo.io/reference/
   openapi: null # Apollo publishes reference docs (readme.io) but no fetchable OpenAPI document
   curated: 2026-07-28
-# UNVERIFIED — no credential available at curation time; every path, parameter and price below is
-# transcribed from Apollo's official reference docs 2026-07-28. Nothing here has been called.
-#
 # PARAMETER LOCATION TRAP — the single biggest first-call failure on this provider. Apollo puts
-# almost everything in the QUERY STRING, even on POST. Of the six endpoints below, exactly one has a
-# JSON body: the `details` array on /people/bulk_match. Everything else — including both POST search
-# endpoints — takes query params, with arrays written in `field[]=value` form.
+# most search and person-match parameters in the QUERY STRING, even on POST. Bulk person matching
+# and validation instead take JSON bodies. Search arrays use `field[]=value` query pairs.
 #
 # PATH TRAP: people search is POST /mixed_people/api_search. The older /mixed_people/search is the
 # in-app search route and answers 403 on API/Basic plans; several integrators published deprecation
@@ -21,7 +17,8 @@ source:
 #   1. Enrichment charges only when credit-consuming data comes BACK. A miss costs 0.
 #   2. A mobile phone is eight times the price of an email: 1 credit for demographics or an email,
 #      +8 if a mobile is returned, hence Apollo's own "1-9 credits per person". `reveal_phone_number`
-#      is therefore the expensive switch, it defaults to false, and treg leaves it off.
+#      is therefore the expensive switch. The ordinary enrichment tool leaves it off on treg's key;
+#      the dedicated phone-finding tool fixes it on with a separate hold.
 #   3. The two searches are priced DIFFERENTLY from each other: people search is free (and returns
 #      no contact details at all), while company search costs 1 credit per PAGE. Do not assume
 #      "search is free" as a blanket rule here.
@@ -39,7 +36,6 @@ endpoints:
     test_request: {"queryParams": {"email": "patrick@stripe.com"}}
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/match
@@ -57,23 +53,222 @@ endpoints:
         linkedin_url: {type: string, required: false, example: "http://www.linkedin.com/in/tim-cook"}
         id: {type: string, required: false, note: "Apollo person id from a previous search"}
         reveal_personal_emails: {type: boolean, required: false, note: "unlocks personal emails; default false", example: false}
-        reveal_phone_number: {type: boolean, required: false, note: "OWN KEY ONLY: refused on treg's shared key. Adds 8 CREDITS when a mobile is found. The number is returned ASYNCHRONOUSLY to webhook_url, not inline, so webhook_url becomes required; default false", example: false}
-        run_waterfall_email: {type: boolean, required: false, note: "OWN KEY ONLY: refused on treg's shared key. Fall through to third-party vendors when Apollo's own data misses; some vendors bill even on a miss; default false"}
-        run_waterfall_phone: {type: boolean, required: false, note: "OWN KEY ONLY: refused on treg's shared key. As run_waterfall_email, for phone numbers; default false"}
-        webhook_url: {type: string, required: false, note: "OWN KEY ONLY: refused on treg's shared key. REQUIRED when reveal_phone_number is true"}
+        reveal_phone_number: {type: boolean, required: false, note: "OWN KEY ONLY: true is refused on treg's shared key (false, the default, is accepted, as is omitting it). Adds 8 credits when a mobile is found. The number arrives asynchronously by webhook_url or poll_only; default false", example: false}
+        run_waterfall_email: {type: boolean, required: false, note: "OWN KEY ONLY: true is refused on treg's shared key (false, the default, is accepted). Fall through to third-party vendors when Apollo's own data misses; some vendors bill even on a miss; default false"}
+        run_waterfall_phone: {type: boolean, required: false, note: "OWN KEY ONLY: true is refused on treg's shared key (false, the default, is accepted). As run_waterfall_email, for phone numbers; default false"}
+        webhook_url: {type: string, required: false, note: "OWN KEY ONLY: refused on treg's shared key. Use this or poll_only when reveal_phone_number is true"}
       note: "POST, but every parameter rides in the QUERY STRING — there is no JSON body. Supply the strongest identifier you have: email > linkedin_url > name + domain. A request with none of them cannot match"
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 'Metered at the 1-credit baseline treg calls with: reveal_phone_number and reveal_personal_emails both default false, so a default enrich consumes 1 credit for demographics or an email, charged only when credit-consuming data comes back (no match, no charge) — the same documented Basic-plan rate (fx.yaml credit_rates_usd.apollo) as apollo.companies.enrich. The phone reveal (+8 per mobile, returned async to webhook_url) and the waterfalls (whose vendors may bill even on a miss) are refused on treg''s shared key, so this rate covers every shared-key call. A no-match answers 200 with a person stub at match_confidence none; it is free unless it carries an email.'
+    provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
       checked: '2026-08-13'
       confidence: documented
-      note: 'Metered at the 1-credit baseline treg calls with: reveal_phone_number and reveal_personal_emails both default false, so a default enrich consumes 1 credit for demographics or an email, charged only when credit-consuming data comes back (no match, no charge) — the same documented Basic-plan rate (fx.yaml credit_rates_usd.apollo) as apollo.companies.enrich. The phone reveal (+8 per mobile, returned async to webhook_url) and the waterfalls (whose vendors may bill even on a miss) are refused on treg''s shared key, so this rate covers every shared-key call. A no-match answers 200 with a person stub at match_confidence none; it is free unless it carries an email.'
+    platform_check: {plugin: apollo.no_webhook_options}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss:
+      when:
+        - any: [{path: response.person.match_confidence, op: absent}, {path: response.person.match_confidence, op: empty}, {path: response.person.match_confidence, op: equals, value: none}]
+        - {any: [{path: response.person.email, op: absent}, {path: response.person.email, op: empty}]}
     docs_url: https://docs.apollo.io/reference/people-enrichment
+
+  - id: apollo.people.phone.find
+    added: '2026-11-20'
+    domain: contacts
+    capability: people.phone.find
+    scope: any_account
+    method: POST
+    path: /people/match
+    strict_query: true
+    cache: forbidden
+    async:
+      id_from: request_id_str
+      poll:
+        endpoint: apollo.people.phone.result
+        param: {in: pathParams, name: request_id}
+      status:
+        path: webhook_result.status
+        success: [success]
+      result: {path: webhook_result.people}
+      interval: 10
+      max_age: 600
+      pending_response: {status: 404, path: error_code, equals: result_pending}
+      # For skipped or not_attempted, Apollo did not create a phone lookup (phone_enrichment.message
+      # says why). The request_id_str beside them names nothing to poll, so the submission is the
+      # answer, a miss.
+      answered_on_submission: {path: phone_enrichment.status, in: [not_attempted, skipped]}
+    name: Find a person's phone numbers with Apollo
+    summary: Retrieve available phone numbers and their types for one person.
+    input:
+      queryParams:
+        email: {type: string, required: false, example: "tim@apple.com"}
+        linkedin_url: {type: string, required: false, example: "https://www.linkedin.com/in/tim-cook"}
+        name: {type: string, required: false, example: "Tim Cook"}
+        domain: {type: string, required: false, example: "apple.com"}
+        reveal_phone_number: {type: boolean, required: true, enum: [true], example: true}
+        poll_only: {type: boolean, required: true, enum: [true], example: true}
+      note: "Send an email, LinkedIn URL or name plus employer domain. Apollo returns a request_id_str when phone_enrichment.status is pending; poll the linked result tool. For skipped or not_attempted, Apollo did not create a phone lookup. Do not poll request_id_str. See phone_enrichment.message for the reason. The result labels each number with type_cd, including mobile or work_direct. Waterfalls and caller webhooks are excluded."
+    test_request: {queryParams: {name: "Tim Cook", domain: "apple.com", reveal_phone_number: true, poll_only: true}}
+    price:
+      value: '9'
+      currency: credit
+      per: 1
+      unit: call
+      note: "A submission carrying person.email adds one demographic credit to the terminal phone meter, or settles one credit immediately when no phone job starts. A non-pending no-email stub is free."
+    provenance:
+      source: docs
+      source_url: https://docs.apollo.io/docs/api-pricing
+      checked: '2026-11-20'
+      confidence: documented
+    settle:
+      usage:
+        path: response.webhook_result.credits_consumed
+        unit: credit
+        submission: {path: response.person.email, value: '1'}
+      worst_case: '9'
+    # Read on the submission and on the finished job, which carries `webhook_result` alone.
+    expect:
+      any:
+        - {path: response.phone_enrichment.status, op: in, value: [pending, not_attempted, skipped]}
+        - {path: response.webhook_result.status, op: present}
+    # A finished job is billed the credits it reports, one that brought no number included.
+    bill: {miss: charged}
+    miss:
+      when:
+        any:
+          - {path: response.phone_enrichment.status, op: in, value: [not_attempted, skipped]}
+          - - {path: response.webhook_result.status, op: present}
+            - {any: [{path: response.webhook_result.people.0.phone_numbers.0.sanitized_number, op: absent}, {path: response.webhook_result.people.0.phone_numbers.0.sanitized_number, op: empty}]}
+            - {any: [{path: response.webhook_result.people.0.phone_numbers.0.raw_number, op: absent}, {path: response.webhook_result.people.0.phone_numbers.0.raw_number, op: empty}]}
+    verified: '2026-11-20'
+    example_response: examples/apollo.people.phone.find.json
+    terminal_example_response: examples/apollo.people.phone.result.json
+    docs_url: https://docs.apollo.io/reference/people-enrichment
+
+  - id: apollo.people.phone.result
+    added: '2026-11-20'
+    kind: utility
+    domain: contacts
+    capability: people.phone.find
+    scope: any_account
+    method: GET
+    path: /webhook_result/{request_id}
+    strict_query: true
+    cache: forbidden
+    resource_ownership:
+      requires: {kind: "poll:apollo.people.phone.result", param: request_id}
+    name: Get a completed Apollo phone lookup
+    summary: Read the result of a phone lookup this team started.
+    input:
+      pathParams:
+        request_id: {type: string, required: true, example: "1039995589705121900"}
+      note: "A pending result answers 404 result_pending with retry_after_seconds. Only use the top-level request_id_str from the submission; phone_enrichment.request_id is a different identifier."
+    test_request: {pathParams: {request_id: "1039995589705121900"}}
+    price: {value: '0', currency: USD, unit: call, note: Apollo lists polling at zero credits.}
+    provenance:
+      source: docs
+      source_url: https://docs.apollo.io/reference/poll-webhook-result
+      checked: '2026-11-20'
+      confidence: documented
+    example_response: examples/apollo.people.phone.result.json
+    docs_url: https://docs.apollo.io/reference/poll-webhook-result
+
+  - id: apollo.people.phone.validate
+    added: '2026-11-20'
+    domain: contacts
+    capability: people.phone.verify
+    scope: any_account
+    method: POST
+    path: /enrich
+    body_allowlist: true
+    cache: forbidden
+    async:
+      id_from: request_id
+      poll:
+        endpoint: apollo.people.phone.validate.result
+        param: {in: pathParams, name: request_id}
+      status:
+        path: webhook_result.status
+        success: [success]
+      result: {path: webhook_result.results}
+      interval: 10
+      max_age: 3600
+      pending_response: {status: 404, path: error_code, equals: result_pending}
+    name: Validate a phone number with Apollo
+    summary: Check one supplied phone number and return Apollo's validation verdict and validator.
+    input:
+      bodyType: json
+      body:
+        action: {type: string, required: true, enum: [phone_verifier], example: phone_verifier}
+        action_type: {type: string, required: true, enum: [tool], example: tool}
+        input_attributes:
+          type: array
+          required: true
+          minItems: 1
+          maxItems: 1
+          items: {type: object}
+          item_required_all: [phone_number]
+          example: [{phone_number: '+12025550143'}]
+          note: 'One existing phone number in E.164 format; a malformed number can still be checked and charged.'
+        poll_only: {type: boolean, required: true, enum: [true], example: true}
+      note: 'Validation checks a supplied number; it does not find a number or check Do Not Call status. A not_validated result means Apollo could not confirm it.'
+    test_request:
+      bodyType: json
+      body: {action: phone_verifier, action_type: tool, input_attributes: [{phone_number: '+12025550143'}], poll_only: true}
+    price:
+      value: '8'
+      currency: credit
+      per: 1
+      unit: record
+      note: Apollo charges each checked phone regardless of verdict. The platform hold covers the documented 20-credit plan variant; the completed result reports actual credits consumed. Missing terminal usage settles at the 8-credit estimate and flags the task for review.
+    provenance:
+      source: docs
+      source_url: https://docs.apollo.io/reference/validate-emails-and-phone-numbers
+      checked: '2026-11-20'
+      confidence: documented
+    settle: {usage: {unit: credit, path: response.webhook_result.credits_consumed}, worst_case: '20'}
+    # Read on the submission and on the finished job, which carries `webhook_result` alone.
+    expect:
+      any:
+        - {path: response.status, op: equals, value: accepted}
+        - {path: response.webhook_result.status, op: present}
+    verified: '2026-11-20'
+    example_response: examples/apollo.people.phone.validate.json
+    terminal_example_response: examples/apollo.people.phone.validate.result.json
+    docs_url: https://docs.apollo.io/reference/validate-emails-and-phone-numbers
+
+  - id: apollo.people.phone.validate.result
+    added: '2026-11-20'
+    kind: utility
+    domain: contacts
+    capability: people.phone.verify
+    scope: any_account
+    method: GET
+    path: /webhook_result/{request_id}
+    strict_query: true
+    cache: forbidden
+    resource_ownership:
+      requires: {kind: 'poll:apollo.people.phone.validate.result', param: request_id}
+    name: Get a completed Apollo phone validation
+    summary: Read the result of a phone validation this team started.
+    input:
+      pathParams:
+        request_id: {type: string, required: true, example: '5139398567364803549'}
+      note: 'A pending result answers 404 result_pending with retry_after_seconds.'
+    test_request: {pathParams: {request_id: '5139398567364803549'}}
+    price: {value: '0', currency: USD, unit: call}
+    provenance:
+      source: docs
+      source_url: https://docs.apollo.io/reference/poll-webhook-result
+      checked: '2026-11-20'
+      confidence: documented
+    example_response: examples/apollo.people.phone.validate.result.json
+    docs_url: https://docs.apollo.io/reference/poll-webhook-result
 
   - id: apollo.people.search
     test_request:
@@ -84,7 +279,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /mixed_people/api_search
@@ -92,20 +286,26 @@ endpoints:
     summary: "Search Apollo's 200M+ contacts by title, seniority, company, location or tech (free)"
     input:
       queryParams:
-        "person_titles[]": {type: "array[string]", required: false, note: "job titles, matched loosely (OR across the list)", example: ["head of marketing"]}
-        "person_seniorities[]": {type: "array[string]", required: false, note: "owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern"}
-        "person_locations[]": {type: "array[string]", required: false, note: "where the PERSON lives", example: ["California, US"]}
-        "organization_locations[]": {type: "array[string]", required: false, note: "where their COMPANY's HQ is"}
-        "q_organization_domains_list[]": {type: "array[string]", required: false, note: "restrict to employees of these company domains; max 1,000", example: ["apollo.io"]}
-        "organization_num_employees_ranges[]": {type: "array[string]", required: false, note: "employee-count bands as 'min,max' strings", example: ["1,10"]}
-        "contact_email_status[]": {type: "array[string]", required: false, note: "verified, unverified, likely to engage, unavailable"}
-        "currently_using_any_of_technology_uids[]": {type: "array[string]", required: false, note: "tech-stack filter, e.g. salesforce"}
-        "revenue_range[min]": {type: integer, required: false, note: "annual revenue floor, integer with no symbols"}
+        "person_titles[]": {type: array, items: {type: string}, required: false, note: "job titles, matched loosely (OR across the list)", example: ["head of marketing"]}
+        "person_seniorities[]": {type: array, items: {type: string}, required: false, note: "owner, founder, c_suite, partner, vp, head, director, manager, senior, entry, intern"}
+        "person_locations[]": {type: array, items: {type: string}, required: false, note: "where the PERSON lives", example: ["California, US"]}
+        "organization_locations[]": {type: array, items: {type: string}, required: false, note: "where their COMPANY's HQ is"}
+        "q_organization_domains_list[]": {type: array, items: {type: string}, required: false, note: "restrict to employees of these company domains; max 1,000", example: ["apollo.io"]}
+        "organization_num_employees_ranges[]": {type: array, items: {type: string}, required: false, note: "employee-count bands as 'min,max' strings", example: ["1,10"]}
+        "contact_email_status[]": {type: array, items: {type: string}, required: false, note: "verified, unverified, likely to engage, unavailable"}
+        "currently_using_any_of_technology_uids[]": {type: array, items: {type: string}, required: false, note: "tech-stack filter, e.g. salesforce"}
+        "revenue_range[min]": {type: [integer, string], required: false, note: "annual revenue floor, integer with no symbols"}
         "revenue_range[max]": {type: integer, required: false, note: "annual revenue ceiling"}
         page: {type: integer, required: false, note: "1-based; max 500 pages", example: 1}
         per_page: {type: integer, required: false, note: "max 100", example: 1}
       note: "query-string params on a POST, with arrays in field[]=value form. RETURNS NO EMAILS OR PHONE NUMBERS AT ALL — that is why it is free. Pipe the person ids into apollo.people.enrich to get contact data, which is where the credits go. Result set is capped at 50,000 records"
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'documented free — 0 credits, because no contact data is returned. Counts against the plan''s request limits only'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: documented free — 0 credits, because no contact data is returned. Counts against the plan's request limits only
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.people, op: absent}, {path: response.people, op: empty}]}}
     docs_url: https://docs.apollo.io/reference/people-api-search
 
   - id: apollo.companies.enrich
@@ -113,7 +313,6 @@ endpoints:
     test_request: {"queryParams": {"domain": "stripe.com"}}
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /organizations/enrich
@@ -126,17 +325,19 @@ endpoints:
         name: {type: string, required: false, note: "company name; ambiguous on its own"}
         linkedin_url: {type: string, required: false, note: "the company's LinkedIn page URL"}
       note: "at least one of domain | website | name | linkedin_url. Requires the organizations_enrich scope on the key"
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 1 credit per organization returned; unmatched requests are free.
+    provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per organization returned; unmatched requests are free.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {any: [{path: response.organization, op: absent}, {path: response.organization, op: empty}]}}
     docs_url: https://docs.apollo.io/reference/organization-enrichment
 
   - id: apollo.companies.search
@@ -144,7 +345,6 @@ endpoints:
     test_request: {"queryParams": {"q_organization_domains_list[]": "stripe.com", "per_page": 1}}
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /mixed_companies/search
@@ -152,35 +352,35 @@ endpoints:
     summary: "Search Apollo's companies by industry, headcount, revenue, funding or technology — hits carry 6/12/24-month headcount growth, the hiring/growth signal"
     input:
       queryParams:
-        "q_organization_domains_list[]": {type: "array[string]", required: false, note: "restrict to these domains; max 1,000", example: ["apollo.io"]}
-        "organization_num_employees_ranges[]": {type: "array[string]", required: false, note: "employee-count bands as 'min,max' strings", example: ["1,10"]}
-        "organization_locations[]": {type: "array[string]", required: false, note: "company HQ locations", example: ["California, US"]}
-        "organization_not_locations[]": {type: "array[string]", required: false, note: "locations to EXCLUDE"}
+        "q_organization_domains_list[]": {type: array, items: {type: string}, required: false, note: "restrict to these domains; max 1,000", example: ["apollo.io"]}
+        "organization_num_employees_ranges[]": {type: array, items: {type: string}, required: false, note: "employee-count bands as 'min,max' strings", example: ["1,10"]}
+        "organization_locations[]": {type: array, items: {type: string}, required: false, note: "company HQ locations", example: ["California, US"]}
+        "organization_not_locations[]": {type: array, items: {type: string}, required: false, note: "locations to EXCLUDE"}
         "revenue_range[min]": {type: integer, required: false, note: "annual revenue floor, integer with no symbols"}
         "revenue_range[max]": {type: integer, required: false, note: "annual revenue ceiling"}
-        "currently_using_any_of_technology_uids[]": {type: "array[string]", required: false, note: "tech-stack filter, e.g. salesforce"}
+        "currently_using_any_of_technology_uids[]": {type: array, items: {type: string}, required: false, note: "tech-stack filter, e.g. salesforce"}
         latest_funding_amount_range: {type: object, required: false, note: "min/max of the most recent funding round"}
         total_funding_range: {type: object, required: false, note: "min/max of total funding raised"}
         page: {type: integer, required: false, example: 1}
         per_page: {type: integer, required: false, note: "max 100 — but see the cost note: the charge is per PAGE, so a LARGER per_page is cheaper per company", example: 1}
       note: "query-string params on a POST, arrays in field[]=value form. Result set capped at 50,000 records. UNLIKE people search, this one is not free"
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: record
+      note: 1 credit per PAGE returned (0 when there are no results) — not per company. Fewer, fuller pages therefore cost less than many small ones, the opposite of most providers in this catalog.
+    provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
       checked: '2026-07-28'
       confidence: documented
-      note: 1 credit per PAGE returned (0 when there are no results) — not per company. Fewer, fuller pages therefore cost less than many small ones, the opposite of most providers in this catalog.
+    bill: {miss: charged, error: charged, free_when: {path: response.organizations, op: empty}}
     docs_url: https://docs.apollo.io/reference/organization-search
 
   - id: apollo.companies.jobs
     domain: companies
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: GET
     path: /organizations/{organization_id}/job_postings
@@ -196,17 +396,18 @@ endpoints:
     test_request:
       pathParams: {organization_id: "55694053736964214d541c00"}
       queryParams: {per_page: 2}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: page
+      note: 1 credit per PAGE returned, same page rule as company search.
+    provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: 1 credit per PAGE returned, same page rule as company search.
+    bill: {miss: charged, error: charged}
     verified: 2026-08-20
     added: '2026-08-20'
     example_response: examples/apollo.companies.jobs.json
@@ -215,7 +416,6 @@ endpoints:
   - id: apollo.companies.news
     domain: companies
     capability: companies.news
-    platform: companies
     scope: any_account
     method: POST
     path: /news_articles/search
@@ -223,8 +423,8 @@ endpoints:
     summary: "Search news articles about specific companies — hires, funding and other signal categories"
     input:
       queryParams:
-        "organization_ids[]": {type: "array[string]", required: true, note: "Apollo company ids to search news for — resolve with apollo.companies.search first"}
-        "categories[]": {type: "array[string]", required: false, note: "event categories, e.g. hires, investment"}
+        "organization_ids[]": {type: array, items: {type: string}, required: true, note: "Apollo company ids to search news for — resolve with apollo.companies.search first"}
+        "categories[]": {type: array, items: {type: string}, required: false, note: "event categories, e.g. hires, investment"}
         "published_at[min]": {type: string, required: false, note: "YYYY-MM-DD", example: "2026-01-01"}
         "published_at[max]": {type: string, required: false, note: "YYYY-MM-DD"}
         page: {type: integer, required: false, example: 1}
@@ -232,17 +432,18 @@ endpoints:
       note: "query-string params on a POST, arrays in field[]=value form — the same parameter-location trap as the rest of this provider. A company with no coverage answers 200 with an empty news_articles page, not an error"
     test_request:
       queryParams: {"organization_ids[]": ["5d0a0fbff6512580bf33a120"], per_page: 2}
-    cost:
-      type: per_call
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: page
+      note: 1 credit per PAGE returned, up to 25 articles per page.
+    provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
       checked: '2026-08-20'
       confidence: documented
-      note: 1 credit per PAGE returned, up to 25 articles per page.
+    bill: {miss: charged, error: charged}
     verified: 2026-08-20
     added: '2026-08-20'
     example_response: examples/apollo.companies.news.json
@@ -252,7 +453,6 @@ endpoints:
     added: '2026-07-28'
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /people/bulk_match
@@ -261,33 +461,28 @@ endpoints:
     input:
       bodyType: json
       body:
-        details: {type: "array[object]", required: true, note: "1-10 objects (max 10 per request), each carrying the same identifier keys as /people/match — email, first_name, last_name, domain, linkedin_url, …", example: [{"first_name": "Tim", "last_name": "Cook", "domain": "apple.com"}]}
+        details: {type: array, items: {type: object}, required: true, note: "1-10 objects (max 10 per request), each carrying the same identifier keys as /people/match — email, first_name, last_name, domain, linkedin_url, …", example: [{"first_name": "Tim", "last_name": "Cook", "domain": "apple.com"}]}
       queryParams:
         reveal_personal_emails: {type: boolean, required: false, note: "applies to the whole batch"}
-        reveal_phone_number: {type: boolean, required: false, note: "applies to the whole batch; +8 credits per mobile found, and requires webhook_url"}
+        reveal_phone_number: {type: boolean, required: false, note: "OWN KEY ONLY: applies to the whole batch; up to 8 extra credits per matched person when a mobile is returned"}
         run_waterfall_email: {type: boolean, required: false}
         run_waterfall_phone: {type: boolean, required: false}
-        webhook_url: {type: string, required: false, note: "required when reveal_phone_number is true"}
-      note: "the ONE endpoint in this file with a real JSON body — and even here the flags stay in the query string while only `details` rides in the body"
-    cost:
-      type: per_success
-      value: 1
-      currency: credit
-      per: 1
-      unit: record
-      source: docs
-      source_url: https://www.apollo.io/pricing
-      checked: '2026-08-13'
-      confidence: documented
-      reported_charge: {path: credits_consumed, unit: credit}
-      note: 'priced per person MATCHED in the batch on the same 1-credit baseline as single enrichment (apollo.people.enrich), +8 if a mobile is revealed, not per call; unmatched rows are free. CONFIRMED live 2026-08-13 the route matches (200, 1/1 person). Same documented Basic-plan rate as fx.yaml credit_rates_usd.apollo.'
+        webhook_url: {type: string, required: false, note: "use this or poll_only when reveal_phone_number is true"}
+        poll_only: {type: boolean, required: false, note: "OWN KEY ONLY: poll for async results instead of using a webhook"}
+      note: "The `details` array rides in the JSON body; enrichment flags stay in the query string. Phone reveals require an own key on this tool."
+    price: {value: '1', currency: credit, unit: record, note: "1 credit per person matched; an unmatched person is free. A call holds 1 credit per person in `details`."}
+    provenance: {source: docs, source_url: 'https://docs.apollo.io/reference/bulk-people-enrichment', checked: '2026-12-22', confidence: verified}
+    reserve: {entities: {from: body.details, max: 10}}
+    settle: {reported: {path: response.credits_consumed, unit: credit}}
+    platform_check: {plugin: apollo.no_webhook_options}
+    expect: {path: response.matches, op: present}
+    miss: {when: {path: response.unique_enriched_records, op: equals, value: 0}}
     docs_url: https://docs.apollo.io/reference/bulk-people-enrichment
 
   - id: apollo.account.usage
     added: '2026-07-28'
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /auth/health
@@ -295,13 +490,10 @@ endpoints:
     summary: "Check that the Apollo API key is live and logged in (spends no credits)"
     input:
       note: "no parameters — the key rides in the X-Api-Key header. Some third-party guides show this path without the /api segment; the official base is /api/v1/auth/health, which is what treg's base_url already encodes"
-    expect:
-      json_path: is_logged_in
-      equals: true
-    cost:
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       unit: call
       note: free in practice — absent from Apollo's pricing table, and Apollo states endpoints that return no credit-consuming data cost 0 credits — but the docs never say so verbatim for this route.
+    expect: {path: response.is_logged_in, op: equals, value: true}
     docs_url: https://docs.apollo.io/reference/authentication

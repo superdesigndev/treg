@@ -1,6 +1,20 @@
 {
-  "job_id": "01a01ca2-932a-7b00-bc07-9417bb2a2b58",
+  "id": "661638be-5541-47e6-a63a-24f2036d8462",
+  "kind": "company-enrichment",
   "status": "pending",
-  "total_domains": 1,
-  "estimated_credits": 1
+  "progress": {
+    "total": 1,
+    "pending": 1,
+    "running": 0,
+    "succeeded": 0,
+    "failed": 0,
+    "unknown": 0,
+    "cancelled": 0
+  },
+  "creditsCharged": 0,
+  "createdAt": "2026-12-03T12:09:22.8533202Z",
+  "completedAt": null,
+  "statusUrl": "https://api.companyenrich.com/v2/batches/661638be-5541-47e6-a63a-24f2036d8462",
+  "resultsUrl": "https://api.companyenrich.com/v2/companies/enrich/bulk/661638be-5541-47e6-a63a-24f2036d8462/results?sig=<signed-token-elided>",
+  "rawResultsUrl": "https://api.companyenrich.com/v2/batches/661638be-5541-47e6-a63a-24f2036d8462/results?sig=<signed-token-elided>"
 }

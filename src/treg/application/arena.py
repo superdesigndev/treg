@@ -30,12 +30,14 @@ from ..domain.identity import api_keys as managed_keys
 from ..infra.db import session_maker
 from ..models import ApiKey, ArenaEvaluation, ArenaRun, LedgerEntry, Membership, Org, User
 from ..timeutil import utcnow_naive as now
+from .call import allowance as call_allowance
 from .call import async_bridge, route, service
-from .call.resolve import _marketplace_pricing
-from .call.types import CallInput, CallerSnapshot, CallFailure
+from .call.resolve import example_estimate_micro
+from .call.types import CallInput, CallerSnapshot, CallFailure, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
 RUN_SECONDS = 240
+_ARENA_CLIENT = ClientInfo(name="enrich-arena")
 _owners: dict[str, asyncio.Task] = {}
 
 
@@ -75,8 +77,8 @@ def public_tasks() -> list[dict]:
                 provider = ep["provider"]
                 cv = cat.cost_view(ep.get("cost"), provider)
                 query, body = adapter.to_upstream(identity, accepted)
-                estimate = money.with_margin(_marketplace_pricing(
-                    provider, ep["id"], cv, query, json.dumps(body).encode())[0]) if cv and cv.get("usd") is not None else None
+                estimate = money.with_margin(example_estimate_micro(
+                    ep, query, json.dumps(body).encode())) if cv and cv.get("usd") is not None else None
                 item = {"provider": provider, "endpoint_id": ep["id"], "estimate_micro": estimate,
                         "price_type": (ep.get("cost") or {}).get("type"), "tier": "catalog"}
                 previous = providers.get(provider)
@@ -98,6 +100,16 @@ def _track(run_id, task):
     _owners[key] = task
     task.add_done_callback(lambda t: _owners.pop(key, None) if _owners.get(key) is t else None)
 
+
+def routed_state(status: int, meta: dict) -> str:
+    """An attempt's state from a routed answer's `_treg`: a weak answer (one only nothing better
+    replaced, such as a wall page) is no result, so a miss, not an error."""
+    outcome = meta.get("outcome")
+    if outcome == "pending":
+        return "pending"
+    if status < 400 and outcome == "hit":
+        return "hit"
+    return "miss" if outcome in ("miss", "weak") else "error"
 
 async def _locked_owned(db, run_id, caller):
     await db.execute(update(ArenaRun).where(ArenaRun.id == run_id,
@@ -138,7 +150,7 @@ async def manual_plan(caller, run_id, attempt_id):
     cat = catalog_store.load()
     plan = await route.build_plan({"id": "arena." + capability, "capability": rules.catalog_capability(capability)}, identity, caller,
                                   route.RouteOptions(strict_filters=True))
-    candidate = next((c for c in plan.candidates if c.endpoint["id"] == original["endpoint_id"]), None)
+    candidate = next((c for c in plan.candidates if c.endpoint["id"] == cat.id_of(original["endpoint_id"])), None)
     if candidate is None:
         raise rules.ArenaError("This service cannot use this query with your current access.", 409)
     ep, provider = candidate.endpoint, candidate.endpoint["provider"]
@@ -146,8 +158,8 @@ async def manual_plan(caller, run_id, attempt_id):
     cv = cat.cost_view(ep.get("cost"), provider)
     if candidate.tier == "platform" and (not cv or cv.get("usd") is None):
         raise rules.ArenaError("Price unavailable for this service.", 409)
-    estimate = money.with_margin(_marketplace_pricing(provider, ep["id"], cv, query,
-        json.dumps(body).encode())[0]) if candidate.tier == "platform" else 0
+    estimate = money.with_margin(example_estimate_micro(
+        ep, query, json.dumps(body).encode())) if candidate.tier == "platform" else 0
     if estimate > 10_000_000:
         raise rules.ArenaError("This service exceeds the Arena per-call limit.")
     required = estimate + (payload.get("auto_verify") or {}).get("estimate_micro", 0)
@@ -155,19 +167,23 @@ async def manual_plan(caller, run_id, attempt_id):
              "estimate_micro": estimate, "tier": candidate.tier, "query": query, "body": body,
              "method": ep["method"], "price_type": (ep.get("cost") or {}).get("type"),
              "endpoint_hash": _hash(ep), "adapter_hash": _hash(candidate.adapter.__dict__)}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         row = await _locked_owned(db, run_id, caller)
         payload = _unpack(row.payload)
         attempt = _uncalled(row, payload, attempt_id)
         attempt["manual_quote"] = quote
         row.payload = _pack(payload)
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         db.add(row)
         await db.commit()
+    if required > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, required)
     return {"id": quote["id"], "estimate_micro": estimate, "required_micro": required, "balance_micro": balance,
             "affordable": required == 0 or balance >= required, "expires_at": quote["expires_at"] + "Z"}
 
 
+@call_allowance.gives_counter_back
 async def start_manual(caller, run_id, attempt_id, quote_id, client, client_ip):
     from datetime import datetime
     async with session_maker() as db:
@@ -182,8 +198,9 @@ async def start_manual(caller, run_id, attempt_id, quote_id, client, client_ip):
         if not ep or not ad or _hash(ep) != quote["endpoint_hash"] or _hash(ad.__dict__) != quote["adapter_hash"]:
             raise rules.ArenaError("The catalog changed. Refresh this service's price.", 409)
         required = quote.get("required_micro", quote["estimate_micro"])
-        if required > 0 and await money.balance_of(db, caller.org_id) < required:
-            raise rules.ArenaError("Not enough team credits.", 402)
+        if call_allowance.short_of(caller.org_id, required):
+            raise call_allowance.CreditShort(required, rules.ArenaError("Not enough team credits.", 402),
+                                             rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(ArenaRun.user_id == caller.user.id,
             ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if row.state != "running" and len(active) >= 3:
@@ -257,19 +274,23 @@ async def verification_plan(caller, run_id, attempt_id):
     if v["estimate_micro"] > 10_000_000:
         raise rules.ArenaError("Verification exceeds the per-call limit.")
     q = {"id":uuid.uuid4().hex, "expires_at":(now()+timedelta(minutes=5)).isoformat(), "attempt":{**v, "capability":capability}}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         row = await _locked_owned(db, run_id, caller)
         payload = _unpack(row.payload)
         a, _, _ = _verification_source(row, payload, attempt_id)
         a["verification_quote"] = q
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         row.payload = _pack(payload)
         db.add(row)
         await db.commit()
+    if v["estimate_micro"] > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, v["estimate_micro"])
     return {"id":q["id"], "estimate_micro":v["estimate_micro"], "provider":v["provider"], "balance_micro":balance,
             "affordable":v["estimate_micro"] == 0 or balance >= v["estimate_micro"], "expires_at":q["expires_at"]+"Z"}
 
 
+@call_allowance.gives_counter_back
 async def start_verification(caller, run_id, attempt_id, quote_id, client, client_ip):
     from datetime import datetime
     async with session_maker() as db:
@@ -282,8 +303,9 @@ async def start_verification(caller, run_id, attempt_id, quote_id, client, clien
         v, cat = q["attempt"], catalog_store.load()
         if not _verification_catalog_matches(cat, v):
             raise rules.ArenaError("The catalog changed. Refresh verification pricing.", 409)
-        if v["estimate_micro"] > 0 and await money.balance_of(db, caller.org_id) < v["estimate_micro"]:
-            raise rules.ArenaError("Not enough team credits.", 402)
+        if call_allowance.short_of(caller.org_id, v["estimate_micro"]):
+            raise call_allowance.CreditShort(
+                v["estimate_micro"], rules.ArenaError("Not enough team credits.", 402), rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(ArenaRun.user_id == caller.user.id, ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if row.state != "running" and len(active) >= 3:
             raise rules.ArenaError("Finish or cancel an active Arena run first.", 429)
@@ -377,8 +399,8 @@ async def _plan_entry(cat, caller, capability, identity, providers):
             dropped.append({"endpoint_id": ep["id"], "why": "price unavailable"})
             continue
         # Exact adapter request, including modifiers: a catalog base price is not a quote.
-        estimate = money.with_margin(_marketplace_pricing(
-            p, ep["id"], cv, query, json.dumps(body).encode())[0]) if c.tier == "platform" else 0
+        estimate = money.with_margin(example_estimate_micro(
+            ep, query, json.dumps(body).encode())) if c.tier == "platform" else 0
         seen.add(p)
         chosen.append({"id": uuid.uuid4().hex, "provider": p, "endpoint_id": ep["id"],
                        "tier": c.tier, "estimate_micro": estimate, "query": query, "body": body,
@@ -402,7 +424,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
     entries = rules.validate_entries(capability, identity, identities)
     if any(entry.get("country") and country_name(entry["country"]) is None for entry in entries):
         raise rules.ArenaError("Choose a recognized two-letter country code, such as US or GB.")
-    if caller.org.demo or caller.org.public_demo:
+    if caller.org.demo:
         raise rules.ArenaError("Sign in with a regular team to run Arena.", 403)
     if mode not in {"compare", "waterfall"} or not 0 <= max_cost_micro <= 10_000_000:
         raise rules.ArenaError("Choose a mode and a budget between $0 and $10.")
@@ -444,6 +466,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
         raise rules.ArenaError(f"The first waterfall step for all entries exceeds the ${max_cost_micro / 1e6:g} run limit. Use fewer entries or vendors.")
     snapshot = {"identity": entries[0], "identities": entries, "attempts": chosen, "max_cost_micro": max_cost_micro,
                 "version": rules.VERSION, "fields": fields, "stop_reason": "", "auto_verify":verification, "verification_required_micro":verification_total}
+    offered = await call_allowance.counter_offer(caller.org_id)
     async with session_maker() as db:
         await db.execute(update(User).where(User.id == caller.user.id).values(token_version=User.token_version))
         await prune(db)
@@ -454,13 +477,15 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
             .order_by(ArenaRun.created_at.desc(), ArenaRun.id.desc()).offset(99))).scalars().all()
         if stale:
             await db.execute(delete(ArenaRun).where(ArenaRun.id.in_(stale), ArenaRun.state == "quoted"))
-        balance = await money.balance_of(db, caller.org_id)
+        balance = await call_allowance.spendable(db, caller.org_id, offered)
         row = ArenaRun(id=uuid.uuid4().hex, org_id=caller.org_id, user_id=caller.user.id,
                        request_key=uuid.uuid4().hex, fingerprint=_hash(snapshot), capability=capability,
                        mode=mode, state="quoted", payload=_pack(snapshot),
                        deadline_at=now() + timedelta(minutes=5), expires_at=now() + timedelta(days=rules.RETENTION_DAYS))
         db.add(row)
         await db.commit()
+    if required > 0:
+        balance = await call_allowance.balance_for(caller.org_id, balance, required)
     provider_quotes = {}
     for a in chosen:
         if a["provider"] not in provider_quotes:
@@ -476,6 +501,7 @@ async def quote(caller, *, capability: str, mode: str, providers: list[str] | No
             "expires_at": row.deadline_at.isoformat() + "Z"}
 
 
+@call_allowance.gives_counter_back
 async def start(caller, run_id: str, client, client_ip: str) -> dict:
     async with session_maker() as db:
         # Serialize admission for one user across distinct drafts and teams.
@@ -497,8 +523,9 @@ async def start(caller, run_id: str, client, client_ip: str) -> dict:
             if not ep or not ad or _hash(ep) != a["endpoint_hash"] or _hash(ad.__dict__) != a["adapter_hash"]:
                 raise rules.ArenaError("The catalog changed. Refresh your quote before running.", 409)
         required = rules.required_credit(payload["attempts"], row.mode) + payload.get("verification_required_micro", 0)
-        if required > 0 and await money.balance_of(db, caller.org_id) < required:
-            raise rules.ArenaError("Not enough team credits. Add credits or choose fewer services.", 402)
+        if call_allowance.short_of(caller.org_id, required):
+            raise call_allowance.CreditShort(required, rules.ArenaError(
+                "Not enough team credits. Add credits or choose fewer services.", 402), rules.ArenaError("Credits are being updated. Try again in a moment.", 409))
         active = (await db.execute(select(ArenaRun.id).where(
             ArenaRun.user_id == caller.user.id, ArenaRun.state == "running", ArenaRun.deadline_at > now()).limit(3))).all()
         if len(active) >= 3:
@@ -607,17 +634,17 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
         began = time.monotonic()
         data = json.dumps(a["body"]).encode() if a["method"] in {"POST", "PUT", "PATCH"} else b""
         headers = ((b"content-type", b"application/json"), (b"content-length", str(len(data)).encode()),
-                   (b"x-treg-client", b"enrich-arena"), (b"cache-control", b"no-cache"),
-                   (b"x-treg-route-max-cost", f"{a['estimate_micro'] / 1e6:.6f}".encode()))
+                   (b"cache-control", b"no-cache"))
+        options = ((route.MAX_COST_HEADER, f"{a['estimate_micro'] / 1e6:.6f}"),)
         if a.get("routed"):
             excluded = sorted({e["provider"] for e in cat.by_id.values()
                                if e.get("capability") == verification_task and e["provider"] not in a["providers"]})
-            headers += ((b"x-treg-route-waterfall", b"1"),
-                        (b"x-treg-route-prefer", ",".join(a["providers"]).encode()),
-                        (b"x-treg-route-exclude", ",".join(excluded).encode()))
+            options += ((route.WATERFALL_HEADER, "1"), (route.PREFER_HEADER, ",".join(a["providers"])),
+                        (route.EXCLUDE_HEADER, ",".join(excluded)))
         context = service.create_call_context(CallInput(method=a["method"], raw_rest=a["endpoint_id"],
             raw_headers=headers, query_items=tuple(a["query"].items()), raw_query=urlencode(a["query"]),
-            body=route._Bytes(data), caller=current, client_ip=client_ip))
+            body=route._Bytes(data), caller=current, origin=Origin(ip=client_ip), client=_ARENA_CLIENT,
+            options=CallOptions(route=options)))
         a["call_ref"] = context.call_ref
         await persist()
         response = None
@@ -650,13 +677,20 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                     async def poll_task(task_id: str, poll_number: int):
                         if poll_ep is None:
                             raise RuntimeError(f"async poll endpoint {poll_rule.get('endpoint')!r} is not catalogued")
-                        name = str((poll_rule.get("param") or {}).get("name") or "id")
-                        poll_headers = ((b"x-treg-client", b"enrich-arena"),
-                                        (b"cache-control", b"no-cache"))
+                        query, document = asynctasks_rules.poll_inputs(
+                            poll_rule.get("param") or {"name": "id"}, task_id)
+                        payload = json.dumps(document).encode() if document is not None else b""
+                        poll_headers = ((b"cache-control", b"no-cache"),)
+                        if payload:
+                            poll_headers += ((b"content-type", b"application/json"),
+                                             (b"content-length", str(len(payload)).encode()))
                         poll_context = service.create_call_context(CallInput(
                             method=poll_ep["method"], raw_rest=poll_ep["id"], raw_headers=poll_headers,
-                            query_items=((name, task_id),), raw_query=urlencode({name: task_id}),
-                            body=route._Bytes(b""), caller=current, client_ip=client_ip))
+                            query_items=query, raw_query=urlencode(query),
+                            body=route._Bytes(payload), caller=current, origin=Origin(ip=client_ip),
+                            client=_ARENA_CLIENT))
+                        poll_context.quota_admissions = context.quota_admissions | {
+                            (current.org_id, poll_ep["id"])}
                         poll_response = await service.execute_call(poll_context, client)
                         return poll_response, await route._read(poll_response)
 
@@ -692,7 +726,8 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                     buf = bytearray(waited.raw)
                     doc = waited.document
                     async_outcome = waited.outcome
-                    views = await async_task_app.views_for(current.org_id, [context.call_ref])
+                    views = await async_task_app.views_for(
+                        current.org_id, [context.call_ref], answers=False)
                     task_view = views.get(context.call_ref) or {}
                     a["reserved_micro"] = task_view.get("reserved_micro", reserved)
                     a["charged_micro"] = task_view.get("settled_micro")
@@ -700,9 +735,7 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                         a["charged_micro"] = 0 if a["tier"] != "platform" else reserved
                 if a.get("routed"):
                     meta = doc.get("_treg", {}) if isinstance(doc, dict) else {}
-                    outcome = ("pending" if meta.get("outcome") == "pending" else
-                               "hit" if response.status < 400 and meta.get("outcome") == "hit" else
-                               "miss" if meta.get("outcome") == "miss" else "error")
+                    outcome = routed_state(response.status, meta)
                     output = doc.get("output", {}) if outcome == "hit" else {}
                     a["tried"] = meta.get("tried", [])
                     if outcome == "pending":
@@ -763,7 +796,7 @@ async def _run(run_id, mode, capability, payload, caller, client, client_ip, onl
                 await attempt(a["verification"], policy["capability"])
             except asyncio.CancelledError:
                 raise
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - a failed check is recorded on the arena row, never raised
                 if not a.get("verification"):
                     detail = str(exc) if isinstance(exc, rules.ArenaError) else "Verification unavailable; the found value is preserved."
                     a["verification"] = {"state":"error", "not_started":True, "automatic":True, "capability":policy["capability"], "provider":policy["provider"], "charged_micro":0, "output":{}, "detail":detail}

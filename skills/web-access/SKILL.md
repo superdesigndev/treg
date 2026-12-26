@@ -1,23 +1,40 @@
 ---
 name: web-access
-description: Use whenever a task needs something from the live web — search the web or the news, read a URL, map or crawl a site, pull structured fields from a page, or get data from a platform (X, LinkedIn, Reddit, TikTok, Instagram, YouTube, Xiaohongshu, Amazon, app stores, Google Maps, papers). Picks the right tool for the job, starts free, and lets treg fall back to the next vendor when one fails. No local scrapers, browsers or cookies.
+description: Use for reading blocked or JavaScript-heavy web pages, crawling sites, or routed web search when built-in search and fetch fail. If the treg skill or treg tools are available, use them first for structured platform records, video transcripts, and connected accounts; keep this skill for pages your own fetch cannot read and low-cost routed search or page reads. Not for localhost, staging, internal pages or public docs your own fetch can read.
+metadata:
+  summary: Reaches the web data your own tools can't. Pages a normal fetch can't read, and structured data from platforms like X, LinkedIn, Reddit, YouTube and Amazon, starting with low-cost search and page reads.
 ---
 
 # Web access
 
-One treg key reads the web: free search and page fetch first, and the rest of the catalog behind them for the
-pages and platforms a free fetch can't reach. Nothing runs on this machine: no browser, no cookies,
+One treg key reads the web: low-cost search and page fetch first, and the rest of the catalog behind them for the
+pages and platforms those reads can't reach. Nothing runs on this machine: no browser, no cookies,
 no burner accounts. treg calls the vendor and, on a routed job, tries the next one when a vendor
 comes back empty or blocked.
 
-Runs on treg. If it isn't set up (`treg --version` fails), read https://treg.to/llms.txt and follow it to
-install and sign in, then come back here.
+## When to use this
+
+Your own tools come first. Whenever the built-in web search or fetch, a browser, or an MCP server the
+user installed can do the job, use it and leave this skill alone. Come here only when none can:
+
+- a page your own fetch can't read (blocked, needs JavaScript, rate-limited)
+- structured data from a platform you have no tool for (posts, profiles, products, reviews, places)
+- the user asked for treg
+
+Never send localhost, staging, an intranet or anything behind the user's login through treg: it
+cannot reach them, and they are not public.
+
+Runs on treg, through its MCP tools or the `treg` CLI; either is enough. Over MCP, each command
+below maps onto a tool: `treg catalog search` is `catalog_search`, `treg catalog get` is
+`catalog_get`, `treg call` is `call`. With neither, treg is not set up: don't install it on your
+own. Tell the user what it would add and ask; with their yes, follow https://treg.to/llms.txt to install
+and sign in.
 
 ## Pick the job
 
 ```
-Know the URL?             → read it (free first)
-Need to find pages?       → search (free) → read the 3–5 best results
+Know the URL?             → read it (low-cost first)
+Need to find pages?       → search (low-cost) → read the 3–5 best results
 A platform object?        → never scrape its HTML: use the platform's job
   (post, profile, video,     structured fields, fewer tokens, survives redesigns
    product, review, place)
@@ -26,20 +43,23 @@ Need typed fields?        → structured extract with a JSON schema or an instru
 Need it recent or dated?  → news search, not web search
 ```
 
-## Free first
+## Low-cost first
 
-Web search and page reads are free through TinyFish:
+Web search and page reads are billed at the price `treg catalog get` shows; they are not free. Leave
+routed jobs in their default order, and check the price before you steer one to a vendor.
 
-- `treg call treg.web.search --data '{"q":"…"}' --header 'X-Treg-Route-Prefer: tinyfish'`
-- `treg call treg.web.extract --data '{"url":"…"}' --header 'X-Treg-Route-Prefer: tinyfish'`
+- `treg call treg.web.search --data '{"q":"…"}'`
+- `treg call treg.web.extract --data '{"url":"…"}'`
 
-Both are routed: when TinyFish comes back empty or blocked, treg tries the next vendor (Crawl4AI,
-AnyAPI, …). You pay the vendor that answered plus any vendor before it that bills a miss (`treg catalog
-get` says how many do); `X-Treg-Route-Max-Cost` caps the walk. To read up to ten URLs in one free call, call
-`tinyfish.web.fetch` directly with `{"urls":[…]}`; it does not fall back.
+Both are routed: when the first vendor comes back empty or blocked, treg tries the next vendor.
+You pay the vendor that answered plus any vendor before it that bills a miss (`treg catalog
+get` says how many do); `X-Treg-Route-Max-Cost` caps the walk. TinyFish is one of the vendors on both
+routes, and `tinyfish.web.search` and `tinyfish.web.fetch` are priced, so `X-Treg-Route-Prefer: tinyfish`
+does not make a call free. To read up to ten URLs in one call, call `tinyfish.web.fetch` directly with
+`{"urls":[…]}`; it does not fall back, and it bills each page it returns.
 
-Platform data (social, stores, reviews, maps) is not free: cents or fractions of a cent a call. Say so
-before a batch.
+Platform data (social, stores, reviews, maps) usually costs more: cents or fractions of a cent a call.
+Say so before a batch.
 
 ## Jobs
 
@@ -48,8 +68,8 @@ take whatever the catalog ranks best now.
 
 | You want | Search the catalog for | Example vendors | Notes |
 | --- | --- | --- | --- |
-| Web results | `treg.web.search` | TinyFish, Exa, Perplexity, Keenable | free with the TinyFish header |
-| A page as markdown | `treg.web.extract` | TinyFish, Crawl4AI, AnyAPI | free first; blocked pages fall back |
+| Web results | `treg.web.search` | TinyFish, Exa, Perplexity, Keenable | billed at the catalog price |
+| A page as markdown | `treg.web.extract` | TinyFish, Crawl4AI, AnyAPI | low-cost first; blocked pages fall back |
 | Typed fields from a page | `treg.web.extract.structured` | | send `url` plus a `schema` and/or `instruction` |
 | Every URL on a site | `treg.web.map` | AnyAPI, Firecrawl, Tavily | add `q` to rank URLs for a topic |
 | Many pages of a site | "crawl a website" | Firecrawl, Crawl4AI, Olostep | map first when you need only some pages |
@@ -81,7 +101,7 @@ Options ride as headers, never in the body:
 
 | Header | Use it to |
 | --- | --- |
-| `X-Treg-Route-Prefer: <vendor>` | try that vendor first (free TinyFish, or the one that worked last time) |
+| `X-Treg-Route-Prefer: <vendor>` | try that vendor first (the one that worked last time) |
 | `X-Treg-Route-Exclude: <vendor>` | skip a vendor that gave you bad answers |
 | `X-Treg-Route-Max-Cost: <usd>` | cap one call; uncapped, a miss can walk up to $1 of vendors |
 | `X-Treg-Route-Waterfall: 0` | stop at the first miss when only one vendor's answer will do |
@@ -114,10 +134,13 @@ Batches: always send a `Max-Cost`.
 
 ```
 treg --version && treg balance
-treg call treg.web.search --data '{"q":"treg web access"}' --header 'X-Treg-Route-Prefer: tinyfish'
+treg call treg.web.search --data '{"q":"treg web access"}'
 ```
 
-A result with `_treg.served_by` and no charge means free search works. Something wrong:
+Over MCP: `balance`, then `call` with `treg.web.search` and `{"q": "treg web access"}`.
+
+A result with `_treg.served_by` means search works. The call is billed at the catalog price unless it
+ran on your own key; compare the reported charge with `treg catalog get treg.web.search`. Something wrong:
 `treg feedback "<what happened>"` reaches the team.
 
 ## Lines not to cross

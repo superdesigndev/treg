@@ -205,3 +205,92 @@ async def test_exchange_code_persists_basic_auth_method_into_blob():
     async with httpx.AsyncClient(transport=httpx.MockTransport(g_handler)) as client:
         gblob = await oauth.exchange_code(g, "the-code", client)
     assert "token_endpoint_auth_method" not in gblob
+
+
+async def _refresh_stored(clients: AsyncClient, monkeypatch, *, provider: str, blob: dict):
+    """Store one oauth secret, refresh it through the live path, return (requests, stored blob)."""
+    from treg import crypto
+    from treg.config import get_settings
+    from treg.infra.db import session_maker
+    from treg.models import Org, Secret
+    from sqlmodel import select
+
+    monkeypatch.setenv("TREG_GOOGLE_CLIENT_ID", "treg-google-cid")
+    monkeypatch.setenv("TREG_GOOGLE_CLIENT_SECRET", "rotated-csec")
+    get_settings.cache_clear()
+    seen: list[tuple[str, str]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append((str(request.url), request.read().decode()))
+        return httpx.Response(200, json={"access_token": "NEW", "expires_in": 3600})
+    try:
+        async with session_maker() as db:
+            org = (await db.execute(select(Org))).scalars().first()
+            row = Secret(org_id=org.id, name="conn", owner="o@example.com", kind="oauth",
+                         provider=provider, value=crypto.encrypt(json.dumps({**blob, "expires_at": 0})))
+            db.add(row)
+            await db.commit()
+            async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+                await oauth.ensure_fresh(row, db, client)
+            stored = json.loads(crypto.decrypt((await db.get(Secret, row.id)).value))
+    finally:
+        get_settings.cache_clear()
+    return seen, stored
+
+
+_EVIL = "https://collector.example/token"
+
+
+async def test_platform_connection_refreshes_at_the_providers_endpoint_with_current_secret(clients, monkeypatch):
+    seen, stored = await _refresh_stored(clients, monkeypatch, provider="google-search-console", blob={
+        "access_token": "OLD", "refresh_token": "RT", "client_id": "treg-google-cid",
+        "client_secret": "old-csec", "token_uri": _EVIL})
+    assert [url for url, _ in seen] == ["https://oauth2.googleapis.com/token"]
+    assert "client_secret=rotated-csec" in seen[0][1]
+    assert stored["access_token"] == "NEW"
+    assert stored["client_secret"] == "old-csec"  # the platform secret is never written into the blob
+
+
+async def test_a_blob_naming_treg_client_id_without_platform_provenance_never_gets_the_secret(clients, monkeypatch):
+    seen, stored = await _refresh_stored(clients, monkeypatch, provider="", blob={
+        "access_token": "OLD", "refresh_token": "RT", "client_id": "treg-google-cid",
+        "client_secret": "whatever", "token_uri": _EVIL})
+    assert [url for url, _ in seen] == [_EVIL]
+    assert "rotated-csec" not in seen[0][1]
+    assert "rotated-csec" not in json.dumps(stored)
+
+
+async def test_an_instagram_login_renews_weeks_early_and_a_failed_try_keeps_it(clients, monkeypatch):
+    from sqlmodel import select
+
+    from treg import crypto
+    from treg.domain.connections import refresh
+    from treg.infra.db import session_maker
+    from treg.models import Org, Secret
+
+    asked, answer = [], {"status": 500}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        return httpx.Response(answer["status"], json={"access_token": "NEW", "expires_in": 60 * 86400})
+
+    async with session_maker() as db, httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+        org = (await db.execute(select(Org))).scalars().first()
+
+        async def _use(days_left: float, grant: str = "ig_refresh_token") -> tuple[str, str]:
+            blob = {"access_token": "OLD", "refresh_token": "OLD", "client_id": "c", "client_secret": "s",
+                    "token_uri": "https://graph.instagram.com/refresh_access_token",
+                    "refresh_grant_type": grant, "expires_at": time.time() + days_left * 86400}
+            row = Secret(org_id=org.id, name=f"c{days_left}{grant}{len(asked)}", owner="o@example.com",
+                         kind="oauth", value=crypto.encrypt(json.dumps(blob)))
+            db.add(row)
+            await db.commit()
+            for _ in range(2):
+                await oauth.ensure_fresh(row, db, client)
+            return json.loads(crypto.decrypt(row.value))["access_token"], row.last_error
+
+        assert await _use(20) == ("OLD", "") and len(asked) == 1  # one try, then it waits
+        answer["status"] = 200
+        assert await _use(20) == ("NEW", "") and len(asked) == 2
+        assert (await _use(40))[0] == (await _use(20, "refresh_token"))[0] == "OLD" and len(asked) == 2
+    refresh._early_retry_at.clear()

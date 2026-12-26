@@ -1,48 +1,73 @@
 {
-  "company_id": "0192577c-1d7a-715c-a5b7-1b9b530445e0",
+  "companyId": "0192577c-1d7a-715c-a5b7-1b9b530445e0",
   "domain": "stripe.com",
-  "observed_employee_count": 9923,
-  "employee_count_range": "5K-10K",
-  "department_headcount": {
-    "c_suite": 39,
-    "product_management": 363,
-    "engineering_technical": 4068,
-    "design": 194,
-    "education": 4,
-    "finance": 934,
-    "human_resources": 454,
-    "information_technology": 246,
-    "legal": 401,
-    "marketing": 618,
-    "medical_health": 1,
-    "operations": 747,
-    "sales": 1544,
-    "consulting": 88
+  "observedEmployeeCount": 11442,
+  "employeeCountRange": "over-10K",
+  "departmentHeadcount": {
+    "cSuite": 48,
+    "productManagement": 452,
+    "engineeringTechnical": 4741,
+    "design": 212,
+    "education": 7,
+    "finance": 1046,
+    "humanResources": 510,
+    "informationTechnology": 274,
+    "legal": 434,
+    "marketing": 704,
+    "medicalHealth": 2,
+    "operations": 830,
+    "sales": 1768,
+    "consulting": 101
   },
-  "unclassified_headcount": 313,
+  "unclassifiedHeadcount": 423,
+  "historyFrom": "2026-01-01",
+  "historyTo": "2027-01-01",
   "history": [
     {
-      "date": "2026-07-01",
-      "observed_employee_count": 9923,
-      "employee_count_range": "5K-10K",
-      "department_headcount": {
-        "c_suite": 39,
-        "product_management": 363,
-        "engineering_technical": 4068,
-        "design": 194,
-        "education": 4,
-        "finance": 934,
-        "human_resources": 454,
-        "information_technology": 246,
-        "legal": 401,
-        "marketing": 618,
-        "medical_health": 1,
-        "operations": 747,
-        "sales": 1544,
-        "consulting": 88
+      "date": "2026-11-01",
+      "observedEmployeeCount": 11442,
+      "employeeCountRange": "over-10K",
+      "departmentHeadcount": {
+        "cSuite": 48,
+        "productManagement": 452,
+        "engineeringTechnical": 4741,
+        "design": 212,
+        "education": 7,
+        "finance": 1046,
+        "humanResources": 510,
+        "informationTechnology": 274,
+        "legal": 434,
+        "marketing": 704,
+        "medicalHealth": 2,
+        "operations": 830,
+        "sales": 1768,
+        "consulting": 101
       },
-      "unclassified_headcount": 313
+      "unclassifiedHeadcount": 423
     },
-    "... 58 more items truncated"
-  ]
+    {
+      "date": "2026-10-01",
+      "observedEmployeeCount": 11440,
+      "employeeCountRange": "over-10K",
+      "departmentHeadcount": {
+        "cSuite": 48,
+        "productManagement": 449,
+        "engineeringTechnical": 4746,
+        "design": 212,
+        "education": 7,
+        "finance": 1047,
+        "humanResources": 510,
+        "informationTechnology": 272,
+        "legal": 434,
+        "marketing": 704,
+        "medicalHealth": 2,
+        "operations": 832,
+        "sales": 1769,
+        "consulting": 100
+      },
+      "unclassifiedHeadcount": 421
+    },
+    "… 9 more item(s) truncated"
+  ],
+  "nextCursor": "<cursor-elided>"
 }

@@ -1,0 +1,274 @@
+{
+  "search_metadata": {
+    "id": "search_jOZRYa4201HEjOE1KklD6mVx",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:29Z",
+    "request_time_taken": 1.92,
+    "parsing_time_taken": 0.04,
+    "total_time_taken": 1.96,
+    "request_url": "https://www.youtube.com/results…",
+    "html_url": "https://www.searchapi.io/api/v1…",
+    "json_url": "https://www.searchapi.io/api/v1…"
+  },
+  "search_parameters": {
+    "engine": "youtube",
+    "q": "Fortnite",
+    "hl": "en",
+    "gl": "US"
+  },
+  "search_information": {
+    "total_results": 21521368
+  },
+  "channels": [
+    {
+      "position": 10,
+      "id": "UClG8odDC8TS6Zpqk9CGVQiQ",
+      "title": "Fortnite",
+      "link": "https://www.youtube.com/@fortni…",
+      "description": "A free multiplayer game where y…",
+      "is_verified": true,
+      "subscribers": 13900000,
+      "thumbnail": {
+        "static": "https://yt3.ggpht.com/MfdgBBj3E…",
+        "rich": "https://yt3.ggpht.com/MfdgBBj3E…"
+      }
+    }
+  ],
+  "videos": [
+    {
+      "position": 1,
+      "id": "DfVoi9rCOTg",
+      "title": "Doctor Doom lands in Fortnite R…",
+      "link": "https://www.youtube.com/watch?v…",
+      "description": "December 17 Doctor Doom lands i…",
+      "views": 1099426,
+      "channel": {
+        "id": "UClG8odDC8TS6Zpqk9CGVQiQ",
+        "title": "Fortnite",
+        "link": "https://www.youtube.com/@fortni…",
+        "is_verified": true,
+        "thumbnail": "https://yt3.ggpht.com/MfdgBBj3E…"
+      },
+      "length": "1:40",
+      "published_time": "5h ago",
+      "badges": [
+        "New",
+        "4K"
+      ],
+      "thumbnail": {
+        "static": "https://i.ytimg.com/vi/DfVoi9rC…",
+        "rich": "https://i.ytimg.com/vi/DfVoi9rC…"
+      }
+    },
+    {
+      "position": 2,
+      "id": "073H8rpp_58",
+      "title": "Fortnite *INFINITE* is HERE! (N…",
+      "link": "https://www.youtube.com/watch?v…",
+      "description": "Fortnite INFINITE is HERE! New …",
+      "views": 1655315,
+      "channel": {
+        "id": "UCqVCSWnuOSPm26orvNDTuWQ",
+        "title": "TG Plays",
+        "link": "https://www.youtube.com/@TGplay…",
+        "is_verified": true,
+        "thumbnail": "https://yt3.ggpht.com/ytc/AIdro…"
+      },
+      "length": "15:27",
+      "published_time": "7d ago",
+      "thumbnail": {
+        "static": "https://i.ytimg.com/vi/073H8rpp…",
+        "rich": "https://i.ytimg.com/vi/073H8rpp…"
+      }
+    },
+    "… 5 more item(s) truncated"
+  ],
+  "sections": [
+    {
+      "section_title": "Fortnite Doomsday",
+      "position": 6,
+      "items": [
+        {
+          "position": 1,
+          "id": "dNGU7-73U-k",
+          "title": "FORTNITE DOOMSDAY PASS REVEAL (…",
+          "link": "https://www.youtube.com/watch?v…",
+          "views": 94435,
+          "channel": {
+            "title": "Shiina and More Shiina",
+            "thumbnail": "https://yt3.ggpht.com/gFbCwCyhV…"
+          },
+          "length": "0:42",
+          "published_time": "12d ago",
+          "thumbnail": {
+            "static": "https://i.ytimg.com/vi/dNGU7-73…",
+            "rich": "https://i.ytimg.com/vi/dNGU7-73…"
+          }
+        },
+        {
+          "position": 2,
+          "id": "RRjZYJ4elNY",
+          "title": "CLAIM DOOMSDAY REWARDS NOW!! (L…",
+          "link": "https://www.youtube.com/watch?v…",
+          "views": 168091,
+          "channel": {
+            "title": "SinX6 and shadowX6",
+            "thumbnail": "https://yt3.ggpht.com/iMQjiJgSc…"
+          },
+          "length": "0:54",
+          "published_time": "5d ago",
+          "badges": [
+            "New"
+          ],
+          "thumbnail": {
+            "static": "https://i.ytimg.com/vi/RRjZYJ4e…",
+            "rich": "https://i.ytimg.com/vi/RRjZYJ4e…"
+          }
+        },
+        "… 5 more item(s) truncated"
+      ]
+    },
+    {
+      "section_title": "Fortnite Infinite",
+      "position": 12,
+      "items": [
+        {
+          "position": 1,
+          "id": "qMsDUrfq_nQ",
+          "title": "Fortnite Infinite is Coming...",
+          "link": "https://www.youtube.com/watch?v…",
+          "views": 1140275,
+          "channel": {
+            "id": "UCqVCSWnuOSPm26orvNDTuWQ",
+            "title": "TG Plays",
+            "link": "https://www.youtube.com/@TGplay…",
+            "is_verified": true,
+            "thumbnail": "https://yt3.ggpht.com/ytc/AIdro…"
+          },
+          "length": "28:53",
+          "published_time": "13d ago",
+          "thumbnail": {
+            "static": "https://i.ytimg.com/vi/qMsDUrfq…",
+            "rich": "https://i.ytimg.com/vi/qMsDUrfq…"
+          }
+        },
+        {
+          "position": 2,
+          "id": "19ab5UCYjP0",
+          "title": "Fortnite Infinite Season 1 | Of…",
+          "link": "https://www.youtube.com/watch?v…",
+          "views": 356904,
+          "channel": {
+            "id": "UCsgkb1Zya9paR8tSfSagpTA",
+            "title": "FortniteBRFeed",
+            "link": "https://www.youtube.com/@FBRFee…",
+            "is_verified": true,
+            "thumbnail": "https://yt3.ggpht.com/WLbTs2610…"
+          },
+          "length": "1:52",
+          "published_time": "8d ago",
+          "thumbnail": {
+            "static": "https://i.ytimg.com/vi/19ab5UCY…",
+            "rich": "https://i.ytimg.com/vi/19ab5UCY…"
+          }
+        },
+        "… 4 more item(s) truncated"
+      ]
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "shorts": [
+    {
+      "position": 3,
+      "items": [
+        {
+          "position": 1,
+          "id": "libfYcfqPuw",
+          "title": "Fortnite, Please Change This",
+          "link": "https://www.youtube.com/shorts/…",
+          "thumbnail": "https://i.ytimg.com/vi/libfYcfq…"
+        },
+        {
+          "position": 2,
+          "id": "ryEFrnim1DU",
+          "title": "I FINALLY GOT IT😱 #fortnite #ga…",
+          "link": "https://www.youtube.com/shorts/…",
+          "thumbnail": "https://i.ytimg.com/vi/ryEFrnim…"
+        },
+        "… 3 more item(s) truncated"
+      ]
+    },
+    {
+      "position": 9,
+      "items": [
+        {
+          "position": 1,
+          "id": "FTWxsZFyCwM",
+          "title": "FIN🙏❤️ #fortnite #gaming",
+          "link": "https://www.youtube.com/shorts/…",
+          "thumbnail": "https://i.ytimg.com/vi/FTWxsZFy…"
+        },
+        {
+          "position": 2,
+          "id": "7bfvPEKdjP8",
+          "title": "How I got 100 INFINITE WINS in …",
+          "link": "https://www.youtube.com/shorts/…",
+          "thumbnail": "https://i.ytimg.com/vi/7bfvPEKd…"
+        },
+        "… 18 more item(s) truncated"
+      ]
+    }
+  ],
+  "featured_channel": {
+    "id": "UCSfzB-fSSgoJOAZT-LOKCAA",
+    "title": "Fortnite",
+    "subtitle": "Video game • Released: 2017",
+    "link": "https://www.youtube.com/channel…",
+    "highlighted_video": {
+      "id": "mwS-WfP9AO0",
+      "title": "December 17 🚨 Doctor Doom lands…",
+      "subtitle": "Fortnite • 153K • 5h ago",
+      "link": "https://www.youtube.com/watch?v…",
+      "length": "1:40"
+    },
+    "highligted_video": {
+      "id": "mwS-WfP9AO0",
+      "title": "December 17 🚨 Doctor Doom lands…",
+      "subtitle": "Fortnite • 153K • 5h ago",
+      "link": "https://www.youtube.com/watch?v…",
+      "length": "1:40"
+    },
+    "videos": [
+      {
+        "id": "DfVoi9rCOTg",
+        "title": "Doctor Doom lands in Fortnite R…",
+        "subtitle": "1M • 5h ago",
+        "link": "https://www.youtube.com/watch?v…",
+        "length": "1:40",
+        "channel": {
+          "id": "UClG8odDC8TS6Zpqk9CGVQiQ",
+          "title": "Fortnite",
+          "link": "https://www.youtube.com/@fortni…"
+        },
+        "thumbnail": "https://i.ytimg.com/vi/DfVoi9rC…"
+      },
+      {
+        "id": "GTS115KonFg",
+        "title": "To be the Dragon Warrior you mu…",
+        "subtitle": "48K • 6h ago",
+        "link": "https://www.youtube.com/watch?v…",
+        "length": "0:15",
+        "channel": {
+          "id": "UClG8odDC8TS6Zpqk9CGVQiQ",
+          "title": "Fortnite",
+          "link": "https://www.youtube.com/@fortni…"
+        },
+        "thumbnail": "https://i.ytimg.com/vi/GTS115Ko…"
+      },
+      "… 3 more item(s) truncated"
+    ]
+  },
+  "pagination": {
+    "next_page_token": "SBSCAQtEZlZvaTlyQ09UZ4IBCzA3M0g…"
+  }
+}

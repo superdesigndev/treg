@@ -16,7 +16,13 @@ Lessons baked in:
 - Whisper normalises "gonna" -> "going to"; captions follow the transcript, not the script.
 - Never chunk by count alone: "you step by" / "lucky but do" read badly. Hand phrases win.
 """
-import argparse, json, os, re, subprocess, sys, tempfile, urllib.request
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
 from PIL import Image, ImageDraw, ImageFont
 
 W, H = 720, 1280; MAXW = 580; HEADER_Y = 0.12; CAPTION_Y = 0.78
@@ -28,7 +34,7 @@ def bold(sz):
         try:
             f = ImageFont.truetype(FONT, sz, index=idx)
             if "Bold" in f.getname()[1]: return f
-        except Exception: pass
+        except OSError: pass
     return ImageFont.truetype(FONT, sz)
 
 def text_img(txt, sz, stroke):
@@ -58,6 +64,20 @@ def header_img(lines, sz=62):
     for r in rows: out.paste(r, ((w - r.width) // 2, y), r); y += r.height - 6
     return out
 
+
+def ffmpeg_filter_file(path):
+    """Load a complex filtergraph from a file on this ffmpeg.
+
+    -filter_complex_script was deprecated in FFmpeg 7.1 and removed in 9.
+    The replacement, -/filter_complex, does not exist before 7.1, so older
+    builds keep the original flag.
+    """
+    p = subprocess.run(["ffmpeg", "-h", "full"], capture_output=True, text=True)
+    text = (p.stdout or "") + (p.stderr or "")
+    if "filter_complex_script" in text and "use -/filter_complex instead" not in text:
+        return ["-filter_complex_script", path]
+    return ["-/filter_complex", path]
+
 def whisper_words(video):
     wav = tempfile.NamedTemporaryFile(suffix=".wav", delete=False).name
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", video, "-vn", "-ac", "1", "-ar", "16000", wav], check=True)
@@ -66,7 +86,8 @@ def whisper_words(video):
                         "-F", "timestamp_granularities[]=word", "-F", "language=en"], capture_output=True, text=True)
     return json.loads(r.stdout)
 
-norm = lambda s: re.sub(r"[^a-z0-9']", "", s.lower())
+def norm(s):
+    return re.sub(r"[^a-z0-9']", "", s.lower())
 
 def chunk_by_phrases(words, phrases):
     """Match each phrase to the transcript by letters only, so 'full-time' == 'full' + 'time'."""
@@ -110,7 +131,7 @@ def main():
         s = c[0]["start"]; e = (chunks[k + 1][1][0]["start"] if k + 1 < len(chunks) else c[-1]["end"] + 0.3) - 0.002
         parts.append(f"[v{k}][{k+2}:v]overlay=(W-w)/2:{int(H*CAPTION_Y)}-h/2:enable='between(t,{s:.3f},{max(e, s+0.15):.3f})'[v{k+1}]")
     open(f"{tmp}/filter.txt", "w").write(";".join(parts))
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.video, *inputs, "-filter_complex_script", f"{tmp}/filter.txt",
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", a.video, *inputs, *ffmpeg_filter_file(f"{tmp}/filter.txt"),
                     "-map", f"[v{len(chunks)}]", "-map", "0:a", "-c:v", "libx264", "-crf", "18", "-preset", "medium",
                     "-pix_fmt", "yuv420p", "-c:a", "copy", "-movflags", "+faststart", a.out], check=True)
     print(f"[captions] {len(chunks)} chunks -> {a.out}", file=sys.stderr)

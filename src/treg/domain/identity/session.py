@@ -19,6 +19,8 @@ from ...config import get_settings
 TTL_SECONDS = 7 * 24 * 3600
 BOOTSTRAP_TTL_SECONDS = 7 * 24 * 3600
 COOKIE = "treg_session"
+# Ephemeral namespace of signed-out session jtis, each kept until that cookie would have expired.
+REVOKED_SESSION_NS = "session_revoked"
 SESSION_AUDIENCE = "session"
 IDENTITY_AUDIENCE = "identity"
 BOOTSTRAP_SCOPE = "bootstrap"
@@ -38,6 +40,12 @@ def _key() -> bytes:
     return configured.encode() if configured else _EPHEMERAL_KEY
 
 
+def derived_key(purpose: str) -> bytes:
+    """A signing key for one other kind of link, derived from the session secret: one secret to
+    rotate, and nothing signed for `purpose` can verify as a session or identity token."""
+    return hmac.new(_key(), f"treg-derived-key\x1f{purpose}".encode(), hashlib.sha256).digest()
+
+
 def _b64(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
@@ -55,9 +63,11 @@ def _make(
     org: str | None = None,
     key_generation: int | None = None,
     scope: str | None = None,
+    sso_org_id: int | None = None,
+    jti: str | None = None,
 ) -> str:
     # `tv` binds the token to the user's current token_version; bumping that row invalidates every
-    # token minted at an older version (see api._revoke path). Callers pass user.token_version.
+    # token minted at an older version. Callers pass user.token_version.
     #
     # `org` is optional and stateless like the rest of the claim: an identity token that PINS a team.
     # It exists so a copyable "API key" works as a bare bearer where no `X-Treg-Org` header can travel
@@ -75,15 +85,25 @@ def _make(
         claims["kg"] = key_generation
     if scope:
         claims["scp"] = scope
+    if sso_org_id is not None:
+        claims["sso_org_id"] = sso_org_id
+    if jti is not None:
+        claims["jti"] = jti
     raw = json.dumps(claims, separators=(",", ":")).encode()
     sig = hmac.new(_key(), raw, hashlib.sha256).digest()
     return f"{_b64(raw)}.{_b64(sig)}"
 
 
-def make_session(user_id: int, ttl: int = TTL_SECONDS, token_version: int = 0) -> str:
-    """Mint a time-bounded browser credential that bearer paths always reject."""
+def make_session(
+    user_id: int, ttl: int = TTL_SECONDS, token_version: int = 0,
+    *, sso_org_id: int | None = None,
+) -> str:
+    """Mint a time-bounded browser credential that bearer paths always reject. Its random ``jti``
+    names this one session, so signing out can revoke it without touching the user's other sessions
+    or keys."""
     return _make(
         user_id, audience=SESSION_AUDIENCE, ttl=ttl, token_version=token_version,
+        sso_org_id=sso_org_id, jti=_secrets.token_urlsafe(16),
     )
 
 
@@ -95,12 +115,14 @@ def make_identity(
     ttl: int | None = None,
     key_generation: int | None = None,
     scope: str | None = None,
+    sso_org_id: int | None = None,
 ) -> str:
     """Mint a bearer credential. Copied API keys use the no-expiry default; the MCP OAuth bridge
     passes a short TTL for its internal exchange token. Both remain revocable through ``tv``."""
     return _make(
         user_id, audience=IDENTITY_AUDIENCE, ttl=ttl,
         token_version=token_version, org=org, key_generation=key_generation, scope=scope,
+        sso_org_id=sso_org_id,
     )
 
 
@@ -118,17 +140,29 @@ def _read_claims(token: str) -> dict | None:
         out = {"uid": int(data["uid"]), "tv": int(data.get("tv", 0))}
         if data.get("exp") is not None:
             out["exp"] = int(data["exp"])
-        if data.get("org"):
-            out["org"] = str(data["org"])
+        if "org" in data:
+            if not isinstance(data["org"], str) or not data["org"]:
+                return None
+            out["org"] = data["org"]
         if data.get("kg") is not None:
             out["kg"] = int(data["kg"])
         if data.get("aud") is not None:
             out["aud"] = str(data["aud"])
         if data.get("scp") is not None:
             out["scope"] = str(data["scp"])
+        if data.get("sso_org_id") is not None:
+            out["sso_org_id"] = int(data["sso_org_id"])
+        if data.get("jti"):
+            out["jti"] = str(data["jti"])
         return out
     except Exception:  # noqa: BLE001 — any malformed credential is simply invalid
         return None
+
+
+def signed_claims(token: str) -> dict | None:
+    """The claims of a token treg signed, whatever its audience, expiry or version: for naming a
+    refused credential's owner, never for admitting it."""
+    return _read_claims(token)
 
 
 def read_session_claims(cookie: str) -> dict | None:
@@ -137,9 +171,20 @@ def read_session_claims(cookie: str) -> dict | None:
     claims = _read_claims(cookie)
     if claims is None or claims.get("aud") not in (None, SESSION_AUDIENCE):
         return None
-    if claims.get("exp", 0) < time.time():
+    if "org" in claims or "scope" in claims or "kg" in claims or claims.get("exp", 0) < time.time():
         return None
     return claims
+
+
+def is_default_key(claims: dict | None) -> bool:
+    """Both scoped Default keys and their unscoped, team-pinned predecessors."""
+    return bool(claims and (claims.get("scope") == TEAM_SCOPE
+                            or (claims.get("scope") is None and claims.get("org"))))
+
+
+def is_oauth_bridge(claims: dict | None) -> bool:
+    return bool(claims and claims.get("aud") == IDENTITY_AUDIENCE and claims.get("exp") is not None
+                and "scope" not in claims and "org" not in claims)
 
 
 def read_identity_claims(token: str) -> dict | None:
@@ -159,7 +204,16 @@ def read_identity_claims(token: str) -> dict | None:
     if claims is None:
         return None
     audience = claims.get("aud")
-    if audience == SESSION_AUDIENCE:
+    scope = claims.get("scope")
+    if scope not in (None, TEAM_SCOPE, BOOTSTRAP_SCOPE):
+        return None
+    if scope is not None and audience != IDENTITY_AUDIENCE:
+        return None
+    if scope == TEAM_SCOPE and "org" not in claims:
+        return None
+    if scope == BOOTSTRAP_SCOPE and ("org" in claims or "exp" not in claims):
+        return None
+    if "kg" in claims and "org" not in claims:
         return None
     if audience == IDENTITY_AUDIENCE:
         if claims.get("exp") is not None and claims["exp"] < time.time():

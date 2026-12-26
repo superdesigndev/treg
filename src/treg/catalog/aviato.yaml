@@ -20,13 +20,18 @@ proposed_capabilities:
   companies.acquisitions: "List acquisitions made by a company"
   companies.investments: "List investments received by a company"
   companies.outbound_investments: "List investments made by a company"
-  people.contact.get: "Get a person's contact information"
+proposed_people_data:
+  companies.employees: true
+  companies.founders: true
+  companies.funding_rounds: false
+  companies.acquisitions: false
+  companies.investments: false
+  companies.outbound_investments: false
 
 endpoints:
   - id: aviato.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /company/enrich
@@ -43,7 +48,7 @@ endpoints:
         full: {type: boolean, required: false, note: "include funding rounds, investments, acquisitions, founders and funds"}
         rescrape: {type: boolean, required: false, note: "refresh stale data; use with maxDataAgeDays"}
         maxDataAgeDays: {type: integer, required: false}
-        require: {type: "array[string]", required: false, note: "repeat for fields that must be non-empty; a miss returns 404 without charge"}
+        require: {type: array, items: {type: string}, required: false, note: "repeat for fields that must be non-empty; a miss returns 404 without charge"}
       note: "supply at least one identifier. Start with preview=true to resolve the entity for free, then request the full record."
     test_request:
       queryParams: {website: "stripe.com", preview: true}
@@ -51,29 +56,24 @@ endpoints:
     added: '2026-08-25'
     example_response: examples/aviato.companies.enrich.json
     miss:
-      status: 404
+      status: [404]
+      ok_when: {path: response.name, op: absent}
       means: "Company not found or required fields unavailable; no credit charged."
-    cost:
-      type: per_success
-      value: 15
+    price:
+      rates: {lookup: '15', rescrape: '5'}
       currency: credit
-      per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: query, when: truthy, set_credits: 0}
-        rescrape: {location: query, when: truthy, add_credits: 5, reserve_only: true}
+      display: {unit: success, value: '15'}
       note: "15 credits per successful enrichment; preview=true and a require-driven miss are free. Two live rescrape=true probes on different companies each charged 15 credits, not the documented 20. Treg holds the documented 20-credit maximum and settles the observed 15-credit charge."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.company_held, max: '20'}
+    settle: {plugin: aviato.company_billed}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.data.aviato.co/api-reference/company/enrich
 
   - id: aviato.companies.enrich.bulk
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/bulk-enrich
@@ -82,36 +82,30 @@ endpoints:
     input:
       bodyType: json
       body:
-        lookups: {type: "array[object]", required: true, note: "1-100 lookup objects; each can use Aviato company identifiers such as website or linkedinURL", example: [{website: "stripe.com"}]}
+        lookups: {type: array, items: {type: object}, required: true, note: "1-100 lookup objects; each can use Aviato company identifiers such as website or linkedinURL", example: [{website: "stripe.com"}]}
         rescrape: {type: boolean, required: false, note: "refresh records older than maxDataAgeDays"}
         maxDataAgeDays: {type: integer, required: false, note: "stale-data threshold; requires rescrape=true"}
-        require: {type: "array[string]", required: false, note: "top-level fields that must be present; failed gates are not billed"}
+        require: {type: array, items: {type: string}, required: false, note: "top-level fields that must be present; failed gates are not billed"}
       note: "this is synchronous bulk enrichment. Each successful lookup returns the normal company object. Public docs do not offer company preview mode."
     test_request:
       body: {lookups: [{website: "stripe.com"}], require: ["name"]}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.enrich.bulk.json
-    cost:
-      type: per_success
-      value: 15
+    price:
+      rates: {lookup: '15', rescrape: '5'}
       currency: credit
-      per: 1
-      unit: record
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        rescrape: {location: body, when: truthy, add_credits: 5, reserve_only: true}
+      unit: call
+      display: {unit: record, value: '15'}
       note: "15 credits per successfully enriched company. Live one-row and mixed two-row rescrape=true probes charged 15 credits per successful row, not the documented 20. Treg holds 20 per input and settles 15 per successful row. A failed lookup is free."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.companies_held, max: '2000'}
+    settle: {plugin: aviato.companies_billed}
     docs_url: https://docs.data.aviato.co/api-reference/company/bulk-enrich
 
   - id: aviato.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: POST
     path: /company/search
@@ -121,30 +115,32 @@ endpoints:
       bodyType: json
       body:
         dsl: {type: object, required: true, note: "{filters,limit,offset,sort?,nameQuery?}; filters use {columnPath:{operation,value,quantifier?}} and support AND/OR groups", example: {filters: [{name: {operation: "fts", value: "Stripe"}}], limit: 1, offset: 0, sort: []}}
-      note: "DSL limit is at most 250 and offset at most 10,000. Use a one-row query while developing because the public docs do not publish search credit counts."
+      note: "Effective page size is at most 100 items. A `dsl.limit` above 100 is accepted but silently capped, and the response does not echo the effective page size. Page with `offset` stepped by `len(items)` (or at most 100), not by a requested limit above 100. Offset is at most 10,000. Use a one-row query while developing because the public docs do not publish search credit counts."
     test_request:
       body:
         dsl: {filters: [{name: {operation: "fts", value: "Stripe"}}], limit: 10, offset: 0, sort: []}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.search.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
+      note: 0.25 credits per successful search call; the result limit changes the response size, not this fixed route price.
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.25 credits per successful search call; the result limit changes the response size, not this fixed route price."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/company/search
 
   - id: aviato.companies.employees
     domain: people
     capability: companies.employees
-    platform: companies
     scope: any_account
     method: GET
     path: /company/employees
@@ -164,23 +160,22 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.employees.json
-    cost:
-      type: per_success
-      value: 0.5
+    price:
+      value: '0.5'
       currency: credit
       per: 1
       unit: call
+      note: '0.5 credits per successful call. Current route limit: 20 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.5 credits per successful call. Current route limit: 20 requests/minute and 1,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-employees
 
   - id: aviato.companies.founders
     domain: people
     capability: companies.founders
-    platform: companies
     scope: any_account
     method: GET
     path: /company/founders
@@ -199,23 +194,23 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.founders.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-founders
 
   - id: aviato.companies.funding_rounds
+    people_data: true
     domain: funding
     capability: companies.funding_rounds
-    platform: companies
     scope: any_account
     method: GET
     path: /company/funding-rounds
@@ -234,23 +229,22 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.funding_rounds.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 150 requests/5 seconds and 20,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-funding-rounds
 
   - id: aviato.companies.acquisitions
     domain: funding
     capability: companies.acquisitions
-    platform: companies
     scope: any_account
     method: GET
     path: /company/acquisitions
@@ -269,23 +263,22 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.acquisitions.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: '2 credits per successful call. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "2 credits per successful call. Current route limit: 120 requests/minute and 5,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-acquisitions
 
   - id: aviato.companies.investments
     domain: funding
     capability: companies.investments
-    platform: companies
     scope: any_account
     method: GET
     path: /company/investments
@@ -306,22 +299,18 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.investments.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "1 credit per successful call, confirmed from a 1-credit live balance delta on 2026-08-25. The authenticated rate card names this operation /company/investments/funds. Current route limit: 120 requests/minute and 5,000/hour."
+      note: '1 credit per successful call, confirmed from a 1-credit live balance delta on 2026-08-25. The authenticated rate card names this operation /company/investments/funds. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-investments
 
   - id: aviato.companies.outbound_investments
     domain: funding
     capability: companies.outbound_investments
-    platform: companies
     scope: any_account
     method: GET
     path: /company/investments/outbound
@@ -342,26 +331,26 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.companies.outbound_investments.json
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: '1 credit per successful call. Current route limit: 120 requests/minute and 5,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "1 credit per successful call. Current route limit: 120 requests/minute and 5,000/hour."
     docs_url: https://docs.data.aviato.co/api-reference/company/get-company-outbound-investments
 
   - id: aviato.people.enrich
     domain: contacts
     capability: people.enrich
     miss:
-      status: 404
+      status: [404]
+      ok_when: {path: response.fullName, op: absent}
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
-    platform: people
     scope: any_account
     method: GET
     path: /person/enrich
@@ -378,35 +367,28 @@ endpoints:
         full: {type: boolean, required: false, note: "include company/fund investments and founded companies"}
         rescrape: {type: boolean, required: false, note: "refresh stale data; use with maxDataAgeDays"}
         maxDataAgeDays: {type: integer, required: false}
-        require: {type: "array[string]", required: false, note: "fields that must be present or a free 404 is returned"}
+        require: {type: array, items: {type: string}, required: false, note: "fields that must be present or a free 404 is returned"}
       note: "supply one identifier. Use preview=true to resolve the person without spending a credit."
     test_request:
       queryParams: {linkedinURL: "https://www.linkedin.com/in/satyanadella", preview: true}
     verified: '2026-08-24'
     added: '2026-08-25'
     example_response: examples/aviato.people.enrich.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      rates: {lookup: '5', email: '3', rescrape: '2'}
       currency: credit
-      per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: query, when: truthy, set_credits: 0}
-        email: {location: query, when: present, add_credits: 3}
-        rescrape: {location: query, when: truthy, add_credits: 2, reserve_only: true}
+      display: {unit: success, value: '5'}
       note: "5 credits for profile-based enrichment; an email lookup costs 8 credits; preview=true and a require-driven miss are free. Live profile and email rescrape probes stayed at 5 and 8 credits. Treg holds the documented 2-credit rescrape rider and releases it during settlement."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.person_held, max: '10'}
+    settle: {plugin: aviato.person_billed}
+    bill: {miss: charged, error: charged}
     docs_url: https://docs.data.aviato.co/api-reference/person/enrich
 
   - id: aviato.people.enrich.bulk
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: POST
     path: /person/bulk/enrich
@@ -415,39 +397,31 @@ endpoints:
     input:
       bodyType: json
       body:
-        lookups: {type: "array[object]", required: true, note: "1-20 lookup objects; each can use identifiers such as linkedinURL or email", example: [{linkedinURL: "https://www.linkedin.com/in/satyanadella"}]}
+        lookups: {type: array, items: {type: object}, required: true, note: "1-20 lookup objects; each can use identifiers such as linkedinURL or email", example: [{linkedinURL: "https://www.linkedin.com/in/satyanadella"}]}
         rescrape: {type: boolean, required: false, note: "refresh records older than maxDataAgeDays"}
         maxDataAgeDays: {type: integer, required: false, note: "stale-data threshold; requires rescrape=true"}
         preview: {type: boolean, required: false, note: "return minimal identification data without charging credits", example: true}
-        require: {type: "array[string]", required: false, note: "top-level fields required for billing; ignored in preview mode"}
+        require: {type: array, items: {type: string}, required: false, note: "top-level fields required for billing; ignored in preview mode"}
       note: "this is synchronous bulk enrichment. Use preview=true first for a free identifier check."
     test_request:
       body: {lookups: [{linkedinURL: "https://www.linkedin.com/in/satyanadella"}], preview: true}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.enrich.bulk.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      rates: {lookup: '5', email: '3', rescrape: '2'}
       currency: credit
-      per: 1
-      unit: record
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
-      settle: modifiers
-      modifiers:
-        preview: {location: body, when: truthy, set_credits: 0}
-        email: {location: lookups, when: present, add_credits: 3, reserve_only: true}
-        rescrape: {location: body, when: truthy, add_credits: 2}
+      unit: call
+      display: {unit: record, value: '5'}
       note: "5 credits per successfully enriched person; rescrape=true adds 2 per successful row and preview=true is free. Live email-only bulk probes charged 5 credits per success, not the documented 8, while rescrape probes charged 7. Treg holds the documented email rider and releases it during settlement. Failed rows are free."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    reserve: {plugin: aviato.people_held, max: '1000'}
+    settle: {plugin: aviato.people_billed}
     docs_url: https://docs.data.aviato.co/api-reference/person/bulk-enrich
 
   - id: aviato.people.contact.get
     domain: contacts
     capability: people.contact.get
-    platform: people
     scope: any_account
     method: GET
     path: /person/contact-info
@@ -472,23 +446,23 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.contact.get.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
+      note: '8 credits per successful hit, confirmed by a live two-email response and an 8-credit balance delta. A miss is free. Current route limit: 100 requests/5 seconds and 72,000/hour.'
+    provenance:
       source: observed
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: verified
-      note: "8 credits per successful hit, confirmed by a live two-email response and an 8-credit balance delta. A miss is free. Current route limit: 100 requests/5 seconds and 72,000/hour."
+    miss: {when: {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}}
     docs_url: https://docs.data.aviato.co/api-reference/person/pull-contact-info
 
   - id: aviato.people.email.find
     domain: contacts
     capability: people.email.find
-    platform: people
     scope: any_account
     method: GET
     path: /person/email
@@ -513,22 +487,21 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.email.find.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "8 credits per successful call, confirmed from an 8-credit live balance delta on 2026-08-25. This route returns email values; /person/email-hash is a different privacy-safe hash operation. No numeric route limit is published."
+      note: 8 credits per successful call, confirmed from an 8-credit live balance delta on 2026-08-25. This route returns email values; /person/email-hash is a different privacy-safe hash operation. No numeric route limit is published.
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.emails, op: absent}]}
+    miss: {when: [{path: response.emails, op: present}, {path: response.emails, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-email
 
   - id: aviato.people.email.find.personal
     domain: contacts
     capability: people.email.find.personal
-    platform: people
     scope: any_account
     method: GET
     path: /person/email
@@ -537,7 +510,7 @@ endpoints:
     platform_request: {queryParams.type: personal}
     input:
       queryParams:
-        type: {type: string, required: true, enum: [personal], note: "personal on treg's key"}
+        type: {type: string, required: true, note: "personal on treg's key"}
         linkedinURL: {type: string, required: false, note: "public, Sales Navigator or Recruiter URL", example: "https://www.linkedin.com/in/satyanadella"}
         id: {type: string, required: false, note: "Aviato person id"}
         email: {type: string, required: false}
@@ -548,25 +521,84 @@ endpoints:
     added: '2026-10-17'
     example_response: examples/aviato.people.email.find.personal.json
     untestable: "A real answer is a person's private address; the example is a structural fixture with reserved fake contact data."
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-10-17'
-      confidence: verified
-      note: "8 credits on a hit, as for a work email; a personal miss answered 200 with no emails and was not charged."
+      note: 8 credits on a hit, as for a work email; a personal miss answered 200 with no emails and was not charged.
+    provenance: {source: observed, checked: '2026-10-17', confidence: verified}
+    miss: {when: {any: [{path: response.emails, op: absent}, {path: response.emails, op: empty}]}}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-email
+
+  - id: aviato.people.audience.email-hash
+    domain: contacts
+    capability: people.audience.email_hash
+    scope: any_account
+    method: GET
+    path: /person/ad-email-hashes
+    name: "Get a person's email hashes for ad platforms"
+    summary: "A person's emails as ready-to-upload hashes for LinkedIn, Meta, Google and 23 more ad platforms, from a LinkedIn URL or another identifier"
+    input:
+      queryParams:
+        platforms: {type: string, required: false, default: all, note: "comma-separated: google, meta, linkedin, x, reddit, microsoft, vibe, tiktok, snapchat, pinterest, amazon, nextdoor, criteo, taboola, liveramp, yahoo, spotify, viant, mntn, zeta, adobe, roku, quora, adroll, stackadapt, uid2, or all. Aliases: facebook and instagram mean meta, twitter means x, bing means microsoft", example: "linkedin,meta,google"}
+        linkedinURL: {type: string, required: false, note: "public profile URL (linkedin.com/in/)", example: "https://www.linkedin.com/in/satyanadella"}
+        id: {type: string, required: false, note: "Aviato person id"}
+        linkedinID: {type: string, required: false}
+        linkedinEntityId: {type: string, required: false}
+        twitterID: {type: string, required: false}
+        crunchbaseID: {type: string, required: false}
+        angelListID: {type: string, required: false}
+        signalNfxID: {type: string, required: false}
+        polyworkID: {type: string, required: false}
+        email: {type: string, required: false}
+      queryArrayEncoding: comma
+      note: "supply one person identifier. Returns hashedEmails: one list of hashes per requested platform, each already normalized and hashed the way that platform's audience upload wants it (SHA-256 lowercase hex; adroll MD5, stackadapt SHA-1, uid2 base64). The emails themselves are never returned. One charge per lookup that returns at least one hash, however many platforms; a lookup with no hashes is free."
+    test_request:
+      queryParams: {linkedinURL: "https://www.linkedin.com/in/satyanadella", platforms: "linkedin,meta,google"}
+    verified: '2026-11-25'
+    added: '2026-11-25'
+    example_response: examples/aviato.people.audience.email-hash.json
+    price: {value: '5', currency: credit, per: 1, unit: call, note: "5 credits per lookup that returns at least one hash, however many platforms are asked for. A lookup with no hashes is free."}
+    provenance: {source: observed, checked: '2026-11-25', confidence: verified}
+    miss:
+      means: "Aviato knows no email for this person, so every platform list is empty; free"
+      when:
+        - {any: [{path: response.hashedEmails.google, op: empty}, {path: response.hashedEmails.google, op: absent}]}
+        - {any: [{path: response.hashedEmails.meta, op: empty}, {path: response.hashedEmails.meta, op: absent}]}
+        - {any: [{path: response.hashedEmails.linkedin, op: empty}, {path: response.hashedEmails.linkedin, op: absent}]}
+        - {any: [{path: response.hashedEmails.x, op: empty}, {path: response.hashedEmails.x, op: absent}]}
+        - {any: [{path: response.hashedEmails.reddit, op: empty}, {path: response.hashedEmails.reddit, op: absent}]}
+        - {any: [{path: response.hashedEmails.microsoft, op: empty}, {path: response.hashedEmails.microsoft, op: absent}]}
+        - {any: [{path: response.hashedEmails.vibe, op: empty}, {path: response.hashedEmails.vibe, op: absent}]}
+        - {any: [{path: response.hashedEmails.tiktok, op: empty}, {path: response.hashedEmails.tiktok, op: absent}]}
+        - {any: [{path: response.hashedEmails.snapchat, op: empty}, {path: response.hashedEmails.snapchat, op: absent}]}
+        - {any: [{path: response.hashedEmails.pinterest, op: empty}, {path: response.hashedEmails.pinterest, op: absent}]}
+        - {any: [{path: response.hashedEmails.amazon, op: empty}, {path: response.hashedEmails.amazon, op: absent}]}
+        - {any: [{path: response.hashedEmails.nextdoor, op: empty}, {path: response.hashedEmails.nextdoor, op: absent}]}
+        - {any: [{path: response.hashedEmails.criteo, op: empty}, {path: response.hashedEmails.criteo, op: absent}]}
+        - {any: [{path: response.hashedEmails.taboola, op: empty}, {path: response.hashedEmails.taboola, op: absent}]}
+        - {any: [{path: response.hashedEmails.liveramp, op: empty}, {path: response.hashedEmails.liveramp, op: absent}]}
+        - {any: [{path: response.hashedEmails.yahoo, op: empty}, {path: response.hashedEmails.yahoo, op: absent}]}
+        - {any: [{path: response.hashedEmails.spotify, op: empty}, {path: response.hashedEmails.spotify, op: absent}]}
+        - {any: [{path: response.hashedEmails.viant, op: empty}, {path: response.hashedEmails.viant, op: absent}]}
+        - {any: [{path: response.hashedEmails.mntn, op: empty}, {path: response.hashedEmails.mntn, op: absent}]}
+        - {any: [{path: response.hashedEmails.zeta, op: empty}, {path: response.hashedEmails.zeta, op: absent}]}
+        - {any: [{path: response.hashedEmails.adobe, op: empty}, {path: response.hashedEmails.adobe, op: absent}]}
+        - {any: [{path: response.hashedEmails.roku, op: empty}, {path: response.hashedEmails.roku, op: absent}]}
+        - {any: [{path: response.hashedEmails.quora, op: empty}, {path: response.hashedEmails.quora, op: absent}]}
+        - {any: [{path: response.hashedEmails.adroll, op: empty}, {path: response.hashedEmails.adroll, op: absent}]}
+        - {any: [{path: response.hashedEmails.stackadapt, op: empty}, {path: response.hashedEmails.stackadapt, op: absent}]}
+        - {any: [{path: response.hashedEmails.uid2, op: empty}, {path: response.hashedEmails.uid2, op: absent}]}
+    docs_url: https://docs.data.aviato.co/api-reference/person/get-ad-platform-email-hashes
 
   - id: aviato.people.phone.find
     domain: contacts
     capability: people.phone.find
     miss:
-      status: 404
+      status: [404]
+      ok_plugin: aviato.no_usable_phone
       means: "no person matched the identifier — an expected outcome and free (per_success); do not retry the same identifier"
-    platform: people
     scope: any_account
     method: GET
     path: /person/phone
@@ -590,23 +622,19 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.phone.find.json
-    cost:
-      type: per_success
-      value: 8
+    price:
+      value: '8'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      source_url: https://data.aviato.co/
-      checked: '2026-08-25'
-      confidence: verified
       note: "8 credits per successful hit, confirmed by a live two-phone response and an 8-credit balance delta. Three live misses each cost 0. Current route limit: 100 requests/5 seconds and 72,000/hour."
+    provenance: {source: observed, source_url: 'https://data.aviato.co/', checked: '2026-08-25', confidence: verified}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.phones, op: absent}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/get-phone
 
   - id: aviato.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: POST
     path: /person/search
@@ -616,30 +644,32 @@ endpoints:
       bodyType: json
       body:
         dsl: {type: object, required: true, note: "{filters,limit,offset,sort?}; filter objects use column paths and {operation,value,quantifier?}", example: {filters: [{country: {operation: "eq", value: "United States"}}, {headline: {operation: "fts", value: "software engineer"}}], limit: 1, offset: 0}}
-      note: "DSL limit is at most 250 and offset at most 10,000."
+      note: "`fts` matches ANY word, unranked: AND words with one filter each; `textcontains` matches a phrase. `dsl.limit` is silently capped at 100; step `offset` (max 10,000) by `len(items)`."
     test_request:
       body:
         dsl: {filters: [{headline: {operation: "fts", value: "software engineer"}}], limit: 10, offset: 0, sort: []}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.search.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
+      note: '0.25 credits per successful DSL search call. Current route limit: 600 requests/minute and 36,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-24'
       confidence: documented
-      note: "0.25 credits per successful DSL search call. Current route limit: 600 requests/minute and 36,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/search
 
   - id: aviato.people.search.simple
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: GET
     path: /person/simple/search
@@ -652,29 +682,26 @@ endpoints:
         enrich: {type: boolean, required: false, note: "when true, enriches and charges 1 person credit per result; false returns minimal rows", example: false}
         fullName: {type: string, required: false, note: "fuzzy name query", example: "Satya Nadella"}
         headline: {type: string, required: false, note: "headline keyword search"}
-        country: {type: "array[string]", required: false, note: "country NAMES, not ISO codes — `Guatemala` matched 84,145 people and `GT` matched 0 (live 2026-09-04); a code is a silent empty answer, not an error", example: ["Guatemala"]}
-        currentTitles: {type: "array[string]", required: false}
-        currentCompanyNames: {type: "array[string]", required: false}
-        skills: {type: "array[string]", required: false, note: "all specified skills must be present"}
+        country: {type: array, items: {type: string}, required: false, note: "country NAMES, not ISO codes — `Guatemala` matched 84,145 people and `GT` matched 0 (live 2026-09-04); a code is a silent empty answer, not an error", example: ["Guatemala"]}
+        currentTitles: {type: array, items: {type: string}, required: false}
+        currentCompanyNames: {type: array, items: {type: string}, required: false}
+        skills: {type: array, items: {type: string}, required: false, note: "all specified skills must be present"}
       note: "Use enrich=false for discovery. Aviato documents enrich=true at +1 credit/result, but repeat live probes returned id-only rows and charged only the base."
     test_request:
       queryParams: {page: 1, perPage: 1, enrich: false, fullName: "Satya Nadella"}
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.people.search.simple.json
-    cost:
-      type: per_success
-      value: 0.25
+    price:
+      value: '0.25'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      settle: base
-      modifiers:
-        enrich: {location: query, when: truthy, add_credits_per_result: 1}
-      note: "0.25 credits per successful search call. Aviato documents enrich=true at +1 credit/result, so treg keeps that rider in the reserve. Live 5-row and 3-row enrich=true probes on 2026-08-25 returned unenriched id-only rows and each charged only the 0.25-credit base; treg therefore settles at the base and releases the rider. No numeric route limit is published."
+      note: "0.25 credits per search call, found or not. Aviato documents enrich=true at +1 credit/result, but live 5-row and 3-row enrich=true probes on 2026-08-25 returned unenriched id-only rows and each charged only the 0.25-credit base, so treg holds and settles the base. No numeric route limit is published."
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {miss: 1, error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.items, op: absent}]}
+    miss: {when: [{path: response.items, op: present}, {path: response.items, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/person/simple-search
 
   - id: aviato.linkedin.company.posts
@@ -682,7 +709,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: posts
     capability: linkedin.company.posts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/company/posts
@@ -700,17 +726,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.company.posts.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: '5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-company-posts
 
   - id: aviato.linkedin.user.posts
@@ -718,7 +747,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: posts
     capability: linkedin.user.posts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/person/posts
@@ -736,17 +764,20 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.user.posts.json
-    cost:
-      type: per_success
-      value: 5
+    price:
+      value: '5'
       currency: credit
       per: 1
       unit: call
+      note: '5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance:
       source: docs
       source_url: https://data.aviato.co/
       checked: '2026-08-25'
       confidence: documented
-      note: "5 credits per successful call. Current route limit: 60 requests/minute and 1,000/hour."
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-person-posts
 
   - id: aviato.linkedin.post.reactions
@@ -754,7 +785,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.reactions
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/reactions
@@ -773,16 +803,16 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.reactions.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 935.75 to 933.75 on 2026-08-25. The public post returned 1 of 104 reactors; identity values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 935.75 to 933.75 on 2026-08-25. The public post returned 1 of 104 reactors; identity values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-reactions
 
   - id: aviato.linkedin.post.reposts
@@ -790,7 +820,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.reposts
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/reshares
@@ -809,16 +838,13 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.reposts.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 933.75 to 931.75 on 2026-08-25. A later response returned 1 of 9 reshares; identity and content values are replaced with placeholders in the example. Aviato calls these reshares; the shared capability calls the same job reposts. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 933.75 to 931.75 on 2026-08-25. A later response returned 1 of 9 reshares; identity and content values are replaced with placeholders in the example. Aviato calls these reshares; the shared capability calls the same job reposts. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-reshares
 
   - id: aviato.linkedin.post.comments
@@ -826,7 +852,6 @@ endpoints:
     status_note: "Aviato discontinued its LinkedIn social routes: every call answers 410 Gone, 'This endpoint has been discontinued and is no longer available.' (live 2026-10-04)."
     domain: engagement
     capability: linkedin.post.comments
-    platform: linkedin
     scope: any_account
     method: GET
     path: /social/post/{postUrn}/comments
@@ -846,14 +871,14 @@ endpoints:
     verified: '2026-08-25'
     added: '2026-08-25'
     example_response: examples/aviato.linkedin.post.comments.json
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
-      source: observed
-      checked: '2026-08-25'
-      confidence: verified
-      note: "2 credits confirmed by a live balance change from 931.75 to 929.75 on 2026-08-25. A later response returned 1 of 7 comments; identity and content values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour."
+      note: '2 credits confirmed by a live balance change from 931.75 to 929.75 on 2026-08-25. A later response returned 1 of 7 comments; identity and content values are replaced with placeholders in the example. Current route limit: 60 requests/minute and 1,000/hour.'
+    provenance: {source: observed, checked: '2026-08-25', confidence: verified}
+    bill: {error: charged}
+    error: {when: [{any: [{path: response.error, op: present}, {path: response.errors, op: present}]}, {path: response.results, op: absent}]}
+    miss: {when: [{path: response.results, op: present}, {path: response.results, op: empty}]}
     docs_url: https://docs.data.aviato.co/api-reference/social/get-post-comments

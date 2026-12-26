@@ -67,6 +67,9 @@ async def test_streams_candidates_then_the_judged_rows(clients, monkeypatch):
     top = second["rows"][0]
     assert top["p"] == 0.91 and top["platform"] and top["capability"] and top["provider_display"]
     assert top["cost"]["type"]
+    from treg.domain.catalog import store as catalog_store
+    cat = catalog_store.load()
+    assert all(row["platform_eligible"] is cat.platform_eligible(cat.by_id[row["id"]]) for row in second["rows"])
 
     await audit.drain()
     async with session_maker() as s:
@@ -161,15 +164,6 @@ async def test_refuses_empty_unconfigured_and_over_the_limit(clients, monkeypatc
     assert r.status_code == 429
 
 
-async def test_search_page_is_served_to_signed_out_visitors(clients):
-    clients.headers.pop("X-Treg-Token", None)
-    clients.cookies.clear()
-    r = await clients.get("/search")
-    assert r.status_code == 200 and "/app/ui/assets/" in r.text
-    # `find` is reserved: it is the JSON route, never a platform shelf
-    assert (await clients.get("/catalog/find")).status_code == 400
-
-
 async def _find_on(clients, q, platform):
     clients.headers.pop("X-Treg-Token", None)
     r = await clients.get("/catalog/find", params={"q": q, "platform": platform})
@@ -256,9 +250,10 @@ def test_v2_rules_in_order():
     # a name the catalog does not carry, and nothing kept: a gap
     gap = _decide("zzqx widgets", {}, name=0.95)[0]
     assert (gap.verdict, gap.reason, gap.kept) == (F.NONE, F.GAP, [])
-    # no platform, confidently: a gap under 0.6, else capped at closest - never strong
+    # no platform, confidently: a gap when nothing is kept, else capped at closest - never strong
     q = "find a work email"
-    assert _decide(q, {"people.email.find": 0.5}, plat=("none", 0.8))[0].reason == F.GAP
+    assert _decide(q, {"people.email.find": 0.3}, plat=("none", 0.8))[0].reason == F.GAP
+    assert _decide(q, {"people.email.find": 0.5}, plat=("none", 0.8))[0].verdict == F.CLOSEST
     assert _decide(q, {"people.email.find": 0.9}, plat=("none", 0.8))[0].verdict == F.CLOSEST
     assert _decide(q, {"people.email.find": 0.9}, plat=("none", 0.3))[0].verdict == F.STRONG
     assert _decide(q, {"people.email.find": 0.5})[0].verdict == F.CLOSEST
@@ -333,7 +328,8 @@ def test_v2_name_pages():
 def test_v2_provider_name_survives_judge_abstention():
     cat = catalog_store.load()
     ix = fr.index(cat)
-    display = lambda service: "Context.dev" if service == "branddev" else service
+    def display(service):
+        return "Context.dev" if service == "branddev" else service
     for query in ("context.dev", "brand.dev"):
         found = F.decide(query, [], judge_infra.Judgement(probs=None, ms=1), ix,
                          provider_display=display)
@@ -354,6 +350,8 @@ async def test_v2_streams_units_and_the_answer_and_logs_its_readings(clients, mo
     (_, views, kw), = seen
     assert kw["job_criteria"] == F.JOB_CRITERIA and set(kw["extra"]) == {"name", "plat"}
     assert any(v.get("job") for v in views) and [v["id"] for v in views] == [u["id"] for u in first["units"]]
+    options = kw["extra"]["plat"]["criteria"]
+    assert set(options) == {*catalog_store.load().platforms, "none"} and [k for k, v in options.items() if v] == ["none"]
 
     assert second["verdict"] == "strong" and second["engine"] == "v2" and second["reason"] == ""
     assert second["platform"] == {"choice": "people", "confidence": 0.9}

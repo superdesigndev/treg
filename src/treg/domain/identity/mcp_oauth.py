@@ -1,13 +1,8 @@
-"""treg as an OAuth **authorization server** — the metadata, and the tokens it will issue.
+"""treg as an OAuth **authorization server** — the metadata, and the tokens it issues.
 
 Everywhere else treg speaks OAuth as a *client*: `oauth.py` builds PKCE challenges to sign in with
 GitHub and to connect a provider account. This is the other direction — the thing that mints tokens
 rather than the thing that redeems them.
-
-This module is deliberately the FIRST piece built, and on its own it issues nothing. It is the part
-that **refuses**: the metadata that tells a client what we support, and the validation that rejects a
-token which is expired, forged, or minted for somebody else's server. Building the refusal before
-the issuance means there is never a window where we accept tokens we have not yet learned to check.
 
 **The `aud` claim is the load-bearing one.** The MCP spec has the client send `resource=<the mcp
 url>` on both the authorize and the token request, and the authorization server must copy it into the
@@ -18,7 +13,7 @@ argument. There is no default and no "skip the check" path, because the one thin
 happen by accident is not checking.
 
 Not ChatGPT-specific. The MCP authorization spec is the same for every compliant client, so this
-serves Claude Code, Cursor and anything else that implements it. See `docs/MCP-OAUTH-PLAN.md`.
+serves Claude Code, Cursor and anything else that implements it.
 """
 
 from __future__ import annotations
@@ -31,22 +26,25 @@ import time
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urljoin
 
-from sqlalchemy import text
+from sqlalchemy import delete, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ... import crypto
 from ...config import get_settings
-from ...models import OAuthGrant, OAuthRefresh
+from ...models import Membership, OAuthCode, OAuthGrant, OAuthRefresh, Org
+from .access import sso_team_allowed
 
 # How long an access token lives. Short, because a refresh token will exist to renew it and a leaked
 # access token is only as dangerous as its remaining life.
 ACCESS_TTL_SECONDS = 3600
 
 REFRESH_TTL_S = 30 * 24 * 3600   # a connector the user still uses keeps working for a month
+ACCOUNT_REVOKED_REASON = "account tokens revoked"
+MEMBERSHIP_ENDED_REASON = "membership ended"
+ROTATED_REASON = "rotated"
 
-# Hosted Claude can preserve requested scopes while omitting RFC 8707 `resource`. This V2-only
-# marker selects the directory audience in that case; it grants no additional API permission.
+# Hosted Claude can preserve requested scopes while omitting RFC 8707 resource.
 DIRECTORY_SCOPE = "treg:directory"
 BASE_SCOPES = ["treg:catalog", "treg:call", "treg:read"]
 
@@ -54,9 +52,45 @@ BASE_SCOPES = ["treg:catalog", "treg:call", "treg:read"]
 # "treg for Sheets" (the Google Sheets add-on, docs/context/architecture/table.md): a first-party
 # public client with its own resource and scope, so its token works only on the `/table` routes and
 # an MCP token does not work there. Its token names a DEFAULT team; a request picks one of the
-# person's teams with `X-Treg-Org`, checked against membership on every request (owner, 2026-09-26).
+# person's teams with `X-Treg-Org`, checked against membership on every request.
 SHEETS_CLIENT_ID = "treg-sheets"
 SHEETS_SCOPE = "treg:table"
+
+
+# "treg for Microsoft 365 Copilot" (treg's declarative agent, docs/context/architecture/mcp-oauth.md):
+# a first-party CONFIDENTIAL client of the team MCP. Microsoft's token store sends every plugin's
+# code to one shared redirect URI, so that URI cannot tell treg's agent from anyone else's; the
+# client secret is what does.
+M365_CLIENT_ID = "treg-m365-copilot"
+M365_REDIRECT_URI = "https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect"
+
+
+# The vendor console (a separate service where API vendors apply to be listed): a first-party
+# CONFIDENTIAL client that only learns who signed in. Its token has its own resource and scope, is
+# accepted only by `GET /vendor-console/me`, and comes without a refresh token, because the console
+# reads the identity once and keeps its own session.
+VENDOR_CONSOLE_CLIENT_ID = "treg-vendor-console"
+VENDOR_CONSOLE_SCOPE = "treg:identity"
+
+
+def client_secret_matches(client_id: str, presented: str) -> bool | None:
+    """None when `client_id` is a public client (PKCE alone binds its code); otherwise whether the
+    presented secret is that confidential client's."""
+    if client_id == M365_CLIENT_ID:
+        expected = get_settings().m365_client_secret
+    elif client_id == VENDOR_CONSOLE_CLIENT_ID:
+        expected = get_settings().vendor_console_client_secret
+    else:
+        return None
+    return bool(expected) and hmac.compare_digest(presented.encode(), expected.encode())
+
+
+def vendor_console_resource_url() -> str:
+    return get_settings().public_url.rstrip("/") + "/vendor-console"
+
+
+def is_vendor_console_resource(resource: str) -> bool:
+    return bool(resource) and resource.rstrip("/") == vendor_console_resource_url()
 
 
 def sheets_resource_url() -> str:
@@ -67,17 +101,25 @@ def is_sheets_resource(resource: str) -> bool:
     return bool(resource) and resource.rstrip("/") == sheets_resource_url()
 
 
-def scopes_for_resource(version: str = "v1") -> list[str]:
-    if version == "v1":
-        return [*BASE_SCOPES]
-    if version == "v2":
-        return [*BASE_SCOPES, DIRECTORY_SCOPE]
-    raise ValueError(f"unknown MCP resource version {version!r}")
+CATALOG_SCOPE, CALL_SCOPE, READ_SCOPE = BASE_SCOPES
 
-# Marks a token as an MCP access token and nothing else. treg already mints session cookies and
-# identity tokens with the same HMAC construction, so without a type marker a session cookie would
-# validate here (and vice versa) — one class of token would silently become another, which is a
-# privilege escalation waiting for someone to notice it before we do.
+
+def granted_mcp_scope(requested: str) -> str:
+    """The scope string an MCP grant records: the supported scopes the client asked for, in canonical
+    order. A request naming none of the permission scopes (no `scope`, or only names treg does not
+    issue) is a request for treg's whole access, which is what MCP clients that omit `scope` expect."""
+    asked = set((requested or "").split())
+    return " ".join([s for s in BASE_SCOPES if s in asked] or BASE_SCOPES)
+
+
+def mcp_permissions(scope: str) -> frozenset[str]:
+    """The permission scopes an MCP token carries. A grant recorded before scopes were normalized
+    may hold an empty or foreign string; it was consented as full access and keeps it."""
+    held = frozenset(s for s in (scope or "").split() if s in BASE_SCOPES)
+    return held or frozenset(BASE_SCOPES)
+
+
+# Session cookies and identity tokens share this HMAC construction; the marker keeps them apart.
 _TOKEN_TYPE = "treg-mcp-at"
 
 
@@ -97,15 +139,7 @@ def _unb64(s: str) -> bytes:
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-def _mcp_path(version: str) -> str:
-    if version == "v1":
-        return "mcp/"
-    if version == "v2":
-        return "mcp/v2/"
-    raise ValueError(f"unknown MCP resource version {version!r}")
-
-
-def mcp_resource_url(version: str = "v1") -> str:
+def mcp_resource_url() -> str:
     """The canonical identifier for the thing being protected — our MCP endpoint.
 
     Must match what clients send as `resource`, byte for byte, because that string is what ends up in
@@ -113,26 +147,22 @@ def mcp_resource_url(version: str = "v1") -> str:
     is mounted at `/mcp` and served at `/mcp/`, and a client that resolves the metadata will use the
     form we publish here.
     """
-    return urljoin(get_settings().public_url.rstrip("/") + "/", _mcp_path(version))
+    return urljoin(get_settings().public_url.rstrip("/") + "/", "mcp/")
 
 
-def mcp_resource_audiences(version: str = "v1") -> set[str]:
+def mcp_resource_audiences() -> set[str]:
     """Every audience an access token may legitimately carry: the canonical resource URL plus every
     reference-deployment alias. A grant keeps the audience that was consented to for its whole
     lifetime — refresh reissues `row.resource` — so validating against the canonical URL alone
     would 401 every pre-move grant forever, with refresh unable to recover. SYMMETRIC on purpose:
     grants minted on treg.to must equally survive a TREG_PUBLIC_URL rollback to the old name."""
-    path = _mcp_path(version)
-    return {mcp_resource_url(version), *(f"https://{h}/{path}" for h in get_settings().public_host_aliases)}
+    return {mcp_resource_url(), *(f"https://{h}/mcp/" for h in get_settings().public_host_aliases)}
 
 
-def mcp_resource_version(resource: str) -> str | None:
-    """Return the MCP surface named by a host or slash variant, without crossing versions."""
-    value = (resource or "").rstrip("/")
-    for version in ("v1", "v2"):
-        if any(value == audience.rstrip("/") for audience in mcp_resource_audiences(version)):
-            return version
-    return None
+def is_legacy_v2_resource(resource: str, scope: str = "") -> bool:
+    if not resource:
+        return DIRECTORY_SCOPE in scope.split()
+    return any(resource.rstrip("/") == audience + "v2" for audience in mcp_resource_audiences())
 
 
 def normalize_resource(resource: str) -> str:
@@ -140,31 +170,29 @@ def normalize_resource(resource: str) -> str:
     `mcp_resource_audiences()`; anything else passes through untouched. Authorization accepts
     `…/mcp` via a forgiving compare, but a token whose audience is stored with that spelling would
     fail the exact audience match forever — so every store/mint/compare site normalizes first."""
-    version = mcp_resource_version(resource)
-    if version is not None:
-        for audience in mcp_resource_audiences(version):
-            if resource.rstrip("/") == audience.rstrip("/"):
-                return audience
+    for audience in mcp_resource_audiences():
+        if resource.rstrip("/") == audience.rstrip("/"):
+            return audience
     return resource
 
 
-def read_access_token_any(token: str, version: str = "v1") -> dict | None:
+def read_access_token_any(token: str) -> dict | None:
     """`read_access_token` against each legitimate audience — the resource-server-side companion to
     `mcp_resource_audiences()`."""
-    for aud in mcp_resource_audiences(version):
+    for aud in mcp_resource_audiences():
         claims = read_access_token(token, expected_audience=aud)
         if claims is not None:
             return claims
     return None
 
 
-def protected_resource_metadata(version: str = "v1") -> dict:
+def protected_resource_metadata() -> dict:
     """`/.well-known/oauth-protected-resource` — "who guards this, and what may you ask for?"."""
     base = get_settings().public_url.rstrip("/")
     return {
-        "resource": mcp_resource_url(version),
+        "resource": mcp_resource_url(),
         "authorization_servers": [base],
-        "scopes_supported": scopes_for_resource(version),
+        "scopes_supported": list(BASE_SCOPES),
         "bearer_methods_supported": ["header"],
         "resource_documentation": f"{base}/llms.txt",
     }
@@ -188,7 +216,7 @@ def authorization_server_metadata() -> dict:
         "grant_types_supported": ["authorization_code", "refresh_token"],
         "code_challenge_methods_supported": ["S256"],
         "token_endpoint_auth_methods_supported": ["none"],
-        "scopes_supported": scopes_for_resource("v2"),
+        "scopes_supported": list(BASE_SCOPES),
         # ChatGPT sends an HTTPS metadata URL as its client_id instead of registering. Advertising
         # this does not replace `registration_endpoint` above — Claude Code and most other clients
         # register dynamically, and supporting only one of the two would lock the others out.
@@ -198,7 +226,8 @@ def authorization_server_metadata() -> dict:
 
 
 def make_access_token(*, user_id: int, org_id: int, audience: str, scope: str = "",
-                      ttl: int = ACCESS_TTL_SECONDS, token_version: int = 0) -> str:
+                      ttl: int = ACCESS_TTL_SECONDS, token_version: int = 0,
+                      sso_org_id: int | None = None) -> str:
     """Mint an access token bound to a user, ONE team, and one audience.
 
     `org_id` is on the token rather than resolved per call on purpose. A person can belong to several
@@ -213,6 +242,7 @@ def make_access_token(*, user_id: int, org_id: int, audience: str, scope: str = 
         "aud": audience,
         "scope": scope,
         "tv": int(token_version),
+        "sso_org_id": sso_org_id,
         "exp": int(time.time()) + int(ttl),
     }, separators=(",", ":")).encode()
     sig = hmac.new(_key(), raw, hashlib.sha256).digest()
@@ -260,7 +290,8 @@ def read_access_token(token: str, *, expected_audience: str) -> dict | None:
             return None
         return {"sub": int(data["sub"]), "org": int(data["org"]), "aud": data["aud"],
                 "scope": data.get("scope", ""), "tv": int(data.get("tv", 0)),
-                "exp": int(data["exp"])}
+                "exp": int(data["exp"]),
+                "sso_org_id": int(data["sso_org_id"]) if data.get("sso_org_id") is not None else None}
     except Exception:  # noqa: BLE001 — a malformed token is simply not a token
         return None
 
@@ -268,15 +299,11 @@ def read_access_token(token: str, *, expected_audience: str) -> dict | None:
 def verify_pkce(verifier: str, challenge: str) -> bool:
     """`S256` only. `plain` is in the spec and is worthless: it makes the challenge equal to the
     secret, so anyone who intercepts the authorization request can redeem the code."""
-    if not verifier or not challenge:
+    if not verifier or not challenge or not verifier.isascii() or not challenge.isascii():
         return False
     digest = hashlib.sha256(verifier.encode("ascii")).digest()
     return hmac.compare_digest(_b64(digest), challenge)
 
-
-# ---------------------------------------------------------------------------------------------
-# Client registration — two doors in, one row shape out
-# ---------------------------------------------------------------------------------------------
 
 # A client-id metadata document is fetched from a URL the CALLER chose, which makes it a
 # request-forgery primitive unless it is fenced. The fence: https only, no redirects followed, a
@@ -285,7 +312,7 @@ def verify_pkce(verifier: str, challenge: str) -> bool:
 # second thing to forget to update.
 _CIMD_TIMEOUT_S = 5.0
 _CIMD_MAX_BYTES = 64 * 1024
-_CIMD_REFRESH_S = 24 * 3600
+CIMD_REFRESH_S = 24 * 3600
 
 
 def valid_redirect_uri(uri: str) -> bool:
@@ -363,10 +390,16 @@ async def fetch_client_id_metadata(url: str) -> dict | None:
     u = urlsplit(url)
     if u.scheme != "https" or not u.hostname:
         return None
-    if not health.safe_webhook_url(url) or not health.host_is_public(u.hostname):
+    if not health.safe_webhook_url(url):
         return None
     try:
-        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False) as c:
+        if not await health.host_is_public_async(u.hostname, health.host_is_public):
+            return None
+    except health.AddressLookupTimedOut:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=_CIMD_TIMEOUT_S, follow_redirects=False, trust_env=False,
+                                     transport=health.pinned_transport(always=True, trust_env=False)) as c:
             r = await c.get(url, headers={"Accept": "application/json"})
         if r.status_code != 200 or len(r.content) > _CIMD_MAX_BYTES:
             return None
@@ -401,7 +434,7 @@ def new_client_id() -> str:
     return "treg-client-" + secrets.token_urlsafe(24)
 
 
-async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
+async def ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     """Return this family's authority row, reconstructing a rolling-deploy gap if necessary.
 
     A35 backfilled every family that existed when a new instance started, but a rolling deploy runs
@@ -430,7 +463,7 @@ async def _ensure_grant(family_id: str, db: AsyncSession) -> OAuthGrant | None:
     return await db.get(OAuthGrant, family_id)
 
 
-async def _family_org(family_id: str, db: AsyncSession) -> int | None:
+async def family_org(family_id: str, db: AsyncSession) -> int | None:
     """Which team future tokens in this grant family spend from.
 
     Mutable family authority has its own row. Token rows retain the team each token was issued under
@@ -442,23 +475,41 @@ async def _family_org(family_id: str, db: AsyncSession) -> int | None:
     FAMILY, though, converges on the move — the next rotation reads this row and mints for the new
     team — so the move is never undone, only briefly overlapped.
     """
-    grant = await _ensure_grant(family_id, db)
+    grant = await ensure_grant(family_id, db)
     return grant.current_org_id if grant is not None else None
 
 
-def _refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
-    """One definition of a usable grant token, shared by refresh, listing and team moves."""
+def refresh_is_live(row: OAuthRefresh, *, now: datetime | None = None) -> bool:
+    """Check the refresh token's lifetime, independently of its resource."""
     now = now or datetime.now(timezone.utc).replace(tzinfo=None)
     return row.retired_at is None and row.expires_at >= now
 
 
-async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
-                         resource: str, scope: str, db: AsyncSession) -> str:
+def grant_is_manageable(row: OAuthRefresh) -> bool:
+    return refresh_is_live(row) and not is_legacy_v2_resource(row.resource, row.scope)
+
+
+async def has_live_grant(user_id: int, org_id: int, db: AsyncSession) -> bool:
+    """Has this user exchanged a code for a live MCP grant currently assigned to this team?"""
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    audiences = mcp_resource_audiences()
+    live = (select(OAuthRefresh.id)
+            .join(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+            .where(OAuthGrant.current_org_id == org_id, OAuthRefresh.user_id == user_id,
+                   OAuthRefresh.retired_at.is_(None), OAuthRefresh.expires_at >= now,
+                   OAuthRefresh.resource.in_(audiences | {a.rstrip("/") for a in audiences})))
+    return (await db.execute(select(live.exists()))).scalar_one()
+
+
+async def issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id: int,
+                         resource: str, scope: str, db: AsyncSession,
+                         sso_org_id: int | None = None) -> str:
     """Mint a refresh token and store only its hash — a database copy is a database leak."""
     import secrets as _s
 
     if await db.get(OAuthGrant, family_id) is None:
-        db.add(OAuthGrant(family_id=family_id, current_org_id=org_id))
+        db.add(OAuthGrant(family_id=family_id, current_org_id=org_id,
+                          sso_org_id=sso_org_id))
     token = _s.token_urlsafe(40)
     db.add(OAuthRefresh(
         token_hash=crypto.hash_token(token), family_id=family_id, client_id=client_id,
@@ -468,13 +519,59 @@ async def _issue_refresh(*, family_id: str, client_id: str, user_id: int, org_id
     return token
 
 
-async def _revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
-    """Kill every refresh token descended from one grant.
+async def move_sheets_default(db: AsyncSession, user_id: int, grant: OAuthGrant) -> Membership | None:
+    """Move a Sheets grant off its former default to the first team this sign-in may use."""
+    if grant.sso_org_id == grant.current_org_id:
+        return None
+    candidates = await db.scalars(select(Membership).join(Org, Org.id == Membership.org_id).where(
+        Membership.user_id == user_id, Membership.org_id != grant.current_org_id,
+        Org.suspended.is_(False),
+    ).order_by(Membership.id))
+    for candidate in candidates:
+        if await sso_team_allowed(db, candidate, grant.sso_org_id):
+            grant.current_org_id = candidate.org_id
+            return candidate
+    return None
 
-    Called when a retired token is presented again. We cannot tell a client retrying after a dropped
-    response from a thief replaying a stolen copy — so we assume the worse one, because the cost of
-    being wrong is a re-login rather than someone else's balance.
-    """
+
+async def retire_membership_grants(db: AsyncSession, user_id: int, org_id: int) -> None:
+    """End this membership's consent under the user lock, preserving rotation history."""
+    await db.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id, OAuthCode.org_id == org_id))
+    families = await db.execute(
+        select(OAuthRefresh.family_id, OAuthRefresh.resource, OAuthGrant)
+        .outerjoin(OAuthGrant, OAuthGrant.family_id == OAuthRefresh.family_id)
+        .where(OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None),
+               (OAuthGrant.current_org_id == org_id) | OAuthGrant.family_id.is_(None))
+        .distinct().execution_options(populate_existing=True)
+    )
+    retire = []
+    for family_id, resource, grant in families:
+        grant = grant or await ensure_grant(family_id, db)
+        if grant is None or grant.current_org_id != org_id:
+            continue
+        if is_sheets_resource(resource) and await move_sheets_default(db, user_id, grant):
+            continue
+        retire.append(family_id)
+    if retire:
+        await db.execute(update(OAuthRefresh).where(
+            OAuthRefresh.user_id == user_id, OAuthRefresh.family_id.in_(retire),
+            OAuthRefresh.retired_at.is_(None),
+        ).values(retired_at=datetime.now(timezone.utc).replace(tzinfo=None),
+                 retired_reason=MEMBERSHIP_ENDED_REASON))
+
+
+async def revoke_user_grants(user_id: int, db: AsyncSession) -> None:
+    """End pending and active grants across all resources under the caller's user lock."""
+    await db.execute(delete(OAuthCode).where(OAuthCode.user_id == user_id)
+                     .execution_options(synchronize_session=False))
+    await db.execute(update(OAuthRefresh).where(
+        OAuthRefresh.user_id == user_id, OAuthRefresh.retired_at.is_(None),
+    ).values(retired_at=datetime.now(timezone.utc).replace(tzinfo=None),
+             retired_reason=ACCOUNT_REVOKED_REASON).execution_options(synchronize_session=False))
+
+
+async def revoke_refresh_family(family_id: str, reason: str, db: AsyncSession) -> int:
+    """Retire the remaining refresh tokens in one grant family."""
     rows = (await db.execute(select(OAuthRefresh).where(
         OAuthRefresh.family_id == family_id, OAuthRefresh.retired_at.is_(None)))).scalars().all()
     now = datetime.now(timezone.utc).replace(tzinfo=None)

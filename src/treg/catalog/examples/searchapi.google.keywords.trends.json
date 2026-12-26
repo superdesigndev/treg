@@ -1,0 +1,77 @@
+{
+  "search_metadata": {
+    "id": "search_KMjqpW46ERulJjMZqenbZ3LV",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:13Z",
+    "request_time_taken": 1.39,
+    "parsing_time_taken": 0.0,
+    "total_time_taken": 1.39,
+    "request_url": "https://trends.google.com/trends/explore?q=Java%2CPython%2CRuby%2CAssembly%2CJavaScript&geo=&tz=420&date=today 12-m&cat=0",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_KMjqpW46ERulJjMZqenbZ3LV.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_KMjqpW46ERulJjMZqenbZ3LV"
+  },
+  "search_parameters": {
+    "engine": "google_trends",
+    "q": "Java,Python,Ruby,Assembly,JavaScript",
+    "geo": "",
+    "tz": "420",
+    "data_type": "TIMESERIES",
+    "cat": "0",
+    "region": "COUNTRY",
+    "time": "today 12-m"
+  },
+  "interest_over_time": {
+    "averages": [
+      {
+        "query": "Java",
+        "value": 36
+      },
+      {
+        "query": "Python",
+        "value": 62
+      },
+      "… 3 more item(s) truncated"
+    ],
+    "timeline_data": [
+      {
+        "date": "Dec 7 – 13, 2025",
+        "timestamp": "1765065600",
+        "values": [
+          {
+            "query": "Java",
+            "value": "35",
+            "extracted_value": 35,
+            "has_data": true
+          },
+          {
+            "query": "Python",
+            "value": "60",
+            "extracted_value": 60,
+            "has_data": true
+          },
+          "… 3 more item(s) truncated"
+        ]
+      },
+      {
+        "date": "Dec 14 – 20, 2025",
+        "timestamp": "1765670400",
+        "values": [
+          {
+            "query": "Java",
+            "value": "33",
+            "extracted_value": 33,
+            "has_data": true
+          },
+          {
+            "query": "Python",
+            "value": "60",
+            "extracted_value": 60,
+            "has_data": true
+          },
+          "… 3 more item(s) truncated"
+        ]
+      },
+      "… 52 more item(s) truncated"
+    ]
+  }
+}

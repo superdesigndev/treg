@@ -1,0 +1,68 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 6712,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 6,
+      "partial": true,
+      "warnings": [
+        "module: cli/cli has 47778 stars; the public records name 46842 people, some of whom may have taken the star back; most stars from June 2025 to August 2026 are not on record"
+      ]
+    },
+    "recipe": "github-stargazers",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.github.com/…"
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "units": 7
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AeDnjkkNKwHQiWDzKpLIcoM7wLjwbZVRs2FsEioX9f6-5uHeCv1ZCdAnIYv7rJEreF--h0-A3-xO4CC2WLtSy0QHhbJkIwLhTDXTyT9RHzFbESprIt3X-YT4x6xA_qAsReK45S3jWx-kBmA-mJwRkeHOuakTWIuQ1fjasyR0ygQWQBZfECB9B88JzgoCqtTXRUx3fgL7gRch7z5lOs7tKJkUTyDLuCSf_OiaI0PURwGLe7VPZ0kJ9o_YommQJlsUUpFU2_9I6Piujt7EQJHEqdlTXfzLUau6g0T6YPv9rM77Vyal4WT8TPO4a-W3SCbKuPuwFtwasGyzPf6JvIuLyajW2FAwZFF2Df6jSP-t_UcQpPFcQW2nb8vTRneV_C7fQXTtiGaVokGl",
+  "partial": true,
+  "request_id": "req_db0a4c9b8e6fe0a0",
+  "rows": [
+    {
+      "login": "example-user-1",
+      "url": "https://github.com/example-user-1",
+      "starred": "2026-12-25T00:27:39Z"
+    },
+    {
+      "login": "example-user-2",
+      "url": "https://github.com/example-user-2",
+      "starred": "2026-12-24T22:56:27Z"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 6714,
+  "tool": "github-stargazers",
+  "usage": {
+    "credits": 0.99
+  }
+}

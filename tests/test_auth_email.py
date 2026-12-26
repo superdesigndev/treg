@@ -12,6 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db
+from conftest import email_code
 
 
 @pytest.fixture
@@ -25,7 +26,7 @@ async def client():
 
 
 async def _otp_login(c: AsyncClient, email: str) -> str:
-    code = (await c.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(c, email)
     r = await c.post("/auth/email/verify", json={"email": email, "code": code})
     assert r.status_code == 200, r.text
     return r.json()["token"]
@@ -51,7 +52,7 @@ async def test_verify_rejects_wrong_and_unknown_code(client):
 
 async def test_code_is_one_time(client):
     email = "morpheus@matrix.io"
-    code = (await client.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(client, email)
     ok = await client.post("/auth/email/verify", json={"email": email, "code": code})
     assert ok.status_code == 200
     replay = await client.post("/auth/email/verify", json={"email": email, "code": code})
@@ -93,26 +94,45 @@ async def test_signup_tracking_only_after_new_identity_not_login_or_bad_code(cli
     monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append((a, k)))
     client.cookies.set("treg_entry_surface", "arena")
     email = "tracking@example.test"
-    code = (await client.post("/auth/email/start", json={"email": email})).json()["dev_code"]
+    code = await email_code(client, email)
     assert (await client.post("/auth/email/verify", json={"email": email, "code": "wrong"})).status_code == 401
     assert events == []
     assert (await client.post("/auth/email/verify", json={"email": email, "code": code})).status_code == 200
     await _otp_login(client, email)
     signups = [a for a, _ in events if a[1] == "signup_completed"]
     assert len(signups) == 1
-    assert signups[0] == (email, "signup_completed", {"signup_method": "email", "entry_surface": "arena"})
+    assert signups[0] == (email, "signup_completed",
+                          {"signup_method": "email", "entry_surface": "arena", "client": "cli"})
 
 
-@pytest.mark.parametrize("method", ["github", "google"])
-async def test_social_signup_tracking_reuses_same_new_user_rule(client, monkeypatch, method):
+@pytest.mark.parametrize(("headers", "body", "expected"), [
+    ({"X-Treg-Key-Protocol": "1"}, {}, "cli"),
+    ({"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {"cli_pairing": True}, "cli_browser"),
+    ({"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {}, "browser"),
+])
+async def test_signup_records_which_client_signed_up(client, monkeypatch, headers, body, expected):
+    from treg import analytics
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append(a))
+    email = f"client-{expected}@example.test"
+    code = await email_code(client, email)
+    verify = await client.post("/auth/email/verify", json={"email": email, "code": code, **body}, headers=headers)
+    assert verify.status_code == 200
+    (signup,) = [a for a in events if a[1] == "signup_completed"]
+    assert signup[2]["client"] == expected
+
+
+async def test_social_signup_tracking_reuses_same_new_user_rule(client, monkeypatch):
     from treg import analytics
     from treg.application.auth import _provision_social_user
+    method = "github"
     events = []
     monkeypatch.setattr(analytics, "capture", lambda *a, **k: events.append(a))
     await _provision_social_user("social@example.test", "unused", method, "arena")
     await _provision_social_user("social@example.test", "unused", method, "arena")
     assert len(events) == 1
-    assert events[0][1:] == ("signup_completed", {"signup_method": method, "entry_surface": "arena"})
+    assert events[0][1:] == ("signup_completed",
+                             {"signup_method": method, "entry_surface": "arena", "client": "browser"})
 
 
 REVIEWER = "reviewer@example.com"
@@ -169,3 +189,81 @@ def test_fixed_login_codes_refuses_a_malformed_entry():
         Settings(fixed_login_codes="reviewer@example.com=not-a-sha256")
     with pytest.raises(ValidationError):
         Settings(fixed_login_codes="reviewer@example.com")
+
+
+async def test_an_exempt_address_keeps_the_per_email_cap(client, monkeypatch):
+    from treg.routers.auth import OTP_START_MAX_PER_EMAIL, OTP_START_MAX_PER_IP
+    monkeypatch.setattr(get_settings(), "rate_limit_exempt_ips", "127.0.0.1")
+    for i in range(OTP_START_MAX_PER_IP + 1):  # past the per-IP cap, every inbox fresh
+        assert (await client.post("/auth/email/start", json={"email": f"u{i}@matrix.io"})).status_code == 200
+    for _ in range(OTP_START_MAX_PER_EMAIL):
+        assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 200
+    assert (await client.post("/auth/email/start", json={"email": "one@matrix.io"})).status_code == 429
+
+
+async def test_email_cli_and_invite_signups_stamp_person_email_in_posthog(client, posthog_events):
+    owner_tok = await _otp_login(client, "owner-ph@example.test")
+    org_resp = await client.post("/orgs", json={"name": "ph-team"}, headers={"X-Treg-Token": owner_tok})
+    assert org_resp.status_code == 200, org_resp.text
+    org = org_resp.json()
+    invite_resp = await client.post(
+        f"/orgs/{org['org_id']}/invites",
+        json={"email": "invitee-ph@example.test", "role": "member"},
+        headers={"X-Treg-Token": org["token"]},
+    )
+    assert invite_resp.status_code == 200, invite_resp.text
+    invite = invite_resp.json()
+
+    for email, headers, body in (
+        ("browser-ph@example.test", {"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {}),
+        ("cli-ph@example.test", {"X-Treg-Key-Protocol": "1"}, {}),
+        ("cli-browser-ph@example.test", {"X-Treg-Key-Protocol": "0", "User-Agent": "Mozilla/5.0"}, {"cli_pairing": True}),
+        ("invitee-ph@example.test", {"X-Treg-Key-Protocol": "1"}, {}),
+    ):
+        code = await email_code(client, email)
+        verify = await client.post("/auth/email/verify", json={"email": email, "code": code, **body}, headers=headers)
+        assert verify.status_code == 200
+        if email == "invitee-ph@example.test":
+            joined = await client.post(
+                "/invites/accept",
+                json={"code": invite["code"]},
+                headers={"X-Treg-Token": verify.json()["token"]},
+            )
+            assert joined.status_code == 200
+
+    signups = await posthog_events("signup_completed")
+    by_email = {e["distinct_id"]: e["properties"] for e in signups}
+    for email in (
+        "owner-ph@example.test",
+        "browser-ph@example.test",
+        "cli-ph@example.test",
+        "cli-browser-ph@example.test",
+        "invitee-ph@example.test",
+    ):
+        props = by_email[email]
+        assert props["$process_person_profile"] is True
+        assert props["$geoip_disable"] is True
+        assert props["$set"] == {"email": email}
+
+
+async def test_a_code_is_a_retry_until_a_sign_in_uses_one(client, monkeypatch):
+    from treg import email as email_sender
+    sent: list[tuple[str, bool]] = []
+
+    async def record(email, code, *, retry, **_):
+        sent.append((code, retry))
+
+    async def start(address="retry@example.test"):
+        assert (await client.post("/auth/email/start", json={"email": address})).status_code == 200
+        return sent[-1]
+
+    monkeypatch.setattr(get_settings(), "email_dev_mode", False)
+    monkeypatch.setattr(email_sender, "send_otp", record)
+    assert (await start())[1] is False
+    code, retry = await start()
+    assert retry is True
+    assert (await start("other@example.test"))[1] is False  # another inbox is not affected
+    code, retry = await start()
+    ok = await client.post("/auth/email/verify", json={"email": "retry@example.test", "code": code})
+    assert ok.status_code == 200, ok.text
+    assert (await start())[1] is False

@@ -75,8 +75,8 @@ def to_micro(amount: str) -> int:
     """USD string -> integer micro-USD. Decimal, never float: `100.10 * 1_000_000` is 100099999.99."""
     try:
         value = Decimal(amount)
-    except InvalidOperation:
-        raise SystemExit(f"--amount-usd {amount!r} is not a number")
+    except InvalidOperation as exc:
+        raise SystemExit(f"--amount-usd {amount!r} is not a number") from exc
     if value <= 0:
         raise SystemExit("--amount-usd must be positive")
     micro = value * 1_000_000
@@ -121,8 +121,7 @@ async def _work(db, args, money, User, Membership, Org, CreditBlock, LedgerEntry
           f"{'  [SUSPENDED]' if user.suspended else ''}")
     print(f"\n{'org':>6}  {'slug':<28} {'role':<7} {'balance':>12}  flags")
     for m, org in rows:
-        flags = " ".join(f for f, on in (("suspended", org.suspended), ("demo", org.demo),
-                                         ("public_demo", org.public_demo)) if on)
+        flags = " ".join(f for f, on in (("suspended", org.suspended), ("demo", org.demo)) if on)
         print(f"{org.id:>6}  {org.slug:<28} {m.role:<7} {usd(org.balance_micro):>12}  {flags}")
 
     if not args.confirm:

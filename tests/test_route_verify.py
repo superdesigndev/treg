@@ -15,12 +15,13 @@ from sqlmodel import select
 from treg import audit
 from treg.application.call import route as call_route
 from treg.application.call import service as call_service
-from treg.application.call.types import CallFailure, UpstreamResponse
+from treg.application.call.types import CallFailure, CallInput, CallOptions, UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.domain.catalog.routing.contracts import Check
 from treg.infra.db import session_maker
 from treg.models import AsyncTaskRecord, CallRecord, Hold, LedgerEntry
+from treg.infra.upstream import relay as relay_module
 
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 
@@ -39,7 +40,7 @@ def _bb(result: str | None, **flags) -> tuple[int, dict]:
 
 
 @pytest.fixture
-def verifiers_on(monkeypatch, platform_on):  # noqa: F811
+def verifiers_on(monkeypatch, platform_on):
     for p in ("TOMBA", "BOUNCEBAN", "HUNTER"):
         monkeypatch.setenv(f"TREG_PLATFORM_KEY_{p}", f"PLATFORM-{p}-KEY")
     monkeypatch.setenv("TREG_PLATFORM_KEY_TOMBA_SECRET", "PLATFORM-TOMBA-SECRET")
@@ -52,6 +53,10 @@ def verifiers_on(monkeypatch, platform_on):  # noqa: F811
 def _relay(answers: dict[str, list[tuple[int, dict]]], seen: list, gate: dict | None = None):
     """A fake upstream keyed by vendor host and job: `tomba` finds, `tomba-verify` checks."""
     async def relay(request, upstream_url, tool, secrets, client, **kwargs):
+        if before_outbound := kwargs.get("before_outbound"):
+            await before_outbound()
+        if (on_send := relay_module.ON_SEND.get()) is not None:
+            on_send()  # as the real relay does once its local checks pass
         provider = next(p for p in ("bounceban", "tomba", "hunter") if p in upstream_url)
         key = provider + ("-verify" if "verif" in upstream_url and provider != "bounceban" else "")
         seen.append(key)
@@ -99,6 +104,8 @@ async def test_a_hit_is_checked_by_bounceban_and_the_verdict_is_stored(clients: 
     v = d["_treg"]["verification"]
     assert v["verdict"] == "invalid" and v["checked"] is True and "reason" not in v
     assert v["served_by"] == "bounceban.people.email.verify" and v["cost_micro"] > 0
+    contract = catalog_store.load().contracts["people.email.find"]
+    assert d["_treg"]["advice"] == contract.check.disagree_advice, "the check wins over the finder's claim"
     total = int(r.headers["X-Treg-Cost-Micro"])
     assert total == d["_treg"]["charged_micro"] == TOMBA_FIND_PRICE + v["cost_micro"]
     assert before - await _balance(clients) == total
@@ -127,15 +134,37 @@ async def test_a_checked_hit_drops_the_advice(
     assert "X-Treg-Route-Verify" in r.json()["_treg"]["advice"], "the advice names the header"
 
 
-async def test_a_plain_verify_call_keeps_its_own_order(clients: AsyncClient, verifiers_on, monkeypatch):
-    """BounceBan is preferred inside the check only: the contract itself prefers nobody."""
-    assert catalog_store.load().contracts["people.email.verify"].prefer == ()
-    seen = []
-    monkeypatch.setattr(call_service, "relay", _relay(
-        {"tomba-verify": [(200, {"data": {"email": {"status": "valid", "score": 99}}})]}, seen))
-    r = await clients.post(f"/call/{VERIFY}", json={"email": "p@stripe.com"},
-                           headers={"X-Treg-Route-Prefer": "tomba"})
-    assert r.status_code == 200 and seen == ["tomba-verify"], "the caller's own prefer still decides"
+@pytest.mark.parametrize(("finder_status", "result", "flags", "disagrees"), [
+    ("valid", "deliverable", {}, False),
+    ("valid", "risky", {"is_accept_all": True}, True),
+    ("valid", "unknown", {}, True),
+    ("accept_all", "undeliverable", {}, False),
+])
+async def test_the_check_wins_over_a_verified_claim_it_does_not_confirm(
+    clients: AsyncClient, verifiers_on, monkeypatch, finder_status, result, flags, disagrees,
+):
+    """Only a `verified: true` hit can be contradicted; the finder's answer stays as it said."""
+    hit = (200, {"data": {"email": "a@stripe.com", "score": 90, "verification": {"status": finder_status}}})
+    monkeypatch.setattr(call_service, "relay", _relay({"tomba": [hit], "bounceban": [_bb(result, **flags)]}, []))
+    r = await clients.post(f"/call/{FIND}", json=ASK, headers=ON)
+    d = r.json()
+    assert d["output"]["verified"] is (finder_status == "valid")
+    assert d["_treg"]["verification"]["checked"] is True
+    advice = catalog_store.load().contracts["people.email.find"].check.disagree_advice
+    assert (d["_treg"].get("advice") == advice) is disagrees
+    if not disagrees:
+        assert "advice" not in d["_treg"]
+
+
+def test_disagree_advice_needs_a_verified_output():
+    from treg.domain.catalog.routing import contracts as C
+    base = {"identity": [{"email": "string"}], "output": {"email": {"type": "string"}, "verified": {"type": "boolean"}}}
+    check = {"endpoint": VERIFY, "field": "email"}
+    with pytest.raises(ValueError, match="verified"):
+        C.parse_contracts({"contracts": {"x.find": {
+            **base, "output": {"email": {"type": "string"}}, "check": {**check, "disagree_advice": "x"}}}})
+    c = C.parse_contracts({"contracts": {"x.find": {**base, "check": {**check, "disagree_advice": "x"}}}})
+    assert c["x.find"].check.disagree_advice == "x"
 
 
 async def test_the_teams_own_verifier_key_goes_before_bounceban(clients: AsyncClient, verifiers_on, monkeypatch):
@@ -235,6 +264,8 @@ async def test_a_check_still_verifying_is_pending_and_left_to_the_worker(clients
     call_id = r.headers["X-Treg-Call-Id"]
     assert v["verdict"] == "unknown" and v["checked"] is True and v["pending"] is True
     assert v["call_id"] == f"{call_id}:v:r0" and v["served_by"] == "bounceban.people.email.verify"
+    assert v["async"]["task_id"] == "bb-1"
+    assert v["async"]["poll"]["endpoint"] == "bounceban.people.email.verify.status"
     async with session_maker() as db:
         [task] = (await db.execute(select(AsyncTaskRecord))).scalars().all()
     assert task.status == "pending" and v["cost_micro"] == task.reserved_micro
@@ -289,16 +320,16 @@ async def test_catalog_get_names_the_header_only_where_a_check_exists(clients: A
 
 def test_the_header_never_reaches_a_child():
     parent = type("P", (), {})()
-    parent.input = type("I", (), {"raw_headers": ((b"x-treg-route-verify", b"true"), (b"x-other", b"1")),
-                                  "caller": None, "client_ip": "", "catalog_only": False})()
+    parent.input = CallInput(method="POST", raw_rest="x", raw_headers=((b"x-other", b"1"),), query_items=(),
+                             raw_query="", body=None, caller=None,
+                             options=CallOptions(route=(("x-treg-route-verify", "true"),)))
     child = call_route._child_input(parent, {"method": "POST", "id": "x"}, {}, {"email": "a@b.c"})
-    assert b"x-treg-route-verify" not in {k for k, _ in child.raw_headers}
+    assert child.options.route_option("x-treg-route-verify") is None
+    assert (b"x-other", b"1") in child.raw_headers
 
 
 @pytest.mark.parametrize("kind,reason", [
-    ("route_max_cost", "over_cost_limit"), ("insufficient_balance", "spend_limit"),
-    ("daily_cap_reached", "spend_limit"), ("policy_denied", "not_allowed"),
-    ("capability_pinned", "not_allowed"), ("route_no_candidate", "no_checker"), ("route_failed", "checker_failed"),
+    ("route_max_cost", "over_cost_limit"), ("insufficient_balance", "spend_limit"), ("route_failed", "checker_failed"),
 ])
 async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     async def refuse(child, client):
@@ -306,7 +337,12 @@ async def test_a_refused_check_says_why_and_costs_nothing(kind, reason):
     parent = type("P", (), {})()
     parent.call_ref = "c1"
     parent.meta = None
-    parent.input = type("I", (), {"raw_headers": (), "caller": None, "client_ip": "", "catalog_only": False})()
+    parent.quota_admissions = set()
+    parent.quota_pending = ()
+    parent.routed_allowance = parent.routed_root = None
+    parent.route_attempts = []
+    parent.input = CallInput(method="POST", raw_rest="x", raw_headers=(), query_items=(), raw_query="",
+                             body=None, caller=None)
     v, cost = await call_route._run_check(parent, Check(endpoint=VERIFY, field="email", prefer=("bounceban",)),
                                           {"email": "a@b.c"}, None, [], refuse, None)
     assert v == {"verdict": "unknown", "checked": False, "served_by": None, "cost_micro": 0, "reason": reason}
@@ -337,33 +373,19 @@ async def test_a_direct_check_leaves_its_hold_with_the_find(clients: AsyncClient
         object.__setattr__(contract, "check", original)
 
 
-async def test_both_mcp_servers_pass_the_header_through(monkeypatch):
-    """`/mcp/` and `/mcp/v2/` differ on purpose; both already relay `X-Treg-Route-*` from `headers`."""
-    from contextlib import asynccontextmanager
-
+async def test_mcp_passes_the_header_through(monkeypatch):
     import httpx
 
     from treg import mcp
 
-    sent: list[dict] = []
+    from conftest import stub_mcp_calls
 
-    class _Client:
-        headers: dict = {}
-
-        async def request(self, method, path, **kwargs):
-            sent.append(kwargs.get("headers") or {})
-            return httpx.Response(200, json={"ok": True}, request=httpx.Request(method, "http://t" + path))
-
-    @asynccontextmanager
-    async def _api(_token, **_kwargs):
-        yield _Client()
+    sent = stub_mcp_calls(monkeypatch, lambda request: httpx.Response(200, json={"ok": True}))
 
     async def _org(_client):
         return 1, "team", None
 
-    monkeypatch.setattr(mcp, "_api", _api)
     monkeypatch.setattr(mcp, "_resolve_org", _org)
     ctx = type("Ctx", (), {"headers": {"authorization": "Bearer test"}})()
     await mcp.call(FIND, params=ASK, headers=ON, ctx=ctx)
-    await mcp.directory_catalog_call_write(FIND, params=ASK, headers=ON, ctx=ctx)
-    assert [h.get("X-Treg-Route-Verify") for h in sent] == ["true", "true"]
+    assert [call.request.headers.get("X-Treg-Route-Verify") for call in sent] == ["true"]

@@ -2,14 +2,12 @@
 
 These pin the judgement calls, not the arithmetic: which failures count against a provider, when we
 refuse to publish a rate at all, and that nothing identifying a caller leaks into an aggregate.
-See docs/CAPABILITY-CHOICE-PLAN.md.
 """
 
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from httpx import AsyncClient
 
 from treg.domain.catalog import stats as endpoint_stats
@@ -189,30 +187,9 @@ async def test_a_failed_refresh_still_answers_200_with_the_stale_value(
     await reader.aclose()
 
 
-# ---- the LAST OK column: measurement beats a stamp, and the two never look alike -------------
-@pytest.mark.parametrize("entry,exact,contains,absent", [
-    # A real call is stronger evidence than a hand-run stamp, so it wins, and it prints bare.
-    ({"observed": {"last_ok_days": 3}, "verified": "2020-01-01"}, "3d", None, "\u2713"),
-    # The stamp prints with a check mark so nobody reads a dated claim as live traffic.
-    ({"observed": {"last_ok_days": None}, "verified": "2026-08-01"}, None, "\u2713", None),
-    # Nobody has called it AND nobody has verified it: it must not borrow confidence from a blank.
-    ({"observed": None, "verified": None}, None, "\u2014", None),
-    ({"observed": {"last_ok_days": 0}}, "today", None, None),
-])
-def test_last_ok_cell_prefers_measurement_over_the_stamp(entry, exact, contains, absent):
-    from treg import cli
-    cell = cli._last_ok_cell(entry)
-    if exact is not None:
-        assert cell == exact
-    if contains is not None:
-        assert contains in cell
-    if absent is not None:
-        assert absent not in cell
-
-
 async def test_last_ok_means_the_last_SUCCESS_not_the_last_attempt(clients: AsyncClient):
     """An endpoint whose metadata is wrong fails every call, and `max(created_at)` over ALL rows
-    then dated it as freshly working. `tikhub.x.tiktok-ads-search-ads` read `WORKS — (7)` next to
+    then dated it as freshly working. `tikhub.tiktok-ads-search-ads` read `WORKS — (7)` next to
     `LAST OK: today` while every one of those seven calls had been refused 405 by the provider —
     which reads as "fine, just new" and is the opposite of the truth."""
     await _record(EP, 200, days_ago=9)                # the last time it really answered
@@ -277,33 +254,21 @@ async def test_a_relayed_405_is_the_CATALOGS_failure_not_the_callers(clients: As
     a mismatch with a 400 before anything is relayed. So a 405 coming back from the provider means
     the method THIS CATALOG RECORDED was rejected upstream — a stale contract, which is the single
     thing these numbers exist to surface. Counting it as "the caller sent bad parameters" is what
-    let `tikhub.x.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
-    from treg import cli
+    let `tikhub.tiktok-ads-search-ads` show `WORKS — (7)` while being uncallable by anyone."""
+    from treg.routers.views import catalog as catalog_views
     for _ in range(7):
         await _record(EP, 405)
     got = (await _observed([EP]))[EP]
     assert got["samples"] == 7
     assert got["ok_rate"] == 0.0, "seven straight 405s are decided evidence, not unknown"
     assert got["last_ok_days"] is None
-    assert "0%" in cli._observed_cell(got), cli._observed_cell(got)
+    assert catalog_views.pct(got["ok_rate"]) == "0%"
 
     # …and an ordinary caller error is still excluded, or this trades one wrong reading for another
     for _ in range(7):
         await _record("other.endpoint", 422)
     caller_fault = (await _observed(["other.endpoint"]))["other.endpoint"]
     assert caller_fault["ok_rate"] is None
-
-
-async def test_a_405_endpoint_sinks_in_the_ranking(clients: AsyncClient):
-    """The payoff for report #4: the row that cannot be called stops being offered first."""
-    from treg.domain.catalog import store as cs
-    for _ in range(7):
-        await _record(EP, 405)
-    stats = {EP: (await _observed([EP]))[EP],
-             "rival": {"samples": 17, "ok_rate": 0.8}}
-    rows = [({"id": EP, "tier": "extended", "verified": None, "cost": None}, 6),
-            ({"id": "rival", "tier": "extended", "verified": None, "cost": None}, 6)]
-    assert [e["id"] for e, _ in cs.rerank(rows, stats)] == ["rival", EP]
 
 
 async def test_HTTP_search_orders_equal_matches_on_observed_evidence(clients: AsyncClient):
@@ -313,8 +278,8 @@ async def test_HTTP_search_orders_equal_matches_on_observed_evidence(clients: As
     merely-poor endpoint; removing either the 405 classification or the route's rerank call puts it
     first again.
     """
-    stale = "apify.meta-ads.library.search"
-    poor = "tikhub.x.tiktok-ads-search-ads"
+    stale = "apify.tiktok-ads.library.search"
+    poor = "tikhub.tiktok-ads-search-ads"
     for _ in range(endpoint_stats.MIN_SAMPLES):
         await _record(stale, 405)
     for status in (200, 200, 200, 200, 503):

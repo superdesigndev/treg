@@ -7,10 +7,11 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from sqlalchemy import event, select, update
+from sqlalchemy import delete, event, select, update
 
 from treg import timeutil
 from treg.application import catalog_stats
+from treg.config import get_settings
 from treg.domain.catalog import stats
 from treg.domain.catalog import store as catalog_store
 from treg.infra import catalog_stat_dirty
@@ -104,7 +105,7 @@ async def test_continuously_remarked_day_stays_readable_while_full_repairs_succe
             await db.commit()
         assert (await _marker(day)).queued_at == old_marker.queued_at, "writes alone cannot renew age"
 
-        def newer_revision(connection):
+        def newer_revision(connection, scan_started=scan_started):
             connection.execute(update(EndpointStatDirty).where(
                 EndpointStatDirty.endpoint_id == ENDPOINT, EndpointStatDirty.day == day
             ).values(revision=EndpointStatDirty.revision + 1))
@@ -191,3 +192,43 @@ async def test_failed_repair_does_not_refresh_correction_age_or_replace_the_prev
     observation = (await reader.get_many([ENDPOINT]))[ENDPOINT]
     assert observation["samples"] == observation["hit_samples"] == 20
     assert observation["hit_rate"] == 0.95
+
+
+@pytest.mark.parametrize("first_whole_day, replaced", [(0, True), (1, False)])
+@pytest.mark.parametrize("swapped", ["before the pass", "while it is about to repair"])
+async def test_a_day_that_call_records_do_not_hold_whole_keeps_its_counts(
+        hot_clock, monkeypatch, first_whole_day, replaced, swapped):
+    """A repair replaces a day with what `callrecord` still holds: on a day it lost, with nothing."""
+    day, row_ids = await _seed(3)
+    whole, real = [], catalog_stats._repair_bucket
+
+    async def swap():
+        async with session_maker() as db:
+            await db.execute(delete(CallRecord).where(CallRecord.id.in_(row_ids)))
+            await db.commit()
+        whole.append(datetime.fromisoformat(day) + timedelta(days=first_whole_day))
+
+    async def whole_from(db):
+        return whole[0] if whole else None
+
+    async def repair(*args):
+        if not whole:
+            await swap()
+        return await real(*args)
+    monkeypatch.setattr(catalog_stats, "whole_from", whole_from)
+    monkeypatch.setattr(catalog_stats, "_repair_bucket", repair)
+    if swapped == "before the pass":
+        await swap()
+    result = await catalog_stats.refresh(session_maker, now=BASE)
+    assert whole and result["repaired"] == replaced
+    assert (await _bucket(day)).n == (0 if replaced else 20)
+    await catalog_stats.refresh(session_maker, now=BASE)
+    assert await _marker(day) is None and (await _bucket(day)).n == (0 if replaced else 20)
+
+
+async def test_retention_leaves_the_repairs_of_a_plain_table_alone(hot_clock, monkeypatch):
+    """Retention drops weekly partitions only: a plain table holds the day, and its repair is due."""
+    day, _ = await _seed(8)
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 7)
+    await catalog_stats._seed_corrections(session_maker, BASE)
+    assert await _marker(day) is not None

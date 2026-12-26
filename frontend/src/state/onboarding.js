@@ -1,38 +1,52 @@
 import { storageGet, storageRemove } from './storage.js'
 
+// The example Getting started offers in the browser: one flat-priced read with its request filled in.
+export const FIRST_CALL_TOOL='tikhub.tiktok.user.profile'
+
+// About five minutes of watching per round.
+const FIRST_CALL_PAUSE_MS=4000, FIRST_CALL_TRIES=75
+
+function canPollFirstCall(vm){
+  return vm.view==='start' && vm.sessionMode && vm.activeOrgId
+    && !(vm.startProgress?.org_id===vm.activeOrgId && vm.startProgress.first_call)
+}
+
 export default {
-maybeOnboard(){  // first-run: a brand-new user with no team yet is asked to NAME THEIR TEAM upfront
+maybeOnboard(){  // first-run: a brand-new user with no team yet gets one made for them (autoTeam)
       // An invite LINK landed here (?invite_org= from /auth/invite-signin's POST)? Open the accept
       // modal even for an onboarded user already in teams — a second-team invite must surface too.
       if(this.inviteLinkOrg!==null && this.pendingInvites.length){ this.openInviteChoice(); return; }
       if(this.inviteLinkOrg!==null && !this.pendingInvites.length && this.sessionMode){
         this.orgMsg='That invite was already used or revoked — ask your teammate to re-invite you if you still need access.'; }
       if(this.onboarded || !this.sessionMode) return;
-      // The server's first-run flow: a new account gets its team, a lookup and a first call there.
-      // One that already has a team only resumes a flow it started (a reload mid-way).
-      if(this.onboardingV2 && !this.pendingInvites.length){
-        if(!this.myOrgs.some(o=>!this.isPersonal(o))){ this.onboardingV2On=true; return; }
-        this.api('/onboarding').then(v=>{ if(v && v.status!=='none' && !this.onboarded) this.onboardingV2On=true; }).catch(()=>{});
-        return; }
-      // The experiment (a work address, so the server offers it): PostHog's `onboarding-v2` flag picks
-      // the arm, `test` the first-run flow and anything else, unanswered included, the team-name modal.
-      // A reload mid-way resumes a flow already started, without reading the flag again.
-      if(this.onboardingV2Exp && !this.pendingInvites.length){
-        if(this.myOrgs.some(o=>!this.isPersonal(o))){
-          this.api('/onboarding').then(v=>{ if(v && v.status!=='none' && !this.onboarded) this.onboardingV2On=true; }).catch(()=>{});
-          return; }
-        this.featureVariant('onboarding-v2', 1500).then(v=>{
-          if(this.onboarded) return;
-          if(v==='test'){ this.onboardingV2On=true; return; }
-          this.openWelcome(); });
-        return; }
       if(this.myOrgs.some(o=>!this.isPersonal(o))) return;
       // Invited here? Show an ACCEPT-INVITE page (join those teams) instead of forcing them to create a
-      // throwaway team of their own (confusing: they'd end up with two). Decline → create-team.
+      // throwaway team of their own (confusing: they'd end up with two). Decline → their own team.
       if(this.pendingInvites.length){ this.openInviteChoice(); return; }
-      this.openWelcome(); },
-openWelcome(){ this.welcome.name=this._suggestTeamName(); this._welcomeAgentFromRef(); this.welcome.on=true; },
-_welcomeAgentFromRef(){  // /grokbot's "Setup treg" CTA → the welcome already has Grok Bot picked; any other ref is ignored
+      this.autoTeam(); },
+// The first team, named by the server (the work domain's company, else "<name>'s team"): asking for a
+// name before the user has seen what treg does cost a step and bought nothing; Team renames it.
+async autoTeam(){ if(this.firstTeam.busy) return; this.firstTeam.busy=true; this.firstTeam.err=''; this._welcomeAgentFromRef();
+      try{ const o=await this.api('/onboard/team',{method:'POST'});
+        this.onboarded=true; await this.loadAll();
+        if(!o.created) return;  // another tab made it, or the account already had one
+        this.switchOrg({slug:o.org});
+        this.analyticsIdentify(); this.intercomUpdate(); this.track('onboarding_team_created',{team:o.org, auto:true});
+        // Google Ads `treg Signup (web)`: the browser-side twin of the server outbox row, for Google's
+        // cross-device and modeled attribution; secondary in the account, so it never double counts.
+        try{ if(typeof window.tregSignupConversion==='function') window.tregSignupConversion(o.org_id||o.org); }catch(e){}
+        this.firstTeam.name=o.name;
+        this.welcome.campaignMicro=o.campaign_credit_micro||0;
+        if(o.signup_credit) this.signupCredit=o.signup_credit;
+        this.welcome.step=1; this.welcome.on=true; }  // the team exists: pick your agent → setup line → a first prompt
+      catch(e){ this.firstTeam.err='Could not create your team: '+(e.detail||e.status)+'.'; }
+      finally{ this.firstTeam.busy=false; } },
+welcomeFinish(){ this.track('onboarding_finished',{agent:this.welcome.agent, step:this.welcome.step}); this.welcome.on=false;
+      // Someone who signed up on the way to a platform (a /search result) stays on it; otherwise
+      // Getting started, where the setup line lives.
+      if(this.view!=='platform') this.go('start'); },
+welcomeTryProvider(service,group){this.track('tryit_oauth_clicked',{service,group,from:'onboarding'});this.welcome.on=false;this.openProvider(service);},
+_welcomeAgentFromRef(){  // /grokbot's "Setup treg" CTA → Getting started already has Grok Bot picked; any other ref is ignored
       const r=storageGet('treg-ref'); storageRemove('treg-ref');
       if(r && this.welcomeAgents.concat(this.welcomeMoreAgents).some(a=>a.id===r)) this.welcome.agent=r; },
 _restoreAgent(){  // the picked agent survives a reload, so Getting started keeps showing the right setup steps
@@ -42,7 +56,7 @@ openInviteChoice(){  // seed the multi-select: ALL pending invites checked by de
       this.inviteErr=''; this.inviteSel={}; this.pendingInvites.forEach(i=>{ this.inviteSel[i.id]=true; });
       this.inviteChoice=true; },
 declineInvite(){ this.inviteChoice=false; this.inviteLinkOrg=null;
-      if(this.inviteFirstRun){ this.openWelcome(); } },
+      if(this.inviteFirstRun){ this.autoTeam(); } },
 // first-run: "create my own team instead"; otherwise just close
     async acceptSelectedInvites(){  // accept every checked invite, then drop into the linked (or first) team
       const picked=this.selectedInvites; if(!picked.length) return;
@@ -56,7 +70,7 @@ declineInvite(){ this.inviteChoice=false; this.inviteLinkOrg=null;
       try{
         if(!joined.length){  // everything failed → keep the modal open with the error (or fall back on first run)
           this.inviteErr='Could not join '+failed.join(', ')+' — the invite may have been revoked.';
-          if(this.inviteFirstRun && !this.pendingInvites.length){ this.inviteChoice=false; this.welcome.name=this._suggestTeamName(); this.welcome.on=true; }
+          if(this.inviteFirstRun && !this.pendingInvites.length){ this.inviteChoice=false; this.autoTeam(); }
           return; }
         this.onboarded=true; try{ await this.api('/onboard/skip',{method:'POST'}); }catch(e){}
         await this.loadAll();
@@ -70,42 +84,68 @@ declineInvite(){ this.inviteChoice=false; this.inviteLinkOrg=null;
           +'. Here are the shared tools & skills — call any with no key on your machine.';
       }finally{ this.inviteBusy=false; }
     },
-_suggestTeamName(){  // a friendly default from the email domain: sam@acme.dev → "Acme"
-      const dom=((this.me||'').split('@')[1]||'').split('.')[0]||'';
-      const generic=['gmail','outlook','hotmail','yahoo','icloud','proton','protonmail','me','qq','163'];
-      return (dom && !generic.includes(dom.toLowerCase())) ? dom.charAt(0).toUpperCase()+dom.slice(1) : ''; },
-async welcomeCreate(){ const name=(this.welcome.name||'').trim(); if(!name){ this.welcome.err='Give your team a name.'; return; }
-      this.welcome.busy=true; this.welcome.err='';
-      try{ const o=await this.api('/orgs',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name})});
-        this.onboarded=true; try{ await this.api('/onboard/skip',{method:'POST'}); }catch(e){}  // don't re-prompt
-        await this.loadAll(); this.switchOrg({slug:o.org});
-        this.analyticsIdentify(); this.intercomUpdate(); this.track('onboarding_team_created',{team:o.org});
-        // Google Ads `treg Signup (web)`: the browser-side twin of the server outbox row, for Google's
-        // cross-device and modeled attribution; secondary in the account, so it never double counts.
-        try{ if(typeof window.tregSignupConversion==='function') window.tregSignupConversion(o.org_id||o.org); }catch(e){}
-        this.welcome.step=1; }  // stay in the modal: pick your agent → get the setup line
-      catch(e){ this.welcome.err='Could not create the team: '+(e.detail||e.status); }
-      finally{ this.welcome.busy=false; } },
-welcomeFinish(){ this.track('onboarding_finished',{agent:this.welcome.agent, step:this.welcome.step}); this.welcome.on=false;
-      // Someone who signed up on the way to a platform (a /search result) stays on it; otherwise
-      // Getting started, where the setup line lives.
-      if(this.view!=='platform') this.go('start');
-      this.orgMsg='Team created. Send your agent the setup line any time — it lives on Getting started.'; },
 agentIcon(icon){ if(icon.startsWith('/')) return icon;  // bundled under /logos — same mark in both themes
       return 'https://unpkg.com/@lobehub/icons-static-png@latest/'+(this.theme==='dark'?'dark':'light')+'/'+icon+'.png'; },
 // For logos that sit ON a .btn.primary: its background is the theme's INVERSE, so the icon
     // variant has to flip too or a dark glyph lands on a dark button.
     agentIconInv(icon){ if(icon.startsWith('/')) return icon;
       return 'https://unpkg.com/@lobehub/icons-static-png@latest/'+(this.theme==='dark'?'light':'dark')+'/'+icon+'.png'; },
-welcomeTryProvider(service,group){this.track('tryit_oauth_clicked',{service,group,from:'onboarding'});this.welcome.on=false;this.openProvider(service);},
 async copyStart(text, tag){
+      const live=this.ticket('startCopy');
       this.startCopyError=''; this.startCopied='';
       try {
         await navigator.clipboard.writeText(text);
+        if(!live()) return;
         this.startCopied=tag;
-        setTimeout(()=>{ if(this.startCopied===tag) this.startCopied=''; },1400);
+        setTimeout(()=>{ if(live()) this.startCopied=''; },1400);
       } catch(_) {
+        if(!live()) return;
         this.startCopyError='Could not copy. Select the text and copy it manually. For an API key, choose Show key first.';
       }
-    }
+    },
+async openFirstCall(){ if(this.firstCallBusy) return; this.firstCallBusy=true; this.firstCallErr='';
+      const org=this.activeOrgId;
+      try{ const d=await this.api('/catalog/endpoints/'+FIRST_CALL_TOOL);
+        if(this.view!=='start' || this.activeOrgId!==org) return;
+        this.openEpTry(d.endpoint||d); this.epTryTab='manual'; this.epTryFirst=true;
+        this.track('onboarding_first_call_opened',{from:'start'}); }
+      catch(e){ this.firstCallErr=e.status===404 ? 'This server does not offer the example.' : 'The example could not be opened. Try again.'; }
+      finally{ this.firstCallBusy=false; } },
+// Getting started watches for the team's first sign of life: one GET /orgs/{id}/first-call now, then
+// one per pause until a first call shows, bounded, the next pause only after the last read settles.
+// Leaving the page or switching teams cancels it; copying the setup line starts a fresh round.
+resumeFirstCallPoll(){
+      if(document.hidden || this.startWatching || !canPollFirstCall(this)
+        || this.elements.firstCallPollBlockedOrg===this.activeOrgId) return;
+      this.pollFirstCall(); },
+pollFirstCall(){ this.stopFirstCallPoll();
+      this.elements.firstCallPollBlockedOrg=null;
+      if(!canPollFirstCall(this)) return;
+      const orgId=this.activeOrgId;
+      const poll={controller:new AbortController(), timer:null};
+      this.elements.firstCallPoll=poll; this.startWatching=true;
+      const live=()=>this.elements.firstCallPoll===poll && !poll.controller.signal.aborted
+        && this.view==='start' && this.activeOrgId===orgId;
+      let tries=0;
+      const tick=async()=>{
+        if(!live()){ if(this.elements.firstCallPoll===poll) this.stopFirstCallPoll(); return; }
+        tries++;
+        try{
+          const s=await this.api('/orgs/'+orgId+'/first-call',{signal:poll.controller.signal, cache:'no-store'});
+          if(!live()) return;
+          this.startProgress={org_id:orgId, connected:!!s.connected, first_call:s.first_call||null};
+          if(s.first_call){ this.stopFirstCallPoll(); return; }
+        }catch(e){
+          if(!live()) return;
+          if([401,403,404].includes(e.status)){
+            this.elements.firstCallPollBlockedOrg=orgId;
+            this.stopFirstCallPoll(); return;
+          }
+        }
+        if(live() && tries<FIRST_CALL_TRIES) poll.timer=setTimeout(tick,FIRST_CALL_PAUSE_MS);
+        else if(this.elements.firstCallPoll===poll) this.stopFirstCallPoll();
+      };
+      tick(); },
+stopFirstCallPoll(){ const poll=this.elements.firstCallPoll; this.elements.firstCallPoll=null; this.startWatching=false;
+      if(poll){ clearTimeout(poll.timer); poll.controller.abort(); } }
 }

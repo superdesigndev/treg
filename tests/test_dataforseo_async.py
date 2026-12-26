@@ -10,15 +10,16 @@ from httpx import AsyncClient
 from sqlmodel import select
 from test_asynctasks import _response
 
-from treg import archive
+from treg import archive, audit
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
-from treg.models import AsyncResourceRecord, AsyncTaskRecord
+from treg.models import AsyncResourceRecord, AsyncTaskRecord, CallRecord
+from conftest import verified_signup
 
-POST = "dataforseo.x.business-data-google-reviews-task-post"
-GET = "dataforseo.x.business-data-google-reviews-task-get"
+POST = "dataforseo.business-data-google-reviews-task-post"
+GET = "dataforseo.business-data-google-reviews-task-get"
 TASK_A, TASK_B = "10151200-0000-0000-0000-00000000000a", "10151200-0000-0000-0000-00000000000b"
 
 
@@ -64,7 +65,8 @@ async def test_a_task_post_is_owned_polled_and_settled_at_the_submission_charge(
 ):
     answers = [
         _response(200, _envelope([_task(TASK_A, 20100, 0.00375), _task(TASK_B, 20100, 0.00375)])),
-        _response(200, _envelope([_task(TASK_B, 40602, 0)])),
+        # A finished task's answer repeats the submission's price; DataForSEO does not charge it again.
+        _response(200, _envelope([_task(TASK_B, 20000, 0.00375, result=[{"items": []}])])),
         _response(200, _envelope([_task(TASK_A, 20000, 0, result=[{"items": []}])])),
     ]
 
@@ -90,6 +92,11 @@ async def test_a_task_post_is_owned_polled_and_settled_at_the_submission_charge(
     # The second task of the batch is the team's too, and reading it costs nothing.
     second = await clients.get(f"/call/{GET}", params={"id": TASK_B})
     assert second.status_code == 200
+    await audit.drain()
+    async with session_maker() as db:
+        read = (await db.execute(select(CallRecord).where(
+            CallRecord.call_ref == second.headers["X-Treg-Call-Id"]))).scalar_one()
+    assert read.cost_charged_micro == 0
 
     # The owner's own poll sees the tracked task finish and settles the hold at what DataForSEO
     # reported for the submission, not at the catalog estimate.
@@ -99,7 +106,7 @@ async def test_a_task_post_is_owned_polled_and_settled_at_the_submission_charge(
         task = await db.get(AsyncTaskRecord, task.call_id)
     assert task.status == "settled" and task.settled_micro == 7_500
 
-    other = await clients.post("/users", json={"email": "dfs-stranger@example.com"})
+    other = await verified_signup(clients, json={"email": "dfs-stranger@example.com"})
     stranger = {"X-Treg-Token": other.json()["token"]}
 
     async def must_not_relay(*args, **kwargs):
@@ -130,6 +137,33 @@ async def test_a_task_that_fails_after_posting_still_bills_what_dataforseo_charg
     async with session_maker() as db:
         task = (await db.execute(select(AsyncTaskRecord))).scalar_one()
     assert task.status == "settled" and task.settled_micro == 3_750
+
+
+async def test_a_task_whose_submission_reported_no_cost_settles_at_the_hold(
+    clients: AsyncClient, monkeypatch, dfs_platform,
+):
+    """The terminal answer's own `cost` (0 on a task_get) is never the bill, and a task_get's 20000
+    fails the submission's own success rule, so only the charged error keeps this at the hold."""
+    posted = _envelope([_task(TASK_A, 20100, 0.00375)])
+    posted.pop("cost")
+    answers = [
+        _response(200, posted),
+        _response(200, _envelope([_task(TASK_A, 20000, 0, result=[{"items": []}])])),
+    ]
+
+    async def fake_relay(*args, **kwargs):
+        return answers.pop(0)
+
+    monkeypatch.setattr(call_service, "relay", fake_relay)
+    submitted = await clients.post(f"/call/{POST}", json=[{"keyword": "tea"}])
+    assert submitted.status_code == 200
+    async with session_maker() as db:
+        task = (await db.execute(select(AsyncTaskRecord))).scalar_one()
+    assert "submission_charge_micro" not in task.settlement_basis
+    assert (await clients.get(f"/call/{GET}", params={"id": TASK_A})).status_code == 200
+    async with session_maker() as db:
+        task = await db.get(AsyncTaskRecord, task.call_id)
+    assert task.status == "settled" and task.settled_micro == task.settlement_basis["reserve_micro"] > 0
 
 
 async def test_a_batch_whose_first_task_was_refused_bills_the_tasks_dataforseo_accepted(
@@ -166,30 +200,30 @@ async def test_an_on_page_crawl_is_readable_only_by_the_team_that_paid_for_it(
         return answers.pop(0)
 
     monkeypatch.setattr(call_service, "relay", fake_relay)
-    crawl = await clients.post("/call/dataforseo.x.on-page-task-post",
+    crawl = await clients.post("/call/dataforseo.on-page-task-post",
                                json=[{"target": "example.com", "max_crawl_pages": 10}])
     assert crawl.status_code == 200
-    summary = await clients.get("/call/dataforseo.x.on-page-summary-id", params={"id": TASK_A})
+    summary = await clients.get("/call/dataforseo.on-page-summary-id", params={"id": TASK_A})
     assert summary.status_code == 200
-    pages = await clients.post("/call/dataforseo.x.on-page-pages", json=[{"id": TASK_A, "limit": 10}])
+    pages = await clients.post("/call/dataforseo.on-page-pages", json=[{"id": TASK_A, "limit": 10}])
     assert pages.status_code == 200
 
     async def must_not_relay(*args, **kwargs):
         raise AssertionError("an unowned crawl reached treg's DataForSEO account")
 
     monkeypatch.setattr(call_service, "relay", must_not_relay)
-    smuggled = await clients.post("/call/dataforseo.x.on-page-pages",
+    smuggled = await clients.post("/call/dataforseo.on-page-pages",
                                   json=[{"id": TASK_A}, {"id": TASK_B}])
     assert smuggled.status_code == 400
-    other = await clients.post("/users", json={"email": "crawl-stranger@example.com"})
-    denied = await clients.post("/call/dataforseo.x.on-page-pages", json=[{"id": TASK_A}],
+    other = await verified_signup(clients, json={"email": "crawl-stranger@example.com"})
+    denied = await clients.post("/call/dataforseo.on-page-pages", json=[{"id": TASK_A}],
                                 headers={"X-Treg-Token": other.json()["token"]})
     assert denied.status_code == 403
 
 
 @pytest.mark.parametrize("endpoint, body", [
     (POST, [{"keyword": "hedonism wines", "location_name": "London,England,United Kingdom"}]),
-    ("dataforseo.x.on-page-task-post", [{"target": "example.com", "max_crawl_pages": 10}]),
+    ("dataforseo.on-page-task-post", [{"target": "example.com", "max_crawl_pages": 10}]),
 ])
 async def test_a_task_submission_is_never_answered_from_the_archive(
     clients: AsyncClient, monkeypatch, dfs_platform, endpoint, body,

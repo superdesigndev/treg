@@ -1,0 +1,33 @@
+{
+  "data": {
+    "uuid": "00000l1",
+    "product": [
+      {
+        "id": "3196934",
+        "product_name": "Canva",
+        "main_category": "Content Marketing Software",
+        "categories": [
+          "AI Writing Assistant",
+          "Collaborative Whiteboard",
+          "… 18 more item(s) truncated"
+        ],
+        "description": "Canva is a visual communication platform that gives everyone a creative voice, no matter your design experience, team size, or budget.\n\nWhether you're a student making your first presentation, a marketer producing social graphics in minutes, or a global team creating on-brand content without touching a designer's inbox, Canva is where ideas become something you can actually show. Start with one of over a million professionally designed templates, or build from scratch with an AI-powered drag-and… [1108 chars total]"
+      },
+      {
+        "id": "89224",
+        "product_name": "Canva",
+        "main_category": "Display Ad Design Software",
+        "categories": [
+          "AI Writing Assistant",
+          "Collaborative Whiteboard",
+          "… 15 more item(s) truncated"
+        ],
+        "description": "Canva is an end-to-end AI-powered visual communication and collaboration platform empowering everyone in the world to design everything from presentations to infographics, videos, documents, websites, social media graphics and more. With pre-templated designs and thousands of stock images, videos, soundtracks, and fonts, Canva is a simple way to create visual content at scale. Canva is available on the web, iOS and Android."
+      },
+      "… 10 more item(s) truncated"
+    ]
+  },
+  "limit": 10,
+  "offset": 0,
+  "credits_consumed": 0.5
+}

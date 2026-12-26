@@ -1,4 +1,4 @@
-"""Step E of docs/PROVIDER-CAPACITY-PLAN.md — the overflow child cycle: the same vendor endpoint
+"""Provider capacity: the overflow child cycle: the same vendor endpoint
 served through a treg-owned aggregator account when treg's own account fails a tier-4 call.
 Off by default; shadow mode never changes the caller's answer."""
 
@@ -7,11 +7,14 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 import httpx
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import text
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlmodel import select
 
 from datetime import timedelta
@@ -19,10 +22,13 @@ from treg.domain.capacity import marks as capacity_marks
 from treg.domain.capacity import routes as R
 from treg import audit, ratestore
 from treg.application.call import overflow as O
+from treg.application.call import overflow_budget
 from treg.application.call import service as call_service
 from treg.config import get_settings
 from treg.infra import org_traffic
+from treg.infra import db as infra_db
 from treg.infra.db import session_maker
+from treg.domain.capacity.overflow_spend import add_in_transaction
 from treg.domain.capacity.policy import LatestState
 from treg.domain.capacity.routes_view import view as routes_view
 from treg.domain.capacity.marks import LOCK_NS, Lock
@@ -72,17 +78,19 @@ async def _holds():
 
 
 async def _rows(model):
+    if model is OverflowSpend:
+        await overflow_budget.drain()
     async with session_maker() as db:
         return (await db.execute(select(model))).scalars().all()
 
 
-async def test_off_by_default_the_vendor_402_is_relayed_unchanged(clients: AsyncClient, platform_on, monkeypatch):
+async def test_off_by_default_the_vendor_402_is_treg_capacity_refusal(clients: AsyncClient, platform_on, monkeypatch):
     await _route()
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and seen == [] and "X-Treg-Served-Via" not in r.headers
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and "X-Treg-Served-Via" not in r.headers
 
 
 @pytest.fixture
@@ -98,6 +106,9 @@ def request_log(caplog):
 
 async def test_findymail_shaped_402_on_tier4_runs_one_child_cycle(clients: AsyncClient, overflow_on, monkeypatch,
                                                                   request_log):
+    from treg.domain.catalog import results
+
+    monkeypatch.setattr(results, "classify", lambda *_: results.Result("empty", "test_miss"))
     await _route(price_micro=3_000)
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
     seen = []
@@ -109,6 +120,7 @@ async def test_findymail_shaped_402_on_tier4_runs_one_child_cycle(clients: Async
     assert r.status_code == 200, r.text
     assert r.json() == VENDOR_BODY, "the vendor's body, byte-for-byte the fixture's data"
     assert r.headers["X-Treg-Served-Via"] == "overflow:orthogonal"
+    assert "X-Treg-Result-State" not in r.headers
     assert r.headers["X-Treg-Cost-Micro"] == "3000", "the aggregator's real price, 0% markup"
     assert before - await _balance(clients) == 3_000
     # the aggregator saw the SAME vendor request, wrapped
@@ -132,6 +144,49 @@ async def test_findymail_shaped_402_on_tier4_runs_one_child_cycle(clients: Async
     assert tiers == {"platform", "platform-overflow"}
     [line] = request_log()
     assert (line["status"], line["credential_tier"], line["refused_by"]) == (200, "platform-overflow", None)
+
+
+@pytest.mark.parametrize("endpoint,operation,params,price,unit", [
+    ("pdl.people.enrich", "person_enrich", {"email": "sean@peopledatalabs.com"}, 280_000, "call"),
+    ("pdl.companies.enrich", "company_enrich", {"website": "peopledatalabs.com"}, 100_000, "call"),
+    ("pdl.companies.search", "company_search", {"sql": "SELECT * FROM company WHERE name='people data labs'", "size": "1"}, 100_000, "result"),
+])
+async def test_pdl_operation_quota_402_uses_monid_for_eligible_routes(
+    clients: AsyncClient, overflow_on, monkeypatch, endpoint, operation, params, price, unit,
+):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_PDL", "PLATFORM-PDL-KEY")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", get_settings().platform_providers + ",pdl")
+    get_settings.cache_clear()
+    path = "/" + endpoint.split(".")[1].replace("people", "person").replace("companies", "company")
+    path += "/" + endpoint.split(".")[2]
+    async with session_maker() as db:
+        db.add(OverflowRoute(endpoint_id=endpoint, aggregator="monid", provider="pdl", method="GET", path=path,
+                             agg_slug="pdl", agg_path="/v5" + path, agg_price_micro=price, agg_unit=unit,
+                             ratio=1.0, enabled=True, last_verified_at=utcnow_naive()))
+        await db.commit()
+    routes_view.invalidate()
+    capacity_view.invalidate()
+    exhausted = json.dumps({"status": 402, "error": {"message":
+        f"You have hit your account maximum for {operation} (all matches used)"}}).encode()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, exhausted))
+    output = {"data": [{"id": "company"}], "total": 1} if unit == "result" else {"id": "matched"}
+    envelope = {"runId": "pdl-test", "status": "COMPLETED", "output": output,
+                "providerResponse": {"httpStatus": 200},
+                "billing": {"reportedCost": {"value": price, "unit": "MICRO_DOLLAR"}}}
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, envelope)], seen))
+
+    response = await clients.get(f"/call/{endpoint}", params=params)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == output
+    assert response.headers["X-Treg-Served-Via"] == "overflow:monid"
+    assert response.headers["X-Treg-Cost-Micro"] == str(price)
+    assert len(seen) == 1
+    assert seen[0].json["endpoint"] == "/v5" + path
+    assert seen[0].json["input"]["queryParams"] == {}
+    assert seen[0].json["input"]["body"] == {k: int(v) if k == "size" else v for k, v in params.items()}
+    assert await _holds() == []
 
 
 async def test_overflow_budget_reconciles_the_estimate_to_the_actual_cost(
@@ -217,7 +272,7 @@ async def test_aggregator_402_releases_the_child_marks_it_unhealthy_and_answers_
     assert seen[-1].json["provider"] == "tikhub" and r2.headers["X-Treg-Cost-Micro"] == "2000"
 
 
-async def test_contract_refusal_falls_back_to_the_vendor_answer(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_contract_refusal_falls_back_to_treg_capacity_refusal(clients: AsyncClient, overflow_on, monkeypatch):
     await _route()
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"nope"}'))
     seen = []
@@ -225,11 +280,11 @@ async def test_contract_refusal_falls_back_to_the_vendor_answer(clients: AsyncCl
                                                         "_orthogonal": {"error": "orthogonal_endpoint_contract", "message": "company required"}})], seen))
     before = await _balance(clients)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and r.text == '{"detail":"nope"}'
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and "nope" not in r.text
     assert await _balance(clients) == before and await _holds() == []
 
 
-async def test_adapter_parse_crash_falls_back_to_vendor_answer_and_releases_child_hold(
+async def test_adapter_parse_crash_falls_back_to_capacity_refusal_and_releases_child_hold(
     clients: AsyncClient, overflow_on, monkeypatch,
 ):
     await _route()
@@ -247,8 +302,8 @@ async def test_adapter_parse_crash_falls_back_to_vendor_answer_and_releases_chil
 
     response = await clients.get(f"/call/{EP}?aweme_id=7")
 
-    assert response.status_code == 402
-    assert response.content == b'{"detail":"vendor out"}'
+    assert response.status_code == 503
+    assert response.json()["detail"]["error"] == "provider_capacity_unavailable"
     assert len(seen) == 1
     assert not any(hold.call_id.endswith(":overflow") for hold in await _holds())
     spend = await _rows(OverflowSpend)
@@ -304,22 +359,274 @@ async def test_vendor_500_cost_reported_by_aggregator_is_counted_in_daily_spend(
     assert (spend[0].calls, spend[0].cost_micro) == (1, 3_000)
 
 
+@asynccontextmanager
+async def _budget_row_locked():
+    """Another process's transaction keeping today's budget row locked."""
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).with_for_update())
+        yield
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_the_child_settles_while_the_budget_row_is_locked(clients: AsyncClient, overflow_on, monkeypatch):
+    """The settle holds the team's money lease and balance row, so it must not wait for a row
+    every team's overflow shares."""
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"out"}'))
+    answered, unlock = asyncio.Event(), asyncio.Event()
+
+    async def lock_the_row():
+        async with _budget_row_locked():
+            answered.set()
+            await unlock.wait()
+
+    lockers = []
+
+    async def send(client, request):
+        lockers.append(asyncio.create_task(lock_the_row()))
+        await answered.wait()
+        return httpx.Response(200, json={"success": True, "data": VENDOR_BODY, "priceCents": 0.25},
+                              request=httpx.Request(request.method, request.url))
+
+    monkeypatch.setattr(O, "_send", send)
+    call = asyncio.create_task(clients.get(f"/call/{EP}?aweme_id=7"))
+    try:
+        await answered.wait()
+        # The answer, already settled, does not wait for the budget correction either: the
+        # router and the idempotency record need it as it is.
+        async with asyncio.timeout(1):
+            response = await asyncio.shield(call)
+        assert response.status_code == 200 and response.headers["X-Treg-Cost-Micro"] == "2500"
+        assert await _holds() == []
+    finally:
+        unlock.set()
+        await asyncio.gather(*lockers)
+        response = await call
+    assert response.status_code == 200
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 2_500)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_burst_on_a_locked_budget_row_gets_the_429_and_spares_the_pool(
+    clients: AsyncClient, overflow_on, monkeypatch,
+):
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(O, "_trigger", lambda *_: "burst")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(429, b'{"detail":"Too many requests"}'))
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal(
+        [(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    waiting_peak = 0
+
+    async def watch():
+        nonlocal waiting_peak
+        while True:
+            async with session_maker() as db:
+                waiting = (await db.execute(text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                    "AND wait_event_type = 'Lock' AND query LIKE '%overflowspend%'"))).scalar_one()
+            waiting_peak = max(waiting_peak, waiting)
+            await asyncio.sleep(0.02)
+
+    async with _budget_row_locked():
+        watcher = asyncio.create_task(watch())
+        started = asyncio.get_running_loop().time()
+        try:
+            async with asyncio.timeout(10):
+                answers = await asyncio.gather(
+                    *(clients.get(f"/call/{EP}?aweme_id={i}") for i in range(20)))
+            took = asyncio.get_running_loop().time() - started
+        finally:
+            watcher.cancel()
+    assert {r.status_code for r in answers} == {429} and seen == []
+    assert took < 4, "no call queues for the row"
+    assert waiting_peak == 1, "one connection at a time waits for the row"
+    assert await _holds() == []
+    # the row is free again: the next call is served at once, nothing lingers
+    r = await clients.get(f"/call/{EP}?aweme_id=99")
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal"
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 3_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_spent_budget_is_refused_without_waiting_for_the_row(clients: AsyncClient):
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 4_000, 0)
+        await db.commit()
+    async with _budget_row_locked():
+        async with asyncio.timeout(0.2):
+            assert await overflow_budget.take("orthogonal", 3_000, 0, 4_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_claim_cancelled_while_writing_a_waiting_refund_puts_it_back(
+    clients: AsyncClient, monkeypatch,
+):
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # the flusher stays out of the way
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()  # the refund could not be written and waits
+    async with _budget_row_locked():
+        taking = asyncio.create_task(overflow_budget.take("orthogonal", 3_000, 0, 3_000))
+        await asyncio.sleep(0.1)  # writing the refund, waiting for the row
+        taking.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await taking
+    assert await overflow_budget.take("orthogonal", 3_000, 0, 3_000) is not None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 3_000)
+
+
+async def test_an_unwritten_overspend_refuses_the_next_claim(clients: AsyncClient, monkeypatch):
+    """The row reads too low while a correction that adds spend waits: no claim is decided on it."""
+    claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
+    claim.outbound, claim.actual_micro = True, 36_000
+
+    async def row_busy(*args, **kwargs):
+        raise RuntimeError("row busy")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget.overflow_spend_ledger, "add_in_transaction", row_busy)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()
+        assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 36_000), "written by the flusher's retry"
+    assert await overflow_budget.take("orthogonal", 1, 0, 36_000) is None
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_another_process_sees_an_overspend_once_the_row_frees(clients: AsyncClient):
+    """Another process cannot see this one's queue: the correction is retried until written,
+    without waiting for this process's next call, and it waits in the row's lock queue, so it is
+    written before any claim made once the row frees."""
+    claim = await overflow_budget.take("orthogonal", 18_000, 0, 36_000)
+    claim.outbound, claim.actual_micro = True, 36_000
+    async with _budget_row_locked():
+        overflow_budget.close(claim)
+        await asyncio.sleep(1.25)  # longer than any short lock wait
+    # Worker B claims the moment the row frees: A's correction is already in the row's queue.
+    worker_a = dict(overflow_budget._writers)
+    overflow_budget._writers.clear()  # worker B
+    try:
+        assert await overflow_budget.take("orthogonal", 18_000, 0, 36_000) is None
+    finally:
+        overflow_budget._writers.clear()
+        overflow_budget._writers.update(worker_a)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 36_000)
+
+
+@pytest.mark.skipif(infra_db._is_sqlite, reason="needs row locks")
+async def test_a_lock_on_one_aggregators_row_holds_up_nothing_of_another(clients: AsyncClient):
+    """Monid's claims and corrections go on while only Orthogonal's row is locked."""
+    async with session_maker() as db:
+        await add_in_transaction(db, "orthogonal", 0, 0, calls=0)
+        await db.commit()
+    stuck = await overflow_budget.take("orthogonal", 1_000, 0, 100_000)
+    monid = await overflow_budget.take("monid", 18_000, 0, 36_000)
+    monid.outbound, monid.actual_micro = True, 36_000
+    async with session_maker() as db:
+        await db.execute(select(OverflowSpend).where(OverflowSpend.aggregator == "orthogonal")
+                         .with_for_update())
+        overflow_budget.close(stuck)  # its correction waits for orthogonal's row
+        await asyncio.sleep(0.1)
+        overflow_budget.close(monid)
+        async with asyncio.timeout(1):
+            while True:
+                async with session_maker() as reader:
+                    row = await reader.get(OverflowSpend, ("monid", monid.day),
+                                           populate_existing=True)
+                if row.cost_micro == 36_000:
+                    break
+                await asyncio.sleep(0.02)
+        async with asyncio.timeout(1):
+            assert await overflow_budget.take("monid", 1, 0, 100_000) is not None
+            assert await overflow_budget.take("monid", 18_000, 0, 36_000) is None
+
+
+async def test_a_correction_that_cannot_be_written_is_retried_until_it_is(
+    clients: AsyncClient, monkeypatch,
+):
+    first = await overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+    second = await overflow_budget.take("orthogonal", 4_000, 0, 10_000)
+    second.outbound, second.actual_micro = True, 1_000
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(first)
+        await asyncio.sleep(0)  # the flusher fails at once
+        await overflow_budget.drain()
+        assert await overflow_budget.take("orthogonal", 1, 0, 10_000) is None
+    [spend] = await _rows(OverflowSpend)
+    assert spend.cost_micro == 4_000, "retried without another call"
+    overflow_budget.close(second)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (1, 1_000)
+
+
+async def test_a_correction_lost_at_the_ceiling_is_written_by_the_next_claim(
+    clients: AsyncClient, monkeypatch,
+):
+    """No claim fits until the give-back lands, so a claim must write it: otherwise overflow stays
+    off for the rest of the day after the database has recovered."""
+    monkeypatch.setattr(overflow_budget, "RETRY_FIRST_S", 30)  # only the claim can write it
+    claim = await overflow_budget.take("orthogonal", 3_000, 0, 3_000)
+
+    def no_connection():
+        raise PoolTimeoutError("pool exhausted")
+
+    with monkeypatch.context() as broken:
+        broken.setattr(overflow_budget, "session_maker", no_connection)
+        overflow_budget.close(claim)
+        await overflow_budget.drain()
+    assert await overflow_budget.take("orthogonal", 3_000, 0, 3_000) is not None
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 3_000)
+
+
+async def test_concurrent_claims_stay_within_the_budget(clients: AsyncClient, monkeypatch):
+    monkeypatch.setattr(overflow_budget, "TAKE_WAIT_S", 5)
+    claims = await asyncio.gather(*(overflow_budget.take("orthogonal", 3_000, 0, 10_000)
+                                    for _ in range(12)))
+    assert sum(claim is not None for claim in claims) == 3
+    for claim in claims:
+        if claim is not None:
+            overflow_budget.close(claim)
+    [spend] = await _rows(OverflowSpend)
+    assert (spend.calls, spend.cost_micro) == (0, 0)
+
+
 async def test_budget_crossing_skips_overflow(clients: AsyncClient, overflow_on, monkeypatch):
     await _route(price_micro=3_000)
     monkeypatch.setenv("TREG_OVERFLOW_DAILY_BUDGET_USD", "0.004")
     get_settings.cache_clear()
     async with session_maker() as db:
-        from treg.domain.capacity.overflow_spend import add_in_transaction
         await add_in_transaction(db, "orthogonal", 2_000, 0)
         await db.commit()
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b"out"))
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and seen == [] and await _holds() == []
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
 
 
-async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overflow_on, monkeypatch,
+                                                     no_own_key_fallback):
     await _route()
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
@@ -331,7 +638,7 @@ async def test_caller_400_and_own_key_never_overflow(clients: AsyncClient, overf
     assert seen == []
 
 
-async def test_shadow_mode_probes_records_spend_and_returns_the_vendor_error(clients: AsyncClient, overflow_on, monkeypatch):
+async def test_shadow_mode_probes_records_spend_and_returns_the_capacity_refusal(clients: AsyncClient, overflow_on, monkeypatch):
     monkeypatch.setenv("TREG_OVERFLOW_MODE", "shadow")
     get_settings.cache_clear()
     await _route(price_micro=3_000)
@@ -340,7 +647,7 @@ async def test_shadow_mode_probes_records_spend_and_returns_the_vendor_error(cli
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
     before = await _balance(clients)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and "X-Treg-Served-Via" not in r.headers and r.headers["X-Treg-Cost-Micro"] == "0"
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and "X-Treg-Served-Via" not in r.headers
     assert len(seen) == 1 and await _balance(clients) == before and await _holds() == []
     spend = await _rows(OverflowSpend)
     assert len(spend) == 1 and spend[0].cost_micro == 3_000 and spend[0].calls == 1
@@ -384,10 +691,10 @@ async def _watch_cancel(monkeypatch):
     observed: dict = {}
     original = call_service.finish_cancelled_call
 
-    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None):
+    async def spy(claim, mk, call_ref, response=None, *, trusted_org_id=None, **kwargs):
         observed["payer_org_id"] = None if mk is None else mk.payer_org_id
         observed["trusted_org_id"] = trusted_org_id
-        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id)
+        return await original(claim, mk, call_ref, response, trusted_org_id=trusted_org_id, **kwargs)
 
     monkeypatch.setattr(call_service, "finish_cancelled_call", spy)
     return observed
@@ -513,7 +820,7 @@ async def test_skip_direct_budget_reservation_crash_falls_back_to_typed_capacity
     async def crash_reservation(db, aggregator, estimate_micro, cap_micro, *, day=None):
         raise RuntimeError("budget reservation crashed")
 
-    monkeypatch.setattr(O.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
+    monkeypatch.setattr(O.overflow_budget.overflow_spend_ledger, "reserve_in_transaction", crash_reservation)
 
     response = await clients.get(f"/call/{EP}?aweme_id=7")
 
@@ -547,7 +854,7 @@ async def test_org_opt_out_is_honoured_before_any_aggregator_is_contacted(client
     seen = []
     monkeypatch.setattr(O, "_send", _orthogonal([(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and seen == [] and await _holds() == []
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and seen == [] and await _holds() == []
     # exhausted view + route: the opted-out team gets the typed 503, not a relay
     from datetime import timedelta
     now = utcnow_naive()
@@ -582,7 +889,7 @@ async def test_child_with_no_reported_cost_settles_at_the_aggregator_reserve(
     assert 3_000 != EP_MICRO, "the fixture must price the aggregator differently from direct"
 
 
-# --- Apollo: "out of credits" is a 422, not a 402 (ops/capacity.md, 2026-09-01) --------------
+# --- Apollo: "out of credits" is a 422, not a 402 -----------------------------------------------
 
 APOLLO_EP = "apollo.people.enrich"           # POST /people/match, 1 credit = $0.026 per hit
 APOLLO_PATH = "/people/match"
@@ -622,7 +929,7 @@ async def test_apollo_out_of_credits_on_a_per_call_endpoint_is_never_billed_to_t
     monkeypatch.setattr(call_service, "relay", _fake_relay(422, APOLLO_OUT_OF_CREDITS))
     before = await _balance(clients)
     r = await clients.post(f"/call/{APOLLO_SEARCH}", json={"q_organization_name": "x"})
-    assert r.status_code == 422 and r.content == APOLLO_OUT_OF_CREDITS
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable", "treg's account, not the caller's input"
     assert await _balance(clients) == before and await _holds() == []
     entries = [e for e in await _rows(LedgerEntry) if e.kind != "grant"]
     assert sorted(e.kind for e in entries) == ["release", "reserve"]
@@ -667,11 +974,11 @@ async def test_aggregator_relaying_the_vendors_own_out_of_credits_dialect_is_the
     assert lock.is_active(), "the aggregator's own Apollo account is dry: skip it for a while"
     assert whole is None, "for Apollo only - hunter and lusha still overflow through Orthogonal"
     # ...and the next Apollo call honours the mark: Orthogonal is not contacted, the only route
-    # is out, so the vendor's own (unbilled) answer stands
+    # is out, so treg's own refusal stands
     again = []
     monkeypatch.setattr(O, "_send", _orthogonal([], again))
     r2 = await clients.post(f"/call/{APOLLO_SEARCH}", json={"q_organization_name": "x"})
-    assert r2.status_code == 422 and again == [] and "X-Treg-Served-Via" not in r2.headers
+    assert r2.status_code == 503 and again == [] and "X-Treg-Served-Via" not in r2.headers
 
 
 APOLLO_ROUTE = dict(endpoint_id=APOLLO_SEARCH, provider="apollo", method="POST", path=APOLLO_SEARCH_PATH,
@@ -755,7 +1062,9 @@ CONTRACT_REFUSAL = (400, {"success": False, "error": "x",
     (False, b'{"detail":"Insufficient balance"}', OK_ANSWER, 200,
      {"outcome": "ok", "tier": "platform-overflow", "served_via": "overflow:orthogonal",
       "capacity_signal": "balance"}),
-    (False, b'{"detail":"nope"}', CONTRACT_REFUSAL, 402, {"outcome": "vendor_error", "tier": "platform"}),
+    # Not rescued: the caller gets treg's typed 503; the event keeps what the vendor answered.
+    (False, b'{"detail":"nope"}', CONTRACT_REFUSAL, 503,
+     {"status_code": 402, "outcome": "vendor_error", "tier": "platform", "capacity_signal": "balance"}),
 ], ids=["skip-direct-rescued", "skip-direct-not-rescued", "vendor-402-rescued", "vendor-402-not-rescued"])
 async def test_an_overflow_attempt_is_one_event_saying_what_the_caller_got(
     clients: AsyncClient, overflow_on, monkeypatch, posthog_events,
@@ -771,7 +1080,7 @@ async def test_an_overflow_attempt_is_one_event_saying_what_the_caller_got(
     assert r.status_code == status
     (e,) = await posthog_events()
     p = e["properties"]
-    assert p["status_code"] == status
+    assert p["status_code"] == props.get("status_code", status)
     assert {k: p[k] for k in props} == props
     if "served_via" in props:
         assert r.headers["X-Treg-Served-Via"] == props["served_via"]
@@ -846,6 +1155,47 @@ async def test_verify_run_visits_pricey_renewals_within_budget_and_skips_pricey_
     args.budget_usd = 0.30                          # the 50¢ renewal no longer fits; the 1¢ one still does
     assert await worker._overflow_verify(args) == 0
     assert seen == [eps[1]["id"]]
+
+
+async def test_a_route_stored_before_a_rename_is_still_verified(clients, overflow_on, monkeypatch):
+    from datetime import timedelta
+    from types import SimpleNamespace
+    from treg import oauth_providers, worker
+    from treg.domain.capacity import verify as V
+    from treg.domain.catalog import store as catalog_store
+    ep = next(e for e in catalog_store.load().endpoints if e.get("test_request"))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "former.verify-me", ep["id"])
+    stamped = utcnow_naive() - timedelta(days=6)
+    async with session_maker() as db:
+        db.add(OverflowRoute(endpoint_id="former.verify-me", aggregator="orthogonal", provider=ep["provider"],
+                             method=ep["method"], path=ep["path"], agg_slug=ep["provider"], agg_path=ep["path"],
+                             agg_price_micro=10_000, agg_unit="call", ratio=1.0, enabled=True,
+                             last_verified_at=stamped))
+        await db.commit()
+    monkeypatch.setattr(oauth_providers, "get", lambda *_: None)
+
+    async def verify(client, route, **kwargs):
+        return V.Verification(route.endpoint_id, route.aggregator, None, 200, True,
+                              route.agg_price_micro, utcnow_naive())
+    monkeypatch.setattr(V, "verify_route", verify)
+    args = SimpleNamespace(all=True, only=None, max_usd=0.02, renew_max_usd=1.0, budget_usd=15.0)
+    assert await worker._overflow_verify(args) == 0
+    async with session_maker() as db:
+        assert (await db.get(OverflowRoute, ("former.verify-me", "orthogonal"))).last_verified_at > stamped
+
+
+async def test_a_route_stored_before_a_rename_still_serves(clients: AsyncClient, overflow_on, monkeypatch):
+    from treg.domain.catalog import results, store as catalog_store
+
+    monkeypatch.setattr(results, "classify", lambda *_: results.Result("empty", "test_miss"))
+    monkeypatch.setitem(catalog_store.load().id_aliases, "tikhub.former", EP)
+    await _route(endpoint_id="tikhub.former")
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    envelope = {"success": True, "data": VENDOR_BODY, "priceCents": 0.3, "requestId": "run_1",
+                "billing": {"chargedPriceCents": 0.3}}
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, envelope)], []))
+    r = await clients.get(f"/call/{EP}?aweme_id=7&count=5")
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal", r.text
 
 
 # ---- ContactOut ----
@@ -937,7 +1287,7 @@ async def test_orthogonals_own_400_is_request_scoped_and_never_strikes_the_aggre
     clients: AsyncClient, overflow_on, monkeypatch,
 ):
     """The old wrong outcome: the vendor 402 became a typed 503, overflow:orthogonal went unhealthy
-    for 15 minutes for every org. Now: the vendor's own answer stands, nothing charged, no mark, and
+    for 15 minutes for every org. Now: the caller gets the refusal for treg's own account, nothing charged, no mark, and
     the very next call reaches Orthogonal again."""
     await _route(price_micro=3_000)
     monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"nope"}'))
@@ -946,7 +1296,7 @@ async def test_orthogonals_own_400_is_request_scoped_and_never_strikes_the_aggre
                                                  (200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
     before = await _balance(clients)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
-    assert r.status_code == 402 and r.text == '{"detail":"nope"}', "the vendor's answer, not the relay's envelope"
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable" and "nope" not in r.text, "treg's refusal, not the relay's envelope"
     assert "X-Treg-Served-Via" not in r.headers
     assert await _balance(clients) == before and await _holds() == []
     lock = await _orthogonal_lock()
@@ -1051,9 +1401,27 @@ async def test_caller_ceiling_checks_actual_overflow_reserve(
     assert await _holds() == []
     if status == 402:
         assert response.json()['detail']['error'] == 'route_max_cost'
-        async with session_maker() as db:
-            rows = (await db.execute(select(OverflowSpend))).scalars().all()
-            assert all(row.cost_micro == 0 for row in rows)
+        assert await _rows(OverflowSpend) == [], "a doomed child never touches the shared budget row"
+
+
+@pytest.mark.parametrize('skip_direct', [False, True])
+async def test_a_spent_budget_is_still_the_answer_under_a_low_ceiling(
+    clients, overflow_on, monkeypatch, skip_direct,
+):
+    # Raising the ceiling could not serve the call: the capacity refusal stands.
+    await _route(price_micro=3000)
+    if skip_direct:
+        await _exhausted()
+    async with session_maker() as db:
+        await add_in_transaction(db, 'orthogonal', get_settings().overflow_daily_budget_micro, 0)
+        await db.commit()
+    monkeypatch.setattr(call_service, 'relay', _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    seen = []
+    monkeypatch.setattr(O, '_send', _orthogonal([(200, {})], seen))
+    response = await clients.get(f'/call/{EP}?aweme_id=7', headers={'X-Treg-Route-Max-Cost': '0.0015'})
+    assert response.status_code == 503, response.text
+    assert response.json()['detail']['error'] == 'provider_capacity_unavailable'
+    assert seen == [] and await _holds() == []
 
 
 # --- Icypeas: "out of credits" is a 200 (2026-09-27) ------------------------------------------
@@ -1075,7 +1443,7 @@ async def test_icypeas_out_of_credits_200_is_never_billed_and_strikes_the_breake
     before = await _balance(clients)
     r = await clients.post("/call/icypeas.people.search",
                            json={"query": {"currentJobTitle": {"include": ["CEO"]}}, "pagination": {"size": 50}})
-    assert r.status_code == 200 and r.content == ICYPEAS_OUT_OF_CREDITS, "the vendor's answer, relayed as is"
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable", "treg's refusal, never a 200 with the vendor's error inside"
     assert await _balance(clients) == before and await _holds() == []
     entries = [e for e in await _rows(LedgerEntry) if e.kind != "grant"]
     assert sorted(e.kind for e in entries) == ["release", "reserve"]
@@ -1085,25 +1453,60 @@ async def test_icypeas_out_of_credits_200_is_never_billed_and_strikes_the_breake
     assert lock.strikes == 1
 
 
-async def test_hlrlookup_insufficient_credit_200_is_never_billed_and_strikes_the_breaker(
+async def test_dataforseo_cost_limit_200_is_never_billed_and_strikes_the_breaker(
         clients: AsyncClient, monkeypatch):
-    """HLR Lookup's empty account answers 200 with `results[0].error: INSUFFICIENT_CREDIT`. The
-    `expect` rule already kept it unbilled; the signature also counts it as our account failing."""
-    monkeypatch.setenv("TREG_PLATFORM_KEY_HLRLOOKUP", "PLATFORM-HLR-KEY")
-    monkeypatch.setenv("TREG_PLATFORM_KEY_HLRLOOKUP_SECRET", "PLATFORM-HLR-SECRET")
-    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hlrlookup")
+    """DataForSEO's spent account cost limit is HTTP 200 with its own `status_code` 40203, on the
+    envelope or on the task. Treg's account, not the caller's: released, and a strike on the breaker."""
+    from treg.domain.capacity import signatures as S
+    msg = "The money limit per day has been exceeded: 1000.0984 >= 1000."
+    task = {"version": "0.1", "status_code": 20000, "tasks": [{"status_code": 40203, "status_message": msg}]}
+    assert S.is_exhausting(S.classify("dataforseo", 200, None, json.dumps(task).encode()))
+    assert S.classify("dataforseo", 200, None, b'{"status_code": 40202}') is None, "a per-minute rate limit"
+    assert S.classify("dataforseo", 200, None, b'{"tasks": [{"status_code": 40501}]}') is None, "a caller's error"
+    monkeypatch.setenv("TREG_PLATFORM_KEY_DATAFORSEO", "login:password")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "dataforseo")
     get_settings.cache_clear()
-    out = b'{"body":"OK","results":[{"error":"INSUFFICIENT_CREDIT","telephone_number":"447540822872"}]}'
+    out = json.dumps({"version": "0.1", "status_code": 40203, "status_message": msg, "cost": 0,
+                      "tasks_count": 0, "tasks_error": 0, "tasks": None}).encode()
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, out))
     before = await _balance(clients)
-    r = await clients.post("/call/hlrlookup.people.phone.verify", json={
-        "telephone_number": "447540822872", "save_to_cache": "PRIVATE", "cache_days_global": 0, "cache_days_private": 0})
-    assert r.status_code == 200 and r.content == out, "the vendor's answer, relayed as is"
+    r = await clients.post("/call/dataforseo.google.serp.organic",
+                           json=[{"keyword": "coffee", "location_code": 2840, "language_code": "en"}])
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable", r.text
+    assert "40203" not in r.text and "money limit" not in r.text
     assert await _balance(clients) == before and await _holds() == []
-    entries = [e for e in await _rows(LedgerEntry) if e.kind != "grant"]
-    assert sorted(e.kind for e in entries) == ["release", "reserve"]
+    release = next(e for e in await _rows(LedgerEntry) if e.kind == "release")
+    assert release.meta.get("reason") == "capacity_balance"
     async with session_maker() as db:
-        lock = Lock.from_json(await ratestore.kv_get(db, LOCK_NS, "hlrlookup"))
+        lock = Lock.from_json(await ratestore.kv_get(db, LOCK_NS, "dataforseo"))
+    assert lock.strikes == 1
+    get_settings.cache_clear()
+
+
+async def test_serpstat_limits_exceeded_200_is_never_billed_and_strikes_the_breaker(
+        clients: AsyncClient, monkeypatch):
+    """Serpstat's exhausted credit pool is HTTP 200 with JSON-RPC error 32012. Treg's account,
+    not the caller's: released, and a strike on the breaker. The caller gets the typed 503,
+    never the 200 envelope."""
+    from treg.domain.capacity import signatures as S
+    out = b'{"id":"1","error":{"code":32012,"message":"Limits exceeded","data":null}}'
+    assert S.is_exhausting(S.classify("serpstat", 200, None, out))
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERPSTAT", "PLATFORM-SERPSTAT")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "serpstat")
+    get_settings.cache_clear()
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, out))
+    before = await _balance(clients)
+    r = await clients.post(
+        "/call/serpstat.google.keywords.volume",
+        json={"method": "SerpstatKeywordProcedure.getKeywordsInfo", "id": "1",
+              "params": {"keywords": ["seo"], "se": "g_us"}})
+    assert r.status_code == 503 and r.json()["detail"]["error"] == "provider_capacity_unavailable", r.text
+    assert "32012" not in r.text and "Limits exceeded" not in r.text
+    assert await _balance(clients) == before and await _holds() == []
+    release = next(e for e in await _rows(LedgerEntry) if e.kind == "release")
+    assert release.meta.get("reason") == "capacity_balance"
+    async with session_maker() as db:
+        lock = Lock.from_json(await ratestore.kv_get(db, LOCK_NS, "serpstat"))
     assert lock.strikes == 1
     get_settings.cache_clear()
 
@@ -1165,3 +1568,48 @@ async def test_icypeas_people_search_overflows_at_orthogonals_flat_fee(clients: 
     assert before - await _balance(clients) == 10_000
     assert seen[0].json == {"api": "icypeas", "path": "/api/find-people", "body": body}
     assert await _holds() == []
+
+
+async def test_an_overflow_only_spend_refusal_gives_back_the_call_slot(clients: AsyncClient, overflow_on, monkeypatch):
+    await _route(price_micro=3_000)
+    await _exhausted()
+    org_id = (await clients.get("/auth/me")).json()["org_id"]
+    r = await clients.post(f"/orgs/{org_id}/agents",
+                           json={"name": "rep-overflow", "daily_call_cap": 1, "daily_spend_cap_micro": 0})
+    assert r.status_code == 200, r.text
+    agent = r.json()
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, {"success": True, "data": VENDOR_BODY, "priceCents": 0.3})], seen))
+    for n in (1, 2, 3):
+        r = await clients.get(f"/call/{EP}?aweme_id={n}", headers={"X-Treg-Token": agent["token"]})
+        assert r.status_code == 429 and r.json()["detail"]["error"] == "member_spend_cap_reached", r.text
+    assert seen == []
+    await clients.patch(f"/orgs/{org_id}/members/{agent['user_id']}/spend-cap",
+                        json={"daily_spend_cap_micro": -1})
+    r = await clients.get(f"/call/{EP}?aweme_id=4", headers={"X-Treg-Token": agent["token"]})
+    assert r.status_code == 200 and r.headers["X-Treg-Served-Via"] == "overflow:orthogonal", r.text
+
+
+async def test_an_overflow_reserve_refused_by_the_money_queue_is_the_one_event(
+    clients: AsyncClient, overflow_on, monkeypatch, posthog_events,
+):
+    from test_routing import _money_queue_busy_after
+
+    await _route(price_micro=3_000)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(402, b'{"detail":"Insufficient balance"}'))
+    seen = []
+    monkeypatch.setattr(O, "_send", _orthogonal([(200, {})], seen))
+    _money_queue_busy_after(monkeypatch, 1)  # the direct reserve is admitted, the child's is not
+    before = await _balance(clients)
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 429, r.text
+    assert r.json()["detail"]["error"] == "money_admission_timeout"
+    assert seen == [] and await _balance(clients) == before and await _holds() == []
+    (e,) = await posthog_events()
+    p = e["properties"]
+    assert (p["status_code"], p["refused_by"], p["outcome"], p["failure_kind"]) == (
+        429, "cap", "treg_refused", "money_admission_timeout")
+    assert p["tier"] == "platform" and p["capacity_signal"] == "balance"
+    await audit.drain()
+    [row] = [x for x in (await clients.get("/calls")).json() if x["tool_name"] == EP]
+    assert row["status_code"] == 402, "the direct attempt's row keeps what the vendor answered"

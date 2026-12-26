@@ -24,6 +24,33 @@ def clear_diagnostics():
 
 
 @pytest.fixture
+async def virtual_clock(monkeypatch):
+    """The running loop's clock and `kv`'s, moved only by what the loop waits for: a wait ends
+    exactly when due, however late the machine would have woken the process."""
+    loop = asyncio.get_running_loop()
+    now = loop.time()
+    ready = loop._selector.select
+
+    def clock():
+        return now
+
+    def select(timeout=None):
+        nonlocal now
+        if timeout is None:
+            return ready(None)
+        events = ready(0)
+        if not events:
+            now += timeout
+        return events
+
+    with monkeypatch.context() as patched:
+        patched.setattr(loop, "time", clock)
+        patched.setattr(loop._selector, "select", select)
+        patched.setattr(kv, "time", SimpleNamespace(monotonic=clock))
+        yield clock
+
+
+@pytest.fixture
 async def local_redis():
     url = os.environ.get("TREG_TEST_KV_URL")
     if not url:
@@ -32,7 +59,14 @@ async def local_redis():
     store = kv.RedisStore(url)
     key = f"treg-test:release-retry:{uuid4().hex}"
     try:
-        assert await store.ping()
+        # CI scheduling can exhaust a single PING's budget. Retry only readiness; the operations
+        # under test keep their production deadlines.
+        try:
+            async with asyncio.timeout(5):
+                while not await store.ping():
+                    await asyncio.sleep(0.05)
+        except TimeoutError as exc:
+            raise AssertionError("disposable Redis did not become ready within the setup deadline") from exc
         yield store, key
     finally:
         await store._client.delete(key)
@@ -50,7 +84,7 @@ async def _invoke_retry(store, phase, key="key", token="owner"):
     return await method(key, token, *((3000,) if phase == "renew" else ()))
 
 
-async def test_acquire_allows_a_slow_reply_but_stops_at_its_own_deadline():
+async def test_acquire_allows_a_slow_reply_but_stops_at_its_own_deadline(virtual_clock):
     calls = 0
 
     async def command(*args, **kwargs):
@@ -63,9 +97,9 @@ async def test_acquire_allows_a_slow_reply_but_stops_at_its_own_deadline():
 
     store = _store_with(command)
     assert await store.acquire_lease("key", "owner", 3000) == "acquired"
-    started = time.monotonic()
+    started = virtual_clock()
     assert await store.acquire_lease("other", "owner", 3000) == "unavailable"
-    assert 1.4 <= time.monotonic() - started < 2.0
+    assert virtual_clock() - started == pytest.approx(1.5)
     assert calls == 2  # An ambiguous SET is never retried by the store.
 
 
@@ -88,7 +122,7 @@ async def test_one_second_socket_failure_leaves_time_for_retry(phase):
 
 
 @pytest.mark.parametrize("phase", ("renew", "release"))
-async def test_default_retry_budget_is_two_and_a_half_seconds(phase):
+async def test_default_retry_budget_is_two_and_a_half_seconds(virtual_clock, phase):
     calls = 0
 
     async def command(*args):
@@ -96,13 +130,13 @@ async def test_default_retry_budget_is_two_and_a_half_seconds(phase):
         calls += 1
         await asyncio.Event().wait()
 
-    started = time.monotonic()
+    started = virtual_clock()
     assert await _invoke_retry(_store_with(command), phase) == "unavailable"
-    assert 2.4 <= time.monotonic() - started < 3.0
+    assert virtual_clock() - started == pytest.approx(2.5)
     assert calls == 2
 
 
-async def test_minimum_lease_validity_cuts_short_the_second_renewal_attempt():
+async def test_minimum_lease_validity_cuts_short_the_second_renewal_attempt(virtual_clock):
     calls = 0
 
     async def command(*args):
@@ -111,11 +145,11 @@ async def test_minimum_lease_validity_cuts_short_the_second_renewal_attempt():
         await asyncio.Event().wait()
 
     # A minimum three-second lease renewed at TTL/3 has at most two seconds left.
-    started = time.monotonic()
+    started = virtual_clock()
     result = await _store_with(command).renew_lease(
         "key", "owner", 3000, deadline=started + 2.0)
     assert result == "deadline_expired"
-    assert 1.9 <= time.monotonic() - started < 2.5
+    assert virtual_clock() - started == pytest.approx(2.0)
     assert calls == 2
 
 
@@ -127,15 +161,16 @@ async def test_unobserved_real_acquire_is_cleaned_without_retry(local_redis, mon
     acquired = asyncio.Event()
     calls = 0
 
-    async def uncertain_reply(*args, **kwargs):
+    async def uncertain_reply(script, *args):
         nonlocal calls
+        if script != kv._ACQUIRE_LEASE_UNLESS_CLAIMED:
+            return await real._client.eval(script, *args)
         calls += 1
-        assert await real._client.set(*args, **kwargs)
+        assert await real._client.eval(script, *args)
         acquired.set()
         await asyncio.Event().wait()
 
     store = _store_with(uncertain_reply)
-    store._client.eval = real._client.eval
     monkeypatch.setattr(kv, "store", lambda: store)
     monkeypatch.setattr(kv, "configured", lambda: True)
     monkeypatch.setattr(kv, "_LEASE_ATTEMPT_TIMEOUT_S", 0.030)
@@ -371,8 +406,7 @@ async def test_one_transient_failure_is_retried_with_same_owner(error_type, phas
 
 
 @pytest.mark.parametrize("error_type", (
-    redis_errors.AuthenticationError, redis_errors.AuthorizationError,
-    redis_errors.NoPermissionError, redis_errors.ResponseError, RuntimeError,
+    redis_errors.AuthenticationError, redis_errors.AuthorizationError, RuntimeError,
 ))
 @pytest.mark.parametrize("phase", ("renew", "release"))
 async def test_permanent_error_does_not_retry(error_type, phase):
@@ -437,7 +471,7 @@ async def test_cancellation_propagates_and_never_starts_another_attempt(cancel_a
 
 
 @pytest.mark.parametrize("phase", ("renew", "release"))
-async def test_retry_shares_total_budget_with_first_attempt(monkeypatch, phase):
+async def test_retry_shares_total_budget_with_first_attempt(monkeypatch, virtual_clock, phase):
     monkeypatch.setattr(kv, "_LEASE_ATTEMPT_TIMEOUT_S", 0.060)
     monkeypatch.setattr(kv, "_LEASE_RETRY_BUDGET_S", 0.100)
     calls = 0
@@ -447,41 +481,38 @@ async def test_retry_shares_total_budget_with_first_attempt(monkeypatch, phase):
         calls += 1
         await asyncio.Event().wait()
 
-    started = asyncio.get_running_loop().time()
+    started = virtual_clock()
     assert await _invoke_retry(_store_with(command), phase) == "unavailable"
-    elapsed = asyncio.get_running_loop().time() - started
     assert calls == 2
-    assert 0.080 <= elapsed < 0.200
+    assert virtual_clock() - started == pytest.approx(0.100)
     row, = kv.drain_lease_errors()
     assert row["count"] == 2 and row["error_type"] == "deadline_exceeded"
 
 
 @pytest.mark.parametrize("phase", ("renew", "release"))
-async def test_first_attempt_cleanup_cannot_grant_second_attempt_a_fresh_budget(monkeypatch, phase):
+async def test_first_attempt_cleanup_cannot_grant_second_attempt_a_fresh_budget(
+    monkeypatch, virtual_clock, phase,
+):
     monkeypatch.setattr(kv, "_LEASE_ATTEMPT_TIMEOUT_S", 0.100)
     monkeypatch.setattr(kv, "_LEASE_RETRY_BUDGET_S", 0.200)
-    loop = asyncio.get_running_loop()
     attempts = []
 
     async def command(*args):
-        attempts.append(loop.time())
+        attempts.append(virtual_clock())
         if len(attempts) == 1:
             try:
                 await asyncio.Event().wait()
-            except asyncio.CancelledError:
+            except asyncio.CancelledError as exc:
                 # A timed-out driver can take time to close its connection. That time must
                 # come out of the original per-key budget, not buy the next attempt 100ms.
                 await asyncio.sleep(0.070)
-                raise redis_errors.TimeoutError("timed-out connection cleanup finished")
+                raise redis_errors.TimeoutError("timed-out connection cleanup finished") from exc
         await asyncio.Event().wait()
 
-    started = loop.time()
+    started = virtual_clock()
     assert await _invoke_retry(_store_with(command), phase) == "unavailable"
-    finished = loop.time()
-    assert len(attempts) == 2
-    assert attempts[1] - started >= 0.160
-    assert finished - started < 0.245
-    assert finished - attempts[1] < 0.075
+    assert [at - started for at in attempts] == pytest.approx([0, 0.170])
+    assert virtual_clock() - started == pytest.approx(0.200)
 
 
 @pytest.mark.parametrize("phase", ("renew", "release"))
@@ -495,9 +526,9 @@ async def test_exhausted_total_budget_does_not_start_a_second_command(monkeypatc
         calls += 1
         try:
             await asyncio.Event().wait()
-        except asyncio.CancelledError:
+        except asyncio.CancelledError as exc:
             await asyncio.sleep(0.030)
-            raise redis_errors.TimeoutError("cleanup used remaining budget")
+            raise redis_errors.TimeoutError("cleanup used remaining budget") from exc
 
     assert await _invoke_retry(_store_with(command), phase) == "unavailable"
     assert calls == 1

@@ -1,12 +1,17 @@
 
 export default {
+resetActivity(){
+      this.activityKey=''; this.spendFilter.key=''; this.usageSpend=null; this.usageSpendBusy=false;
+      this.calls=[]; this.runs=[]; this.callsLoaded=false; this.activityNext=null;
+      this.activityOlderBusy=false; this.activityOldNote='';
+    },
 // Every section loads on its own and shows itself when ready: the page never waits for the slowest
 // one (the counts read the audit table), and a failed section does not take the others with it.
 async loadUsage(){ if(!this.canAdmin || !this.activeOrgId) return;
       this.usageToolPage=0; this.usageDayPage=0;
       await Promise.all([this.loadUsageCounts(), this.loadUsageSpend(), this.loadTagUsage()]); },
 async loadUsageCounts(){ if(!this.canAdmin || !this.activeOrgId) return; this.usage=null; this.usageErr=''; const live=this.ticket('usage');
-      try{ const usage=await this.api('/orgs/'+this.activeOrgId+'/usage?days='+this.usageDays); if(live()) this.usage=usage; }
+      try{ const usage=await this.reportApi('/orgs/'+this.activeOrgId+'/usage?days='+this.usageDays); if(live()) this.usage=usage; }
       catch(e){ if(live()) this.usageErr='Could not load usage counts: '+(e.detail||e.status); } },
 // The spend chart reads only the daily spend rollup. It keeps its last answer on screen (dimmed)
 // while a filter change loads the next. Days are UTC.
@@ -22,11 +27,10 @@ async loadUsageSpend(){ if(!this.canAdmin || !this.activeOrgId) return; const li
       finally{ if(live()) this.usageSpendBusy=false; } },
 setSpendRange(value){ this.spendRange=value; this.loadUsageSpend(); },
 async loadTagUsage(){ if(!this.canAdmin || !this.activeOrgId) return;
-      this.tagUsage={}; const live=this.ticket('tagUsage'), org=this.activeOrgId;
+      this.tagUsage={}; this.tagUsageErr={}; const live=this.ticket('tagUsage'), org=this.activeOrgId;
       try{
         // What the team has actually SENT. Reporting works on any key, unlike enforcement, which
-        // needs a declared one — so this is deliberately NOT the budgetable list, which hid
-        // `feature=` and friends from the dashboard even though the API served them fine.
+        // needs a declared one - so this is deliberately NOT the budgetable list.
         const k=await this.api('/orgs/'+org+'/tag-keys');
         if(!live()) return;
         const primary=k.primary;
@@ -34,15 +38,14 @@ async loadTagUsage(){ if(!this.canAdmin || !this.activeOrgId) return;
         // Primary first — it is the one a reselling team bills on; the rest alphabetically.
         keys.sort((a,b)=> a===primary ? -1 : b===primary ? 1 : a.localeCompare(b));
         this.tagKeys=keys;
-        // One request per key. Bounded by the 5-key cap on the header, and they run together.
-        const got=await Promise.all(keys.map(key=>
-          this.api('/orgs/'+org+'/usage/by-tag?key='+encodeURIComponent(key)+
-                   '&days='+this.usageDays).catch(()=>null)));
-        if(!live()) return;
-        const out={};
-        keys.forEach((key,i)=>{ if(got[i]) out[key]=got[i]; });
-        this.tagUsage=out;
-      }catch(e){ if(live()){ this.tagUsage={}; this.tagKeys=[]; } } },
+        // One request per key, bounded by the 5-key cap on the header. They run one at a time:
+        // the server runs only a couple of reports at once, and a refused one is retried.
+        for(const key of keys){
+          try{ const u=await this.reportApi('/orgs/'+org+'/usage/by-tag?key='+encodeURIComponent(key)+'&days='+this.usageDays);
+            if(!live()) return; this.tagUsage={...this.tagUsage, [key]:u}; }
+          catch(e){ if(!live()) return; this.tagUsageErr={...this.tagUsageErr, [key]:'Could not load spend by '+key+': '+(e.detail||e.status)}; }
+        }
+      }catch(e){ if(live()){ this.tagUsage={}; this.tagUsageErr={}; this.tagKeys=[]; } } },
 // micro-USD -> a money string, EXACT. Cents round a $0.0006 charge to $0.00 and a $9.999 balance
     // to "$10.00"; a fixed 4 decimals rounds $0.00015 to $0.0001 (float: 0.00015 is stored just
     // under). So: whole-cent amounts render as normal cents, everything else renders all 6 micro
@@ -71,7 +74,7 @@ fmtBytes(n){ if(n==null) return '—'; if(n<1024) return n+' B'; if(n<1048576) r
 async copyCallBody(){ const t=this.callView&&this.callView.response&&this.callView.response.body_text; if(!t) return; if(await this.toClipboard(t)){ this.callCopied='Copied'; setTimeout(()=>{ this.callCopied=''; },1400); } },
 async loadCalls(){ const live=this.ticket('calls');
       // A reload supersedes an older page in flight, and its cursor belongs to the rows being replaced.
-      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null;
+      this.ticket('activityOlder'); this.activityOlderBusy=false; this.activityNext=null; this.activityOldNote='';
       try{ const [,page]=await Promise.all([this.apiKeys.length?null:this.loadApiKeys(), this.api('/activity'+this.activityQuery())]);
         if(!live()) return; this.calls=[]; this.runs=[]; this.takeActivity(page); }
       catch(e){ if(live()){ this.calls=[]; this.runs=[]; this.err='Failed to load activity.'; } }
@@ -80,6 +83,8 @@ activityQuery(before){ return '?limit=100'+(this.activityKey?'&api_key_id='+enco
 takeActivity(page){  // one newest-first page of the server's merged feed; `next` is the cursor past it
       this.calls=this.calls.concat(page.rows.filter(r=>r.source==='call'));
       this.runs=this.runs.concat(page.rows.filter(r=>r.source==='run'));
+      // Old records could not be read: `next` asks for them again.
+      this.activityOldNote=page.old_records||'';
       this.activityNext=page.next; },
 async loadOlderActivity(){
       if(this.activityOlderBusy||!this.activityNext) return; const live=this.ticket('activityOlder'); this.activityOlderBusy=true;

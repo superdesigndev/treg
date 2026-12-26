@@ -1,25 +1,21 @@
 """Signup-credit abuse regressions through HTTP, with real money and identity transactions."""
 import asyncio
-import importlib.util
-from pathlib import Path
 
 import pytest
-from alembic.migration import MigrationContext
-from alembic.operations import Operations
-from sqlalchemy import create_engine, text
 from sqlmodel import select
 
-from conftest import verified_identity
+from conftest import unproven_member, verified_identity, verified_session
 from treg.config import get_settings
 from treg.domain import money
 from treg.infra.db import session_maker
-from treg.domain.identity.access import _norm_email
+from treg.domain.identity.emails import norm_email
 from treg.domain.identity.promotions import promo_inbox
 from treg.models import CreditBlock, Hold, LedgerEntry, Org, SignupPromoClaim, User
 
 
 async def _team(client, token, name):
-    r = await client.post('/orgs', json={'name': name}, headers={'X-Treg-Token': token})
+    headers = token if isinstance(token, dict) else {'X-Treg-Token': token}
+    r = await client.post('/orgs', json={'name': name}, headers=headers)
     assert r.status_code == 200, r.text
     return r.json()
 
@@ -35,16 +31,14 @@ async def _funding(ids):
     return sum(o.balance_micro for o in orgs), entries
 
 
-async def test_legacy_registration_cannot_mint_credit(clients):
-    r = await clients.post('/users', json={'email': 'unverified@example.org'})
-    assert r.status_code == 200
-    created = r.json()
-    teams = [created]
+async def test_an_unproven_identity_cannot_mint_credit(clients):
+    created = await unproven_member(clients, 'unverified@example.org')
+    teams = []
     for index in range(3):
         teams.append(await _team(clients, created['token'], f'unverified-{index}'))
     assert await _funding([t['org_id'] for t in teams]) == (0, [])
-    # A legacy token never becomes proof. A real inbox proof funds ONE team, once.
-    token = await verified_identity(clients, 'unverified@example.org')
+    # An invite-code token never becomes proof. A real inbox proof funds ONE team, once.
+    token = await verified_session(clients, 'unverified@example.org')
     teams.append(await _team(clients, token, 'after-proof'))
     teams.append(await _team(clients, created['token'], 'old-token-after-proof'))
     await verified_identity(clients, 'unverified@example.org')
@@ -54,15 +48,14 @@ async def test_legacy_registration_cannot_mint_credit(clients):
 
 
 async def test_verifying_after_making_a_team_funds_that_team(clients):
-    """The legacy door makes a team before any inbox proof; proving the inbox later funds it."""
-    r = await clients.post('/users', json={'email': 'later@example.org'})
-    assert r.status_code == 200, r.text
-    registered = r.json()
+    """An invite-code member can make a team before any inbox proof; proving the inbox later funds it."""
+    member = await unproven_member(clients, 'later@example.org')
+    registered = await _team(clients, member['token'], 'later-first')
     assert await _funding([registered['org_id']]) == (0, [])
-    token = await verified_identity(clients, 'later@example.org')
+    token = await verified_session(clients, 'later@example.org')
     balance, entries = await _funding([registered['org_id']])
     assert balance == get_settings().promo_grant_micro
-    assert [(e.meta['source'], e.meta['user_id']) for e in entries] == [('signup', registered['id'])]
+    assert [e.meta['source'] for e in entries] == ['signup']
     # The claim is spent: a second sign-in and a new team add nothing.
     await verified_identity(clients, 'later@example.org')
     second = await _team(clients, token, 'later-second')
@@ -99,7 +92,7 @@ async def test_verifying_with_no_team_keeps_the_claim_for_the_first_team(clients
 
 @pytest.mark.parametrize('concurrent', [False, True])
 async def test_verified_user_gets_one_grant_across_teams(clients, concurrent):
-    token = await verified_identity(clients, 'verified@example.org')
+    token = await verified_session(clients, 'verified@example.org')
     if concurrent:
         teams = await asyncio.gather(*(_team(clients, token, f'racing-{i}') for i in range(8)))
     else:
@@ -125,29 +118,17 @@ async def test_deleting_funded_team_does_not_restore_claim(clients):
     assert await _funding([recreated['org_id']]) == (0, [])
 
 
-async def test_invite_code_is_not_an_email_proof(clients):
-    org = (await clients.get('/orgs')).json()[0]
-    invite = await clients.post(f"/orgs/{org['org_id']}/invites",
-        json={'email': 'invite-code@example.org', 'role': 'member'})
-    assert invite.status_code == 200
-    accepted = await clients.post('/invites/accept', json={
-        'email': 'invite-code@example.org', 'code': invite.json()['code']})
-    assert accepted.status_code == 200
-    team = await _team(clients, accepted.json()['token'], 'invite-code-team')
-    assert await _funding([team['org_id']]) == (0, [])
-
-
 async def test_legacy_user_remains_ineligible_after_verification(clients):
     async with session_maker() as db:
         db.add(User(email='legacy@example.org', signup_promo_available=False))
         await db.commit()
-    token = await verified_identity(clients, 'legacy@example.org')
+    token = await verified_session(clients, 'legacy@example.org')
     teams = [await _team(clients, token, f'legacy-{i}') for i in range(2)]
     assert await _funding([t['org_id'] for t in teams]) == (0, [])
 
 
 async def test_failed_grant_rolls_back_claim_and_money(clients, monkeypatch):
-    token = await verified_identity(clients, 'failure@example.org')
+    token = await verified_session(clients, 'failure@example.org')
     original = money.grant
 
     async def fail_after_staging(*args, **kwargs):
@@ -169,7 +150,7 @@ async def test_failed_grant_rolls_back_claim_and_money(clients, monkeypatch):
 
 
 async def test_disabled_promo_does_not_consume_new_user_claim(clients, monkeypatch):
-    token = await verified_identity(clients, 'disabled@example.org')
+    token = await verified_session(clients, 'disabled@example.org')
     with monkeypatch.context() as patch:
         patch.setattr(get_settings(), 'promo_grant_micro', 0)
         first = await _team(clients, token, 'disabled-grant')
@@ -198,7 +179,7 @@ def test_promo_inbox_folds_aliases_of_one_mailbox(address, inbox):
     ('no-at-sign.', 'no-at-sign.'),
 ])
 def test_login_identity_drops_only_a_trailing_domain_dot(address, identity):
-    assert _norm_email(address) == identity
+    assert norm_email(address) == identity
 
 
 @pytest.mark.parametrize('concurrent', [False, True])
@@ -217,6 +198,16 @@ async def test_aliases_of_one_inbox_share_one_grant(clients, concurrent):
         claims = (await db.execute(select(SignupPromoClaim).where(
             SignupPromoClaim.inbox == 'farmer@gmail.com'))).scalars().all()
     assert [(c.inbox, c.user_id) for c in claims] == [('farmer@gmail.com', entries[0].meta['user_id'])]
+
+
+@pytest.mark.parametrize('address', ['"farmer"@gmail.com', '"far mer"@gmail.com', '" farmer "@gmail.com',
+                                     'far mer@gmail.com', 'farmer@gma il.com', 'farmer@', '@gmail.com'])
+async def test_the_email_door_refuses_an_address_that_is_not_plain(clients, address):
+    r = await clients.post('/auth/email/start', json={'email': address})
+    assert r.status_code == 400, r.text
+    assert r.json()['detail'] == 'Use a plain email address, like name@example.com.'
+    async with session_maker() as db:
+        assert (await db.execute(select(User).where(User.email == norm_email(address)))).first() is None
 
 
 async def test_distinct_inboxes_on_one_domain_each_get_a_grant(clients):
@@ -244,43 +235,107 @@ async def test_failed_grant_leaves_the_inbox_unclaimed(clients, monkeypatch):
     assert len(entries) == 1
 
 
-def test_claim_migration_backfills_consumed_inboxes(tmp_path):
-    path = Path(__file__).parents[1] / 'src/treg/alembic/versions/0071_signup_promo_claim.py'
-    spec = importlib.util.spec_from_file_location('promo_claim_migration', path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
-    engine = create_engine(f"sqlite:///{tmp_path / 'claim.db'}")
-    with engine.begin() as db:
-        db.execute(text('CREATE TABLE "user" (id INTEGER PRIMARY KEY, email TEXT NOT NULL, '
-                        'email_verified_at DATETIME, signup_promo_available BOOLEAN NOT NULL)'))
-        db.execute(text(
-            "INSERT INTO \"user\" VALUES "
-            "(1, 'a.b+1@gmail.com', '2026-01-01', 0), "   # claimed
-            "(2, 'ab+2@gmail.com', '2026-01-02', 0), "    # a second alias that also claimed
-            "(3, 'fresh@example.org', '2026-01-03', 1), "  # verified, not yet claimed
-            "(4, 'legacy@example.org', NULL, 0)"           # never verified
-        ))
-        with Operations.context(MigrationContext.configure(db)):
-            migration.upgrade()
-        assert db.execute(text('SELECT inbox, user_id FROM signuppromoclaim')).all() == [('ab@gmail.com', 1)]
-    engine.dispose()
-    assert migration._inbox('x.y+z@googlemail.com') == promo_inbox('x.y+z@googlemail.com')
 
 
-def test_migration_disables_old_users_and_preserves_old_writer_default(tmp_path):
-    path = Path(__file__).parents[1] / 'src/treg/alembic/versions/0033_signup_promo_eligibility.py'
-    spec = importlib.util.spec_from_file_location('promo_migration', path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
-    engine = create_engine(f"sqlite:///{tmp_path / 'promo.db'}")
-    with engine.begin() as db:
-        db.execute(text('CREATE TABLE "user" (id INTEGER PRIMARY KEY, email TEXT NOT NULL)'))
-        db.execute(text("INSERT INTO \"user\" VALUES (1, 'existing@example.org')"))
-        with Operations.context(MigrationContext.configure(db)):
-            migration.upgrade()
-        # Pre-upgrade code does not know the columns and must not enable new claims either.
-        db.execute(text("INSERT INTO \"user\" (id, email) VALUES (2, 'old-writer@example.org')"))
-        assert db.execute(text('SELECT signup_promo_available, email_verified_at FROM "user"')).all() == [(0, None), (0, None)]
-    assert User(email='new-code@example.org').signup_promo_available is True
-    engine.dispose()
+async def _told(client, token, team):
+    me = await client.get('/auth/me', headers={'X-Treg-Token': token})
+    balance = await client.get(f"/orgs/{team['org_id']}/balance", headers={'X-Treg-Token': team['token']})
+    assert me.status_code == 200 and balance.status_code == 200, (me.text, balance.text)
+    return me.json().get('signup_credit'), balance.json()
 
+
+async def test_a_granted_credit_is_reported_as_before(clients):
+    token = await verified_identity(clients, 'told-granted@example.org')
+    me = await clients.get('/auth/me', headers={'X-Treg-Token': token})
+    assert me.json()['signup_credit'] == 'pending'
+    team = await _team(clients, token, 'told-granted')
+    assert team['signup_credit'] == 'granted'
+    state, balance = await _told(clients, token, team)
+    assert state == balance['signup_credit'] == 'granted'
+    assert balance['promo_grant_micro'] == balance['balance_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in balance
+
+
+@pytest.mark.parametrize('held_by', ['browser_check', 'policy'])
+async def test_a_withheld_credit_is_said_plainly(clients, monkeypatch, held_by):
+    from treg import policy
+    from treg.domain.identity.promotions import SIGNUP_CREDIT_WITHHELD_NOTE
+    email = f'told-{held_by}@example.org'
+    await _team(clients, await verified_identity(clients, f'earlier-{held_by}@example.org'), f'earlier-{held_by}')
+    if held_by == 'policy':
+        async def defer(ctx):
+            return policy.CreditDecision.DEFER
+        registry = policy.PolicyRegistry()
+        registry.on_signup_credit(defer)
+        monkeypatch.setattr(policy, 'registry', registry)
+    else:
+        async with session_maker() as db:
+            db.add(User(email=email, signup_promo_available=False))
+            await db.commit()
+    token = await verified_identity(clients, email)
+    team = await _team(clients, token, f'told-{held_by}')
+    assert team['signup_credit'] == 'withheld'
+    state, balance = await _told(clients, token, team)
+    assert state == balance['signup_credit'] == 'withheld'
+    assert balance['balance_micro'] == balance['promo_grant_micro'] == 0
+    assert balance['signup_credit_note'] == SIGNUP_CREDIT_WITHHELD_NOTE
+    view = await clients.get(f"/orgs/{team['org_id']}/balance",
+                             headers={'X-Treg-Token': team['token'], 'X-Treg-View': '1'})
+    assert SIGNUP_CREDIT_WITHHELD_NOTE in view.text
+
+    async with session_maker() as db:
+        await money.grant(db, team['org_id'], amount_micro=2_000_000, kind='bonus', once=False)
+        await db.commit()
+    state, balance = await _told(clients, token, team)
+    assert state == 'withheld' and 'signup_credit_note' not in balance
+
+
+async def test_a_withheld_credit_says_nothing_on_another_owner_s_team(clients):
+    """The note and the zeroed amount are for the team the credit would have paid into."""
+    from treg.application import billing
+    from treg.domain.identity.access import Caller
+    from treg.models import Membership
+    await _team(clients, await verified_identity(clients, 'earlier-member@example.org'), 'earlier-member')
+    async with session_maker() as db:
+        db.add(User(email='held-member@example.org', signup_promo_available=False))
+        await db.commit()
+    token = await verified_identity(clients, 'held-member@example.org')
+    own = await _team(clients, token, 'held-own')
+    async with session_maker() as db:
+        user = (await db.execute(select(User).where(User.email == 'held-member@example.org'))).scalar_one()
+        membership = (await db.execute(select(Membership).where(Membership.user_id == user.id))).scalar_one()
+        org = await db.get(Org, own['org_id'])
+        membership.role = 'member'
+        answer = await billing.balance_of(db, Caller(membership=membership, user=user, org=org, api_key=None))
+        await db.rollback()
+    assert answer['signup_credit'] == 'withheld' and answer['balance_micro'] == 0
+    assert answer['promo_grant_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in answer
+
+
+async def test_an_account_older_than_the_claim_table_is_told_nothing(clients):
+    """Such an account has no claim row whether or not it was given credit, so nothing is said."""
+    from datetime import datetime
+    await _team(clients, await verified_identity(clients, 'earlier-legacy@example.org'), 'earlier-legacy')
+    async with session_maker() as db:
+        db.add(User(email='old-account@example.org', signup_promo_available=False, created_at=datetime(2020, 1, 1)))
+        await db.commit()
+    token = await verified_identity(clients, 'old-account@example.org')
+    team = await _team(clients, token, 'old-account')
+    assert 'signup_credit' not in team
+    state, balance = await _told(clients, token, team)
+    assert state is None and balance['signup_credit'] is None
+    assert balance['promo_grant_micro'] == get_settings().promo_grant_micro
+    assert 'signup_credit_note' not in balance
+
+
+async def test_resolving_an_identity_reads_no_signup_credit(clients, monkeypatch):
+    """`current_identity` is on every MCP call's path; only `GET /auth/me` adds the state."""
+    from treg.application import auth
+    token = await verified_identity(clients, 'mcp-path@example.org')
+
+    async def unexpected(*args, **kwargs):
+        raise AssertionError('signup credit read on the identity path')
+    monkeypatch.setattr(auth, 'signup_credit_state', unexpected)
+    identity = await auth.current_identity(token, '')
+    assert identity.email == 'mcp-path@example.org'

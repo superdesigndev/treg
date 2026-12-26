@@ -156,10 +156,9 @@ async def test_configured_alias_is_a_valid_mcp_origin_and_resource(monkeypatch):
                         (*get_settings().public_host_aliases, "alias.example"))
     assert mcp._allowed_hosts().count("alias.example:443") == 1
     assert mcp._allowed_origins().count("https://alias.example") == 1
-    for version, path in (("v1", "mcp/"), ("v2", "mcp/v2/")):
-        resource = f"https://alias.example/{path}"
-        assert resource in mcp_oauth.mcp_resource_audiences(version)
-        assert mcp_oauth.mcp_resource_version(resource) == version
+    assert "https://alias.example/mcp/" in mcp_oauth.mcp_resource_audiences()
+    assert "https://alias.example/mcp/v2/" not in mcp_oauth.mcp_resource_audiences()
+    assert mcp_oauth.is_legacy_v2_resource("https://alias.example/mcp/v2")
     foreign = mcp_oauth.make_access_token(user_id=1, org_id=1, scope="treg:read", token_version=0,
                                          audience="https://untrusted.example/mcp/")
     assert mcp_oauth.read_access_token_any(foreign) is None
@@ -183,6 +182,24 @@ async def test_login_round_trip_is_anchored_to_the_host_it_started_on(raw_client
     assert _login_callback_base(req("anything.else")) == "https://treg.to"
 
 
+async def test_links_never_take_a_host_outside_this_deployment(raw_client):
+    from starlette.requests import Request as StarletteRequest
+
+    from treg.routers.auth_helpers import trusted_public_base
+    from treg.routers.billing import _return_base
+
+    def req(host: str) -> StarletteRequest:
+        return StarletteRequest({"type": "http", "method": "POST", "path": "/", "scheme": "http",
+                                 "headers": [(b"host", host.encode()), (b"x-forwarded-proto", b"https")],
+                                 "query_string": b""})
+
+    for build in (trusted_public_base, _return_base):
+        assert build(req("attacker.example")) == "https://treg.to"
+        assert build(req("treg.to.attacker.example")) == "https://treg.to"
+        assert build(req("")) == "https://treg.to"
+        assert build(req("treg.superdesign.dev")) == "https://treg.superdesign.dev"
+
+
 async def test_env_revert_is_a_complete_rollback(monkeypatch):
     """The staged-rollout contract: with TREG_PUBLIC_URL back on the OLD name, everything minted
     while treg.to was canonical keeps working (symmetric aliases), and no redirect can loop —
@@ -192,7 +209,6 @@ async def test_env_revert_is_a_complete_rollback(monkeypatch):
     from treg import mcp
     from treg.domain.identity import mcp_oauth
     from treg.api import app
-    from treg.routers.auth import _login_callback_base
 
     monkeypatch.setenv("TREG_PUBLIC_URL", "https://treg.superdesign.dev")
     monkeypatch.setenv("TREG_PUBLIC_HOST_ALIASES", '["treg.superdesign.dev","treg.to"]')

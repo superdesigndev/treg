@@ -14,12 +14,15 @@ import { groupBest, jobGroups } from '../state/find.js'
 //
 // The examples are the jobs the landing and use-case pages sell (/people-search, /ugc, /use-cases/*),
 // one each, shortened from those pages' own prompts. Keep each one a strong fit on /catalog/find.
+// Visitors paste these straight into an agent, so each is a small first pass: a count instead of
+// "every", and one job an agent finishes in a few calls. Jobs about the visitor's own brand keep
+// "my" and "our"; the agent answers them from the visitor's context, and that is the pitch.
 const EXAMPLES = [
-  'Find heads of growth at US SaaS companies and their work emails',
-  'Show me every ad Notion is running on Meta right now',
-  'Keywords stripe.com ranks for on Google',
-  'Make a talking UGC video ad for my product',
-  'What is Reddit saying about our pricing?',
+  'Find 10 heads of growth at US SaaS companies with their work emails',
+  'The 10 latest ads Notion runs on Meta',
+  'Top 20 Google keywords for stripe.com',
+  'A 5-second UGC video for my product',
+  'Top 10 Reddit posts about our pricing',
   'Does ChatGPT mention my brand?',
 ]
 const LAND = 'transform .8s cubic-bezier(.3,1.2,.4,1)'
@@ -55,7 +58,8 @@ export default {
     cards(){
       if(this.find.phase!=='done') return [];
       const byVendor=this.byVendor, seen=new Set();
-      return groupBest(this.find.rows, r=>byVendor ? r.provider : r.platform, (r, slug)=>{
+      const rows=byVendor ? this.find.rows.filter(r=>r.platform_eligible!==false) : this.find.rows;
+      return groupBest(rows, r=>byVendor ? r.provider : r.platform, (r, slug)=>{
         const platform_label=this.platShort(r.platform_label||r.platform);
         return {slug, platform:r.platform, platform_label, label:byVendor ? r.provider_display||r.provider : platform_label};
       }, 'rows').slice(0,12).map(c=>{
@@ -66,6 +70,13 @@ export default {
     },
     // Jobs whose vendors the server folded away (a job under the strong cut shows its first five).
     folded(){ return this.byVendor ? jobGroups(this.find.rows).filter(g=>g.hidden) : []; },
+    ownKey(){
+      if(this.find.phase!=='done' || !this.byVendor) return null;
+      const callable=new Set(this.find.rows.filter(r=>r.platform_eligible!==false).map(r=>r.provider));
+      const rows=this.find.rows.filter(r=>r.platform_eligible===false && !callable.has(r.provider));
+      const providers=new Set(rows.map(r=>r.provider));
+      return providers.size ? {count:providers.size, platform:rows[0].platform, rows} : null;
+    },
     reading(){
       return this.findBusy ? new Set([...this.findCandidatePlatforms.map(s=>'p:'+s), ...this.findCandidateVendors.map(s=>'v:'+s)]) : new Set();
     },
@@ -132,7 +143,6 @@ export default {
       this.findRun(q);
     },
     pick(ex){ this.text=ex; this.ask(); },
-    // Back to the empty page: the answer goes, its tiles fall back into the pile.
     exit(){
       this.text='';
       history.replaceState(history.state, '', '/search');
@@ -141,7 +151,7 @@ export default {
     },
     // The landing page's first-screen glyph field (/media/landing/hero-particles.js), mounted on
     // this page area and driven from this page's frame loop, so both first screens share one
-    // implementation. Without WebGL the field declines and the gradient behind it remains.
+    // implementation. Without hardware WebGL the field declines and the gradient behind it remains.
     mountField(){
       const mount=()=>{
         if(this._isUnmounted || !this.$refs.stage) return;
@@ -364,6 +374,9 @@ export default {
       <p v-for="(g, gi) in folded" :key="g.key" class="sp-folded">
         {{g.hidden}} more provider{{g.hidden===1?'':'s'}} for <b>{{g.label}}</b>.
         <button type="button" @click="openJob(g, gi, g)">See them all</button></p>
+      <p v-if="ownKey" class="sp-folded">
+        {{ownKey.count}} more provider{{ownKey.count===1?'':'s'}} need{{ownKey.count===1?'s':''}} your own API key.
+        <button type="button" @click="openJob(ownKey, cards.length, ownKey)">See them all</button></p>
     </div>
   </section>
 

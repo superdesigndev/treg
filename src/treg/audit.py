@@ -20,19 +20,21 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
+from datetime import datetime, timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import insert, select, update
 
+from .infra import team_guard
 from .infra.catalog_stat_dirty import mark_dirty
-from .infra.db import background_session_maker
-from .models import AsyncTaskRecord, CallRecord, RunRecord, SearchLog, SearchMiss
+from .infra.db import background_session_maker, commit_loss_tolerant
+from .models import AsyncTaskRecord, CallRecord, Org, SearchLog, SearchMiss
 
 _pending: set[asyncio.Task] = set()
 # ONE writer per process, and it writes in batches. Audit rows are single-row inserts that cost
-# milliseconds each, so four concurrent writers bought nothing but four `background` slots - and
-# every slot is paid twice (two uvicorn workers) and again at every deploy against the database's
-# 103-connection ceiling (ops/deploy.md). One writer draining a queue in batches of `_BATCH` rows
-# lands the same rows in fewer round trips and holds one connection.
+# milliseconds each, so concurrent writers buy nothing but `background` slots, each paid per
+# process and again at every deploy against the database's connection ceiling. One writer
+# draining a queue in batches of `_BATCH` rows lands the same rows in fewer round trips and holds
+# one connection.
 _MAX_CONCURRENT_WRITES = 1
 _MAX_PENDING = 5000          # shed load past this: drop the audit row rather than grow unbounded
 _BATCH = 200                 # queued operations per batch; a failed batch retries one by one
@@ -41,6 +43,28 @@ _queue: deque[tuple[type, dict]] = deque()
 
 class _AsyncHitUpdate:
     """Queued audit mutation, ordered with inserts on the same writer."""
+
+
+# A routed call's attempts are `<ref>:r0`, `<ref>:r1`, ... started in that order while the parent
+# runs, and every child row is queued before the parent's own row. `call_ref LIKE '<ref>:%'`
+# cannot use `ix_callrecord_call_ref` under the database's non-C collation, so a children read is
+# bounded by time instead: from the first attempt's start to the parent's row.
+CHILD_ROWS_MARGIN = timedelta(minutes=2)   # a row's wait in this queue
+CHILD_ROWS_MAX = timedelta(hours=1)
+
+
+async def child_rows_since(db, parent: CallRecord) -> datetime:
+    """The earliest `created_at` a child row of the routed `parent` can carry: the start of its
+    first attempt (read by exact `call_ref`, over its index) less `CHILD_ROWS_MARGIN`, and never
+    further back than `CHILD_ROWS_MAX`, which is also the answer when that attempt is not on file."""
+    floor = parent.created_at - CHILD_ROWS_MAX
+    first = (await db.execute(
+        select(CallRecord.created_at, CallRecord.duration_ms)
+        .where(CallRecord.org_id == parent.org_id, CallRecord.call_ref == f"{parent.call_ref}:r0")
+        .order_by(CallRecord.id).limit(1))).first()
+    if first is None or first.duration_ms is None or first.duration_ms < 0:
+        return floor
+    return max(floor, first.created_at - timedelta(milliseconds=first.duration_ms) - CHILD_ROWS_MARGIN)
 
 
 _sem: asyncio.Semaphore | None = None
@@ -78,15 +102,17 @@ def record_call(
     ))
 
 
-def record_async_call_hit(call_id: str, endpoint_id: str, org_id: int, hit: bool, *,
-                          verdict: str | None = None) -> None:
+def record_async_call_terminal(call_id: str, endpoint_id: str, org_id: int, *,
+                               hit: bool | None = None, verdict: str | None = None,
+                               charged_micro: int | None = None) -> None:
     """Queue the terminal audit correction without delaying the provider's response.
 
-    If the insert has not landed, its task-row read supplies the durable verdict. If it
-    has landed, this update corrects it. Both operations use the one audit writer.
+    If the insert has not landed, its task-row read supplies the durable verdict and charge. If it
+    has landed, this update corrects it. Both operations use the one audit writer. A `None` field
+    leaves the column as it is.
     """
-    _enqueue(_AsyncHitUpdate, dict(call_id=call_id, endpoint_id=endpoint_id,
-                                   org_id=org_id, hit=hit, verdict=verdict))
+    _enqueue(_AsyncHitUpdate, dict(call_id=call_id, endpoint_id=endpoint_id, org_id=org_id,
+                                   hit=hit, verdict=verdict, charged_micro=charged_micro))
 
 
 def _known_fields(model, telemetry: dict | None) -> dict:
@@ -119,26 +145,11 @@ def record_search_miss(*, query: str, source: str, reason: str | None = None,
 
 def record_search(*, query: str, source: str, org_id: int | None, user_email: str | None,
                   **fields) -> None:
-    """One search under the discovery experiment (models.SearchLog): both rankers' pages and the one
-    served, with the caller's identity so a later call can be credited. `fields` are the
-    experiment's own columns (application.search_experiment.Outcome.log). Fire-and-forget, like
-    every write here — a dropped row costs one sample of the experiment, never a search."""
+    """One judged search (models.SearchLog): the page served and the judge's readings, with the
+    caller's identity so a later call can be credited. `fields` are the row's other columns.
+    Fire-and-forget, like every write here: a dropped row costs one sample, never a search."""
     _enqueue(SearchLog, dict(query=query[:300], source=source, org_id=org_id,
                              user_email=user_email, **fields))
-
-
-def record_run(
-    *, org_id: int | None = None, user_email: str, bundle_name: str, argv: list, exit_code: int,
-    duration_ms: int, client: str = "", api_key_id: int | None = None,
-    api_key_name: str | None = None, api_key_prefix: str | None = None,
-    tags: dict | None = None,
-) -> None:
-    _enqueue(RunRecord, dict(
-        org_id=org_id, user_email=user_email, bundle_name=bundle_name,
-        argv=argv, exit_code=exit_code, duration_ms=duration_ms, client=client,
-        tags=dict(tags) if tags else None,
-        api_key_id=api_key_id, api_key_name=api_key_name, api_key_prefix=api_key_prefix,
-    ))
 
 
 _shed = 0  # audit rows dropped by back-pressure this process; only ever grows
@@ -198,6 +209,23 @@ async def _flush() -> None:
                     await _write_batch([row])
 
 
+async def _insert(session, records: list) -> None:
+    """Call records go in as one INSERT that returns nothing: an ORM insert returns the new `id`,
+    and a prepared statement whose result changes type (the swap to a 64-bit id) is refused by
+    PostgreSQL on every later run, which a transaction pooler keeping one server statement per
+    query text never clears. The other rows go through the session as before."""
+    calls = [record for record in records if isinstance(record, CallRecord)]
+    if calls:
+        columns = [column.key for column in CallRecord.__table__.columns if column.key != "id"]
+        # `inline()`: no RETURNING of the new primary key, which SQLAlchemy adds otherwise.
+        await session.execute(insert(CallRecord.__table__).inline(),
+                              [{key: getattr(call, key) for key in columns} for call in calls])
+    others = [record for record in records if not isinstance(record, CallRecord)]
+    if others:
+        session.add_all(others)
+        await session.flush()
+
+
 async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
     try:
         async with background_session_maker() as session:
@@ -211,34 +239,44 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
                 tasks = {row.call_id: row for row in (await session.execute(
                     select(AsyncTaskRecord).where(AsyncTaskRecord.call_id.in_(async_ids))
                     .with_for_update())).scalars()}
+            rows = await _rows_of_teams_still_there(session, rows)
             records = []
             dirty: set[tuple[str, str]] = set()
             for model, fields in rows:
                 if model is _AsyncHitUpdate:
                     # Earlier inserts in this batch must be visible to the UPDATE.
                     if records:
-                        session.add_all(records)
+                        await _insert(session, records)
                         records = []
-                        await session.flush()
+                    judged = fields.get("hit") is not None
+                    changes = {"hit": fields["hit"], "verdict": fields.get("verdict")} if judged else {}
+                    if fields.get("charged_micro") is not None:
+                        changes["cost_charged_micro"] = fields["charged_micro"]
+                    if not changes:
+                        continue
                     corrected = await session.execute(update(CallRecord).where(
                         CallRecord.call_ref == fields["call_id"],
                         CallRecord.endpoint_id == fields["endpoint_id"],
                         CallRecord.org_id == fields["org_id"],
-                    ).values(hit=fields["hit"], verdict=fields["verdict"])
+                    ).values(**changes)
                       .returning(CallRecord.endpoint_id, CallRecord.created_at))
-                    dirty.update((endpoint_id, created_at.strftime("%Y-%m-%d"))
-                                 for endpoint_id, created_at in corrected.all())
+                    # Only a verdict changes what the endpoint's stats count; a charge alone does not.
+                    if judged:
+                        dirty.update((endpoint_id, created_at.strftime("%Y-%m-%d"))
+                                     for endpoint_id, created_at in corrected.all())
                     continue
                 values = {k: v for k, v in fields.items() if k != "_async_submission"}
                 if fields.get("_async_submission") and (task := tasks.get(fields["call_ref"])) is not None:
                     values["hit"] = task.hit
                     values["verdict"] = task.verdict
+                    if task.settled_micro is not None:
+                        values["cost_charged_micro"] = task.settled_micro
                 records.append(model(**values))
-            session.add_all(records)
+            await _insert(session, records)
             await mark_dirty(session, dirty)
-            await session.commit()
+            await commit_loss_tolerant(session)
         return True
-    except Exception:  # noqa: BLE001 — audit must never surface into a call's result
+    except Exception:
         # Swallowed on purpose, but neither silent nor local: the row is lost — that is the
         # contract — and ERROR is what puts that loss in front of someone. At WARNING it stayed
         # in the container's stdout, below the fault handler's threshold, so the only way to
@@ -249,19 +287,36 @@ async def _write_batch(rows: list[tuple[type, dict]]) -> bool:
         return False
 
 
+async def _rows_of_teams_still_there(session, rows: list[tuple[type, dict]]) -> list[tuple[type, dict]]:
+    """The rows to write: a `CallRecord`, or a correction to one, of a team that is gone or being
+    deleted is left out.
+
+    `callrecord` names its team with no foreign key (revision 0140), so this is what the foreign
+    key used to reject. Each team's audit guard (`infra/team_guard.py`) is held shared until the
+    batch commits, without waiting: a deletion that started first turns it away, and one that
+    starts after waits for this batch before its walk and deletes its rows. PostgreSQL only, where the foreign key was
+    enforced."""
+    if session.get_bind().dialect.name != "postgresql":
+        return rows
+    named = {fields["org_id"] for model, fields in rows
+             if model in (CallRecord, _AsyncHitUpdate) and fields.get("org_id") is not None}
+    if not named:
+        return rows
+    guarded = await team_guard.try_share(session, named, guard=team_guard.AUDIT_GUARD)
+    there = set((await session.execute(select(Org.id).where(Org.id.in_(sorted(guarded)))))
+                .scalars()) if guarded else set()
+    if there == named:
+        return rows
+    kept = [(model, fields) for model, fields in rows
+            if model not in (CallRecord, _AsyncHitUpdate) or fields.get("org_id") is None
+            or fields["org_id"] in there]
+    logging.getLogger("treg.audit").info(
+        "audit rows of %d team(s) gone or being deleted left out: %d row(s)",
+        len(named - there), len(rows) - len(kept))
+    return kept
+
+
 async def drain() -> None:
-    # Loop until quiescent, not a one-shot snapshot: a call finishing DURING shutdown enqueues a new
-    # record_call after we'd have gathered, and that audit write would otherwise be dropped.
-    #
-    # Drain must remove what it gathered ITSELF. A finished task leaves `_pending` through a
-    # call_soon'd done-callback — and awaiting a gather whose tasks are all already complete never
-    # suspends, so a loop keyed only on the callback spins synchronously forever while that callback
-    # (and every timer on the loop) starves. Latent since the first import; a CI Postgres runner hit
-    # the window deterministically and wedged whole 15-minute jobs on it.
-    #
-    # Whatever is still queued once no writer is running is flushed HERE, inline, not through
-    # `_schedule`: a drain that depends on scheduling a task to make progress spins forever the
-    # moment scheduling is stubbed out (a test kills the pipeline exactly that way).
     while True:
         tasks = list(_pending)
         if tasks:

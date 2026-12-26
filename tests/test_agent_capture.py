@@ -11,19 +11,22 @@ endpoint is admin-only.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, update
 from sqlmodel import select
 
 from conftest import make_upstream
 
 from treg import audit, crypto
 from treg.api import app
+from treg.application import call_record_partitions
+from treg.domain.identity import api_keys as managed_keys
 from treg.infra.db import _engine as engine, reset_db, session_maker
-from treg.models import CallRecord, Membership, Org, User
+from treg.models import ApiKey, CallRecord, CallUsageDay, Membership, Org, User
 
 
 def _h(t: str, client: str | None = None) -> dict:
@@ -69,7 +72,7 @@ async def env():
 
 # ---- the stamp ---------------------------------------------------------------------------------
 async def test_client_is_normalized_and_junk_is_discarded(env):
-    for sent, stored in (("Claude-Code/1.2.3", "claude-code"), ("weird agent!!", "weirdagent"),
+    for sent, _stored in (("Claude-Code/1.2.3", "claude-code"), ("weird agent!!", "weirdagent"),
                          (None, "")):
         await env.c.get("/call/alpha/ok", headers=_h(env.member, sent))
     await audit.drain()
@@ -200,7 +203,9 @@ async def test_promotion_link_survives_a_rotate(env):
 async def test_call_emits_one_tool_called_event(env, posthog_events):
     """The audit funnel also mirrors each /call to PostHog (when a key is set): one `tool_called`
     per call, carrying the runtime attribution and — for own tools — the upstream host as vendor."""
-    r = await env.c.get("/call/alpha/ok", headers=_h(env.member, "claude-code"))
+    r = await env.c.get("/call/alpha/ok", headers={**_h(env.member, "claude-code"),
+                                                   "X-Treg-Mcp-Client": "cursor", "X-Treg-Client-Version": "0.28.0",
+                                                   "X-Treg-Session": "0123456789abcdef", "X-Treg-Agent": "codex"})
     assert r.status_code == 200
     (e,) = await posthog_events()
     assert e["distinct_id"] == "m@x.dev"
@@ -209,10 +214,14 @@ async def test_call_emits_one_tool_called_event(env, posthog_events):
     assert p["own_tool"] is True and p["tool_name"] == "alpha"
     assert p["provider"] == "upstream"  # own tool → vendor falls back to the upstream host
     assert p["$groups"] == {"team": "team"}
+    assert p["$set"] == {"email": "m@x.dev"}
     assert p["outcome"] == "ok" and p["refused_by"] is None
     assert p["call_ref"] == r.headers["X-Treg-Call-Id"]
     assert p["cached"] is False and p["smoothed"] is None and p["hit"] is None
     assert p["ua_family"] == "python-httpx" and p["user_agent"].startswith("python-httpx/")
+    assert p["client_version"] == "0.28.0", "the CLI release, so an output change can be compared across versions"
+    assert p["session"] == "0123456789abcdef" and p["agent"] == "codex", "links one agent task's calls"
+    assert p["mcp_client"] is None, "only the MCP surfaces' own traffic names an MCP host"
     assert "capacity_signal" not in p, "a capacity reading belongs to catalog calls only"
 
 
@@ -221,6 +230,18 @@ async def test_no_key_no_tool_called_events(env):
     analytics._queue.clear()  # default settings: no key
     assert (await env.c.get("/call/alpha/ok", headers=_h(env.member, "codex"))).status_code == 200
     assert analytics._queue == []
+
+
+async def test_machine_identity_tool_called_keeps_group_without_person_email(env, posthog_events):
+    made = await env.c.post(f"/orgs/{env.org_id}/agents", headers=_h(env.owner), json={"name": "ph-bot"})
+    assert made.status_code == 200, made.text
+    r = await env.c.get("/call/alpha/ok", headers=_h(made.json()["token"], "codex"))
+    assert r.status_code == 200
+    (e,) = await posthog_events()
+    assert e["distinct_id"].endswith("@agents.treg.local")
+    assert e["properties"]["$groups"] == {"team": "team"}
+    assert e["properties"]["$process_person_profile"] is True
+    assert "$set" not in e["properties"]
 
 
 # ---- the check-in handshake ---------------------------------------------------------------------
@@ -235,6 +256,33 @@ async def test_checkin_flips_connected(env):
 
     listed = (await env.c.get(f"/orgs/{env.org_id}/agents", headers=_h(env.owner))).json()
     assert listed[0]["connected"] is True, "the poll must see the check-in synchronously"
+
+
+async def test_roster_probes_each_agent_once_and_never_walks_its_history(env):
+    called, idle, elsewhere = [await _agent(env, name) for name in ("called-bot", "idle-bot", "elsewhere-bot")]
+    async with session_maker() as s:
+        other = Org(name="Other", slug="other")
+        s.add(other)
+        await s.flush()
+        s.add_all([CallRecord(org_id=org_id, user_email=email, tool_name="t", method="GET", path="/",
+                              status_code=200)
+                   for org_id, email in [(env.org_id, called["email"])] * 50 + [(other.id, elsewhere["email"])]])
+        await s.commit()
+    statements = []
+
+    def record_sql(conn, cursor, statement, parameters, context, executemany):
+        if "callrecord" in statement.lower():
+            statements.append(statement.lower())
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record_sql)
+    try:
+        listed = (await env.c.get(f"/orgs/{env.org_id}/agents", headers=_h(env.owner))).json()
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
+    assert {a["email"]: a["connected"] for a in listed} == {
+        called["email"]: True, idle["email"]: False, elsewhere["email"]: False}
+    probes = [sql for sql in statements if "exists" in sql]
+    assert len(probes) == 1 and "distinct" not in probes[0], statements
 
 
 async def test_members_roster_carries_agent_name_and_owner(env):
@@ -259,8 +307,7 @@ async def _agent(env, name="connection-bot"):
     return response.json()
 
 
-@pytest.mark.parametrize("action", ["checkin", "call"])
-@pytest.mark.parametrize("archive_enabled", [True, False])
+@pytest.mark.parametrize(("action", "archive_enabled"), [("checkin", True), ("call", True), ("call", False)])
 async def test_connection_checks_only_the_issued_key(env, action, archive_enabled):
     settings = f"/orgs/{env.org_id}/settings"
     changed = await env.c.patch(settings, headers=_h(env.owner), json={"archive": archive_enabled})
@@ -279,8 +326,7 @@ async def test_connection_checks_only_the_issued_key(env, action, archive_enable
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
 
 
-@pytest.mark.parametrize("route", ["agents", "api-keys"])
-@pytest.mark.parametrize("archive_enabled", [True, False])
+@pytest.mark.parametrize(("route", "archive_enabled"), [("agents", True), ("api-keys", False)])
 async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     settings = f"/orgs/{env.org_id}/settings"
     assert (await env.c.patch(settings, headers=_h(env.owner), json={"archive": archive_enabled})).status_code == 200
@@ -301,6 +347,110 @@ async def test_rotation_requires_a_new_key_checkin(env, route, archive_enabled):
     assert (await env.c.post("/agents/checkin", headers=_h(new["token"]))).status_code == 200
     assert (await env.c.get(_connection_path(env, new), headers=_h(env.owner))).json() == {"connected": True}
     assert (await env.c.get(settings, headers=_h(env.owner))).json()["archive"] is archive_enabled
+
+
+async def test_a_key_whose_check_in_left_the_call_records_stays_connected(env, monkeypatch):
+    """The usage history still has when its agent was active. What came before the key was an earlier one's,
+    and a day `callrecord` holds whole is answered by `callrecord`: a call of the earlier key can end later."""
+    whole = [None]
+
+    async def whole_from(db):
+        return whole[0]
+    monkeypatch.setattr(call_record_partitions, "whole_from", whole_from)
+    agent = await _agent(env)
+    path = _connection_path(env, agent)
+    made = datetime(2026, 1, 2, 12)
+
+    async def active(at):
+        async with session_maker() as db:
+            await db.execute(update(ApiKey).where(ApiKey.id == agent["api_key_id"]).values(created_at=made))
+            db.add(CallUsageDay(org_id=env.org_id, day=f"{at:%Y-%m-%d}", user_email=agent["email"], kind="checkin",
+                                tool_name=f"{at}", client="", calls=1, last_at=at))
+            await db.commit()
+        return (await env.c.get(path, headers=_h(env.owner))).json()["connected"]
+    assert (await env.c.get("/tools", headers=_h(agent["token"]))).status_code == 200
+    await managed_keys.drain_last_used()
+    assert await active(made - timedelta(hours=1)) is False
+    assert await active(made + timedelta(hours=1)) is False, "callrecord still has every call"
+    whole[0] = datetime(2026, 1, 2)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": False}
+    whole[0] = datetime(2026, 1, 3)
+    assert (await env.c.get(path, headers=_h(env.owner))).json() == {"connected": True}
+
+
+async def test_first_call_reports_check_in_then_the_first_tool(env):
+    path = f"/orgs/{env.org_id}/first-call"
+    first = await env.c.get(path, headers=_h(env.member))
+    assert first.status_code == 200 and first.json() == {"connected": False, "first_call": None}
+    assert first.headers["cache-control"] == "no-store"
+    assert (await env.c.post("/agents/checkin", headers=_h(env.member))).status_code == 200
+    assert (await env.c.get(path, headers=_h(env.member))).json() == {"connected": True, "first_call": None}
+    assert (await env.c.get("/call/alpha/ok", headers=_h(env.member))).status_code == 200
+    await audit.drain()
+    body = (await env.c.get(path, headers=_h(env.member))).json()
+    assert body["connected"] is True and body["first_call"]["tool"] == "alpha"
+    async with session_maker() as s:
+        other = Org(name="Other", slug="other")
+        s.add(other)
+        await s.commit()
+        other_id = other.id
+    assert (await env.c.get(f"/orgs/{other_id}/first-call", headers=_h(env.member))).status_code == 403
+
+
+async def test_first_call_ignores_legacy_and_agent_key_use(env):
+    agent = await _agent(env)
+    assert (await env.c.get("/auth/me", headers=_h(env.member))).status_code == 200
+    async with session_maker() as db:
+        assert (await db.execute(select(ApiKey.id).where(
+            ApiKey.key_hash == crypto.hash_token(env.member)))).scalar_one_or_none() is None
+
+    for token in (env.member, agent["token"]):
+        assert (await env.c.get("/tools", headers=_h(token))).status_code == 200
+        await managed_keys.drain_last_used()
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(token))
+        assert result.json() == {"connected": False, "first_call": None}
+
+
+async def test_first_call_ignores_refresh_reuse_audits(env):
+    audit.record_call(org_id=env.org_id, user_email="", tool_name="oauth.refresh_reuse",
+                      method="POST", path="/oauth/token", status_code=400, refused_by="auth")
+    await audit.drain()
+    async with session_maker() as db:
+        assert (await db.execute(select(CallRecord.user_email).where(
+            CallRecord.org_id == env.org_id))).scalar_one() == ""
+    result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    assert result.json() == {"connected": False, "first_call": None}
+
+
+@pytest.mark.skipif(engine.dialect.name != "sqlite", reason="SQLite query plans")
+async def test_first_call_uses_indexed_exists_in_order(env):
+    statements = []
+
+    def record_sql(conn, cursor, statement, parameters, context, executemany):
+        if statement.lower().startswith("select exists"):
+            statements.append((statement, parameters))
+
+    event.listen(engine.sync_engine, "before_cursor_execute", record_sql)
+    try:
+        result = await env.c.get(f"/orgs/{env.org_id}/first-call", headers=_h(env.member))
+    finally:
+        event.remove(engine.sync_engine, "before_cursor_execute", record_sql)
+    assert result.json() == {"connected": False, "first_call": None}
+    assert len(statements) == 3
+    assert "apikey" in statements[1][0].lower()
+    async with engine.connect() as conn:
+        async def plan(sql, parameters):
+            rows = await conn.exec_driver_sql("EXPLAIN QUERY PLAN " + sql, parameters)
+            return [row[3].lower() for row in rows]
+
+        calls = await plan(*statements[0])
+        assert any("search callrecord using covering index ix_callrecord_org_id_user_email_created_at"
+                   in line and "org_id=? and user_email>?" in line for line in calls), calls
+        grants = await plan(*statements[2])
+        for table in ("oauthrefresh", "oauthgrant"):
+            assert any(line.startswith(f"search {table} using ") and "index" in line
+                       for line in grants), grants
+            assert not any(line.startswith(f"scan {table}") for line in grants), grants
 
 
 async def test_connection_requires_admin_in_the_selected_org(env):

@@ -36,6 +36,7 @@ async def _funded_call(clients: AsyncClient, call_id: str) -> tuple[int, int, Ma
         call_id=call_id,
         payer_org_id=org_id,
         reserved_micro=1_000,
+        cost_terms={"provider": "provider", "method": "GET"},
     )
     return org_id, before, mk
 

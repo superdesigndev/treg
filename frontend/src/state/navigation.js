@@ -2,16 +2,24 @@
 // The tab slugs an address may carry, per view: internal tab name → what the address says.
 const TAB_SLUGS = {
   activity: { feed: 'calls', usage: 'usage' },
-  orgs: { members: 'members', keys: 'keys', projects: 'projects', policy: 'policy', billing: 'billing', showcase: 'showcase', danger: 'settings' },
+  orgs: { members: 'members', keys: 'keys', projects: 'projects', policy: 'policy', billing: 'billing', showcase: 'showcase', auth: 'managed-auth', sso: 'sso', danger: 'settings' },
 }
 
 // A plain function, not only a method: the page preloader (views.ts) reads the address before the
 // dashboard exists, through viewFromHash called on an empty object.
-export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z]+))?(?:\?(.*))?$/.exec(hash||'');
+export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z-]+))?(?:\?(.*))?$/.exec(hash||'');
   if(!m) return null;
   const tab=m[2] ? Object.entries(TAB_SLUGS[m[1]]).find(([,slug])=>slug===m[2])?.[0] : undefined;
   const key=new URLSearchParams(m[3]||'').get('key');
   return { view:m[1], tab, key:/^\d+$/.test(key||'') ? key : '' };
+}
+
+export function recoveryTarget(path){
+  if(['/app#billing','/app#usage','/app#customers','/app#orgs','/app#activity'].includes(path)) return path;
+  const match=/^\/app#(orgs|activity)\/([a-z-]+)(\?key=\d+)?$/.exec(path);
+  if(!match || !Object.values(TAB_SLUGS[match[1]]).includes(match[2])) return null;
+  if(match[3] && match[2]!=='calls') return null;
+  return path;
 }
 
 export default {
@@ -20,8 +28,7 @@ switchTo(o){ this.switchOrg(o); },
     orgSettings(o){ this.orgMenu=false;  // dropdown ⚙ - go INTO that team, then open its settings
       if(o.slug!==this.activeSlugNow){ if(!this.sessionMode && !this.connected(o.slug)){ this.addOrg=true; return; } this.switchOrg(o); }
       this.go('orgs'); },
-resetConfirms(){ this.confirmDelTool=null; this.confirmDelSecret=null; this.confirmDelBundle=null; this.confirmRemove=null; this.confirmAgent=null; this.keyMenu=null; this.keyConfirm=null; this.confirmLeave=false; this.confirmDel=''; this.confirmAdmUser=null; this.confirmAdmOrg=null; },
-// ---- tab addresses ----
+resetConfirms(){ this.confirmDelTool=null; this.confirmDelSecret=null; this.confirmDelBundle=null; this.confirmRemove=null; this.confirmAgent=null; this.keyMenu=null; this.keyConfirm=null; this.confirmLeave=false; this.confirmDel=''; },
 // Only Activity and Team carry their tab in the address, and the Calls tab also its key filter:
 // '#activity/calls?key=7', '#activity/usage', '#orgs/billing'. The Usage tab's key filter belongs
 // to its spend chart alone, so it stays out of the address. Every other view keeps its
@@ -48,7 +55,7 @@ go(v, fromPop){ this.resetConfirms(); this.mobileNav=false; this.drawerTool=null
       if(v==='activity' && route && route.key && this.actTab==='feed') this.activityKey=route.key;
       if(v==='orgs' && route && route.tab) this.orgTab=route.tab;
       if(v==='activity' && this.actTab==='usage') this.loadUsage();
-      this.detail=null; this.view=v; if(v==='activity')this.loadCalls(); if(v==='admin')this.loadAdmin(); if(v==='orgs'){this.loadOrgAdmin(); this.loadMyUsage(); this.loadBilling();} if(v==='usage')this.loadUsage(); if(v==='secrets'){this.loadSecrets(); if(!this.providers.length)this.loadConnections();} if(v==='resources')this.loadTeamResources(); if(v==='catalog')this.loadConnections(); if(v==='connections')this.loadConnections(); if(v==='referrals')this.loadReferrals(); if(v==='hub')this.loadHub();
+      this.detail=null; this.view=v; if(v==='activity')this.loadCalls(); if(v==='orgs'){this.loadOrgAdmin(); this.loadMyUsage(); this.loadBilling();} if(v==='usage')this.loadUsage(); if(v==='secrets'){this.loadSecrets(); if(!this.providers.length)this.loadConnections();} if(v==='resources')this.loadTeamResources(); if(v==='catalog')this.loadConnections(); if(v==='connections')this.loadConnections(); if(v==='referrals')this.loadReferrals(); if(v==='hub')this.loadHub();
       // push history so browser Back navigates BETWEEN views instead of leaving the app; the '/app'
       // pathname also walks back from a /app/skills/<x> detail URL so reload doesn't reopen the detail
       if(!fromPop) history.pushState({view:v}, '',
@@ -57,10 +64,9 @@ go(v, fromPop){ this.resetConfirms(); this.mobileNav=false; this.drawerTool=null
       if(!fromPop) window.scrollTo(0,0);
       this.startAgentOpen=false; this.orgMenu=false;
       if(this.elements.accountMenu) this.elements.accountMenu.open=false; },
-// ---- detail pages (shareable deep links) ----
     routeFromPath(path){ const m=/^\/app\/(skills|tools)\/(.+)$/.exec(path||'');
       return m ? {kind:m[1]==='skills'?'skill':'tool', name:decodeURIComponent(m[2])} : null; },
-// Marketplace deep links are their own route: they resolve against `providers` (already in
+// Provider deep links (/app/marketplace/<service>) are their own route: they resolve against `providers` (already in
     // memory) rather than fetching a detail payload, so they can't share openDetail's loader.
     mkFromPath(path){ const m=/^\/app\/marketplace\/([^/]+)$/.exec(path||'');
       return m ? decodeURIComponent(m[1]) : null; },
