@@ -63,7 +63,7 @@ endpoints:
       currency: credit
       per: 1
       unit: record
-      note: 'Metered at the 1-credit baseline treg calls with: reveal_phone_number and reveal_personal_emails both default false, so a default enrich consumes 1 credit for demographics or an email, charged only when credit-consuming data comes back (no match, no charge) — the same documented Basic-plan rate (fx.yaml credit_rates_usd.apollo) as apollo.companies.enrich. The phone reveal (+8 per mobile, returned async to webhook_url) and the waterfalls (whose vendors may bill even on a miss) are refused on treg''s shared key, so this rate covers every shared-key call. A no-match answers 200 with a person stub at match_confidence none; it is free unless it carries an email.'
+      note: 'Metered at the 1-credit baseline treg calls with: reveal_phone_number and reveal_personal_emails both default false, so a default enrich consumes 1 credit for demographics or an email, charged only when credit-consuming data comes back (no match, no charge) — the same documented Basic-plan rate (fx.yaml credit_rates_usd.apollo) as apollo.companies.enrich. The phone reveal (+8 per mobile, returned async to webhook_url) and the waterfalls (whose vendors may bill even on a miss) are refused on treg''s shared key, so this rate covers every shared-key call. A no-match answers 200 with a person stub at match_confidence none; it is free, and an email in it with no email_status is only the one you sent.'
     provenance:
       source: docs
       source_url: https://www.apollo.io/pricing
@@ -71,10 +71,15 @@ endpoints:
       confidence: documented
     platform_check: {plugin: apollo.no_webhook_options}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    # An unmatched stub repeats the email the caller sent, with no email_status, and Apollo draws no
+    # credit for it. An email Apollo found itself carries a status.
     miss:
       when:
-        - any: [{path: response.person.match_confidence, op: absent}, {path: response.person.match_confidence, op: empty}, {path: response.person.match_confidence, op: equals, value: none}]
-        - {any: [{path: response.person.email, op: absent}, {path: response.person.email, op: empty}]}
+        any:
+          - - any: [{path: response.person.match_confidence, op: absent}, {path: response.person.match_confidence, op: empty}, {path: response.person.match_confidence, op: equals, value: none}]
+            - any: [{path: response.person.email, op: absent}, {path: response.person.email, op: empty}]
+          - - {path: response.person.match_confidence, op: equals, value: none}
+            - any: [{path: response.person.email_status, op: absent}, {path: response.person.email_status, op: empty}]
     docs_url: https://docs.apollo.io/reference/people-enrichment
 
   - id: apollo.people.phone.find
