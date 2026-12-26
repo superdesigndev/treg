@@ -1023,6 +1023,11 @@ def _lifespan(role: AppRole):
             for problem in turnstile.misconfiguration():
                 logging.getLogger("treg").warning("event=turnstile_misconfigured problem=%s", problem)
             traffic_reporting = org_traffic.start_reporting() if role != "control" else False
+            sample_task = None
+            if role != "control" and (settings := get_settings()).stack_sample_at:
+                from .infra import stack_sample
+                sample_task = asyncio.create_task(stack_sample.run(
+                    settings.stack_sample_at, settings.stack_sample_s, settings.stack_sample_hz))
             try:
                 if role == "control" or _mcp is None:
                     yield
@@ -1033,7 +1038,7 @@ def _lifespan(role: AppRole):
                 try:
                     workers = [task for task in (
                         gauge_task, trim_task, memory_task, ads_task, affiliate_task, prune_task, find_task, rate_task,
-                        allowance_task, suppression_task, segment_lookup_task, skills_task,
+                        allowance_task, suppression_task, segment_lookup_task, skills_task, sample_task,
                     ) if task is not None]
                     for task in workers:
                         task.cancel()

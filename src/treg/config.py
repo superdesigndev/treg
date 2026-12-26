@@ -1108,6 +1108,11 @@ class Settings(BaseSettings):
     # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
     # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
     request_cpu_log: bool = False
+    # Sample the stacks of one web worker of the fleet, to say which code uses its event loop's CPU
+    # (infra/stack_sample.py): a UTC start time such as 2030-01-31T15:00:00Z. Empty is off. Needs `kv_url`.
+    stack_sample_at: str = ""
+    stack_sample_s: int = 3600   # how long; more than an hour is cut to one hour
+    stack_sample_hz: int = 50    # samples per second of CPU; more than 100 is cut to 100
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
