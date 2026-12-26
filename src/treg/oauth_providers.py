@@ -3307,6 +3307,33 @@ LITESCRAPE = OAuthProvider(
     token_ok_value="active",
 )
 
+GMAPSEXTRACTOR = OAuthProvider(
+    service="gmapsextractor",
+    display_name="G Maps Extractor",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your G Maps Extractor API key",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://gmapsextractor.com/dashboard/api",
+    setup_action_label="Get your G Maps Extractor API key",
+    setup_steps=(
+        "Sign in to G Maps Extractor with Google and open the API page of the dashboard.",
+        "Copy your API key and paste it here.",
+    ),
+    setup_note=("Every search, reviews or photos request uses one request of the API plan. "
+                "Connection verification sends an empty search, which is refused before it is billed."),
+    auth_uri="", token_uri="", scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="SEO",
+    summary="Find local businesses on Google Maps with phones, emails and social links, plus place reviews and photos.",
+    base_url="https://cloud.gmapsextractor.com",
+    docs_url="https://documenter.getpostman.com/view/2218135/2s9YymJRMi",
+    # POST with {} is a free 400 (MISSING_PARAMETER) for a valid key and 401 for an invalid key.
+    probe_path="/api/v2/search", probe_method="POST", probe_json={},
+    probe_reject_statuses=(401, 403),
+)
+
 KEENABLE = OAuthProvider(
     service="keenable",
     display_name="Keenable",
@@ -5112,7 +5139,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
-        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
+        SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, GMAPSEXTRACTOR, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
         COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,

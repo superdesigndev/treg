@@ -1,0 +1,78 @@
+provider: gmapsextractor
+source:
+  docs: https://documenter.getpostman.com/view/2218135/2s9YymJRMi
+  openapi: null
+  curated: 2026-12-26
+limits: "300 requests a minute per key on paid plans, 30 on the free plan"
+pricing_url: https://gmapsextractor.com/google-maps-scraper-api
+defaults:
+  provenance: {source: docs, source_url: 'https://gmapsextractor.com/google-maps-scraper-api', checked: '2026-12-26', confidence: verified}
+  # Any 2xx uses one request of the plan, an empty result included; an error answer uses none.
+  bill: {miss: charged}
+proposed_capabilities:
+  google.maps.photos: "List the Google Maps photos of a place"
+proposed_people_data:
+  google.maps.photos: false
+endpoints:
+  - id: gmapsextractor.google.serp.maps
+    added: '2026-12-26'
+    capability: google.serp.maps
+    domain: search
+    scope: any_account
+    method: POST
+    path: /api/v2/search
+    name: "Find local businesses with emails and social links"
+    summary: "Find local businesses on Google Maps by keyword and location, with phone, website, address, rating and place ids; extra: true adds the emails and social links on their websites"
+    input:
+      body:
+        q: {type: string, required: true, note: "a Google Maps query; a place name in it sets the location", example: "coffee shops in Portland"}
+        ll: {type: string, required: false, default: "@0,0,11z", note: "map center as @latitude,longitude,zoomz; send it when q names no place", example: "@45.5152,-122.6784,11z"}
+        page: {type: integer, required: false, default: 1, min: 1, max: 10, note: "up to 20 businesses a page", example: 1}
+        hl: {type: string, required: false, note: "two-letter language code", example: "en"}
+        gl: {type: string, required: false, note: "two-letter country code", example: "us"}
+        extra: {type: boolean, required: false, default: false, note: "true adds the emails and social links found on each business's website, at the same price", example: true}
+    test_request:
+      body: {q: "coffee shops in Portland", page: 1, hl: "en", gl: "us", extra: true}
+    price: {value: '0.015', currency: USD, per: 1, unit: call, note: "One price for a page of up to 20 businesses; emails and social links (extra) cost nothing more."}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://documenter.getpostman.com/view/2218135/2s9YymJRMi
+
+  - id: gmapsextractor.google.maps.reviews
+    added: '2026-12-26'
+    capability: google.maps.reviews
+    domain: search
+    scope: any_account
+    method: POST
+    path: /api/v2/reviews
+    name: "List Google Maps reviews"
+    summary: "List a Google Maps place's reviews with rating, text, date, reviewer and review link"
+    note: "A place without reviews, or an unknown fid, answers 500: check Review Count in the search result first."
+    input:
+      body:
+        fid: {type: string, required: true, note: "the place's feature id, the Fid of a search result", example: "0x89c259a9b3117469:0xd134e199a405a163"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "up to 10 reviews a page; next is true while more remain", example: 1}
+        sort_by: {type: integer, required: false, default: 1, enum: [1, 2, 3, 4], note: "1 most relevant, 2 newest, 3 highest rating, 4 lowest rating", example: 2}
+    test_request:
+      body: {fid: "0x89c259a9b3117469:0xd134e199a405a163", page: 1, sort_by: 2}
+    price: {value: '0.015', currency: USD, per: 1, unit: call, note: "One price for a page of up to 10 reviews."}
+    miss: {when: {path: response.reviews, op: empty}}
+    docs_url: https://documenter.getpostman.com/view/2218135/2s9YymJRMi
+
+  - id: gmapsextractor.google.maps.photos
+    added: '2026-12-26'
+    capability: google.maps.photos
+    domain: search
+    scope: any_account
+    method: POST
+    path: /api/v2/photos
+    name: "List Google Maps photos"
+    summary: "List a Google Maps place's public photos as image URLs"
+    input:
+      body:
+        fid: {type: string, required: true, note: "the place's feature id, the Fid of a search result", example: "0x89c259a9b3117469:0xd134e199a405a163"}
+        page: {type: integer, required: false, default: 1, min: 1, note: "up to 20 photos a page; next is true while more remain", example: 1}
+    test_request:
+      body: {fid: "0x89c259a9b3117469:0xd134e199a405a163", page: 1}
+    price: {value: '0.015', currency: USD, per: 1, unit: call, note: "One price for a page of up to 20 photos."}
+    miss: {when: {path: response.photos, op: empty}}
+    docs_url: https://documenter.getpostman.com/view/2218135/2s9YymJRMi
