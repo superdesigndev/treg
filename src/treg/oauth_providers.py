@@ -856,6 +856,33 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+ANTWORK = OAuthProvider(
+    service="antwork",
+    display_name="Antwork",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="ak_…",
+    token_header="Authorization",
+    token_format="Bearer {secret}",
+    setup_url="https://antwork.io/docs/api/keys",
+    setup_action_label="Create your Antwork API key",
+    setup_steps=(
+        "Sign in to Antwork (the Free plan includes the API) and connect the social accounts to post to, "
+        "if you have not yet.",
+        "Open Settings, then Developer, then Manage API keys, and create a key.",
+        "Copy the key. It is shown only once.",
+    ),
+    setup_note="A key acts on every workspace of the person who created it. Calls are not billed: posting is covered by your Antwork plan.",
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Draft, schedule and publish posts to your accounts on 14 social networks, and read how they performed.",
+    base_url="https://antwork.io/api/v1",
+    docs_url="https://antwork.io/docs/api",
+    probe_path="/usage",  # free; a missing, malformed or revoked key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -5099,7 +5126,7 @@ REGISTRY: dict[str, OAuthProvider] = {
     for p in (
         GOOGLE_SEARCH_CONSOLE, GOOGLE_ANALYTICS, GOOGLE_BUSINESS_PROFILE, GOOGLE_TAG_MANAGER,
         GOOGLE_ADS, YOUTUBE,
-        LINKEDIN, POSTIZ, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
+        LINKEDIN, POSTIZ, ANTWORK, SLACK, X, TIKTOK, FACEBOOK, INSTAGRAM, META_ADS,
         # API-key providers
         AIRSCALE, ANYAPI, APOLLO, PDL, AKTA, HUNTER, MOBIUSENGINE_JOBS, GREENHOUSE, SUMBLE, MOLTSETS, OPENMART, HARVESTAPI, FETCHINIO, SIXTYFOUR, LEADOCEAN, BLITZAPI, DROPLEADS, ASHBY, WORKABLE, SMARTRECRUITERS, HIREBASE, LEVER,
         QUICKENRICH, PROSPEO, AIARK, WIZA, LIMADATA, GETLEADSIO, SCRUBBY, ZEROBOUNCE, DATAGMA,
