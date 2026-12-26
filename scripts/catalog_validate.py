@@ -54,6 +54,7 @@ import math
 import re
 import sys
 from decimal import Decimal, InvalidOperation
+from functools import lru_cache
 from pathlib import Path
 
 import yaml
@@ -994,16 +995,21 @@ def check_managed_resource(rule: object, where: str, input_schema: object,
                                 "or, on create, a response path")
 
 
+@lru_cache(maxsize=1)
+def _fx_doc(text: str) -> dict:
+    return yaml.safe_load(text) or {}
+
+
 def _credit_rate(provider: str | None) -> object:
     """The provider credit rate fx.yaml declares."""
-    fx = yaml.safe_load((CATALOG / "fx.yaml").read_text()) or {}
+    fx = _fx_doc((CATALOG / "fx.yaml").read_text())
     entry = (fx.get("credit_rates_usd") or {}).get(provider or "")
     return entry.get("usd") if isinstance(entry, dict) else entry
 
 
 def _unit_rate(provider: str | None, unit: object) -> object:
     """The provider-scoped native-meter rate fx.yaml declares."""
-    fx = yaml.safe_load((CATALOG / "fx.yaml").read_text()) or {}
+    fx = _fx_doc((CATALOG / "fx.yaml").read_text())
     entry = ((fx.get("unit_rates_usd") or {}).get(provider or "") or {}).get(str(unit or ""))
     return entry.get("usd") if isinstance(entry, dict) else entry
 
@@ -1090,7 +1096,7 @@ def check_fx(errors: list[str]) -> None:
     breaks even at. A treg rate card with none of that printed is exactly the dishonesty the design
     exists to avoid.
     """
-    fx = yaml.safe_load((CATALOG / "fx.yaml").read_text()) or {}
+    fx = _fx_doc((CATALOG / "fx.yaml").read_text())
     for service, entry in (fx.get("credit_rates_usd") or {}).items():
         if not isinstance(entry, dict):
             continue
@@ -1505,7 +1511,7 @@ def _rated(provider: str, currency: str, unit: object = None, *, unknown: bool =
     published price, so the row stays native and treg's key never serves it) also counts."""
     if currency in ("usd", "USD"):
         return True
-    fx = yaml.safe_load((CATALOG / "fx.yaml").read_text()) or {}
+    fx = _fx_doc((CATALOG / "fx.yaml").read_text())
     if currency in ("credit", "unit"):
         entries = (fx.get("credit_rates_usd") if currency == "credit"
                    else (fx.get("unit_rates_usd") or {}).get(provider)) or {}
