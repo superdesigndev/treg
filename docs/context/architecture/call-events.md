@@ -331,12 +331,14 @@ failed child, so a count of calls keeps only root lines (`step` empty); a direct
 overflow served is still a root line. In Loki, with the deployment's own stream selector:
 
 ```logql
-sum by (error_class, by) (count_over_time({<stream>} |~ "^call_error "
-  | pattern "call_error <payload>" | line_format "{{.payload}}" | json | __error__=""
+sum by (error_class, side) (count_over_time({<stream>} |~ "^call_error "
+  | pattern "call_error <payload>" | line_format "{{.payload}}"
+  | json side="by", error_class="error_class", step="step", caller_side="caller_side" | __error__=""
   | step="" | caller_side="false" [1h]))
 ```
 
-The full count drops `| caller_side="false"`; a count of attempts drops `| step=""`.
+`by` is a LogQL keyword, so the query reads that field as `side`. The full count drops
+`| caller_side="false"`; a count of attempts drops `| step=""`.
 
 `scripts/call_events_actionable_errors.sql` is the same view over the events. An event has only
 `status_code`, `refused_by` and `credential_tier`, so the query's class is coarser where a failure
