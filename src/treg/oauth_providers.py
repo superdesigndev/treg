@@ -856,6 +856,34 @@ POSTIZ = OAuthProvider(
     identity_label_path="organization.name",
 )
 
+BLOTATO = OAuthProvider(
+    service="blotato",
+    display_name="Blotato",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Blotato API key",
+    token_header="blotato-api-key",
+    token_format="{secret}",
+    setup_url="https://my.blotato.com/settings/api",
+    setup_action_label="Get your Blotato API key",
+    setup_steps=(
+        "Sign in to Blotato and open Settings, then API.",
+        "Click Copy API Key. Keep any trailing = characters: they are part of the key.",
+    ),
+    setup_note=(
+        "Requires a paid Blotato subscription. Generating a key during the free trial ends the "
+        "trial and starts the subscription."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Social media",
+    summary="Publish and schedule posts to your social accounts. Needs a paid Blotato subscription.",
+    base_url="https://backend.blotato.com/v2",
+    docs_url="https://help.blotato.com/rest-api-reference/publish-post",
+    probe_path="/users/me",  # free; an invalid key gets a 401 here
+)
+
 SLACK = OAuthProvider(
     service="slack",
     display_name="Slack",
@@ -5108,7 +5136,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         TYPESAFE,
         REPLICATE,
         REAPI, PIAPI, GOOGLE_AI, TINYFISH,
-        TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
+        BLOTATO, TIKHUB, GETXAPI, BRIGHTDATA, SEMRUSH, JUSTONEAPI,
         SCRAPECREATORS, VIRLOAI,
         # SEO API-key providers
         DATAFORSEO, SERANKING, MOZ, MAJESTIC, SERPSTAT, EXA, SEARCH1API, TAVILY, OCTEN, LINKUP, PARALLEL, YOU, VALYU, KEENABLE, OLOSTEP, FIRECRAWL, CRAWL4AI, SPIDERCLOUD, PERPLEXITY,
