@@ -572,6 +572,8 @@ class CallContext:
     reached_provider: bool = False
     # The team's own tools, when resolution looked them up before falling through to the catalog.
     own_tool_names: frozenset[str] = frozenset()
+    # True when a routed child runs after at least one non-skipped candidate already tried.
+    routed_fallback: bool = False
     # The transport started writing the request to the provider (the relay's `ON_WRITE`): unlike
     # `reached_provider`, never set while the request waits for a connection or for an archive answer.
     dispatched: bool = False

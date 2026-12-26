@@ -2326,7 +2326,8 @@ async def _run_routed(parent: CallContext, ep: dict, body_bytes: bytes, get_head
                             meta=parent.meta, deferred_settles=None if sponsored else pending,
                             routed_allowance=parent.routed_allowance, routed_root=parent.routed_root or parent,
                             quota_admissions=parent.quota_admissions,
-                            quota_pending=parent.quota_pending)
+                            quota_pending=parent.quota_pending,
+                            routed_fallback=any(t.outcome != "skipped" for t in tried))
         asked.append((cand.endpoint["provider"], _attempt(child, cand.tier)))
         bound_s, cancel_s = _child_bound_s(cand), _child_timeout_s(cand)
         loop = asyncio.get_running_loop()
