@@ -1,0 +1,94 @@
+provider: vexqo
+source:
+  docs: https://docs.vexqo.dev/api-overview
+  openapi: https://api.vexqo.dev/openapi.json
+  curated: '2026-12-26'
+limits: "Trial: 10 requests/minute, 1 concurrent. Starter: 30 requests/minute, 2 concurrent. GET /account reports account-specific limits and credit costs."
+pricing_url: https://vexqo.dev/#pricing
+defaults:
+  provenance: {source: docs, source_url: 'https://docs.vexqo.dev/usage', checked: '2026-12-26', confidence: documented}
+  settle: {reported: {header: x-credits-used, unit: credit, ok_only: true}}
+proposed_capabilities:
+  hackernews.search.stories: "Search Hacker News"
+  shopify.product.detail: "Read one public Shopify product's price, variants and availability by URL"
+proposed_people_data:
+  shopify.product.detail: true
+endpoints:
+  - id: vexqo.meta-ads.library.search
+    added: '2026-12-26'
+    capability: meta-ads.library.search
+    scope: any_account
+    method: GET
+    path: /facebook/ads
+    name: "Search public Meta ads"
+    summary: "Search public Meta Ad Library ads by keyword or advertiser page ID, with creative, delivery and pagination fields."
+    note: "A search returns up to its requested limit; use search_information.next_cursor to continue. Source totals can differ from retrievable ads."
+    input:
+      queryParams:
+        q: {type: string, required: false, maxLength: 100, note: "Ad text query; supply q or page_id", example: "Nike"}
+        page_id: {type: string, required: false, note: "Numeric Facebook advertiser page ID; supply page_id or q", example: "15087023444"}
+        country: {type: string, required: false, default: "ALL", note: "Two-letter country or ALL", example: "US"}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 30, example: 1}
+        cursor: {type: string, required: false, note: "Opaque search_information.next_cursor from the previous page", example: "next_cursor"}
+    test_request:
+      queryParams: {q: "Nike", country: "US", limit: 1}
+    price: {value: '1', currency: credit, per: 10, unit: result, round: up, note: "Minimum 1 credit for a successful empty search. Optional enrichment and ad-detail flags add credits; the response header reports the exact charge."}
+    reserve: {rows: {param: query.limit, default: {value: 30, source: docs}, max: 100}}
+    bill: {miss: charged}
+    miss: {when: {path: response.ads, op: empty}}
+    docs_url: https://docs.vexqo.dev/meta-ads
+
+  - id: vexqo.hackernews.search.stories
+    added: '2026-12-26'
+    capability: hackernews.search.stories
+    scope: any_account
+    method: GET
+    path: /hackernews/search
+    name: "Search Hacker News stories"
+    summary: "Search public Hacker News stories by keyword with story details and pagination."
+    input:
+      queryParams:
+        q: {type: string, required: true, minLength: 1, maxLength: 500, example: "pricing"}
+        page: {type: integer, required: false, min: 1, max: 50, default: 1, example: 1}
+        limit: {type: integer, required: false, min: 1, max: 100, default: 10, example: 1}
+    test_request:
+      queryParams: {q: "pricing", limit: 1}
+    price: {value: '1', currency: credit, per: 1, unit: call, note: "Successful empty searches cost 1 credit."}
+    bill: {miss: charged}
+    miss: {when: {path: response.items, op: empty}}
+    docs_url: https://docs.vexqo.dev/hackernews
+
+  - id: vexqo.instagram.post.detail
+    added: '2026-12-26'
+    capability: instagram.post.detail
+    scope: any_account
+    method: GET
+    path: /instagram/posts
+    name: "Read one Instagram post"
+    summary: "Read a public Instagram post or Reel by URL or shortcode, including caption, media and visible metrics."
+    input:
+      queryParams:
+        target: {type: string, required: true, note: "Post ID, shortcode or full public HTTPS post URL", example: "https://www.instagram.com/p/DMpJKllMDN6/"}
+        max_age: {type: integer, required: false, min: 0, max: 300, default: 0, note: "Maximum cached age in seconds; 0 collects fresh", example: 0}
+        country: {type: string, required: false, note: "Two-letter collection exit country, not the post's audience", example: "US"}
+    test_request:
+      queryParams: {target: "https://www.instagram.com/p/DMpJKllMDN6/"}
+    price: {value: '6', currency: credit, per: 1, unit: call, note: "With include=comments, an additional 14 credits per 25 unique comments applies. Failed calls cost zero."}
+    docs_url: https://docs.vexqo.dev/instagram
+
+  - id: vexqo.shopify.product.detail
+    added: '2026-12-26'
+    capability: shopify.product.detail
+    people_data: true
+    scope: any_account
+    method: POST
+    path: /shopify
+    name: "Extract a Shopify product"
+    summary: "Extract a public Shopify product's price, variants, availability, media and store details from its URL."
+    input:
+      body:
+        url: {type: string, required: true, note: "Public product URL with a /products/{handle} path", example: "https://www.gymshark.com/products/gymshark-arrival-5-shorts-silhouette-grey-aw22"}
+    test_request:
+      body: {url: "https://www.gymshark.com/products/gymshark-arrival-5-shorts-silhouette-grey-aw22"}
+    price: {value: '2', currency: credit, per: 1, unit: call}
+    docs_url: https://docs.vexqo.dev/shopify
