@@ -117,7 +117,7 @@ endpoints:
         job_board: {type: array, items: {type: string}, required: true, note: "[\"linkedin\"] keeps LinkedIn postings only. Leave it out to search employers' own career pages too", example: ["linkedin"]}
         job_titles: {type: array, items: {type: string}, required: false, note: "OR'd. An unquoted entry needs every word in the title, in any order; wrap it in quotes for the exact phrase; prefix - to exclude", example: ["data engineer"]}
         keywords: {type: array, items: {type: string}, required: false, note: "ranked against description, skills and technologies; prefix - to exclude"}
-        geo_locations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}], any subset; each is geocoded, so a free-text place works in city alone ({city: 'New York, NY'}, {city: 'Texas'}). A city matches its metro area; a place that cannot be found, \"Remote\" included, is not filtered on: use location_types for remote", example: [{country: "United States"}]}
+        geo_locations: {type: array, items: {type: object}, required: false, note: "[{city, region, country}], any subset; each is geocoded, so a free-text place works in city alone ({city: 'New York, NY'}, {city: 'Texas'}). A city matches its metro area. A place that cannot be found matches no jobs; \"Remote\" is not a place and is ignored: use location_types for remote", example: [{country: "United States"}]}
         location_types: {type: array, items: {type: string}, required: false, note: "Remote, Hybrid or In-Person"}
         job_types: {type: array, items: {type: string}, required: false, note: "Full Time, Part Time, Contract or Internship"}
         company_name: {type: string, required: false, note: "one company's name, case ignored"}
