@@ -3767,6 +3767,29 @@ TRESTLEIQ = OAuthProvider(
     probe_cost_micro=15_000,
 )
 
+CHECKLEAKED_WHATSAPP = OAuthProvider(
+    service="checkleakedwhatsapp",
+    display_name="CheckLeaked WhatsApp",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your CheckLeaked WhatsApp API key",
+    token_header="x-rapidapi-key",
+    token_format="{secret}",
+    setup_url="https://whatsapp.checkleaked.cc/pricing",
+    setup_action_label="Get your CheckLeaked WhatsApp API key",
+    setup_steps=(
+        "Buy a direct API pack on the pricing page; the key arrives by email after payment.",
+        "Copy the key, which starts with wapi_, and paste it here.",
+    ),
+    setup_note="Only HTTP 200 answers use a request. The key check is free.",
+    auth_uri="", token_uri="", scopes={}, client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary="Check whether a phone number is on WhatsApp and read its public profile.",
+    base_url="https://whatsapp-proxy.checkleaked.cc",
+    docs_url="https://whatsapp-proxy.checkleaked.cc/docs",
+    probe_path="/api-key-stats",  # free; an invalid key gets a 404 here
+)
+
 HLRLOOKUP = OAuthProvider(
     service="hlrlookup",
     display_name="HLR Lookup",
@@ -5115,7 +5138,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, CHECKLEAKED_WHATSAPP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
