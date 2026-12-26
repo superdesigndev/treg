@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ..catalog.routing.paths import wall_page
+from ...page_text import wall_page
 from . import Answer, Request
 
 _FORMATS = ("markdown", "html", "images", "screenshot")

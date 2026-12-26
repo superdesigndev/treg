@@ -11,9 +11,9 @@ import SignInDialog from './components/SignInDialog.vue'
 const {
   catalog: CatalogPage, connections: ConnectionsPage, find: SearchPage, provider: ProviderPage, platform: PlatformPage, tools: ToolsPage,
   detail: DetailPage, secrets: SecretsPage, resources: TeamResourcesPage, orgs: TeamPage, activity: ActivityPage,
-  admin: AdminPage, start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
+  start: GettingStartedPage, referrals: ReferralsPage, hub: HubPage, run: HubRunPage, help: HelpPage,
 } = pages
-export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, AdminPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
+export default { ...controller, components: { ...controller.components, ...dialogs, TeamResourcesPage, CatalogPage, ConnectionsPage, ProviderPage, PlatformPage, ToolsPage, DetailPage, SecretsPage, TeamPage, ActivityPage, GettingStartedPage, ReferralsPage, HelpPage, SearchPage, HubPage, HubRunPage, SignedOutPage, BrandMark, PublicNavigation, LandingNavigation, DashboardNavigation, SignInDialog } }
 </script>
 
 <template>
@@ -55,6 +55,11 @@ export default { ...controller, components: { ...controller.components, ...dialo
           </span>
         </div>
 
+        <div v-if="balanceRefused && !publicCatalog" class="banner auth-warning" role="status" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <span>This team's balance is {{moneyGlance(Math.max(0,billing.balance_micro))}}, so {{billing.balance_micro>0?'calls that cost more than this':'paid calls'}} are refused. A card is saved, but auto top-up is off.</span>
+          <button v-if="!(view==='orgs' && orgTab==='billing')" class="btn sm primary" @click="orgTab='billing'; go('orgs')">Open Billing</button>
+        </div>
+
         <!-- CATALOG: every platform, by category -->
         <CatalogPage v-if="view==='catalog'" />
 
@@ -83,7 +88,6 @@ export default { ...controller, components: { ...controller.components, ...dialo
 
         <ActivityPage v-if="view==='activity'" />
 
-        <AdminPage v-if="view==='admin'" />
 
         <GettingStartedPage v-if="view==='start'" />
 
@@ -109,7 +113,12 @@ export default { ...controller, components: { ...controller.components, ...dialo
     <div v-if="keyConfirm" class="scrim" role="dialog" aria-modal="true" aria-labelledby="key-confirm-title" v-dialog="() => { keyConfirm=null }" @click.self="keyConfirm=null">
       <div class="modal" style="width:min(470px,94vw);padding:18px 20px">
         <h3 id="key-confirm-title" style="margin:0">{{keyConfirm.action==='rotate'?'Rotate':keyConfirm.action==='disable'?'Disable':keyConfirm.action==='revoke'?'Revoke':'Hide'}} “{{keyConfirm.key.name}}”?</h3>
-        <p v-if="keyConfirm.action==='rotate'" class="sub" style="margin:12px 0 0"><template v-if="keyConfirm.key.kind==='default_human'">This team's current Getting Started token will stop working immediately. The replacement will be shown next and remain revealable on Getting Started.</template><template v-else>The current key will stop working immediately. The replacement will be shown next so you can update every client using it.</template></p>
+        <p v-if="keyConfirm.action==='rotate'" class="sub" style="margin:12px 0 0">
+          <template v-if="keyConfirm.key.kind==='default_human' && keyConfirm.key.state==='disabled'">The replacement will stay disabled and hidden until a team admin enables it.</template>
+          <template v-else-if="keyConfirm.key.kind==='agent' && keyConfirm.key.state==='disabled'">The replacement will be active and shown once so you can update the agent.</template>
+          <template v-else-if="keyConfirm.key.kind==='default_human'">This team's current Getting Started token will stop working immediately. The replacement will be shown next and remain revealable on Getting Started.</template>
+          <template v-else>The current key will stop working immediately. The replacement will be shown next so you can update every client using it.</template>
+        </p>
         <p v-else-if="keyConfirm.action==='disable'" class="sub" style="margin:12px 0 0">Calls using this key will stop until you enable it again. Its value will not change.</p>
         <p v-else-if="keyConfirm.action==='revoke'" class="sub" style="margin:12px 0 0"><template v-if="keyConfirm.key.kind==='agent'">This removes the agent from the team and revokes all its keys. Historical Activity will remain available.</template><template v-else>This key will stop working permanently. Historical Activity will remain available.</template></p>
         <p v-else class="sub" style="margin:12px 0 0">This revoked key will disappear from the API Keys list. Historical Activity will remain available.</p>
@@ -236,6 +245,7 @@ export default { ...controller, components: { ...controller.components, ...dialo
   <!-- SIGN-IN MODAL - a SIBLING of both branches, so the public catalog (which renders the app
        shell, not the logged-out landing) can sign anyone in without navigating away. -->
   <FishVoiceDialog v-if="fishVoiceDialog" />
+  <SandboxDialog v-if="sandboxDialog" />
   <SignInDialog  />
 </div>
 </div>

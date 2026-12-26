@@ -7,7 +7,7 @@ import time
 import httpx
 
 from . import credential_cipher
-from .oauth_refresh import no_access_token_error, require_public_token_uri
+from .oauth_refresh import no_access_token_error, require_public_token_uri, require_success
 
 
 class HTTPXOAuthExchangePort:
@@ -33,7 +33,7 @@ class HTTPXOAuthExchangePort:
             data["client_secret"] = client_secret
         await require_public_token_uri(pending.token_uri)
         response = await self.client.post(pending.token_uri, data=data, **kwargs)
-        response.raise_for_status()
+        require_success(response)
         token = response.json()
         access = token.get("access_token")
         if not access:
@@ -68,13 +68,11 @@ class HTTPXOAuthExchangePort:
                 "access_token": blob["access_token"],
             },
         )
-        response.raise_for_status()
+        require_success(response)
         token = response.json()
         access = token.get("access_token")
         if not access:
-            raise ValueError(
-                f"Instagram long-lived exchange returned no access_token: {token}"
-            )
+            raise no_access_token_error(token)
         return {
             **blob,
             "access_token": access,

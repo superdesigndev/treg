@@ -18,6 +18,7 @@ compared. Its slices are identity variants (`email`, `linkedin_url`, `domain+ful
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 import re
 from typing import Any, Protocol, TypeVar
@@ -49,10 +50,11 @@ class RouteQualityReader(Protocol):
     async def get(self, capability: str) -> Snapshot | None: ...
 
 
-def parse(doc: Any) -> Snapshot:
+def parse(doc: Any, id_of: Callable[[str], str] = str) -> Snapshot:
     """The routing file the scorer publishes: `{"min_comparable": n, "slices": {slice: {endpoint_id:
     {decisive_rate, agreement, comparable}}}}`. Entries missing a number are left out, never guessed;
-    `min_comparable` is optional and clamped to [MIN_COMPARABLE_FLOOR, MIN_COMPARABLE]."""
+    `min_comparable` is optional and clamped to [MIN_COMPARABLE_FLOOR, MIN_COMPARABLE]. `id_of` maps
+    an id the file was scored under to the tool's id today."""
     out: Snapshot = {}
     try:
         bar = int(doc.get("min_comparable", MIN_COMPARABLE)) if isinstance(doc, dict) else MIN_COMPARABLE
@@ -70,7 +72,7 @@ def parse(doc: Any) -> Snapshot:
                 continue
             if not (0 <= q.decisive_rate <= 1 and 0 <= q.agreement <= 1 and q.comparable >= 0):
                 continue
-            out.setdefault(name, {})[str(endpoint_id)] = q
+            out.setdefault(name, {})[id_of(str(endpoint_id))] = q
     return out
 
 

@@ -1,8 +1,8 @@
 """Shared-key objects that outlive a call: a per-team label and a price the caller chooses.
 
 A provider can keep work running after a call (a page monitor, a schedule). On treg's one shared
-account, `team_label` keeps each team's objects under its own label, and `cost.quantity` lets a
-team buy a budget of a size it names, charged exactly once, settled at what was bought.
+account, `team_label` keeps each team's objects under its own label, and a `reserve.rows` count with
+`bill.cancelled: charged` lets a team buy a budget of a size it names, charged exactly once.
 """
 
 from __future__ import annotations
@@ -17,11 +17,25 @@ from treg.application.call import service as call_service
 from treg.application.call.types import ResolutionFailed, UpstreamResponse
 from treg.config import get_settings
 from treg.domain.catalog import store as catalog_store
+from treg.domain.catalog.schema import V2Row, served
 
 EP = "crawl4ai.test.budget"
-COST = {"type": "per_success", "value": 1, "currency": "credit", "per": 1, "unit": "credit",
-        "quantity": {"field": "body.credits", "max": 100_000, "applied": "added"}, "settle": "quantity",
-        "source": "docs", "confidence": "documented", "checked": "2026-10-19"}
+RULES = {
+    "price": {"value": "1", "currency": "credit", "unit": "credit"},
+    "provenance": {"source": "docs", "source_url": "https://example.com", "confidence": "documented",
+                   "checked": "2026-10-19"},
+    "reserve": {"rows": {"param": "body.credits", "max": 100_000}},
+    "miss": {"when": {"any": [{"path": "response.added", "op": "absent"},
+                              {"path": "response.added", "op": "equals", "value": False}]}},
+    "bill": {"cancelled": "charged"},
+}
+INPUT = {"pathParams": {"label": {"type": "string", "required": True}},
+         "body": {"credits": {"type": "integer", "required": True},
+                  "ref": {"type": "string", "required": True}}}
+
+
+def _rules(**over) -> dict:
+    return served(V2Row.model_validate({"id": EP, "method": "POST", "path": "/x", **RULES, **over}), INPUT)
 
 
 @pytest.fixture
@@ -34,10 +48,7 @@ def budget_row(monkeypatch):
     base = next(e for e in cat.by_id.values()
                 if e.get("provider") == "crawl4ai" and cat.platform_eligible(e))
     ep = {**base, "id": EP, "method": "POST", "path": "/monitors/agents/{label}/budget",
-          "input": {"pathParams": {"label": {"type": "string", "required": True}},
-                    "body": {"credits": {"type": "integer", "required": True},
-                             "ref": {"type": "string", "required": True}}},
-          "team_label": ["pathParams.label"], "cost": COST, "platform_request": None}
+          "input": INPUT, "team_label": ["pathParams.label"], "platform_request": None, **_rules()}
     monkeypatch.setitem(cat.by_id, EP, ep)
     yield ep
     get_settings.cache_clear()
@@ -168,7 +179,7 @@ async def test_a_strangers_alert_email_never_reaches_the_provider(
     monkeypatch.setattr(call_service, "relay", _relay(200, seen))
     cat = catalog_store.load()
     ep = {**budget_row, "id": "crawl4ai.test.watch", "path": "/monitors", "team_label": ["body.agent"],
-          "caller_email": ["body.notify.email"], "cost": {"type": "free", "value": 0, "currency": "USD", "unit": "call"},
+          "caller_email": ["body.notify.email"], **_rules(price={"value": "0"}, reserve=None),
           "input": {"body": {"agent": {"type": "string", "required": True},
                              "notify": {"type": "object", "properties": {"email": {"type": "string"}}}}}}
     monkeypatch.setitem(cat.by_id, "crawl4ai.test.watch", ep)
@@ -213,14 +224,15 @@ async def test_an_ordinary_call_cancelled_mid_relay_is_still_refunded(clients: A
         raise asyncio.CancelledError
 
     cat = catalog_store.load()
-    plain = {**budget_row, "cost": {**COST, "settle": None, "quantity": None, "type": "per_success"}}
-    plain["cost"] = {k: v for k, v in plain["cost"].items() if v is not None}
+    plain = {**budget_row, **_rules(bill={})}
     monkeypatch.setitem(cat.by_id, EP, plain)
     monkeypatch.setattr(call_service, "relay", cancelled)
     org_id, before = await _team(clients)
     with pytest.raises(asyncio.CancelledError):
         await clients.post(f"/call/{EP}?label={call_resolution.team_label(org_id)}", json={"credits": 1000, "ref": "p8"})
     assert (await _team(clients))[1] == before
+
+
 async def test_tool_details_tell_a_signed_in_team_its_own_values(clients: AsyncClient, budget_row, monkeypatch):
     """catalog detail adds `your_values` for a row's team_label and caller_email fields when the
     reader is a signed-in team, and nothing for an anonymous reader."""

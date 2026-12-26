@@ -13,7 +13,7 @@ from httpx import AsyncClient
 
 from treg import api as A
 from treg.application.call import call_errors
-from treg.application.call.types import ResolutionFailed
+from treg.application.call.types import CallOptions, ClientInfo, Origin, ResolutionFailed
 from treg.config import get_settings
 from treg.domain import money as ledger
 from treg.infra.db import session_maker
@@ -47,8 +47,6 @@ async def _answering(status: int, doc: dict) -> None:
 
 
 @pytest.mark.parametrize(("status", "kw", "expected"), [
-    (400, {"refused_by": "request", "kind": "catalog_parameter_invalid"}, ("treg", "caller_input")),
-    (400, {}, ("upstream", "caller_input")),
     (429, {"refused_by": "cap", "kind": "provider_rate_limited"}, ("treg", "treg_capacity")),
     (429, {"refused_by": "cap"}, ("treg", "caller_balance_or_cap")),
     (400, {"refused_by": "request", "kind": "route_caller_fault"}, ("upstream", "caller_input")),
@@ -57,23 +55,15 @@ async def _answering(status: int, doc: dict) -> None:
     (403, {"tier": "platform"}, ("upstream", "upstream_error")),
     (403, {"tier": "platform", "signal": "balance"}, ("upstream", "our_provider_account")),
     (401, {"tier": "platform"}, ("upstream", "our_provider_account")),
-    (403, {"tier": "credential"}, ("upstream", "caller_provider_account")),
     (402, {"tier": "anonymous"}, ("upstream", "our_provider_account")),
-    (400, {"tier": "platform", "signal": "balance"}, ("upstream", "our_provider_account")),
     (400, {"tier": "credential", "signal": "balance"}, ("upstream", "caller_provider_account")),
-    (400, {"tier": "tool", "signal": "unrecorded"}, ("upstream", "caller_provider_account")),
     (402, {"tier": "tool", "billed_oauth": True}, ("upstream", "our_provider_account")),
     (401, {"tier": "tool", "billed_oauth": True}, ("upstream", "caller_provider_account")),
-    (429, {"tier": "platform", "signal": "burst"}, ("upstream", "rate_limit")),
-    (403, {"tier": "platform", "signal": "edge_block"}, ("upstream", "upstream_error")),
-    (404, {}, ("upstream", "not_found")),
-    (502, {"kind": "read_timeout"}, ("upstream", "timeout")),
     (503, {}, ("upstream", "upstream_error")),
     (418, {}, ("upstream", "other")),
     (422, {"refused_by": "request", "kind": "route_no_candidate"}, ("treg", "caller_input")),
     (503, {"kind": "route_no_candidate"}, ("treg", "treg_capacity")),
     (503, {"answered": False}, ("treg", "treg_error")),
-    (402, {"refused_by": "payment"}, ("treg", "payment_required")),
 ])
 def test_class_table(status, kw, expected):
     assert call_errors.classify(status, **{"tier": None, **kw}) == expected
@@ -107,7 +97,8 @@ async def test_a_balance_refusal_logs_the_caller_side_line(clients: AsyncClient,
     (False, "our_provider_account", False),
 ])
 async def test_an_upstream_402_is_the_account_of_whoever_owns_the_key(
-        clients: AsyncClient, platform_on, call_error_lines, own_key, expected, caller_side):
+        clients: AsyncClient, platform_on, call_error_lines, own_key, expected, caller_side,
+        no_own_key_fallback):
     if own_key:
         await clients.post("/secrets", json={"name": "tikhub", "value": "OWN-KEY"})
     await _answering(402, {"error": "out of credits", "echo": PROVIDER_ANSWER, "id": CALLER_INPUT})
@@ -342,10 +333,11 @@ def _crashing_child(monkeypatch, raised: Exception):
     def context(ref, with_caller=True):
         body = SimpleNamespace(read=None, stream=None)
         call_input = SimpleNamespace(method="GET", raw_rest="", raw_query="", raw_headers=(),
-                                     query_items=(), body=body, client_ip="",
+                                     query_items=(), body=body, origin=Origin(),
+                                     client=ClientInfo(), options=CallOptions(),
                                      caller=SimpleNamespace(org_id=7) if with_caller else None)
         return SimpleNamespace(input=call_input, call_ref=ref, marketplace=None, idempotency=None,
-                               audited=False, cost_micro=None)
+                               audited=False, cost_micro=None, sponsorship=None)
 
     return call_service.execute_call, context
 

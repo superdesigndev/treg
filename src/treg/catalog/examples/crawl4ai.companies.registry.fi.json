@@ -1,0 +1,84 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1992,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "finland-company",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://avoindata.prh.fi/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": null,
+  "request_id": "req_b9307cd49ff16aa0",
+  "rows": [
+    {
+      "company_number": "0112038-9",
+      "name": "Nokia Oyj",
+      "legal_form": "Public limited company",
+      "status": "active",
+      "registered": "1896-12-19",
+      "closed": null,
+      "address": "Karakaari 7",
+      "city": "ESPOO",
+      "postal_code": "02610",
+      "country": "FI",
+      "industry_code": "70100",
+      "industry": "Activities of head offices",
+      "insolvency": [],
+      "website": "www.nokia.com",
+      "url": "https://tietopalvelu.ytj.fi/yritys/0112038-9",
+      "trade_register": "registered",
+      "parallel_names": [
+        "Nokia Abp",
+        "Nokia Corporation"
+      ],
+      "trade_names": [
+        "Nokia Networks",
+        "Nokia Matkapuhelimet",
+        "… 9 more item(s) truncated"
+      ],
+      "previous_names": [
+        "Oy Nokia Ab"
+      ],
+      "updated": "2026-11-10"
+    }
+  ],
+  "took_ms": 1994,
+  "tool": "finland-company",
+  "usage": {
+    "credits": 0.64
+  }
+}

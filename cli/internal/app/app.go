@@ -78,7 +78,7 @@ func status(err error, ran *cobra.Command, stderr io.Writer) int {
 	if ran != nil {
 		path = ran.CommandPath()
 	}
-	fmt.Fprintf(stderr, "treg: error: %v\nRun '%s --help' for usage.\n", err, path)
+	fmt.Fprintf(stderr, "treg: error: %v\nRun '%s --help' for usage, or 'treg --skill' for the current agent guide.\n", err, path)
 	return usageError
 }
 
@@ -115,7 +115,7 @@ var (
 // pythonOnly maps the Python CLI commands this binary lacks, and the programs `treg <program>`
 // runs there, to their telemetry name: a usage error names one of these, never what was typed.
 var pythonOnly = map[string]string{
-	"add": "add", "admin": "admin", "agents": "agents", "cli": "cli", "hub": "hub", "onboard": "onboard",
+	"add": "add", "agents": "agents", "cli": "cli", "hub": "hub", "onboard": "onboard",
 	"run": "run", "runs": "runs", "serve": "serve", "setup-local-run": "setup_local_run", "shell": "shell",
 	"with": "with",
 	"bun":  "with", "cargo": "with", "claude": "with", "codex": "with", "cursor": "with", "deno": "with",

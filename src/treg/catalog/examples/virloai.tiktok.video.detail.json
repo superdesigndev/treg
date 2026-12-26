@@ -1,0 +1,38 @@
+{
+  "data": {
+    "id": "7721813467463978271",
+    "platform": "tiktok",
+    "url": "https://www.tiktok.com/@khaby.lame/video/7721813467463978271",
+    "caption": "Yup… definitely getting fired. Possibly getting sued too#learnfromkhaby #comedy",
+    "hashtags": [
+      "learnfromkhaby",
+      "comedy"
+    ],
+    "published_at": "2026-12-21T17:40:09.000Z",
+    "duration_seconds": 27,
+    "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast8-p-0068-tx2/okQLkRBreKSyPFi37YxDPAEEV4EfAEAE0Q0EEW~tplv-tiktokx-origin.image?dr=9636&x-expires=1798189200&x-signature=zXUpzO7%2FBEwLZKnTydO8gX1o9lQ%3D&t=4d5b0474&ps=13740610&shp=81f88b70&shcp=43f4a2f9&idc=useast5",
+    "author": {
+      "id": "127905465618821121",
+      "handle": "khaby.lame",
+      "display_name": "Khabane lame",
+      "avatar_url": "https://p16-common-sign.tiktokcdn-us.com/tos-useast8-avt-0068-tx2/08987e23b94057953fd4f1738694bf5f~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=9640&refresh_token=9b8e1d7b&x-expires=1798189200&x-signature=CgMuDATEm5aLooUGL5AW5gP39eA%3D&t=4d5b0474&ps=13740610&shp=a5d48078&shcp=81f88b70&idc=useast5",
+      "verified": true
+    },
+    "stats": {
+      "views": 5500000,
+      "likes": 461700,
+      "comments": 6426,
+      "shares": 12100,
+      "saves": 19643
+    },
+    "sound": {
+      "id": "7721813481699232542",
+      "title": "original sound",
+      "artist": "Khabane lame"
+    },
+    "platform_data": {
+      "is_duet": false,
+      "is_stitch": false
+    }
+  }
+}

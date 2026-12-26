@@ -19,9 +19,7 @@ permissions:
 
 jobs:
   checks:
-    # The repository variable CI_LINUX_RUNNER names the runner label for the Linux jobs that run
-    # Python (checks, test-postgres, cli-go's Linux leg); unset, they run on GitHub's own runner.
-    runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -46,12 +44,11 @@ jobs:
       - name: Install dependencies
         if: steps.docs.outputs.only != 'true'
         run: uv sync --locked
-      - name: Verify pause context documentation
+      - name: Verify the docs/context index is regenerated
         if: steps.docs.outputs.only != 'true'
         run: |
-          python3 .agents/skills/tools-registry-context/scripts/build-map.py
-          git diff --exit-code -- docs/context/README.md .agents/skills/tools-registry-context/MAP.md
-          bash .agents/skills/tools-registry-context/scripts/drift.sh HEAD^..HEAD
+          python3 .agents/skills/tools-registry-context/scripts/build-index.py
+          git diff --exit-code -- docs/context/README.md
       - name: Enforce import boundaries
         if: steps.docs.outputs.only != 'true'
         run: uv run --locked lint-imports
@@ -79,10 +76,12 @@ jobs:
           tests/test_cli_account_flows.py
           tests/test_maintenance.py
           tests/test_alembic_baseline.py
+          tests/test_sqlite_wal.py
 
   test-postgres:
     # The whole suite on Postgres, production's database, split across machines. The background
-    # pool connects through a transaction-pooling PgBouncer, as in production.
+    # pool connects through a transaction-pooling PgBouncer, as in production. The repository
+    # variable CI_LINUX_RUNNER names its runner label; unset, it runs on GitHub's own runner.
     runs-on: ${{ vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
@@ -142,6 +141,9 @@ jobs:
         if: steps.docs.outputs.only != 'true'
         with:
           python-version: "3.13"
+          # "auto" turns the cache off on a self-hosted runner (CI_LINUX_RUNNER); without it every
+          # run rebuilds the packages that ship no wheel (quickjs: ~16 s).
+          enable-cache: true
       - uses: actions/setup-node@v4
         if: steps.docs.outputs.only != 'true'
         with:
@@ -155,18 +157,25 @@ jobs:
         if: steps.docs.outputs.only != 'true'
         run: uv sync --locked
       - name: Install disposable Redis test dependency
-        # A few tests start their own redis-server on a unix socket to stall it on purpose.
+        # A few tests start their own redis-server on a unix socket to stall it on purpose. The
+        # binary comes from the redis service container, not apt (whose index refresh alone takes
+        # longer than those tests); --version fails the step rather than letting them skip.
         if: steps.docs.outputs.only != 'true'
+        env:
+          REDIS_CONTAINER: ${{ job.services.redis.id }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y redis-server
+          sudo docker cp "$REDIS_CONTAINER:/usr/local/bin/redis-server" /usr/local/bin/redis-server
+          redis-server --version
       - name: Run tests
         # Each xdist worker gets its own database (treg_test_gw0, ...; see tests/conftest.py), so
         # reset_db() in one worker never empties another's tables. TREG_TEST_SHARD picks this
-        # machine's half (tests/conftest.py). -v + faulthandler locate a stall: the fault handler
-        # dumps every thread's stack after 300s of one test.
+        # machine's half (tests/conftest.py). worksteal lets an idle worker take tests queued on a
+        # busy one, so a few slow tests at the end do not hold the shard. -v + faulthandler locate
+        # a stall: the fault handler dumps every thread's stack after 300s of one test.
         if: steps.docs.outputs.only != 'true'
-        run: uv run --frozen --with pytest-xdist python -m pytest -n auto -v -o faulthandler_timeout=300
+        run: >-
+          uv run --frozen --with pytest-xdist python -m pytest -n auto --dist worksteal -v
+          -o faulthandler_timeout=300
       - name: Dump Postgres activity on failure
         # Shows the database's view of a hang: every session, its state (idle in transaction = a
         # leaked or blocked one), what it waits on, and ungranted locks with their holders' queries.
@@ -195,9 +204,8 @@ jobs:
 
   cli-go:
     # The binary CLI: vet and unit tests on every platform it ships for, then the parity suite that
-    # runs it beside the Python CLI against a real local registry. The matrix value stays the job's
-    # name, so the required check keeps its name whichever runner the Linux leg lands on.
-    runs-on: ${{ matrix.os == 'ubuntu-latest' && vars.CI_LINUX_RUNNER || matrix.os }}
+    # runs it beside the Python CLI against a real local registry.
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -320,3 +328,26 @@ jobs:
               assert not [member.name for member in source.getmembers()
                           if member.name.endswith('.mp4')]
           PYCODE
+
+  sdks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: packages/sdk-ts/package-lock.json
+      - name: TypeScript SDK
+        working-directory: packages/sdk-ts
+        run: npm ci && npm test
+      - name: Python SDK (oldest and newest supported Python)
+        working-directory: packages/sdk-python
+        run: |
+          for py in 3.9 3.13; do
+            uv run --python "$py" --isolated --with-editable . --with pytest --with pytest-asyncio pytest -q tests
+          done

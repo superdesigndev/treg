@@ -40,7 +40,7 @@ opts out.
 |---|---|
 | `id` | `<service>.` + the capability: `acmeseo.web.backlinks.summary`; when two endpoints share a capability, the second adds a short suffix that names the difference (`.bulk`, `.preview`, `.by_domain`) |
 | `capability` | from `capabilities.yaml`, or one proposed in this file |
-| `platform` | what the data is about (`web`, `people`, `amazon`), usually the capability's first part |
+| `platform` | only on an endpoint without a `capability`: what the data is about (`web`, `people`, `amazon`). With one, it is the capability's first part and is not written |
 | `scope` | `any_account` (data about anything) or `own_account` (the caller's own account; never served on treg's key) |
 | `method`, `path` | `path` relative to `base_url`; keep a trailing slash the API redirects to |
 | `name`, `summary`, `note` | see "`summary` and `note`" |
@@ -50,6 +50,8 @@ opts out.
 | `reserve`, `settle`, `bill`, `miss`, `expect`, `error` | below, when needed |
 | `docs_url` | the endpoint's docs page, or the docs root when there is none |
 | `domain` | optional grouping, one the catalog already uses: `contacts`, `companies`, `search`, `jobs`, `extract`, `account` |
+| `people_data` | `true` when the tool takes or returns a real person's data (email, phone, LinkedIn, profile), `false` when it does not; a row value wins over its capability's. Which rows must decide: `docs/context/architecture/catalog-schema.md`. Not a price key. A new capability sets `proposed_people_data: {<id>: true}` |
+| `linkedin: true` (on a parameter) | the parameter can take a LinkedIn profile as a bare handle or slug on a row whose platform is not `linkedin`; the opt-out check then reads its value as LinkedIn. See `docs/context/architecture/catalog-schema.md` |
 | `kind` | optional: `account` for an endpoint about the caller's own account, `utility` for a helper (a count, a status check) |
 | `added` | written by `scripts/catalog_added.py`, never by hand |
 

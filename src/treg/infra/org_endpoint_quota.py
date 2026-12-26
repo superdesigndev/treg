@@ -7,6 +7,7 @@ from time import monotonic
 from typing import Literal
 
 from ..config import get_settings
+from ..domain.catalog import store as catalog_store
 
 KEY = "treg:org-endpoint-quota:v1"
 _TIMEOUT_S = 1.0
@@ -85,6 +86,9 @@ class RedisQuotaStore:
                     or not _ENDPOINT.fullmatch(endpoint_id)):
                 return "unavailable", (org_id, endpoint_id)
         unique = tuple(dict.fromkeys(targets))
+        # A rule keeps the id it was set under, so a renamed tool is held to those of all its ids.
+        cat = catalog_store.load()
+        rules = [(target, name) for target in unique for name in cat.recorded_as(target[1:])]
         probe = self._retry_at is not None
         if probe:
             if monotonic() < self._retry_at or self._probing:
@@ -93,7 +97,7 @@ class RedisQuotaStore:
         try:
             async with asyncio.timeout(_TIMEOUT_S):
                 result = await self._client.eval(
-                    _ADMIT, 1, KEY, *(f"rule:{org}:{endpoint}" for org, endpoint in unique))
+                    _ADMIT, 1, KEY, *(f"rule:{org}:{name}" for (org, _), name in rules))
         except Exception as exc:  # noqa: BLE001 - never retry a possible increment
             if isinstance(exc, self._transport_errors):
                 self._retry_at = monotonic() + _COOLDOWN_S
@@ -109,9 +113,9 @@ class RedisQuotaStore:
             return "allowed", None
         if (isinstance(result, list) and len(result) == 2
                 and type(result[0]) is int and result[0] in (1, 2)
-                and type(result[1]) is int and 1 <= result[1] <= len(unique)):
+                and type(result[1]) is int and 1 <= result[1] <= len(rules)):
             return ("exceeded" if result[0] == 1 else "unavailable",
-                    unique[result[1] - 1])
+                    rules[result[1] - 1][0])
         return "unavailable", unique[0]
 
     async def aclose(self) -> None:

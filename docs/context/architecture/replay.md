@@ -39,10 +39,11 @@ the path that still calls it:
 | `call.resolve.price_call` | `_resolve_marketplace_call` | the estimate, per-row and per-credit units, the frozen settlement basis, the request evidence |
 | `call.settle.decide_settle` | `_platform_settle`, everything before the ledger | billable, reason, observed, raw actual (after the repeat price and the routed-child free rule), charged after margin |
 | `call.settle.rejected_submission_charge_micro` | the call use case's rejected submission branch | provider-reported or catalog-declared charge for a 2xx answer that started no trackable task |
+| `call.settle.answered_submission_charge_micro` | the call use case's ordinary settle branch | the catalog-declared charge for a 2xx whose provider started no job (`answered_on_submission`), else none |
 | `call.route.child_outcome` | the routed child loop in `_run_routed` | `declared_miss`, `not_found`, `rejected`, `error`, `adapter_error`, `miss` (with its reasons) or `hit` (with its rows) |
 | `call.service.submission_state` | the call use case, before settling | whether a `when: terminal` 2xx is a pending task, and why one is not an accepted submission |
 | `asynctasks.terminal_judgement` | `_finish_terminal` | the hit and verdict word a terminal outcome records |
-| `call.cost.settle_terminal` | the worker's `_finish` | what a `success` or `billed_failure` terminal answer settles at, by the frozen basis or a v2 row's frozen terms |
+| `call.cost.settle_terminal` | the worker's `_finish` | what a `success` or `billed_failure` terminal answer settles at, by the row's frozen terms |
 
 The engine itself only mirrors the call site's arguments (including the
 `provider_failed_<status>` reason) and composes the existing pure functions below.
@@ -52,7 +53,7 @@ The engine itself only mirrors the call site's arguments (including the
 One output record per input, grouped as `reserve`, `settle`, `outcome`, `adapter`, `routing`,
 `stats` and `async` (`engine.py`), each from the production function that decides it.
 Every call is replayed as a call on treg's own key (`tier: platform`), with the settings of the
-process running it and a v2 row's frozen cost terms as the call site carries them; a v2 row with
+process running it and the row's frozen cost terms as the call site carries them; a row with
 no rate for its credit or meter is refused there as treg's key refuses it. A step that
 cannot apply is `null`; a step that raises reports only the
 exception's type and typed kind, never its message, which may quote the body. An accepted async
@@ -87,7 +88,7 @@ or IP.
 `fixtures` writes a corpus from the checkout's own catalog, for every priced endpoint (a positive
 price, a request table or a usage meter; routed parents excluded): the committed example answer,
 an answer the adapter judges a miss (the example blanked along the adapter's own miss paths, or a
-v2 row's `miss` rule paths), the declared miss status, a 2xx error envelope, a 400 and a 500, and
+row's `miss` rule paths), the declared miss status, a 2xx error envelope, a 400 and a 500, and
 for an async endpoint terminal success, failure and billed-failure documents. Requests come from `test_request`, so a record's
 request fidelity is `reconstructed` and its response carries no headers. Nothing in it is
 customer data, and it is generated, never committed.
@@ -163,14 +164,21 @@ When a pull request changes loader, schema or validator source (anything under
 workflow), the same job also dumps the base checkout's catalog (`scripts/catalog_dump.py`: every
 field of the loaded `Catalog` and each row's cost view, sorted keys; a dataclass field at its
 default is left out, so adding a field nobody sets yet is not a difference) with the base's code and with
-the merge result's code (`--catalog`) and fails on any byte difference, naming the first differing
+the merge result's code (`--catalog`, which also reads that checkout's violation list) and fails on any byte difference, naming the first differing
 path ([catalog-schema](catalog-schema.md)). A pull request that also rewrites rows is held to that
 on its code alone; the replay judges the rows. A pull request that means to change how existing
 rows are served declares the dotted paths it changes in a fenced `dump-declared` block of its body,
 one glob per line with an optional `#` reason (`by_id.*.note`); the report names each glob and how
 many differences it covered, and any other difference still fails. A pure catalog data pull request
-skips it. The replay diff still runs and reports
-when the dump check fails.
+skips it. The replay diff still runs and reports when a catalog check fails.
+
+Changes to catalog data, the loader, routing, CLI views, call pricing, the dump script or the
+workflow also run `scripts/catalog_dump.py --views` on each checkout's own catalog. It compares
+quotes, platform eligibility, CLI prices and tables, route costs and miss charges for every base
+id. New ids pass. Declare changed fields and removed ids in a fenced `views-declared` block, one
+glob per line as above (`views.demo.*.cost_usd` or `views.demo.retired`). A new child can still
+change an existing route's view. Use `--views --compare BASE.json CANDIDATE.json --declared-in PR_BODY.md`
+to check locally.
 
 A base without the engine skips the comparison. The ordinary test suite also replays the whole
 fixture corpus, so a seam that starts raising fails every pull request, not only those that differ.

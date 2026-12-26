@@ -1,0 +1,21 @@
+{
+  "status": "success",
+  "msg": "success",
+  "data": {
+    "id": "4398626122",
+    "userName": "OpenAI",
+    "name": "OpenAI",
+    "profilePicture": "https://pbs.twimg.com/profile_images/1885410181409820672/ztsaR0JW_400x400.jpg",
+    "createdAt": "2015-12-06T22:51:08.000000Z",
+    "isVerified": false,
+    "isBlueVerified": true,
+    "isIdentityVerified": false,
+    "verifiedSince": "2017-10-05T07:26:27.580Z",
+    "accountBasedIn": "United States",
+    "createdVia": "Web",
+    "usernameChanges": {
+      "count": 4,
+      "lastChangedAt": "2016-05-14T00:22:47.057Z"
+    }
+  }
+}

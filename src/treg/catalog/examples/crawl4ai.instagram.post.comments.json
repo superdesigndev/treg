@@ -1,0 +1,74 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3602,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: instagram-comments: Cexample0001 · 20 comments · 1 fetch(es) · logged_out"
+      ]
+    },
+    "recipe": "instagram-comments",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://www.instagram.com/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 3
+  },
+  "next_cursor": "c1.example-next-page-token",
+  "request_id": "req_…",
+  "took_ms": 3604,
+  "tool": "instagram-comments",
+  "usage": {
+    "credits": 0.7
+  },
+  "rows": [
+    {
+      "author": "[redacted]",
+      "author_verified": false,
+      "created_at": "2026-01-02T10:00:00Z",
+      "id": "10000000000000001",
+      "likes": 3,
+      "replies": null,
+      "text": "An example comment.",
+      "url": "https://www.instagram.com/p/Cexample0001/"
+    },
+    {
+      "author": "[redacted]",
+      "author_verified": false,
+      "created_at": "2026-01-01T09:00:00Z",
+      "id": "10000000000000002",
+      "likes": 0,
+      "replies": null,
+      "text": "Another example comment.",
+      "url": "https://www.instagram.com/p/Cexample0001/"
+    }
+  ]
+}

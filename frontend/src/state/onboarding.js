@@ -1,7 +1,15 @@
 import { storageGet, storageRemove } from './storage.js'
 
+// The example Getting started offers in the browser: one flat-priced read with its request filled in.
+export const FIRST_CALL_TOOL='tikhub.tiktok.user.profile'
+
 // About five minutes of watching per round.
 const FIRST_CALL_PAUSE_MS=4000, FIRST_CALL_TRIES=75
+
+function canPollFirstCall(vm){
+  return vm.view==='start' && vm.sessionMode && vm.activeOrgId
+    && !(vm.startProgress?.org_id===vm.activeOrgId && vm.startProgress.first_call)
+}
 
 export default {
 maybeOnboard(){  // first-run: a brand-new user with no team yet gets one made for them (autoTeam)
@@ -28,6 +36,8 @@ async autoTeam(){ if(this.firstTeam.busy) return; this.firstTeam.busy=true; this
         // cross-device and modeled attribution; secondary in the account, so it never double counts.
         try{ if(typeof window.tregSignupConversion==='function') window.tregSignupConversion(o.org_id||o.org); }catch(e){}
         this.firstTeam.name=o.name;
+        this.welcome.campaignMicro=o.campaign_credit_micro||0;
+        if(o.signup_credit) this.signupCredit=o.signup_credit;
         this.welcome.step=1; this.welcome.on=true; }  // the team exists: pick your agent → setup line → a first prompt
       catch(e){ this.firstTeam.err='Could not create your team: '+(e.detail||e.status)+'.'; }
       finally{ this.firstTeam.busy=false; } },
@@ -81,22 +91,37 @@ agentIcon(icon){ if(icon.startsWith('/')) return icon;  // bundled under /logos 
     agentIconInv(icon){ if(icon.startsWith('/')) return icon;
       return 'https://unpkg.com/@lobehub/icons-static-png@latest/'+(this.theme==='dark'?'light':'dark')+'/'+icon+'.png'; },
 async copyStart(text, tag){
+      const live=this.ticket('startCopy');
       this.startCopyError=''; this.startCopied='';
       try {
         await navigator.clipboard.writeText(text);
+        if(!live()) return;
         this.startCopied=tag;
-        setTimeout(()=>{ if(this.startCopied===tag) this.startCopied=''; },1400);
+        setTimeout(()=>{ if(live()) this.startCopied=''; },1400);
       } catch(_) {
+        if(!live()) return;
         this.startCopyError='Could not copy. Select the text and copy it manually. For an API key, choose Show key first.';
       }
     },
+async openFirstCall(){ if(this.firstCallBusy) return; this.firstCallBusy=true; this.firstCallErr='';
+      const org=this.activeOrgId;
+      try{ const d=await this.api('/catalog/endpoints/'+FIRST_CALL_TOOL);
+        if(this.view!=='start' || this.activeOrgId!==org) return;
+        this.openEpTry(d.endpoint||d); this.epTryTab='manual'; this.epTryFirst=true;
+        this.track('onboarding_first_call_opened',{from:'start'}); }
+      catch(e){ this.firstCallErr=e.status===404 ? 'This server does not offer the example.' : 'The example could not be opened. Try again.'; }
+      finally{ this.firstCallBusy=false; } },
 // Getting started watches for the team's first sign of life: one GET /orgs/{id}/first-call now, then
 // one per pause until a first call shows, bounded, the next pause only after the last read settles.
 // Leaving the page or switching teams cancels it; copying the setup line starts a fresh round.
+resumeFirstCallPoll(){
+      if(document.hidden || this.startWatching || !canPollFirstCall(this)
+        || this.elements.firstCallPollBlockedOrg===this.activeOrgId) return;
+      this.pollFirstCall(); },
 pollFirstCall(){ this.stopFirstCallPoll();
+      this.elements.firstCallPollBlockedOrg=null;
+      if(!canPollFirstCall(this)) return;
       const orgId=this.activeOrgId;
-      if(this.view!=='start' || !this.sessionMode || !orgId) return;
-      if(this.startProgress && this.startProgress.org_id===orgId && this.startProgress.first_call) return;
       const poll={controller:new AbortController(), timer:null};
       this.elements.firstCallPoll=poll; this.startWatching=true;
       const live=()=>this.elements.firstCallPoll===poll && !poll.controller.signal.aborted
@@ -112,7 +137,10 @@ pollFirstCall(){ this.stopFirstCallPoll();
           if(s.first_call){ this.stopFirstCallPoll(); return; }
         }catch(e){
           if(!live()) return;
-          if([401,403,404].includes(e.status)){ this.stopFirstCallPoll(); return; }
+          if([401,403,404].includes(e.status)){
+            this.elements.firstCallPollBlockedOrg=orgId;
+            this.stopFirstCallPoll(); return;
+          }
         }
         if(live() && tries<FIRST_CALL_TRIES) poll.timer=setTimeout(tick,FIRST_CALL_PAUSE_MS);
         else if(this.elements.firstCallPoll===poll) this.stopFirstCallPoll();

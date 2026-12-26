@@ -12,6 +12,7 @@ import pytest
 from httpx import AsyncClient
 from sqlmodel import select
 
+from conftest import auth_digest
 from treg import crypto
 from treg import oauth_providers
 from treg.application import connect as connect_use_cases
@@ -31,15 +32,6 @@ def instagram_apps(monkeypatch):
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
-
-
-def test_legacy_instagram_grants_keep_the_facebook_page_profile():
-    assert oauth_providers.INSTAGRAM.authorization_method_name("") == "facebook-page"
-    profile = oauth_providers.INSTAGRAM.profile_for_authorization("")
-    parsed = urlsplit(profile.base_url)
-    assert parsed.scheme == "https"
-    assert parsed.hostname == "graph.facebook.com"
-    assert profile.call_token_field == "page_access_token"
 
 
 def test_legacy_grant_inference_uses_provider_metadata(monkeypatch):
@@ -182,7 +174,7 @@ async def test_catalog_call_selects_instagram_grant_when_facebook_shares_the_hos
     )
     assert selected.status_code == 200, selected.text
     response = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT", "platform": "instagram"},
     )
     assert response.status_code == 200, response.text
@@ -228,16 +220,16 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     assert selected.status_code == 200, selected.text
 
     direct = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"ig_user_id": "17841400000000000"},
         headers={"X-Treg-Authorization-Method": "instagram-login"},
     )
     assert direct.status_code == 200, direct.text
     assert direct.json()["raw_path"] == "/v25.0/17841400000000000/conversations"
-    assert direct.json()["auth"] == "Bearer IG-LONG-TOKEN"
+    assert direct.json()["auth_sha256"] == auth_digest("Bearer IG-LONG-TOKEN")
 
     page_call = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT", "platform": "instagram"},
         headers={"X-Treg-Authorization-Method": "facebook-page"},
     )
@@ -245,7 +237,7 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
     assert page_call.json()["data"][0]["page_id"] == "PAGE-DIRECT"
 
     missing_platform = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"page_id": "PAGE-DIRECT"},
         headers={"X-Treg-Authorization-Method": "facebook-page"},
     )
@@ -256,19 +248,27 @@ async def test_catalog_call_explicitly_selects_each_instagram_authorization(
 async def test_access_dry_run_reports_each_instagram_grant_independently(
     clients: AsyncClient, instagram_apps,
 ):
-    await _complete(clients, {"provider": "instagram", "capability": "page-messages"})
+    connected = await _complete(clients, {"provider": "instagram", "capability": "page-messages"})
 
     direct = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
+        "/catalog/endpoints/instagram.user-messages/access",
         params={"authorization_method": "instagram-login"},
     )
     assert direct.status_code == 200, direct.text
     assert direct.json()["tier"] == "none"
 
-    page = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
-        params={"authorization_method": "facebook-page"},
+    path = "/catalog/endpoints/instagram.user-messages/access"
+    params = {"authorization_method": "facebook-page"}
+    pending = await clients.get(path, params=params)
+    assert pending.status_code == 200, pending.text
+    assert pending.json()["tier"] == "none"
+
+    selected = await clients.post(
+        f"/connections/{connected['secret_id']}/resource",
+        json={"resource_ref": "IG-DIRECT", "resource_name": "direct_ig"},
     )
+    assert selected.status_code == 200, selected.text
+    page = await clients.get(path, params=params)
     assert page.status_code == 200, page.text
     assert page.json()["tier"] in {"tool", "credential"}
     assert page.json()["authorization_method"] == "facebook-page"
@@ -279,7 +279,7 @@ async def test_page_core_grant_guides_message_calls_to_the_message_upgrade(
 ):
     await _complete(clients, {"provider": "instagram", "capability": "page-tools"})
     response = await clients.get(
-        "/catalog/endpoints/instagram.x.user-messages/access",
+        "/catalog/endpoints/instagram.user-messages/access",
         params={"authorization_method": "facebook-page"},
     )
     assert response.status_code == 200, response.text
@@ -295,7 +295,7 @@ async def test_instagram_method_rejects_the_other_methods_identifier(
 ):
     await _complete(clients, {"provider": "instagram", "capability": "manage"})
     response = await clients.get(
-        "/call/instagram.x.user-messages",
+        "/call/instagram.user-messages",
         params={"ig_user_id": "17841400000000000", "page_id": "PAGE-DIRECT"},
         headers={"X-Treg-Authorization-Method": "instagram-login"},
     )
@@ -417,7 +417,7 @@ async def test_direct_connection_does_not_satisfy_a_page_only_tool(
     clients: AsyncClient, instagram_apps,
 ):
     await _complete(clients, {"provider": "instagram", "capability": "manage"})
-    response = await clients.get("/call/instagram.x.hashtag-search")
+    response = await clients.get("/call/instagram.hashtag-search")
     assert response.status_code == 428, response.text
     detail = response.json()["detail"]
     assert detail["error"] == "authorization_missing"

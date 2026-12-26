@@ -136,8 +136,18 @@ func Compact(v any) []byte {
 }
 
 // Pretty is v as JSON indented by two spaces, as the CLI writes a file or prints a value.
-func Pretty(v any) string {
-	data, _ := json.Marshal(v, marshal, jsontext.Multiline(true), jsontext.WithIndent("  "))
+func Pretty(v any) string { return Indented(v, "  ") }
+
+// Indented is v as JSON with each level indented by unit.
+func Indented(v any, unit string) string {
+	data, _ := json.Marshal(v, marshal, jsontext.Multiline(true), jsontext.WithIndent(unit))
+	return string(data)
+}
+
+// Spaced is v as JSON on one line with a space after each colon and comma, as Python's json.dumps
+// writes it by default.
+func Spaced(v any) string {
+	data, _ := json.Marshal(v, marshal, jsontext.SpaceAfterColon(true), jsontext.SpaceAfterComma(true))
 	return string(data)
 }
 

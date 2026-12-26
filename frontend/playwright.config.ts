@@ -26,7 +26,9 @@ export default defineConfig({
   },
   webServer: {
     command: 'bash ../scripts/frontend-e2e-server.sh',
-    url: `${origin}/meta`,
+    // Ready once the catalog is parsed: its first load blocks the server for seconds, which would
+    // otherwise land inside the first spec's assertion timeouts.
+    url: `${origin}/catalog/platforms`,
     reuseExistingServer: false,
     timeout: 90000,
     stdout: 'pipe',

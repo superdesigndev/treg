@@ -1,0 +1,100 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1510,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: bluesky-search: 100 posts read · 8 left out: their accounts ask not to be shown to logged-out visitors"
+      ]
+    },
+    "recipe": "bluesky-search",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.bsky.app/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 2
+  },
+  "next_cursor": "c1.sin.AcbXUYKy3yNTLImSOYvaPNVp6oZxOzb0hFsob_UgHVX9_LguktbkPsj_wV2xfCyUu-M2cCGND1Fjr33_F5fabEZcfe8M7ddfWk8iv2sEQ0cUU-PEUsQj8gFLwvvg6ZNVQGAcIj16PNl1eJ5ADoYswmEoY9RO49JkuLeyy06xL7svqeUxbTJj4Jq9OWbbcK2Yr04EFDVcB_qd1BxOV16eD4oJW-w-f2bAWSI_Mc4e8ed6WJNH4-8jY4g",
+  "request_id": "req_41abf59eb54947a6",
+  "rows": [
+    {
+      "id": "at://did:plc:exampleauthor0000000000/app.bsky.feed.post/3n5entgoped2h",
+      "url": "https://bsky.app/profile/example.bsky.social/post/3n5entgoped2h",
+      "text": "For the open source ones, definately more could be put into refining them rather than making another. There's always a reason for another one, and we have a few established technologies whose names start with \"YA\" for \"Yet Another\" that turned out to be really good or at least popular, like YAML.",
+      "posted": "2026-12-23T22:52:41Z",
+      "likes": 0,
+      "reposts": 0,
+      "replies": 1,
+      "quotes": 0,
+      "languages": [
+        "en"
+      ],
+      "links": [],
+      "images": [],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": "https://bsky.app/profile/did:plc:exampleauthor0000000000/post/3n5entgopec2h",
+      "author": "example.bsky.social",
+      "author_name": "Example Author",
+      "author_id": "did:plc:exampleauthor0000000000",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:exampleauthor0000000000/example"
+    },
+    {
+      "id": "at://did:plc:exampleauthor0000000000/app.bsky.feed.post/3n5entgopec2h",
+      "url": "https://bsky.app/profile/example.bsky.social/post/3n5entgopec2h",
+      "text": "Reinventing the wheel is definately an issue, like you mentioned. I don't think it's entirely bad.\n\nA problem is that we're not allowed to improve on closed-source wheels, and even open-source often has copyleft that gets in the way when you have to prove you didn't copy the \"mostly\" open source.",
+      "posted": "2026-12-23T22:52:41Z",
+      "likes": 0,
+      "reposts": 0,
+      "replies": 1,
+      "quotes": 0,
+      "languages": [
+        "en"
+      ],
+      "links": [],
+      "images": [],
+      "video": null,
+      "quoted_url": null,
+      "reply_to_url": "https://bsky.app/profile/did:plc:exampleauthor0000000000/post/3n5entgoof22h",
+      "author": "example.bsky.social",
+      "author_name": "Example Author",
+      "author_id": "did:plc:exampleauthor0000000000",
+      "author_avatar": "https://cdn.bsky.app/img/avatar/plain/did:plc:exampleauthor0000000000/example"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1512,
+  "tool": "bluesky-search",
+  "usage": {
+    "credits": 0.65
+  }
+}

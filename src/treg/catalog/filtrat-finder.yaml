@@ -12,14 +12,13 @@ source:
   openapi: https://filtrat.io/openapi.json
   curated: '2026-11-10'
 pricing_url: https://filtrat.io/v1/credits/rate-card
-limits: "On treg's finder key: 110 searches a minute (a request over that waits up to 10 s, then 429 with Retry-After) and at most 20 in progress (503 SERVER_BUSY with Retry-After past that). Every search answers within 15 seconds; one still running then answers not_found, free. Other keys: 200 a minute. Company pages have their own allowance on the same key: 600 a minute and 20 in progress; a page read stops after 10 seconds and answers not_found, free."
+limits: "On treg's finder key: 400 searches a minute (a request over that waits up to 10 s, then 429 with Retry-After) and a limited number in progress (503 SERVER_BUSY with Retry-After past that). Every search answers within 15 seconds; one still running then answers not_found, free. Other keys: 200 a minute. Company pages have their own allowance on the same key: 600 a minute and 20 in progress; a page read stops after 10 seconds and answers not_found, free."
 cache: forbidden
 endpoints:
   - id: filtrat-finder.people.email.find
     added: '2026-11-10'
     domain: people
     capability: people.email.find
-    platform: people
     scope: any_account
     method: POST
     path: /finder/search
@@ -39,20 +38,23 @@ endpoints:
         resolve_catchall: {type: boolean, required: true, enum: [true], example: true, note: "Fixed to true on this tool."}
       note: "status found or not_found (free). A found address is confirmed, including on a catch-all domain; one that can't be confirmed comes back not_found, free. Found costs 25 credits when the address needed catch-all resolution and 20 when it didn't; credits_used says which."
     test_request: {body: {first_name: Jane, last_name: Doe, domain: example.com, resolve_catchall: true}}
-    cost:
-      type: per_success
-      value: 25
+    price:
+      value: '25'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 25, note: "Twenty-five credits is the most a find with catch-all resolution costs."}
+      note: credits_used settles the call. A find that needed catch-all resolution reduced the balance by 25 credits; the same person found again without needing it reduced it by 20. Misses are free. Twenty-five credits is the most a find with catch-all resolution costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-11-10'
       confidence: verified
-      note: "credits_used settles the call. A find that needed catch-all resolution reduced the balance by 25 credits; the same person found again without needing it reduced it by 20. Misses are free."
+    settle: {usage: {unit: credit, path: response.credits_used}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.found_email, op: absent}
+    miss: {when: {path: response.found_email, op: absent}}
     verified: '2026-11-11'
     example_response: examples/filtrat-finder.people.email.find.json
     docs_url: https://filtrat.io/v1/docs
@@ -60,7 +62,6 @@ endpoints:
     added: '2026-11-13'
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: POST
     path: /company/linkedin-page
@@ -76,20 +77,23 @@ endpoints:
         mode: {type: string, required: true, enum: [json], example: json, note: "Fixed to json on this tool."}
       note: "status found or not_found (free). Fields LinkedIn doesn't show for a company come back null. The page is read live, about 4-6 s (at most 10 s, then not_found, free); the same page again within 30 days answers at once, free."
     test_request: {body: {url: "https://www.linkedin.com/company/stripe", mode: json}}
-    cost:
-      type: per_success
-      value: 12
+    price:
+      value: '12'
       currency: credit
       per: 1
       unit: result
-      settle: usage
-      usage: {path: credits_used, unit: credit}
-      fallback: {value: 12, note: "Twelve credits is what a company page found costs."}
+      note: credits_used settles the call. A page found reduced the balance by 12 credits; not_found and a repeat of the same page within 30 days report 0. Twelve credits is what a company page found costs.
+    provenance:
       source: observed
       source_url: https://filtrat.io/v1/credits/rate-card
       checked: '2026-11-11'
       confidence: verified
-      note: "credits_used settles the call. A page found reduced the balance by 12 credits; not_found and a repeat of the same page within 30 days report 0."
+    settle: {usage: {unit: credit, path: response.credits_used}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.status, op: absent}
+    miss: {plugin: filtrat_finder.not_found}
     verified: '2026-11-11'
     example_response: examples/filtrat-finder.companies.enrich.json
     docs_url: https://filtrat.io/v1/docs
