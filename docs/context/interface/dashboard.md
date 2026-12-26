@@ -174,7 +174,8 @@ Admins also see the team's "No API key" total (`NO_KEY` in `state/constants.js`)
 
 ## Platform shelf, comparison, drawer, find
 
-- A shelf ranks by 30-day observed calls; with no counts yet it says Featured, not Most used. A
+- A shelf ranks by the server's `usage_rank` (30-day calls), a comparison by its most used provider;
+  with no rank yet it says Featured, not Most used. A
   compared job's card carries its short title (`capability_titles`, [catalog](../architecture/catalog.md)).
 - A comparison leads with Auto-route when a routed tool exists; its counts are shown in bands, never exact.
 - The tool drawer is not modal; its primary button is the agent's next step (`drawerNext`).

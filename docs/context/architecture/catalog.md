@@ -928,6 +928,10 @@ endpoint, on `/catalog/endpoints/{id}` for the endpoint **and every sibling**, b
 where the choice is made. Endpoint detail lists the routed sibling first, then siblings callable on
 treg's key with approved hub tools, then siblings that need another credential.
 
+Call counts leave the server only as bands (`stats.banded`), on every open answer and page: exact ones,
+summed over the catalog, are the registry's whole traffic. Rank and weight on the exact observation
+first; a client that orders by use reads `usage_rank`.
+
 `TREG_ROUTE_PROVIDER_SAMPLE_PCT` admits a shared-key provider into routed plans for a percentage of
 questions, hashed so a retry gets the same decision. It gates eligibility only; direct calls and a
 team's own key are unaffected.
