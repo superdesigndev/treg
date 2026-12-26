@@ -4261,6 +4261,40 @@ FIRMABLE = OAuthProvider(
 )
 
 
+RENIDLY = OAuthProvider(
+    service="renidly",
+    display_name="Renidly",
+    auth_kind="key",
+    token_label="API key",
+    token_placeholder="your Renidly API key",
+    token_header="X-renidly-apikey",
+    token_format="{secret}",
+    setup_url="https://renidly.com/dashboard/key",
+    setup_action_label="Get your Renidly API key",
+    setup_steps=(
+        "Sign up at renidly.com; a new account starts with 100 free credits.",
+        "Open Workspace, then API Keys, and copy your key.",
+    ),
+    setup_note=(
+        "Most lookups cost 1 credit; email lookups cost 1 to 5. A lookup that finds nothing is usually "
+        "billed too; cached repeats, failed requests and the key check are free. An account with no "
+        "credits left is refused like an invalid key."
+    ),
+    auth_uri="", token_uri="",
+    scopes={},
+    client_id_setting="", client_secret_setting="",
+    category="Enrichment",
+    summary=(
+        "Search and enrich professionals and companies, find and verify work emails, and track job "
+        "changes and monthly headcount."
+    ),
+    base_url="https://renidly.com",
+    docs_url="https://renidly.com/docs",
+    # Skill search costs 0 credits; an invalid key gets a 403 here. The /health routes take no key.
+    probe_path="/api/data/v1/skills/search?name=python&limit=1",
+)
+
+
 MAPSDATA = OAuthProvider(
     service="mapsdata",
     display_name="MapsData",
@@ -5115,7 +5149,7 @@ REGISTRY: dict[str, OAuthProvider] = {
         SCRAPEGRAPHAI, SERPER, SEARCHAPI, BRAVESEARCH, TASTELABS, LITESCRAPE, CLORO, LOCALFALCON,
         # more Enrichment API-key providers
         LUSHA, CORESIGNAL, DIFFBOT, THECOMPANIESAPI, LEADMAGIC, ENRICHLAYER, FIBER_AI, CRUSTDATA, THEIRSTACK, JOBSPIPE, AVIATO,
-        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE,
+        COMPANYENRICH, FUNDABLE, CORPOAPI, OCEANIO, ADYNTEL, TOMBA, TRESTLEIQ, HLRLOOKUP, FORAGER, PREDICTLEADS, FINDYMAIL, MILLIONPHONES, DESCOVO, DATALEGION, UPCELL, SURFE, ANYMAILFINDER, ENROW, FILTRAT, FILTRAT_FINDER, DROPCONTACT, BRANDDEV, ICYPEAS, LEADSFORGE, MAPSDATA, FIRMABLE, RENIDLY,
         INFLUENCERSCLUB, LEEWOU, VILLAGE,
         # Places: intent-scored local search
         ATLY,
