@@ -1,0 +1,351 @@
+# Every key the catalog's files may use, with what it says. tests/test_catalog_fields.py fails when
+# this list and the code differ, and CODEOWNERS names who approves a change to it.
+#
+# Before adding a key: say in the pull request which existing keys you tried and why none of them can
+# say it, and name the providers (at least two) or the capabilities that will use it.
+
+# The top of <provider>.yaml and <provider>.extended.yaml.
+EndpointFile:
+  provider: the provider's service name, as registered in oauth_providers
+  source: where the file's facts were read
+  limits: the provider's rate and quota model in one line
+  pricing_url: the page with the provider's current prices
+  proposed_capabilities: capabilities the taxonomy lacks, each with its description
+  proposed_people_data: whether each proposed capability handles a person's data
+  defaults: endpoint keys every row of the provider inherits
+  cache: the archive rule of every row
+  response_retention: "`forbidden` keeps every row's response bodies out of all stored records"
+  ceiling_param: where a call's cost ceiling goes in every row's request
+  client_header: the header that splits usage per customer on treg's account
+  partner_header: the header the provider reads a partner's name from
+  queryParams: optional query parameters every row accepts
+  endpoints: the rows
+Source:
+  docs: the documentation a core file was curated from
+  openapi: the provider's OpenAPI document
+  spec_urls: the specs an extended file was generated from
+  llms: the provider's llms.txt
+  rate_card: the provider's live price list
+  method: how the rows were gathered, in words
+  curated: the day a person last curated the file
+  ingested: the day the file was last generated
+
+# One row under `endpoints:`.
+V2Row:
+  id: the tool's id, unique in the catalog, starting with the provider
+  capability: the job the row does, from capabilities.yaml or the file's proposals
+  platform: the site or product it is about; only on a row without a capability
+  domain: the section of the platform page; derived when absent
+  kind: data (the default), action, account or utility
+  people_data: whether the tool handles a real person's data
+  method: the HTTP method
+  path: the path under the provider's base URL
+  host: another API root of the provider, one the server registers
+  name: a display title
+  summary: what the tool does
+  docs_url: the provider's page for this endpoint
+  note: a caveat about the whole tool that has no more specific home
+  input: the request's parameters
+  test_request: the exact request the verifier sends
+  scope: any_account, or own_account for data of the connected account only
+  example_response: the file holding a captured answer
+  terminal_example_response: the file holding an async job's finished answer
+  added: the UTC day the tool reached main; never changes
+  verified: the day a live check last passed
+  unverified: why the live check failed
+  untestable: why no test request is possible
+  skipped: why the live check was not made
+  observed_from: the day statistics start, after a provider replaced the service behind the row
+  status: retired or broken; the row answers 410
+  status_note: why the row is retired or broken
+  superseded_by: the id of an equivalent live tool
+  platform_auth: "`anonymous`: the endpoint is public and called without a credential"
+  platform_blocked: why treg's key cannot serve the row
+  platform_account: which of treg's accounts at the provider serves the row
+  platform_request: request values pinned on treg's key
+  platform_query: "`declared`: treg's key refuses query and path names the input does not declare"
+  platform_check: a plugin that checks the request on treg's key
+  own_key_fallback: "`false`: a call the team's own key fails is not sent again on treg's key"
+  team_label: request fields that must carry the calling team's label on treg's key
+  caller_email: request fields that may only carry the caller's own email on treg's key
+  body_allowlist: refuse body fields the input does not declare
+  strict_query: refuse undeclared, repeated or invalid query parameters, and any body
+  strict_body: require one JSON object body whose arrays keep to their declared items
+  cache: whether and how answers may be archived and shared
+  response_retention: "`forbidden` keeps response bodies out of all stored records"
+  raw_response: "`audio`: the answer is an audio stream"
+  spooled_response: the answer is too large to buffer and is settled from disk
+  echoes_credential: the provider repeats the credential in a successful answer
+  provider_cost: the answer's members that say what the provider charges treg
+  resource_ownership: ids the call creates or needs, kept to the team that owns them
+  managed_resource: the lifecycle of a lasting object on treg's account
+  result_links: direct download links to a people job's result, and the row that reads it instead
+  async: how to follow the job a submission starts
+  authorization_methods: the connection methods that serve the row, the default first
+  authorization_paths: the path to use under each connection method
+  required_scopes: the OAuth scopes the row needs
+  required_resource: the kind of connected account the row needs
+  token_type: the kind of access token the row needs
+  expect: what a 2xx answer must satisfy, else it is an error
+  error: when a 2xx answer is an error
+  miss: when an answer is "no result"
+  not_found: when an answer says the target does not exist, so no other provider is asked
+  price: what a call costs
+  provenance: where the price was read, when, and how sure it is
+  reserve: how many units a call holds before it is sent
+  settle: how the final charge is read from the answer
+  bill: which outcomes are charged
+  bills_miss: "`true`: the provider still charges for some misses"
+  ceiling_param: where a call's cost ceiling goes in the request
+
+# `input:` and `test_request:`.
+Input:
+  queryParams: query parameters by name
+  pathParams: path placeholders by name
+  headers: request headers by name
+  body: the body's fields by name, or the whole body as one spec
+  bodyType: json (the default), form or multipart
+  queryArrayEncoding: "how an array goes in the query: repeated (the default), comma or json"
+  note: a rule across several parameters
+ObjectBody:
+  type: "`object`"
+  required: the names of the required fields, or whether a body is required
+  properties: the body's fields by name
+  note: a caveat about the whole body
+TestRequest:
+  queryParams: query values
+  pathParams: path values
+  headers: header values
+  body: the body
+  bodyType: the body's encoding
+  files: the files of a multipart body
+
+# One parameter, wherever it is declared.
+ParamSpec:
+  type: a JSON Schema type, or a list of them
+  required: whether it must be sent; on an object, the names of its required fields
+  note: what a caller must know about it
+  example: a value that works
+  enum: the whole values allowed
+  default: the value the provider uses when it is not sent
+  min: the least number
+  max: the greatest number
+  minLength: the shortest string
+  maxLength: the longest string
+  minItems: the fewest items
+  maxItems: the most items
+  format: url, email or date
+  linkedin: takes a LinkedIn profile, as a URL or a bare slug
+  fixed: its one enum value picks this row's tool on a path several rows share
+  items: the spec of an array's items
+  properties: an object's fields by name
+  item_required_all: fields every item of an array of objects must have
+  item_required_any: fields of which every item must have at least one
+  authorization_methods: the connection methods it applies under
+  applied: "`soft`: the provider takes it as a hint, not a filter"
+  formerly: old top-level names of a body field the provider moved
+  minimum: the old spelling of min; refused by the validator
+  maximum: the old spelling of max; refused by the validator
+  description: read by nothing; only rows violations.yaml lists may use it
+  examples: read by nothing; only rows violations.yaml lists may use it
+  anyOf: read by nothing; only rows violations.yaml lists may use it
+  additionalProperties: read by nothing; only rows violations.yaml lists may use it
+
+# A condition on a request or an answer: one test, a list that must all hold, or `any`.
+Leaf:
+  path: the value to test
+  op: equals, in, contains, present, absent or empty
+  value: what to compare with
+AnyOf:
+  any: conditions of which one must hold
+
+# `price:` and `provenance:`.
+Price:
+  value: the price of `per` units
+  base: a fixed amount every charged answer adds
+  table: prices that depend on the request, the first match winning
+  rates: named prices a plugin computes with
+  fallback: the price when no table row matches
+  per: how many units `value` buys
+  round: "`up`: bill whole groups of `per`"
+  currency: USD, CNY, or the provider's credit or unit, priced in fx.yaml
+  unit: what one unit is
+  display: how to show the price; never changes the charge
+  note: what a caller must know about the charge
+TableRow:
+  when: conditions on the request
+  value: the price
+  times: a request number that multiplies the price
+  times_min: the least that number can be
+Fallback:
+  value: the price, covering every table row at its most
+  note: what it covers
+PriceDisplay:
+  unit: the unit to show
+  grouped: show the price of `per` units, not of one
+  round_up: say that a started unit is charged whole
+  variable: say that the price can be higher
+  maximum: say that the price is the most a call costs
+  value: the price to show, when it is not the one held
+Provenance:
+  source: "how the price was learned: rate_card_api, docs, observed, vendor_email or inferred"
+  source_url: the page that states it
+  checked: the day it was checked
+  confidence: verified, documented, inferred or unknown
+
+# `reserve:`, what is held before the call.
+Reserve:
+  rows: hold the number of rows the request asks for
+  entities: hold the number of items the request lists
+  money: hold the spend cap the request names
+  plugin: a function that computes the hold
+  max: the most the plugin may hold
+Rows:
+  param: the request parameter that sets the row count
+  default: the row count when it is not sent
+  max: the most rows a call can ask for
+  platform_max: a lower limit on treg's key
+RowsDefault:
+  value: the row count
+  source: docs, observed or legacy
+Entities:
+  from: the request fields that list the items
+  max: the most items a call can list
+  required: refuse a call on treg's key when no item can be counted
+ReserveMoney:
+  param: the request parameter that holds the cap, in USD
+  max: the highest cap allowed
+
+# `settle:`, what is charged after it.
+Settle:
+  count: bill the items in the answer
+  reported: bill the charge the answer reports
+  usage: bill the usage the answer reports
+  tiers: bill the first tier whose condition the answer meets
+  plugin: a function that computes the bill
+  worst_case: the most one call can settle at
+  hold_within_units: bill the hold when the count comes this close to it
+Count:
+  path: what to count in the answer
+Reported:
+  path: the answer member that holds the charge
+  header: the response header that holds the charge
+  unit: the charge's unit
+  scale: a factor applied to the charge
+  missing: "`0`: an answer without the charge is free"
+  ok_only: read the charge on a 2xx only
+Usage:
+  path: the answer member that holds the usage
+  terms: several usage members, each with its own rate
+  unit: the usage's unit
+  missing: "`0`: an answer without the usage used nothing"
+  submission: a charge the submission of an async job adds
+UsageTerm:
+  path: the answer member
+  rate: its price per unit, in USD
+SubmissionCharge:
+  path: the submission member whose presence adds the charge
+  value: the amount
+Tier:
+  when: a condition on the answer
+  value: the amount
+
+# `bill:` and the outcome rules.
+Bill:
+  miss: free, charged, metered, or a number of units
+  error: free or charged
+  cancelled: "`charged`: a call its caller cancels after it was sent keeps the hold"
+  free_when: a condition under which the call is free
+OutcomeRule:
+  when: a condition on the answer
+  plugin: a function that judges the answer
+  means: what the outcome tells the caller
+MissRule:
+  status: the 4xx statuses that are a miss
+  when: a condition on the answer
+  plugin: a function that judges the answer
+  ok_when: a condition that makes a 2xx a miss too, beside status
+  ok_plugin: a function that judges a 2xx, beside status
+  means: what the miss tells the caller
+NotFoundRule:
+  status: the statuses that say so
+  when: a condition on the answer; required for a 2xx
+  means: what the answer tells the caller
+
+# The other keys of a row that hold a mapping.
+CeilingParam:
+  in: query or body
+  name: the parameter's name
+  unit: usd or credit
+  value: "`hold`: always send what the call holds, not only a caller's ceiling"
+PlatformCheck:
+  plugin: a function that serves the request or says why it is refused
+ProviderCost:
+  path: the answer member that states the charge, in USD; removed from the answer
+  hide: other answer members to remove, such as those about treg's account
+
+# One capability in contracts.yaml: the request and answer every provider of a routed tool shares.
+contract:
+  summary: what the routed tool does
+  identity: the sets of keys that can name the question
+  identity_notes: what to put in an identity key
+  derive: identity values computed from other identity values
+  stand_in: a value built for a provider that takes none of the keys the caller sent
+  stand_in_carries: the caller's keys a stand-in value already contains
+  split: identity keys whose one string may name several values
+  filters: optional parameters that narrow the answer
+  scoping: identity keys a provider must be able to take, else it is not asked
+  carried_by: other identity keys that ask the same as a scoping key
+  output: the answer's fields
+  row: the shape of each row of a list answer
+  miss: when an answer is "no result"
+  question_miss: when an answer is off target, judged with the question
+  question_miss_bound: stop after a few more providers when question_miss holds
+  empty_is_failure: count an empty 2xx answer against the provider's success rate
+  idempotent: whether asking again is safe
+  routed: "`false`: no routed tool is made"
+  single_provider: one provider is enough for a routed tool
+  one_subject: every identity set names the same subject, so cost per hit ranks ahead of the keys used
+  default_max_cost_usd: the cost ceiling when the caller sends none
+  prefer: the providers asked first
+  prefer_by_domain_suffix: the providers asked first for a domain ending
+  ask_last: providers asked after the others on treg's key
+  fill_limit_when: the identity sets for which the caller's limit is a target to fill
+  fill_rows: the row count to fill by merging providers
+  complete: the fields a complete answer has
+  complete_skips: fields the general completeness rule ignores
+  verdict: the words a verification result is recorded in
+  check: the verification a caller may ask for after a hit
+  check_name: the name check a caller may ask for after a hit
+  confirm: the field two providers must agree on, when the caller asks for it
+  ad_hashes: the email field hashed for ad platforms, when the caller asks for it
+  advice_unverified: what to tell the caller about a hit nobody verified
+  advice_domain_mismatch: what to tell the caller when an email is on another domain
+  row_filters: how to test a list answer's rows against the caller's filters
+  segments: the set of request categories recorded and used by route rules
+
+# One endpoint in adapters.yaml: how a contract's request and answer map to that provider.
+adapter:
+  accepts: the identity sets the provider can answer
+  in: the provider parameter for each contract field
+  in_expr: provider parameters computed from the request
+  in_read: contract fields read back from a provider request, where `in` cannot
+  const: provider parameters with a fixed value
+  body_array: the provider takes the body inside a one-item array
+  out: the contract's output fields, read from the provider's answer
+  row: the contract's row fields, read from one provider row
+  miss: when the provider's answer is "no result"
+  billed_miss: when a miss is one the provider charges for
+  verdict: where to read the provider's verification word
+  verdicts: the contract's word for each of the provider's
+  max: the highest value the provider takes for a filter
+  soft: keys the provider takes as a hint, not a filter
+  single: identity keys the provider takes one value of
+  closed: keys the provider takes only from its own list
+  work_email: the provider refuses personal email addresses
+  cost_units: how many units a routed request is priced at
+  paging: where the provider takes back the next-page cursor
+  position: which page of the answer a request asks for
+  test_identity: the identity the row's test request stands for, where `in` cannot read it back
+  additional_capabilities: other capabilities the same mapping serves
+  route: "`false`: judges hits and misses only, never routed to"
