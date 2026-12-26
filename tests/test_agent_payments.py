@@ -304,7 +304,8 @@ async def test_a_challenge_names_only_the_protocols_offered(anon: AsyncClient, p
 async def test_free_own_and_passthrough_calls_get_no_challenge(anon: AsyncClient, payments_on):
     free = next(ep["id"] for ep in catalog_store.load().by_id.values()
                 if (ep.get("cost") or {}).get("type") == "free"
-                and (ep.get("method") or "GET") == "GET")
+                and (ep.get("method") or "GET") == "GET"
+                and ep.get("scope") != "own_account")
     for path, reason in ((f"/call/{free}", "free"), ("/call/echo/anything", "not_a_catalog_tool"),
                          ("/call/https://api.tikhub.io/x", "not_a_catalog_tool"),
                          (f"/call/{EP}", "wrong_method")):
