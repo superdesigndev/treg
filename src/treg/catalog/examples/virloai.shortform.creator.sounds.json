@@ -1,0 +1,32 @@
+{
+  "data": [
+    {
+      "id": "e4e98196-17ce-40b2-9606-e649444e35aa",
+      "external_id": "7704037338862733321",
+      "title": "Whatever",
+      "platform": "tiktok",
+      "duration": 46,
+      "cover_url": "https://media.virlo.ai/sound-covers/13dcddc51efaf0d0bf5ac85528c5d426f35ffcdd1bf0d31a6bfc7004598aa7ed.jpg",
+      "owner_handle": null,
+      "owner_nickname": "REDACTED",
+      "is_original": false,
+      "is_commerce_music": false,
+      "usage_count": 183105,
+      "video_count": 124,
+      "avg_views": 133117
+    }
+  ],
+  "pagination": {
+    "page": 1,
+    "limit": 1,
+    "total": 10,
+    "total_pages": 10,
+    "has_next_page": true,
+    "has_prev_page": false
+  },
+  "aggregates": {
+    "total_sounds": 10,
+    "total_ugc_videos": 124,
+    "total_usage_count": 183105
+  }
+}

@@ -6,7 +6,7 @@ export default { setup: useDashboard }
 <template>
 <div  class="scrim" role="dialog" aria-modal="true" aria-labelledby="fish-voice-dialog-title" v-dialog="closeFishVoiceDialog" @click.self="closeFishVoiceDialog">
       <div class="modal" style="width:min(470px,94vw);padding:18px 20px">
-        <div class="hd"><b id="fish-voice-dialog-title">{{fishVoiceDialog.action==='rename'?'Rename voice':'Delete voice'}}</b><button class="btn sm ico" @click="closeFishVoiceDialog" aria-label="Close">✕</button></div>
+        <h3 id="fish-voice-dialog-title" style="margin:0">{{fishVoiceDialog.action==='rename'?'Rename voice':'Delete voice'}}</h3>
         <template v-if="fishVoiceDialog.action!=='delete'">
           <div class="field" style="margin-top:14px"><label>Voice name</label><input :ref="el => setElement('fishVoiceName', el)" v-model="fishVoiceDialog.name" maxlength="100" @keyup.enter="submitFishVoiceDialog"/></div>
         </template>

@@ -1,0 +1,70 @@
+{
+  "search_id": "search_57688e2b02702afd071c55516763b920",
+  "session_id": "session_57688e2b02702afd071c55516763b920",
+  "results": [
+    {
+      "url": "https://www.delta.com/flight-search/search?action=findFlights&tripType=ONE_WAY&priceSchedule=REVENUE&originCity=SFO&destinationCity=JFK&departureDate=09%2F15%2F2027&paxCount=1&searchByCabin=true&cabinFareClass=BE&deltaOnlySearch=false&awardTravel=false",
+      "price": 122.77,
+      "outbound": {
+        "departure_airport": "SFO",
+        "departure_time": "2027-09-15 21:00",
+        "arrival_airport": "JFK",
+        "arrival_time": "2027-09-16 05:33",
+        "duration_minutes": 333,
+        "stops": 0,
+        "segments": [
+          {
+            "airline": "Delta",
+            "flight_number": "DL 2112",
+            "also_sold_as": [],
+            "departure_airport": "SFO",
+            "departure_time": "2027-09-15 21:00",
+            "arrival_airport": "JFK",
+            "arrival_time": "2027-09-16 05:33",
+            "duration_minutes": 333,
+            "aircraft": "75W",
+            "cabin": "Economy",
+            "overnight": true
+          }
+        ],
+        "layovers": []
+      },
+      "codeshare_fares": []
+    },
+    {
+      "url": "https://www.aa.com/booking/search?locale=en_US&pax=1&adult=1&child=0&type=OneWay&searchType=Revenue&cabin=&carriers=ALL&slices=%5B%7B%22orig%22%3A%22SFO%22%2C%22origNearby%22%3Afalse%2C%22dest%22%3A%22JFK%22%2C%22destNearby%22%3Afalse%2C%22date%22%3A%222027-09-15%22%7D%5D&maxAwardSegmentAllowed=2",
+      "price": 122.39,
+      "outbound": {
+        "departure_airport": "SFO",
+        "departure_time": "2027-09-15 12:41",
+        "arrival_airport": "JFK",
+        "arrival_time": "2027-09-15 21:30",
+        "duration_minutes": 349,
+        "stops": 0,
+        "segments": [
+          {
+            "airline": "American",
+            "flight_number": "AA 166",
+            "also_sold_as": [],
+            "departure_airport": "SFO",
+            "departure_time": "2027-09-15 12:41",
+            "arrival_airport": "JFK",
+            "arrival_time": "2027-09-15 21:30",
+            "duration_minutes": 349,
+            "aircraft": "32B",
+            "cabin": "Economy",
+            "overnight": false
+          }
+        ],
+        "layovers": []
+      },
+      "codeshare_fares": []
+    }
+  ],
+  "usage": [
+    {
+      "name": "sku_search",
+      "count": 1
+    }
+  ]
+}

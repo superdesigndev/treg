@@ -10,6 +10,7 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from conftest import link_answers
 from treg import agent_pages
 from treg.domain.catalog import store as catalog_store
 from treg.api import app
@@ -119,6 +120,16 @@ async def test_a_provider_with_no_dollar_rate_is_not_labelled_free(clients: Asyn
         assert "own account, free" not in text
 
 
+async def test_a_row_priced_in_bigger_units_shows_its_price_per_result(clients: AsyncClient):
+    """Openmart bills whole credits for 0.3 credit a record, so its rows price one credit and name
+    the record price in `display`; the comparison shows and ranks that record price."""
+    cat = catalog_store.load()
+    view = cat.cost_view(cat.by_id["openmart.companies.enrich"]["cost"], "openmart")
+    assert view["usd"] > view["display_usd"]
+    text = (await clients.get("/use-cases/enrich-a-company.md")).text
+    assert f"| Openmart | ${view['display_usd']:g} per result |" in text
+
+
 # ------------------------------------------------------------------ workflow pages (/workflows)
 
 WORKFLOW = "/workflows/find-and-verify-a-lead-list"
@@ -142,13 +153,13 @@ async def test_the_prose_pages_consult_the_shared_observation_reader(clients: As
 
     html = (await clients.get(USECASE)).text
     assert calls and calls[0], "the use-case page never consulted the observation reader"
-    assert "4321 calls" in html
+    assert "1k+ calls" in html and "4321" not in html
 
     calls.clear()
     r = await clients.get(WORKFLOW)
     assert r.status_code == 200, r.text[:300]
     assert calls, "the workflow page never consulted the observation reader"
-    assert "4321 calls" in r.text
+    assert "1k+ calls" in r.text and "4321" not in r.text
 
     calls.clear()
     assert (await clients.get("/workflows")).status_code == 200
@@ -181,6 +192,8 @@ def test_every_workflow_step_capability_and_endpoint_exist():
                 # a judgement step is priced from DECISION_STEPS, the one table that carries its rate
                 dec = agent_pages.DECISION_STEPS[ep_id]
                 assert dec["usd"] and dec["unit"] and dec["link"].startswith("/"), (key, name, ep_id)
+                # the .md twin prints this id as a tool, so an agent reading it will try to call it
+                assert cat.by_id.get(ep_id), (key, name, ep_id)
                 continue
             # the same filter the page applies: a routed meta-row would render as provider "treg"
             # with no price and drop out of the live total
@@ -295,7 +308,7 @@ async def test_agent_guides_name_real_endpoints_and_live_links(clients: AsyncCli
                 assert eid in ids, (agent, eid)
             for href in re.findall(r'href="(/[^"#]*)', g["html"]):
                 r = await clients.get(href)
-                assert r.status_code == 200, (agent, href, r.status_code)
+                assert link_answers(r), (agent, href, r.status_code)
         for category in spec.get("focus") or ():
             assert category in agent_pages.CATEGORY_BLURBS, (agent, category)
 
@@ -317,7 +330,7 @@ async def test_a_focused_agent_page_still_reaches_every_category(clients: AsyncC
                 assert f"/use-cases#{slug})" in md, (agent, category)
 
 
-def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
+async def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch, clients: AsyncClient):
     """`treg mcp install` detects Hermes but only prints a manual hint (the light CLI writes no YAML);
     the page shows the full block. Both must name the same MCP URL and the same config shape, and
     the page must use Hermes's registered tool names (mcp__<server>__<tool>, double underscores)."""
@@ -332,18 +345,42 @@ def test_the_hermes_page_and_treg_mcp_install_agree_on_the_server(monkeypatch):
     spec = agent_pages.AGENTS["hermes"]
     block = spec["guide"][0]["html"]
     assert "mcp_servers:" in block and f'url: "{out["mcp_url"]}"' in block and "Bearer" in block
+    assert "trust: untrusted" in block and "trust: untrusted" in how
+    oauth = (f"hermes mcp add treg --url {out['mcp_url']} --auth oauth\n"
+             "hermes config set mcp_servers.treg.trust untrusted")
+    for url in ("/agents/hermes", "/agents/hermes.md"):
+        page = await clients.get(url)
+        assert page.status_code == 200
+        assert oauth in page.text and "trust: untrusted" in page.text
+        assert "treg.web.search" in page.text
     steps = " ".join(spec["install_steps"])
     assert re.findall(r"mcp__treg__\w+", steps) and not re.findall(r"mcp_treg_\w+", steps)
 
 
 def test_agent_titles_fit_a_search_result():
-    """A title past ~65 characters is cut in the result page; the census count is formatted in,
+    """A title past ~65 characters is cut in the result page; the catalog's size is formatted in,
     so check with today's numbers."""
     from treg.routers.web import _catalog_census
-    n_eps, n_plats = _catalog_census()
+    n = catalog_store.headline_counts(catalog_store.load())[0]
     for agent, spec in agent_pages.AGENTS.items():
-        title = spec["title"].format(n=f"{n_eps:,}", p=str(n_plats))
+        title = spec["title"].format(n=n, p=str(_catalog_census()[1]))
         assert len(title) <= 65, (agent, len(title), title)
+
+
+async def test_agent_pages_quote_the_front_door_count(clients: AsyncClient):
+    """The agent pages once stated the browse count while the front door stated the headline, so
+    the site gave two sizes for one catalog and an assistant quoted either."""
+    n = catalog_store.headline_counts(catalog_store.load())[0]
+    exact = f"{_exact_browse_count():,}"
+    for path in ("/agents", "/agents/claude-code", "/agents/claude-code.md"):
+        r = await clients.get(path)
+        assert r.status_code == 200, path
+        assert n in r.text and exact not in r.text, path
+
+
+def _exact_browse_count() -> int:
+    from treg.routers.web import _catalog_census
+    return _catalog_census()[0]
 
 
 async def test_a_focused_page_keeps_every_category_anchor(clients: AsyncClient):
@@ -415,25 +452,47 @@ async def test_jev_page_embeds_the_walkthrough_and_links_the_lead_list(clients: 
     assert visible and [q["name"] for q in faq["mainEntity"]] == visible  # same questions, same order
 
 
-async def test_no_served_page_mentions_monid(clients: AsyncClient):
-    """Monid is named on its own comparison page (`/compare/treg-vs-monid`) and the comparison hub,
-    and nowhere else: not in a bench table or copy. The overflow code that routes through it is
-    backend and never rendered."""
+async def test_monid_only_appears_in_public_comparisons(clients: AsyncClient):
+    """Only the comparison pages and Smart Router's offline chart name Monid.
+    It is a comparison point, never a selectable provider or an exposed overflow route.
+    """
+    import json
     import re
     from pathlib import Path
     web = Path(__file__).resolve().parents[1] / "src" / "treg" / "web"
     for f in web.rglob("*"):
         if f.suffix in {".html", ".md", ".txt", ".js", ".css", ".json"}:
-            assert "monid" not in f.read_text(encoding="utf-8", errors="ignore").lower(), str(f)
+            text = f.read_text(encoding="utf-8", errors="ignore")
+            if f == web / "media/treg-router/benchmarks.json":
+                snapshot = json.loads(text)
+                for case in snapshot["comparison"]:
+                    case["competitors"].pop("Monid", None)
+                text = json.dumps(snapshot)
+            elif f == web / "media/treg-router/price-quality.js":
+                # Only the vendor list in priceQualityPoints may name this competitor.
+                text = re.sub(r'(for \(const name of \[[^\]]*)"Monid"', r'\1', text, count=1)
+            assert "monid" not in text.lower(), str(f)
     # Every page the sitemap lists, plus the .md twins of the pages that have one. Catalog and
     # provider pages are generated from the catalog, which has no such provider.
     sitemap = (await clients.get("/sitemap.xml")).text
     paths = sorted({re.sub(r"^https?://[^/]+", "", u) for u in re.findall(r"<loc>([^<]+)</loc>", sitemap)})
     paths = [p for p in paths if not p.startswith(("/catalog/", "/tools/", "/compare"))]
     paths += [p + ".md" for p in paths if p.startswith(("/agents/", "/workflows/", "/use-cases/"))]
-    paths += ["/gtm-engineering.md", "/llms.txt"]
-    assert "/blog/work-email-finding-bench" in paths and "/gtm-engineering" in paths
+    paths += ["/llms.txt"]
+    assert "/use-cases/people-search" in paths
     for path in paths:
         r = await clients.get(path)
         if r.status_code == 200:
             assert "monid" not in r.text.lower(), path
+
+
+@pytest.mark.parametrize("slug", ["youtube-transcript-api", "search-posts-by-keyword", "mine-the-comments"])
+async def test_a_tested_block_renders_in_the_page_and_its_markdown_twin(clients: AsyncClient, slug: str):
+    spec = agent_pages.USE_CASE_PAGES[slug]["tested"]
+    assert all(len(row) == len(spec["columns"]) for row in spec["rows"])
+    page = await clients.get(f"/use-cases/{slug}")
+    assert page.status_code == 200
+    assert 'id="tested"' in page.text and spec["rows"][0][-1] in page.text
+    twin = await clients.get(f"/use-cases/{slug}.md")
+    assert twin.status_code == 200
+    assert f"## {spec['heading']}" in twin.text and "| " + " | ".join(spec["rows"][0]) + " |" in twin.text

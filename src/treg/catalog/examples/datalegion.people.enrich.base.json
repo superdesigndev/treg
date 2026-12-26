@@ -1,0 +1,133 @@
+{
+  "matches": [
+    {
+      "person": {
+        "legion_id": "5a4d1b0c-7e57-5e57-8e57-da7a1e910001",
+        "full_name": "jane legion",
+        "first_name": "jane",
+        "middle_name": "marie",
+        "middle_initial": "m",
+        "last_name": "legion",
+        "last_initial": "l",
+        "suffix": null,
+        "prefix": "ms",
+        "headline": {
+          "cleaned": "test record, not a real person"
+        },
+        "summary": {
+          "cleaned": "test record, not a real person"
+        },
+        "job_title": "senior software engineer",
+        "company_legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
+        "company_name": "data legion",
+        "company_domain": "datalegion.ai",
+        "company_industry": "software development",
+        "company_size": "1-10",
+        "company_linkedin_url": "https://www.linkedin.com/company/data-legion",
+        "company_linkedin_id": "108994047",
+        "linkedin_url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+        "linkedin_id": null,
+        "experience": [
+          {
+            "title": {
+              "cleaned": "senior software engineer"
+            },
+            "organization": {
+              "legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
+              "name": {
+                "cleaned": "data legion"
+              },
+              "website": "datalegion.ai",
+              "linkedin_url": "https://www.linkedin.com/company/data-legion",
+              "linkedin_id": "108994047",
+              "industry": "software development",
+              "size": "1-10"
+            },
+            "start_date": "2021-03",
+            "end_date": null,
+            "current": true,
+            "tenure_months": 66,
+            "description": {
+              "cleaned": "test record, not a real person"
+            }
+          },
+          {
+            "title": {
+              "cleaned": "software engineer"
+            },
+            "organization": {
+              "legion_id": "sandbox_company_previousinc",
+              "name": {
+                "cleaned": "previous inc"
+              },
+              "website": "previousinc.example.com",
+              "linkedin_url": "https://linkedin.com/company/previousinc",
+              "linkedin_id": "10011000",
+              "industry": "it services and it consulting",
+              "size": "201-500"
+            },
+            "start_date": "2017-06",
+            "end_date": "2021-02",
+            "current": false,
+            "tenure_months": 44,
+            "description": {
+              "cleaned": "software engineer at previous inc"
+            }
+          }
+        ],
+        "education": [
+          {
+            "organization": {
+              "name": {
+                "cleaned": "stanford university"
+              },
+              "website": "stanforduniversity.example.edu",
+              "linkedin_url": "https://linkedin.com/school/stanforduniversity"
+            },
+            "degree": {
+              "cleaned": "bachelor of science"
+            },
+            "field_of_study": {
+              "cleaned": "computer science"
+            },
+            "start_date": "2008",
+            "end_date": "2012",
+            "current": false
+          }
+        ],
+        "skills": [
+          {
+            "cleaned": "python"
+          },
+          {
+            "cleaned": "typescript"
+          },
+          "… 1 more item(s) truncated"
+        ],
+        "languages": [
+          {
+            "cleaned": "english",
+            "proficiency": "native"
+          }
+        ],
+        "socials": [
+          {
+            "network": "linkedin",
+            "url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+            "username": "jane-legion-linkedin-test",
+            "id": null,
+            "current": true
+          }
+        ],
+        "build_version": "sandbox"
+      },
+      "match_metadata": {
+        "matched_on": [
+          "linkedin_url"
+        ],
+        "match_type": "exact",
+        "match_confidence": "high"
+      }
+    }
+  ]
+}

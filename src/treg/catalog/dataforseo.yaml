@@ -23,12 +23,13 @@ source:
 #     core file does not list.
 #  2. The HTTP status is 200 even when the call failed. Two status codes matter:
 #       - the envelope `status_code` (20000 = OK)
-#       - the per-task `tasks[0].status_code` (20000 = OK; 40501/40400/... = this task failed)
+#       - the per-task `tasks[0].status_code` (20000 = OK; 40102 "No Search Results." is a billed
+#         empty answer on SERP rows that accept it; 40501/40400/... = task failed)
 #     A task can fail inside an HTTP 200 + envelope-20000 response, so validity is checked with
 #     the `expect` in `defaults:` below, on every endpoint that does not declare its own.
 #  3. Every response carries its own price: envelope `cost` and per-task `tasks[0].cost`, both USD.
-#     That is the authoritative number — an agent can read what a call actually cost straight off
-#     the response. The `price:` blocks below are the published list prices (see each docs_url and
+#     That is the authoritative number a call settles from; a caller on treg's key reads its charge
+#     from `X-Treg-Cost-Micro` instead (`provider_cost` in `defaults:`). The `price:` blocks below are the published list prices (see each docs_url and
 #     https://dataforseo.com/pricing); most endpoints price as base-per-request PLUS per-row, so a
 #     larger `limit` costs more than the recorded base.
 #  4. The `/v3` in the docs' URLs is already part of the provider's base_url, so `path` starts at
@@ -74,13 +75,13 @@ pricing_url: https://dataforseo.com/pricing  # A billable 'SERP' is 10 results, 
 defaults:
   expect: {path: response.tasks.0.status_code, op: equals, value: 20000}
   settle: {reported: {path: response.cost, unit: usd}}
+  provider_cost: {path: response.cost, hide: [response.tasks.*.cost]}
   bill: {miss: charged, error: charged}
 endpoints:
   # --- Backlinks (the Moz overlap group) --------------------------------------------------------
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.summary
     capability: web.backlinks.summary
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/summary/live
@@ -122,7 +123,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.list
     capability: web.backlinks.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/backlinks/live
@@ -145,21 +145,19 @@ endpoints:
       body:
         - {target: "moz.com", limit: 2, mode: "one_per_domain"}
     price:
-      value: '0.024'
+      value: '0.000036'
+      base: '0.024'
       currency: USD
       per: 1
-      unit: call
-      note: $0.024 per request + $0.000036 per returned row; confirmed against the account's own machine-readable rate card (GET /appendix/user_data -> result[0].price). The endpoint itself is unverified, but this price is not a guess
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: row
+      display: {unit: call, value: '0.0276', variable: true}
+      note: '$0.024 a call plus $0.000036 per returned row: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.limit_held, max: '0.06'}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.backlinks.list.json
@@ -168,7 +166,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.linking_domains.list
     capability: web.linking_domains.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/referring_domains/live
@@ -191,16 +188,15 @@ endpoints:
       body:
         - {target: "moz.com", limit: 2}
     price:
-      value: '0.024'
+      value: '0.000036'
+      base: '0.024'
       currency: USD
       per: 1
-      unit: call
-      note: $0.024 per request + $0.000036 per returned row; confirmed against the account's own machine-readable rate card (GET /appendix/user_data -> result[0].price). The endpoint itself is unverified, but this price is not a guess
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: domain
+      display: {unit: call, value: '0.0276', variable: true}
+      note: '$0.024 a call plus $0.000036 per returned domain: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` domains (100 when left out). The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.limit_held, max: '0.06'}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.linking_domains.list.json
@@ -209,7 +205,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.anchors.list
     capability: web.anchors.list
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/anchors/live
@@ -231,21 +226,19 @@ endpoints:
       body:
         - {target: "moz.com", limit: 2}
     price:
-      value: '0.024'
+      value: '0.000036'
+      base: '0.024'
       currency: USD
       per: 1
-      unit: call
-      note: $0.024 per request + $0.000036 per returned row; confirmed against the account's own machine-readable rate card (GET /appendix/user_data -> result[0].price). The endpoint itself is unverified, but this price is not a guess
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: row
+      display: {unit: call, value: '0.0276', variable: true}
+      note: '$0.024 a call plus $0.000036 per returned row: $0.0276 for a full default page, $0.06 at `limit` 1000. The hold covers `limit` rows (100 when left out). The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.limit_held, max: '0.06'}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.anchors.list.json
@@ -259,7 +252,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.url.metrics
     capability: web.url.metrics
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/bulk_ranks/live
@@ -275,21 +267,19 @@ endpoints:
       body:
         - {targets: ["moz.com"], rank_scale: "one_hundred"}
     price:
-      value: '0.024'
+      value: '0.000036'
+      base: '0.024'
       currency: USD
       per: 1
-      unit: call
-      note: $0.024 per request + $0.000036 per returned row; confirmed against the account's own machine-readable rate card (GET /appendix/user_data -> result[0].price). The endpoint itself is unverified, but this price is not a guess
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: target
+      display: {unit: call, value: '0.024036', variable: true}
+      note: '$0.024 a call plus $0.000036 per target: $0.06 for 1000. The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/backlinks/backlinks', checked: '2026-12-22', confidence: verified}
+    reserve: {entities: {from: body.*.targets, max: 1000}}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
-      when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+      when: {path: response.tasks.0.result.0.items, op: empty}
+      means: "no items (null or empty list): an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.web.url.metrics.json
@@ -298,7 +288,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.backlinks.competitors
     capability: web.backlinks.competitors
-    platform: web
     scope: any_account
     method: POST
     path: /backlinks/competitors/live
@@ -338,7 +327,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.serp.organic
     capability: google.serp.organic
-    platform: google
     scope: any_account
     method: POST
     path: /serp/google/organic/live/regular
@@ -354,6 +342,7 @@ endpoints:
         depth: {type: integer, required: false, note: "results to return, default 10, max 200 — billed per 10 results", example: 10}
         device: {type: string, required: false, note: "desktop (default) | mobile"}
         os: {type: string, required: false, note: "windows/macos for desktop, android/ios for mobile"}
+        resolve_goto_urls: {type: boolean, required: false, note: "true returns the destination in url and domain where Google sent a google.com/goto link; default false. Same price. The answer takes 45 seconds to 3 minutes instead of a few seconds: allow at least 3 minutes on your client. DataForSEO can take up to 260 seconds; treg stops at 180 and then charges nothing"}
       note: |
         POST body is an array with exactly 1 task object (Live endpoints do not support multi-task arrays).
         `/live/regular` is the cheap variant used here: plain organic + a few SERP feature types.
@@ -364,33 +353,33 @@ endpoints:
         - {keyword: "coffee", location_code: 2840, language_code: "en", depth: 10}
     price:
       value: '0.002'
+      base: '0.002'
       currency: USD
       per: 1
       unit: call
-      display: {unit: call, variable: true}
-      note: '$0.002 is the floor: one SERP page of up to 10 results, no advanced operators. The charge is $0.002 per started 10 results of `depth` (depth 30 = $0.006, depth 100 = $0.02), and advanced search operators (site:, inurl: and the like) multiply it by 5. Confirmed against the account''s own machine-readable rate card (GET /appendix/user_data -> result[0].price), which quotes the same $0.002 for live/advanced. The response `cost` is the exact charge and settles the call'
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      display: {unit: call, value: '0.004', variable: true}
+      note: '$0.004 for the first 10 results of `depth` (10 when left out) and $0.002 per further 10: $0.008 at depth 30, $0.022 at depth 100. $0.002 of the first page restores poisoned results; `resolve_poisoned_results: false` leaves it out, and so do udm=web and udm=14. A search operator in the keyword (site:, inurl: and the like) multiplies the page price by 5. The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/google-serp/google-organic-serp-api', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.organic_held, max: '1.01'}
+    expect: {path: response.tasks.0.status_code, op: in, value: [20000, 40102]}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
       when:
-        - {path: response.tasks.0.result.0.items, op: present}
-        - {path: response.tasks.0.result.0.items, op: empty}
+        any:
+          - {path: response.tasks.0.status_code, op: equals, value: 40102}
+          - {path: response.tasks.0.result.0.items, op: empty}
+      means: "no search results (task 40102) or no items: an empty answer the provider still bills"
     # trailing slash deliberately omitted: with it, the path is a 40-char run of [A-Za-z0-9/] and
     # catalog_validate.py's credential-leak regex false-positives on it. Both forms serve HTTP 200.
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.google.serp.organic.json
     docs_url: https://docs.dataforseo.com/v3/serp/google/organic/live/regular
-    note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. A breadcrumb that starts with https:// starts with the destination host; any other breadcrumb means the answer does not hold it."
+    note: "When an organic item's domain is google.com, its url is a google.com/goto wrapper, not the destination. Send resolve_goto_urls: true to get the destination in both fields, or resolve the wrappers afterwards with dataforseo.appendix-goto-url-converter. A breadcrumb that starts with https:// starts with the destination host."
 
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.volume
     capability: google.keywords.volume
-    platform: google
     scope: any_account
     method: POST
     path: /keywords_data/google_ads/search_volume/live
@@ -432,7 +421,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.keywords.ideas
     capability: google.keywords.ideas
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/related_keywords/live
@@ -456,22 +444,23 @@ endpoints:
       body:
         - {keyword: "coffee", location_code: 2840, language_code: "en", depth: 1, limit: 2}
     price:
-      value: '0.012'
+      value: '0.00012'
+      base: '0.012'
       currency: USD
       per: 1
-      unit: call
-      display: {unit: call, variable: true}
-      note: '$0.012 per request + $0.00012 per returned keyword, so the quoted $0.012 is the floor: a full default page (limit 100) is about $0.024 and limit 1000 about $0.132. include_clickstream_data doubles it. Confirmed against the account''s own machine-readable rate card (GET /appendix/user_data -> result[0].price). The response `cost` is the exact charge and settles the call'
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: keyword
+      display: {unit: call, value: '0.01308', variable: true}
+      note: '$0.012 a call plus $0.00012 per returned keyword: about $0.013 at the default `depth` 1, $0.132 for 1000. The hold covers what `depth` can return, at most `limit` keywords (100 when left out). `include_clickstream_data` doubles the charge. The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.related_held, max: '0.264'}
     error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
     miss:
       when:
-        - {path: response.tasks.0.result.0.items, op: present}
         - {path: response.tasks.0.result.0.items, op: empty}
+        - any:
+            - {path: response.tasks.0.result.0.seed_keyword_data, op: absent}
+            - {path: response.tasks.0.result.0.seed_keyword_data, op: empty}
+      means: "no keyword ideas and no seed_keyword_data: an empty answer the provider still bills"
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.google.keywords.ideas.json
@@ -480,7 +469,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.google.domain.ranked_keywords
     capability: google.domain.ranked_keywords
-    platform: google
     scope: any_account
     method: POST
     path: /dataforseo_labs/google/ranked_keywords/live
@@ -504,17 +492,15 @@ endpoints:
       body:
         - {target: "moz.com", location_code: 2840, language_code: "en", limit: 2}
     price:
-      value: '0.012'
+      value: '0.00012'
+      base: '0.012'
       currency: USD
       per: 1
-      unit: call
-      display: {unit: call, variable: true}
-      note: '$0.012 per request + $0.00012 per returned keyword, so the quoted $0.012 is the floor: a full default page (limit 100) is about $0.024 and limit 1000 about $0.132. Confirmed against the account''s own machine-readable rate card (GET /appendix/user_data -> result[0].price). The response `cost` is the exact charge and settles the call'
-    provenance:
-      source: rate_card_api
-      source_url: https://api.dataforseo.com/v3/appendix/user_data
-      checked: '2026-07-28'
-      confidence: verified
+      unit: keyword
+      display: {unit: call, value: '0.024', variable: true}
+      note: '$0.012 a call plus $0.00012 per returned keyword: $0.024 for a full default page, $0.132 at `limit` 1000. The hold covers `limit` keywords (100 when left out). The response `cost` is the exact charge and settles the call.'
+    provenance: {source: docs, source_url: 'https://dataforseo.com/pricing/dataforseo-labs/dataforseo-google-api', checked: '2026-12-22', confidence: verified}
+    reserve: {plugin: dataforseo.limit_held, max: '0.132'}
     verified: 2026-07-28
     added: '2026-07-28'
     example_response: examples/dataforseo.google.domain.ranked_keywords.json
@@ -524,7 +510,6 @@ endpoints:
   # re-run catalog_verify.py once verified
   - id: dataforseo.web.page.audit
     capability: web.page.audit
-    platform: web
     scope: any_account
     method: POST
     path: /on_page/instant_pages
@@ -562,7 +547,6 @@ endpoints:
   - id: dataforseo.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /appendix/user_data

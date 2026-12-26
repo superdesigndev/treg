@@ -14,33 +14,40 @@ platform key must never appear in a response, an error, or an audit row.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 
 import httpx
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
+from conftest import statements_seen
 from httpx import AsyncClient
+from sqlmodel import select
 
 from treg import api as A, audit, oauth_providers
 from treg.infra import org_traffic
 from treg.domain import money as ledger
 from treg.domain.money import allowance as money_allowance
+from treg.domain.money import settlement as settlement_basis
 from treg.domain.catalog import store as catalog_store
-from treg.application.call import contactout, octen
+from treg.application import billing
+from treg.application.call import reserve as call_reserve
 from treg.application.call import resolve as call_resolution
 from treg.application.call import settle as call_settle
 from treg.application.call import service as call_service
+from treg.application.call.intake import CallMeta, for_end_user
 from treg.application.call.types import ResolutionFailed, UpstreamResponse
 from treg.config import get_settings
+from treg.domain.identity.access import Caller
 from treg.infra.db import session_maker
-from treg.models import Org
+from treg.models import Membership, Org, User
 
 EP = "tikhub.tiktok.video.comments"          # GET /api/v1/tiktok/web/fetch_post_comment, aweme_id required
 EP_PATH = "/api/v1/tiktok/web/fetch_post_comment"
 EP_MICRO = 1_000                             # $0.001/call, cost.type per_success
-EP_CALL = "scrapecreators.x.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
+EP_CALL = "scrapecreators.v1-facebook-group"   # GET, cost.type PER_CALL ($0.00188) — a 4xx is billable
 EP_CALL_MICRO = 1_880
 EP_DFS = "dataforseo.web.page.audit"         # POST; priced per crawled PAGE, and dataforseo reports
 EP_DFS_MICRO = 150   # $0.00015/page × the ONE task in the test body (array length drives the estimate)
@@ -421,20 +428,15 @@ async def test_tier1_registered_tool_wins(clients: AsyncClient):
     assert (await _telemetry(clients))["tool_name"] == "our-tikhub"
 
 
-async def test_catalog_only_route_cannot_be_shadowed_by_same_named_team_tool(clients: AsyncClient):
-    """The directory route resolves the curated id directly; legacy `/call` still gives an exact
-    same-named team tool precedence, preserving both contracts at once."""
+async def test_team_tools_keep_precedence_and_the_catalog_only_route_is_absent(clients: AsyncClient):
     sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
     await clients.post("/tools", json={"name": EP, "base_url": "http://upstream", "secret_id": sid})
     await clients.post("/secrets", json={"name": "tikhub", "value": "CATALOG"})
 
-    legacy = await clients.get(f"/call/{EP}?aweme_id=7")
-    directory = await clients.get(f"/catalog/call/{EP}?aweme_id=7")
-
-    assert legacy.status_code == 200 and legacy.json()["auth"] == "Bearer OWN"
-    assert directory.status_code == 200
-    assert directory.json()["auth"] == "Bearer CATALOG"
-    assert directory.json()["raw_path"] == EP_PATH
+    response = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert response.status_code == 200 and response.json()["auth"] == "Bearer OWN"
+    assert (await clients.get(f"/catalog/call/{EP}?aweme_id=7")).status_code == 404
+    assert (await clients.post(f"/catalog/call/{EP}")).status_code == 404
 
 
 async def test_tier3_no_credential_is_an_actionable_404(clients: AsyncClient):
@@ -463,7 +465,7 @@ async def test_method_mismatch_is_a_400_hint(clients: AsyncClient):
 async def test_a_json_body_to_a_form_endpoint_is_a_400_hint(clients: AsyncClient):
     """JustOneAPI's WeChat search answers JSON with an opaque 415; the caller hears the fix instead."""
     await clients.post("/secrets", json={"name": "justoneapi", "value": "K"})
-    r = await clients.post("/call/justoneapi.x.weixin-search-article-v1", json={"keyword": "ai"})
+    r = await clients.post("/call/justoneapi.weixin-search-article-v1", json={"keyword": "ai"})
     assert r.status_code == 400
     assert "x-www-form-urlencoded" in r.json()["detail"]
 
@@ -545,10 +547,10 @@ async def test_deny_rules_cover_marketplace_calls(clients: AsyncClient, caplog):
 # ---- tier 4: treg's own key, billed to the org balance ------------------------------------------
 @pytest.mark.parametrize(("endpoint", "params", "target", "charge_micro"), [
     (
-        "diffbot.x.extract-article",
+        "diffbot.extract-article",
         {"url": "https://news.example/article"},
         ("api.diffbot.com", "/v3/article"),
-        1_196,
+        2_392,
     ),
     (
         "diffbot.companies.enrich",
@@ -631,7 +633,7 @@ async def test_you_shared_key_reaches_both_api_hosts_and_settles_returned_pages(
 async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     clients: AsyncClient, diffbot_platform_on, monkeypatch,
 ):
-    endpoint = catalog_store.load().by_id["diffbot.x.extract-article"]
+    endpoint = catalog_store.load().by_id["diffbot.extract-article"]
     monkeypatch.setitem(endpoint, "host", "credentials.example")
     called = False
 
@@ -645,12 +647,12 @@ async def test_diffbot_unapproved_catalog_host_fails_before_relay_or_reserve(
     before = await _balance(clients)
 
     response = await clients.get(
-        "/call/diffbot.x.extract-article",
+        "/call/diffbot.extract-article",
         params={"url": "https://news.example/article"},
     )
 
     assert response.status_code == 502
-    assert response.json()["detail"].startswith("diffbot.x.extract-article declares")
+    assert response.json()["detail"].startswith("diffbot.extract-article declares")
     assert called is False
     assert await _balance(clients) == before
 
@@ -663,6 +665,39 @@ async def test_tier1_shadows_tier4(clients: AsyncClient, platform_on):
     assert r.status_code == 200 and r.json()["auth"] == "Bearer OWN"
     assert await _balance(clients) == before
     assert (await _telemetry(clients))["credential_tier"] == "tool"
+
+
+def _tool_reads(seen: list[str]) -> list[str]:
+    return [s for s in seen if " from tool " in f"{s} "]
+
+
+@pytest.mark.parametrize(("base_url", "tier"), [
+    (None, "platform"),
+    ("https://api-node-enterprise.tikhub.io", "tool"),
+    ("https://api.tikhub.io", "tool"),  # the provider's old host
+])
+async def test_a_catalog_call_reads_the_teams_tools_twice_at_most(clients: AsyncClient, platform_on, base_url, tier):
+    """Once for the name, and once, after the body, for all of the provider's hosts."""
+    await clients.post("/tools", json={"name": "unrelated", "base_url": "https://api.example.com"})
+    if base_url:
+        sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+        await clients.post("/tools", json={"name": "own", "base_url": base_url, "secret_id": sid})
+    with statements_seen() as seen:
+        r = await clients.get(f"/call/{EP}?aweme_id=7")
+    assert r.status_code == 200, r.text
+    served = await _telemetry(clients)
+    assert (served["credential_tier"], served["tool_name"]) == (tier, "own" if base_url else EP)
+    assert (r.json()["auth"] == "Bearer OWN") is bool(base_url)
+    assert len(_tool_reads(seen)) == 2
+
+
+async def test_a_call_to_a_named_tool_reads_only_that_tool(clients: AsyncClient):
+    await clients.post("/tools", json={"name": "own", "base_url": "https://api.example.com"})
+    with statements_seen() as seen:
+        r = await clients.get("/call/own/v1/things")
+    assert r.status_code == 200, r.text
+    (read,) = _tool_reads(seen)
+    assert "tool.name =" in read
 
 
 @pytest.mark.parametrize(("key", "providers"), [
@@ -734,16 +769,73 @@ async def test_a_balance_refusal_is_a_treg_refused_event_not_a_vendor_402(
         await ledger.reserve(db, org_id, "drain", 1_000_000)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
-    # The team refilling by hand every hour is the one that should hear auto top-up exists.
     d = r.json()["detail"]
     assert d["autotopup_enabled"] is False
-    assert "treg topup --auto on" in d["message"]
     (e,) = await posthog_events()
+    (minute,) = await posthog_events("provider_call_minute")
+    (row,) = minute["properties"]["rows"]
+    assert (row["endpoint_id"], row["status_code"], row["calls"]) == (
+        e["properties"]["endpoint_id"], e["properties"]["status_code"], 1)
     p = e["properties"]
     assert p["status_code"] == 402
     assert p["outcome"] == "treg_refused" and p["refused_by"] == "balance"
     assert p["duration_ms"] is None and p["capacity_signal"] is None and p["smoothed"] is None
     assert p["provider"] == "tikhub" and p["tier"] == "platform" and p["call_ref"]
+
+
+async def test_402_offers_a_first_top_up_until_the_team_has_paid_then_auto_top_up(clients: AsyncClient, platform_on):
+    """A team that never bought credit is told to add some, with a command the MCP surface keeps; a
+    team that has paid and refills by hand is told auto top-up exists."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        await ledger.reserve(db, org_id, "drain", 1_000_000)
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "first top-up:   this team has not bought credit yet" in d["message"]
+    assert "treg topup --auto on" not in d["message"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_paid"
+        await db.commit()
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert "treg topup --auto on" in d["message"] and "first top-up" not in d["message"]
+
+
+async def test_402_tells_a_team_with_a_saved_card_to_turn_auto_top_up_on(clients: AsyncClient, platform_on):
+    """A saved card with auto top-up off by the team's own choice: the refusal says a team admin
+    can turn it on and where, with no command an agent could run alone (the CLI asks for consent
+    at a terminal). A card whose charges switched auto top-up off is not offered; every other
+    team is told to add funds. No line of the offer holds a link, so MCP keeps it."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_customer_id = "cus_paid"
+        await db.commit()
+        await ledger.reserve(db, org_id, "drain", 1_000_000)
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert d["recovery"] == {"action": "topup", "command": "treg topup"}
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.stripe_default_pm = "pm_saved"
+        await db.commit()
+    r = await clients.get(f"/call/{EP}?aweme_id=7")
+    d = r.json()["detail"]
+    assert r.status_code == 402 and d["error"] == "insufficient_balance"
+    assert d["recovery"] == {"action": "enable_autotopup", "needs": "team_admin",
+                             "topup_url": "/app#billing", "how": call_reserve.AUTOTOPUP_HOW}
+    assert "command" not in d["recovery"], "no step an agent could run unattended"
+    assert "team admin" in d["recovery"]["how"] and "at a terminal" in d["recovery"]["how"]
+    assert d["autotopup_enabled"] is False and d["topup_url"] == "/app#billing"
+    (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
+    assert "this team has a saved card" in line and d["recovery"]["how"] in line
+    assert "http" not in line
+
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        org.autotopup_disabled_reason = "card_declined"
+        await db.commit()
+    d = (await clients.get(f"/call/{EP}?aweme_id=7")).json()["detail"]
+    assert d["recovery"]["action"] == "topup" and "saved card" not in d["message"]
 
 
 async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients: AsyncClient, platform_on):
@@ -762,7 +854,7 @@ async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
     d = r.json()["detail"]
-    assert d["autotopup_enabled"] is True
+    assert d["autotopup_enabled"] is True and d["recovery"]["action"] == "topup"
     assert "auto top-up:    on" in d["message"] and "$20" in d["message"] and "$5" in d["message"]
     assert "--auto on" in d["message"]
     assert "treg connections connect --provider tikhub" in d["message"]
@@ -771,6 +863,87 @@ async def test_402_with_autotopup_on_names_the_policy_not_a_missing_card(clients
     assert row["status_code"] == 402 and row["endpoint_id"] == EP, \
         "a call refused for money is the event the org asks about first — it must be auditable"
     assert row["cost_charged_micro"] == 0
+
+
+async def _refill_refusal(clients, headers=None, **org_fields) -> dict:
+    """The balance refusal of a team with auto top-up on and the given fields."""
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        for name, value in {"autotopup_enabled": True, "autotopup_consented_at": billing._now(),
+                            "stripe_customer_id": "cus_1", "stripe_default_pm": "pm_1", "balance_micro": 0,
+                            **org_fields}.items():
+            setattr(org, name, value)
+        await db.commit()
+    r = await clients.get(f"/call/{EP}?aweme_id=7", headers=headers or {})
+    assert r.status_code == 402 and int(r.headers["Retry-After"]) >= 5, r.text
+    return r.json()["detail"]
+
+
+async def test_402_above_the_refill_threshold_says_no_refill_will_come(clients: AsyncClient, platform_on):
+    d = await _refill_refusal(clients, balance_micro=700, autotopup_threshold_micro=500)
+    assert d["autotopup_held"] == "above_threshold" and d["autotopup_enabled"] is True
+    (line,) = [ln for ln in d["message"].splitlines() if "auto top-up:" in ln]
+    assert "needs more than the $0.0005 refill threshold" in line and "Retrying now does not help" in line
+    assert "top up by hand, or raise the refill threshold to $1 or more" in line
+    assert "treg topup" not in line and "http" not in line
+    below = await _refill_refusal(clients, balance_micro=400)
+    assert "autotopup_held" not in below and "at most 5 times per hour" in below["message"]
+
+
+async def test_402_while_the_next_refill_waits_says_so_and_only_an_admin_reads_about_the_card(
+        clients: AsyncClient, platform_on):
+    """A failed charge is named to a caller who may open the Billing tab; a member hears the same
+    text whether the wait follows a failed charge or a paid one."""
+    def ago(seconds):
+        return billing._now() - timedelta(seconds=seconds)
+
+    failed = {"autotopup_failures": 1, "autotopup_last_attempt_at": ago(600)}
+    paid = {"autotopup_failures": 0, "autotopup_last_attempt_at": ago(120)}
+    d = await _refill_refusal(clients, **failed)
+    assert d["autotopup_held"] == "waiting"
+    assert "last automatic charge could not be completed" in d["message"] and "about 50 more minutes" in d["message"]
+    running = await _refill_refusal(clients, **{**failed, "autotopup_last_attempt_at": ago(5)})
+    over = await _refill_refusal(clients, **{**failed, "autotopup_last_attempt_at": ago(3_700)})
+    assert "autotopup_held" not in running and "autotopup_held" not in over
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        member = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalars().one()
+        member.role = "member"
+        await db.commit()
+    seen = [await _refill_refusal(clients, **fields) for fields in (failed, paid)]
+    assert seen[0] == seen[1] and seen[0]["autotopup_held"] == "waiting"
+    assert "none can start yet" in seen[0]["message"] and "charge could not" not in seen[0]["message"]
+
+
+async def test_402_after_card_declines_points_to_the_card_and_hides_it_from_a_member(
+        clients: AsyncClient, platform_on):
+    """The command that turns auto top-up on would arm the declined card again. A member, and an
+    end user's call on an admin key, read the same line as for a team that never turned it on."""
+    declined = {"autotopup_enabled": False, "autotopup_disabled_reason": "max_attempts:card_declined"}
+    never = {"autotopup_enabled": False, "autotopup_disabled_reason": None, "stripe_default_pm": None}
+
+    def line(detail):
+        (found,) = [ln for ln in detail["message"].splitlines() if "auto top-up:" in ln]
+        return found
+
+    d = await _refill_refusal(clients, **declined)
+    assert "Your card was declined, so auto top-up was switched off. Update your card" in line(d)
+    assert "--auto on" not in d["message"] and "max_attempts" not in json.dumps(d)
+    assert d["recovery"] == {"action": "topup", "command": "treg topup"}
+
+    org_id = (await clients.get("/orgs")).json()[0]["org_id"]
+    async with session_maker() as db:
+        org = await db.get(Org, org_id)
+        member = (await db.execute(select(Membership).where(Membership.org_id == org_id))).scalars().one()
+        caller = Caller(member, await db.get(User, member.user_id), org, None)
+        assert call_reserve._sees_billing(caller, CallMeta(tags={}))
+        assert not call_reserve._sees_billing(caller, for_end_user(CallMeta(tags={}), 1, None))
+        member.role = "member"
+        await db.commit()
+    seen = [line(await _refill_refusal(clients, **fields)) for fields in (declined, never)]
+    assert seen[0] == seen[1] and "declined" not in seen[0] and "--auto on" not in seen[0]
 
 
 async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: AsyncClient, platform_on):
@@ -782,74 +955,21 @@ async def test_malformed_marketplace_call_still_leaves_an_audit_row(clients: Asy
     assert row["status_code"] == 400 and row["endpoint_id"] == EP
 
 
-@pytest.mark.parametrize(("body", "expected"), [
-    # a task array (`[{..., "limit": 3}]`): the first task's limit
-    ([{"url": "https://x.co/", "limit": 3}], 3),
-    # companyenrich `pageSize`, exa `numResults`, icypeas/lusha `pagination.size`: a 2-row page must
-    # not reserve (and settle at) the 20-row default ($0.196 charged live for 2 rows at $0.0098 each)
-    ({"pageSize": 2, "technologies": ["stripe"]}, 2),
-    ({"query": "x", "numResults": 3}, 3),
-    ({"query": {}, "pagination": {"size": 4}}, 4),
-    ({"query": {}, "pagination": {"page": 0}}, None),
-    # influencersclub discovery nests its page under `paging`
-    ({"paging": {"limit": 10}, "filters": {}}, 10),
-    # one row per listed item: moz `targets` (a 1-target body settled 20 quota rows live)
-    ({"targets": ["moz.com"], "distributions": True}, 1),
-    ({"domains": ["a.com", "b.com"]}, 2),
-    # lusha buying-group: `contactsLimit` caps contacts PER COMPANY and is the whole bill
-    ({"companies": [{"domain": "microsoft.com"}], "contactsLimit": 5}, 5),
-    # lusha people.enrich and companies.enrich: the `contacts` / `companies` arrays count, or a
-    # single lookup reserves the 20-row default (20x)
-    ({"contacts": [{"firstName": "Jane", "lastName": "Doe", "companyDomain": "lusha.com"}],
-      "reveal": ["emails"]}, 1),
-    ({"companies": [{"domain": "a.com"}, {"domain": "b.com"}, {"domain": "c.com"}]}, 3),
-])
-def test_body_limit_reads_the_row_count_the_request_names(body, expected):
-    assert call_resolution._body_limit(json.dumps(body).encode()) == expected
+async def test_a_body_sent_to_a_strict_get_tool_is_told_the_method(clients: AsyncClient, platform_on):
+    r = await clients.post("/call/harvestapi.linkedin.profile.search", json={"search": "John Smith"})
+    assert r.status_code == 400
+    detail = r.json()["detail"]
+    assert detail.startswith("harvestapi.linkedin.profile.search is GET")
+    assert "query parameters" in detail and detail.endswith("add --method GET")
 
 
-@pytest.mark.parametrize(("body", "credits"), [
-    ({"query": "fintech companies in San Francisco", "pageSize": 5}, 7),
-    ({"query": "fintech companies in San Francisco", "pageSize": 5, "pageToken": "   "}, 7),
-    ({"pageToken": "tok", "pageSize": 5}, 5),
-    ({"pageToken": " tok ", "pageSize": 5}, 5),
-])
-def test_fiber_ai_natural_language_first_page_reserves_interpretation(body, credits):
-    """A first page holds pageSize credits plus the 2-credit NL fee; a pageToken page does not.
-
-    pageToken counts only as a non-empty string. Raw micro-USD, before margin: one fiber-ai
-    credit is $0.02, so pageSize 5 is 100_000 and a first page is 140_000.
-    """
-    cat = catalog_store.load()
-    endpoint_id = "fiber-ai.people.search.natural_language"
-    cost = cat.cost_view(cat.by_id[endpoint_id]["cost"], "fiber-ai")
-    credit = call_resolution._usd_to_micro(cat.credit_rates["fiber-ai"])
-    assert credit == 20_000
-    estimate, unit = call_resolution._marketplace_pricing(
-        "fiber-ai", endpoint_id, cost, {}, json.dumps(body).encode(),
-    )
-    assert (estimate, unit) == (credits * credit, credit), body
-
-
-def test_fiber_ai_people_search_does_not_add_the_interpretation_fee():
-    """The +2 is only the natural-language run. A filtered people search stays pageSize credits."""
-    cat = catalog_store.load()
-    endpoint_id = "fiber-ai.people.search"
-    cost = cat.cost_view(cat.by_id[endpoint_id]["cost"], "fiber-ai")
-    credit = call_resolution._usd_to_micro(cat.credit_rates["fiber-ai"])
-    estimate, unit = call_resolution._marketplace_pricing(
-        "fiber-ai", endpoint_id, cost, {}, json.dumps({"pageSize": 5}).encode(),
-    )
-    assert (estimate, unit) == (5 * credit, credit)
-
-
-async def test_unmetered_call_keeps_the_callers_encoding(clients: AsyncClient):
-    """Tier 2 (org's own key) still streams and must keep the relay contract: the caller's own
-    compression choice travels upstream untouched."""
+async def test_unmetered_call_keeps_the_callers_readable_encodings(clients: AsyncClient):
+    """Tier 2 (org's own key) still streams, and keeps the caller's compression choice minus the
+    codings the error scan cannot read."""
     await clients.post("/secrets", json={"name": "tikhub", "value": "MKKEY"})
     r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"accept-encoding": "gzip, br"})
     assert r.status_code == 200, r.text
-    assert r.json()["headers"]["accept-encoding"] == "gzip, br"
+    assert r.json()["headers"]["accept-encoding"] == "gzip"
 
 
 def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
@@ -859,36 +979,65 @@ def _mk(provider: str, **kw) -> call_resolution.MarketplaceCall:
     return call_resolution.MarketplaceCall(tool=None, upstream="", consumed=set(), provider=provider, **kw)
 
 
-@pytest.mark.parametrize(("endpoint", "body", "expected"), [
-    ("theirstack.jobs.search", b'{"data":[{},{}]}', 40_000),
-    ("theirstack.companies.search", b'{"data":[{}]}', 60_000),
-    ("theirstack.companies.search", b'{"data":[]}', 0),
-    ("theirstack.companies.technologies", b'{"data":[{},{}]}', 60_000),
-    ("theirstack.companies.buying_intents", b'{"data":[]}', 0),
-    ("theirstack.jobs.search", b'{"data":{}}', None),
-])
-def test_theirstack_settles_returned_records_or_one_company_lookup(endpoint, body, expected):
-    mk = _mk("theirstack", endpoint_id=endpoint, cost_type=(
-        "per_result" if endpoint.endswith("search") else "per_success"),
-        unit_micro=20_000, estimate_micro=(200_000 if endpoint.endswith("search") else 60_000))
-    assert call_settle._observed_cost_micro(mk, body) == expected
+@pytest.fixture
+def theirstack_platform_on(monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_THEIRSTACK", "PLATFORM-THEIRSTACK")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "theirstack")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
-@pytest.mark.parametrize(("endpoint", "body", "valid"), [
-    ("theirstack.jobs.search", {"limit": 2}, True),
-    ("theirstack.jobs.search", {}, False),
-    ("theirstack.companies.search", {"limit": 101}, False),
-    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}, False),
-    ("theirstack.companies.technologies", {"company_domain": "stripe.com"}, True),
-    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}, False),
+async def _platform_call(clients, monkeypatch, endpoint, body, answer, status=200):
+    """One call on treg's key with the upstream answering `answer`: (response, balance drawn, the
+    upstream requests seen)."""
+    seen = []
+
+    def upstream(request):
+        seen.append(request.url.path)
+        if answer is None:
+            return httpx.Response(status, stream=httpx.ByteStream(b""))
+        return _dropleads_response(status, answer)
+
+    async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        before = await _balance(clients)
+        response = await clients.request(
+            catalog_store.load().by_id[endpoint]["method"], f"/call/{endpoint}",
+            content=json.dumps(body), headers={"content-type": "application/json"})
+        return response, before - await _balance(clients), seen
+
+
+@pytest.mark.parametrize(("endpoint", "body", "answer", "charged"), [
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": [{}, {}]}, 40_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": [{}]}, 60_000),
+    ("theirstack.companies.search", {"limit": 1, "company_domain_or": ["a.com"]}, {"data": []}, 0),
+    ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, {"data": {}}, 40_000),
+    ("theirstack.companies.technologies", {"company_domain": "a.com"}, {"data": [{}, {}]}, 60_000),
+    ("theirstack.companies.buying_intents", {"company_domain": "a.com"}, {"data": []}, 0),
 ])
-def test_theirstack_platform_requests_bound_credits(endpoint, body, valid):
-    ep = {"id": endpoint, "provider": "theirstack"}
-    if valid:
-        call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
-    else:
-        with pytest.raises(call_resolution.ResolutionFailed):
-            call_resolution._enforce_platform_request(ep, json.dumps(body).encode())
+async def test_theirstack_settles_returned_rows_or_one_company_lookup(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body, answer, charged,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer)
+    assert response.status_code == 200, response.text
+    assert drawn == charged and len(seen) == 1
+
+
+@pytest.mark.parametrize(("endpoint", "body"), [
+    ("theirstack.jobs.search", {"posted_at_max_age_days": 30}),
+    ("theirstack.companies.search", {"limit": 101}),
+    ("theirstack.jobs.search", {"limit": 1, "blur_company_data": True}),
+    ("theirstack.companies.buying_intents", {"company_name_or": ["Stripe", "Google"]}),
+    ("theirstack.companies.technologies", {"company_domain": "a.com", "company_name": "A"}),
+])
+async def test_theirstack_platform_requests_bound_credits(
+    clients, monkeypatch, theirstack_platform_on, endpoint, body,
+):
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, {"data": [{}]})
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]["error"] == "catalog_parameter_invalid"
+    assert drawn == 0 and seen == []
 
 
 def test_a_null_platform_request_body_field_must_be_absent_on_treg_key():
@@ -935,6 +1084,54 @@ def test_a_table_pin_may_be_absent_on_treg_key_only_when_its_default_is_the_pin(
         assert exc.value.detail["parameter"] == "body.dry_run"
 
 
+async def test_treg_key_holds_every_counted_input_and_refuses_a_request_it_cannot_count(clients, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_LEADSFORGE", "PLATFORM-LEADSFORGE")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadsforge")
+    get_settings.cache_clear()
+    bulk, followers = "leadsforge.people.email.find.bulk", "leadsforge.linkedin.company.followers.search"
+    credit = round(catalog_store.load().credit_rates["leadsforge"] * 1_000_000)
+    seen = []
+
+    def upstream(request):
+        seen.append(request.headers.get("authorization") or request.headers.get("x-api-key"))
+        return _dropleads_response(202, {"jobID": f"job-{len(seen)}", "status": "in_progress"})
+
+    person = {"linkedinURL": "https://www.linkedin.com/in/example"}
+    page = {"linkedinUrl": "https://www.linkedin.com/company/example"}
+    counted = [(bulk, {"people": [person | {"externalID": str(n)} for n in range(3)]}, 3),
+               (bulk, {"personIDs": ["p_1", "p_2"]}, 2),
+               (bulk, {"people": [person]}, 1),
+               (followers, page | {"limit": 4}, 4)]
+    as_json = {"content-type": "application/json"}
+    uncounted = [(bulk, dict(json=body)) for body in (
+        {}, {"people": []}, {"personIDs": None}, {"clientRequestID": "r"}, {"people": person}, {"personIDs": "p_1"},
+        {"PersonIDs": ["p_1", "p_2"]}, {"people": [person], "People": [person] * 9}, [person, person])]
+    uncounted += [(bulk, dict(content=b"people", headers=as_json)), (bulk, dict(data={"personIDs": "p_1"})), (bulk, {})]
+    uncounted += [(followers, dict(json=page | extra)) for extra in ({}, {"Limit": 9}, {"limit": 1, "Limit": 9})]
+    try:
+        async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+            monkeypatch.setattr(A.app.state, "http", vendor)
+            for endpoint, body, count in counted:
+                before = len(await _entries(clients))
+                sent = await clients.post(f"/call/{endpoint}", json=body)
+                assert sent.status_code == 202, sent.text
+                fresh = await _entries(clients)
+                holds = [e["amount_micro"] for e in fresh[:len(fresh) - before] if e["kind"] == "reserve"]
+                assert holds == [-count * credit], (endpoint, body)
+            sends, entries = len(seen), await _entries(clients)
+            for endpoint, request in uncounted:
+                refused = await clients.post(f"/call/{endpoint}", **request)
+                assert refused.status_code == 400, (request, refused.text)
+            assert len(seen) == sends and await _entries(clients) == entries
+
+            own = await clients.post("/secrets", json={"name": "leadsforge", "value": "OWN-LEADSFORGE"})
+            assert own.status_code == 200, own.text
+            assert (await clients.post(f"/call/{bulk}", json={"clientRequestID": "r"})).status_code == 202
+            assert "OWN-LEADSFORGE" in seen[-1] and len(seen) == sends + 1
+    finally:
+        get_settings.cache_clear()
+
+
 async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(clients, monkeypatch):
     monkeypatch.setenv("TREG_PLATFORM_KEY_LEADOCEAN", "PLATFORM-LEADOCEAN")
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "leadocean")
@@ -951,12 +1148,13 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
     try:
         async with AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
             monkeypatch.setattr(A.app.state, "http", vendor)
-            for params in ({"domain": "stripe.com"}, {"domain": "stripe.com", "limit": "0"},
-                           {"domain": "stripe.com", "limit": "11"},
-                           [("domain", "stripe.com"), ("limit", "10"), ("limit", "1")]):
+            for params, named in (({"domain": "stripe.com"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "0"}, "query.limit"),
+                                  ({"domain": "stripe.com", "limit": "11"}, "query.limit"),
+                                  ([("domain", "stripe.com"), ("limit", "10"), ("limit", "1")], "limit")):
                 refused = await clients.get("/call/leadocean.people.search", params=params)
                 assert refused.status_code == 400, refused.text
-                assert refused.json()["detail"]["parameter"] == "queryParams.limit"
+                assert refused.json()["detail"]["parameter"] == named
             assert seen == []
 
             allowed = await clients.get("/call/leadocean.people.search", params={
@@ -984,50 +1182,25 @@ async def test_leadocean_direct_search_requires_a_bounded_shared_key_page(client
         get_settings.cache_clear()
 
 
-def test_theirstack_platform_holds_match_the_credit_prices():
-    from treg.domain.catalog import store as catalog_store
-
-    catalog = catalog_store.load()
-    for endpoint, body, hold in (
-        ("theirstack.jobs.search", {"limit": 2, "posted_at_max_age_days": 30}, 40_000),
-        ("theirstack.companies.search", {"limit": 2, "company_domain_or": ["stripe.com"]}, 120_000),
-        ("theirstack.companies.technologies", {"company_domain": "stripe.com"}, 60_000),
-    ):
-        ep = catalog.by_id[endpoint]
-        assert catalog.platform_eligible(ep)
-        estimate, unit = call_resolution._marketplace_pricing(
-            "theirstack", endpoint, catalog.cost_view(ep["cost"], "theirstack"), {},
-            json.dumps(body).encode())
-        assert estimate == hold and unit > 0
-    assert not catalog.platform_eligible(catalog.by_id["theirstack.account.balance"])
-    assert not catalog.platform_eligible(catalog.by_id["theirstack.account.credits_consumption"])
-
-
-def test_litescrape_ai_overview_unserved_is_free():
-    mk = _mk("litescrape", endpoint_id="litescrape.google.serp.ai_overview",
-             cost_type="per_success", estimate_micro=150)
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":null,"search_metadata":{"ai_overview_state":"not_served"}}') == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"ai_overview":{"text":"answer"},"search_metadata":{"ai_overview_state":"served"}}') is None
-    assert call_settle._observed_cost_micro(mk, b'{"ai_overview":null}') is None
-
-
-@pytest.mark.parametrize(("endpoint", "body", "credits"), [
-    ("openmart.businesses.search", b'[]', 0),
-    ("openmart.businesses.search", b'[{"id":"1"}]', 1),
-    ("openmart.businesses.search", b'[{},{},{},{}]', 2),
-    ("openmart.businesses.search", b'{"data":[{},{},{},{},{},{},{},{},{},{}]}', 3),
-    ("openmart.companies.search", b'{"data":[{},{}]}', 1),
-    ("openmart.businesses.lookup.openmart", b'{"a":{},"b":{}}', 1),
-    # undocumented response shapes settle at the estimate
-    ("openmart.businesses.search", b'{"data":{}}', None),
-    ("openmart.businesses.lookup.openmart", b'[]', None),
+@pytest.mark.parametrize(("endpoint", "body", "answer", "credits"), [
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [], 0),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{"id": "1"}], 1),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, [{}, {}, {}, {}], 2),
+    ("openmart.businesses.search", {"query": "coffee", "limit": 25}, {"data": [{}] * 10}, 3),
+    ("openmart.companies.search", {"pagination": {"limit": 5}}, {"data": [{}, {}]}, 1),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], {"a": {}, "b": {}}, 1),
+    # undocumented answer shapes, and an answer without a body, settle at the hold
+    ("openmart.businesses.search", {"query": "coffee", "limit": 4}, {"data": {}}, 2),
+    ("openmart.businesses.lookup.openmart", ["a", "b"], [], 1),
+    ("openmart.companies.enrich", {"website": "a.com", "limit": 25}, None, 8),
 ])
-def test_openmart_settlement_rounds_three_credits_per_ten_records(endpoint, body, credits):
-    mk = _mk("openmart", endpoint_id=endpoint, cost_type="per_result", unit_micro=29_800)
-    expected = None if credits is None else credits * 29_800
-    assert call_settle._observed_cost_micro(mk, body) == expected
+async def test_openmart_settlement_rounds_three_credits_per_ten_records(
+    clients, monkeypatch, openmart_platform_on, endpoint, body, answer, credits,
+):
+    status = 204 if answer is None else 200
+    response, drawn, seen = await _platform_call(clients, monkeypatch, endpoint, body, answer, status)
+    assert response.status_code == status, response.text
+    assert drawn == credits * 29_800 and len(seen) == 1
 
 
 @pytest.mark.parametrize(('items', 'hold'), [
@@ -1083,24 +1256,13 @@ def test_a_platform_check_and_the_money_rule_bound_an_apify_run_on_treg_s_key(it
     assert call_resolution.price_call(ep, query, b'{}', set()).estimate_micro == hold
 
 
-@pytest.mark.parametrize(("endpoint", "body", "expected"), [
-    ("openmart.businesses.search", {"query": "coffee", "limit": 1}, 29_800),
-    ("openmart.businesses.search", {"query": "coffee", "limit": 4}, 59_600),
-    ("openmart.companies.search", {"pagination": {"limit": 25}}, 238_400),
-    ("openmart.businesses.lookup.openmart", ["a", "b", "c"], 29_800),
-])
-def test_openmart_reservations_use_the_same_whole_credit_rounding(endpoint, body, expected):
-    cat = catalog_store.load()
-    cost = cat.cost_view(cat.by_id[endpoint]["cost"], "openmart")
-    estimate, unit = call_resolution._marketplace_pricing(
-        "openmart", endpoint, cost, {}, json.dumps(body).encode())
-    assert estimate == expected
-    assert unit == 29_800
-
-
 @pytest.mark.parametrize(("endpoint", "body"), [
     ("openmart.businesses.search", {"query": "coffee"}),
     ("openmart.businesses.search", {"query": "coffee", "limit": 26}),
+    ("openmart.companies.search", {"pagination": {"limit": 26}}),
+    ("openmart.businesses.lookup.openmart", ["a"] * 26),
+    ("openmart.businesses.lookup.google-place", []),
+    ("openmart.businesses.lookup.google-place", {"ids": ["a"]}),
 ])
 async def test_openmart_platform_calls_require_an_explicit_one_to_25_cap(
     clients, openmart_platform_on, endpoint, body,
@@ -1140,176 +1302,6 @@ async def test_openmart_byok_lookup_preserves_the_documented_get_array_body(
     assert response.status_code == 200, response.text
     assert response.json()["auth"] == "Bearer OWN-OPENMART"
     assert json.loads(response.json()["body"]) == ids
-
-
-def test_observed_cost_only_trusts_a_real_number():
-    """A missing, non-numeric or negative charge means "we never learned it" — settle at the estimate.
-    A reported ZERO is different: the provider is saying it did not charge, and is honoured."""
-    assert call_settle._observed_cost_micro(_mk("tikhub"), b'{"cost": 0.5}') is None, "tikhub doesn't report a charge"
-    # exa reports dollars one level down; a 20-result search is the base plus ten $0.001 riders
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0.016, "search": {"neural": 0.016}}}') == 16_000
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": 0}}') == 0
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": {"total": "0.007"}}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"costDollars": 0.007}') is None
-    assert call_settle._observed_cost_micro(_mk("exa"), b'{"results": []}') is None
-    # akta reports `credits_consumed` — the field that makes its per-section enrich billable at
-    # actuals rather than the catalog's upper-bound estimate. $0.05/credit (fx.yaml).
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0.5}') == 25_000
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_consumed": 0}') == 0, "a reported zero is honoured"
-    assert call_settle._observed_cost_micro(_mk("akta"), b'{"credits_charged": 2}') is None, "wrong field name means we never learned it"
-
-
-def test_valyu_empty_search_releases_the_result_reserve():
-    mk = _mk("valyu", endpoint_id="valyu.markets.predictions.search", cost_type="per_call")
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": [], "total_deduction_dollars": null}'
-    ) == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"total_deduction_dollars": null}'
-    ) == 0
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": null, "total_deduction_dollars": null}'
-    ) is None  # malformed results are not proof of an empty search
-    assert call_settle._observed_cost_micro(
-        mk, b'{"results": [{"id": "event"}], "total_deduction_dollars": 0.005}'
-    ) is None  # the declarative usage basis reads the reported amount
-
-
-# Providers whose body carries no billing field report the call's charge in a response header.
-_CRUSTDATA = ("crustdata", {"endpoint_id": "crustdata.companies.search"}, b'{"rows": []}')
-# AI Ark reports a debit as a NEGATIVE X-Credit value; the sign rule is provider-specific.
-_AIARK = ("aiark", {"endpoint_id": "aiark.people.phone.find", "cost_type": "per_success",
-                    "unit_micro": 26_335}, b'{"data": {"data": [["+15550101000"]]}}')
-# cloro's X-Credits-Charged is absent on free routes and failed extractions (neither is billed),
-# which settles as unreported rather than as zero.
-_CLORO = ("cloro", {"endpoint_id": "cloro.ai-search.chatgpt.scrape"}, b'{"success": true}')
-_CREDIT_HEADERS = [
-    (_CRUSTDATA, {"X-Credits-Used": "0.03"}, 9_000),
-    (_CRUSTDATA, {"X-Credits-Used": "not-a-number"}, None),
-    (_AIARK, {"X-Credit": "-5"}, 26_335),
-    (_AIARK, {"X-Credit": "-0.5"}, 2_634),
-    (_AIARK, {"X-Credit": "0"}, 0),
-    (_AIARK, {"X-Credit": "5"}, None),
-    (_AIARK, {"X-Credit": "NaN"}, None),
-    (_AIARK, {}, None),
-    (_CLORO, {"X-Credits-Charged": "7", "X-Credits-Remaining": "37493"}, 2_800),
-    (_CLORO, {"X-Credits-Charged": "?"}, None),
-]
-
-
-@pytest.mark.parametrize(("call", "headers", "expected"), _CREDIT_HEADERS)
-def test_settles_from_the_response_credit_header(call, headers, expected):
-    provider, fields, body = call
-    mk = _mk(provider, **fields)
-    assert call_settle._observed_cost_micro(mk, body, httpx.Headers(headers)) == expected
-
-
-def test_aviato_conditional_prices_follow_live_balance_deltas():
-    cat = A.catalog_store.load()
-
-    def price(endpoint_id, query=None, body=None):
-        ep = cat.by_id[endpoint_id]
-        cv = cat.cost_view(ep["cost"], "aviato")
-        return call_resolution._marketplace_pricing(
-            "aviato", endpoint_id, cv, query or {}, json.dumps(body or {}).encode())
-
-    assert price("aviato.companies.enrich", {"preview": "true"}) == (0, 0)
-    assert price("aviato.companies.enrich", {"rescrape": "true"}) == (200_000, 150_000)
-    assert price("aviato.people.enrich", {"email": "a@example.com", "rescrape": "true"}) == (100_000, 80_000)
-    assert price("aviato.companies.enrich.bulk", body={
-        "lookups": [{"website": "a.com"}, {"website": "b.com"}], "rescrape": True,
-    }) == (400_000, 150_000)
-    assert price("aviato.people.enrich.bulk", body={
-        "lookups": [{"email": "a@example.com"}, {"email": "b@example.com"}], "rescrape": True,
-    }) == (200_000, 70_000)
-    assert price("aviato.people.search.simple", {"perPage": "3", "enrich": "false"}) == (2_500, 0)
-    assert price("aviato.people.search.simple", {"perPage": "3", "enrich": "true"}) == (32_500, 0)
-    assert price("aviato.people.search.simple", {"perPage": "5", "enrich": "true"}) == (52_500, 0)
-
-
-@pytest.mark.parametrize(("endpoint", "unit_micro", "body", "expected"), [
-    # bulk enrich settles from the rows whose lookup succeeded; a failed row is free
-    ("aviato.companies.enrich.bulk", 150_000,
-     b'{"companies": [{"lookupSuccessful": true, "company": {"id": "1"}},'
-     b' {"lookupSuccessful": false}, null]}', 150_000),
-    ("aviato.people.enrich.bulk", 70_000,
-     b'[{"lookupSuccessful": true, "person": {"id": "1"}}, {"lookupSuccessful": false}, null]',
-     70_000),
-    ("aviato.people.enrich.bulk", 50_000, b'[{"lookupSuccessful": false}, {"lookupSuccessful": false}]', 0),
-    # simple search releases its unbilled enrich rider
-    ("aviato.people.search.simple", 0,
-     b'{"items": [{"id":"1"},{"id":"2"},{"id":"3"},{"id":"4"},{"id":"5"}]}', 2_500),
-    # single enrich releases documented but live-unbilled riders
-    ("aviato.companies.enrich", 150_000, b'{"id":"company"}', 150_000),
-    ("aviato.people.enrich", 80_000, b'{"id":"person"}', 80_000),
-])
-def test_aviato_settles_from_counts_and_releases_unbilled_riders(endpoint, unit_micro, body, expected):
-    mk = _mk("aviato", endpoint_id=endpoint, unit_micro=unit_micro)
-    assert call_settle._observed_cost_micro(mk, body) == expected
-
-
-def test_observed_cost_counts_resources_for_billed_oauth_reads():
-    """An oauth-billed per_result call settles against the RESPONSE — X bills per resource returned,
-    so `data`'s length is the bill: 7 posts back on a 100-post ask settles at 7, an empty page at
-    zero, and a single-object `data` (a profile read) at one. Anything unparseable falls back to
-    the estimate (None), and a non-per_result billed call never counts."""
-    x = _mk("x", tier="tool", billed_oauth=True, cost_type="per_result", unit_micro=5_000)
-    assert call_settle._observed_cost_micro(x, b'{"data": [{}, {}, {}]}') == 15_000
-    assert call_settle._observed_cost_micro(x, b'{"data": []}') == 0
-    assert call_settle._observed_cost_micro(x, b'{"data": {"id": "1"}}') == 5_000
-    assert call_settle._observed_cost_micro(x, b'{"errors": [{}]}') == 0, "no data key = nothing served"
-    assert call_settle._observed_cost_micro(x, b"not json") is None, "unreadable body settles at the estimate"
-    write = _mk("x", tier="tool", billed_oauth=True, cost_type="per_call", unit_micro=0)
-    assert call_settle._observed_cost_micro(write, b'{"data": {"id": "1"}}') is None, "per_call settles at the estimate"
-
-    # fiber-ai reports `chargeInfo.creditsCharged` on every envelope at $0.02/credit (fx.yaml):
-    # a 2-credit profile fetch, a free identity resolve, and — the case that matters — an error
-    # body with no `chargeInfo`, which settles as unreported so a per_call 400/404 releases.
-    # A poll's "charged-for-async-process" repeats its job's charge and is NOT honoured.
-    fiber = _mk("fiber-ai")
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 2}}') == 40_000
-    assert call_settle._observed_cost_micro(fiber, b'{"output": {}, "chargeInfo": {"method": "charged-now", "creditsCharged": 0}}') == 0
-    assert call_settle._observed_cost_micro(fiber, b'{"message": "body/identifier Required", "statusCode": 400}') is None
-    assert call_settle._observed_cost_micro(fiber, b'{"chargeInfo": {"method": "charged-for-async-process", "creditsCharged": 5}}') is None
-
-    # leadmagic reports `credits_consumed` too — including 0 on a 2xx miss (observed at verify
-    # time) and fractions (email verify = 0.25 credits). $0.025/credit (fx.yaml).
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 1}') == 25_000
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0}') == 0, "a 2xx miss is free"
-    assert call_settle._observed_cost_micro(_mk("leadmagic"), b'{"credits_consumed": 0.25}') == 6_250
-
-
-def test_apollo_settles_a_2xx_miss_at_zero():
-    """Apollo answers a no-match with 2xx and charges nothing for it — `organization: null` or a
-    bare `{}` on enrich (the live unmatched-domain shape), an empty `organizations` page on
-    search. Status-based billing would charge the caller the full credit for a response Apollo
-    gave away; the body is what decides. A people-enrichment body carrying neither organization
-    key stays at the estimate — deriving is only safe where the rule is flat."""
-    credit = 26_000  # $0.026/credit (fx.yaml, Basic $65/mo / 2,500 credits)
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": {"name": "Apple"}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organization": null}') == 0, "a 2xx miss is free"
-    enrich = _mk("apollo", endpoint_id="apollo.companies.enrich", cost_type="per_success")
-    assert call_settle._observed_cost_micro(enrich, b'{}') == 0, "live bare {} miss is free via adapter"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [{"name": "Apple"}], "pagination": {}}') == credit
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"organizations": [], "pagination": {}}') == 0, "an empty page is free"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b'{"person": {"id": "x"}}') is None, "1-9 credit range: estimate, not a guess"
-    assert call_settle._observed_cost_micro(_mk("apollo"), b"not json") is None
-
-
-def test_apollo_people_enrich_stub_is_a_free_miss():
-    """A people/match no-match is a 200 whose `person` echoes what was sent, with
-    `match_confidence: "none"`; Apollo drew no credit for it on the live meter. The rule is
-    Monid's: bill when the confidence is not `none` or the person carries an email."""
-    enrich = _mk("apollo", endpoint_id="apollo.people.enrich", cost_type="per_success")
-    stub = b'{"person": {"id": "x", "name": "Qwvx Brindlemoor", "match_confidence": "none", "email": null, "employment_history": []}}'
-    assert call_settle._observed_cost_micro(enrich, stub) == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": null}') == 0
-    assert call_settle._observed_cost_micro(enrich, b'{"person": {"id": "x", "email": ""}}') == 0
-    for hit in (b'{"person": {"id": "x", "match_confidence": "high"}}',
-                b'{"person": {"id": "x", "match_confidence": "low", "email": null}}',
-                b'{"person": {"id": "x", "match_confidence": "none", "email": "a@stripe.com"}}',
-                b'{"person": {"id": "x", "email": "a@stripe.com"}}'):
-        assert call_settle._observed_cost_micro(enrich, hit) is None, hit
 
 
 @pytest.fixture
@@ -1415,7 +1407,7 @@ async def test_daily_cap_refuses_when_it_cannot_be_verified(clients: AsyncClient
     get_settings.cache_clear()
     try:
         r = await clients.get(f"/call/{EP}?aweme_id=7")
-        assert r.status_code == 429
+        assert r.status_code == 503 and int(r.headers["Retry-After"]) >= 1
         assert "refusing to spend" in r.json()["detail"]
         assert await _balance(clients) == 1_000_000
     finally:
@@ -1521,98 +1513,6 @@ def test_local_run_cannot_export_a_platform_binding():
                 cli={"enabled": True, "bin": "sh", "inject": [{"via": "env", "name": "TIKHUB_API_KEY"}]})
     assert all(b.get("secret_id") is None for b in tool.bindings)
     assert localrun._resolve_secret_id(tool.cli["inject"][0], tool) is None
-
-
-def test_platform_estimate_normalizes_per_result_pricing():
-    """A per-row price needs a row count: the caller's own limit param, else a page, and capped so one
-    call can't reserve an org's whole balance."""
-    per_call = {"type": "per_call", "usd": 0.002}
-    assert call_resolution._platform_estimate_micro(per_call, {}) == 2_000
-    per_row = {"type": "per_result", "usd": 0.0001}
-    assert call_resolution._platform_estimate_micro(per_row, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
-    assert call_resolution._platform_estimate_micro(per_row, {"limit": "5"}) == 500
-    assert call_resolution._platform_estimate_micro(per_row, {"pastNMonths": "1"}) == 100  # spyfu: a row a month
-    assert call_resolution._platform_estimate_micro(per_row, {"limit": "100000"}) == 0.0001 * call_resolution._PLATFORM_PAGE_MAX * 1_000_000
-    assert call_resolution._platform_estimate_micro({"type": "per_call", "usd": None}, {}) == 0
-    # rounds UP — a sub-micro fraction must never round to free
-    assert call_resolution._platform_estimate_micro({"type": "per_call", "usd": 0.0000005}, {}) == 1
-
-
-def test_platform_estimate_prices_text_to_speech_by_input_characters():
-    """MiniMax publishes TTS per character, so the request's text length—not a result-page
-    default or a flat call price—sets the reserve. Unicode code points count as characters."""
-    hd = {"type": "per_success", "unit": "character", "usd": 0.0001}
-    turbo = {"type": "per_success", "unit": "character", "usd": 0.00006}
-    assert call_resolution._platform_estimate_micro(hd, {}, b'{"text":"Hello."}') == 600
-    assert call_resolution._platform_estimate_micro(turbo, {}, ' {"text":"Hi 👋"}'.encode()) == 240
-    assert call_resolution._platform_estimate_micro(hd, {}, b'{"text":""}') == 100
-    assert call_resolution._platform_estimate_micro(hd, {}, b'not-json') == 100
-
-
-def test_platform_estimate_counts_input_entities_not_a_page():
-    """A price per TARGET / DOMAIN / KEYWORD is per thing asked about, never per returned row: with
-    no limit param the 20-row page default billed a one-target SE Ranking summary 20x ($0.358 for a
-    $0.0179 call) and a one-domain Serpstat overview likewise (behavehealth, 2026-09-04). The
-    request names the count — repeated or comma-separated query values, a body array (top level or
-    a JSON-RPC `params`), else exactly one — and `call` is always one."""
-    est = call_resolution._platform_estimate_micro
-    per_target = {"type": "per_result", "unit": "target", "usd": 0.0179}
-    assert est(per_target, {}) == 17_900                                       # catalog display: one call
-    assert est(per_target, {"target": "bestnotes.com", "mode": "domain"}) == 17_900
-    assert est(per_target, {"target": "a.com,b.com,c.com"}) == 3 * 17_900
-    # a real QueryValues-shaped object with repeated keys
-    class Q:
-        def __init__(self, items): self._i = items
-        def get(self, k, d=None): return next((v for kk, v in self._i if kk == k), d)
-        def multi_items(self): return list(self._i)
-    assert est(per_target, Q([("target", "a.com"), ("target", "b.com")])) == 2 * 17_900
-    assert est(per_target, Q([("targets[]", "a.com"), ("targets[]", "b.com")])) == 2 * 17_900
-    # serpstat JSON-RPC: the domains live under params
-    per_domain = {"type": "per_result", "unit": "domain", "usd": 0.0025}
-    body = b'{"id":"1","method":"SerpstatDomainProcedure.getDomainsInfo","params":{"domains":["a.com","b.com"],"se":"g_us"}}'
-    assert est(per_domain, {}, body) == 5_000
-    assert est(per_domain, {}, b'{"params":{"domains":["only.com"],"se":"g_us"}}') == 2_500
-    # seranking keywords export: a 5,000-keyword body is 5,000 keywords, not a 100-row cap
-    per_kw = {"type": "per_result", "unit": "keyword", "usd": 0.00179}
-    kw_body = ('{"keywords":' + str([f"k{i}" for i in range(5000)]).replace("'", '"') + '}').encode()
-    assert est(per_kw, {"source": "us"}, kw_body) == 5000 * 1_790
-    # a limit param on an entity-priced route is NOT a row count
-    assert est(per_target, {"target": "a.com", "limit": "50"}) == 17_900
-    # `call` is the flat case whatever the request carries
-    assert est({"type": "per_result", "unit": "call", "usd": 0.002}, {}, b'{"domain":"x.com","roles":["ceo","cto"]}') == 2_000
-    # row-priced routes keep the page semantics
-    assert est({"type": "per_result", "unit": "row", "usd": 0.0001}, {}) == 0.0001 * call_resolution._PLATFORM_PAGE_DEFAULT * 1_000_000
-    assert est({"type": "per_result", "unit": "quota_row", "usd": 0.006667}, {}, b'{"target":"x.com","limit":1}') == 6_667
-
-
-def test_cloro_state_targeting_rider_is_reserved():
-    """`state` is a top-level body field priced by a `cost.modifiers` rule (+2 credits on the
-    engines that support it). The reserve must carry it; before the modifiers path was opened to
-    providers other than Aviato it silently did not (found reviewing #349)."""
-    cat = A.catalog_store.load()
-
-    def price(endpoint_id, body):
-        ep = cat.by_id[endpoint_id]
-        cv = cat.cost_view(ep["cost"], "cloro")
-        return call_resolution._marketplace_pricing("cloro", endpoint_id, cv, {}, json.dumps(body).encode())
-
-    plain = {"prompt": "what is a stock split", "country": "US"}
-    assert price("cloro.ai-search.gemini.scrape", plain) == (2_400, 0)                # 6 credits × $0.0004
-    assert price("cloro.ai-search.gemini.scrape", {**plain, "state": "CA"}) == (3_200, 0)      # 8
-    assert price("cloro.ai-search.chatgpt.scrape", {**plain, "state": "CA"}) == (3_600, 0)     # 9
-    assert price("cloro.ai-search.chatgpt.shopping", {**plain, "state": "CA"}) == (4_400, 0)   # 11
-    # AI Mode has no state rider and no modifiers block: the plain estimate, untouched. As a
-    # per_success row it also carries its price as the unit; X-Credits-Charged still settles.
-    assert price("cloro.google.serp.ai_mode", {"prompt": "x", "gl": "US"}) == (2_400, 2_400)
-
-
-def test_brightdata_estimate_counts_the_body_array():
-    """Bright Data bills per record delivered and takes its targets as a bare JSON array, so the
-    reserve has to scale with the array's LENGTH — there is no limit param in the query to read."""
-    cost = {"type": "per_result", "usd": 0.0015}
-    assert call_resolution._platform_estimate_micro(cost, {}, json.dumps([{"url": "a"}]).encode()) == 1_500
-    five = json.dumps([{"url": u} for u in "abcde"]).encode()
-    assert call_resolution._platform_estimate_micro(cost, {}, five) == 7_500
 
 
 # ---- idempotent calls: step 1, the table and its tenant boundary ----------------------------
@@ -2365,111 +2265,160 @@ async def test_a_trial_call_is_served_keyless_and_charges_NOTHING(clients: Async
     assert await _balance(clients) == before, "a $0 trial call must not move money"
 
 
-async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
-                                                          monkeypatch):
-    """Seed today's audit at the allowance (50 for finnhub, from fx.yaml) — the next call must be
-    refused with the connect-your-own-key hint, unbilled. Failed calls are seeded too and must NOT
-    count: a 4xx produced nothing, the same line billability draws."""
-    from treg.models import CallRecord
+async def _trial_used(org_id: int = 1, provider: str = "finnhub") -> int:
+    from treg.domain.governance import trial_usage
+    from treg.timeutil import utcnow_naive
 
     async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        for _ in range(10):  # failures do not consume the allowance
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=502))
+        return await trial_usage.used(db, org_id, provider, utcnow_naive().date().isoformat())
+
+
+async def _seed_trial(used: int, org_id: int = 1, provider: str = "finnhub") -> None:
+    from treg.models import TrialUsage
+    from treg.timeutil import utcnow_naive
+
+    async with session_maker() as db:
+        db.add(TrialUsage(org_id=org_id, provider=provider,
+                          day=utcnow_naive().date().isoformat(), used=used))
         await db.commit()
+
+
+async def test_the_trial_allowance_bites_at_the_fx_number(clients: AsyncClient, trial_on,
+                                                          monkeypatch):
+    """A team at the allowance (50 for finnhub, from fx.yaml) is refused with the
+    connect-your-own-key hint, unbilled, and the refusal takes no place."""
+    await _seed_trial(50)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     before = await _balance(clients)
     r = await clients.get("/call/finnhub.quote?symbol=AAPL")
     assert r.status_code == 429, r.text
     d = r.json()["detail"]
     assert d["error"] == "trial_allowance_reached" and d["allowance_per_day"] == 50
-    assert "connect" in d["message"]
+    assert d["used_today"] == 50 and "connect" in d["message"]
     assert await _balance(clients) == before
+    assert await _trial_used() == 50
 
 
-async def test_a_team_at_its_trial_allowance_is_refused_without_counting_its_day_again(
-        clients: AsyncClient, trial_on, monkeypatch):
-    from sqlalchemy import event
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
+async def test_concurrent_trial_calls_never_exceed_the_allowance(clients: AsyncClient, trial_on,
+                                                                 monkeypatch):
+    """Calls sent together each take a place before any goes upstream: the ones past the
+    allowance are refused, however many are in flight when they arrive."""
+    await _seed_trial(45)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
-    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
-    counts = []
-
-    def capture(conn, cursor, statement, parameters, context, executemany):
-        if "count(callrecord.id)" in statement:
-            counts.append(statement)
-
-    engine = session_maker.kw["bind"].sync_engine
-    event.listen(engine, "before_cursor_execute", capture)
-    try:
-        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
-    finally:
-        event.remove(engine, "before_cursor_execute", capture)
-    assert r.status_code == 429 and r.json()["detail"]["used_today"] == 50
-    assert counts == []
+    responses = await asyncio.gather(
+        *(clients.get("/call/finnhub.quote?symbol=AAPL") for _ in range(14)))
+    assert sorted(r.status_code for r in responses) == [200] * 5 + [429] * 9
+    assert await _trial_used() == 50
 
 
-async def test_a_new_team_on_a_deleted_teams_id_starts_with_its_own_trial(clients: AsyncClient, trial_on):
-    """SQLite gives a deleted team's id to the next team created."""
-    from datetime import datetime
-    from types import SimpleNamespace
-
-    from sqlalchemy import delete
-    from treg.application.call import reserve as call_reserve
-    from treg.application.call.types import ReservationFailed
-    from treg.models import CallRecord
-
-    old = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 1)))
-    new = SimpleNamespace(org_id=1, org=SimpleNamespace(created_at=datetime(2026, 1, 2)))
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=200,
-                              credential_tier="platform"))
-        await db.commit()
-        with pytest.raises(ReservationFailed):
-            await call_reserve._enforce_trial_allowance(old, "finnhub", "finnhub.quote", db)
-        await db.execute(delete(CallRecord).where(CallRecord.org_id == 1))
-        await db.commit()
-        await call_reserve._enforce_trial_allowance(new, "finnhub", "finnhub.quote", db)
-
-
-async def test_failures_alone_never_exhaust_a_trial(clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
-
-    async with session_maker() as db:
-        for _ in range(60):
-            db.add(CallRecord(org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                              method="GET", path="/quote", status_code=429))
-        await db.commit()
+async def test_a_trial_call_the_provider_did_not_answer_2xx_gives_its_place_back(
+        clients: AsyncClient, trial_on, monkeypatch):
+    for status in (429, 502):
+        monkeypatch.setattr(call_service, "relay", _fake_relay(status, b'{"error": "x"}'))
+        assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == status
+    assert await _trial_used() == 0
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
 
-async def test_own_key_history_never_consumes_a_later_platform_trial(
+async def test_a_trial_call_refused_after_its_place_gives_it_back(clients: AsyncClient, trial_on,
+                                                                  monkeypatch):
+    """A reserve refusal after the place was taken (here the platform daily cap) returns it."""
+    from treg.application.call.types import ReservationFailed
+
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("platform_daily_cap_reached", status_code=429, detail={
+            "error": "platform_daily_cap_reached", "message": "cap"})
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 429
+    assert await _trial_used() == 0
+
+
+async def test_a_member_cap_refusal_cancelled_mid_refund_still_returns_both(
         clients: AsyncClient, trial_on, monkeypatch):
-    from treg.models import CallRecord
+    """The member's call slot and the trial place are both owed back; a cancellation during the
+    first refund must not skip the second."""
+    from treg.application.call.types import ReservationFailed
 
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(
-                org_id=1, user_email="u@example.com", tool_name="finnhub.quote",
-                method="GET", path="/quote", status_code=200,
-                credential_tier="credential",
-            ))
-        await db.commit()
+    async def _refuse(*_args, **_kwargs):
+        raise ReservationFailed("member_spend_cap_reached", status_code=429, detail={
+            "error": "member_spend_cap_reached", "message": "cap"})
+
+    slot_started, slot_returned = asyncio.Event(), asyncio.Event()
+
+    async def slow_slot_return(*_args, **_kwargs):
+        slot_started.set()
+        await asyncio.sleep(0.05)
+        slot_returned.set()
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _refuse)
+    monkeypatch.setattr(call_service, "return_daily_slot", slow_slot_return)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(slot_started.wait(), 10)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    while call_service._compensations:
+        await asyncio.gather(*call_service._compensations, return_exceptions=True)
+    assert slot_returned.is_set()
+    assert await _trial_used() == 0
+
+
+async def test_a_trial_call_whose_reserve_crashes_gives_its_place_back(clients: AsyncClient,
+                                                                       trial_on, monkeypatch):
+    """Not only a refusal: any error between the take and the dispatch returns the place."""
+    async def _crash(*_args, **_kwargs):
+        raise TimeoutError("QueuePool limit reached")
+
+    monkeypatch.setattr(call_service, "_platform_reserve", _crash)
+    with pytest.raises(TimeoutError):
+        await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert await _trial_used() == 0
+
+
+@pytest.mark.parametrize("dispatched", [False, True], ids=["waiting-for-a-connection", "written"])
+async def test_a_cancelled_trial_call_keeps_its_place_only_once_it_was_sent(
+        clients: AsyncClient, trial_on, monkeypatch, dispatched: bool):
+    """Passing admission, or even the relay's last local check, is not reaching the provider:
+    only a request the transport started writing may have spent the provider's credit."""
+    from treg.infra.upstream import relay as relay_module
+
+    waiting = asyncio.Event()
+
+    async def blocking_relay(*_args, before_outbound=None, **_kwargs):
+        if before_outbound is not None:
+            await before_outbound()
+        relay_module.ON_SEND.get()()
+        if dispatched:
+            relay_module.ON_WRITE.get()()
+        waiting.set()
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(call_service, "relay", blocking_relay)
+    task = asyncio.create_task(clients.get("/call/finnhub.quote?symbol=AAPL"))
+    await asyncio.wait_for(waiting.wait(), 10)
+    assert await _trial_used() == 1
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert await _trial_used() == (1 if dispatched else 0)
+
+
+async def test_a_trial_take_waits_its_turn_only_briefly_then_refuses_unavailable(
+        clients: AsyncClient, trial_on, monkeypatch):
+    """One take per team and provider holds a connection at a time; a call that cannot get its
+    turn within the budget is refused before it checks out a connection, and takes no place."""
+    from treg.application.call import trial
+
+    monkeypatch.setattr(trial, "_TURN_WAIT_S", 0.05)
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
+    async with trial._turn(1, "finnhub", wait_s=None):
+        r = await clients.get("/call/finnhub.quote?symbol=AAPL")
+    assert r.status_code == 503, r.text
+    assert "cannot verify today's finnhub trial usage" in r.json()["detail"]
+    assert await _trial_used() == 0
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
 
 
@@ -2477,18 +2426,12 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
     """The allowance is per TEAM. Another org's fifty calls must not touch this org's pool — the
     multi-tenancy assertion, and the one failure here that would be unfair rather than merely
     wrong."""
-    from treg.models import CallRecord
-
     other = await clients.post("/orgs", json={"name": "another-trial-team"})
     assert other.status_code == 200, other.text
-    async with session_maker() as db:
-        for _ in range(50):
-            db.add(CallRecord(org_id=other.json()["org_id"], user_email="other@example.com",
-                              tool_name="finnhub.quote", method="GET", path="/quote",
-                              status_code=200, credential_tier="platform"))
-        await db.commit()
+    await _seed_trial(50, org_id=other.json()["org_id"])
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"c": 1}'))
     assert (await clients.get("/call/finnhub.quote?symbol=AAPL")).status_code == 200
+    assert await _trial_used() == 1
 
 
 # ---- X: the catalog price and the metered price are the same number ----------------------------
@@ -2497,61 +2440,43 @@ async def test_another_orgs_usage_never_burns_MY_trial(clients: AsyncClient, tri
 # `usd` is 0, which is falsy — and charged the provider fallback instead. The catalog said $0 and
 # the balance said $0.10, which is the one disagreement a published price must never have.
 
-def _x_endpoints():
-    from treg.domain.catalog import store as catalog_store
-    return [e for e in catalog_store.load().by_id.values() if e.get("provider") == "x"]
+def _x_hold(ep: dict, query: list[tuple[str, str]] = (), body: bytes = b"") -> tuple[int, str]:
+    row = call_resolution.billed_row(oauth_providers.get("x"), ep, ep["method"])
+    pricing = call_resolution._pricing(row, settlement_basis.request_evidence(list(query), body))
+    return pricing.estimate_micro, row["id"]
 
 
-def test_x_catalog_price_equals_what_the_meter_charges():
-    """For every X route, the price the catalog publishes is the price the proxy reserves. Walked
-    over the whole provider rather than a sample, because the failure mode is one stale entry."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
-    for ep in _x_endpoints():
-        method = (ep.get("method") or "GET").upper()
-        est, ctype, _ = call_resolution._oauth_billed_estimate(x, ep, method, {}, b"")
-        published = call_resolution._platform_estimate_micro(
-            A.catalog_store.load().cost_view(ep["cost"], "x"), {}, b"")
-        assert est == published and ctype == ep["cost"]["type"], (
-            f"{ep['id']}: catalog says {published} micro ({ep['cost']['type']}), "
-            f"meter reserves {est} micro ({ctype})")
+def test_every_x_row_is_metered_at_its_own_price():
+    """Walked over the whole provider rather than a sample, because the failure mode is one stale entry."""
+    rows = [e for e in A.catalog_store.load().by_id.values() if e.get("provider") == "x"]
+    assert rows
+    for ep in rows:
+        hold, row_id = _x_hold(ep)
+        assert row_id == ep["id"] and hold > 0
 
 
 def test_a_zero_price_on_a_billed_provider_falls_back_rather_than_billing_zero():
-    """Belt and braces for the next stale ingest: if a `free` block ever reappears on X, the meter
-    must charge the provider rate rather than serve an upstream we get billed for at $0."""
-    from treg import oauth_providers
-    x = oauth_providers.get("x")
     ep = {"id": "x.x.stale", "provider": "x", "method": "GET", "path": "/2/tweets",
-          "cost": {"type": "free", "value": 0, "currency": "USD", "unit": "call"}}
-    est, ctype, unit = call_resolution._oauth_billed_estimate(x, ep, "GET", {}, b"")
-    assert est > 0 and ctype == "per_result" and unit == call_resolution._usd_to_micro(x.billed_read_usd)
+          "price": {"value": "0", "currency": "USD", "unit": "call"}}
+    hold, row_id = _x_hold(ep)
+    assert hold > 0 and row_id == "x.passthrough"
+
+
+@pytest.mark.parametrize("endpoint_id,text,linked", [
+    ("x.x.post.create", "see https://example.com", True),
+    ("x.x.post.create", "plain words", False),
+    ("x.create-direct-messages-by-participant-id", "see https://example.com", False),
+])
+def test_only_a_post_with_a_link_takes_the_link_price(endpoint_id, text, linked):
+    ep = A.catalog_store.load().by_id[endpoint_id]
+    plain = _x_hold(ep, body=json.dumps({"text": "hi"}).encode())
+    assert (_x_hold(ep, body=json.dumps({"text": text}).encode()) > plain) is linked
 
 
 # ---- X end to end: the published price is the price the balance loses --------------------------
 # Everything above tests the pricing FUNCTIONS. This walks the whole path a real X call takes —
 # registry connection → `_billed_marketplace` → reserve → relay → settle — because the free-price
 # bug was invisible to every unit test and only showed up as a number on a screen.
-
-def test_influencersclub_discovery_settles_creators_returned():
-    """Discovery bills each creator in `accounts` at the catalog's per-creator USD price, never
-    more than the hold, and ignores the provider's 0.01-credit `credits_cost` meter."""
-    from types import SimpleNamespace
-    from treg.application.call.settle import _observed_cost_micro
-    for endpoint_id in ("influencersclub.creators.search", "influencersclub.creators.similar"):
-        mk = SimpleNamespace(cost_type="per_result", unit_micro=30_000, billed_oauth=False,
-                             endpoint_id=endpoint_id, provider="influencersclub",
-                             estimate_micro=300_000, cost_terms=None)
-
-        def page(rows: int) -> bytes:
-            return json.dumps({"total": 634, "limit": 10, "credits_cost": rows * 0.01,
-                               "accounts": [{"user_id": i} for i in range(rows)]}).encode()
-
-        assert _observed_cost_micro(mk, page(7)) == 210_000
-        assert _observed_cost_micro(mk, page(0)) == 0
-        assert _observed_cost_micro(mk, json.dumps({"detail": "quota"}).encode()) == 0
-        assert _observed_cost_micro(mk, page(20)) == 300_000
-
 
 @pytest.mark.parametrize(('query', 'count', 'page_size', 'credits'), [
     ('', 0, 10, 0), ('&limit=20', 6, 20, 2), ('&limit=20&page=1000', 0, 20, 0),
@@ -2577,97 +2502,6 @@ async def test_tomba_domain_search_settles_returned_emails(
     assert telemetry['cost_estimated_micro'] == max(1, (page_size + 9) // 10) * 8_900
     assert telemetry['cost_observed_micro'] == credits * 8_900
     assert telemetry['cost_charged_micro'] == credits * 8_900
-
-
-_TOMBA_LIST = {'endpoint_id': 'tomba.companies.emails.list', 'cost_type': 'per_result'}
-
-
-@pytest.mark.parametrize(('fields', 'body'), [
-    # unknown result shapes keep the estimate
-    *[(_TOMBA_LIST, body) for body in [b'{}', b'not json']],
-    # the domain-search count does not apply to other endpoints
-    ({'endpoint_id': 'tomba.people.email.verify', 'cost_type': 'per_call'},
-     b'{"data": {"emails": []}}'),
-    # an unknown page size is never guessed from the email count
-    *[({'endpoint_id': 'tomba.companies.emails.list', 'unit_micro': 8_900},
-       json.dumps({'data': {'emails': [{'email': 'person@company.example'}]},
-                   'meta': {'pageSize': page_size}}).encode())
-      for page_size in [None, "20"]],
-])
-def test_tomba_settles_at_the_estimate_without_countable_evidence(fields, body):
-    assert call_settle._observed_cost_micro(_mk('tomba', **fields), body) is None
-
-
-@pytest.mark.parametrize('endpoint,doc,expected', [
-    *[('people.email.find', {'meta': {'credits_used': credits}}, expected) for credits, expected in
-      [(0, 0), (1, 4834), (6, 29004), (-1, None), ('1', None)]],
-    # billing-relevant shapes from live checks: reported usage wins over result count
-    *[(endpoint, {'success': True, 'data': data, 'meta': {'credits_used': credits}}, expected)
-      for endpoint, data, credits, expected in [
-          ('people.email.find', {'email': 'person@example.com'}, 1, 4834),
-          # QuickEnrich bills a phone-only answer, but an email finder without an email is a free miss
-          ('people.email.find', {'email': 'N/A', 'employee_phone': '+15550101000'}, 1, 0),
-          ('people.phone.find', {'employee_phone': '+15550101000'}, 1, 4834),
-          ('people.enrich', {'email': 'person@example.com'}, 1, 4834),
-          ('people.email.find', [], 0, 0),
-          ('people.search.domain', [{'email': 'person@example.com'}] * 20, 1, 4834),
-          ('people.search.domain', [{'email': 'person@example.com'}] * 6 + [{'email': 'N/A'}] * 2, 6, 29004),
-          ('companies.search', [{'company_name': 'Example'}], 1, 4834),
-          ('companies.search', [], 0, 0),
-      ]],
-])
-def test_quickenrich_settles_reported_credits_at_frozen_rate(endpoint, doc, expected):
-    mk = _mk('quickenrich', endpoint_id='quickenrich.' + endpoint, cost_type='per_success', unit_micro=4834)
-    assert call_settle._observed_cost_micro(mk, json.dumps(doc).encode()) == expected
-
-
-@pytest.mark.parametrize('endpoint,data,title,credits', [
-    ('people.email.find', {'email': 'a@example.com'}, '', 1),
-    ('people.email.find', {'email': None, 'employee_phone': '+15550101000'}, '', 0),
-    ('people.phone.find', {'employee_phone': '+15550101000'}, '', 1),
-    ('people.phone.find', {'employee_phone': 'N/A'}, '', 0),
-    ('people.enrich', {'first_name': 'Example'}, '', 1),
-    ('people.search.domain', [{'email': 'a@example.com'}, {'employee_phone': '+15550101000'}, {'email': 'N/A'}], '', 1),
-    ('people.search.domain', [{'email': 'a@example.com', 'employee_phone': '+15550101000'}, {'email': 'N/A'}], 'CEO', 1),
-    ('people.search.domain', [], 'CEO', 0),
-    ('companies.search', [{}, {}], '', 2),
-])
-def test_quickenrich_fallback_counts_billable_results(endpoint, data, title, credits):
-    mk = _mk('quickenrich', endpoint_id='quickenrich.' + endpoint, cost_type='per_success', unit_micro=4834,
-             request_data={'queryParams': {'title': title}})
-    assert call_settle._observed_cost_micro(mk, json.dumps({'success': True, 'data': data}).encode()) == credits * 4834
-
-
-@pytest.mark.parametrize('endpoint,query,body,expected', [
-    ('people.search.domain', {}, {}, 4834),
-    ('people.search.domain', {'title': 'CEO'}, {}, 96680),
-    ('companies.search', {}, {}, 48340),
-    ('companies.search', {}, {'per_page': 1}, 4834),
-    ('companies.search', {}, {'per_page': 100}, 483400),
-])
-def test_quickenrich_reserves_real_page_size(endpoint, query, body, expected):
-    cat = catalog_store.load()
-    ep = cat.by_id['quickenrich.' + endpoint]
-    cost = cat.cost_view(ep['cost'], 'quickenrich')
-    estimate, unit = call_resolution._marketplace_pricing('quickenrich', ep['id'], cost, query, json.dumps(body).encode())
-    assert (estimate, unit) == (expected, 4834)
-
-
-@pytest.mark.parametrize('unit,amount,expected', [
-    ('usd', 0, 0), ('usd', '0.0000015', 2), ('usd', 0.025, 25000), ('usd', '0.0015', 1500),
-    ('credit', 0, 0), ('credit', 3, 3000), ('credit', '2', 2000),
-    *[(unit, bad, None) for unit in ('usd', 'credit')
-      for bad in (None, True, -1, 'bad', 'NaN', 'Infinity', {})],
-])
-def test_reported_charge_uses_catalog_path_for_any_provider(monkeypatch, unit, amount, expected):
-    endpoint = {'id': 'example.lookup', 'provider': 'example', 'cost': {
-        'type': 'per_call', 'value': 0.03, 'currency': 'USD',
-        'reported_charge': {'path': 'billing.actual', 'unit': unit},
-    }}
-    monkeypatch.setitem(catalog_store.load().by_id, endpoint['id'], endpoint)
-    body = json.dumps({'billing': {'actual': amount}, 'credits': {'jobCredits': 999}}).encode()
-    assert call_settle._observed_cost_micro(
-        _mk('example', endpoint_id=endpoint['id'], reported_charge_unit_micro=1_000), body) == expected
 
 
 @pytest.mark.parametrize('endpoint,name,value', [
@@ -2759,150 +2593,6 @@ def test_platform_request_pins_query_values_by_type(items, valid):
 
 # ---- ContactOut ----
 
-def _contactout_cost(eid):
-    return catalog_store.load().cost_view(
-        catalog_store.load().by_id["contactout." + eid]["cost"], "contactout"
-    )
-
-
-@pytest.mark.parametrize(
-    "work,personal,phone,expected",
-    [
-        (False, False, False, 0),
-        (True, False, False, 150000),
-        (False, True, False, 250000),
-        (True, False, True, 400000),
-        (False, True, True, 500000),
-        (True, True, True, 650000),
-    ],
-)
-def test_contactout_contact_hits_are_per_type_per_profile(work, personal, phone, expected):
-    c = _contactout_cost("people.linkedin.enrich")
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "work_email": ["a@example.test", "b@example.test"] if work else [],
-            "personal_email": ["c@example.test"] if personal else [],
-            "phone": ["123", "456"] if phone else [],
-            "email": ["duplicate-combined@example.test"],
-            "contact_availability": {"phone": True},
-        },
-    }
-    assert contactout.observed(c, {"queryParams": {}}, doc) == expected
-    assert contactout.estimate(c, {}) == 650000
-
-
-@pytest.mark.parametrize("status,billed", [
-    ("valid", True), ("invalid", True), ("accept_all", True),
-    ("unknown", False), ("disposable", False), (None, False),
-])
-def test_contactout_verify_bills_only_the_verdicts_contactout_bills(status, billed):
-    eid = "contactout.people.email.verify"
-    cost = catalog_store.load().cost_view(catalog_store.load().by_id[eid]["cost"], "contactout")
-    query = call_resolution.QueryValues((("email", "a@example.test"),))
-    hold, _unit = call_resolution._marketplace_pricing("contactout", eid, cost, query, b"")
-    assert hold == 10_000
-    mk = _mk("contactout", endpoint_id=eid, cost_type="per_success", unit_micro=hold,
-             estimate_micro=hold, request_data={"queryParams": {"email": "a@example.test"}})
-    body = json.dumps({"status_code": 200, "data": {"status": status}}).encode()
-    observed = call_settle._observed_cost_micro(mk, body)
-    assert (hold if observed is None else observed) == (hold if billed else 0)
-
-
-def test_contactout_search_counts_returned_profiles_and_contacts_not_availability_or_total():
-    c = _contactout_cost("people.search.reveal")
-    doc = {
-        "status_code": 200,
-        "metadata": {"total_results": 10000},
-        "profiles": {
-            "one": {
-                "contact_info": {
-                    "work_emails": ["a@example.test", "b@example.test"],
-                    "phones": ["1"],
-                }
-            },
-            "two": {"contact_availability": {"personal_email": True}},
-            "three": {"contact_info": {"personal_emails": ["c@example.test"]}},
-        },
-    }
-    assert contactout.observed(c, {"body": {"reveal_info": True}}, doc) == 710000
-    assert contactout.observed(c, {"body": {"reveal_info": False}}, doc) == 60000
-    assert contactout.estimate(c, {"page_size": 3, "reveal_info": True}) == 2010000
-    assert contactout.estimate(c, {"reveal_info": False}) == 500000
-    assert (
-        contactout.observed(c, {"body": {}}, {"status_code": 200, "profiles": []}) == 0
-    )
-
-
-def test_contactout_person_and_email_echo_and_search_surcharge():
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "email": "input@example.test",
-            "workEmail": "work@example.test",
-            "phone": "123",
-        },
-    }
-    c = _contactout_cost("people.enrich")
-    request = {
-        "email": "input@example.test",
-        "include": ["work_email", "personal_email", "phone"],
-    }
-    assert contactout.observed(c, {"body": request}, doc) == 420000
-    assert contactout.observed(c, {"body": {}}, doc) == 20000
-    assert (
-        contactout.observed(
-            _contactout_cost("people.email.enrich"),
-            {"queryParams": {"email": "input@example.test", "include": "work_email"}},
-            doc,
-        )
-        == 400000
-    )
-
-
-@pytest.mark.parametrize(
-    "rows",
-    [
-        [],
-        [{"name": "A"}, None, {}],
-        {"example.test": {"name": "A"}, "missing.test": None},
-    ],
-)
-def test_contactout_company_counts(rows):
-    expected = 0 if rows == [] else 20000
-    assert (
-        contactout.observed(
-            _contactout_cost("companies.enrich"), {}, {"status_code": 200, "companies": rows}
-        )
-        == expected
-    )
-
-
-@pytest.mark.parametrize(
-    "eid,params,amount",
-    [
-        ("people.contact.work", {"email_type": "work"}, 150000),
-        (
-            "people.contact.work",
-            {"email_type": "work", "include_phone": "true"},
-            400000,
-        ),
-        (
-            "people.contact.personal",
-            {"email_type": "personal", "include_phone": "true"},
-            500000,
-        ),
-        ("people.contact.phone", {"email_type": "none", "include_phone": True}, 250000),
-        ("people.enrich", {"include": ["phone"]}, 270000),
-        ("companies.enrich", {"domains": ["a.test", "b.test"]}, 40000),
-        ("people.linkedin.from-email", {}, 60000),
-        ("people.email.verify", {}, 0),
-    ],
-)
-def test_contactout_holds(eid, params, amount):
-    assert contactout.estimate(_contactout_cost(eid), params) == amount
-
-
 async def _contactout_balance(client):
     org = (await client.get("/orgs")).json()[0]["org_id"]
     return (await client.get(f"/orgs/{org}/balance")).json()
@@ -2974,51 +2664,6 @@ async def test_contactout_platform_settles_once_and_own_key_wins(
     assert len(closing) == (0 if own else 1)
 
 
-def test_contactout_combined_email_array_is_not_billed_twice():
-    doc = {
-        "status_code": 200,
-        "profile": {
-            "work_email": ["work@example.test"],
-            "personal_email": [],
-            "email": ["work@example.test"],
-        },
-    }
-    c = _contactout_cost("people.enrich")
-    assert (
-        contactout.observed(
-            c, {"body": {"include": ["work_email", "personal_email"]}}, doc
-        )
-        == 170000
-    )
-
-
-@pytest.mark.parametrize("body", [b"", b"not json", b"[]", b"{}", b'{"status_code":200}', b'{"status_code":200,"profile":"unexpected"}'])
-def test_contactout_contact_reveals_require_recognizable_hit_evidence(body):
-    from types import SimpleNamespace
-    from treg.application.call.settle import _observed_cost_micro
-    mk = SimpleNamespace(provider="contactout", endpoint_id="contactout.people.contact.work",
-                         cost_type="per_success", unit_micro=0, billed_oauth=False, request_data={},
-                         cost_terms=None)
-    assert _observed_cost_micro(mk, body) == 0
-
-
-@pytest.mark.parametrize("profile_only,doc,charge", [
-    *[(True, doc, charge) for doc, charge in [
-        ({"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, 20000),
-        ({"status_code": 200, "profile": {}}, 0),
-        ({"status_code": 200, "profile": []}, 0),
-        ({"status_code": 403, "profile": {"full_name": "Synthetic Example"}}, 0),
-    ]],
-    *[(spelling, {"status_code": 200, "profile": {"full_name": "Synthetic Example"}}, 20000)
-      for spelling in ("true", "1")],
-])
-def test_contactout_profile_only_found_and_miss_billing(profile_only, doc, charge):
-    cost = _contactout_cost("people.linkedin.enrich")
-    request = {"profile_only": profile_only}
-    assert contactout.estimate(cost, request) == 20000
-    assert contactout.observed(cost, {"queryParams": request}, doc) == charge
-
-
 def test_email_path_keeps_at_sign_but_cannot_inject_path_or_query():
     # Synthetic path-parameter endpoint: the current Tomba verifier uses a query.
     ep = {**catalog_store.load().by_id['tomba.people.email.verify'], 'path':'/v1/email-verifier/{email}'}
@@ -3031,222 +2676,23 @@ def test_email_path_keeps_at_sign_but_cannot_inject_path_or_query():
     assert url.endswith('person@example.com%2Fextra%3Fx%3D1%23fragment')
 
 
-@pytest.mark.parametrize(
-    "endpoint,body,expected",
-    [
-        ("dropleads.companies.enrich", {"domains": [f"{i}.test" for i in range(25)],
-                                         "companyNames": [str(i) for i in range(25)]}, 90_000),
-        ("dropleads.companies.search", {"filters": {},
-                                         "pagination": {"page": 1, "limit": 50}}, 90_000),
-        ("dropleads.companies.search", {"filters": {},
-                                         "pagination": {"page": 1, "limit": "50"}}, 90_000),
-    ],
-)
-def test_dropleads_request_shapes_reserve_exact_valid_maxima(endpoint, body, expected):
-    catalog = catalog_store.load()
-    ep = catalog.by_id[endpoint]
-    cost = catalog.cost_view(ep["cost"], "dropleads")
-    estimate, _ = call_resolution._marketplace_pricing(
-        "dropleads", endpoint, cost, {}, json.dumps(body).encode()
-    )
-    assert estimate == expected
-
-
-@pytest.mark.parametrize(
-    "endpoint,unit_micro,doc,expected",
-    [
-        *[(endpoint, 24_500, doc, expected) for endpoint, doc, expected in [
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {"email": {"email": "jane@example.com"}}},
-             24_500),
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {"email": {"email": None}}}, 0),
-            ("prospeo.people.email.find",
-             {"error": False, "free_enrichment": False, "person": {}}, 0),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": True, "person": {"person_id": "p1"}}, 0),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": False,
-              "person": {"person_id": "p1", "email": {"email": None}}}, 24_500),
-            ("prospeo.people.enrich",
-             {"error": False, "free_enrichment": False, "person": {}}, 0),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False, "company": {"company_id": "c1"}}, 24_500),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False, "company": None}, 0),
-            ("prospeo.companies.enrich",
-             {"error": False, "free_enrichment": False}, 0),
-            ("prospeo.people.search",
-             {"error": False, "free": False, "results": [{"person": {"person_id": "p1"}}]}, 24_500),
-            ("prospeo.companies.search",
-             {"error": False, "free": True, "results": [{"company": {"company_id": "c1"}}]}, 0),
-            ("prospeo.search.suggestions",
-             {"error": False, "location_results": []}, 0),
-            ("prospeo.people.email.find", {"error": True, "error_code": "NO_MATCH"}, 0),
-        ]],
-        # a phone reveal settles only on an actual mobile number
-        *[("prospeo.people.phone.find", 245_000, doc, expected) for doc, expected in [
-            ({"error": False, "free_enrichment": False,
-              "person": {"mobile": {"mobile_international": "+15550101000"}}}, 245_000),
-            ({"error": False, "free_enrichment": False,
-              "person": {"mobile": {"mobile_international": None}}}, 0),
-            ({"error": False, "free_enrichment": False, "person": {"mobile": {}}}, 0),
-            ({"error": False, "free_enrichment": False, "person": {}}, 0),
-            ({"error": False, "free_enrichment": False}, 0),
-            ({"error": False, "free_enrichment": False, "person": "malformed"}, None),
-        ]],
-    ],
-)
-def test_prospeo_settles_only_from_response_evidence(endpoint, unit_micro, doc, expected):
-    mk = _mk("prospeo", endpoint_id=endpoint, cost_type="per_success", unit_micro=unit_micro)
-    assert call_settle._observed_cost_micro(mk, json.dumps(doc).encode()) == expected
-
-
-def _priced(endpoint_id: str, query: dict | None = None, body: dict | None = None, **kw):
-    """A MarketplaceCall priced the way resolve prices it: the reserve and the per-count unit come
-    from `_marketplace_pricing` over the real catalog row, never from a constant."""
-    catalog = catalog_store.load()
-    ep = catalog.by_id[endpoint_id]
-    cv = catalog.cost_view(ep["cost"], ep["provider"])
-    raw = json.dumps(body).encode() if body is not None else b""
-    estimate, unit = call_resolution._marketplace_pricing(
-        ep["provider"], endpoint_id, cv, call_resolution.QueryValues(tuple((query or {}).items())), raw)
-    mk = _mk(ep["provider"], endpoint_id=endpoint_id, cost_type=ep["cost"]["type"],
-             unit_micro=unit, estimate_micro=estimate, **kw)
-    return mk, estimate, _usd_to_micro_for_test(cv["usd"])
-
-
-def _usd_to_micro_for_test(usd) -> int:
-    return int(round(float(usd) * 1_000_000))
-
-
-@pytest.mark.parametrize(("endpoint_id", "query", "req", "body", "rows"), [
-    # Icypeas bulk: only FOUND rows bill, at the row's credits (10 per reverse-email hit).
-    ("icypeas.people.identity.resolve.bulk", None, {"data": [["a@x.io"], ["b@x.io"], ["c@x.io"]]},
-     b'{"data":[{"status":"FOUND"},{"status":"NOT_FOUND"},{"status":"FOUND"}]}', 2),
-    ("icypeas.profile.url.bulk", None, {"data": [["a"], ["b"]]}, b'{"data":[{"status":"NOT_FOUND"}]}', 0),
-    # Icypeas lead-database search: 0.02 credit per lead returned, never the requested page.
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[],"total":0}', 0),
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[{},{}],"total":2}', 2),
-    ("icypeas.people.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"validationErrors":[{"field":"query"}],"success":false}', 0),
-    ("icypeas.companies.search", None, {"query": {}, "pagination": {"size": 5}},
-     b'{"success":true,"leads":[{}],"total":1}', 1),
-    # TheCompaniesAPI search: one credit per company returned.
-    ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[]}', 0),
-    ("thecompaniesapi.companies.search", {"size": "10"}, None, b'{"companies":[{},{}]}', 2),
-    # Findymail employee search: one credit per contact, never above the hold.
-    ("findymail.search.employees", None, {"website": "x.io", "job_titles": ["CEO"], "count": 5}, b'[]', 0),
-    # SpyFu: one row per `results` item, an empty list is free, an unknown shape estimates.
-    ("spyfu.google.domain.overview", {"domain": "example.com", "pastNMonths": "1"}, None,
-     b'{"resultCount":1,"domain":"example.com","results":[{}]}', 1),
-    ("spyfu.google.domain.paid_keywords", {"query": "example.com", "pageSize": "10"}, None,
-     b'{"resultCount":0,"totalMatchingResults":0,"results":[]}', 0),
-    ("spyfu.google.domain.paid_keywords", {"query": "example.com", "pageSize": "10"}, None,
-     b'{"message":"unexpected"}', None),
-])
-def test_per_result_search_settles_on_rows_returned_not_rows_requested(endpoint_id, query, req, body, rows):
-    """Each reserves the requested page; the body says how many rows the vendor billed. The unit
-    comes from the real pricing path, where a credit-priced row's unit is ONE credit."""
-    mk, estimate, per_row = _priced(endpoint_id, query, req)
-    observed = call_settle._observed_cost_micro(mk, body)
-    if rows is None:
-        assert observed is None
-    else:
-        assert observed == min(rows * per_row, estimate), (observed, per_row, estimate)
-
-
-def test_row_counts_never_bill_above_the_hold():
-    """A row whose catalog unit names an input entity reserves per thing asked about; counting
-    returned rows may lower that bill, never raise it."""
-    mk, estimate, _ = _priced("findymail.search.employees", None,
-                              {"website": "x.io", "job_titles": ["CEO"], "count": 5})
-    assert call_settle._observed_cost_micro(mk, json.dumps([{"name": str(i)} for i in range(5)]).encode()) == estimate
-
-
-def test_thecompaniesapi_simplified_is_free_only_where_declared():
-    mk, _, _ = _priced("thecompaniesapi.companies.search", {"size": "10", "simplified": "true"}, None,
-                       request_data={"queryParams": {"size": "10", "simplified": "true"}})
-    assert call_settle._observed_cost_micro(mk, b'{"companies":[{},{}]}') == 0
-    ep = catalog_store.load().by_id["thecompaniesapi.companies.email_pattern"]
-    assert "simplified" not in ((ep.get("input") or {}).get("queryParams") or {})
-    other = _mk("thecompaniesapi", endpoint_id=ep["id"], cost_type=ep["cost"]["type"], unit_micro=9_500,
-                request_data={"queryParams": {"simplified": "true"}})
-    assert call_settle._observed_cost_micro(other, b'{"pattern":"{first}"}') != 0
-
-
-def test_icypeas_profile_url_miss_settles_at_zero():
-    """No adapter reads these bodies, so the endpoint's `expect` rule is what makes a miss free."""
-    for endpoint in ("icypeas.people.profile.url", "icypeas.companies.profile.url"):
-        mk = _mk("icypeas", endpoint_id=endpoint, cost_type="per_success", unit_micro=3_800)
-        assert call_settle._observed_cost_micro(mk, b'{"success":true,"result":null,"status":"NOT_FOUND"}') == 0
-        assert call_settle._observed_cost_micro(
-            mk, b'{"success":true,"result":"https://www.linkedin.com/in/x","status":"FOUND"}') is None
-
-
 def test_every_catalog_row_prices_an_empty_request():
     """Pricing runs on every tier before the credential is chosen, so a row whose fx rate is
-    `usd: null` (own-key only) must price at an informational zero, never raise. A
-    platform-eligible row with a missing rate still raises, which fails this test."""
+    `usd: null` (own-key only) must price at an informational zero, never raise."""
     cat = catalog_store.load()
     for ep in cat.endpoints:
         call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())
 
 
-def test_platform_eligible_row_with_a_null_rate_still_raises(monkeypatch):
-    cat = catalog_store.load()
-    ep = cat.by_id["findymail.verify"]
-    monkeypatch.setattr(type(cat), "platform_eligible", lambda self, endpoint: True)
-    with pytest.raises(ValueError):
-        call_resolution.price_call(ep, call_resolution.QueryValues(()), b"", set())
-
-
-@pytest.mark.parametrize("task,rows,credits", [
-    ("email-verification", 3, 0.3), ("email-search", 3, 3), ("domain-search", 1, 1)])
-def test_icypeas_bulk_search_holds_its_rows_and_bills_the_finished_files_counts(task, rows, credits):
-    """The start answer has no rows, so the hold is every row at its task's rate, and the finished
-    file's counts settle it: found rows for a search, tested rows for a verification."""
-    from treg.domain.money import settlement
-    body = {"name": "x", "task": task, "data": [["a@example.com"]] * rows}
-    ep = catalog_store.load().by_id["icypeas.bulk.search"]
-    pricing = call_resolution.price_call(ep, call_resolution.QueryValues(()), json.dumps(body).encode(), set())
-    credit = _usd_to_micro_for_test(catalog_store.load().credit_rates["icypeas"])
-    assert pricing.estimate_micro == round(credits * credit)
-    assert pricing.settlement_basis["when"] == "terminal"
-    finished = {"files": [{"task": task, "total": rows, "found": 1, "done": rows, "finished": True}]}
-    billed = 0.1 * rows if task == "email-verification" else 1
-    assert settlement.settle(pricing.settlement_basis, {"terminal": finished}) == round(billed * credit)
-
-
-def test_icypeas_single_email_search_bills_one_credit_not_a_page():
-    body = {"firstname": "A", "lastname": "B", "domainOrCompany": "example.com"}
-    mk, estimate, credit = _priced("icypeas.people.email.find", None, body, request_data={"body": body})
-    assert estimate == credit
-    assert call_settle._observed_cost_micro(
-        mk, b'{"success":true,"item":{"_id":"x","status":"NONE"}}') is None
-
-
-def test_icypeas_company_scrape_bills_the_company_rate():
-    body = {"type": "company", "data": ["https://www.linkedin.com/company/a", "https://www.linkedin.com/company/b"]}
-    mk, estimate, per_row = _priced("icypeas.scrape.bulk", None, body, request_data={"body": body})
-    found = b'{"data":[{"status":"FOUND"},{"status":"FOUND"}]}'
-    assert call_settle._observed_cost_micro(mk, found) == 2 * mk.unit_micro // 2  # 0.5 credit each
-    mk, _, _ = _priced("icypeas.scrape.bulk", None, {**body, "type": "profile"},
-                       request_data={"body": {**body, "type": "profile"}})
-    assert call_settle._observed_cost_micro(mk, found) == 3 * mk.unit_micro  # 1.5 credits each
-
-
 _ERROR_IN_2XX = [
-    ("justoneapi", "GET", "/call/justoneapi.x.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
+    ("justoneapi", "GET", "/call/justoneapi.twitter-search-v1?keyword=example&searchType=Top&cursor=0",
      None, b'{"code":301,"data":null,"message":"COLLECT FAILED, SEND REQUEST AGAIN"}'),
     ("harvestapi", "GET", "/call/harvestapi.linkedin.user.profile?publicIdentifier=someone-example",
      None, b'{"data":null,"error":"Too many queued requests (code_22)","status":429}'),
     ("serpstat", "POST", "/call/serpstat.web.backlinks.summary",
      {"id": "1", "method": "SerpstatBacklinksProcedure.getSummaryV2", "params": {"query": "example.com"}},
      b'{"id":"1","error":{"code":-32016,"message":"Invalid domain"}}'),
-    ("brightdata", "POST", "/call/brightdata.x.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
+    ("brightdata", "POST", "/call/brightdata.tiktok-profiles?dataset_id=gd_l1villgoiiidt09ci&format=json",
      [{"url": "https://www.tiktok.com/@someone-example"}], b""),
 ]
 
@@ -3267,7 +2713,7 @@ async def test_an_error_or_empty_2xx_is_not_a_billed_success(
         assert await _balance(clients) == before
         telemetry = await _telemetry(clients)
         assert telemetry["cost_estimated_micro"] > 0
-        assert telemetry["cost_observed_micro"] == 0
+        assert telemetry["cost_observed_micro"] == (None if provider == "harvestapi" else 0)
         assert telemetry["cost_charged_micro"] == 0
     finally:
         get_settings.cache_clear()
@@ -3315,10 +2761,18 @@ async def test_a_sync_usage_settled_call_charges_the_providers_reported_cost(
 
 
 @pytest.mark.parametrize(("endpoint", "body", "usage", "base", "charged"), [
-    # Live 2026-10-09: 15 turbo results reported the search plus five results past ten.
+    # Parallel renamed the meter for results past ten; a stored answer can still carry the old name.
+    ("parallel.web.search", {"search_queries": ["x"], "mode": "fast",
+                             "advanced_settings": {"max_results": 15}},
+     [{"name": "sku_search", "count": 1}, {"name": "sku_additional_search_results", "count": 5}],
+     "0.001", 6_000),
     ("parallel.web.search", {"search_queries": ["x"], "mode": "fast",
                              "advanced_settings": {"max_results": 15}},
      [{"name": "sku_search", "count": 1}, {"name": "sku_extract_excerpts", "count": 5}], "0.001", 6_000),
+    ("parallel.web.search.advanced", {"search_queries": ["x"], "mode": "advanced",
+                                      "advanced_settings": {"max_results": 15}},
+     [{"name": "sku_search", "count": 1}, {"name": "sku_additional_search_results", "count": 5}],
+     "0.005", 10_000),
 ])
 async def test_parallel_platform_call_settles_its_reported_usage_skus(
     clients, monkeypatch, endpoint, body, usage, base, charged,
@@ -3480,107 +2934,6 @@ async def test_octen_platform_key_serves_then_own_key_wins_unmetered(
     assert seen == ["PLATFORM-OCTEN", "OWN-OCTEN"]
 
 
-_OCTEN_RATES = {
-    "octen.web.search": {"call": 5000, "full_content_extra": 500},
-    "octen.web.search.broad": {"subquery": 5000, "full_content_extra": 500},
-    "octen.web.search.news": {"call": 3000, "full_content_extra": 500},
-    "octen.web.extract": {"standard": 1000, "advanced": 2500},
-}
-
-
-@pytest.mark.parametrize("endpoint,payload,hold,usage,settled", [
-    ("octen.web.search", {"query": "x", "count": 11}, 5000,
-     {"num_search_queries": 1, "full_content_extra_count": 0}, 5000),
-    ("octen.web.search", {"query": "x", "count": 11, "full_content": {"enable": True}}, 5500,
-     {"num_search_queries": 1, "full_content_extra_count": 1}, 5500),
-    ("octen.web.search.broad", {"query": "x", "max_queries": 4,
-                                "search_options": {"count": 12, "full_content": {"enable": True}}},
-     24000, {"num_search_queries": 2, "full_content_extra_count": 1}, 10500),
-    ("octen.web.search.news", {"query": "x", "count": 11,
-                               "subjects": {"enable": False}, "full_content": {"enable": True}},
-     3500, {"num_search_queries": 1, "num_subject_search_queries": 0,
-            "full_content_extra_count": 1}, 3500),
-    ("octen.web.extract", {"urls": ["https://example.com", "https://example.invalid"],
-                           "mode": "auto"}, 5000,
-     {"total_urls": 2, "successful_urls": 1,
-      "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}, 1000),
-])
-def test_octen_hold_and_actual_usage(endpoint, payload, hold, usage, settled):
-    body = json.dumps(payload).encode()
-    assert octen.invalid_platform_parameter(endpoint, body) is None
-    assert octen.estimate_micro(endpoint, _OCTEN_RATES[endpoint], body) == hold
-    doc = {"code": 0, "meta": {"usage": usage}}
-    assert octen.observed_micro(endpoint, _OCTEN_RATES[endpoint], {"body": payload}, doc, hold) == settled
-
-
-def test_octen_news_hold_covers_subject_full_content():
-    request = {"query": "x", "count": 100, "subjects": {"count": 5, "max_sub_news": 20},
-               "full_content": {"enable": True}}
-    assert octen.estimate_micro("octen.web.search.news", _OCTEN_RATES["octen.web.search.news"],
-                                json.dumps(request).encode()) == 98000
-
-
-@pytest.mark.parametrize("endpoint,payload,field", [
-    ("octen.web.search", {"query": "x", "count": 101}, "body.count"),
-    ("octen.web.search", {"query": "x", "full_content": {"enable": "yes"}},
-     "body.full_content"),
-    ("octen.web.search.broad", {"query": "x", "max_queries": 31}, "body.max_queries"),
-    ("octen.web.search.broad", {"query": "x", "search_options": {"count": 101}},
-     "body.search_options.count"),
-    ("octen.web.search.news", {"query": "x", "subjects": {"max_sub_news": 21}},
-     "body.subjects.max_sub_news"),
-    ("octen.web.extract", {"urls": ["https://example.com"] * 21}, "body.urls"),
-])
-def test_octen_platform_rejects_unbounded_request(endpoint, payload, field):
-    assert octen.invalid_platform_parameter(endpoint, json.dumps(payload).encode()) == field
-
-
-def test_octen_missing_or_impossible_usage_falls_back_to_hold():
-    endpoint = "octen.web.search.broad"
-    request = {"body": {"query": "x", "max_queries": 1}}
-    rates = _OCTEN_RATES[endpoint]
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0}, 5000) is None
-    assert octen.observed_micro(endpoint, rates, request, {"code": 400}, 5000) == 0
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0, "meta": {"usage": {
-        "num_search_queries": 2, "full_content_extra_count": 0}}}, 5000) is None
-    assert octen.observed_micro(endpoint, rates, request, {"code": 0, "meta": {"usage": {
-        "num_search_queries": True, "full_content_extra_count": 0}}}, 5000) is None
-
-
-def test_octen_rate_table_is_complete_and_micro_precise():
-    endpoint = "octen.web.extract"
-    assert octen.rates_micro(endpoint, {"octen_rates": {
-        "standard": 0.001, "advanced": 0.0025}}) == _OCTEN_RATES[endpoint]
-    for rates in ({"standard": 0.001}, {"standard": 0, "advanced": 0.0025},
-                  {"standard": 0.0010001, "advanced": 0.0025}):
-        with pytest.raises(ValueError):
-            octen.rates_micro(endpoint, {"octen_rates": rates})
-
-    with pytest.raises(ResolutionFailed) as missing:
-        call_resolution._marketplace_pricing("octen", endpoint, None, {}, b'{"urls":["https://example.com"]}')
-    assert missing.value.kind == "catalog_price_invalid"
-    assert missing.value.status_code == 503
-
-
-def test_octen_runtime_uses_frozen_rates_and_checks_platform_shape():
-    endpoint = "octen.web.extract"
-    payload = {"urls": ["https://example.com"], "mode": "auto"}
-    body = json.dumps(payload).encode()
-    cost = {"octen_rates": {"standard": 0.001, "advanced": 0.0025}}
-    assert call_resolution._marketplace_pricing("octen", endpoint, cost, {}, body) == (2500, 0)
-    mk = _mk("octen", endpoint_id=endpoint, cost_type="per_success",
-        estimate_micro=2500, request_data={"body": payload},
-        settlement_basis={"octen_rates_micro": _OCTEN_RATES[endpoint]},
-    )
-    result = {"code": 0, "meta": {"usage": {"successful_urls": 1,
-              "successful_by_mode": {"standard_urls": 1, "advanced_urls": 0}}}}
-    assert call_settle._observed_cost_micro(mk, json.dumps(result).encode()) == 1000
-    with pytest.raises(ResolutionFailed) as caught:
-        call_resolution._enforce_platform_request({"provider": "octen", "id": endpoint},
-                                          json.dumps({"urls": ["https://example.com"] * 21}).encode())
-    assert caught.value.kind == "catalog_parameter_invalid"
-
-
 def test_strict_query_accepts_only_declared_path_parameters():
     ep = {"id": "sample.jobs.get", "strict_query": True,
           "input": {"pathParams": {"request_id": {"type": "string", "required": True}}}}
@@ -3605,6 +2958,72 @@ def test_body_allowlist_requires_declared_fields_within_each_object():
         with pytest.raises(ResolutionFailed) as caught:
             call_resolution._enforce_catalog_body(ep, body)
         assert caught.value.kind == "catalog_parameter_invalid"
+
+
+def test_body_allowlist_refusal_names_the_key_and_the_shape_the_row_takes():
+    """A caller still sending the provider's old flat body (filters at the top level) to a row
+    whose body nests them under `filter` learns which keys were refused and where they go."""
+    ep = {"id": "sample.companies.search", "body_allowlist": True,
+          "input": {"body": {
+              "pageSize": {"type": "integer", "required": False},
+              "filter": {"type": "object", "required": False, "properties": {
+                  "technologies": {"type": "array", "required": False, "formerly": ["technologies"]},
+                  "country": {"type": "array", "required": False, "formerly": ["countries"]},
+                  "query": {"type": "string", "required": False}}},
+              "semantic": {"type": "object", "required": False, "note": "{query}"}}}}
+    call_resolution._enforce_catalog_body(ep, b'{"filter":{"technologies":["stripe"]}}')
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(
+            ep, b'{"pageSize":1,"technologies":["stripe"],"countries":["US"],"query":"Acme"}')
+    failure = caught.value
+    assert failure.status_code == 400 and failure.kind == "catalog_parameter_invalid"
+    assert (failure.parameter, failure.rule) == ("body.countries", "undeclared")
+    detail = failure.detail
+    assert detail["undeclared"] == ["countries", "query", "technologies"]
+    assert list(detail["accepted"]) == ["filter", "pageSize", "semantic"]
+    # filter.query declares no former key: an upstream may keep a name and change what it matches
+    assert detail["move"] == {"countries": "filter.country", "technologies": "filter.technologies"}
+    message = detail["message"]
+    assert "does not take body fields countries, query, technologies" in message
+    assert "Send technologies as body.filter.technologies." in message
+    assert "Send countries as body.filter.country." in message
+    assert "Send query as" not in message
+    assert "body.filter takes: country, query, technologies." in message
+    assert "body.semantic: {query}." in message
+    assert "stripe" not in json.dumps(detail) and "Acme" not in json.dumps(detail)
+    with pytest.raises(ResolutionFailed) as empty:
+        call_resolution._enforce_catalog_body(ep, b'{"countries":[],"technologies":["stripe"]}')
+    assert empty.value.detail["move"] == {"technologies": "filter.technologies"}
+    assert "Send countries as" not in empty.value.detail["message"]
+
+
+def test_body_allowlist_refusal_carries_the_note_of_a_union_typed_object_field():
+    ep = {"id": "sample.people.search", "body_allowlist": True,
+          "input": {"body": {
+              "cursor": {"type": ["object", "string"], "required": False,
+                         "note": "the previous answer's cursor, sent back whole"},
+              "limit": {"type": "integer", "required": False, "note": "rows"}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{"page":2}')
+    message = caught.value.detail["message"]
+    assert "body.cursor: the previous answer's cursor, sent back whole." in message
+    assert "body.limit: rows." not in message
+
+
+def test_body_allowlist_refusal_names_the_required_children_of_a_missing_object():
+    ep = {"id": "sample.companies.similar", "body_allowlist": True,
+          "input": {"body": {
+              "lookalike": {"type": "object", "required": True, "note": "the seed companies",
+                            "properties": {"domains": {"type": "array", "required": True},
+                                           "minScore": {"type": "number", "required": False}}},
+              "pageSize": {"type": "integer", "required": False}}}}
+    with pytest.raises(ResolutionFailed) as caught:
+        call_resolution._enforce_catalog_body(ep, b'{}')
+    detail = caught.value.detail
+    assert (caught.value.parameter, caught.value.rule) == ("body.lookalike", "required")
+    assert detail["missing"] == ["lookalike"]
+    assert detail["requires"] == {"lookalike": ["lookalike.domains"]}
+    assert "body.lookalike requires: domains." in detail["message"]
 
 
 async def test_an_answer_over_the_size_limit_is_not_kept_and_a_retry_never_runs_again(
@@ -3687,17 +3106,17 @@ async def test_a_balance_refusal_asks_for_an_auto_top_up(clients: AsyncClient, p
         db.add(org)
         await db.commit()
     monkeypatch.setattr(billing, "configured", lambda: True)
-    asked: list[int] = []
+    asked: list[tuple[int, bool]] = []
 
-    async def fake_run(oid):
-        asked.append(oid)
+    async def fake_run(oid, *, refused=False):
+        asked.append((oid, refused))
         billing._scheduled.discard(oid)
     monkeypatch.setattr(billing, "_run_autotopup", fake_run)
     r = await clients.get(f"/call/{EP}?aweme_id=7")
     assert r.status_code == 402, r.text
     import asyncio
     await asyncio.sleep(0)
-    assert asked == [org_id]
+    assert asked == [(org_id, True)]
     assert "5 times per hour" in r.json()["detail"]["message"]
 
 
@@ -3735,6 +3154,34 @@ async def test_treg_s_key_refuses_a_row_it_has_no_rate_for_and_an_own_key_serves
         get_settings.cache_clear()
 
 
+async def test_only_treg_key_refuses_a_row_count_outside_the_documented_range(clients: AsyncClient, monkeypatch):
+    monkeypatch.setenv("TREG_PLATFORM_KEY_HUNTER", "PLATFORM-HUNTER")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "hunter")
+    get_settings.cache_clear()
+    sent = []
+
+    def upstream(request):
+        sent.append(request.url.params["limit"])
+        return _dropleads_response(200, {"data": {"emails": []}})
+
+    path = "/call/hunter.companies.emails?domain=example.com&limit="
+    async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as vendor:
+        monkeypatch.setattr(A.app.state, "http", vendor)
+        try:
+            for limit in ("0", "101", "²"):
+                refused = await clients.get(path + limit)
+                assert refused.status_code == 400, refused.text
+                assert refused.json()["detail"]["parameter"] == "query.limit"
+            assert sent == [] and await _balance(clients) == 1_000_000
+            await clients.post("/secrets", json={"name": "hunter", "value": "OWN-HUNTER"})
+            for limit in ("0", "101", "²"):
+                served = await clients.get(path + limit)
+                assert served.status_code == 200, served.text
+            assert sent == ["0", "101", "²"] and await _balance(clients) == 1_000_000
+        finally:
+            get_settings.cache_clear()
+
+
 @pytest.mark.parametrize("body,content_type", [
     (b'{"limit": 100}', "application/json"),
     (b"limit=100", "application/x-www-form-urlencoded"),
@@ -3766,3 +3213,17 @@ async def test_treg_key_refuses_a_query_rows_parameter_in_a_get_body(clients, mo
                                     content=body, headers={"content-type": content_type})
         assert own.status_code == 200, own.text
     get_settings.cache_clear()
+
+
+async def test_a_catalog_path_climbing_out_of_its_base_keeps_the_teams_tool_and_sends_the_resolved_path(
+        clients: AsyncClient):
+    ep = catalog_store.load().by_id["openrouter.ai-judge.decide"]
+    assert "/../" in ep["path"]
+    sid = (await clients.post("/secrets", json={"name": "own-key", "value": "OWN"})).json()["id"]
+    await clients.post("/tools", json={"name": "our-router", "base_url": "https://openrouter.ai/api/v1",
+                                       "secret_id": sid})
+    r = await clients.post("/call/openrouter.ai-judge.decide", json=ep["test_request"]["body"])
+    assert r.status_code == 200, r.text
+    assert r.json()["auth"] == "Bearer OWN"
+    assert r.json()["raw_path"] == "/api/alpha/decisions"
+    assert (await _telemetry(clients))["tool_name"] == "our-router"

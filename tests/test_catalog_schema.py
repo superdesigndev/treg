@@ -1,4 +1,4 @@
-"""The strict catalog models both spellings share with the loader and the validator."""
+"""The strict catalog models the loader and the validator share."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from treg.domain import plugins
 from treg.domain.catalog import store
 from treg.domain.catalog.routing import paths as expressions
-from treg.domain.catalog.schema import CatalogSchemaError, Manifest, V2Row, is_v2, violations
+from treg.domain.catalog.schema import CatalogSchemaError, V2Row, violations
 from treg.domain.catalog.schema.base import KINDS
 from treg.domain.catalog.schema.common import Input
 from treg.domain.catalog.schema.export import json_schemas
@@ -91,7 +91,7 @@ PROVENANCE = {"source": "docs", "source_url": "https://example.com/pricing", "ch
     ({"price": {"value": "1"}, "provenance": PROVENANCE | {"source": "docs", "source_url": None}},
      "source_url is required"),
     ({"reserve": {"rows": {"default": {"value": 20, "source": "docs"}, "max": 100}}, "price": {"value": "0"}},
-     "frozen legacy hold"),
+     "reserve.rows.param: Field required"),
     ({"reserve": {"plugin": "demo.hold"}, "price": {"value": "0"}}, "needs max"),
     ({"reserve": {"entities": {}}, "price": {"value": "0"}}, "from"),
     ({"settle": {"reported": {"path": "response.cost", "header": "x-cost", "unit": "usd"}},
@@ -108,9 +108,15 @@ PROVENANCE = {"source": "docs", "source_url": "https://example.com/pricing", "ch
     ({"error": {"when": {"path": "response.e", "op": "present"}, "plugin": "demo.err"}}, "exactly one of when"),
     ({"not_found": {"status": [200]}, "price": {"value": "0"}}, "every success ends the call"),
     ({"bill": {"miss": 0}}, "bill.miss"),
+    ({"bill": {"cancelled": "free"}}, "bill.cancelled"),
+    ({"settle": {"usage": {"path": "response.used", "unit": "credit", "submission": {"path": "response.a"}}}},
+     "submission.value"),
     ({"reserve": {"plugin": "Demo-Hold", "max": "1"}, "price": {"value": "0"}}, "<module>.<function>"),
-    ({"cost": {"type": "free"}, "price": {"value": "0"}}, "mixes today's spelling"),
+    ({"cost": {"type": "free"}, "price": {"value": "0"}}, "cost: Extra inputs are not permitted"),
     ({"call_note": "x", "price": {"value": "0"}}, "call_note"),
+    ({"observed_time": 2, "price": {"value": "0"}}, "observed_time"),
+    ({"scope_gap": "x", "price": {"value": "0"}}, "scope_gap"),
+    ({"authorization_method": "x", "price": {"value": "0"}}, "authorization_method"),
 ])
 def test_the_v2_row_refuses_each_invalid_shape(keys, message):
     from treg.domain.catalog.schema.files import parse_row
@@ -169,6 +175,25 @@ def test_a_reserve_plugin_preserves_the_unit_of_a_reported_charge(unit, settle, 
     assert (view["type"], view["unit"], view["usd"]) == (expected, unit, 0.002)
 
 
+@pytest.mark.parametrize(("cost", "expected"), [
+    ({"value": 1, "currency": "credit", "checked": "2026-11-14"}, "2026-12-22"),
+    ({"value": 1, "currency": "credit", "checked": "2026-12-23"}, "2026-12-23"),
+    ({"value": 1, "currency": "unit", "unit": "row", "checked": "2026-11-14"}, "2026-12-01"),
+    ({"value": 1, "currency": "USD", "checked": "2026-11-14"}, "2026-11-14"),
+    ({"value": 0, "currency": "credit", "checked": "2026-11-14"}, "2026-11-14"),
+])
+def test_a_served_price_is_dated_by_the_later_of_its_row_and_its_rate(tmp_path, cost, expected):
+    (tmp_path / "fx.yaml").write_text("""
+rates_to_usd: {USD: 1.0}
+credit_rates_usd:
+  demo: {usd: 0.5, basis: b, source: s, checked: "2026-12-22"}
+unit_rates_usd:
+  demo:
+    row: {usd: 0.5, basis: b, source: s, checked: "2026-12-01"}
+""")
+    assert store.load(directory=tmp_path).cost_view(cost, "demo")["checked"] == expected
+
+
 def test_the_merge_rule_replaces_whole_inherits_the_absent_and_opts_out_on_null():
     defaults = {"expect": {"path": "response.code", "op": "equals", "value": 0},
                 "bill": {"miss": "charged", "error": "charged"}}
@@ -192,12 +217,9 @@ V2_DEFAULTS = ("defaults:\n  bill: {miss: charged, error: charged}\n"
                "confidence: documented}\n")
 
 
-def test_the_loader_reads_both_spellings_into_one_resolved_row(tmp_path):
+def test_the_loader_resolves_a_row_with_its_header_defaults(tmp_path):
     cat = _catalog(tmp_path, {
-        "demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="old")
-        + "    cost: {type: per_call, value: 0.01, currency: USD, unit: call, source: docs, "
-          "source_url: 'https://example.com', checked: '2026-10-01', confidence: documented}\n"
-        + ROW.format(name="new") + "    price: {value: '0'}\n"
+        "demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="new") + "    price: {value: '0'}\n"
           "    miss: {when: {path: response.items, op: empty}}\n"
         + ROW.format(name="unpriced") + "    expect: {path: response.code, op: equals, value: 0}\n",
         "next.yaml": "provider: next\n" + V2_DEFAULTS + "endpoints:\n"
@@ -205,12 +227,11 @@ def test_the_loader_reads_both_spellings_into_one_resolved_row(tmp_path):
         "next.extended.yaml": "provider: next\nendpoints:\n"
         + ROW.format(name="ext").replace("demo.", "next.") + "    price: {value: '0.02'}\n    bill: null\n",
     })
-    old, new, unpriced = (cat.by_id[f"demo.web.{n}"] for n in ("old", "new", "unpriced"))
+    new, unpriced = (cat.by_id[f"demo.web.{n}"] for n in ("new", "unpriced"))
     kept, ext = cat.by_id["next.web.kept"], cat.by_id["next.web.ext"]
-    assert old["cost"]["value"] == 0.01 and not is_v2(old) and "price" not in old
-    assert is_v2(new) and new["cost"] == {"type": "free", "value": 0} and new["tier"] == "core"
+    assert new["cost"] == {"type": "free", "value": 0} and new["tier"] == "core"
     assert new["price"] == {"value": "0"} and new["miss"] == {"when": {"path": "response.items", "op": "empty"}}
-    assert is_v2(unpriced) and unpriced["price"] is None and unpriced["cost"] is None
+    assert unpriced["price"] is None and unpriced["cost"] is None
     assert unpriced["expect"] == {"path": "response.code", "op": "equals", "value": 0}
     assert kept["bill"] == {"miss": "charged", "error": "charged"} and kept["provenance"]["source"] == "docs"
     assert kept["price"] == {"value": "0.01", "unit": "call"}
@@ -235,43 +256,62 @@ def test_a_price_table_serves_its_floor_whether_or_not_its_conditions_can_be_sho
     assert cat.cost_view(hidden, "demo")["usd_min"] == 0.1 and cat.cost_view(hidden, "demo")["usd"] == 0.4
 
 
-def test_a_legacy_row_keeps_its_cost_ceiling_param_and_its_own_response_retention(tmp_path):
-    cat = _catalog(tmp_path, {"demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="old")
-                              + "    response_retention: forbidden\n"
-                              "    cost: {type: per_call, value: 0, currency: USD, unit: call, "
-                              "ceiling_param: {in: query, name: max_usd, unit: usd}}\n"})
-    old = cat.by_id["demo.web.old"]
-    assert not is_v2(old) and old["response_retention"] == "forbidden"
-    assert old["cost"]["ceiling_param"] == {"in": "query", "name": "max_usd", "unit": "usd"}
-
-
-def test_provider_defaults_reach_both_files_and_refuse_a_legacy_row(tmp_path):
-    with pytest.raises(CatalogSchemaError, match="demo.web.old: mixes today's spelling"):
-        _catalog(tmp_path, {
-            "demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="old")
-            + "    cost: {type: free, value: 0, currency: USD, unit: call}\n",
-            "demo.extended.yaml": "provider: demo\n" + V2_DEFAULTS + "endpoints:\n"
-            + ROW.format(name="ext") + "    price: {value: '0'}\n"})
+def test_a_price_table_is_quoted_at_its_default_call_and_still_held_at_its_ceiling(tmp_path):
+    sized = ("    input: {body: {model: {type: string, required: true}, "
+             "size: {type: integer, default: 4, min: 1, max: 8}}}\n"
+             "    test_request: {body: {model: m1, size: 2}}\n"
+             "    price:\n      currency: USD\n"
+             "      table: [{when: [{path: body.model, op: equals, value: m1}], value: '0.1', times: body.size}]\n"
+             "      fallback: {value: '0.8', note: ceiling}\n")
+    table = ("    input: {body: {model: {type: string, required: true, enum: [only]}, "
+          "hd: {type: boolean, default: false}, mode: {type: string, required: %s}}}\n"
+          "    price:\n      currency: USD\n      table:\n"
+          "        - {when: [{path: body.model, op: equals, value: only}, %s], value: '0.5'}\n"
+          "        - {when: [{path: body.model, op: equals, value: only}, %s], value: '0.2'}\n"
+          "      fallback: {value: '0.5', note: ceiling}\n")
+    cat = _catalog(tmp_path, {
+        "demo.yaml": "provider: demo\n" + V2_DEFAULTS + "endpoints:\n" + ROW.format(name="sized") + sized
+        + ROW.format(name="enum") + table % ("false", "{path: body.hd, op: equals, value: true}",
+                                          "{path: body.hd, op: equals, value: false}")
+        + ROW.format(name="open") + table % ("true", "{path: body.mode, op: equals, value: x}",
+                                          "{path: body.mode, op: equals, value: y}"),
+    })
+    views = {eid: cat.cost_view(cat.by_id[eid]["cost"], cat.by_id[eid]["provider"])
+             for eid in ("demo.web.sized", "demo.web.enum", "demo.web.open")}
+    # The required model comes from test_request, the size from its default, never the probe's 2.
+    assert (views["demo.web.sized"]["usd_default"], views["demo.web.sized"]["usd"]) == (0.4, 0.8)
+    assert (views["demo.web.enum"]["usd_default"], views["demo.web.enum"]["usd"]) == (0.2, 0.5)
+    # A default call no row prices is the fallback's: quoted at the ceiling, as before.
+    assert views["demo.web.open"]["usd_default"] == views["demo.web.open"]["usd"] == 0.5
+    assert [cat.advertised_usd(v) for v in views.values()] == [0.4, 0.2, 0.5]
+    # Equal-scoring search rows tie-break on the quote: $0.4 (held at $0.8) before a flat $0.5, and a
+    # routed row whose children bill misses (no quote) on its `usd`, not last.
+    routed = {**cat.by_id["demo.web.open"], "id": "demo.web.routed",
+              "cost": {"type": "per_call", "currency": "USD", "value": 0.3, "confidence": "documented",
+                       "varies": True}}
+    ranked = store.rerank([(cat.by_id["demo.web.open"], 1.0), (cat.by_id["demo.web.sized"], 1.0),
+                           (routed, 1.0)], {}, cat)
+    assert [ep["id"] for ep, _ in ranked] == ["demo.web.routed", "demo.web.sized", "demo.web.open"]
+    shown = cat.cost_view({**cat.by_id["demo.web.sized"]["cost"], "display": {"unit": "call", "maximum": True}}, "demo")
+    assert cat.advertised_usd(shown) == shown["display_usd"] == 0.8
 
 
 @pytest.mark.parametrize("files,message", [
     ({"demo.yaml": "provider: demo\n" + V2_DEFAULTS + "endpoints:\n" + ROW.format(name="a"),
       "demo.extended.yaml": "provider: demo\n" + V2_DEFAULTS + "endpoints:\n" + ROW.format(name="b")},
      "defaults is also declared in demo.yaml"),
-    ({"demo.yaml": "provider: demo\nexpect: {json_path: code, equals: 0}\n"
-                   "defaults:\n  expect: {path: response.code, op: equals, value: 0}\nendpoints:\n"
-                   + ROW.format(name="a")}, "expect is declared both in the header and in defaults"),
     ({"demo.yaml": "provider: demo\ncache: {mode: public}\nendpoints:\n" + ROW.format(name="a"),
       "demo.extended.yaml": "provider: demo\ndefaults:\n  cache: {mode: forbidden}\nendpoints:\n"
                             + ROW.format(name="b")},
      r"demo.yaml: cache is declared both in the header and in defaults \(demo.extended.yaml\)"),
     ({"demo.yaml": "provider: demo\ndefaults:\n  host: api.example.com\nendpoints:\n" + ROW.format(name="a")},
      "defaults may not hold host"),
+    ({"demo.yaml": "provider: demo\ndefaults:\n  credential: {in: query}\nendpoints:\n" + ROW.format(name="a")},
+     "placement is provider-only"),
     ({"demo.yaml": "provider: demo\ndefaults:\n  bill: null\nendpoints:\n" + ROW.format(name="a")},
      "defaults may not hold null"),
-    ({"demo.yaml": "provider: demo\nexpect: {json_path: code, equals: 0}\nendpoints:\n"
-                   + ROW.format(name="a") + "    price: {value: '0'}\n"},
-     "cannot inherit the header's expect"),
+    ({"demo.yaml": "provider: demo\nexpect: {path: response.code, op: equals, value: 0}\nendpoints:\n"
+                   + ROW.format(name="a")}, "expect: Extra inputs"),
     ({"other.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="a")}, "!= filename stem"),
     ({"demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="a") + "    cosst: {}\n"},
      "cosst: Extra inputs"),
@@ -282,14 +322,13 @@ def test_the_loader_fails_on_what_the_models_refuse(tmp_path, files, message):
 
 
 def test_a_listed_rejection_loads_and_an_unlisted_one_fails(tmp_path, monkeypatch):
-    listed = violations.parse({"rejected": [{"at": "demo.web.a", "path": "input.body", "reason": "r"}]})
+    listed = violations.parse({"rejected": [{"at": "demo.yaml", "path": "proposed_capabilities", "reason": "r"}]})
     monkeypatch.setattr(violations, "load", lambda: listed)
-    files = {"demo.yaml": "provider: demo\nendpoints:\n" + ROW.format(name="a")
-             + "    input: {body: {domain: stripe.com}}\n"}
-    assert _catalog(tmp_path, files).by_id["demo.web.a"]["input"] == {"body": {"domain": "stripe.com"}}
-    files["demo.yaml"] += ROW.format(name="b") + "    input: {body: {domain: stripe.com}}\n"
-    with pytest.raises(CatalogSchemaError, match="demo.web.b: input.body"):
-        _catalog(tmp_path, files)
+    listed_file = "provider: demo\nproposed_capabilities: {}\nendpoints:\n" + ROW.format(name="a")
+    assert "demo.web.a" in _catalog(tmp_path, {"demo.yaml": listed_file}).by_id
+    with pytest.raises(CatalogSchemaError, match="demo.extended.yaml: proposed_capabilities"):
+        _catalog(tmp_path, {"demo.yaml": listed_file, "demo.extended.yaml":
+                            "provider: demo\nproposed_capabilities: {}\nendpoints:\n" + ROW.format(name="b")})
 
 
 def test_the_violation_audit_refuses_growth_and_stale_entries():
@@ -317,49 +356,18 @@ def test_the_shrink_only_check_refuses_a_new_entry():
     assert grown(base, "rejected: [{at: a.b, path: input, reason: r}, {at: a.c, path: input, reason: r}]\n") \
         == [("rejected", "a.c", "input")]
     assert grown(base, "rejected: []\n") == []
+    renamed = "rejected: [{at: a.new, path: input, reason: r}]\n"
+    assert grown(base, renamed) == [("rejected", "a.new", "input")]
+    assert grown(base, renamed, lambda part: {"a.b": "a.new"}.get(part, part)) == []
 
 
-def test_every_exported_field_carries_a_kind_and_credential_placement_is_gated():
+def test_every_exported_field_carries_a_kind():
     schemas = json_schemas()
     for schema in schemas.values():
         for name, model in {**schema.get("$defs", {}), "": schema}.items():
             for prop, spec in model.get("properties", {}).items():
                 assert spec.get("x-kind") in KINDS, f"{name}.{prop}"
-    manifest = schemas["manifest.schema.json"]["$defs"]
-    gated = {f"{m}.{p}" for m, spec in manifest.items() for p, s in spec.get("properties", {}).items()
-             if s.get("x-gated")}
-    assert {"Auth.kind", "Auth.base_url", "Auth.legacy_base_urls", "Auth.hosts", "Auth.required_headers",
-            "Credential.in", "Credential.name", "Credential.format", "Credential.encode", "Pair.part",
-            "Host.base_url", "Host.credential"} <= gated
-    assert not any(f"{m}.label" in gated or f"{m}.placeholder" in gated for m in manifest)
     json.dumps(schemas)
-
-
-MANIFEST = {
-    "provider": "demo",
-    "display": {"name": "Demo", "category": "SEO", "summary": "s", "docs_url": "https://docs.example.com"},
-    "connect": {"setup_url": "https://example.com", "action": "Get a key", "steps": ["Copy it."]},
-    "auth": {"kind": "key", "base_url": "https://api.example.com",
-             "credential": {"in": "header", "name": "Authorization", "format": "Bearer {secret}"},
-             "hosts": [{"base_url": "https://llm.example.com"}]},
-    "probe": {"request": {"path": "/usage", "host": "llm.example.com"}},
-}
-
-
-@pytest.mark.parametrize("change,message", [
-    ({"probe": {"request": {"path": "/usage", "host": "evil.example.com"}}}, "not an approved host"),
-    ({"auth": MANIFEST["auth"] | {"base_url": "https://user@api.example.com"}}, "plain https"),
-    ({"auth": MANIFEST["auth"] | {"credential": {"in": "header", "name": "X", "format": "Bearer"}}}, "{secret}"),
-    ({"pricing": {"credit": {"usd": "0.01", "kind": "treg_trial", "basis": "b", "source": "s",
-                             "checked": "2026-10-01"}}}, "trial_calls_per_team_day"),
-    ({"capacity": {"seed": {"meter": "credits", "funding": "manual", "observed_by": "api"},
-                   "balance": {"none": "no api", "read": {"path": "response.b", "unit": "USD"}}}}, "exactly one"),
-    ({"defaults": {"credential": {"in": "query"}}}, "placement is provider-only"),
-])
-def test_the_manifest_refuses_each_invalid_shape(change, message):
-    Manifest.model_validate(MANIFEST)
-    with pytest.raises(ValidationError, match=message):
-        Manifest.model_validate(MANIFEST | change)
 
 
 def test_a_plugin_resolves_by_import_from_its_own_providers_module_only():

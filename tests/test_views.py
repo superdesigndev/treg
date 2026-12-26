@@ -4,16 +4,19 @@
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 from httpx import AsyncClient
 from toon_format import decode
 
+from conftest import verified_identity, verified_session
 from treg import crypto
 from treg.api import app
 from treg.domain.catalog import store as catalog_store
+from treg.domain.identity import session
 from treg.infra.db import session_maker
-from treg.models import Secret
+from treg.models import Org, Secret
 from treg.routers.views import account as account_views
 
 VIEW = {"X-Treg-View": "1"}
@@ -91,6 +94,61 @@ async def test_home_says_who_is_signed_in_and_never_the_clients_own_lines(client
 
     rejected = decode((await _view(clients, "/home", status=401, headers={"X-Treg-Token": "not-a-key"}))["text"])
     assert rejected["account"] == "token rejected: invalid token"
+    assert rejected["help"][0].startswith("treg login")
+
+
+async def test_home_recommends_signing_in_again_only_for_bootstrap_after_joining_on_the_web(clients):
+    email = "joiner@example.test"
+    bootstrap = {"X-Treg-Token": await verified_identity(clients, email)}
+    before = await _view(clients, "/home", headers=bootstrap)
+    assert before["data"]["teams"] == 0 and "account_hint" not in before["data"]
+    first = decode(before["text"])["help"][0]
+    assert first.startswith("treg org create") and "treg invites" in first
+
+    org_id = await _org_id(clients)
+    invite = await clients.post(f"/orgs/{org_id}/invites", json={"email": email})
+    browser = await verified_session(clients, email)
+    joined = await clients.post("/invites/accept", headers=browser, json={"code": invite.json()["code"]})
+    assert joined.status_code == 200
+    slug = joined.json()["org"]
+    headers = {**bootstrap, "X-Treg-Org": slug}
+    state = (await clients.get("/home", headers=headers)).json()
+    assert state["account"] == email and state["teams"] == 1 and state["team"] is None
+    assert state["account_hint"] == "treg login   # sign in again and pick a team"
+    after = await _view(clients, "/home", headers=bootstrap)
+    assert after["data"] == state
+    assert decode(after["text"])["help"][0] == state["account_hint"]
+
+    ordinary = await _view(clients, "/home", headers=browser)
+    assert ordinary["data"]["team"] is None and "account_hint" not in ordinary["data"]
+    assert decode(ordinary["text"])["help"][0].startswith("treg org use <team>")
+    active = await _view(clients, "/home", headers={**browser, "X-Treg-Org": slug})
+    assert active["data"]["team"] == slug and "account_hint" not in active["data"]
+
+
+async def test_home_does_not_turn_team_or_scope_refusals_into_a_hint(clients):
+    uid = session.read_identity_claims(clients.headers["X-Treg-Token"])["uid"]
+    org_id = await _org_id(clients)
+    scoped = session.make_identity(uid, scope=session.BOOTSTRAP_SCOPE, ttl=600, sso_org_id=org_id)
+    refused = await _view(clients, "/home", status=403, headers={"X-Treg-Token": scoped})
+    assert refused["data"] == {"detail": "sign in normally for account-wide actions"}
+    async with session_maker() as db:
+        (await db.get(Org, org_id)).suspended = True
+        await db.commit()
+    suspended = await _view(clients, "/home", status=403)
+    assert suspended["data"] == {"detail": "org suspended"}
+
+
+async def test_home_points_a_disabled_key_to_team_settings(clients):
+    org_id = await _org_id(clients)
+    keys = (await clients.get(f"/orgs/{org_id}/api-keys")).json()
+    key = next(row for row in keys if row["kind"] == "default_human")
+    assert (await clients.post(f"/orgs/{org_id}/api-keys/{key['id']}/disable")).status_code == 200
+    response = await _view(clients, "/home", status=401)
+    home = decode(response["text"])
+    assert home["account"] == "token rejected: disabled key"
+    assert home["help"][0] == response["data"]["hint"]
+    assert home["help"][0].endswith("/app#orgs/keys")
 
 
 async def test_balance_names_the_team_it_is_for(clients: AsyncClient):
@@ -155,6 +213,137 @@ async def test_a_job_with_a_routed_id_answers_as_that_endpoint(clients: AsyncCli
     assert routed.json()["endpoint"]["id"] == data["endpoint"]["id"]
     plain = await clients.get("/catalog/endpoints/tiktok.user.profile")
     assert plain.status_code == 404, "without the header the route answers as it always did"
+
+
+def _routed() -> list[dict]:
+    return [e for e in catalog_store.load().by_id.values() if e.get("kind") == "routed"]
+
+
+def _job_options(contract) -> set[str]:
+    return {f"X-Treg-Route-{name}" for name, has in {
+        "Complete": contract.complete, "Verify": contract.check, "Ad-Hashes": contract.ad_hashes,
+        "Domain-Match": contract.advice_domain_mismatch, "Confirm": contract.confirm,
+        "Decisive": contract.verdict_decisive}.items() if has}
+
+
+async def test_a_routed_page_says_what_to_send_what_comes_back_and_the_price_not_how_to_route(clients: AsyncClient):
+    """Every routed id: a header every routed tool takes costs each reader attention before it matters;
+    one only this job has, or a filter a provider may ignore, is nowhere else an agent would look."""
+    cat = catalog_store.load()
+    for e in _routed():
+        contract = cat.contracts[e["capability"]]
+        text = (await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"]
+        page = decode(text)
+        assert "--method" not in page["call"], e["id"]
+        assert set(page.get("options", {})) == _job_options(contract), e["id"]
+        assert ("X-Treg-Route-Strict-Filters: 1" in page.get("filters", "")) == bool(contract.filters), e["id"]
+        assert not any("X-Treg-" in str(v) for k, v in page.items() if k not in ("options", "filters")), e["id"]
+        assert page.get("response_notes", {}) == {
+            k: v["note"] for k, v in contract.output.items()
+            if v.get("note") and v["type"] in ("number", "integer")}, e["id"]
+        assert page["response"] == "{output: {" + ", ".join(contract.output) + "}, raw, _treg}", e["id"]
+        assert page["not_found_when"].startswith("output.") and "== null" not in page["not_found_when"], e["id"]
+        assert page["price_note"] and page["requires"] and "verified" not in page, e["id"]
+        assert len(page["routes"]) == min(3, len(e["routed_children"])), e["id"]
+        assert page["routes_note"].startswith(
+            f"first 3 of the {len(e['routed_children'])} it routes to, in base order" if len(e["routed_children"]) > 3
+            else f"the {len(e['routed_children'])} it routes to, in base order"), e["id"]
+        sent = e["input"]["body"]
+        told = {row["name"] for row in page.get("params", [])}
+        assert told == set(sent) or (not told and not contract.filters
+                                     and set(sent) <= set(re.findall(r"\w+", page["requires"]))), e["id"]
+        assert ("params_note" in page) == any(s.get("format") == "url" for s in contract.identity_specs.values()), e["id"]
+
+
+async def test_requires_lists_every_way_to_be_accepted_and_no_optional_field(clients: AsyncClient):
+    cat = catalog_store.load()
+    for e in _routed():
+        line = decode((await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"])["requires"]
+        sets = [set(s.split(" + ")) for s in line.removeprefix("at least one of ").split(" | ")]
+        assert (len(sets) > 1) == line.startswith("at least one of "), e["id"]
+        assert not any(a < b for a in sets for b in sets), e["id"]
+        variants = [set(v) for v in cat.contracts[e["capability"]].identity]
+        assert all(s in variants for s in sets) and all(any(s <= v for s in sets) for v in variants), e["id"]
+
+
+async def test_a_daily_allowance_is_never_shown_as_free(clients: AsyncClient):
+    """A $0 provider on a trial key serves a team a few calls a day; `free` alone read as unlimited."""
+    cat = catalog_store.load()
+    trials = {i for i, e in cat.by_id.items()
+              if (cat.cost_view(e.get("cost"), e["provider"]) or {}).get("trial_calls_per_team_day")}
+    seen = set()
+    for e in _routed():
+        if not trials & set(e["routed_children"]):
+            continue
+        page = decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])
+        assert "$0–$0 " not in page["price"], e["id"]
+        for row in page["routes"]:
+            if row["id"] in trials:
+                assert re.fullmatch(r"free trial, \d+ calls/day per team", row["price"]), row
+                seen.add(row["id"])
+    assert seen
+    child = decode((await _view(clients, f"/catalog/endpoints/{min(seen)}"))["text"])
+    assert "calls/day per team" in child["price"]
+
+
+async def test_a_provider_that_charges_nothing_is_not_counted_as_charging_for_a_miss(clients: AsyncClient):
+    cat = catalog_store.load()
+    for e in _routed():
+        paid = [i for i in e["miss_billed_by"]
+                if (cat.cost_view(cat.by_id[i]["cost"], cat.by_id[i]["provider"]) or {}).get("usd")]
+        note = decode((await _view(clients, f"/catalog/endpoints/{e['id']}"))["text"])["price_note"]
+        said = len(e["routed_children"]) if note.startswith("every provider") else int((re.match(r"\d+", note) or [0])[0])
+        assert said == len(paid), (e["id"], note)
+
+
+async def test_a_provider_accepts_lists_no_input_set_that_only_adds_to_another(clients: AsyncClient):
+    for e in _routed():
+        for row in decode((await _view(clients, f"/catalog/endpoints/{e['id']}?limit=100"))["text"])["routes"]:
+            sets = [set(s.split("+")) for s in row["accepts"].split(" | ")]
+            assert not any(a < b for a in sets for b in sets), row
+
+
+async def test_limit_lists_the_providers_a_routed_page_leaves_out(clients: AsyncClient):
+    path = "/catalog/endpoints/treg.x.user.profile"
+    short = await _view(clients, path)
+    routing = short["data"]["routing"]
+    plan, also = ([row["endpoint_id"] for row in routing[k]] for k in ("plan", "also"))
+    assert len(plan) > 3 and also
+    total = len(plan) + len(also)
+    assert f"--limit {total} " in short["text"]
+    full = decode((await _view(clients, f"{path}?limit={total}"))["text"])
+    assert [row["id"] for row in full["routes"]] == plan
+    assert full["routes_note"].startswith(f"the {len(plan)} it routes to, in base order")
+    assert [row["id"] for row in full["not_routed"]] == also
+    assert not any("--limit" in line for line in full["help"])
+
+
+async def test_the_limit_line_counts_the_providers_routed_to_apart_from_the_rest(clients: AsyncClient):
+    """One total read as the number of providers a call tries. Every routed id with a provider left
+    off the page, in each of the three shapes: more routed to than shown, with and without providers
+    it does not route to, and every routed one shown with some it does not route to."""
+    seen = set()
+    for e in _routed():
+        env = await _view(clients, f"/catalog/endpoints/{e['id']}")
+        routing = env["data"]["routing"]
+        plan, also = len(routing["plan"]), len(routing.get("also") or [])
+        lines = [h for h in decode(env["text"])["help"] if "--limit" in h]
+        if plan <= 3 and not also:
+            assert not lines, e["id"]
+            continue
+        said = (f"# all {plan} it routes to, and {also} it does not" if plan > 3 and also
+                else f"# all {plan} it routes to" if plan > 3 else f"# also the {also} it does not route to")
+        assert lines == [f"treg catalog get {e['id']} --limit {plan + also}   {said}"], e["id"]
+        seen.add((plan > 3, bool(also)))
+    assert seen == {(True, True), (True, False), (False, True)}
+
+
+@pytest.mark.parametrize("has_filters", [False, True])
+async def test_strict_filters_is_an_option_only_where_there_are_filters(clients: AsyncClient, has_filters):
+    cat = catalog_store.load()
+    e = next(e for e in _routed() if bool(cat.contracts[e["capability"]].filters) == has_filters)
+    headers = (await clients.get(f"/catalog/endpoints/{e['id']}")).json()["routing"]["headers"]
+    assert ("X-Treg-Route-Strict-Filters" in headers) == has_filters
 
 
 def _unrouted_job() -> str:

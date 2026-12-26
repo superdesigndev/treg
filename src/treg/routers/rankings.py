@@ -1,4 +1,5 @@
-"""The public /rankings page: the tools agents call most through this registry.
+"""The /rankings page: the tools agents call most through this registry. Staff only: a signed-in
+person with a verified @superdesign.dev address or a platform admin sees it; anyone else gets 404.
 
 The page is one bundled file (`web/rankings.html`) with the first board (most used tools and its
 daily chart) written into it as JSON, so a crawler and a link preview read the headline numbers
@@ -11,12 +12,13 @@ import hashlib
 import json
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Request
 from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..application import rankings
 from ..config import get_settings
+from ..domain.identity.access import identify, require_person
 from ..infra.db import get_session
 from .web import _WEB_DIR, _strip_hosted
 
@@ -29,9 +31,25 @@ _LATER = {"endpoints": "endpoints", "trending": "trending", "categories": "by_ca
           "aimodels": "ai_models"}
 
 
+STAFF_DOMAIN = "@superdesign.dev"
+
+
+async def require_staff(x_treg_token: str = Header(default=""), x_treg_org: str = Header(default=""),
+                        treg_session: str = Cookie(default=""), db: AsyncSession = Depends(get_session)) -> None:
+    """404, not 401/403, so the page's existence isn't advertised."""
+    try:
+        identity = await identify(x_treg_token, x_treg_org, treg_session, db, scope_allows=lambda _: True)
+        user = await require_person(identity)
+    except HTTPException:
+        raise HTTPException(status_code=404, detail="Not Found") from None
+    staff = user.email_verified_at is not None and user.email.lower().endswith(STAFF_DOMAIN)
+    if not (user.is_superadmin or staff):
+        raise HTTPException(status_code=404, detail="Not Found")
+
+
 def _cached(body: bytes, request: Request, media_type: str) -> Response:
     etag = '"' + hashlib.sha256(body).hexdigest()[:32] + '"'
-    headers = {"Cache-Control": "no-cache", "ETag": etag}
+    headers = {"Cache-Control": "private, no-cache", "ETag": etag}
     sent = {t.strip().removeprefix("W/") for t in request.headers.get("if-none-match", "").split(",")}
     if etag in sent:
         return Response(status_code=304, headers=headers)
@@ -52,7 +70,7 @@ def _item_list(boards: dict, base: str) -> str:
     return '<script type="application/ld+json">' + body.replace("</", "<\\/") + "</script>"
 
 
-@router.get("/rankings", include_in_schema=False)
+@router.get("/rankings", include_in_schema=False, dependencies=[Depends(require_staff)])
 async def rankings_page(request: Request, db: AsyncSession = Depends(get_session)):
     """Most used tools, most called endpoints, trending, top by category, most reliable and
     fastest, through the newest complete UTC day. No team, key or money appears on it."""
@@ -69,7 +87,7 @@ async def rankings_page(request: Request, db: AsyncSession = Depends(get_session
     return _cached(html.encode("utf-8"), request, "text/html; charset=utf-8")
 
 
-@router.get("/rankings/data/{board}", include_in_schema=False)
+@router.get("/rankings/data/{board}", include_in_schema=False, dependencies=[Depends(require_staff)])
 async def rankings_board(board: str, request: Request, db: AsyncSession = Depends(get_session)):
     """One board the page loads when the reader scrolls near it."""
     key = _LATER.get(board)

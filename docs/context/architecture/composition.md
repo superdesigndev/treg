@@ -4,10 +4,12 @@ status: shipped
 sources:
   - src/treg/bootstrap.py
   - src/treg/bootstrap_handlers.py
+  - src/treg/bootstrap_sponsored.py
   - src/treg/bootstrap_http.py
   - src/treg/worker.py
   - src/treg/infra/money_trace_runner.py
   - src/treg/infra/loop_stall.py
+  - src/treg/infra/process_memory.py
   - src/treg/infra/money_admission_reporting.py
   - src/treg/call_surface.py
   - src/treg/application/connect.py
@@ -46,10 +48,17 @@ intentional.
 
 `app.state.role_manifest` lists each role's routes, background tasks and startup checks;
 `tests/test_app_roles.py` pins them. `dataplane` serves the calling surfaces (`/call/`,
-`/catalog/call/`, [`/table/`](table.md), [`/tasks/`](tasks.md)) and MCP; `control` serves everything else, including OAuth
+[`/table/`](table.md), [`/tasks/`](tasks.md)) and MCP; `control` serves everything else, including OAuth
 issuance; `all` serves both. Every `api.router` route belongs to exactly one of
 `_CONTROL_ROUTE_KEYS` or `_DATAPLANE_ROUTE_KEYS`, and app creation fails on an unclassified, stale,
 duplicate or doubly owned key, so a new route cannot silently widen the dataplane.
+
+The sponsored service is not a role of `create_app`: `bootstrap_sponsored.create_sponsored_app`
+builds its own app with the call route and a health check only, and reuses the same exception
+handlers, except that none of its exits writes a call record ([policy
+extensions](policy-extensions.md), "The sponsored service").
+Only a verified forward sets `request.state.sponsored_forwarded`, allowing `_pool_saturated`
+to identify a database failure to the main service even during caller lookup.
 
 MCP is calling traffic and stays on the dataplane; it only validates tokens. Token issuance (consent
 pages, `/oauth/*`) stays on control. `domain.identity.session` is therefore used by both roles.
@@ -64,7 +73,7 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   analytics or closing the shared HTTP client, so database rollback and close finish before
   event-loop teardown.
 - The catalog's endpoint-observation reader is one process-local `CachedEndpointObservationReader`
-  per app, shared by the HTTP catalog routes and both MCP surfaces, reading through
+  per app, shared by the HTTP catalog routes and MCP, reading through
   `background_session_maker`. It never awaits its source on the request path (a miss returns empty and
   schedules a refresh), so `callrecord` aggregates stay off the API pool.
 - When the archive uses R2, object-store configuration is validated before DB verification and does
@@ -82,6 +91,10 @@ operator serving the raw ASGI app must run the upgrade command on every release.
   interpreter shutdown need. It does not use the process-wide faulthandler timer. A watcher that
   woke late (C code held the GIL) marks its stack `stack_reliable: false`. It never raises into
   startup or shutdown.
+- `infra.process_memory` writes one `process_memory` line per web worker and minute, on Linux only.
+  `rss_mb` rising with `malloc_used_mb` or `python_blocks` means the process still holds the memory;
+  rising with `malloc_free_mb` means it was freed and glibc kept it. Python's small objects have
+  their own allocator, so they show in `python_blocks`, not in the `malloc_*` fields.
 
 ## HTTP middleware
 
@@ -90,20 +103,23 @@ Every app-wide middleware in `bootstrap_http.py` is pure ASGI. Do not reintroduc
 without a response, which must stay a normal end of a dead connection rather than a 500. Uvicorn
 still sends a 500 when an app returns without starting a response on a live connection, so pure ASGI
 does not hide a genuine missing-response bug. `_DevTitleMiddleware` is registered only when
-`Settings.local_dev` is true; the surface snapshot omits it.
+`Settings.local_dev` is true; the surface snapshot omits it. `SponsoredForwardMiddleware`
+(`routers/sponsored_forward.py`) is registered first, so it runs innermost, on the roles that serve
+`/call/` ([policy extensions](policy-extensions.md), "Forwarding"). `AffiliateClickMiddleware`
+(`routers/signup_cookies.py`) runs on every role but the dataplane and skips the calling paths
+([affiliates](affiliates.md), "Click").
 
 `call_surface.split_call_path` lets the pool-saturation and HTTP-exception handlers in
-`bootstrap_handlers.py` treat `/call/`, `/catalog/call/` and `/table/` alike (call id, audit,
+`bootstrap_handlers.py` treat `/call/` and `/table/` alike (call id, audit,
 idempotency release). A pool timeout before caller identity is resolved emits `call_intake_failed`
 rather than a `tool_called` failure, so it does not change the admitted-call population.
 
-## MCP V2 path
+## MCP paths
 
-`TREG_CLAUDE_CONNECTOR_ENABLED=true` mounts `/mcp/v2`, registered before `/mcp` so the parent mount
-cannot consume it. Claude strips the final slash from a custom-connector URL and does not follow
-redirects, so `NormalizeMCPPath` (installed whenever MCP is served, independent of the flag) rewrites
-exactly `/mcp` to `/mcp/` and `/mcp/v2` to `/mcp/v2/` before route matching; both spellings of each
-URL must reach the same transport and OAuth audience.
+The all and dataplane roles mount one MCP transport at `/mcp` and enter `mcp_lifespan` once.
+Hosted Claude strips trailing slashes and does not follow redirects. `NormalizeMCPPath` rewrites
+`/mcp`, `/mcp/`, `/mcp/v2` and `/mcp/v2/` to `/mcp/` before routing. Both legacy discovery URLs
+serve the [same OAuth metadata](mcp-oauth.md) as `/mcp/`.
 
 ## Route cloning
 

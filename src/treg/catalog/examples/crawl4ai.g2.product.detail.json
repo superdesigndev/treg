@@ -1,0 +1,82 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: g2-product: \"HubSpot Sales Hub\" · 4.4 · 14450 reviews"
+      ]
+    },
+    "recipe": "g2-product",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_2e8e472b1ac19933",
+  "took_ms": 1,
+  "tool": "g2-product",
+  "usage": {
+    "credits": 0.15
+  },
+  "rows": [
+    {
+      "categories": [
+        "Digital Analytics",
+        "Business Scheduling"
+      ],
+      "category": "CRM Software",
+      "cons": [
+        "Rising Costs At Scale",
+        "Advanced Features Behind Tiers"
+      ],
+      "image": "https://images.g2crowd.com/uploads/product/image/small_square/small_square_92f791c125019514c13f2138425a640b/hubspot-sales-hub.png",
+      "name": "HubSpot Sales Hub",
+      "pricing": [
+        {
+          "currency": "USD",
+          "plan": "Free",
+          "price": 0.0
+        },
+        {
+          "currency": "USD",
+          "plan": "Starter",
+          "price": 15.0
+        }
+      ],
+      "product_id": 6227,
+      "product_type": "Software",
+      "pros": [
+        "Easy Daily Use",
+        "Time-Saving Sales Work"
+      ],
+      "rating": 4.4,
+      "review_count": 14450,
+      "slug": "hubspot-sales-hub",
+      "url": "https://www.g2.com/products/hubspot-sales-hub/reviews",
+      "vendor": "HubSpot",
+      "vendor_url": "https://www.g2.com/sellers/hubspot"
+    }
+  ]
+}

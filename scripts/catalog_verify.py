@@ -42,10 +42,15 @@ from urllib.parse import urlsplit
 import httpx
 import yaml
 
+try:
+    from catalog_example_scrub import scrub  # type: ignore[import-not-found]
+except ModuleNotFoundError:
+    from scripts.catalog_example_scrub import scrub
+
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG = ROOT / "src" / "treg" / "catalog"
 sys.path.insert(0, str(ROOT / "src"))
-from treg.domain.catalog import outcome, schema, store  # noqa: E402
+from treg.domain.catalog import outcome, store  # noqa: E402
 from treg.domain.catalog.store import EXAMPLE_MAX_BYTES as MAX_BYTES  # noqa: E402
 from treg.infra.upstream import pathsegment  # noqa: E402
 MAX_STR = 500
@@ -197,7 +202,9 @@ def main() -> int:
                 form = {**base_query, **form}
                 params = {k: v for k, v in params.items() if k not in base_query}
             try:
-                resp = client.request(ep["method"], url, params=params, headers=headers,
+                # httpx replaces a URL's own query whenever params is given, even empty: a row
+                # whose path carries a fixed query keeps it only when params is None.
+                resp = client.request(ep["method"], url, params=params or None, headers=headers,
                                       data=form,
                                       json=body if body is not None and form is None else None)
             except httpx.HTTPError as exc:
@@ -212,22 +219,16 @@ def main() -> int:
                 doc = resp.json()
             except ValueError:
                 pass
-            expect = ep.get("expect")
             resolved = store.load().by_id.get(eid) or {}
-            if ok and doc is not None and schema.is_v2(resolved):
-                if (failed := outcome.expect_failure(resolved, doc)) is not None:
-                    ok, detail = False, f"{detail}, {failed}"
-            elif ok and expect and doc is not None:
-                got = dig(doc, expect["json_path"])
-                ok = got == expect.get("equals") or got in (expect.get("misses") or ())
-                detail += f", {expect['json_path']}={got!r}"
+            if ok and doc is not None and (failed := outcome.expect_failure(resolved, doc)) is not None:
+                ok, detail = False, f"{detail}, {failed}"
             if ok:
                 note = ""
                 if args.write and doc is not None:
                     ex_rel = ep.get("example_response") or f"examples/{eid}.json"
                     out = CATALOG / ex_rel
                     out.parent.mkdir(parents=True, exist_ok=True)
-                    out.write_text(render_example(doc))
+                    out.write_text(render_example(scrub(eid, doc)))
                     note = f" -> {ex_rel}"
                 print(f"PASS {eid} ({detail}){note}  [stamp verified: {today}]")
             else:

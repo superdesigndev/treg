@@ -36,6 +36,9 @@ func (e *Env) feedbackGet(id int) error {
 	if err != nil {
 		return feedbackError("request_failed", "Could not retrieve feedback. Check connectivity and retry.", nil)
 	}
+	if resp.Status == 401 || resp.Status == 403 {
+		return e.receiptAuthError(resp)
+	}
 	v, ok := resp.View()
 	if !ok {
 		return e.Out.ShowUnrendered(resp)

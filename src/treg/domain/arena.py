@@ -82,7 +82,7 @@ def example_inputs(task: Task) -> list[list[dict[str, str]]]:
 VERIFICATION_TASKS = {"people.email.find": ("people.email.verify", "email"),
                       "people.phone.find": ("people.phone.verify", "phone")}
 
-EXCLUDED = frozenset({"leadmagic.x.personal-email-finder"})
+EXCLUDED = frozenset({"leadmagic.personal-email-finder"})
 
 
 class ArenaError(Exception):
@@ -252,7 +252,7 @@ def safe_output(output: dict, *, capability: str = "") -> dict:
         if key in {"verified", "valid"}:
             result[key] = value if isinstance(value, bool) else None
             continue
-        if key in {"confidence", "score", "employees", "founded"}:
+        if key in {"confidence", "score", "employees", "founded", "funding_total"}:
             result[key] = (value[:4000] if isinstance(value, str) else value
                            if isinstance(value, (int, float)) and not isinstance(value, bool) else None)
             continue

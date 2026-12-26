@@ -1,0 +1,102 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "nextdoor-business",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "request_id": "req_9abba1b04fb72d70",
+  "rows": [
+    {
+      "business_id": "13758933",
+      "name": "Round Rock Donuts",
+      "url": "https://nextdoor.com/pages/round-rock-donuts/",
+      "category": "Donut shop",
+      "categories": [
+        "Donut shop",
+        "Bakery"
+      ],
+      "faves": 2386,
+      "phone": "(512) 255-3629",
+      "email": "donuts@roundrockdonuts.com",
+      "website": "https://roundrockdonuts.com/",
+      "address": {
+        "city": "Round Rock",
+        "country": "US",
+        "state": "TX",
+        "street": "106 West Liberty Avenue",
+        "zip": "78664"
+      },
+      "latitude": 30.50959,
+      "longitude": -97.67994,
+      "hours": [
+        {
+          "day": "Thursday",
+          "hours": "4:30 AM–6:30 PM"
+        },
+        {
+          "day": "Friday",
+          "hours": "4:30 AM–6:30 PM"
+        },
+        "… 5 more item(s) truncated"
+      ],
+      "status": "open",
+      "description": "Historic bakery in Round Rock, Texas, known since 1926 for its yeast-risen glazed donuts made from the original recipe.",
+      "neighbors_summary": "Round Rock Donuts in Round Rock, TX stands out as a legendary bakery destination. Customers consistently describe their treats as the “Best donuts in Texas,” “Best donuts in the world,” and even “Best DONUTS on The Planet!!!” with “Warm melt in your mouth glazed donuts” that create “a party in your mouth.” This hidden gem draws long lines in-store and at the drive-through, and “people always visit from out of town” for its “unbelievably amazing donuts.” Beyond donuts, the bakery is praised for “… [759 chars total]",
+      "favorite_years": [
+        2017,
+        2018,
+        "… 7 more item(s) truncated"
+      ],
+      "photo_url": "https://us1-photo.nextdoor.com/post_photos/7c/c6/7cc610365327836a239a1ebcf1b48cbb.jpg",
+      "recommendations": [
+        {
+          "is_question": false,
+          "posted_at": "2026-10-30T12:47:16Z",
+          "reactions": 2,
+          "text": "best buttery doughnut around"
+        },
+        {
+          "is_question": false,
+          "posted_at": "2026-09-28T21:41:57Z",
+          "reactions": 0,
+          "text": "😋 YUM!"
+        },
+        "… 1 more item(s) truncated"
+      ],
+      "recommendations_withheld": 0
+    }
+  ],
+  "took_ms": 1,
+  "tool": "nextdoor-business",
+  "usage": {
+    "credits": 0.64
+  }
+}

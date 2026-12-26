@@ -8,7 +8,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import delete, select
 
 from ..domain.governance import teams
-from ..domain.identity.access import _is_machine_email, _norm_email
+from ..domain.identity.access import lock_user
+from ..domain.identity.emails import is_machine_email, norm_email
 from ..infra import workos
 from ..infra.db import session_maker
 from ..models import (EnterpriseDirectoryUser, EnterpriseSSO, EnterpriseSSOAudit, EnterpriseSSOBlock, EnterpriseSSOEvent,
@@ -126,8 +127,8 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             raise EnterpriseSSOError("SSO response is missing identity fields")
         if config.connection_id and config.connection_id != connection:
             raise EnterpriseSSOError("SSO response came from another connection")
-        email = _norm_email(email)
-        if _is_machine_email(email):
+        email = norm_email(email)
+        if is_machine_email(email):
             raise EnterpriseSSOError("machine identity cannot sign in")
         # A manual removal belongs to the team and treg account, not to one WorkOS
         # connection. Check before a replacement connection can create a new identity.
@@ -163,6 +164,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
         ))).scalar_one_or_none()
         if identity is not None and (not identity.active or identity.manually_blocked):
             raise EnterpriseSSOError("this team has deactivated the identity")
+        created: set[int] = set()
         if identity is not None:
             user = await db.get(User, identity.user_id)
             if (user is None or user.email != email or identity.connection_id != connection
@@ -182,7 +184,6 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
                         raise signup.BlockedEmailError
                     user = existing_user
                 else:
-                    created: set[int] = set()
                     user = await signup.find_or_create_user(db, email, door="enterprise_sso",
                         created=created, verified=True, reject_unverified_existing=True)
                     if user.id not in created:
@@ -224,6 +225,7 @@ async def finish_signin(org_id: int, profile: dict, *, organization: dict,
             db.add(config)
         _audit(db, org_id, "sso.signin", subject=user.id)
         await db.commit()
+        signup.track_signup(user, created, "enterprise_sso", "")
         return SigninResult(user.id, user.token_version, org.id, org.slug)
 
 
@@ -277,6 +279,7 @@ async def erase_user_links(db, user_id: int) -> None:
 
 async def unblock_member(org_id: int, user_id: int, actor_user_id: int) -> None:
     async with session_maker() as db:
+        await lock_user(db, user_id)
         block = (await db.execute(select(EnterpriseSSOBlock).where(
             EnterpriseSSOBlock.org_id == org_id,
             EnterpriseSSOBlock.user_id == user_id,
@@ -307,6 +310,12 @@ async def unblock_member(org_id: int, user_id: int, actor_user_id: int) -> None:
         await db.delete(block)
         _audit(db, org_id, "sso.manual_access_restored", actor=actor_user_id, subject=user_id)
         await db.commit()
+
+
+async def _team_identities(db, org_id: int) -> list[EnterpriseSSOIdentity]:
+    return list(await db.scalars(select(EnterpriseSSOIdentity).where(
+        EnterpriseSSOIdentity.org_id == org_id,
+    ).order_by(EnterpriseSSOIdentity.user_id)))
 
 
 async def apply_directory_event(event: dict) -> bool:
@@ -347,10 +356,7 @@ async def apply_directory_event(event: dict) -> bool:
         elif kind == "dsync.deleted":
             config.directory_active = False
             config.directory_event_ms = event_ms
-            identities = (await db.execute(select(EnterpriseSSOIdentity).where(
-                EnterpriseSSOIdentity.org_id == config.org_id,
-            ))).scalars().all()
-            for identity in identities:
+            for identity in await _team_identities(db, config.org_id):
                 await _deactivate_identity(db, identity)
                 identity.directory_user_id = None
                 db.add(identity)
@@ -367,7 +373,7 @@ async def apply_directory_event(event: dict) -> bool:
             idp_id = data.get("idp_id")
             if not all(isinstance(v, str) and v for v in (directory_user_id, email, idp_id)):
                 raise EnterpriseSSOError("directory event is missing identity fields")
-            email = _norm_email(email)
+            email = norm_email(email)
             record = (await db.execute(select(EnterpriseDirectoryUser).where(
                 EnterpriseDirectoryUser.org_id == config.org_id,
                 EnterpriseDirectoryUser.directory_user_id == directory_user_id,
@@ -394,13 +400,13 @@ async def apply_directory_event(event: dict) -> bool:
             if identity is not None:
                 if identity.directory_user_id and identity.directory_user_id != directory_user_id:
                     raise EnterpriseSSOError("directory identity mismatch")
-                identity.directory_user_id = directory_user_id
                 linked_user = await db.get(User, identity.user_id)
                 if not record.active or linked_user is None or linked_user.email != email:
                     await _deactivate_identity(db, identity)
                 elif not identity.manually_blocked:
                     identity.active = True
                     db.add(identity)
+                identity.directory_user_id = directory_user_id
         db.add(config)
         db.add(EnterpriseSSOEvent(id=event_id))
         try:
@@ -412,15 +418,15 @@ async def apply_directory_event(event: dict) -> bool:
 
 
 async def _deactivate_identity(db, identity: EnterpriseSSOIdentity) -> None:
-    if identity.active:
-        _audit(db, identity.org_id, "sso.directory_access_removed", subject=identity.user_id)
-    identity.active = False
     membership = (await db.execute(select(Membership).where(
         Membership.org_id == identity.org_id,
         Membership.user_id == identity.user_id,
     ))).scalar_one_or_none()
-    if membership is not None and membership.role != "owner":
-        await teams.delete_membership(db, membership)
+    if membership is not None:
+        await teams.delete_membership(db, membership, on_owner="keep")
+    if identity.active:
+        _audit(db, identity.org_id, "sso.directory_access_removed", subject=identity.user_id)
+    identity.active = False
     db.add(identity)
 
 
@@ -434,9 +440,7 @@ async def deactivate_directory_from_api(org_id: int, workos_org_id: str) -> int:
             return 0
         config.directory_active = False
         db.add(config)
-        identities = (await db.execute(select(EnterpriseSSOIdentity).where(
-            EnterpriseSSOIdentity.org_id == org_id,
-        ))).scalars().all()
+        identities = await _team_identities(db, org_id)
         for identity in identities:
             await _deactivate_identity(db, identity)
             identity.directory_user_id = None
@@ -455,7 +459,7 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
         user_id, idp_id, email = item.get("id"), item.get("idp_id"), item.get("email")
         if not all(isinstance(v, str) and v for v in (user_id, idp_id, email)) or user_id in roster:
             raise EnterpriseSSOError("invalid or duplicate directory user")
-        roster[user_id] = (idp_id, _norm_email(email), item.get("state") == "active")
+        roster[user_id] = (idp_id, norm_email(email), item.get("state") == "active")
     if len({idp_id for idp_id, _, _ in roster.values()}) != len(roster):
         raise EnterpriseSSOError("duplicate IdP identity in directory roster")
     async with session_maker() as db:
@@ -463,6 +467,7 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
         if (config is None or config.plan != "sso_directory" or
                 config.subscription_status not in PAID_STATUSES):
             raise EnterpriseSSOError("directory is no longer active for this team")
+        replacing_directory = False
         if verified_workos_org_id is None:
             if config.directory_id != directory_id or not config.directory_active:
                 raise EnterpriseSSOError("directory is no longer active for this team")
@@ -481,18 +486,8 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
             EnterpriseDirectoryUser.directory_id == directory_id,
         ))).scalars().all()
         existing = {row.directory_user_id: row for row in records}
-        identity_rows = (await db.execute(select(EnterpriseSSOIdentity).where(
-            EnterpriseSSOIdentity.org_id == org_id,
-        ))).scalars().all()
-        identities = {row.idp_id: row for row in identity_rows}
-        if len(identities) != len(identity_rows):
-            raise EnterpriseSSOError("duplicate SSO identity needs review")
-        if verified_workos_org_id is not None and replacing_directory:
-            for identity in identity_rows:
-                await _deactivate_identity(db, identity)
-                identity.directory_user_id = None
-                db.add(identity)
-        removed = 0
+        newer = {row.idp_id for row in records if row.last_event_ms > observed_at_ms}
+        updated = {}
         for user_id, (idp_id, email, active) in roster.items():
             record = existing.pop(user_id, None)
             if record is not None and record.last_event_ms > observed_at_ms:
@@ -503,51 +498,50 @@ async def reconcile_directory(org_id: int, directory_id: str, users: list[dict],
             record.idp_id, record.email, record.active = idp_id, email, active
             record.last_event_ms = observed_at_ms
             db.add(record)
-            identity = identities.get(idp_id)
-            if identity is not None:
-                if identity.directory_user_id and identity.directory_user_id != user_id:
-                    raise EnterpriseSSOError("directory identity mismatch")
-                identity.directory_user_id = user_id
-                linked_user = await db.get(User, identity.user_id)
-                if not active or linked_user is None or linked_user.email != email:
-                    await _deactivate_identity(db, identity)
-                    removed += 1
-                elif not identity.manually_blocked:
-                    identity.active = True
-                    db.add(identity)
+            updated[idp_id] = record
         for record in existing.values():
             if record.last_event_ms > observed_at_ms:
                 continue
             record.active = False
             record.last_event_ms = observed_at_ms
             db.add(record)
-            identity = identities.get(record.idp_id)
-            if identity is not None and identity.active:
+        # Webhooks write the directory record before taking the user lock. Process both
+        # changed and absent identities in one ordered pass, independent of roster order.
+        identities = await _team_identities(db, org_id)
+        if len({row.idp_id for row in identities}) != len(identities):
+            raise EnterpriseSSOError("duplicate SSO identity needs review")
+        removed = 0
+        for identity in identities:
+            if replacing_directory:
                 await _deactivate_identity(db, identity)
+                identity.directory_user_id = None
+            record = updated.get(identity.idp_id)
+            if record is None:
+                if identity.active and identity.idp_id not in newer:
+                    await _deactivate_identity(db, identity)
+                    removed += 1
+                continue
+            if identity.directory_user_id and identity.directory_user_id != record.directory_user_id:
+                raise EnterpriseSSOError("directory identity mismatch")
+            linked_user = await db.get(User, identity.user_id)
+            if not record.active or linked_user is None or linked_user.email != record.email:
+                if not replacing_directory:
+                    await _deactivate_identity(db, identity)
                 removed += 1
-        # People who signed in before Directory Sync was connected have no roster
-        # row yet. A complete snapshot must remove them too when absent.
-        live_idps = {idp_id for idp_id, _, active in roster.values() if active}
-        for identity in identity_rows:
-            if identity.idp_id in live_idps or not identity.active:
-                continue
-            record = next((row for row in records if row.idp_id == identity.idp_id), None)
-            if record is not None and record.last_event_ms > observed_at_ms:
-                continue
-            await _deactivate_identity(db, identity)
-            removed += 1
+            elif not identity.manually_blocked:
+                identity.active = True
+            identity.directory_user_id = record.directory_user_id
         await db.commit()
     return {"roster_size": len(roster), "memberships_removed": removed}
 
 
 async def remove_sso_created_memberships(db, org_id: int) -> None:
     """End SSO-created memberships at subscription end, preserving pre-existing members."""
-    identities = (await db.execute(select(EnterpriseSSOIdentity).where(
-        EnterpriseSSOIdentity.org_id == org_id,
-    ))).scalars().all()
-    for identity in identities:
+    for identity in await _team_identities(db, org_id):
+        if not identity.membership_created_by_sso:
+            continue
         membership = (await db.execute(select(Membership).where(
             Membership.org_id == org_id, Membership.user_id == identity.user_id,
         ))).scalar_one_or_none()
-        if membership is not None and membership.role != "owner" and identity.membership_created_by_sso:
-            await teams.delete_membership(db, membership)
+        if membership is not None:
+            await teams.delete_membership(db, membership, on_owner="keep")

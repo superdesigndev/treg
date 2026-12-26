@@ -53,5 +53,7 @@ buildSnippet(tab){
           html:`TREG_API_TOKEN=${T(tokShort)}\n${K('curl')} -X ${K(m)} \\\n  -H "X-Treg-Token: ${T('$TREG_API_TOKEN')}" \\\n  -H "X-Treg-Org: ${T(org)}" \\\n  "${urlH}"` };
       }
     },
-async copy(text){ if(!(await this.toClipboard(text))) return; this.copied=true; setTimeout(()=>this.copied=false,1500); }
+async copy(text, tag=true){ const live=this.ticket('copy');
+      if(!(await this.toClipboard(text)) || !live()) return;
+      this.copied=tag; setTimeout(()=>{ if(live()) this.copied=false; },1500); }
 }

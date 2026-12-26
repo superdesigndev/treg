@@ -23,7 +23,6 @@ endpoints:
   - id: scrapecreators.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: any_account
     method: GET
     path: /v1/account/credit-balance
@@ -44,7 +43,6 @@ endpoints:
   # --- TikTok ---------------------------------------------------------------------------------
   - id: scrapecreators.tiktok.user.profile
     capability: tiktok.user.profile
-    platform: tiktok
     scope: any_account
     method: GET
     path: /v1/tiktok/profile
@@ -67,7 +65,6 @@ endpoints:
 
   - id: scrapecreators.tiktok.video.detail
     capability: tiktok.video.detail
-    platform: tiktok
     scope: any_account
     method: GET
     path: /v2/tiktok/video
@@ -89,7 +86,6 @@ endpoints:
 
   - id: scrapecreators.tiktok.video.comments
     capability: tiktok.video.comments
-    platform: tiktok
     scope: any_account
     method: GET
     path: /v1/tiktok/video/comments
@@ -111,7 +107,6 @@ endpoints:
 
   - id: scrapecreators.tiktok.search.videos
     capability: tiktok.search.videos
-    platform: tiktok
     scope: any_account
     method: GET
     path: /v1/tiktok/search/keyword
@@ -123,7 +118,7 @@ endpoints:
         date_posted: {type: string, required: false, note: "Requested publish window forwarded upstream. Not reliably enforced — responses can include create_time outside the window (or match an unscoped call). When recency matters, filter create_time locally.", example: "all-time"}
         sort_by: {type: string, required: false, enum: [relevance, most-liked, date-posted], note: "Requested order forwarded upstream. Not reliably enforced — most-liked / date-posted may leave digg_count or create_time unsorted. When order matters, sort locally.", example: "relevance"}
         region: {type: string, required: false, note: "Does NOT filter results to that region only — it places the proxy there (use for geo-restricted posts). 2-letter codes like US, GB, FR"}
-        cursor: {type: number, required: false, note: "Pagination cursor from previous response cursor field", example: 10}
+        cursor: {type: string, required: false, note: "Pass the previous response's `cursor` unchanged for the next page."}
         trim: {type: boolean, required: false, note: "Set to true for a trimmed response"}
     test_request:
       queryParams: {query: "ai", date_posted: "all-time"}
@@ -139,7 +134,6 @@ endpoints:
   # --- Instagram --------------------------------------------------------------------------------
   - id: scrapecreators.instagram.user.profile
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: GET
     path: /v1/instagram/profile
@@ -160,7 +154,6 @@ endpoints:
 
   - id: scrapecreators.instagram.user.posts
     capability: instagram.user.posts
-    platform: instagram
     scope: any_account
     method: GET
     path: /v2/instagram/user/posts
@@ -182,7 +175,6 @@ endpoints:
 
   - id: scrapecreators.instagram.post.comments
     capability: instagram.post.comments
-    platform: instagram
     scope: any_account
     method: GET
     path: /v2/instagram/post/comments
@@ -205,7 +197,6 @@ endpoints:
   # --- YouTube ----------------------------------------------------------------------------------
   - id: scrapecreators.youtube.channel.profile
     capability: youtube.channel.profile
-    platform: youtube
     scope: any_account
     method: GET
     path: /v1/youtube/channel
@@ -229,7 +220,6 @@ endpoints:
 
   - id: scrapecreators.youtube.video.detail
     capability: youtube.video.detail
-    platform: youtube
     scope: any_account
     method: GET
     path: /v1/youtube/video
@@ -250,7 +240,6 @@ endpoints:
 
   - id: scrapecreators.youtube.video.comments
     capability: youtube.video.comments
-    platform: youtube
     scope: any_account
     method: GET
     path: /v1/youtube/video/comments
@@ -273,7 +262,6 @@ endpoints:
   # --- X (Twitter) ------------------------------------------------------------------------------
   - id: scrapecreators.x.user.profile
     capability: x.user.profile
-    platform: x
     scope: any_account
     method: GET
     path: /v1/twitter/profile
@@ -294,7 +282,6 @@ endpoints:
 
   - id: scrapecreators.x.user.posts
     capability: x.user.posts
-    platform: x
     scope: any_account
     method: GET
     path: /v1/twitter/user-tweets
@@ -316,7 +303,6 @@ endpoints:
   # --- LinkedIn -----------------------------------------------------------------------------------
   - id: scrapecreators.linkedin.user.profile
     capability: linkedin.user.profile
-    platform: linkedin
     scope: any_account
     method: GET
     path: /v1/linkedin/profile
@@ -340,7 +326,6 @@ endpoints:
   # --- Reddit -------------------------------------------------------------------------------------
   - id: scrapecreators.reddit.subreddit.posts
     capability: reddit.subreddit.posts
-    platform: reddit
     scope: any_account
     method: GET
     path: /v1/reddit/subreddit
@@ -362,7 +347,6 @@ endpoints:
 
   - id: scrapecreators.reddit.search.posts
     capability: reddit.search.posts
-    platform: reddit
     scope: any_account
     method: GET
     path: /v1/reddit/search
@@ -394,7 +378,6 @@ endpoints:
   # --- Cross-platform ---------------------------------------------------------------------------
   - id: scrapecreators.creators.socials.connected
     capability: creators.socials.connected
-    platform: creators
     scope: any_account
     method: GET
     path: /v1/find-social-profiles

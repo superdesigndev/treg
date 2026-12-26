@@ -17,7 +17,7 @@ from treg import email
 def sent(monkeypatch):
     out: list[str] = []
 
-    async def capture(to, subject, html, text):
+    async def capture(to, subject, html, text, **kw):
         out.append(html)
         return True
 
@@ -34,6 +34,7 @@ async def _every_template() -> None:
     await email.send_topup_receipt("a@example.com", "Team", 20_000_000, 23_000_000, auto=True)
     for reason in ("authentication_required", "max_attempts", "no_card", "stripe_unconfirmed"):
         await email.send_autotopup_disabled("a@example.com", "Team", reason)
+    await email.send_autotopup_blocked("a@example.com", "Team", "monthly_cap", "monthly cap", sender="t <d@t.to>")
 
 
 async def test_no_template_uses_the_background_shorthand(sent):
@@ -49,3 +50,55 @@ async def test_the_white_button_label_sits_on_a_cell_that_keeps_its_fill(sent):
     cell = re.search(r'<td bgcolor="(#[0-9a-f]{6})" style="background-color:(#[0-9a-f]{6})[^"]*">'
                      r'<a [^>]*background-color:(#[0-9a-f]{6})[^>]*color:#ffffff[^>]*>Sign in', html)
     assert cell and set(cell.groups()) == {email._INK}
+
+
+@pytest.mark.parametrize("reason,says", [
+    ("max_attempts:card_declined", "the card was declined too many times in a row"),
+    ("authentication_required", "your bank asked for verification"),
+    ("some_new_code", "of a payment problem"),
+])
+async def test_the_auto_topup_off_email_never_prints_the_stored_code(monkeypatch, reason, says):
+    parts: list[str] = []
+
+    async def capture(to, subject, html, text, **kw):
+        parts.extend((html, text))
+        return True
+
+    monkeypatch.setattr(email, "_send", capture)
+    await email.send_autotopup_disabled("a@example.com", "Team", reason)
+    assert len(parts) == 2
+    for part in parts:
+        assert says in part and reason not in part
+
+
+async def _otp_sends(monkeypatch, *, retry: bool, accepted: bool = True, sender: str = "t <n@codes.test>"):
+    monkeypatch.setattr(email.get_settings(), "otp_retry_from", sender)
+    monkeypatch.setattr(email.get_settings(), "otp_retry_resend_api_key", "re_otp")
+    sends: list[tuple[str, str]] = []
+
+    async def capture(to, subject, html, text, *, sender="", api_key="", **kw):
+        assert "482913" in subject and "482913" in html and "482913" in text
+        sends.append((sender, api_key))
+        return accepted or not sender
+
+    monkeypatch.setattr(email, "_send", capture)
+    assert await email.send_otp("a@example.com", "482913", retry=retry)
+    return sends
+
+
+async def test_only_a_retried_sign_in_code_uses_the_retry_sender(monkeypatch):
+    assert await _otp_sends(monkeypatch, retry=False) == [("", "")]
+    assert await _otp_sends(monkeypatch, retry=True) == [("t <n@codes.test>", "re_otp")]
+    # A key without a From must not be paired with `email_from`: Resend refuses it for that domain.
+    assert await _otp_sends(monkeypatch, retry=True, sender="") == [("", "")]
+
+
+async def test_a_refused_retry_sender_falls_back_to_the_default_one(monkeypatch):
+    sends = await _otp_sends(monkeypatch, retry=True, accepted=False)
+    assert sends == [("t <n@codes.test>", "re_otp"), ("", "")]
+
+
+async def test_the_sign_in_code_email_links_to_no_domain(sent):
+    await email.send_otp("a@example.com", "482913")
+    (html,) = sent
+    assert not re.search(r"https?://|src=|href=", html)

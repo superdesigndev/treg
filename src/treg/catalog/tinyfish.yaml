@@ -12,26 +12,25 @@ proposed_capabilities:
   web.agent.run.cancel: "Cancel an asynchronous browser-agent run"
   web.agent.step.screenshot: "Retrieve a browser-agent step screenshot"
   web.agent.step.html: "Retrieve browser-agent step HTML"
-async:
-  id_from: run_id
-  poll:
-    endpoint: tinyfish.web.agent.run.get
-    param: {in: pathParams, name: run_id}
-  status:
-    path: status
-    progress: [PENDING, RUNNING]
-    success: [COMPLETED]
-    failure: []
-    billed_failure: [FAILED, CANCELLED]
-  result:
-    path: result
-  interval: 2
+defaults:
+  async:
+    id_from: run_id
+    poll:
+      endpoint: tinyfish.web.agent.run.get
+      param: {in: pathParams, name: run_id}
+    status:
+      path: status
+      progress: [PENDING, RUNNING]
+      success: [COMPLETED]
+      failure: []
+      billed_failure: [FAILED, CANCELLED]
+    result:
+      path: result
+    interval: 2
 
 endpoints:
   - id: tinyfish.web.search
-    async: false
     capability: web.search
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -58,16 +57,29 @@ endpoints:
         include_thumbnail: {type: boolean, required: false, default: false}
         fetch: {type: object, required: false, note: "JSON object in the query string; {} attaches each result's fetched page content. A boolean is rejected (400 INVALID_INPUT).", example: {}}
     test_request: {queryParams: {query: "TinyFish API documentation", domain_type: web}}
-    cost: {type: per_call, value: 0.00099, currency: USD, unit: call, source: vendor_email, source_url: "https://www.tinyfish.ai/pricing", checked: '2026-11-24', confidence: documented, note: "treg charges $0.99 per 1,000 Search requests ($0.00099 each)."}
+    price:
+      value: '0.00099'
+      currency: USD
+      unit: call
+      note: treg charges $0.99 per 1,000 Search requests ($0.00099 each). A search with no results is free.
+    provenance:
+      source: vendor_email
+      source_url: https://www.tinyfish.ai/pricing
+      checked: '2026-11-24'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.search.json
     docs_url: https://docs.tinyfish.ai/api-reference/search-the-web
 
   - id: tinyfish.web.search.news
-    async: false
     capability: web.search.news
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -92,16 +104,29 @@ endpoints:
         include_thumbnail: {type: boolean, required: false, default: false}
         fetch: {type: object, required: false, note: "JSON object in the query string; {} attaches each result's fetched page content. A boolean is rejected (400 INVALID_INPUT).", example: {}}
     test_request: {queryParams: {query: "AI browser agents", domain_type: news}}
-    cost: {type: per_call, value: 0.00099, currency: USD, unit: call, source: vendor_email, source_url: "https://www.tinyfish.ai/pricing", checked: '2026-11-24', confidence: documented, note: "treg charges $0.99 per 1,000 Search requests ($0.00099 each); the news index uses the same endpoint."}
+    price:
+      value: '0.00099'
+      currency: USD
+      unit: call
+      note: treg charges $0.99 per 1,000 Search requests ($0.00099 each); the news index uses the same endpoint. A search with no results is free.
+    provenance:
+      source: vendor_email
+      source_url: https://www.tinyfish.ai/pricing
+      checked: '2026-11-24'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.search.news.json
     docs_url: https://docs.tinyfish.ai/api-reference/search-the-web
 
   - id: tinyfish.web.search.publications
-    async: false
     capability: web.search.publications
-    platform: web
     domain: search
     scope: any_account
     method: GET
@@ -126,17 +151,29 @@ endpoints:
         include_thumbnail: {type: boolean, required: false, default: false}
         fetch: {type: object, required: false, note: "JSON object in the query string; {} attaches each result's fetched page content. A boolean is rejected (400 INVALID_INPUT).", example: {}}
     test_request: {queryParams: {query: "browser agent benchmark", domain_type: research_paper, pub_year_min: 2024}}
-    cost: {type: per_call, value: 0.00099, currency: USD, unit: call, source: vendor_email, source_url: "https://www.tinyfish.ai/pricing", checked: '2026-11-24', confidence: documented, note: "treg charges $0.99 per 1,000 Search requests ($0.00099 each); the research-paper index uses the same endpoint."}
+    price:
+      value: '0.00099'
+      currency: USD
+      unit: call
+      note: treg charges $0.99 per 1,000 Search requests ($0.00099 each); the research-paper index uses the same endpoint. A search with no results is free.
+    provenance:
+      source: vendor_email
+      source_url: https://www.tinyfish.ai/pricing
+      checked: '2026-11-24'
+      confidence: documented
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {when: {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}}
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.search.publications.json
     docs_url: https://docs.tinyfish.ai/api-reference/search-the-web
 
   - id: tinyfish.web.fetch
-    async: false
     capability: web.extract
-    not_found: {status: 200, when: "errors[0].error == 'page_not_found'", means: "the site itself answered 404: the page does not exist"}
-    platform: web
     domain: extract
     scope: any_account
     method: POST
@@ -161,7 +198,29 @@ endpoints:
         include_selectors: {type: array, items: {type: string}, required: false}
         exclude_selectors: {type: array, items: {type: string}, required: false}
     test_request: {body: {urls: ["https://example.com"], format: markdown, links: true, ttl: 0}}
-    cost: {type: per_result, value: 0.00099, currency: USD, unit: page, reserve: {entities: {}}, bills_miss: true, source: vendor_email, source_url: "https://www.tinyfish.ai/pricing", checked: '2026-11-24', confidence: documented, note: "treg charges $0.99 per 1,000 URLs ($0.00099 each), counted from the request's urls (at most 10)."}
+    price:
+      value: '0.00099'
+      currency: USD
+      unit: page
+      note: treg charges $0.99 per 1,000 URLs ($0.00099 each), per page returned; a URL listed in errors is free.
+    provenance:
+      source: vendor_email
+      source_url: https://www.tinyfish.ai/pricing
+      checked: '2026-11-24'
+      confidence: documented
+    reserve: {entities: {from: body.urls}}
+    settle: {count: {path: response.results}}
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {path: response.error, op: present}
+        - {any: [{path: response.results, op: absent}, {path: response.results, op: empty}]}
+    miss: {plugin: tinyfish.no_page}
+    not_found:
+      status: [200]
+      when: {path: response.errors.0.error, op: equals, value: page_not_found}
+      means: 'the site itself answered 404: the page does not exist'
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.fetch.json
@@ -169,7 +228,6 @@ endpoints:
 
   - id: tinyfish.web.agent.run
     capability: web.agent.run
-    platform: web
     domain: agent
     scope: any_account
     method: POST
@@ -209,31 +267,32 @@ endpoints:
         output_schema: {type: object, required: false, note: "JSON Schema for a structured terminal result."}
     test_request:
       body: {url: "https://example.com", goal: "Return the page heading and explain what this site is for.", browser_profile: lite, capture_config: {screenshots: true, html: true}}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.browser_profile: lite}, value: 1, times: body.agent_config.max_steps}
-        - {when: {body.browser_profile: stealth}, value: 1, times: body.agent_config.max_steps}
-      fallback: {value: 500, note: "The request schema caps a run at TinyFish's documented 500 steps."}
+        - when: [{path: body.browser_profile, op: equals, value: lite}]
+          value: '1'
+          times: body.agent_config.max_steps
+        - when: [{path: body.browser_profile, op: equals, value: stealth}]
+          value: '1'
+          times: body.agent_config.max_steps
+      fallback: {value: '500', note: The request schema caps a run at TinyFish's documented 500 steps.}
       currency: unit
       unit: step
-      settle: usage
-      usage: {path: num_of_steps, unit: step}
+      note: TinyFish publishes $0.016 per Agent step. COMPLETED, FAILED, and CANCELLED runs settle from the terminal num_of_steps value, so a zero-step terminal response costs $0 while completed work remains billable; a completed live run reported 3 steps and reduced the wallet by exactly $0.048, and a cancelled live run reported 0 steps with no wallet change.
+    provenance:
       source: observed
       source_url: https://www.tinyfish.ai/pricing
       checked: '2026-09-23'
       confidence: verified
-      note: "TinyFish publishes $0.016 per Agent step. COMPLETED, FAILED, and CANCELLED runs settle from the terminal num_of_steps value, so a zero-step terminal response costs $0 while completed work remains billable; a completed live run reported 3 steps and reduced the wallet by exactly $0.048, and a cancelled live run reported 0 steps with no wallet change."
+    settle: {usage: {unit: step, path: response.num_of_steps}}
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.agent.run.json
     docs_url: https://docs.tinyfish.ai/api-reference/automation/start-automation-asynchronously
 
   - id: tinyfish.web.agent.run.get
-    async: false
     kind: utility
     capability: web.agent.run.status
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}
@@ -245,17 +304,16 @@ endpoints:
       pathParams:
         run_id: {type: string, required: true, example: "e1f90a04-486f-441b-95af-7f7223eb994b"}
     test_request: {pathParams: {run_id: "e1f90a04-486f-441b-95af-7f7223eb994b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Reading a run does not start another Agent run."}
+    price: {value: '0', currency: USD, unit: call, note: Reading a run does not start another Agent run.}
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.agent.run.get.json
     docs_url: https://docs.tinyfish.ai/api-reference/runs/get-run-by-id
 
   - id: tinyfish.web.agent.run.cancel
-    async: false
     kind: utility
     capability: web.agent.run.cancel
-    platform: web
     scope: any_account
     method: POST
     path: /v1/runs/{run_id}/cancel
@@ -267,7 +325,12 @@ endpoints:
       pathParams:
         run_id: {type: string, required: true, example: "e1f90a04-486f-441b-95af-7f7223eb994b"}
     test_request: {pathParams: {run_id: "e1f90a04-486f-441b-95af-7f7223eb994b"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "The cancel request itself is free; any Agent steps already completed belong to the original run."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: The cancel request itself is free; any Agent steps already completed belong to the original run.
+    async: null
     verified: '2026-09-23'
     added: '2026-09-23'
     example_response: examples/tinyfish.web.agent.run.cancel.json
@@ -275,10 +338,8 @@ endpoints:
 
   - id: tinyfish.web.agent.step.screenshot
     added: '2026-09-23'
-    async: false
     kind: utility
     capability: web.agent.step.screenshot
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}/steps/{step_id}/screenshot
@@ -290,15 +351,14 @@ endpoints:
       pathParams:
         run_id: {type: string, required: true}
         step_id: {type: string, required: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Retrieving an existing captured screenshot is free."}
+    price: {value: '0', currency: USD, unit: call, note: Retrieving an existing captured screenshot is free.}
+    async: null
     docs_url: https://docs.tinyfish.ai/api-reference/runs/get-step-screenshot
 
   - id: tinyfish.web.agent.step.html
     added: '2026-09-23'
-    async: false
     kind: utility
     capability: web.agent.step.html
-    platform: web
     scope: any_account
     method: GET
     path: /v1/runs/{run_id}/steps/{step_id}/html
@@ -310,5 +370,6 @@ endpoints:
       pathParams:
         run_id: {type: string, required: true}
         step_id: {type: string, required: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Retrieving existing captured HTML is free."}
+    price: {value: '0', currency: USD, unit: call, note: Retrieving existing captured HTML is free.}
+    async: null
     docs_url: https://docs.tinyfish.ai/api-reference/runs/get-step-html-snapshot

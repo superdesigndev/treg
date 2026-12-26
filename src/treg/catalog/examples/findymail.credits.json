@@ -1,7 +1,7 @@
 {
-  "credits": 25,
-  "verifier_credits": 10,
-  "pricing": "variant_a",
+  "credits": 100,
+  "verifier_credits": 100,
+  "pricing": "REDACTED",
   "email": "jane@example.com",
-  "id": 90000
+  "id": 100
 }

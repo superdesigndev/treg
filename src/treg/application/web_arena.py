@@ -18,7 +18,7 @@ from sqlmodel import select
 from ..config import get_settings
 from ..domain import money, web_arena as rules
 from ..domain.catalog.routing.contracts import declared_miss
-from ..domain.catalog.routing.plan import _used_keys, candidates_for, unscoped
+from ..domain.catalog.routing.plan import used_keys, candidates_for, unscoped
 from ..domain.catalog import store as catalog_store
 from ..infra.db import session_maker
 from ..models import LedgerEntry, User, WebArenaRun
@@ -27,8 +27,8 @@ from . import arena
 from . import web_arena_quality
 from .call import allowance as call_allowance
 from .call import route, service
-from .call.resolve import _marketplace_pricing
-from .call.types import CallFailure, CallInput, CallerSnapshot
+from .call.resolve import example_estimate_micro
+from .call.types import CallFailure, CallInput, CallerSnapshot, CallOptions, ClientInfo, Origin
 
 log = logging.getLogger(__name__)
 _owners: dict[str, asyncio.Task] = {}
@@ -39,20 +39,20 @@ FIXED_PAGE_SEARCH = {"branddev.web.search", "tinyfish.web.search", "tinyfish.web
                      "crawl4ai.web.search"}
 NEWS_ENDPOINTS = {"tinyfish.web.search.news", "search1api.web.news", "exa.web.search.news",
                   "anyapi.google.serp.news", "serper.google.serp.news", "cloro.google.serp.news",
-                  "serpapi.x.google-news", "dataforseo.x.serp-google-news-live-advanced",
+                  "serpapi.google-news", "dataforseo.serp-google-news-live-advanced",
                   "litescrape.google.serp.news", "tavily.web.search.news"}
 PAPER_ENDPOINTS = {"exa.web.search.publications", "tinyfish.web.search.publications",
                    "serper.google.serp.scholar"}
-YOUTUBE_ENDPOINTS = {"justoneapi.x.youtube-search-v1", "serpapi.youtube.search.videos",
+YOUTUBE_ENDPOINTS = {"justoneapi.youtube-search-v1", "serpapi.youtube.search.videos",
                      "tikhub.youtube.search.videos"}
-MAPS_ENDPOINTS = {"apify.google.serp.maps", "dataforseo.x.serp-google-maps-live-advanced",
-                  "serpapi.x.google-maps"}
+MAPS_ENDPOINTS = {"apify.google.serp.maps", "dataforseo.serp-google-maps-live-advanced",
+                  "serpapi.google-maps"}
 UNBOUNDED_SITEMAP = {"search1api.web.sitemap"}
 ARENA_EXCLUDED = {"bravesearch.web.search", "bravesearch.web.search.news"}
 
 
 def _supports_result_limit(task: str, endpoint_id: str, adapter) -> bool:
-    return task not in {"search", "news", "papers", "sitemap"} or "limit" in _used_keys(adapter) or (
+    return task not in {"search", "news", "papers", "sitemap"} or "limit" in used_keys(adapter) or (
         task in {"search", "news"} and endpoint_id in FIXED_PAGE_SEARCH) or (
         task == "news" and endpoint_id in NEWS_ENDPOINTS) or (
         task == "papers" and endpoint_id in {"tinyfish.web.search.publications", "serper.google.serp.scholar"}) or (
@@ -136,8 +136,8 @@ def tasks(*, _internal: bool = False):
                 estimate = None
                 if cost and cost.get("usd") is not None:
                     upstream_query, body = adapter.to_upstream(identity, variant)
-                    estimate = money.with_margin(_marketplace_pricing(provider, ep["id"], cost,
-                        QueryParams(upstream_query), json.dumps(body).encode())[0])
+                    estimate = money.with_margin(example_estimate_micro(
+                        ep, QueryParams(upstream_query), json.dumps(body).encode()))
                 previews.append({"provider": provider, "endpoint_id": ep["id"],
                                  "catalog_price_usd": cost.get("usd") if cost else None,
                                  "catalog_estimate_micro": estimate,
@@ -151,7 +151,7 @@ def tasks(*, _internal: bool = False):
 async def quote(caller, *, task: str, value: str, query: str = "", mode: str = "battle", providers: list[str] | None = None,
                 jev: bool = True):
     _check_enabled()
-    if caller.org.demo or caller.org.public_demo:
+    if caller.org.demo:
         raise rules.WebArenaError("Sign in with a regular team to run Web Arena.", 403)
     if mode not in {"battle", "waterfall"}:
         raise rules.WebArenaError("Choose Battle or Waterfall.")
@@ -191,8 +191,8 @@ async def quote(caller, *, task: str, value: str, query: str = "", mode: str = "
         if c.tier == "platform" and (not cv or cv.get("usd") is None):
             dropped.append({"endpoint_id": ep["id"], "why": "price unavailable"})
             continue
-        estimate = money.with_margin(_marketplace_pricing(provider, ep["id"], cv, QueryParams(upstream_query),
-            json.dumps(body).encode())[0]) if c.tier == "platform" else 0
+        estimate = money.with_margin(example_estimate_micro(
+            ep, QueryParams(upstream_query), json.dumps(body).encode())) if c.tier == "platform" else 0
         if estimate > 10_000_000:
             dropped.append({"endpoint_id": ep["id"], "why": "above the per-provider limit"})
             continue
@@ -324,11 +324,12 @@ async def _run(run_id, task, mode, payload, snapshot, client, client_ip):
                 return
             data = json.dumps(a["body"]).encode() if a["method"] in {"POST", "PUT", "PATCH"} else b""
             headers = ((b"content-type", b"application/json"), (b"content-length", str(len(data)).encode()),
-                       (b"x-treg-client", b"web-arena"), (b"cache-control", b"no-cache"),
-                       (b"x-treg-route-max-cost", f"{a['estimate_micro'] / 1e6:.6f}".encode()))
+                       (b"cache-control", b"no-cache"))
             context = service.create_call_context(CallInput(method=a["method"], raw_rest=a["endpoint_id"],
                 raw_headers=headers, query_items=tuple(a["query"].items()), raw_query=urlencode(a["query"]),
-                body=route._Bytes(data), caller=current, client_ip=client_ip))
+                body=route._Bytes(data), caller=current, origin=Origin(ip=client_ip),
+                client=ClientInfo(name="web-arena"),
+                options=CallOptions(route=((route.MAX_COST_HEADER, f"{a['estimate_micro'] / 1e6:.6f}"),))))
             a["call_ref"] = context.call_ref
             await persist()
             async with asyncio.timeout(RUN_SECONDS):
@@ -364,7 +365,7 @@ async def _run(run_id, task, mode, payload, snapshot, client, client_ip):
                     if task in {"youtube", "maps"}:
                         key = "videos" if task == "youtube" else "places"
                         if isinstance(output.get(key), list):
-                            if a["endpoint_id"] == "justoneapi.x.youtube-search-v1":
+                            if a["endpoint_id"] == "justoneapi.youtube-search-v1":
                                 videos = []
                                 for row in output[key]:
                                     if not isinstance(row, dict) or row.get("type", "video") != "video":

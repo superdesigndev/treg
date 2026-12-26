@@ -290,23 +290,28 @@ func writeBundleFiles(dest string, files any) int {
 }
 
 func skillBootstrapCmd(env *Env) *cobra.Command {
-	var allAgents, project bool
-	var skills string
+	var o syncOptions
 	cmd := &cobra.Command{
 		Use:   "bootstrap",
-		Short: "Install the official treg skill into every detected agent (used by the installer).",
+		Short: "Install or refresh the official treg skill in every detected agent (used by the installer).",
 		Example: "  treg skill bootstrap\n" +
 			"  treg skill bootstrap --skills lead-signals,recruit\n" +
-			"  treg skill bootstrap --skills all",
+			"  treg skill bootstrap --skills all\n" +
+			"  treg skill bootstrap --skills recruit --force   # replace an edited copy, after saving it",
 		Args: cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {
-			return env.skillBootstrap(allAgents, project, skills)
+			o.trigger = triggerInstall
+			if t := os.Getenv(triggerEnv); t == triggerUpdate || t == triggerDaily {
+				o.trigger = t
+			}
+			return env.bootstrapSkills(o)
 		},
 	}
 	fl := cmd.Flags()
-	fl.BoolVar(&allAgents, "all-agents", false, "every known agent's dir, not just the ones detected on this machine")
-	fl.BoolVar(&project, "project", false, "write into project dirs instead of the per-user global dirs")
-	fl.StringVar(&skills, "skills", "", "also install the registry's other skills: comma-separated names, or `all`")
+	fl.BoolVar(&o.allAgents, "all-agents", false, "every known agent's dir, not just the ones detected on this machine")
+	fl.BoolVar(&o.project, "project", false, "write into project dirs instead of the per-user global dirs")
+	fl.StringVar(&o.skills, "skills", "", "also install the registry's other skills: comma-separated names, or `all`")
+	fl.BoolVar(&o.force, "force", false, "replace your own copy of a skill named in --skills; it is saved first")
 	return cmd
 }
 
@@ -450,55 +455,12 @@ func skillSHA(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// skillIsOurs: bootstrap may write this SKILL.md when it is missing, or is the copy bootstrap wrote
-// and nobody has edited since. A copy from before the ledger counts only when it is a lone SKILL.md
-// that names this skill and links this registry.
-func skillIsOurs(path, name, base string, ledger map[string]string) bool {
-	if !agents.Exists(path) {
-		return true
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil || !utf8.Valid(raw) {
-		return false
-	}
-	entries, err := os.ReadDir(filepath.Dir(path))
-	if err != nil {
-		return false
-	}
-	text := agents.UniversalNewlines(string(raw))
-	if sha, ok := ledger[agents.Resolve(path)]; ok {
-		return sha == skillSHA(text)
-	}
-	lone := len(entries) == 1 && entries[0].Name() == "SKILL.md"
-	namesIt := regexp.MustCompile(`(?m)^name:\s*` + regexp.QuoteMeta(name) + `\s*$`).MatchString(text)
-	return lone && namesIt && strings.Contains(text, base+"/")
-}
-
-func writeSkill(path, text string, ledger map[string]string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o777); err != nil {
-		return err
-	}
-	if err := os.WriteFile(path, []byte(text), 0o666); err != nil {
-		return err
-	}
-	ledger[agents.Resolve(path)] = skillSHA(text)
-	return nil
-}
-
-// skillBootstrap installs the treg skill into every detected agent, and the registry's other
-// skills only when --skills names them; a copy treg already wrote is refreshed in place. A SKILL.md
-// treg did not write, or one edited since, is never overwritten.
-func (e *Env) skillBootstrap(allAgents, project bool, skillsArg string) error {
+// tregSkill is the registry's current treg skill. Signed in, the registry answers for the team: a
+// section for a feature limited to some teams reaches only their members.
+func (e *Env) tregSkill() (string, error) {
 	base := strings.TrimRight(e.Registry(), "/")
-	say := func(format string, a ...any) {
-		if !e.JSON {
-			outf(format, a...)
-		}
-	}
-	// Signed in, the registry answers for the team: a section for a feature limited to some teams
-	// reaches only their members.
 	var header [][2]string
-	if token := api.Token(e.Cfg); token != "" {
+	if token := e.token(); token != "" {
 		header = append(header, [2]string{"X-Treg-Token", token})
 		if org := e.EffectiveOrg(); org != "" {
 			header = append(header, [2]string{"X-Treg-Org", org})
@@ -509,163 +471,26 @@ func (e *Env) skillBootstrap(allAgents, project bool, skillsArg string) error {
 		err = fmt.Errorf("HTTP %d", status)
 	}
 	if err != nil {
-		return output.Fail("could not fetch the treg skill from %s: %v", base, err)
+		return "", output.Fail("could not fetch the treg skill from %s: %v", base, err)
 	}
-	recipe := string(body)
-	if strings.TrimSpace(recipe) == "" {
-		return output.Fail("the server returned an empty skill")
+	if !strings.HasPrefix(string(body), "---") {
+		return "", output.Fail("%s answered without the treg skill", base)
 	}
-	bases, _ := agents.Targets("", "", !project, allAgents)
-	ledger := loadSkillLedger()
-	var skipped []string
-	n := 0
-	for _, b := range bases {
-		dest := filepath.Join(b, "treg", "SKILL.md")
-		if !skillIsOurs(dest, "treg", base, ledger) {
-			skipped = append(skipped, dest)
-			continue
-		}
-		if err := writeSkill(dest, recipe, ledger); err != nil {
-			saveSkillLedger(ledger)
-			return output.Fail("treg: %v", err)
-		}
-		say("  ✓ treg → %s\n", dest)
-		n++
-		// The skill once installed as "tools-registry"; a leftover copy would load as a duplicate.
-		legacy := filepath.Join(b, "tools-registry")
-		if entries, err := os.ReadDir(legacy); err == nil && len(entries) == 1 && entries[0].Name() == "SKILL.md" {
-			if os.Remove(filepath.Join(legacy, "SKILL.md")) == nil && os.Remove(legacy) == nil {
-				say("    (removed the old tools-registry skill folder, renamed to treg)\n")
-			}
-		}
-	}
+	return string(body), nil
+}
 
-	optional := optionalSkills(base)
-	names := map[string]bool{}
-	for _, o := range optional {
-		names[o.name] = true
+// printSkill is `treg --skill`: the current skill on stdout, for an agent that has no copy or an
+// old one. It writes no file.
+func (e *Env) printSkill() error {
+	e.Note("command", "skill_print")
+	text, err := e.tregSkill()
+	if err != nil {
+		return err
 	}
-	asked := map[string]bool{}
-	for s := range strings.SplitSeq(skillsArg, ",") {
-		if s = strings.ToLower(strings.TrimSpace(s)); s != "" {
-			asked[s] = true
-		}
-	}
-	if asked["all"] {
-		delete(asked, "all")
-		for k := range names {
-			asked[k] = true
-		}
-	}
-	unknown, unread := []string{}, []string{}
-	if optional != nil {
-		for k := range asked {
-			if !names[k] {
-				unknown = append(unknown, k)
-			}
-		}
-		slices.Sort(unknown)
-	} else {
-		unread = slices.Sorted(maps.Keys(asked))
-	}
-	installed, failed := []string{}, []string{}
-	for _, o := range optional {
-		var owned, writeTo []string
-		for _, b := range bases {
-			p := filepath.Join(b, o.name, "SKILL.md")
-			if skillIsOurs(p, o.name, base, ledger) {
-				owned = append(owned, p)
-			} else if asked[o.name] {
-				skipped = append(skipped, p)
-			}
-		}
-		if asked[o.name] {
-			writeTo = owned
-		} else {
-			for _, p := range owned {
-				if agents.Exists(p) {
-					writeTo = append(writeTo, p)
-				}
-			}
-		}
-		if len(writeTo) == 0 {
-			continue
-		}
-		text, ok := publicSkillText(base, o.name)
-		if !ok {
-			if asked[o.name] {
-				failed = append(failed, o.name)
-			}
-			continue
-		}
-		for _, p := range writeTo {
-			if err := writeSkill(p, text, ledger); err != nil {
-				saveSkillLedger(ledger)
-				return output.Fail("treg: %v", err)
-			}
-		}
-		installed = append(installed, o.name)
-		say("  ✓ %s → %d location(s)\n", o.name, len(writeTo))
-	}
-	saveSkillLedger(ledger)
-	var available []optionalSkill
-	for _, o := range optional {
-		if !slices.Contains(installed, o.name) && !slices.Contains(failed, o.name) {
-			available = append(available, o)
-		}
-	}
-
 	if e.JSON {
-		done := installed
-		if n > 0 {
-			done = append([]string{"treg"}, installed...)
-		}
-		avail := []any{}
-		for _, o := range available {
-			avail = append(avail, ojson.Ordered("name", o.name, "summary", o.summary))
-		}
-		body := ojson.Ordered("installed", done, "locations", n, "unknown", unknown, "failed", failed,
-			"skipped", append([]string{}, skipped...), "available", avail)
-		if optional == nil {
-			body.Set("error", "could not read the skill list from "+base)
-		}
-		outln(ojson.Pretty(body))
+		outln(ojson.Pretty(ojson.Ordered("skill", text)))
 		return nil
 	}
-	detected := agents.Detected()
-	tail := "no agents detected, used sensible defaults"
-	if len(detected) > 0 {
-		tail = "detected: " + strings.Join(detected, ", ")
-	}
-	done := installed
-	if n > 0 {
-		done = append([]string{"treg"}, installed...)
-	}
-	what := strings.Join(done, ", ")
-	if what == "" {
-		what = "nothing"
-	}
-	outf("\nInstalled %s into %d location(s)  (%s).\n", what, n, tail)
-	for _, p := range skipped {
-		outln("Left alone, not written by treg: " + p)
-	}
-	if len(unread) > 0 {
-		outf("Could not read the skill list from %s, so these were not installed: %s\n", base, strings.Join(unread, ", "))
-		outln("Rerun the same command to retry.")
-	}
-	if len(unknown) > 0 {
-		outln("Not a skill on this registry: " + strings.Join(unknown, ", "))
-	}
-	if len(failed) > 0 {
-		outf("Could not download: %s. Rerun the same command to retry.\n", strings.Join(failed, ", "))
-	}
-	if len(available) > 0 {
-		names := make([]string, 0, len(available))
-		for _, o := range available {
-			names = append(names, o.name)
-		}
-		outf("More skills, not installed: %s (add later: treg skill bootstrap --skills <name>,<name> or --skills all)\n",
-			strings.Join(names, ", "))
-	}
+	outln(strings.TrimRight(text, "\n"))
 	return nil
 }

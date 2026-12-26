@@ -24,14 +24,14 @@ import logging
 from collections.abc import Callable
 from datetime import date, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import ratestore
 from ..domain import showcase as rules
 from ..domain.catalog import store as catalog_store
-from ..domain.identity.api_keys import is_machine_email
+from ..domain.identity.emails import is_machine_email
 from ..domain.images import ImageRejected, parse_key
 from ..infra.db import session_maker
 from ..models import (ApiKey, CallRecord, Membership, Org, ShowcaseApp, ShowcaseAppEvent, ShowcaseAppKey,
@@ -807,3 +807,9 @@ async def vote(db: AsyncSession, user: User, app_id: int, up: bool, client_ip: s
         await db.execute(delete(ShowcaseVote).where(ShowcaseVote.app_id == app_id, ShowcaseVote.user_id == user.id))
     await db.commit()
     return {"id": app_id, "up": up, "upvotes": (await _upvotes(db, app_id)).get(app_id, 0)}
+
+
+async def erase_user(db: AsyncSession, user_id: int) -> None:
+    """Delete the person's votes. Their team's apps stay, without the name of who applied."""
+    await db.execute(delete(ShowcaseVote).where(ShowcaseVote.user_id == user_id))
+    await db.execute(update(ShowcaseApp).where(ShowcaseApp.submitted_by == user_id).values(submitted_by=None))

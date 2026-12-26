@@ -1,0 +1,21 @@
+{
+  "count": 43,
+  "usage": "Filters are keyed by the field's path in the enrichment document — the same address the enrichment API returns that field under. Pick the filters you need, and for any with a dropdown_type fetch its allowed values from POST /api/v1/company/list/options/ and use them verbatim — do not invent values, an unrecognised one matches nothing. Then send {\"<filter>\": <value>} to /company/list/generate/. Filters sharing a same_element_group must all match the same array element.",
+  "filters": [
+    {
+      "filter": "firmographic.company_type",
+      "value_shape": "string | list[string]",
+      "description": "Public vs Private company.",
+      "how_to_get_values": "look up with /list/options/",
+      "dropdown_type": "firmographic.company_type"
+    },
+    {
+      "filter": "firmographic.ownership_category",
+      "value_shape": "string | list[string]",
+      "description": "Who owns the company — PE-controlled, family-owned, founder-bootstrapped, VC-backed, state-owned, etc.",
+      "how_to_get_values": "look up with /list/options/",
+      "dropdown_type": "firmographic.ownership_category"
+    },
+    "… 41 more item(s) truncated"
+  ]
+}

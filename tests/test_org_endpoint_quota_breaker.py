@@ -60,8 +60,9 @@ async def test_blackhole_times_out_once_then_skips_redis(client_store, clock, mo
 @pytest.mark.parametrize("result,outcome", [
     ([0], "allowed"), ([1, 1], "exceeded"), ([2, 1], "unavailable"),
 ])
-async def test_one_recovery_probe_while_other_calls_skip_redis(client_store, clock, result, outcome):
+async def test_one_recovery_probe_while_other_calls_skip_redis(client_store, clock, monkeypatch, result, outcome):
     client, store = client_store
+    monkeypatch.setattr(quota, "_TIMEOUT_S", 30)
     client.eval.side_effect = RedisConnectionError("synthetic offline")
     assert await store.admit(42, "example.read") == "unavailable"
     clock[0] += 5
@@ -76,7 +77,7 @@ async def test_one_recovery_probe_while_other_calls_skip_redis(client_store, clo
     probe = asyncio.create_task(store.admit(42, "example.read"))
     try:
         await entered.wait()
-        async with asyncio.timeout(.2):
+        async with asyncio.timeout(10):
             bypasses = await asyncio.gather(*[
                 store.admit(43, "example.other") for _ in range(20)
             ])

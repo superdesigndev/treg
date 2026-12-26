@@ -13,5 +13,5 @@ export default {
   // depend on the active team.
   ticket(key, teamScoped=true){
     const counters=this.elements.tickets||(this.elements.tickets={});
-    return takeTicket(counters, key, teamScoped ? ()=>this.activeSlugNow : null); },
+    return takeTicket(counters, key, teamScoped ? ()=>this.orgSequence : null); },
 }

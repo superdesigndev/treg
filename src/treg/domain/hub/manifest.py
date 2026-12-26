@@ -14,6 +14,7 @@ an `example` or a `default`, so the first run and the gallery both work; an `int
 from __future__ import annotations
 
 import re
+from collections.abc import Container
 from dataclasses import dataclass
 from typing import Any
 
@@ -35,7 +36,6 @@ MAX_COST_USD = 100.0
 #             charge. The caller sees N before the run, the hold is N, the run settles at the sum.
 # Stored as {"mode": "per_call", "price_usd"} or {"mode": "charge", "max_price_usd"}.
 PRICING_MODES = ("per_call", "charge")
-MAX_CHARGES_PER_RUN = 20
 
 INPUT_TYPES = ("string", "int", "float", "bool", "list", "object")
 INPUT_KEYS = frozenset({"type", "default", "max", "min", "secret", "example", "note"})
@@ -95,7 +95,7 @@ def _is_number(v: Any) -> bool:
 def validate(
     raw: Any,
     *,
-    catalog_ids: set[str],
+    catalog_ids: Container[str],
     own_tools: set[str],
     hub_ids: frozenset[str] | set[str] = frozenset(),
     capabilities: frozenset[str] | set[str] | None = None,
@@ -219,7 +219,7 @@ def _validate_inputs(raw: Any) -> dict[str, dict[str, Any]]:
     return out
 
 
-def _validate_uses(raw: Any, catalog_ids: set[str], own_tools: set[str],
+def _validate_uses(raw: Any, catalog_ids: Container[str], own_tools: set[str],
                    hub_ids: frozenset[str] | set[str], allow_empty: bool = False) -> list[str]:
     if not isinstance(raw, list) or (not raw and not allow_empty):
         raise _fail("uses", "a non-empty list of the tools this recipe may call")
@@ -266,7 +266,7 @@ def _validate_limits(raw: Any) -> dict[str, Any]:
     return {"steps": steps, "wall_s": wall, "cost_usd": cost}
 
 
-def _validate_price(raw: Any) -> int:
+def validate_price(raw: Any) -> int:
     import math
     if _is_number(raw) and not math.isfinite(float(raw)):
         raise _fail("price_usd", "a finite number")
@@ -278,7 +278,7 @@ def _validate_price(raw: Any) -> int:
     return int(micro)
 
 
-def _money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
+def money_micro(field: str, raw: Any, *, allow_zero: bool) -> int:
     """A dollar amount in the range 0..MAX_PRICE_USD, at most 6 decimals, as a micro-dollar int."""
     import math
     if not _is_number(raw) or not math.isfinite(float(raw)):
@@ -317,14 +317,14 @@ def _validate_pricing(raw: dict[str, Any], is_script: bool) -> tuple[dict[str, A
                         "in run.js sets the amount (a fee, per result, a margin, a vendor's cost)")
         if "max_price_usd" not in block:
             return {"mode": "charge", "max_price_usd": 0}, _micro_block("charge")
-        cap = _money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
+        cap = money_micro("pricing.max_price_usd", block["max_price_usd"], allow_zero=False)
         return {"mode": "charge", "max_price_usd": cap / 1_000_000}, _micro_block("charge", max_charge_micro=cap)
     bad = sorted(set(block) - {"price_usd"})
     if bad:
         raise _fail(f"pricing.{bad[0]}", "a JSON recipe's pricing is only `price_usd`, a fixed price per "
                     "successful run; a variable price needs a script and ctx.charge")
-    micro = (_money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
-             else _validate_price(raw.get("price_usd", 0)))
+    micro = (money_micro("pricing.price_usd", block["price_usd"], allow_zero=True) if "price_usd" in block
+             else validate_price(raw.get("price_usd", 0)))
     return {"mode": "per_call", "price_usd": micro / 1_000_000}, _micro_block("per_call", price_micro=micro)
 
 
@@ -394,11 +394,6 @@ def _validate_steps(raw: Any, uses: list[str], max_steps: int) -> list[dict[str,
     from . import graph as _graph   # local: graph imports ManifestError from here
     _graph.build(out)               # unknown-step references and cycles are refused at publish
     return out
-
-
-def own_names(uses: list[str]) -> set[str]:
-    """The entries of `uses` that are a team's own tool names (no dot) rather than catalog ids."""
-    return {u for u in uses if "." not in u}
 
 
 def pricing_micro(manifest: dict[str, Any]) -> dict[str, Any]:
@@ -614,4 +609,3 @@ def seeded_observed(ok: int, runs: int) -> dict[str, Any]:
     rate = (SEED_OK_RATE * SEED_RUNS + ok) / (SEED_RUNS + runs)
     return {"samples": runs, "decided": runs, "ok_rate": round(rate, 4), "estimated": runs < ESTIMATED_UNDER,
             "seed": {"ok_rate": SEED_OK_RATE, "runs": SEED_RUNS}}
-

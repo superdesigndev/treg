@@ -15,7 +15,7 @@
 #
 # Direct grants request instagram_business_* scopes. The optional Page grant keeps the existing
 # instagram_* and pages_* scopes.
-# 2 entries need a scope beyond that and carry `scope_gap:`. Meta gates most of those behind
+# 2 entries need a scope beyond that. Meta gates most of those behind
 # App Review with a screencast per permission, so a scope gap here is a product decision, not
 # a config change.
 #
@@ -31,14 +31,12 @@ source:
   - https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   - https://developers.facebook.com/docs/graph-api/reference
 endpoints:
-- id: instagram.x.hashtag-search
+- id: instagram.hashtag-search
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /ig_hashtag_search
@@ -48,23 +46,21 @@ endpoints:
       q: {type: string, required: true, note: "hashtag text without the # prefix", example: "coffee"}
   summary: Resolve a hashtag name to its id — the first call of any hashtag lookup
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Resolve an Instagram hashtag name to its id
   kind: utility
-- id: instagram.x.comment-delete
+- id: instagram.comment-delete
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: DELETE
   path: /{ig_comment_id}
@@ -73,23 +69,21 @@ endpoints:
       ig_comment_id: {type: string, required: true, note: "comment id from the media comments edge", example: "17900000000000000"}
   summary: Delete a comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Delete a comment on your Instagram media
   kind: action
-- id: instagram.x.comment
+- id: instagram.comment
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_comment_id}
@@ -100,22 +94,20 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated comment fields", example: "id,text,username,timestamp,like_count"}
   summary: A single comment — text, username, timestamp and like count
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: One Instagram comment — text, username, likes
-- id: instagram.x.comment-replies
+- id: instagram.comment-replies
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_comment_id}/replies
@@ -127,22 +119,20 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The replies under a comment
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Replies under an Instagram comment
-- id: instagram.x.comment-reply-create
+- id: instagram.comment-reply-create
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_comment_id}/replies
@@ -153,23 +143,21 @@ endpoints:
       message: {type: string, required: true, note: "reply text", example: "Thanks for your comment."}
   summary: Reply to a comment as the account
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Reply to a comment as your Instagram account
   kind: action
-- id: instagram.x.comment-hide
+- id: instagram.comment-hide
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_comment_id}
@@ -180,105 +168,93 @@ endpoints:
       hide: {type: boolean, required: true, note: "true hides the comment; false unhides it", example: true}
   summary: Hide or unhide a comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Hide or unhide a comment on your Instagram media
   kind: action
-- id: instagram.x.hashtag
+- id: instagram.hashtag
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}
   input:
     pathParams:
-      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.x.hashtag-search", example: "17843800000000000"}
+      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.hashtag-search", example: "17843800000000000"}
     queryParams:
       fields: {type: string, required: false, example: "id,name"}
   summary: A hashtag's id and name
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: An Instagram hashtag's id and name
-- id: instagram.x.hashtag-recent-media
+- id: instagram.hashtag-recent-media
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}/recent_media
   input:
     pathParams:
-      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.x.hashtag-search", example: "17843800000000000"}
+      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.hashtag-search", example: "17843800000000000"}
     queryParams:
       user_id: {type: string, required: true, note: "Instagram Professional account id making the lookup", example: "17841400000000000"}
       fields: {type: string, required: false, example: "id,caption,media_type,permalink,timestamp"}
       limit: {type: integer, required: false, example: 25}
   summary: The most recent public posts carrying a hashtag
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Recent public Instagram posts for a hashtag id
-- id: instagram.x.hashtag-top-media
+- id: instagram.hashtag-top-media
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_hashtag_id}/top_media
   input:
     pathParams:
-      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.x.hashtag-search", example: "17843800000000000"}
+      ig_hashtag_id: {type: string, required: true, note: "id returned by instagram.hashtag-search", example: "17843800000000000"}
     queryParams:
       user_id: {type: string, required: true, note: "Instagram Professional account id making the lookup", example: "17841400000000000"}
       fields: {type: string, required: false, example: "id,caption,media_type,permalink,timestamp"}
       limit: {type: integer, required: false, example: 25}
   summary: The most popular public posts carrying a hashtag
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Top public Instagram posts for a hashtag id
-- id: instagram.x.media
+- id: instagram.media
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_media_id}
@@ -289,22 +265,19 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated media fields", example: "id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count"}
   summary: A single post — caption, media_type, media_url, permalink, timestamp, like and comment counts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: One of your Instagram posts — caption, media URL, counts
-- id: instagram.x.media-children
+- id: instagram.media-children
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_media_id}/children
@@ -316,22 +289,20 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: The individual images or videos inside a carousel post
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Images and videos inside an Instagram carousel post
-- id: instagram.x.media-comment-create
+- id: instagram.media-comment-create
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_manage_comments]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: POST
   path: /{ig_media_id}/comments
@@ -342,23 +313,20 @@ endpoints:
       message: {type: string, required: true, note: "comment text", example: "Posted through treg."}
   summary: Comment on the account's own media
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Comment on your own Instagram media
   kind: action
-- id: instagram.x.catalog-product-search
+- id: instagram.catalog-product-search
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/catalog_product_search
@@ -371,23 +339,20 @@ endpoints:
       fields: {type: string, required: false, note: "comma-separated product fields"}
   summary: Search the linked commerce catalog for products to tag in a post
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
-  scope_gap: treg's OAuth app does not request this; needs instagram_shopping_tag_products
   name: Search your commerce catalog for products to tag
-- id: instagram.x.user-content-publishing-limit
+- id: instagram.user-content-publishing-limit
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic, instagram_business_content_publish]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/content_publishing_limit
@@ -398,23 +363,21 @@ endpoints:
       fields: {type: string, required: false, example: "quota_usage,config"}
   summary: How many of the 100 API-published posts per 24-hour moving period (carousels count as one) this account has already used
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Your remaining Instagram daily posting quota
   kind: utility
-- id: instagram.x.user-live-media
+- id: instagram.user-live-media
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/live_media
@@ -425,22 +388,20 @@ endpoints:
       fields: {type: string, required: false, example: "id,media_type,media_url,permalink,timestamp"}
   summary: The account's currently running live broadcasts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Your Instagram live broadcasts now running
-- id: instagram.x.user-mentioned-comment
+- id: instagram.user-mentioned-comment
+  people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/mentioned_comment
@@ -452,22 +413,20 @@ endpoints:
       fields: {type: string, required: false, example: "id,text,username,timestamp"}
   summary: A comment that @-mentions this account, with its thread
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: A comment that @-mentions your Instagram account
-- id: instagram.x.user-mentioned-media
+- id: instagram.user-mentioned-media
+  people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/mentioned_media
@@ -479,22 +438,19 @@ endpoints:
       fields: {type: string, required: false, example: "id,caption,media_type,permalink,timestamp"}
   summary: Media whose caption @-mentions this account
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Posts whose caption @-mentions your Instagram account
-- id: instagram.x.user-product-appeal
+- id: instagram.user-product-appeal
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, instagram_shopping_tag_products, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/product_appeal
@@ -505,23 +461,19 @@ endpoints:
       product_id: {type: string, required: true, note: "id of the rejected catalog product whose appeal status to read", example: "987654321012345"}
   summary: The status of appeals against rejected shopping products
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
-  scope_gap: treg's OAuth app does not request this; needs instagram_shopping_tag_products
   name: Status of appeals for rejected shopping products
-- id: instagram.x.user-recently-searched-hashtags
+- id: instagram.user-recently-searched-hashtags
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/recently_searched_hashtags
@@ -530,22 +482,20 @@ endpoints:
       ig_user_id: {type: string, required: true, note: "linked Instagram Professional account id", example: "17841400000000000"}
   summary: The hashtags this account has looked up recently (the 30-per-week search quota)
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Hashtags your Instagram account searched recently
-- id: instagram.x.user-stories
+- id: instagram.user-stories
+  people_data: false
   added: '2026-07-28'
-  authorization_method: instagram-login
   authorization_methods: [instagram-login, facebook-page]
   required_scopes: [instagram_business_basic]
   required_resource: instagram_professional_account
   token_type: instagram_user
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/stories
@@ -556,22 +506,20 @@ endpoints:
       fields: {type: string, required: false, example: "id,caption,media_type,media_url,permalink,timestamp"}
   summary: The account's stories from the last 24 hours
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Your Instagram stories from the last 24 hours
-- id: instagram.x.user-tags
+- id: instagram.user-tags
+  people_data: false
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}/tags
@@ -583,22 +531,20 @@ endpoints:
       limit: {type: integer, required: false, example: 25}
   summary: Media where another account tagged this one in the photo
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit
   docs_url: https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference
   name: Posts where your Instagram account is tagged
-- id: instagram.x.user-business-discovery
+- id: instagram.user-business-discovery
+  people_data: true
   added: '2026-07-28'
-  authorization_method: facebook-page
   authorization_methods: [facebook-page]
   required_scopes: [instagram_basic, pages_read_engagement]
   required_resource: linked_instagram_professional_account
   token_type: facebook_page
-  tier: extended
   platform: instagram
   method: GET
   path: /{ig_user_id}
@@ -609,9 +555,8 @@ endpoints:
       fields: {type: string, required: true, note: "business_discovery expression containing another public Business or Creator username without @ and the fields to return", example: "business_discovery.username(instagram){id,username,followers_count,media_count,media.limit(5){id,caption,media_type,permalink,timestamp}}"}
   summary: Read ANOTHER public professional account's followers, media count and recent posts
   scope: own_account
-  cost:
-    type: free
-    value: 0.0
+  price:
+    value: '0.0'
     currency: USD
     unit: call
     note: no per-call charge; counted against the app's Graph API rate limit

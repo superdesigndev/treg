@@ -67,3 +67,35 @@ async def test_bad_encoding_is_400(clients: AsyncClient):
         headers={"X-Treg-Body-Encoding": "gzip", "Content-Type": "application/json"},
     )
     assert r.status_code == 400, r.text
+
+
+# ---- a small encoded body cannot expand without bound ------------------------------------
+async def _post_anonymously(clients: AsyncClient, body: bytes, encoding: str):
+    return await clients.post("/no-such-route", content=body, headers={"X-Treg-Body-Encoding": encoding})
+
+
+async def test_gzip_body_past_the_limit_is_413(clients: AsyncClient):
+    r = await _post_anonymously(clients, gzip.compress(bytes(32 * 1024 * 1024 + 1)), "gzip")
+    assert r.status_code == 413, r.text
+
+
+async def test_gzip_members_share_one_limit(clients: AsyncClient):
+    member = gzip.compress(bytes(16 * 1024 * 1024))
+    assert (await _post_anonymously(clients, member * 2, "gzip")).status_code == 404
+    assert (await _post_anonymously(clients, member * 3, "gzip")).status_code == 413
+
+
+@pytest.mark.parametrize("encoding", ["gzip+gzip", "gzip,gzip", "GZIP + gzip"])
+async def test_nested_gzip_is_400(clients: AsyncClient, encoding):
+    r = await _post_anonymously(clients, gzip.compress(gzip.compress(b"{}")), encoding)
+    assert r.status_code == 400, r.text
+
+
+async def test_truncated_gzip_is_400(clients: AsyncClient):
+    r = await _post_anonymously(clients, gzip.compress(b"some body")[:-4], "gzip")
+    assert r.status_code == 400, r.text
+
+
+async def test_large_base64_body_is_not_limited(clients: AsyncClient):
+    r = await _post_anonymously(clients, base64.b64encode(bytes(33 * 1024 * 1024)), "base64")
+    assert r.status_code == 404, r.text

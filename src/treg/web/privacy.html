@@ -29,7 +29,7 @@
   <div class="eyebrow">Legal</div>
   <h1>Treg Privacy Policy</h1>
   <div class="stamp">
-    <span>Last updated: 19 November 2026</span>
+    <span>Last updated: 19 December 2026</span>
     <span>Effective: 22 July 2026</span>
   </div>
 
@@ -53,7 +53,7 @@
     instance is the controller.</p>
   </div>
   <p>Contact for anything privacy-related:
-  <a href="mailto:jason@treg.to">jason@treg.to</a>.</p>
+  <a href="mailto:privacy@treg.to">privacy@treg.to</a>.</p>
 
   <h2 class="sec" id="s2"><span class="n">02</span>What we collect</h2>
 
@@ -153,9 +153,11 @@
       you publish through treg and their metadata, and — where you granted it — comments and
       statistics for your own channel.</li>
     <li><b>What we store.</b> The OAuth token (encrypted), the scopes you granted, and the channel you
-      selected with its display name. Video files you upload are streamed to YouTube and are not
-      retained by us. We do not copy your video library, your viewers' data, or your analytics into
-      our own store.</li>
+      selected with its display name. YouTube's answers go straight to the caller and are never
+      kept. Video files you upload are streamed to YouTube and are not retained by us. We do not
+      copy your video library, your viewers' data, or your analytics into our own store. Like every
+      call, a YouTube call leaves a line in your team's call log: the time, the address called,
+      the status and any error message.</li>
     <li><b>What we do with it.</b> Only the calls you or a permitted teammate initiate, plus token
       refreshes and health checks. It is never used for advertising, never sold, and never used to
       train machine learning models.</li>
@@ -163,6 +165,8 @@
       revoke treg's access directly at
       <a href="https://security.google.com/settings/security/permissions" target="_blank" rel="noopener">Google security settings</a>.
       Revoking there stops all further access immediately, whatever we hold.</li>
+    <li><b>Deleting your data.</b> We delete your YouTube data within 7 days of your request or of
+      you disconnecting YouTube. This does not delete anything on YouTube itself.</li>
   </ul>
   <h3 id="sheets">Google Sheets add-on</h3>
   <p>The <a href="/sheets">treg for Sheets</a> add-on runs treg tools on the rows of a spreadsheet you
@@ -183,7 +187,7 @@
       <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>,
       including the Limited Use requirements.</li>
     <li><b>How to stop.</b> Uninstall the add-on in Google Sheets, and sign out in its panel.</li>
-    <li><b>Contact.</b> <a href="mailto:jason@treg.to">jason@treg.to</a></li>
+    <li><b>Contact.</b> <a href="mailto:dev@treg.to">dev@treg.to</a></li>
   </ul>
   <p>The same commitments apply to every other provider you connect (LinkedIn, Slack, X, or an API
   you register yourself).</p>
@@ -200,7 +204,9 @@
     <tr><td>PostHog</td><td>Usage of the site and dashboard, including your email address once you sign in</td><td>Product analytics</td><td>European Union</td></tr>
     <tr><td>Intercom</td><td>Your email address and support messages</td><td>Support chat</td><td>USA</td></tr>
     <tr><td>Grafana</td><td>Service logs, without credentials</td><td>Monitoring</td><td>USA</td></tr>
-    <tr><td>Vercel AI Gateway</td><td>Requests to language-model features</td><td>Language models</td><td>USA</td></tr>
+    <tr><td>Vercel AI Gateway</td><td>Requests to language-model features, which it passes on to the model provider that answers them (Anthropic or OpenAI)</td><td>Language models</td><td>USA</td></tr>
+    <tr><td>TypeSafe AI</td><td>The text of your catalog searches; the reviews and feedback you write, with part of the answer a review is about</td><td>Ranks search results; classifies reviews and feedback</td><td>USA</td></tr>
+    <tr><td>OpenRouter</td><td>The text of your catalog searches, which it passes on to Voyage AI</td><td>Text embeddings for catalog search</td><td>USA</td></tr>
     <tr><td>WorkOS</td><td>Your sign-in identity, if your company uses single sign-on</td><td>Enterprise sign-in</td><td>USA</td></tr>
     <tr><td>Resend</td><td>Your email address and the message body</td><td>Sends sign-in codes and invitations</td><td>USA</td></tr>
     <tr><td>Google Fonts</td><td>Your IP address, when you load a treg web page</td><td>Serves the site's typefaces</td><td>USA</td></tr>
@@ -279,6 +285,7 @@
     <tr><td>Skills and tool definitions</td><td>Until deleted by you or a team admin</td></tr>
     <tr><td>Call records</td><td>While the owning team exists; deleted with it</td></tr>
     <tr><td>Copies of answers kept to serve a repeat question</td><td>Until no longer needed, or earlier on request. A team admin can stop the storing at any time in the team's settings</td></tr>
+    <tr><td>YouTube answers</td><td>Never kept</td></tr>
     <tr><td>Sign-in codes, rate-limit counters</td><td>Minutes — expired rows are swept automatically</td></tr>
     <tr><td>Invitations</td><td>Until accepted, revoked, or expired</td></tr>
     <tr><td>Hosting server logs</td><td>Our provider's default window (short)</td></tr>
@@ -294,7 +301,7 @@
   <ul>
     <li><b>Self-serve:</b> the dashboard lets you delete credentials, tools, skills, and whole teams,
       revoke all your tokens, and stop answers being stored for a team.</li>
-    <li><b>Everything else:</b> email <a href="mailto:jason@treg.to">jason@treg.to</a>.
+    <li><b>Everything else:</b> email <a href="mailto:privacy@treg.to">privacy@treg.to</a>.
       We'll respond within 30 days and won't charge you or treat you differently for asking.</li>
   </ul>
   <p>California residents: we do not sell or share personal information as those terms are defined by
@@ -314,7 +321,7 @@
 
   <h2 class="sec" id="s13"><span class="n">13</span>Contact</h2>
   <p>Privacy questions, requests, or complaints:
-  <a href="mailto:jason@treg.to">jason@treg.to</a>. Security vulnerabilities:
+  <a href="mailto:privacy@treg.to">privacy@treg.to</a>. Security vulnerabilities:
   <a href="https://github.com/superdesigndev/treg/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.</p>
 
   <hr/>
@@ -350,6 +357,7 @@
   <a href="/support">Support</a>
   <a href="/terms">Terms</a>
   <a href="/privacy">Privacy</a>
+  <!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted-->
   <a href="/tutorial">Docs</a>
   <a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a>
 </div></footer>

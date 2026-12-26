@@ -8,13 +8,14 @@ pricing_url: https://sumble.com/pricing
 proposed_capabilities:
   companies.teams.search: Find and enrich teams within organizations
   companies.intelligence_brief: Retrieve an account intelligence brief
+proposed_people_data:
+  companies.teams.search: false
 defaults:
   provenance: {source: docs, source_url: 'https://docs.sumble.com/api/api', checked: '2026-11-25', confidence: documented}
   settle: {reported: {path: response.credits_used, unit: credit, missing: 0}}
 endpoints:
 - id: sumble.organizations
   platform_check: {plugin: sumble.organizations_request}
-  platform: companies
   scope: any_account
   method: POST
   path: /organizations
@@ -285,7 +286,6 @@ endpoints:
   example_response: examples/sumble.organizations.json
 - id: sumble.organizations.intelligence_brief
   added: '2026-09-10'
-  platform: companies
   scope: own_account
   method: GET
   path: /organizations/{organization_id}/intelligence-brief
@@ -306,7 +306,6 @@ endpoints:
   cache: forbidden
 - id: sumble.organizations.signals
   added: '2026-09-10'
-  platform: companies
   scope: own_account
   method: GET
   path: /organizations/{organization_id}/signals
@@ -343,7 +342,6 @@ endpoints:
   cache: forbidden
 - id: sumble.organizations.techs
   platform_check: {plugin: sumble.organization_techs_request}
-  platform: companies
   scope: any_account
   method: GET
   path: /organizations/{organization_id}/techs
@@ -367,7 +365,6 @@ endpoints:
   example_response: examples/sumble.organizations.techs.json
 - id: sumble.people
   added: '2026-09-10'
-  platform: people
   scope: any_account
   method: POST
   path: /people
@@ -597,7 +594,6 @@ endpoints:
   cache: forbidden
 - id: sumble.jobs
   platform_check: {plugin: sumble.jobs_request}
-  platform: companies
   scope: any_account
   method: POST
   path: /jobs
@@ -802,7 +798,6 @@ endpoints:
   example_response: examples/sumble.jobs.json
 - id: sumble.teams
   platform_check: {plugin: sumble.teams_request}
-  platform: companies
   scope: any_account
   method: POST
   path: /teams

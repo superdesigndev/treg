@@ -1,0 +1,101 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: us-state-tenders: 529 bids in the list of Texas, 529 match"
+      ]
+    },
+    "recipe": "us-state-tenders",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AXOcaKLM-TqQgyaT58gjQK8Cpai2aEi4ZvOMJaDTzN9Cp_X8jyXVe2w2vdvIDzrvTD8Tbv0_Fp2MCYuwja7cI7KFjnW2sssOpTvk7whPLOEfPMh_TKOpi0ubV67mj3jskcBhaDUaFSO9dBvjImsCpAln_LlO8rafQxGfLp40ZxiFqH6UZ7ajPIy2OsqXbyxDMQKBG-T5f6KLXS5grPWfSqOCsL7mGY_26M9TA5cnKCp-nPE_mAL5Py7zDRr6-GMeoSG_tHB0huM",
+  "request_id": "req_e8f230865d0eb39e",
+  "rows": [
+    {
+      "source_id": "RFPCSP-730-UofH-3173",
+      "source": "TX",
+      "title": "RFPCSP-730-UofH-3173 University of Houston Retail, Auxiliary & Dining (RAD) Phase II - Buildout FY27",
+      "description": null,
+      "language": "en",
+      "buyer": "University Of Houston",
+      "country": "US",
+      "place": "Texas",
+      "status": "open",
+      "notice_type": null,
+      "published": "2026-12-23",
+      "deadline": "2027-01-25T15:00:00-06:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "909-22",
+        "909-61",
+        "… 1 more item(s) truncated"
+      ],
+      "category_scheme": "nigp",
+      "category": "Building Construction, Non; Maintenance And Repair, Non; Remodeling And Alterations",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.txsmartbuy.gov/esbd/RFPCSP-730-UofH-3173"
+    },
+    {
+      "source_id": "RFI_AssetDataCollection",
+      "source": "TX",
+      "title": "Roadway Asset Data Collection",
+      "description": null,
+      "language": "en",
+      "buyer": "Texas Department of Transportation",
+      "country": "US",
+      "place": "Texas",
+      "status": "open",
+      "notice_type": null,
+      "published": "2026-12-23",
+      "deadline": "2027-01-08T15:00:00-06:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "920-40"
+      ],
+      "category_scheme": "nigp",
+      "category": "Programming Services, Computer (Including Mobile Device Applications)",
+      "procedure_id": null,
+      "ted_id": null,
+      "url": "https://www.txsmartbuy.gov/esbd/RFI_AssetDataCollection"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1,
+  "tool": "us-state-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

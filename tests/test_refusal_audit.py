@@ -14,9 +14,10 @@ import pytest
 from sqlmodel import select
 
 from treg import api as A
-from treg.application.call import service as call_service
+from treg.application.call import resolve, service as call_service
 from treg.infra.upstream.relay import relay as upstream_relay
 from treg import audit
+from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import CallRecord
 
@@ -109,7 +110,7 @@ async def test_a_refused_token_leaves_only_the_label_that_names_its_owner(client
 async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an_own_tool(
     clients: AsyncClient, monkeypatch: pytest.MonkeyPatch,
 ):
-    endpoint = "tikhub.x.linkedin-web-search-people"
+    endpoint = "tikhub.linkedin-web-search-people"
     await clients.post("/secrets", json={"name": "tikhub", "value": "provider-key"})
 
     relayed = False
@@ -129,15 +130,15 @@ async def test_retired_catalog_call_is_actionable_audited_and_does_not_shadow_an
     # cross-provider sibling is the only migration path left. This is the exact endpoint the org in
     # the report was calling, and the alternative is the one the capability rescue restored.
     assert "another provider serves linkedin.search.people:" in response.json()["detail"]
-    assert "justoneapi.x.linkedin-search-user-v1" in response.json()["detail"]
+    assert "harvestapi.linkedin.profile.search" in response.json()["detail"]
     assert not relayed
     (record,) = await _rows()
     assert record.status_code == 410
     assert record.tool_name == endpoint
     assert record.refused_by == "retired"
 
-    moved = "tikhub.x.linkedin-web-search-jobs"
-    replacement = "tikhub.x.linkedin-web-v2-search-jobs"
+    moved = "tikhub.linkedin-web-search-jobs"
+    replacement = "tikhub.linkedin-web-v2-search-jobs"
     moved_response = await clients.get(f"/call/{moved}")
     assert moved_response.status_code == 410
     assert replacement in moved_response.json()["detail"]
@@ -174,7 +175,7 @@ async def test_a_credential_dead_end_names_a_sibling_treg_can_already_serve(
     A.get_settings.cache_clear()
 
     endpoint = "meta-ad-library.meta-ads.library.search"
-    sibling = "scrapecreators.x.v1-facebook-adlibrary-search-ads"
+    sibling = "scrapecreators.v1-facebook-adlibrary-search-ads"
     # Required params are validated before the ladder is walked, so send them: this test is about
     # the credential dead end, not about the missing-parameter refusal in front of it.
     query = {"ad_reached_countries": '["US"]', "fields": "id,page_name", "search_terms": "coffee"}
@@ -214,3 +215,16 @@ async def test_a_catalog_id_with_a_url_path_names_the_parameter_slots(clients: A
     assert "catalog endpoint" in detail["error"]
     assert detail["parameters"] == ["id"]
     assert "--query" in detail["hint"]
+
+
+def test_a_routed_alternative_is_callable_when_one_of_its_providers_is(monkeypatch: pytest.MonkeyPatch):
+    """A routed row has no key of its own, so it is never said to need a "treg credential"."""
+    asked = catalog_store.load().by_id["justoneapi.linkedin-search-user-v1"]
+    for providers, offered in (("harvestapi", True), ("", False)):
+        monkeypatch.setenv("TREG_PLATFORM_KEY_HARVESTAPI", "platform-harvestapi-key")
+        monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", providers)
+        A.get_settings.cache_clear()
+        routed = [line for line in resolve._capability_alternatives(asked) if "treg.linkedin.search.people" in line]
+        assert bool(routed) is offered
+        assert all("callable now on treg's key" in line for line in routed)
+    A.get_settings.cache_clear()

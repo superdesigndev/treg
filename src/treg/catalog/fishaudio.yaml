@@ -16,11 +16,11 @@ proposed_capabilities:
 endpoints:
   - id: fishaudio.tts.s2-1-pro
     capability: voice-gen.fishaudio.s2-1-pro.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
     path: /v1/tts
+    raw_response: audio
     name: "Fish Audio: S2.1 Pro text to speech"
     summary: "Generate audio from text, optionally using a reusable private voice owned by the current team."
     input:
@@ -64,18 +64,19 @@ endpoints:
     test_request:
       headers: {model: s2.1-pro}
       body: {text: "This is a Fish Audio test.", format: mp3}
-    cost:
-      type: per_success
-      value: 15
+    price:
+      value: '15'
       currency: USD
       per: 1000000
       unit: utf8_byte
+      display: {unit: UTF-8 bytes, grouped: true}
+      note: Fish bills S2.1 Pro by UTF-8 input bytes.
+    provenance:
       source: docs
       source_url: https://docs.fish.audio/developer-guide/models-pricing/pricing-and-rate-limits
-      checked: 2026-09-21
+      checked: '2026-09-21'
       confidence: documented
-      note: "Fish bills S2.1 Pro by UTF-8 input bytes."
-      display: {unit: "UTF-8 bytes", grouped: true}
+    reserve: {plugin: fishaudio.text_bytes, max: '15'}
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.tts.s2-1-pro.json
@@ -83,7 +84,6 @@ endpoints:
 
   - id: fishaudio.voices.create
     capability: voice-gen.private-voices.create
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account
@@ -113,7 +113,11 @@ endpoints:
       body: {type: tts, title: "treg verification voice", train_mode: fast, visibility: private}
       files:
         voices: {filename: voice-reference.wav, content_type: audio/wav, note: "Supply a consenting spoken-voice sample when deliberately re-running this write verification."}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "No separate model-management charge is published; verify against the funded account before enabling Fish in the platform allow-list."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: No separate model-management charge is published; verify against the funded account before enabling Fish in the platform allow-list.
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.voices.create.json
@@ -122,7 +126,6 @@ endpoints:
   - id: fishaudio.voices.list
     added: '2026-09-22'
     capability: voice-gen.private-voices.list
-    platform: voice-gen
     domain: models
     kind: account
     scope: own_account
@@ -136,13 +139,12 @@ endpoints:
         page_size: {type: integer, required: false, min: 1, max: 100, default: 10}
         page_number: {type: integer, required: false, min: 1, default: 1}
     test_request: {queryParams: {self: true, page_size: 1, page_number: 1}}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/list-models
 
   - id: fishaudio.voices.discover
     kind: utility
     capability: voice-gen.voices.list
-    platform: voice-gen
     domain: models
     scope: any_account
     method: GET
@@ -161,7 +163,11 @@ endpoints:
         page_number: {type: integer, required: false, min: 1, default: 1}
     test_request:
       queryParams: {self: "false", licensed: "true", page_size: 3, page_number: 1}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Public-voice discovery is a free account-management read."}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: Public-voice discovery is a free account-management read.
     verified: 2026-09-22
     added: '2026-09-22'
     example_response: examples/fishaudio.voices.discover.json
@@ -170,7 +176,6 @@ endpoints:
   - id: fishaudio.voices.update
     added: '2026-09-22'
     capability: voice-gen.private-voices.update
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account
@@ -192,13 +197,12 @@ endpoints:
       kind: voice
       id: {in: pathParams, name: id}
       name_from: {in: body, path: title}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/update-model
 
   - id: fishaudio.voices.delete
     added: '2026-09-22'
     capability: voice-gen.private-voices.delete
-    platform: voice-gen
     domain: models
     kind: account
     scope: any_account
@@ -210,5 +214,5 @@ endpoints:
       pathParams:
         id: {type: string, required: true, example: "7f92a4..."}
     managed_resource: {operation: delete, kind: voice, id: {in: pathParams, name: id}}
-    cost: {type: free, value: 0, currency: USD, unit: call}
+    price: {value: '0', currency: USD, unit: call}
     docs_url: https://docs.fish.audio/api-reference/endpoint/model/delete-model

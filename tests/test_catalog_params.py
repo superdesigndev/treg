@@ -117,9 +117,16 @@ def test_a_refusal_never_quotes_the_value():
     ({"type": "integer", "maxLength": 3}, "maxLength bounds string"),
     ({"type": "string", "maxItems": 3}, "maxItems bounds array"),
     ({"type": "integer", "min": 5, "max": 1}, "min is above max"),
-    ({"type": "string", "format": "uri"}, "format is one of url, email"),
-    ({"type": "string", "format": "binary"}, "format is one of url, email"),
-    ({"type": "integer", "format": "url"}, "format is one of url, email"),
+    ({"type": "string", "format": "uri"}, "format is one of url, email, date"),
+    ({"type": "string", "format": "binary"}, "format is one of url, email, date"),
+    ({"type": "integer", "format": "url"}, "format is one of url, email, date"),
+    ({"type": "string", "linkedin": True}, None),
+    ({"type": "string", "linkedin": False}, "linkedin is true, on a string"),
+    ({"type": "string", "linkedin": "yes"}, "linkedin is true, on a string"),
+    ({"type": "integer", "linkedin": True}, "linkedin is true, on a string"),
+    ({"type": "object", "properties": {"who": {"type": "integer", "linkedin": True}}}, "x.who: linkedin is true"),
+    ({"type": "array", "items": {"type": "object", "properties": {"who": {"type": "string", "linkedin": "yes"}}}},
+     "x[].who: linkedin is true"),
     ({"type": "string", "enum": [False]}, "enum entries false are not a string"),
     ({"type": "array", "items": {"type": "string"}, "enum": ["a"]}, "an enum of each item goes in items"),
     ({"type": "array", "items": {"type": "integer", "enum": ["1"]}}, "x[]: enum entries 1 are not a whole number"),
@@ -133,6 +140,28 @@ def test_a_declaration_is_held_to_the_vocabulary(spec, error):
 # -- the request is relayed as sent and one line names the parameter and the rule, never the value ----
 
 REFUSED = "catalog_parameter_invalid"
+
+
+@pytest.mark.parametrize("spec,value,rule,reason", [
+    (COUNT, -73, "range", "must be at least 1"),
+    (COUNT, 97, "range", "must be at most 20"),
+    (COUNT, "91", "type", "must be a whole number"),
+    (COUNT, "unexpected-private-value", "type", "must be a whole number"),
+    ({"type": "string", "enum": ["basic", "advanced"]}, "private-mode", "enum",
+     "must be one of basic, advanced"),
+])
+def test_body_allowlist_scalar_refusal_names_the_constraint_without_the_value(spec, value, rule, reason):
+    ep = {"id": "example.search", "body_allowlist": True, "input": {"body": {"field": spec}}}
+    with pytest.raises(call_resolve.ResolutionFailed) as exc:
+        call_resolve._enforce_strict_body(ep, json.dumps({"field": value}).encode())
+
+    refusal = exc.value
+    assert (refusal.status_code, refusal.kind, refusal.parameter, refusal.rule) == (
+        400, REFUSED, "body.field", rule,
+    )
+    assert refusal.detail["error"] == REFUSED and refusal.detail["parameter"] == "body.field"
+    assert f"body.field {reason}" in refusal.detail["message"]
+    assert str(value) not in json.dumps(refusal.detail)
 
 
 @pytest.fixture(params=["refuse", "log"])
@@ -171,7 +200,7 @@ async def _checked(r, mode: str, caplog, seen: list, before: int, clients: Async
                    main_status: int = 200) -> None:
     """Refuse mode: the 400. Log mode: what main does, the request relayed as sent and answered (or
     `main_status`, what main answers it without asking a provider), and one line naming the
-    endpoint, parameter, rule, tier and road."""
+    endpoint, parameter, rule, tier, road and call ID."""
     if mode == "refuse":
         await _refused(r, parameter, seen, before, clients, value)
         assert _logged(caplog) == []
@@ -186,7 +215,8 @@ async def _checked(r, mode: str, caplog, seen: list, before: int, clients: Async
             assert seen.pop() == sent, "relayed as sent"
         seen.clear()
     assert [line for line in _logged(caplog) if line["road"] == road] == [
-        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road}]
+        {"endpoint_id": endpoint_id, "parameter": parameter, "rule": rule, "tier": tier, "road": road,
+         "call_ref": r.headers["X-Treg-Call-Id"]}]
 
 
 EXTRACT = {"urls": ["https://example.com"], "extract_depth": "basic"}
@@ -276,19 +306,21 @@ async def test_log_mode_answers_as_if_there_were_no_check_and_logs_no_value(
             _Replayed(request, body), upstream_url, tool, secrets, client, drop_params, force_identity)
 
     monkeypatch.setattr(call_service, "relay", relay)
-    raw = b'{"urls":["https://example.com"],"extract_depth":"secret-depth-value", "timeout" : 7}'
+    raw = b'{"urls":["https://example.com"],"extract_depth":"secret-depth-value", "secret-undeclared" : 7}'
 
     async def call():
         before = await _balance(clients)
         r = await clients.post("/call/tavily.web.extract", content=raw, headers={"content-type": "application/json"})
-        return r.status_code, r.content, sent.pop(), before - await _balance(clients)
+        return r.headers["X-Treg-Call-Id"], (r.status_code, r.content, sent.pop(), before - await _balance(clients))
 
-    logged = await call()
+    call_ref, logged = await call()
     lines = [r.getMessage() for r in caplog.records if r.name == "treg.param_check"]
     monkeypatch.setattr(params, "check", lambda *args, **kwargs: None)
-    assert logged == await call() and logged[0] == 200 and logged[2] == raw
+    _, unchecked = await call()
+    assert logged == unchecked and logged[0] == 200 and logged[2] == raw
     assert lines == ['catalog_parameter_would_refuse {"endpoint_id":"tavily.web.extract",'
-                     '"parameter":"body.extract_depth","rule":"enum","tier":"platform","road":"catalog"}']
+                     '"parameter":"body.extract_depth","rule":"enum","tier":"platform","road":"catalog",'
+                     f'"call_ref":"{call_ref}"}}']
     assert "secret" not in caplog.text
 
 
@@ -357,6 +389,66 @@ async def test_a_query_parameter_outside_its_declaration_on_every_tier(
         assert r.status_code == 400 and "parameter" not in r.json()["detail"], "strict_query refuses in either mode"
     finally:
         get_settings.cache_clear()
+
+
+def _serpapi_engines() -> dict[str, dict]:
+    """engine -> the SerpApi row on `GET /search` that runs it."""
+    rows = [ep for ep in catalog_store.load().endpoints if ep["provider"] == "serpapi" and ep["path"] == "/search"]
+    engines = {ep["input"]["queryParams"]["engine"]["enum"][0]: ep for ep in rows}
+    assert len(engines) == len(rows) > 1, "one row per engine"
+    return engines
+
+
+def _fixed_refusal(ep: dict, pairs: list[tuple[str, str]], has_body: bool = False) -> str | None:
+    try:
+        call_resolve._enforce_catalog_query(ep, call_resolve.QueryValues(tuple(pairs)), has_body)
+    except call_resolve.ResolutionFailed as exc:
+        assert (exc.status_code, exc.detail["rule"]) == (400, "fixed")
+        return exc.detail["parameter"]
+    return None
+
+
+def test_every_serpapi_search_tool_runs_only_its_own_engine():
+    """All of them are `GET /search`, so an engine another row runs would skip that row's price,
+    outcome rules and people opt-out check."""
+    engines = _serpapi_engines()
+    for engine, ep in engines.items():
+        own = [(k, str(v)) for k, v in (ep.get("test_request") or {}).get("queryParams", {"engine": engine}).items()]
+        assert ("engine", engine) in own, ep["id"]
+        for served in (own, [*own, ("no_cache", "true")], [p for p in own if p[0] != "engine"]):
+            assert _fixed_refusal(ep, served) is None, (ep["id"], served)
+        for other in {*engines, "", engine.upper(), f"{engine} "} - {engine}:
+            assert _fixed_refusal(ep, [("engine", other)]) == "queryParams.engine", (ep["id"], other)
+        for refused in ([*own, ("engine", engine)], [("engine[]", engine)], [*own, ("engine[0]", "youtube")]):
+            assert _fixed_refusal(ep, refused) == "queryParams.engine", (ep["id"], refused)
+        assert _fixed_refusal(ep, own, has_body=True) == "body", ep["id"]
+
+
+@pytest.mark.parametrize("own_key", [False, True], ids=["treg-key", "own-key"])
+async def test_a_fixed_parameter_is_refused_on_every_key_in_either_mode(
+        clients: AsyncClient, monkeypatch, caplog, mode, own_key):
+    caplog.set_level(logging.INFO, logger="treg.param_check")
+    monkeypatch.setenv("TREG_PLATFORM_KEY_SERPAPI", "PLATFORM-SERPAPI")
+    monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "serpapi")
+    monkeypatch.setattr(call_service.provider_limiter, "acquire", _no_wait)
+    get_settings.cache_clear()
+    if own_key:
+        assert (await clients.post("/secrets", json={"name": "serpapi", "value": "OWN"})).status_code == 200
+    seen = _upstream(monkeypatch, {"organic_results": [{"position": 1}]})
+    url, query = "/call/serpapi.google.serp.organic", {"engine": "google", "q": "coffee"}
+    for params_sent, parameter in (({**query, "engine": "instagram_profile"}, "queryParams.engine"),
+                                   ({**query, "engine[]": "instagram_profile"}, "queryParams.engine")):
+        before = await _balance(clients)
+        await _refused(await clients.get(url, params=params_sent), parameter, seen, before, clients,
+                       "instagram_profile")
+    before = await _balance(clients)
+    r = await clients.request("GET", url, params=query, json={"engine": "instagram_profile"})
+    await _refused(r, "body", seen, before, clients, "instagram_profile")
+    for served in (query, {**query, "no_cache": "true"}):
+        r = await clients.get(url, params=served)
+        assert r.status_code == 200, r.text
+        assert seen.pop()[2] == served, "relayed as sent"
+    assert _logged(caplog) == []
 
 
 async def test_a_call_breaking_a_query_and_a_body_parameter_is_one_would_refuse_line(

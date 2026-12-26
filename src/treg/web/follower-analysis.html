@@ -517,7 +517,8 @@
     <div class="cl"><span class="ps">›</span><span class="cline" id="llmsUrl">{BASE}/llms.txt</span></div>
     <div class="then">then: "Follow <a href="/skills/follower-analysis/SKILL.md" target="_blank" rel="noopener">{BASE}/skills/follower-analysis/SKILL.md</a> to <span id="promptText">find the potential customers in my X, Instagram and TikTok followers, and tell me who they are and what they care about. My handle is @yourhandle.</span>"</div>
   </div>
-  <div class="ctas"><button type="button" class="pill dark" id="copyPrompt">Copy prompt</button></div>
+  <p class="pb-next" style="margin:14px 0 0;font-size:.92em;opacity:.8">Turning those followers into a lead list? <a href="/gtm-engineering" style="color:inherit;text-decoration:underline">GTM engineering with Claude Code, the playbook</a></p>
+    <div class="ctas"><button type="button" class="pill dark" id="copyPrompt">Copy prompt</button></div>
 </section>
 
 <footer class="bigfoot">
@@ -532,7 +533,7 @@
       <div class="bf-col"><div class="lab">Build</div>
         <a href="/tutorial">Docs</a><a href="/docs">API</a><a href="/llms.txt">llms.txt</a><a href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a></div>
       <div class="bf-col"><div class="lab">Company</div>
-        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a></div>
+        <a href="/resources">Resources</a><a href="/support">Support</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><!--hosted--><a href="https://trust.treg.to" target="_blank" rel="noopener">Trust ↗</a><!--/hosted--></div>
     </nav>
   </div>
   <div class="bf-tag">© 2026 treg — OpenRouter for agent tools.</div>
@@ -568,7 +569,7 @@
   var store = { get: function (k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } },
                 set: function (k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} } };
 
-  var EP = { followers: 'tikhub.x.twitter-web-fetch-user-followers', profile: 'treg.x.user.profile',
+  var EP = { followers: 'tikhub.twitter-web-fetch-user-followers', profile: 'treg.x.user.profile',
              posts: 'treg.x.user.posts', jev: 'openrouter.ai-judge.decide' };
   var JEV_MODEL = 'typesafe/jev-1.13', SURE = 0.6;
   /* the groups a follower is sorted into, one "Name: who counts" per line; the visitor can edit them */
@@ -626,7 +627,11 @@
     if ($('teamSel')) $('teamSel').onchange = function (e) { team = e.target.value; store.set(TEAM, team); balance = null; refreshBalance(); };
     if ($('topUp')) $('topUp').onclick = function () { saveDraft(); try { localStorage.setItem('treg-active', team); } catch (e) {} location.assign('/app?from=follower-analysis#billing'); };
     $('signOut').onclick = function () {
-      fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(function () {}).then(function () { me = null; teams = []; team = ''; balance = null; renderWho(); });
+      var btn = this; btn.disabled = true;
+      fetch('/auth/logout', { method: 'POST', credentials: 'same-origin' }).then(function (r) { return r.ok; }, function () { return false; }).then(function (ok) {
+        if (!ok) { btn.disabled = false; btn.textContent = 'Sign-out failed · retry'; return; }
+        me = null; teams = []; team = ''; balance = null; renderWho();
+      });
     };
   }
 
@@ -1810,7 +1815,7 @@
 <script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
 <script src="/media/signin-sso.js" defer></script>
 <script src="/sitetrack.js"></script>
-<script src="/adtrack.js"></script>
+<script src="/click-id.js"></script>
 <script src="/gtag.js"></script>
 </body>
 </html>

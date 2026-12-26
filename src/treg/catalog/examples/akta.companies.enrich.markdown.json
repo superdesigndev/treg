@@ -1,0 +1,8 @@
+{
+  "data": "# Canva\n\n*Akta UUID: `00000l1`*\n\n## Location\n\n- **HQ:**\n  - **City:** Surry Hills\n  - **Country:** AUS\n  - **Region:** Oceania\n- **Market Served:**\n  - **Is Global:** Yes\n- **Offices:**\n  - **City:** Surry Hills; **Type:** Headquarters; **Country:** AUS; **Description:** Canva's global headquarters located in Sydney, Australia. The company was founded in Australia and maintains its primary operations there.\n    - **Source:** https://tech-insider.org/au/australian-tech-startups-2026/\n",
+  "uuid": "00000l1",
+  "sections_included": [
+    "location"
+  ],
+  "credits_consumed": 0.5
+}

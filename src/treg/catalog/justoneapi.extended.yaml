@@ -21,9 +21,8 @@ source:
   - https://docs.justoneapi.com/openapi/<platform>/<endpoint>-en.json
 
 endpoints:
-- id: justoneapi.x.1688-get-item-detail-v1
+- id: justoneapi.1688-get-item-detail-v1
   capability: 1688.item.detail
-  platform: '1688'
   method: GET
   path: /api/1688/get-item-detail/v1
   name: "1688 product details by item id"
@@ -41,10 +40,9 @@ endpoints:
       itemId: '3560743'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.1688-get-item-detail-v1.json
-- id: justoneapi.x.1688-search-item-list-v1
+  example_response: examples/justoneapi.1688-get-item-detail-v1.json
+- id: justoneapi.1688-search-item-list-v1
   capability: 1688.search.items
-  platform: '1688'
   method: GET
   path: /api/1688/search-item-list/v1
   name: "Search 1688 wholesale products by keyword"
@@ -62,10 +60,9 @@ endpoints:
       keyword: 手机壳
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.1688-search-item-list-v1.json
-- id: justoneapi.x.amazon-get-best-sellers-v1
+  example_response: examples/justoneapi.1688-search-item-list-v1.json
+- id: justoneapi.amazon-get-best-sellers-v1
   capability: amazon.bestsellers.list
-  platform: amazon
   method: GET
   path: /api/amazon/get-best-sellers/v1
   name: "Amazon Best Sellers by category and country"
@@ -120,8 +117,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.amazon-get-best-sellers-v1.json
-- id: justoneapi.x.amazon-get-category-products-v1
+  example_response: examples/justoneapi.amazon-get-best-sellers-v1.json
+- id: justoneapi.amazon-get-category-products-v1
   added: '2026-07-28'
   platform: amazon
   method: GET
@@ -185,9 +182,8 @@ endpoints:
         example: 1
   untestable: no test value for required param(s) categoryId — none of the verified responses in this provider carries one
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.amazon-get-product-detail-v1
+- id: justoneapi.amazon-get-product-detail-v1
   capability: amazon.product.detail
-  platform: amazon
   method: GET
   path: /api/amazon/get-product-detail/v1
   name: "Amazon product details by ASIN"
@@ -237,8 +233,9 @@ endpoints:
       country: US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.amazon-get-product-detail-v1.json
-- id: justoneapi.x.amazon-get-product-top-reviews-v1
+  example_response: examples/justoneapi.amazon-get-product-detail-v1.json
+- id: justoneapi.amazon-get-product-top-reviews-v1
+  people_data: false
   added: '2026-07-28'
   platform: amazon
   method: GET
@@ -288,9 +285,8 @@ endpoints:
       asin: B08N5WRWNW
       country: US
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.amazon-search-products-v1
+- id: justoneapi.amazon-search-products-v1
   capability: amazon.search.products
-  platform: amazon
   method: GET
   path: /api/amazon/search-products/v1
   name: "Search Amazon products by keyword or ASIN"
@@ -362,10 +358,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.amazon-search-products-v1.json
-- id: justoneapi.x.beike-community-list-v1
+  example_response: examples/justoneapi.amazon-search-products-v1.json
+- id: justoneapi.beike-community-list-v1
   added: '2026-07-28'
-  platform: beike
   method: GET
   path: /api/beike/community/list/v1
   price:
@@ -403,9 +398,8 @@ endpoints:
       limitOffset: '0'
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: beike.community.list
-- id: justoneapi.x.beike-ershoufang-detail-v1
+- id: justoneapi.beike-ershoufang-detail-v1
   added: '2026-07-28'
-  platform: beike
   method: GET
   path: /api/beike/ershoufang/detail/v1
   price:
@@ -433,9 +427,8 @@ endpoints:
         note: The unique identifier for the property listing.
   untestable: no test value for required param(s) houseCode — none of the verified responses in this provider carries one
   capability: beike.listing.detail
-- id: justoneapi.x.beike-get-ershoufang-list-v1
+- id: justoneapi.beike-get-ershoufang-list-v1
   added: '2026-07-28'
-  platform: beike
   method: GET
   path: /api/beike/get-ershoufang-list/v1
   price:
@@ -473,9 +466,8 @@ endpoints:
       offset: '0'
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: beike.listing.list
-- id: justoneapi.x.bilibili-get-user-detail-v2
+- id: justoneapi.bilibili-get-user-detail-v2
   capability: bilibili.user.profile
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-user-detail/v2
   name: "Bilibili user profile by user id"
@@ -493,10 +485,9 @@ endpoints:
       uid: '946974'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-user-detail-v2.json
-- id: justoneapi.x.bilibili-get-user-relation-stat-v1
+  example_response: examples/justoneapi.bilibili-get-user-detail-v2.json
+- id: justoneapi.bilibili-get-user-relation-stat-v1
   capability: bilibili.user.relation_stats
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-user-relation-stat/v1
   name: "Bilibili user follower stats by user id"
@@ -514,10 +505,9 @@ endpoints:
       wmid: '946974'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-user-relation-stat-v1.json
-- id: justoneapi.x.bilibili-get-user-video-list-v2
+  example_response: examples/justoneapi.bilibili-get-user-relation-stat-v1.json
+- id: justoneapi.bilibili-get-user-video-list-v2
   capability: bilibili.user.videos
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-user-video-list/v2
   name: "Bilibili user videos by user id"
@@ -539,10 +529,9 @@ endpoints:
       uid: '946974'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-user-video-list-v2.json
-- id: justoneapi.x.bilibili-get-video-caption-v2
+  example_response: examples/justoneapi.bilibili-get-user-video-list-v2.json
+- id: justoneapi.bilibili-get-video-caption-v2
   capability: bilibili.video.subtitles
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-video-caption/v2
   name: "Bilibili video captions by video id"
@@ -570,10 +559,9 @@ endpoints:
       cid: '39357713899'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-video-caption-v2.json
-- id: justoneapi.x.bilibili-get-video-comment-v2
+  example_response: examples/justoneapi.bilibili-get-video-caption-v2.json
+- id: justoneapi.bilibili-get-video-comment-v2
   capability: bilibili.video.comments
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-video-comment/v2
   name: "Bilibili video comments by video id"
@@ -598,10 +586,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-video-comment-v2.json
-- id: justoneapi.x.bilibili-get-video-danmu-v2
+  example_response: examples/justoneapi.bilibili-get-video-comment-v2.json
+- id: justoneapi.bilibili-get-video-danmu-v2
   capability: bilibili.video.danmaku
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-video-danmu/v2
   name: "Bilibili video danmaku comments by video id"
@@ -629,10 +616,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-video-danmu-v2.json
-- id: justoneapi.x.bilibili-get-video-detail-v2
+  example_response: examples/justoneapi.bilibili-get-video-danmu-v2.json
+- id: justoneapi.bilibili-get-video-detail-v2
   capability: bilibili.video.detail
-  platform: bilibili
   method: GET
   path: /api/bilibili/get-video-detail/v2
   name: "Bilibili video details by video id"
@@ -650,10 +636,9 @@ endpoints:
       bvid: BV1QEgZ6rEGj
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-get-video-detail-v2.json
-- id: justoneapi.x.bilibili-search-video-v2
+  example_response: examples/justoneapi.bilibili-get-video-detail-v2.json
+- id: justoneapi.bilibili-search-video-v2
   capability: bilibili.search.videos
-  platform: bilibili
   method: GET
   path: /api/bilibili/search-video/v2
   name: "Search Bilibili videos by keyword"
@@ -689,8 +674,8 @@ endpoints:
       order: general
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.bilibili-search-video-v2.json
-- id: justoneapi.x.bilibili-share-url-transfer-v1
+  example_response: examples/justoneapi.bilibili-search-video-v2.json
+- id: justoneapi.bilibili-share-url-transfer-v1
   added: '2026-07-28'
   kind: utility
   platform: bilibili
@@ -710,9 +695,8 @@ endpoints:
     queryParams:
       shareUrl: https://live.bilibili.com/173551?broadcast_type=0&is_room_feed=1
   unverified: needs a real short share link ('https://b23.tv/'); no such link appears in any verified response, so it cannot be generated from catalog data
-- id: justoneapi.x.dewu-search-item-list-v1
+- id: justoneapi.dewu-search-item-list-v1
   added: '2026-07-28'
-  platform: dewu
   method: GET
   path: /api/dewu/search-item-list/v1
   price:
@@ -744,9 +728,8 @@ endpoints:
       page: '1'
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: dewu.search.items
-- id: justoneapi.x.douban-get-movie-comments-v1
+- id: justoneapi.douban-get-movie-comments-v1
   capability: douban.title.comments
-  platform: douban
   method: GET
   path: /api/douban/get-movie-comments/v1
   name: "Douban short comments by movie or TV subject id"
@@ -779,10 +762,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-movie-comments-v1.json
-- id: justoneapi.x.douban-get-movie-review-detail-v1
+  example_response: examples/justoneapi.douban-get-movie-comments-v1.json
+- id: justoneapi.douban-get-movie-review-detail-v1
   capability: douban.review.detail
-  platform: douban
   method: GET
   path: /api/douban/get-movie-review-detail/v1
   name: "Douban long-form review by review id"
@@ -800,10 +782,9 @@ endpoints:
       reviewId: '37326018'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-movie-review-detail-v1.json
-- id: justoneapi.x.douban-get-movie-reviews-v1
+  example_response: examples/justoneapi.douban-get-movie-review-detail-v1.json
+- id: justoneapi.douban-get-movie-reviews-v1
   capability: douban.title.reviews
-  platform: douban
   method: GET
   path: /api/douban/get-movie-reviews/v1
   name: "Douban long-form reviews by movie or TV subject id"
@@ -836,10 +817,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-movie-reviews-v1.json
-- id: justoneapi.x.douban-get-recent-hot-movie-v1
+  example_response: examples/justoneapi.douban-get-movie-reviews-v1.json
+- id: justoneapi.douban-get-recent-hot-movie-v1
   capability: douban.trending.movies
-  platform: douban
   method: GET
   path: /api/douban/get-recent-hot-movie/v1
   name: "Douban recent hot movies"
@@ -858,10 +838,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-recent-hot-movie-v1.json
-- id: justoneapi.x.douban-get-recent-hot-tv-v1
+  example_response: examples/justoneapi.douban-get-recent-hot-movie-v1.json
+- id: justoneapi.douban-get-recent-hot-tv-v1
   capability: douban.trending.tv
-  platform: douban
   method: GET
   path: /api/douban/get-recent-hot-tv/v1
   name: "Douban recent hot TV shows"
@@ -880,10 +859,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-recent-hot-tv-v1.json
-- id: justoneapi.x.douban-get-subject-detail-v1
+  example_response: examples/justoneapi.douban-get-recent-hot-tv-v1.json
+- id: justoneapi.douban-get-subject-detail-v1
   capability: douban.title.detail
-  platform: douban
   method: GET
   path: /api/douban/get-subject-detail/v1
   name: "Douban movie or TV details by subject id"
@@ -901,10 +879,9 @@ endpoints:
       subjectId: '37326018'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douban-get-subject-detail-v1.json
-- id: justoneapi.x.llm-doubao-answer-v1
+  example_response: examples/justoneapi.douban-get-subject-detail-v1.json
+- id: justoneapi.llm-doubao-answer-v1
   added: '2026-07-28'
-  platform: ai-search
   method: GET
   path: /api/llm/doubao-answer/v1
   price:
@@ -931,7 +908,8 @@ endpoints:
       keyword: 什么是人工智能
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
   capability: ai-search.doubao.answer
-- id: justoneapi.x.douyin-get-user-detail-v3
+- id: justoneapi.douyin-get-user-detail-v3
+  people_data: true
   added: '2026-07-28'
   platform: douyin
   method: GET
@@ -950,9 +928,8 @@ endpoints:
     queryParams:
       secUid: MS4wLjABAAAAv7iSuuXDJGDvJkmH_vz1qkDZYo1apxgzaxdBSeIuPiM
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.douyin-get-user-video-list-v1
+- id: justoneapi.douyin-get-user-video-list-v1
   capability: douyin.user.videos
-  platform: douyin
   method: GET
   path: /api/douyin/get-user-video-list/v1
   name: "Douyin user videos by user id, newest or most popular"
@@ -986,10 +963,9 @@ endpoints:
       sortType: LATEST
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-get-user-video-list-v1.json
-- id: justoneapi.x.douyin-get-user-video-list-v3
+  example_response: examples/justoneapi.douyin-get-user-video-list-v1.json
+- id: justoneapi.douyin-get-user-video-list-v3
   capability: douyin.user.videos
-  platform: douyin
   method: GET
   path: /api/douyin/get-user-video-list/v3
   name: "Douyin user videos by user id"
@@ -1013,10 +989,9 @@ endpoints:
       maxCursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-get-user-video-list-v3.json
-- id: justoneapi.x.douyin-get-video-comment-v1
+  example_response: examples/justoneapi.douyin-get-user-video-list-v3.json
+- id: justoneapi.douyin-get-video-comment-v1
   capability: douyin.video.comments
-  platform: douyin
   method: GET
   path: /api/douyin/get-video-comment/v1
   name: "Douyin video comments by video id"
@@ -1041,10 +1016,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-get-video-comment-v1.json
-- id: justoneapi.x.douyin-get-video-detail-v2
+  example_response: examples/justoneapi.douyin-get-video-comment-v1.json
+- id: justoneapi.douyin-get-video-detail-v2
   capability: douyin.video.detail
-  platform: douyin
   method: GET
   path: /api/douyin/get-video-detail/v2
   name: "Douyin video details by video id"
@@ -1063,10 +1037,9 @@ endpoints:
       videoId: '7633646113853104116'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-get-video-detail-v2.json
-- id: justoneapi.x.douyin-get-video-sub-comment-v1
+  example_response: examples/justoneapi.douyin-get-video-detail-v2.json
+- id: justoneapi.douyin-get-video-sub-comment-v1
   capability: douyin.comment.replies
-  platform: douyin
   method: GET
   path: /api/douyin/get-video-sub-comment/v1
   name: "Douyin comment replies by comment id"
@@ -1090,10 +1063,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-get-video-sub-comment-v1.json
-- id: justoneapi.x.douyin-hot-search-v1
+  example_response: examples/justoneapi.douyin-get-video-sub-comment-v1.json
+- id: justoneapi.douyin-hot-search-v1
   capability: douyin.search.videos
-  platform: douyin
   method: GET
   path: /api/douyin/hot-search/v1
   name: "Douyin trending content search with engagement filters"
@@ -1222,10 +1194,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-hot-search-v1.json
-- id: justoneapi.x.douyin-search-user-v2
+  example_response: examples/justoneapi.douyin-hot-search-v1.json
+- id: justoneapi.douyin-search-user-v2
   capability: douyin.search.users
-  platform: douyin
   method: GET
   path: /api/douyin/search-user/v2
   name: "Search Douyin users by keyword"
@@ -1257,10 +1228,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-search-user-v2.json
-- id: justoneapi.x.douyin-search-video-v4
+  example_response: examples/justoneapi.douyin-search-user-v2.json
+- id: justoneapi.douyin-search-video-v4
   capability: douyin.search.videos
-  platform: douyin
   method: GET
   path: /api/douyin/search-video/v4
   name: "Search Douyin videos by keyword"
@@ -1320,8 +1290,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-search-video-v4.json
-- id: justoneapi.x.douyin-share-url-transfer-v1
+  example_response: examples/justoneapi.douyin-search-video-v4.json
+- id: justoneapi.douyin-share-url-transfer-v1
   added: '2026-07-28'
   kind: utility
   platform: douyin
@@ -1341,9 +1311,8 @@ endpoints:
     queryParams:
       shareUrl: https://www.iesdouyin.com/share/challenge/1767587367821390/?u_code=-1&from_ssr=1
   unverified: needs a real short share link ('https://v.douyin.com/'); no such link appears in any verified response, so it cannot be generated from catalog data
-- id: justoneapi.x.douyin-ec-get-item-comments-v1
+- id: justoneapi.douyin-ec-get-item-comments-v1
   capability: douyin-shop.item.comments
-  platform: douyin-shop
   method: GET
   path: /api/douyin-ec/get-item-comments/v1
   name: "Douyin Shop product comments by item id"
@@ -1366,10 +1335,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-ec-get-item-comments-v1.json
-- id: justoneapi.x.douyin-ec-get-item-detail-v2
+  example_response: examples/justoneapi.douyin-ec-get-item-comments-v1.json
+- id: justoneapi.douyin-ec-get-item-detail-v2
   capability: douyin-shop.item.detail
-  platform: douyin-shop
   method: GET
   path: /api/douyin-ec/get-item-detail/v2
   name: "Douyin Shop product details by item id"
@@ -1387,10 +1355,9 @@ endpoints:
       itemId: '3833249427875823701'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-ec-get-item-detail-v2.json
-- id: justoneapi.x.douyin-ec-get-item-sku-info-v1
+  example_response: examples/justoneapi.douyin-ec-get-item-detail-v2.json
+- id: justoneapi.douyin-ec-get-item-sku-info-v1
   capability: douyin-shop.item.skus
-  platform: douyin-shop
   method: GET
   path: /api/douyin-ec/get-item-sku-info/v1
   name: "Douyin Shop product SKUs by item id"
@@ -1408,10 +1375,9 @@ endpoints:
       itemId: '3833249427875823701'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-ec-get-item-sku-info-v1.json
-- id: justoneapi.x.douyin-ec-get-shop-item-list-v1
+  example_response: examples/justoneapi.douyin-ec-get-item-sku-info-v1.json
+- id: justoneapi.douyin-ec-get-shop-item-list-v1
   capability: douyin-shop.shop.items
-  platform: douyin-shop
   method: GET
   path: /api/douyin-ec/get-shop-item-list/v1
   name: "Douyin Shop products by shop id"
@@ -1434,10 +1400,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-ec-get-shop-item-list-v1.json
-- id: justoneapi.x.douyin-ec-search-item-list-v1
+  example_response: examples/justoneapi.douyin-ec-get-shop-item-list-v1.json
+- id: justoneapi.douyin-ec-search-item-list-v1
   capability: douyin-shop.search.items
-  platform: douyin-shop
   method: GET
   path: /api/douyin-ec/search-item-list/v1
   name: "Search Douyin Shop products by keyword"
@@ -1470,10 +1435,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-ec-search-item-list-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-commerce-seed-base-info-v1
+  example_response: examples/justoneapi.douyin-ec-search-item-list-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-commerce-seed-base-info-v1
   capability: douyin-xingtu.creator.commerce_seeding
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_commerce_seed_base_info/v1
   name: "Xingtu creator commerce seeding baseline by creator id"
@@ -1505,10 +1469,9 @@ endpoints:
       range: DAY_90
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-commerce-seed-base-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-commerce-spread-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-commerce-seed-base-info-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-commerce-spread-info-v1
   capability: douyin-xingtu.creator.commerce_spread
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_commerce_spread_info/v1
   name: "Xingtu creator commerce spread info by creator id"
@@ -1531,10 +1494,9 @@ endpoints:
       oAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-commerce-spread-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-contract-base-info
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-commerce-spread-info-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-contract-base-info
   capability: douyin-xingtu.creator.contract_stats
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_contract_base_info
   name: "Xingtu creator contract baseline by creator id"
@@ -1564,10 +1526,9 @@ endpoints:
       range: '90'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-contract-base-info.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-homepage-videos-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-contract-base-info.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-homepage-videos-v1
   capability: douyin-xingtu.creator.videos
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_homepage_videos/v1
   name: "Xingtu creator homepage videos by creator id"
@@ -1622,10 +1583,9 @@ endpoints:
       endDate: '20260720'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-homepage-videos-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-live-statistics-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-homepage-videos-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-live-statistics-v1
   capability: douyin-xingtu.creator.live_stats
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_live_statistics/v1
   name: "Xingtu creator live-stream stats by creator id"
@@ -1675,10 +1635,9 @@ endpoints:
       flowType: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-live-statistics-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-live-watch-distribution-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-live-statistics-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-live-watch-distribution-v1
   capability: douyin-xingtu.creator.live_audience
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_live_watch_distribution/v1
   name: "Xingtu creator live watch distribution by creator id"
@@ -1715,10 +1674,9 @@ endpoints:
       liveType: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-live-watch-distribution-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-order-experience-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-live-watch-distribution-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-order-experience-v1
   capability: douyin-xingtu.creator.order_experience
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_order_experience/v1
   name: "Xingtu creator order experience by creator id"
@@ -1750,10 +1708,9 @@ endpoints:
       period: DAY_30
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-order-experience-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-side-base-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-order-experience-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-side-base-info-v1
   capability: douyin-xingtu.creator.profile
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_side_base_info/v1
   name: "Xingtu creator side-card baseline by creator id"
@@ -1776,10 +1733,9 @@ endpoints:
       oAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-side-base-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwaggregator-get-author-tags-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-side-base-info-v1.json
+- id: justoneapi.douyin-xingtu-gwaggregator-get-author-tags-v1
   capability: douyin-xingtu.creator.tags
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/aggregator/get_author_tags/v1
   name: "Xingtu creator tags by creator id"
@@ -1802,10 +1758,9 @@ endpoints:
       starAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwaggregator-get-author-tags-v1.json
-- id: justoneapi.x.douyin-xingtu-gwauthor-get-author-base-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwaggregator-get-author-tags-v1.json
+- id: justoneapi.douyin-xingtu-gwauthor-get-author-base-info-v1
   capability: douyin-xingtu.creator.profile
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/author/get_author_base_info/v1
   name: "Xingtu creator profile by creator id"
@@ -1839,10 +1794,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwauthor-get-author-base-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwauthor-get-author-marketing-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwauthor-get-author-base-info-v1.json
+- id: justoneapi.douyin-xingtu-gwauthor-get-author-marketing-info-v1
   capability: douyin-xingtu.creator.pricing
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/author/get_author_marketing_info/v1
   name: "Xingtu creator marketing info by creator id"
@@ -1876,10 +1830,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwauthor-get-author-marketing-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwauthor-get-author-platform-channel-info-v2-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwauthor-get-author-marketing-info-v1.json
+- id: justoneapi.douyin-xingtu-gwauthor-get-author-platform-channel-info-v2-v1
   capability: douyin-xingtu.creator.channel_stats
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/author/get_author_platform_channel_info_v2/v1
   name: "Xingtu creator channel info by creator id"
@@ -1913,10 +1866,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwauthor-get-author-platform-channel-info-v2-v1.json
-- id: justoneapi.x.douyin-xingtu-gwauthor-get-author-show-items-v2-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwauthor-get-author-platform-channel-info-v2-v1.json
+- id: justoneapi.douyin-xingtu-gwauthor-get-author-show-items-v2-v1
   capability: douyin-xingtu.creator.videos
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/author/get_author_show_items_v2/v1
   name: "Xingtu creator showcase items by creator id"
@@ -1965,10 +1917,9 @@ endpoints:
       flowType: EXCLUDE
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwauthor-get-author-show-items-v2-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-get-author-hot-comment-tokens-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwauthor-get-author-show-items-v2-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-get-author-hot-comment-tokens-v1
   capability: douyin-xingtu.creator.comment_keywords
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data/get_author_hot_comment_tokens/v1
   name: "Xingtu creator comment keyword analysis by creator id"
@@ -1991,10 +1942,9 @@ endpoints:
       oAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-get-author-hot-comment-tokens-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-audience-distribution-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-get-author-hot-comment-tokens-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-audience-distribution-v1
   capability: douyin-xingtu.creator.audience
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_audience_distribution/v1
   name: "Xingtu creator audience distribution by creator id"
@@ -2040,10 +1990,9 @@ endpoints:
       linkType: CONNECTED
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-audience-distribution-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-cp-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-audience-distribution-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-cp-info-v1
   capability: douyin-xingtu.creator.cost_performance
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_cp_info/v1
   name: "Xingtu creator cost-performance by creator id"
@@ -2077,10 +2026,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-cp-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-link-struct-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-cp-info-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-link-struct-v1
   capability: douyin-xingtu.creator.funnel
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_link_struct/v1
   name: "Xingtu creator link structure by creator id"
@@ -2114,10 +2062,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-link-struct-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-rec-videos-v2-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-link-struct-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-rec-videos-v2-v1
   capability: douyin-xingtu.creator.videos
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_rec_videos_v2/v1
   name: "Xingtu creator recommended videos by creator id"
@@ -2151,10 +2098,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-rec-videos-v2-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-touch-distribution-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-rec-videos-v2-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-touch-distribution-v1
   capability: douyin-xingtu.creator.touchpoints
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_touch_distribution/v1
   name: "Xingtu creator touchpoint distribution by creator id"
@@ -2188,10 +2134,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-touch-distribution-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-touch-distribution-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-author-video-distribution-v1
   capability: douyin-xingtu.creator.video_distribution
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/author_video_distribution/v1
   name: "Xingtu creator video distribution by creator id"
@@ -2225,8 +2170,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-author-video-distribution-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-check-author-display-v1
+  people_data: false
   platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/check_author_display/v1
@@ -2261,10 +2207,9 @@ endpoints:
       platform: SHORT_VIDEO
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-check-author-display-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-convert-ability-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-check-author-display-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-convert-ability-v1
   capability: douyin-xingtu.creator.conversion
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_convert_ability/v1
   name: "Xingtu creator conversion analysis by creator id"
@@ -2307,10 +2252,9 @@ endpoints:
       range: DAY_30
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-convert-ability-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-convert-videos-or-products-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-convert-ability-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-convert-videos-or-products-v1
   capability: douyin-xingtu.creator.conversion_items
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_convert_videos_or_products/v1
   name: "Xingtu creator conversion videos or products by creator id"
@@ -2413,10 +2357,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-convert-videos-or-products-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-daily-fans-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-convert-videos-or-products-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-daily-fans-v1
   capability: douyin-xingtu.creator.follower_trend
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_daily_fans/v1
   name: "Xingtu creator daily follower trend by creator id"
@@ -2449,10 +2392,9 @@ endpoints:
       endDate: '2026-07-20'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-daily-fans-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-fans-distribution-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-daily-fans-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-fans-distribution-v1
   capability: douyin-xingtu.creator.audience
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_fans_distribution/v1
   name: "Xingtu creator follower distribution by creator id"
@@ -2484,10 +2426,9 @@ endpoints:
       authorType: FAN
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-fans-distribution-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-link-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-fans-distribution-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-link-info-v1
   capability: douyin-xingtu.creator.funnel
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_link_info/v1
   name: "Xingtu creator link metrics by creator id"
@@ -2566,10 +2507,9 @@ endpoints:
       industryTag: ALL
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-link-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-get-author-spread-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-link-info-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-get-author-spread-info-v1
   capability: douyin-xingtu.creator.spread
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/get_author_spread_info/v1
   name: "Xingtu creator spread metrics by creator id"
@@ -2631,10 +2571,10 @@ endpoints:
       flowType: EXCLUDE
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-get-author-spread-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-detail-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-get-author-spread-info-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-item-report-detail-v1
+  people_data: false
   capability: douyin-xingtu.video.report
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/item_report_detail/v1
   name: "Xingtu video report details by item id"
@@ -2657,10 +2597,9 @@ endpoints:
       itemId: '7627181871163557497'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-item-report-detail-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-th-analysis-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-item-report-detail-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-item-report-th-analysis-v1
   capability: douyin-xingtu.video.report
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/item_report_th_analysis/v1
   name: "Xingtu video report analysis by item id"
@@ -2683,10 +2622,9 @@ endpoints:
       itemId: '7627181871163557497'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-item-report-th-analysis-v1.json
-- id: justoneapi.x.douyin-xingtu-gwdata-sp-item-report-trend-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-item-report-th-analysis-v1.json
+- id: justoneapi.douyin-xingtu-gwdata-sp-item-report-trend-v1
   capability: douyin-xingtu.video.report
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/data_sp/item_report_trend/v1
   name: "Xingtu video report trend by item id"
@@ -2709,10 +2647,9 @@ endpoints:
       itemId: '7627181871163557497'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwdata-sp-item-report-trend-v1.json
-- id: justoneapi.x.douyin-xingtu-gwgauthor-author-get-business-card-info-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwdata-sp-item-report-trend-v1.json
+- id: justoneapi.douyin-xingtu-gwgauthor-author-get-business-card-info-v1
   capability: douyin-xingtu.creator.profile
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/gauthor/author_get_business_card_info/v1
   name: "Xingtu creator business card by creator id"
@@ -2735,10 +2672,9 @@ endpoints:
       oAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwgauthor-author-get-business-card-info-v1.json
-- id: justoneapi.x.douyin-xingtu-gwgauthor-get-author-content-hot-keywords-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwgauthor-author-get-business-card-info-v1.json
+- id: justoneapi.douyin-xingtu-gwgauthor-get-author-content-hot-keywords-v1
   capability: douyin-xingtu.creator.content_keywords
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/gauthor/get_author_content_hot_keywords/v1
   name: "Xingtu creator content keyword analysis by creator id"
@@ -2761,10 +2697,9 @@ endpoints:
       oAuthorId: '6930060811712856071'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwgauthor-get-author-content-hot-keywords-v1.json
-- id: justoneapi.x.douyin-xingtu-gwgsearch-search-for-author-square-v1
+  example_response: examples/justoneapi.douyin-xingtu-gwgauthor-get-author-content-hot-keywords-v1.json
+- id: justoneapi.douyin-xingtu-gwgsearch-search-for-author-square-v1
   capability: douyin-xingtu.search.creators
-  platform: douyin-xingtu
   method: GET
   path: /api/douyin-xingtu/gw/api/gsearch/search_for_author_square/v1
   name: "Search Xingtu creators by keyword, audience, and pricing"
@@ -2959,11 +2894,10 @@ endpoints:
       isSuperstar: 'False'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.douyin-xingtu-gwgsearch-search-for-author-square-v1.json
+  example_response: examples/justoneapi.douyin-xingtu-gwgsearch-search-for-author-square-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.facebook-get-post-comments-v1
+- id: justoneapi.facebook-get-post-comments-v1
   capability: facebook.post.comments
-  platform: facebook
   method: GET
   path: /api/facebook/get-post-comments/v1
   name: "Facebook post comments by post id"
@@ -2988,10 +2922,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.facebook-get-post-comments-v1.json
-- id: justoneapi.x.facebook-get-profile-id-v1
+  example_response: examples/justoneapi.facebook-get-post-comments-v1.json
+- id: justoneapi.facebook-get-profile-id-v1
   kind: utility
-  platform: facebook
   method: GET
   path: /api/facebook/get-profile-id/v1
   name: "Resolve a Facebook profile URL to its profile id"
@@ -3009,12 +2942,11 @@ endpoints:
       url: zuck
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.facebook-get-profile-id-v1.json
+  example_response: examples/justoneapi.facebook-get-profile-id-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
   capability: facebook.user.profile.id.resolve
-- id: justoneapi.x.facebook-get-profile-posts-v1
+- id: justoneapi.facebook-get-profile-posts-v1
   capability: facebook.user.posts
-  platform: facebook
   method: GET
   path: /api/facebook/get-profile-posts/v1
   name: "Facebook profile posts by profile id"
@@ -3039,10 +2971,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.facebook-get-profile-posts-v1.json
-- id: justoneapi.x.facebook-search-post-v1
+  example_response: examples/justoneapi.facebook-get-profile-posts-v1.json
+- id: justoneapi.facebook-search-post-v1
   capability: facebook.search.posts
-  platform: facebook
   method: GET
   path: /api/facebook/search-post/v1
   name: "Search public Facebook posts by keyword"
@@ -3074,10 +3005,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.facebook-search-post-v1.json
-- id: justoneapi.x.imdb-news-by-category-query-v1
+  example_response: examples/justoneapi.facebook-search-post-v1.json
+- id: justoneapi.imdb-news-by-category-query-v1
   capability: imdb.news.list
-  platform: imdb
   method: GET
   path: /api/imdb/news-by-category-query/v1
   name: "IMDb news by category (top, movie, TV, celebrity)"
@@ -3122,10 +3052,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-news-by-category-query-v1.json
-- id: justoneapi.x.imdb-streaming-picks-query-v1
+  example_response: examples/justoneapi.imdb-news-by-category-query-v1.json
+- id: justoneapi.imdb-streaming-picks-query-v1
   capability: imdb.streaming.picks
-  platform: imdb
   method: GET
   path: /api/imdb/streaming-picks-query/v1
   name: "IMDb streaming picks for Prime Video"
@@ -3160,10 +3089,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-streaming-picks-query-v1.json
-- id: justoneapi.x.imdb-title-awards-summary-query-v1
+  example_response: examples/justoneapi.imdb-streaming-picks-query-v1.json
+- id: justoneapi.imdb-title-awards-summary-query-v1
   capability: imdb.title.awards
-  platform: imdb
   method: GET
   path: /api/imdb/title-awards-summary-query/v1
   name: "IMDb title awards summary by title id"
@@ -3203,10 +3131,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-awards-summary-query-v1.json
-- id: justoneapi.x.imdb-title-base-query-v1
+  example_response: examples/justoneapi.imdb-title-awards-summary-query-v1.json
+- id: justoneapi.imdb-title-base-query-v1
   capability: imdb.title.detail
-  platform: imdb
   method: GET
   path: /api/imdb/title-base-query/v1
   name: "IMDb title base info by title id"
@@ -3246,10 +3173,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-base-query-v1.json
-- id: justoneapi.x.imdb-title-box-office-summary-v1
+  example_response: examples/justoneapi.imdb-title-base-query-v1.json
+- id: justoneapi.imdb-title-box-office-summary-v1
   capability: imdb.title.box_office
-  platform: imdb
   method: GET
   path: /api/imdb/title-box-office-summary/v1
   name: "IMDb title box office summary by title id"
@@ -3289,10 +3215,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-box-office-summary-v1.json
-- id: justoneapi.x.imdb-title-chart-rankings-v1
+  example_response: examples/justoneapi.imdb-title-box-office-summary-v1.json
+- id: justoneapi.imdb-title-chart-rankings-v1
   capability: imdb.charts.top_titles
-  platform: imdb
   method: GET
   path: /api/imdb/title-chart-rankings/v1
   name: "IMDb Top 250 movie or TV chart by ranking type"
@@ -3335,8 +3260,8 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-chart-rankings-v1.json
-- id: justoneapi.x.imdb-title-contribution-questions-v1
+  example_response: examples/justoneapi.imdb-title-chart-rankings-v1.json
+- id: justoneapi.imdb-title-contribution-questions-v1
   platform: imdb
   method: GET
   path: /api/imdb/title-contribution-questions/v1
@@ -3377,8 +3302,8 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-contribution-questions-v1.json
-- id: justoneapi.x.imdb-title-countries-of-origin-v1
+  example_response: examples/justoneapi.imdb-title-contribution-questions-v1.json
+- id: justoneapi.imdb-title-countries-of-origin-v1
   platform: imdb
   method: GET
   path: /api/imdb/title-countries-of-origin/v1
@@ -3419,10 +3344,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-countries-of-origin-v1.json
-- id: justoneapi.x.imdb-title-critics-review-summary-query-v1
+  example_response: examples/justoneapi.imdb-title-countries-of-origin-v1.json
+- id: justoneapi.imdb-title-critics-review-summary-query-v1
   capability: imdb.title.critic_reviews
-  platform: imdb
   method: GET
   path: /api/imdb/title-critics-review-summary-query/v1
   name: "IMDb title critics review summary by title id"
@@ -3462,10 +3386,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-critics-review-summary-query-v1.json
-- id: justoneapi.x.imdb-title-details-query-v1
+  example_response: examples/justoneapi.imdb-title-critics-review-summary-query-v1.json
+- id: justoneapi.imdb-title-details-query-v1
   capability: imdb.title.detail
-  platform: imdb
   method: GET
   path: /api/imdb/title-details-query/v1
   name: "IMDb title details by title id"
@@ -3505,10 +3428,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-details-query-v1.json
-- id: justoneapi.x.imdb-title-did-you-know-query-v1
+  example_response: examples/justoneapi.imdb-title-details-query-v1.json
+- id: justoneapi.imdb-title-did-you-know-query-v1
   capability: imdb.title.trivia
-  platform: imdb
   method: GET
   path: /api/imdb/title-did-you-know-query/v1
   name: "IMDb title Did You Know info by title id"
@@ -3548,10 +3470,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-did-you-know-query-v1.json
-- id: justoneapi.x.imdb-title-extended-details-query-v1
+  example_response: examples/justoneapi.imdb-title-did-you-know-query-v1.json
+- id: justoneapi.imdb-title-extended-details-query-v1
   capability: imdb.title.detail
-  platform: imdb
   method: GET
   path: /api/imdb/title-extended-details-query/v1
   name: "IMDb title extended details by title id"
@@ -3591,10 +3512,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-extended-details-query-v1.json
-- id: justoneapi.x.imdb-title-more-like-this-query-v1
+  example_response: examples/justoneapi.imdb-title-extended-details-query-v1.json
+- id: justoneapi.imdb-title-more-like-this-query-v1
   capability: imdb.title.similar
-  platform: imdb
   method: GET
   path: /api/imdb/title-more-like-this-query/v1
   name: "IMDb similar titles by title id"
@@ -3634,10 +3554,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-more-like-this-query-v1.json
-- id: justoneapi.x.imdb-title-plot-query-v1
+  example_response: examples/justoneapi.imdb-title-more-like-this-query-v1.json
+- id: justoneapi.imdb-title-plot-query-v1
   capability: imdb.title.plot
-  platform: imdb
   method: GET
   path: /api/imdb/title-plot-query/v1
   name: "IMDb title plot by title id"
@@ -3677,10 +3596,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-plot-query-v1.json
-- id: justoneapi.x.imdb-title-redux-overview-query-v1
+  example_response: examples/justoneapi.imdb-title-plot-query-v1.json
+- id: justoneapi.imdb-title-redux-overview-query-v1
   capability: imdb.title.detail
-  platform: imdb
   method: GET
   path: /api/imdb/title-redux-overview-query/v1
   name: "IMDb title Redux overview by title id"
@@ -3720,10 +3638,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-redux-overview-query-v1.json
-- id: justoneapi.x.imdb-title-release-expectation-query-v1
+  example_response: examples/justoneapi.imdb-title-redux-overview-query-v1.json
+- id: justoneapi.imdb-title-release-expectation-query-v1
   capability: imdb.title.anticipation
-  platform: imdb
   method: GET
   path: /api/imdb/title-release-expectation-query/v1
   name: "IMDb title release expectation by title id"
@@ -3763,10 +3680,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-release-expectation-query-v1.json
-- id: justoneapi.x.imdb-title-top-cast-and-crew-v1
+  example_response: examples/justoneapi.imdb-title-release-expectation-query-v1.json
+- id: justoneapi.imdb-title-top-cast-and-crew-v1
   capability: imdb.title.cast
-  platform: imdb
   method: GET
   path: /api/imdb/title-top-cast-and-crew/v1
   name: "IMDb title top cast and crew by title id"
@@ -3806,10 +3722,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-top-cast-and-crew-v1.json
-- id: justoneapi.x.imdb-title-user-reviews-summary-query-v1
+  example_response: examples/justoneapi.imdb-title-top-cast-and-crew-v1.json
+- id: justoneapi.imdb-title-user-reviews-summary-query-v1
   capability: imdb.title.user_reviews
-  platform: imdb
   method: GET
   path: /api/imdb/title-user-reviews-summary-query/v1
   name: "IMDb title user reviews summary by title id"
@@ -3849,10 +3764,9 @@ endpoints:
       languageCountry: en_US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.imdb-title-user-reviews-summary-query-v1.json
-- id: justoneapi.x.instagram-get-comment-replies-v1
+  example_response: examples/justoneapi.imdb-title-user-reviews-summary-query-v1.json
+- id: justoneapi.instagram-get-comment-replies-v1
   capability: instagram.comment.replies
-  platform: instagram
   method: GET
   path: /api/instagram/get-comment-replies/v1
   name: "Instagram comment replies by media and comment id"
@@ -3880,10 +3794,9 @@ endpoints:
       commentId: '25025320'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-get-comment-replies-v1.json
-- id: justoneapi.x.instagram-get-post-comments-v1
+  example_response: examples/justoneapi.instagram-get-comment-replies-v1.json
+- id: justoneapi.instagram-get-post-comments-v1
   capability: instagram.post.comments
-  platform: instagram
   method: GET
   path: /api/instagram/get-post-comments/v1
   name: "Instagram post comments by shortcode"
@@ -3916,10 +3829,9 @@ endpoints:
       sortOrder: newest
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-get-post-comments-v1.json
-- id: justoneapi.x.instagram-get-post-detail-v1
+  example_response: examples/justoneapi.instagram-get-post-comments-v1.json
+- id: justoneapi.instagram-get-post-detail-v1
   capability: instagram.post.detail
-  platform: instagram
   method: GET
   path: /api/instagram/get-post-detail/v1
   name: "Instagram post details by shortcode"
@@ -3938,10 +3850,9 @@ endpoints:
       code: DX66rPHpvn_
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-get-post-detail-v1.json
-- id: justoneapi.x.instagram-get-user-detail-v1
+  example_response: examples/justoneapi.instagram-get-post-detail-v1.json
+- id: justoneapi.instagram-get-user-detail-v1
   capability: instagram.user.profile
-  platform: instagram
   method: GET
   path: /api/instagram/get-user-detail/v1
   name: "Instagram user profile by username"
@@ -3959,10 +3870,9 @@ endpoints:
       username: instagram
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-get-user-detail-v1.json
-- id: justoneapi.x.instagram-search-hashtag-posts-v1
+  example_response: examples/justoneapi.instagram-get-user-detail-v1.json
+- id: justoneapi.instagram-search-hashtag-posts-v1
   capability: instagram.hashtag.posts
-  platform: instagram
   method: GET
   path: /api/instagram/search-hashtag-posts/v1
   name: "Search Instagram posts by hashtag"
@@ -3987,10 +3897,9 @@ endpoints:
       endCursor: QVFETmQ1WUJNcW1MZXRPX1BXOFV6ckVTUFhlN3ZZazljdy1QT0tvei1aUjd2NmtKdk5MeEROdjFVVGt1NU1yQkthQW1HOWU2RVNMc3A1cTFRRTdWT0JhbA==
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-search-hashtag-posts-v1.json
-- id: justoneapi.x.instagram-search-reels-v1
+  example_response: examples/justoneapi.instagram-search-hashtag-posts-v1.json
+- id: justoneapi.instagram-search-reels-v1
   capability: instagram.search.reels
-  platform: instagram
   method: GET
   path: /api/instagram/search-reels/v1
   name: "Search Instagram Reels by keyword or hashtag"
@@ -4014,10 +3923,9 @@ endpoints:
       keyword: coffee
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.instagram-search-reels-v1.json
-- id: justoneapi.x.jd-get-item-comments-v1
+  example_response: examples/justoneapi.instagram-search-reels-v1.json
+- id: justoneapi.jd-get-item-comments-v1
   capability: jd.item.comments
-  platform: jd
   method: GET
   path: /api/jd/get-item-comments/v1
   name: "JD.com product comments by item id"
@@ -4040,10 +3948,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-get-item-comments-v1.json
-- id: justoneapi.x.jd-get-item-comments-v2
+  example_response: examples/justoneapi.jd-get-item-comments-v1.json
+- id: justoneapi.jd-get-item-comments-v2
   capability: jd.item.comments
-  platform: jd
   method: GET
   path: /api/jd/get-item-comments/v2
   name: "JD.com SKU-level product comments by item id"
@@ -4071,10 +3978,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-get-item-comments-v2.json
-- id: justoneapi.x.jd-get-item-detail-v1
+  example_response: examples/justoneapi.jd-get-item-comments-v2.json
+- id: justoneapi.jd-get-item-detail-v1
   capability: jd.item.detail
-  platform: jd
   method: GET
   path: /api/jd/get-item-detail/v1
   name: "JD.com product details by item id"
@@ -4092,9 +3998,12 @@ endpoints:
       itemId: '10160545687002'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-get-item-detail-v1.json
+  example_response: examples/justoneapi.jd-get-item-detail-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.jd-get-item-detail-v2
+- id: justoneapi.jd-get-item-detail-v2
+  status: retired
+  status_note: "Just One API offers this version only in its own dashboard, so an API call never returns a product."
+  superseded_by: justoneapi.jd-get-item-detail-v3
   provenance: null
   platform: jd
   method: GET
@@ -4113,8 +4022,8 @@ endpoints:
       itemId: '10160545687002'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-get-item-detail-v2.json
-- id: justoneapi.x.jd-get-item-detail-v3
+  example_response: examples/justoneapi.jd-get-item-detail-v2.json
+- id: justoneapi.jd-get-item-detail-v3
   added: '2026-07-28'
   platform: jd
   method: GET
@@ -4138,9 +4047,8 @@ endpoints:
     queryParams:
       itemId: '10160545687002'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.jd-get-item-price-v1
+- id: justoneapi.jd-get-item-price-v1
   capability: jd.item.price
-  platform: jd
   method: GET
   path: /api/jd/get-item-price/v1
   name: "JD.com current product price by item id"
@@ -4163,8 +4071,8 @@ endpoints:
       itemId: '10160545687002'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-get-item-price-v1.json
-- id: justoneapi.x.jd-get-shop-item-list-v1
+  example_response: examples/justoneapi.jd-get-item-price-v1.json
+- id: justoneapi.jd-get-shop-item-list-v1
   added: '2026-07-28'
   platform: jd
   method: GET
@@ -4188,9 +4096,8 @@ endpoints:
       shopId: '19314260'
       page: '1'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.jd-search-item-list-v1
+- id: justoneapi.jd-search-item-list-v1
   capability: jd.search.items
-  platform: jd
   method: GET
   path: /api/jd/search-item-list/v1
   name: "Search JD.com products by keyword"
@@ -4218,10 +4125,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-search-item-list-v1.json
-- id: justoneapi.x.jd-search-item-list-v2
+  example_response: examples/justoneapi.jd-search-item-list-v1.json
+- id: justoneapi.jd-search-item-list-v2
   capability: jd.search.items
-  platform: jd
   method: GET
   path: /api/jd/search-item-list/v2
   name: "Search JD.com products by keyword, sorted by sales"
@@ -4244,10 +4150,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.jd-search-item-list-v2.json
-- id: justoneapi.x.kuaishou-get-user-detail-v1
+  example_response: examples/justoneapi.jd-search-item-list-v2.json
+- id: justoneapi.kuaishou-get-user-detail-v1
   capability: kuaishou.user.profile
-  platform: kuaishou
   method: GET
   path: /api/kuaishou/get-user-detail/v1
   name: "Kuaishou user profile by user id"
@@ -4265,8 +4170,9 @@ endpoints:
       userId: '1159110565'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.kuaishou-get-user-detail-v1.json
-- id: justoneapi.x.kuaishou-get-user-video-list-v2
+  example_response: examples/justoneapi.kuaishou-get-user-detail-v1.json
+- id: justoneapi.kuaishou-get-user-video-list-v2
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4289,7 +4195,8 @@ endpoints:
     queryParams:
       userId: '1159110565'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.kuaishou-get-video-comment-v1
+- id: justoneapi.kuaishou-get-video-comment-v1
+  people_data: false
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4312,7 +4219,7 @@ endpoints:
     queryParams:
       videoId: f9f22290943925f9
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.kuaishou-get-video-detail-v2
+- id: justoneapi.kuaishou-get-video-detail-v2
   added: '2026-07-28'
   platform: kuaishou
   method: GET
@@ -4331,9 +4238,8 @@ endpoints:
     queryParams:
       videoId: f9f22290943925f9
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.kuaishou-search-user-v2
+- id: justoneapi.kuaishou-search-user-v2
   capability: kuaishou.search.users
-  platform: kuaishou
   method: GET
   path: /api/kuaishou/search-user/v2
   name: "Search Kuaishou users by keyword"
@@ -4357,10 +4263,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.kuaishou-search-user-v2.json
-- id: justoneapi.x.kuaishou-search-video-v1
+  example_response: examples/justoneapi.kuaishou-search-user-v2.json
+- id: justoneapi.kuaishou-search-video-v1
   capability: kuaishou.search.videos
-  platform: kuaishou
   method: GET
   path: /api/kuaishou/search-video/v1
   name: "Search Kuaishou videos by keyword, cursor paginated"
@@ -4383,10 +4288,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.kuaishou-search-video-v1.json
-- id: justoneapi.x.kuaishou-search-video-v2
+  example_response: examples/justoneapi.kuaishou-search-video-v1.json
+- id: justoneapi.kuaishou-search-video-v2
   capability: kuaishou.search.videos
-  platform: kuaishou
   method: GET
   path: /api/kuaishou/search-video/v2
   name: "Search Kuaishou videos by keyword, page paginated"
@@ -4410,8 +4314,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.kuaishou-search-video-v2.json
-- id: justoneapi.x.kuaishou-share-url-transfer-v1
+  example_response: examples/justoneapi.kuaishou-search-video-v2.json
+- id: justoneapi.kuaishou-share-url-transfer-v1
   added: '2026-07-28'
   kind: utility
   platform: kuaishou
@@ -4431,9 +4335,10 @@ endpoints:
     queryParams:
       shareUrl: https://p66-pro.a.yximgs.com/uhead/AB/2018/12/06/22/BMjAxODEyMDYyMjE2MjhfMTE1OTExMDU2NV8yX2hkNTI2XzE0OA==_s.jpg
   unverified: needs a real short share link ('https://v.kuaishou.com/'); no such link appears in any verified response, so it cannot be generated from catalog data
-- id: justoneapi.x.linkedin-get-company-employees-v1
+- id: justoneapi.linkedin-get-company-employees-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.company.people
-  platform: linkedin
   method: GET
   path: /api/linkedin/get-company-employees/v1
   name: "LinkedIn company employees by company id"
@@ -4457,10 +4362,11 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.linkedin-get-company-employees-v1.json
-- id: justoneapi.x.linkedin-get-post-comments-v1
+  example_response: examples/justoneapi.linkedin-get-company-employees-v1.json
+- id: justoneapi.linkedin-get-post-comments-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.post.comments
-  platform: linkedin
   method: GET
   path: /api/linkedin/get-post-comments/v1
   name: "LinkedIn post comments by post id"
@@ -4499,10 +4405,11 @@ endpoints:
       postType: activity
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.linkedin-get-post-comments-v1.json
-- id: justoneapi.x.linkedin-get-post-reactions-v1
+  example_response: examples/justoneapi.linkedin-get-post-comments-v1.json
+- id: justoneapi.linkedin-get-post-reactions-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.post.reactions
-  platform: linkedin
   method: GET
   path: /api/linkedin/get-post-reactions/v1
   name: "LinkedIn post reactions by post id"
@@ -4534,10 +4441,9 @@ endpoints:
       type: all
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.linkedin-get-post-reactions-v1.json
-- id: justoneapi.x.linkedin-get-user-detail-v1
+  example_response: examples/justoneapi.linkedin-get-post-reactions-v1.json
+- id: justoneapi.linkedin-get-user-detail-v1
   capability: linkedin.user.profile
-  platform: linkedin
   method: GET
   path: /api/linkedin/get-user-detail/v1
   name: "LinkedIn user profile by username — name, headline"
@@ -4556,10 +4462,11 @@ endpoints:
       username: williamhgates
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.linkedin-get-user-detail-v1.json
-- id: justoneapi.x.linkedin-get-user-posts-v1
+  example_response: examples/justoneapi.linkedin-get-user-detail-v1.json
+- id: justoneapi.linkedin-get-user-posts-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   capability: linkedin.user.posts
-  platform: linkedin
   method: GET
   path: /api/linkedin/get-user-posts/v1
   name: "LinkedIn user posts by user URN"
@@ -4588,11 +4495,12 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.linkedin-get-user-posts-v1.json
-- id: justoneapi.x.linkedin-search-user-v1
+  example_response: examples/justoneapi.linkedin-get-user-posts-v1.json
+- id: justoneapi.linkedin-search-user-v1
+  status: retired
+  status_note: "Just One API withdrew this LinkedIn route: its docs say the capability is no longer available."
   added: '2026-07-28'
   capability: linkedin.search.people
-  platform: linkedin
   method: GET
   path: /api/linkedin/search-user/v1
   name: "Search LinkedIn people by name, title, or company"
@@ -4668,9 +4576,8 @@ endpoints:
       title: Senior Technical Recruiter
       page: '1'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-detail-v1
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-detail-v1
   capability: qq-huxuan.channels_creator.profile
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/finder_publisher/detail/v1
   name: "Huxuan Video Account creator details by app id"
@@ -4688,10 +4595,9 @@ endpoints:
       appId: sphOYonNCbiS1i8
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-detail-v1.json
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-get-finder-video-show-v1
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-detail-v1.json
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-get-finder-video-show-v1
   capability: qq-huxuan.channels_creator.videos
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/finder_publisher/get_finder_video_show/v1
   name: "Huxuan Video Account creator videos by app id and dates"
@@ -4736,10 +4642,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-get-finder-video-show-v1.json
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-search-v1
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-get-finder-video-show-v1.json
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-search-v1
   capability: qq-huxuan.channels_creator.search
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/finder_publisher/search/v1
   name: "Search Huxuan Video Account creators by nickname"
@@ -4764,11 +4669,10 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-finder-publisher-search-v1.json
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-finder-publisher-search-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-detail-v1
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-detail-v1
   capability: qq-huxuan.mp_creator.profile
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/mp_publisher/detail/v1
   name: "Huxuan Official Account creator details by app id"
@@ -4786,10 +4690,9 @@ endpoints:
       appId: sphOYonNCbiS1i8
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-detail-v1.json
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-get-user-articles-v1
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-detail-v1.json
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-get-user-articles-v1
   capability: qq-huxuan.mp_creator.articles
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/mp_publisher/get_user_articles/v1
   name: "Huxuan Official Account articles by app id and dates"
@@ -4838,10 +4741,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-get-user-articles-v1.json
-- id: justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-search-v1
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-get-user-articles-v1.json
+- id: justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-search-v1
   capability: qq-huxuan.mp_creator.search
-  platform: qq-huxuan
   method: GET
   path: /api/qq-huxuan/cgi-bin/advertiser/mp_publisher/search/v1
   name: "Search Huxuan Official Account creators by nickname"
@@ -4866,11 +4768,10 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.qq-huxuan-cgi-bin-advertiser-mp-publisher-search-v1.json
+  example_response: examples/justoneapi.qq-huxuan-cgi-bin-advertiser-mp-publisher-search-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.reddit-get-post-comments-v1
+- id: justoneapi.reddit-get-post-comments-v1
   capability: reddit.post.comments
-  platform: reddit
   method: GET
   path: /api/reddit/get-post-comments/v1
   name: "Reddit post comments by post id"
@@ -4894,11 +4795,10 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.reddit-get-post-comments-v1.json
+  example_response: examples/justoneapi.reddit-get-post-comments-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.reddit-get-post-detail-v1
+- id: justoneapi.reddit-get-post-detail-v1
   capability: reddit.post.detail
-  platform: reddit
   method: GET
   path: /api/reddit/get-post-detail/v1
   name: "Reddit post details by post id"
@@ -4917,10 +4817,9 @@ endpoints:
       postId: post_sort
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.reddit-get-post-detail-v1.json
-- id: justoneapi.x.reddit-search-v1
+  example_response: examples/justoneapi.reddit-get-post-detail-v1.json
+- id: justoneapi.reddit-search-v1
   capability: reddit.search.posts
-  platform: reddit
   method: GET
   path: /api/reddit/search/v1
   name: "Search Reddit posts by keyword"
@@ -4943,8 +4842,8 @@ endpoints:
       keyword: python
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.reddit-search-v1.json
-- id: justoneapi.x.taobao-get-item-comment-v3
+  example_response: examples/justoneapi.reddit-search-v1.json
+- id: justoneapi.taobao-get-item-comment-v3
   platform: taobao
   method: GET
   path: /api/taobao/get-item-comment/v3
@@ -4992,10 +4891,9 @@ endpoints:
       content: SHOW_DEFAULT_POSITIVE_REVIEWS
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-comment-v3.json
-- id: justoneapi.x.taobao-get-item-detail-v1
+  example_response: examples/justoneapi.taobao-get-item-comment-v3.json
+- id: justoneapi.taobao-get-item-detail-v1
   capability: taobao.item.detail
-  platform: taobao
   method: GET
   path: /api/taobao/get-item-detail/v1
   name: "Taobao and Tmall product details by item id"
@@ -5018,11 +4916,10 @@ endpoints:
       itemId: '522900342691'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-detail-v1.json
+  example_response: examples/justoneapi.taobao-get-item-detail-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.taobao-get-item-detail-v2
+- id: justoneapi.taobao-get-item-detail-v2
   capability: taobao.item.detail
-  platform: taobao
   method: GET
   path: /api/taobao/get-item-detail/v2
   name: "Taobao and Tmall product details by item id (async task)"
@@ -5040,10 +4937,9 @@ endpoints:
       itemId: '522900342691'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-detail-v2.json
-- id: justoneapi.x.taobao-get-item-detail-v4
+  example_response: examples/justoneapi.taobao-get-item-detail-v2.json
+- id: justoneapi.taobao-get-item-detail-v4
   capability: taobao.item.detail
-  platform: taobao
   method: GET
   path: /api/taobao/get-item-detail/v4
   name: "Taobao and Tmall product details by item id"
@@ -5066,10 +4962,9 @@ endpoints:
       itemId: '522900342691'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-detail-v4.json
-- id: justoneapi.x.taobao-get-item-detail-v5
+  example_response: examples/justoneapi.taobao-get-item-detail-v4.json
+- id: justoneapi.taobao-get-item-detail-v5
   capability: taobao.item.detail
-  platform: taobao
   method: GET
   path: /api/taobao/get-item-detail/v5
   name: "Taobao and Tmall product details by item id"
@@ -5092,10 +4987,9 @@ endpoints:
       itemId: '522900342691'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-detail-v5.json
-- id: justoneapi.x.taobao-get-item-detail-v9
+  example_response: examples/justoneapi.taobao-get-item-detail-v5.json
+- id: justoneapi.taobao-get-item-detail-v9
   capability: taobao.item.detail
-  platform: taobao
   method: GET
   path: /api/taobao/get-item-detail/v9
   name: "Taobao and Tmall product details by item id"
@@ -5118,8 +5012,8 @@ endpoints:
       itemId: '522900342691'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-item-detail-v9.json
-- id: justoneapi.x.taobao-get-item-sale-v1
+  example_response: examples/justoneapi.taobao-get-item-detail-v9.json
+- id: justoneapi.taobao-get-item-sale-v1
   added: '2026-07-28'
   platform: taobao
   method: GET
@@ -5147,9 +5041,8 @@ endpoints:
     queryParams:
       itemId: '522900342691'
   unverified: provider answers code 600 NO PERMISSION — this API is not enabled for the account used on 2026-07-28
-- id: justoneapi.x.taobao-get-shop-item-list-v1
+- id: justoneapi.taobao-get-shop-item-list-v1
   capability: taobao.shop.items
-  platform: taobao
   method: GET
   path: /api/taobao/get-shop-item-list/v1
   name: "Taobao and Tmall shop products by seller id"
@@ -5187,10 +5080,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-shop-item-list-v1.json
-- id: justoneapi.x.taobao-get-shop-item-list-v2
+  example_response: examples/justoneapi.taobao-get-shop-item-list-v1.json
+- id: justoneapi.taobao-get-shop-item-list-v2
   capability: taobao.shop.items
-  platform: taobao
   method: GET
   path: /api/taobao/get-shop-item-list/v2
   name: "Taobao and Tmall shop products by seller and shop id"
@@ -5236,8 +5128,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-shop-item-list-v2.json
-- id: justoneapi.x.taobao-get-shop-item-list-v4
+  example_response: examples/justoneapi.taobao-get-shop-item-list-v2.json
+- id: justoneapi.taobao-get-shop-item-list-v4
   added: '2026-07-28'
   platform: taobao
   method: GET
@@ -5267,9 +5159,8 @@ endpoints:
       sellerId: RAzN8HWY2ruxUBJAW5nYZHzziZqKa8gQcKHogeX1kbbXJCYFU9q
       page: '1'
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
-- id: justoneapi.x.taobao-get-social-feed-v1
+- id: justoneapi.taobao-get-social-feed-v1
   capability: taobao.item.feed
-  platform: taobao
   method: GET
   path: /api/taobao/get-social-feed/v1
   name: "Taobao product social feed by item id"
@@ -5298,10 +5189,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-get-social-feed-v1.json
-- id: justoneapi.x.taobao-search-item-list-v1
+  example_response: examples/justoneapi.taobao-get-social-feed-v1.json
+- id: justoneapi.taobao-search-item-list-v1
   capability: taobao.search.items
-  platform: taobao
   method: GET
   path: /api/taobao/search-item-list/v1
   name: "Search Taobao and Tmall products by keyword"
@@ -5355,10 +5245,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.taobao-search-item-list-v1.json
-- id: justoneapi.x.tiktok-get-post-sub-comment-v1
+  example_response: examples/justoneapi.taobao-search-item-list-v1.json
+- id: justoneapi.tiktok-get-post-sub-comment-v1
   capability: tiktok.comment.replies
-  platform: tiktok
   method: GET
   path: /api/tiktok/get-post-sub-comment/v1
   name: "TikTok comment replies by post and comment id"
@@ -5388,10 +5277,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.tiktok-get-post-sub-comment-v1.json
-- id: justoneapi.x.tiktok-search-user-v1
+  example_response: examples/justoneapi.tiktok-get-post-sub-comment-v1.json
+- id: justoneapi.tiktok-search-user-v1
   capability: tiktok.search.users
-  platform: tiktok
   method: GET
   path: /api/tiktok/search-user/v1
   name: "Search TikTok users by keyword"
@@ -5421,10 +5309,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.tiktok-search-user-v1.json
-- id: justoneapi.x.tiktok-shop-get-product-detail-v1
+  example_response: examples/justoneapi.tiktok-search-user-v1.json
+- id: justoneapi.tiktok-shop-get-product-detail-v1
   capability: tiktok-shop.product.detail
-  platform: tiktok-shop
   method: GET
   path: /api/tiktok-shop/get-product-detail/v1
   name: "TikTok Shop product details by product id"
@@ -5458,10 +5345,9 @@ endpoints:
       region: US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.tiktok-shop-get-product-detail-v1.json
-- id: justoneapi.x.tiktok-shop-search-products-v1
+  example_response: examples/justoneapi.tiktok-shop-get-product-detail-v1.json
+- id: justoneapi.tiktok-shop-search-products-v1
   capability: tiktok-shop.search.products
-  platform: tiktok-shop
   method: GET
   path: /api/tiktok-shop/search-products/v1
   name: "Search TikTok Shop products by keyword"
@@ -5505,8 +5391,8 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.tiktok-shop-search-products-v1.json
-- id: justoneapi.x.toutiao-get-article-detail-v1
+  example_response: examples/justoneapi.tiktok-shop-search-products-v1.json
+- id: justoneapi.toutiao-get-article-detail-v1
   added: '2026-07-28'
   platform: toutiao
   method: GET
@@ -5522,7 +5408,8 @@ endpoints:
         required: true
         note: The unique identifier of the Toutiao article.
   untestable: no test value for required param(s) id — none of the verified responses in this provider carries one
-- id: justoneapi.x.toutiao-get-user-detail-v1
+- id: justoneapi.toutiao-get-user-detail-v1
+  people_data: true
   added: '2026-07-28'
   platform: toutiao
   method: GET
@@ -5538,7 +5425,8 @@ endpoints:
         required: true
         note: The unique identifier of the Toutiao user.
   untestable: no test value for required param(s) userId — none of the verified responses in this provider carries one
-- id: justoneapi.x.toutiao-get-user-id-v1
+- id: justoneapi.toutiao-get-user-id-v1
+  people_data: false
   added: '2026-07-28'
   kind: utility
   platform: toutiao
@@ -5555,9 +5443,8 @@ endpoints:
         required: true
         note: The Toutiao user profile URL used to resolve the user ID.
   untestable: no test value for required param(s) userProfileUrl — none of the verified responses in this provider carries one
-- id: justoneapi.x.toutiao-search-v2
+- id: justoneapi.toutiao-search-v2
   capability: toutiao.search.articles
-  platform: toutiao
   method: GET
   path: /api/toutiao/search/v2
   name: "Search Toutiao articles by keyword"
@@ -5575,8 +5462,8 @@ endpoints:
       keyword: 科技
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.toutiao-search-v2.json
-- id: justoneapi.x.search-v1
+  example_response: examples/justoneapi.toutiao-search-v2.json
+- id: justoneapi.search-v1
   added: '2026-07-28'
   platform: web
   method: GET
@@ -5623,7 +5510,7 @@ endpoints:
       keyword: 人工智能
       source: ALL
   unverified: provider returns code 500 Internal server error on 2026-07-28
-- id: justoneapi.x.weixin-channels-convert-export-id-v1
+- id: justoneapi.weixin-channels-convert-export-id-v1
   kind: utility
   platform: wechat-channels
   method: GET
@@ -5648,10 +5535,9 @@ endpoints:
       exportId: export/UzFfBgAAxKKhWDlrag6NjMzT4DCKfot3gzspGghxJsB8eUFZqw
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-convert-export-id-v1.json
-- id: justoneapi.x.weixin-channels-get-account-videos-v1
+  example_response: examples/justoneapi.weixin-channels-convert-export-id-v1.json
+- id: justoneapi.weixin-channels-get-account-videos-v1
   capability: wechat-channels.user.videos
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/get-account-videos/v1
   name: "WeChat Channels account videos by account id"
@@ -5676,8 +5562,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-account-videos-v1.json
-- id: justoneapi.x.weixin-channels-get-bound-channel-v1
+  example_response: examples/justoneapi.weixin-channels-get-account-videos-v1.json
+- id: justoneapi.weixin-channels-get-bound-channel-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: GET
@@ -5699,7 +5586,7 @@ endpoints:
         note: WeChat Official Account article URL used to find the bound WeChat Channels account. Use either ghid or url.
         example: ''
   skipped: skipped to conserve balance (¥1.0/call); requires a ghid/url pair for a Channels-bound account, which no verified response returned
-- id: justoneapi.x.weixin-channels-get-video-basic-info-v1
+- id: justoneapi.weixin-channels-get-video-basic-info-v1
   added: '2026-07-28'
   platform: wechat-channels
   method: GET
@@ -5715,9 +5602,8 @@ endpoints:
         required: true
         note: WeChat Channels copied video link, finder-preview URL, or short feed id.
   untestable: no test value for required param(s) feedInfo — none of the verified responses in this provider carries one
-- id: justoneapi.x.weixin-channels-get-video-comment-v1
+- id: justoneapi.weixin-channels-get-video-comment-v1
   capability: wechat-channels.video.comments
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/get-video-comment/v1
   name: "WeChat Channels video comments by object id"
@@ -5752,10 +5638,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-video-comment-v1.json
-- id: justoneapi.x.weixin-channels-get-video-download-url-v1
+  example_response: examples/justoneapi.weixin-channels-get-video-comment-v1.json
+- id: justoneapi.weixin-channels-get-video-download-url-v1
   capability: wechat-channels.video.download
-  platform: wechat-channels
   method: GET
   path: /api/weixin-channels/get-video-download-url/v1
   name: "WeChat Channels video download URL by object id"
@@ -5778,10 +5663,9 @@ endpoints:
       objectId: '14974838436105161078'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-video-download-url-v1.json
-- id: justoneapi.x.weixin-channels-get-video-metrics-v1
+  example_response: examples/justoneapi.weixin-channels-get-video-download-url-v1.json
+- id: justoneapi.weixin-channels-get-video-metrics-v1
   capability: wechat-channels.video.detail
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/get-video-metrics/v1
   name: "WeChat Channels video interaction metrics by object id"
@@ -5816,10 +5700,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-video-metrics-v1.json
-- id: justoneapi.x.weixin-channels-get-video-sub-comment-v1
+  example_response: examples/justoneapi.weixin-channels-get-video-metrics-v1.json
+- id: justoneapi.weixin-channels-get-video-sub-comment-v1
   capability: wechat-channels.comment.replies
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/get-video-sub-comment/v1
   name: "WeChat Channels comment replies by video and comment id"
@@ -5855,10 +5738,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-video-sub-comment-v1.json
-- id: justoneapi.x.weixin-channels-get-video-title-v1
+  example_response: examples/justoneapi.weixin-channels-get-video-sub-comment-v1.json
+- id: justoneapi.weixin-channels-get-video-title-v1
   capability: wechat-channels.video.detail
-  platform: wechat-channels
   method: GET
   path: /api/weixin-channels/get-video-title/v1
   name: "WeChat Channels video title by object id"
@@ -5886,8 +5768,9 @@ endpoints:
       objectId: '14974838436105161078'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-get-video-title-v1.json
-- id: justoneapi.x.weixin-channels-search-account-v1
+  example_response: examples/justoneapi.weixin-channels-get-video-title-v1.json
+- id: justoneapi.weixin-channels-search-account-v1
+  people_data: true
   added: '2026-07-28'
   platform: wechat-channels
   method: POST
@@ -5918,10 +5801,9 @@ endpoints:
         note: Opaque pagination state returned by the previous WeChat Channels account search response. Leave it empty for the first page. For this POST endpoint, send it in an application/x-www-form-urlencoded form body.
         example: ''
     bodyType: form
-  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.x.weixin-channels-search-account-v2
-- id: justoneapi.x.weixin-channels-search-account-v2
+  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.weixin-channels-search-account-v2
+- id: justoneapi.weixin-channels-search-account-v2
   capability: wechat-channels.search.users
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/search-account/v2
   name: "Search WeChat Channels accounts by keyword"
@@ -5939,11 +5821,10 @@ endpoints:
       keyword: 美食
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-search-account-v2.json
+  example_response: examples/justoneapi.weixin-channels-search-account-v2.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.weixin-channels-search-account-v3
+- id: justoneapi.weixin-channels-search-account-v3
   capability: wechat-channels.search.users
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/search-account/v3
   name: "Look up a WeChat Channels account id by keyword"
@@ -5961,10 +5842,9 @@ endpoints:
       keyword: 美食
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-search-account-v3.json
-- id: justoneapi.x.weixin-channels-search-video-v1
+  example_response: examples/justoneapi.weixin-channels-search-account-v3.json
+- id: justoneapi.weixin-channels-search-video-v1
   capability: wechat-channels.search.videos
-  platform: wechat-channels
   method: POST
   path: /api/weixin-channels/search-video/v1
   name: "Search WeChat Channels videos by keyword"
@@ -6022,8 +5902,8 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-channels-search-video-v1.json
-- id: justoneapi.x.weixin-channels-search-video-v2
+  example_response: examples/justoneapi.weixin-channels-search-video-v1.json
+- id: justoneapi.weixin-channels-search-video-v2
   added: '2026-07-28'
   platform: wechat-channels
   method: POST
@@ -6054,11 +5934,10 @@ endpoints:
         note: Opaque pagination state returned by the previous WeChat Channels web search response. Leave it empty for the first page. For this POST endpoint, send it in an application/x-www-form-urlencoded form body.
         example: ''
     bodyType: form
-  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.x.weixin-channels-search-video-v1
-- id: justoneapi.x.weixin-convert-article-link-v1
+  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.weixin-channels-search-video-v1
+- id: justoneapi.weixin-convert-article-link-v1
   kind: utility
   capability: wechat-mp.article.resolve_link
-  platform: wechat-mp
   method: GET
   path: /api/weixin/convert-article-link/v1
   name: "Expand a WeChat article short link to its full URL"
@@ -6076,10 +5955,9 @@ endpoints:
       link: https://mp.weixin.qq.com/s/y9x8Zvza3KFBdnxCWS5t7A
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-convert-article-link-v1.json
-- id: justoneapi.x.weixin-get-account-basic-info-v1
+  example_response: examples/justoneapi.weixin-convert-article-link-v1.json
+- id: justoneapi.weixin-get-account-basic-info-v1
   capability: wechat-mp.account.profile
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-account-basic-info/v1
   name: "WeChat Official Account profile by account name"
@@ -6097,10 +5975,9 @@ endpoints:
       name: 人民日报
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-account-basic-info-v1.json
-- id: justoneapi.x.weixin-get-account-history-articles-v1
+  example_response: examples/justoneapi.weixin-get-account-basic-info-v1.json
+- id: justoneapi.weixin-get-account-history-articles-v1
   capability: wechat-mp.account.articles
-  platform: wechat-mp
   method: POST
   path: /api/weixin/get-account-history-articles/v1
   name: "WeChat Official Account past articles by id, URL, or name"
@@ -6135,10 +6012,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-account-history-articles-v1.json
-- id: justoneapi.x.weixin-get-account-history-articles-v2
+  example_response: examples/justoneapi.weixin-get-account-history-articles-v1.json
+- id: justoneapi.weixin-get-account-history-articles-v2
   capability: wechat-mp.account.articles
-  platform: wechat-mp
   method: POST
   path: /api/weixin/get-account-history-articles/v2
   name: "WeChat Official Account past articles by id or URL"
@@ -6171,8 +6047,8 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-account-history-articles-v2.json
-- id: justoneapi.x.weixin-get-account-original-count-v1
+  example_response: examples/justoneapi.weixin-get-account-history-articles-v2.json
+- id: justoneapi.weixin-get-account-original-count-v1
   added: '2026-07-28'
   platform: wechat-mp
   method: GET
@@ -6193,8 +6069,8 @@ endpoints:
         required: false
         note: WeChat Official Account article URL used to identify the account. Use either ghid or url.
         example: ''
-  skipped: skipped to conserve balance (¥1.5/call); WeChat account-info family verified via justoneapi.x.weixin-get-account-basic-info-v1
-- id: justoneapi.x.weixin-get-account-principal-info-v1
+  skipped: skipped to conserve balance (¥1.5/call); WeChat account-info family verified via justoneapi.weixin-get-account-basic-info-v1
+- id: justoneapi.weixin-get-account-principal-info-v1
   added: '2026-07-28'
   platform: wechat-mp
   method: GET
@@ -6220,10 +6096,9 @@ endpoints:
         required: false
         note: WeChat Official Account wxid used to identify the account. Use one of biz, url, or wxid.
         example: ''
-  skipped: skipped to conserve balance (¥1.0/call); WeChat account-info family verified via justoneapi.x.weixin-get-account-basic-info-v1
-- id: justoneapi.x.weixin-get-account-today-articles-v1
+  skipped: skipped to conserve balance (¥1.0/call); WeChat account-info family verified via justoneapi.weixin-get-account-basic-info-v1
+- id: justoneapi.weixin-get-account-today-articles-v1
   capability: wechat-mp.account.articles
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-account-today-articles/v1
   name: "WeChat Official Account today's articles by id or name"
@@ -6252,10 +6127,9 @@ endpoints:
       name: 人民日报
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-account-today-articles-v1.json
-- id: justoneapi.x.weixin-get-article-comment-v1
+  example_response: examples/justoneapi.weixin-get-account-today-articles-v1.json
+- id: justoneapi.weixin-get-article-comment-v1
   capability: wechat-mp.article.comments
-  platform: wechat-mp
   method: POST
   path: /api/weixin/get-article-comment/v1
   name: "WeChat article comments by article URL"
@@ -6280,10 +6154,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-comment-v1.json
-- id: justoneapi.x.weixin-get-article-detail-v1
+  example_response: examples/justoneapi.weixin-get-article-comment-v1.json
+- id: justoneapi.weixin-get-article-detail-v1
   capability: wechat-mp.article.detail
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-detail/v1
   name: "WeChat article content by article URL — plain or rich text"
@@ -6315,10 +6188,9 @@ endpoints:
       mode: TEXT
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-detail-v1.json
-- id: justoneapi.x.weixin-get-article-detail-v2
+  example_response: examples/justoneapi.weixin-get-article-detail-v1.json
+- id: justoneapi.weixin-get-article-detail-v2
   capability: wechat-mp.article.detail
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-detail/v2
   name: "WeChat article structured details by article URL"
@@ -6341,10 +6213,9 @@ endpoints:
       articleUrl: https://mp.weixin.qq.com/s/y9x8Zvza3KFBdnxCWS5t7A
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-detail-v2.json
-- id: justoneapi.x.weixin-get-article-detail-v3
+  example_response: examples/justoneapi.weixin-get-article-detail-v2.json
+- id: justoneapi.weixin-get-article-detail-v3
   capability: wechat-mp.article.detail
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-detail/v3
   name: "WeChat article details with video content by article URL"
@@ -6371,10 +6242,9 @@ endpoints:
       mode: TEXT
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-detail-v3.json
-- id: justoneapi.x.weixin-get-article-detail-v4
+  example_response: examples/justoneapi.weixin-get-article-detail-v3.json
+- id: justoneapi.weixin-get-article-detail-v4
   capability: wechat-mp.article.detail
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-detail/v4
   name: "WeChat article HTML by article URL"
@@ -6397,10 +6267,9 @@ endpoints:
       articleUrl: https://mp.weixin.qq.com/s/y9x8Zvza3KFBdnxCWS5t7A
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-detail-v4.json
-- id: justoneapi.x.weixin-get-article-detail-v5
+  example_response: examples/justoneapi.weixin-get-article-detail-v4.json
+- id: justoneapi.weixin-get-article-detail-v5
   capability: wechat-mp.article.detail
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-detail/v5
   name: "WeChat article lightweight info by article URL"
@@ -6423,10 +6292,9 @@ endpoints:
       articleUrl: https://mp.weixin.qq.com/s/y9x8Zvza3KFBdnxCWS5t7A
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-detail-v5.json
-- id: justoneapi.x.weixin-get-article-metrics-v1
+  example_response: examples/justoneapi.weixin-get-article-detail-v5.json
+- id: justoneapi.weixin-get-article-metrics-v1
   capability: wechat-mp.article.stats
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-metrics/v1
   name: "WeChat article basic interaction metrics by article URL"
@@ -6449,10 +6317,9 @@ endpoints:
       articleUrl: https://mp.weixin.qq.com/s?__biz=MjM5MjAxNDM4MA==&mid=2667023842&idx=1&sn=595ed05e6244da2d80ff6a52d14f718c&chksm=441602#rd
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-metrics-v1.json
-- id: justoneapi.x.weixin-get-article-metrics-v2
+  example_response: examples/justoneapi.weixin-get-article-metrics-v1.json
+- id: justoneapi.weixin-get-article-metrics-v2
   capability: wechat-mp.article.stats
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-metrics/v2
   name: "WeChat article extended interaction metrics by article URL"
@@ -6470,11 +6337,10 @@ endpoints:
       articleUrl: https://mp.weixin.qq.com/s/y9x8Zvza3KFBdnxCWS5t7A
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-metrics-v2.json
+  example_response: examples/justoneapi.weixin-get-article-metrics-v2.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.weixin-get-article-sub-comment-v1
+- id: justoneapi.weixin-get-article-sub-comment-v1
   capability: wechat-mp.comment.replies
-  platform: wechat-mp
   method: GET
   path: /api/weixin/get-article-sub-comment/v1
   name: "WeChat article comment replies by URL and comment id"
@@ -6497,10 +6363,9 @@ endpoints:
       contentId: '14587276836502460586'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-get-article-sub-comment-v1.json
-- id: justoneapi.x.weixin-search-account-v1
+  example_response: examples/justoneapi.weixin-get-article-sub-comment-v1.json
+- id: justoneapi.weixin-search-account-v1
   capability: wechat-mp.search.accounts
-  platform: wechat-mp
   method: POST
   path: /api/weixin/search-account/v1
   name: "Search WeChat Official Accounts by keyword"
@@ -6524,8 +6389,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-account-v1.json
-- id: justoneapi.x.weixin-search-account-v2
+  example_response: examples/justoneapi.weixin-search-account-v1.json
+- id: justoneapi.weixin-search-account-v2
   added: '2026-07-28'
   platform: wechat-mp
   method: POST
@@ -6556,12 +6421,11 @@ endpoints:
         note: Opaque pagination state returned by the previous WeChat web search response. Leave it empty for the first page. For this POST endpoint, send it in an application/x-www-form-urlencoded form body.
         example: ''
     bodyType: form
-  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.x.weixin-search-account-v1
-- id: justoneapi.x.weixin-search-article-hot-v1
+  skipped: skipped to conserve balance (¥1.5/call); family verified via justoneapi.weixin-search-account-v1
+- id: justoneapi.weixin-search-article-hot-v1
   status: broken
-  status_note: "Just One API's docs mark this endpoint deprecated with no successor, and every request answers code 301 'COLLECT FAILED, SEND REQUEST AGAIN' with no data, including the listing's own test request and retries (live 2026-10-16). Search WeChat articles with justoneapi.x.weixin-search-article-v1 (form-encoded body) instead."
+  status_note: "Just One API's docs mark this endpoint deprecated with no successor, and every request answers code 301 'COLLECT FAILED, SEND REQUEST AGAIN' with no data, including the listing's own test request and retries (live 2026-10-16). Search WeChat articles with justoneapi.weixin-search-article-v1 (form-encoded body) instead."
   capability: wechat-mp.search.hot_articles
-  platform: wechat-mp
   method: GET
   path: /api/weixin/search-article-hot/v1
   name: "Search hot WeChat articles by date range and keyword"
@@ -6647,10 +6511,9 @@ endpoints:
       endDay: '2026-07-27'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-article-hot-v1.json
-- id: justoneapi.x.weixin-search-article-v1
+  example_response: examples/justoneapi.weixin-search-article-hot-v1.json
+- id: justoneapi.weixin-search-article-v1
   capability: wechat-mp.search.articles
-  platform: wechat-mp
   method: POST
   path: /api/weixin/search-article/v1
   name: "Search WeChat articles by keyword"
@@ -6708,10 +6571,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-article-v1.json
-- id: justoneapi.x.weixin-search-article-v2
+  example_response: examples/justoneapi.weixin-search-article-v1.json
+- id: justoneapi.weixin-search-article-v2
   capability: wechat-mp.search.articles
-  platform: wechat-mp
   method: POST
   path: /api/weixin/search-article/v2
   name: "Search WeChat articles by keyword and category"
@@ -6760,10 +6622,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-article-v2.json
-- id: justoneapi.x.weixin-search-miniprogram-v1
+  example_response: examples/justoneapi.weixin-search-article-v2.json
+- id: justoneapi.weixin-search-miniprogram-v1
   capability: wechat-search.miniprograms
-  platform: wechat-search
   method: POST
   path: /api/weixin/search-miniprogram/v1
   name: "Search WeChat Mini Programs by keyword"
@@ -6800,10 +6661,9 @@ endpoints:
     bodyType: form
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-miniprogram-v1.json
-- id: justoneapi.x.weixin-search-suggestions-v1
+  example_response: examples/justoneapi.weixin-search-miniprogram-v1.json
+- id: justoneapi.weixin-search-suggestions-v1
   capability: wechat-search.suggestions
-  platform: wechat-search
   method: GET
   path: /api/weixin/search-suggestions/v1
   name: "WeChat search suggestions by keyword"
@@ -6841,10 +6701,9 @@ endpoints:
       businessType: ALL
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-suggestions-v1.json
-- id: justoneapi.x.weixin-search-wechat-index-v1
+  example_response: examples/justoneapi.weixin-search-suggestions-v1.json
+- id: justoneapi.weixin-search-wechat-index-v1
   capability: wechat-search.index
-  platform: wechat-search
   method: GET
   path: /api/weixin/search-wechat-index/v1
   name: "WeChat Index trend by keyword"
@@ -6862,10 +6721,9 @@ endpoints:
       keyword: 人工智能
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weixin-search-wechat-index-v1.json
-- id: justoneapi.x.weibo-get-fans-v1
+  example_response: examples/justoneapi.weixin-search-wechat-index-v1.json
+- id: justoneapi.weibo-get-fans-v1
   capability: weibo.user.followers
-  platform: weibo
   method: GET
   path: /api/weibo/get-fans/v1
   name: "Weibo user followers by user id"
@@ -6889,10 +6747,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-fans-v1.json
-- id: justoneapi.x.weibo-get-followers-v1
+  example_response: examples/justoneapi.weibo-get-fans-v1.json
+- id: justoneapi.weibo-get-followers-v1
   capability: weibo.user.following
-  platform: weibo
   method: GET
   path: /api/weibo/get-followers/v1
   name: "Weibo accounts a user follows by user id"
@@ -6916,10 +6773,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-followers-v1.json
-- id: justoneapi.x.weibo-get-post-comments-v1
+  example_response: examples/justoneapi.weibo-get-followers-v1.json
+- id: justoneapi.weibo-get-post-comments-v1
   capability: weibo.post.comments
-  platform: weibo
   method: GET
   path: /api/weibo/get-post-comments/v1
   name: "Weibo post comments by post id"
@@ -6950,10 +6806,9 @@ endpoints:
       sort: TIME
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-post-comments-v1.json
-- id: justoneapi.x.weibo-get-user-post-v1
+  example_response: examples/justoneapi.weibo-get-post-comments-v1.json
+- id: justoneapi.weibo-get-user-post-v1
   capability: weibo.user.posts
-  platform: weibo
   method: GET
   path: /api/weibo/get-user-post/v1
   name: "Weibo user posts by user id"
@@ -6981,10 +6836,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-user-post-v1.json
-- id: justoneapi.x.weibo-get-user-video-list-v1
+  example_response: examples/justoneapi.weibo-get-user-post-v1.json
+- id: justoneapi.weibo-get-user-video-list-v1
   capability: weibo.user.videos
-  platform: weibo
   method: GET
   path: /api/weibo/get-user-video-list/v1
   name: "Weibo user video feed by user id"
@@ -7007,10 +6861,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-user-video-list-v1.json
-- id: justoneapi.x.weibo-get-weibo-detail-v1
+  example_response: examples/justoneapi.weibo-get-user-video-list-v1.json
+- id: justoneapi.weibo-get-weibo-detail-v1
   capability: weibo.post.detail
-  platform: weibo
   method: GET
   path: /api/weibo/get-weibo-detail/v1
   name: "Weibo post details by post id"
@@ -7029,10 +6882,9 @@ endpoints:
       id: '5325201421895213'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-get-weibo-detail-v1.json
-- id: justoneapi.x.weibo-hot-search-v1
+  example_response: examples/justoneapi.weibo-get-weibo-detail-v1.json
+- id: justoneapi.weibo-hot-search-v1
   capability: weibo.trending.hot_search
-  platform: weibo
   method: GET
   path: /api/weibo/hot-search/v1
   name: "Weibo current hot search ranking"
@@ -7043,10 +6895,9 @@ endpoints:
     queryParams: {}
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-hot-search-v1.json
-- id: justoneapi.x.weibo-search-all-v2
+  example_response: examples/justoneapi.weibo-hot-search-v1.json
+- id: justoneapi.weibo-search-all-v2
   capability: weibo.search.posts
-  platform: weibo
   method: GET
   path: /api/weibo/search-all/v2
   name: "Search Weibo posts by keyword and time range"
@@ -7108,10 +6959,9 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-search-all-v2.json
-- id: justoneapi.x.weibo-search-profile-v1
+  example_response: examples/justoneapi.weibo-search-all-v2.json
+- id: justoneapi.weibo-search-profile-v1
   capability: weibo.user.posts.search
-  platform: weibo
   method: GET
   path: /api/weibo/search-profile/v1
   name: "Search a Weibo user's posts by user id and keyword"
@@ -7150,8 +7000,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.weibo-search-profile-v1.json
-- id: justoneapi.x.weibo-tv-component-v1
+  example_response: examples/justoneapi.weibo-search-profile-v1.json
+- id: justoneapi.weibo-tv-component-v1
   added: '2026-07-28'
   platform: weibo
   method: GET
@@ -7170,9 +7020,8 @@ endpoints:
     queryParams:
       oid: 001Un9Srly1ifhseu6t7rj60u0140dlw02
   unverified: oid must be a composite 'xxx:yyy' Weibo TV id; no verified response returns one
-- id: justoneapi.x.twitter-get-post-comments-v1
+- id: justoneapi.twitter-get-post-comments-v1
   capability: x.post.comments
-  platform: x
   method: GET
   path: /api/twitter/get-post-comments/v1
   name: "X (Twitter) post comments by tweet id"
@@ -7197,10 +7046,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.twitter-get-post-comments-v1.json
-- id: justoneapi.x.twitter-get-user-detail-v1
+  example_response: examples/justoneapi.twitter-get-post-comments-v1.json
+- id: justoneapi.twitter-get-user-detail-v1
   capability: x.user.profile
-  platform: x
   method: GET
   path: /api/twitter/get-user-detail/v1
   name: "X (Twitter) user profile by numeric user id"
@@ -7219,10 +7067,9 @@ endpoints:
       restId: '44196397'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.twitter-get-user-detail-v1.json
-- id: justoneapi.x.twitter-get-user-posts-v1
+  example_response: examples/justoneapi.twitter-get-user-detail-v1.json
+- id: justoneapi.twitter-get-user-posts-v1
   capability: x.user.posts
-  platform: x
   method: GET
   path: /api/twitter/get-user-posts/v1
   name: "X (Twitter) user posts by numeric user id"
@@ -7247,10 +7094,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.twitter-get-user-posts-v1.json
-- id: justoneapi.x.twitter-search-v1
+  example_response: examples/justoneapi.twitter-get-user-posts-v1.json
+- id: justoneapi.twitter-search-v1
   capability: x.search.posts
-  platform: x
   method: GET
   path: /api/twitter/search/v1
   name: "Search X (Twitter) by keyword — top, latest, media, people"
@@ -7282,10 +7128,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.twitter-search-v1.json
-- id: justoneapi.x.xianyu-get-item-detail-v1
+  example_response: examples/justoneapi.twitter-search-v1.json
+- id: justoneapi.xianyu-get-item-detail-v1
   capability: xianyu.item.detail
-  platform: xianyu
   method: GET
   path: /api/xianyu/get-item-detail/v1
   name: "Xianyu second-hand listing details by item id"
@@ -7303,10 +7148,9 @@ endpoints:
       itemId: '938087212853'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xianyu-get-item-detail-v1.json
-- id: justoneapi.x.xianyu-search-item-list-v1
+  example_response: examples/justoneapi.xianyu-get-item-detail-v1.json
+- id: justoneapi.xianyu-search-item-list-v1
   capability: xianyu.search.items
-  platform: xianyu
   method: GET
   path: /api/xianyu/search-item-list/v1
   name: "Search Xianyu second-hand listings by keyword"
@@ -7343,10 +7187,9 @@ endpoints:
       sort: active
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xianyu-search-item-list-v1.json
-- id: justoneapi.x.xiaohongshu-get-note-comment-v2
+  example_response: examples/justoneapi.xianyu-search-item-list-v1.json
+- id: justoneapi.xiaohongshu-get-note-comment-v2
   capability: xiaohongshu.note.comments
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/get-note-comment/v2
   name: "Xiaohongshu note comments by note id"
@@ -7384,10 +7227,9 @@ endpoints:
       sort: latest
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-get-note-comment-v2.json
-- id: justoneapi.x.xiaohongshu-get-note-detail-v6
+  example_response: examples/justoneapi.xiaohongshu-get-note-comment-v2.json
+- id: justoneapi.xiaohongshu-get-note-detail-v6
   capability: xiaohongshu.note.detail
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/get-note-detail/v6
   name: "Xiaohongshu video note details by note id"
@@ -7410,11 +7252,10 @@ endpoints:
       noteId: 6a62e328000000000f01fc16
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-get-note-detail-v6.json
+  example_response: examples/justoneapi.xiaohongshu-get-note-detail-v6.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.xiaohongshu-get-note-sub-comment-v2
+- id: justoneapi.xiaohongshu-get-note-sub-comment-v2
   capability: xiaohongshu.comment.replies
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/get-note-sub-comment/v2
   name: "Xiaohongshu comment replies by note and comment id"
@@ -7446,10 +7287,9 @@ endpoints:
       commentId: 6a66c7f7000000000301c291
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-get-note-sub-comment-v2.json
-- id: justoneapi.x.xiaohongshu-get-topic-note-list-v1
+  example_response: examples/justoneapi.xiaohongshu-get-note-sub-comment-v2.json
+- id: justoneapi.xiaohongshu-get-topic-note-list-v1
   capability: xiaohongshu.topic.notes
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/get-topic-note-list/v1
   name: "Xiaohongshu topic notes by topic id"
@@ -7486,10 +7326,9 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-get-topic-note-list-v1.json
-- id: justoneapi.x.xiaohongshu-get-user-v3
+  example_response: examples/justoneapi.xiaohongshu-get-topic-note-list-v1.json
+- id: justoneapi.xiaohongshu-get-user-v3
   capability: xiaohongshu.user.profile
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/get-user/v3
   name: "Xiaohongshu user profile by user id or URL"
@@ -7513,10 +7352,9 @@ endpoints:
       userId: 606149320000000001002cdf
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-get-user-v3.json
-- id: justoneapi.x.xiaohongshu-hot-list-v1
+  example_response: examples/justoneapi.xiaohongshu-get-user-v3.json
+- id: justoneapi.xiaohongshu-hot-list-v1
   capability: xiaohongshu.trending.hot_list
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/hot-list/v1
   name: "Xiaohongshu current hot list"
@@ -7532,10 +7370,9 @@ endpoints:
     queryParams: {}
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-hot-list-v1.json
-- id: justoneapi.x.xiaohongshu-hot-search-v1
+  example_response: examples/justoneapi.xiaohongshu-hot-list-v1.json
+- id: justoneapi.xiaohongshu-hot-search-v1
   capability: xiaohongshu.trending.notes
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/hot-search/v1
   name: "Search Xiaohongshu hot content by keyword"
@@ -7591,10 +7428,9 @@ endpoints:
       nd: DAY_7
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-hot-search-v1.json
-- id: justoneapi.x.xiaohongshu-search-note-v2
+  example_response: examples/justoneapi.xiaohongshu-hot-search-v1.json
+- id: justoneapi.xiaohongshu-search-note-v2
   capability: xiaohongshu.search.notes
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/search-note/v2
   name: "Search Xiaohongshu notes by keyword"
@@ -7653,10 +7489,9 @@ endpoints:
       noteType: _0
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-search-note-v2.json
-- id: justoneapi.x.xiaohongshu-search-recommend-v1
+  example_response: examples/justoneapi.xiaohongshu-search-note-v2.json
+- id: justoneapi.xiaohongshu-search-recommend-v1
   capability: xiaohongshu.search.suggest
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/search-recommend/v1
   name: "Xiaohongshu keyword suggestions by seed term"
@@ -7679,10 +7514,9 @@ endpoints:
       keyword: 咖啡
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-search-recommend-v1.json
-- id: justoneapi.x.xiaohongshu-search-user-v2
+  example_response: examples/justoneapi.xiaohongshu-search-recommend-v1.json
+- id: justoneapi.xiaohongshu-search-user-v2
   capability: xiaohongshu.search.users
-  platform: xiaohongshu
   method: GET
   path: /api/xiaohongshu/search-user/v2
   name: "Search Xiaohongshu users by keyword"
@@ -7712,8 +7546,8 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-search-user-v2.json
-- id: justoneapi.x.xiaohongshu-share-url-transfer-v1
+  example_response: examples/justoneapi.xiaohongshu-search-user-v2.json
+- id: justoneapi.xiaohongshu-share-url-transfer-v1
   added: '2026-07-28'
   kind: utility
   platform: xiaohongshu
@@ -7738,9 +7572,8 @@ endpoints:
     queryParams:
       shareUrl: https://sns-v27-ae.rednotecdn.com/stream/sync/1/420/1001/01ea68431741342d000d20039fa746155a_1001.mp4?sign=25d5f010199cd95461395a44a9a3b294&t=6a6ce3c2
   unverified: needs a real short share link ('http://xhslink.com/' or 'https://xhslink.com/' or 'https://xhslink.cn/'); no such link appears in any verified response, so it cannot be generated f
-- id: justoneapi.x.xiaohongshu-pgypgy-content-square-search-note-v2-v1
+- id: justoneapi.xiaohongshu-pgypgy-content-square-search-note-v2-v1
   capability: xiaohongshu-pugongying.search.notes
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/pgy/content_square/search_note_v2/v1
   name: "Search Pugongying Content Square notes by keyword"
@@ -7811,10 +7644,9 @@ endpoints:
       nd: DAY_7
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgypgy-content-square-search-note-v2-v1.json
-- id: justoneapi.x.xiaohongshu-pgypgy-kol-data-core-data-v1
+  example_response: examples/justoneapi.xiaohongshu-pgypgy-content-square-search-note-v2-v1.json
+- id: justoneapi.xiaohongshu-pgypgy-kol-data-core-data-v1
   capability: xiaohongshu-pugongying.creator.performance
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/pgy/kol/data/core_data/v1
   name: "Pugongying creator core data by creator id"
@@ -7874,10 +7706,9 @@ endpoints:
       advertiseSwitch: ALL
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgypgy-kol-data-core-data-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-cooperator-blogger-v2-v1
+  example_response: examples/justoneapi.xiaohongshu-pgypgy-kol-data-core-data-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-cooperator-blogger-v2-v1
   capability: xiaohongshu-pugongying.search.creators
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/cooperator/blogger/v2/v1
   name: "Search Pugongying creators by keyword, audience, and price"
@@ -8195,10 +8026,9 @@ endpoints:
       tradeType: 3c及电器 食品饮料 服装配饰 餐饮 互联网
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-cooperator-blogger-v2-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-cooperator-user-blogger-userid-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-cooperator-blogger-v2-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-cooperator-user-blogger-userid-v1
   capability: xiaohongshu-pugongying.creator.profile
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/cooperator/user/blogger/userId/v1
   name: "Pugongying creator profile and quote by creator id"
@@ -8221,10 +8051,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-cooperator-user-blogger-userid-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-data-userid-fans-overall-new-history-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-cooperator-user-blogger-userid-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-data-userid-fans-overall-new-history-v1
   capability: xiaohongshu-pugongying.creator.fans_history
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/data/userId/fans_overall_new_history/v1
   name: "Pugongying creator follower history by creator id"
@@ -8265,10 +8094,9 @@ endpoints:
       increaseType: FANS_TOTAL
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-data-userid-fans-overall-new-history-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-data-userid-fans-profile-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-data-userid-fans-overall-new-history-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-data-userid-fans-profile-v1
   capability: xiaohongshu-pugongying.creator.audience
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/data/userId/fans_profile/v1
   name: "Pugongying creator follower profile by creator id"
@@ -8291,10 +8119,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-data-userid-fans-profile-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav2-costeffective-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-data-userid-fans-profile-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav2-costeffective-v1
   capability: xiaohongshu-pugongying.creator.cost_effectiveness
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV2/costEffective/v1
   name: "Pugongying creator cost-effectiveness by creator id"
@@ -8317,10 +8144,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav2-costeffective-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav2-kolcontenttags-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav2-costeffective-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav2-kolcontenttags-v1
   capability: xiaohongshu-pugongying.creator.tags
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV2/kolContentTags/v1
   name: "Pugongying creator content tags by creator id"
@@ -8343,10 +8169,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav2-kolcontenttags-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav2-kolfeaturetags-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav2-kolcontenttags-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav2-kolfeaturetags-v1
   capability: xiaohongshu-pugongying.creator.tags
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV2/kolFeatureTags/v1
   name: "Pugongying creator feature tags by creator id"
@@ -8369,10 +8194,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav2-kolfeaturetags-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav2-notesdetail-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav2-kolfeaturetags-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav2-notesdetail-v1
   capability: xiaohongshu-pugongying.creator.notes
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV2/notesDetail/v1
   name: "Pugongying creator notes by creator id"
@@ -8440,10 +8264,9 @@ endpoints:
       pageNumber: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav2-notesdetail-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav3-datasummary-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav2-notesdetail-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav3-datasummary-v1
   capability: xiaohongshu-pugongying.creator.performance
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV3/dataSummary/v1
   name: "Pugongying creator data summary by creator id"
@@ -8475,10 +8298,9 @@ endpoints:
       business: DAILY_NOTE
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav3-datasummary-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav3-fanssummary-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav3-datasummary-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav3-fanssummary-v1
   capability: xiaohongshu-pugongying.creator.audience
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV3/fansSummary/v1
   name: "Pugongying creator follower summary by creator id"
@@ -8501,10 +8323,9 @@ endpoints:
       userId: 59f7c2e011be103389935c87
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav3-fanssummary-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-datav3-notesrate-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav3-fanssummary-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-datav3-notesrate-v1
   capability: xiaohongshu-pugongying.creator.performance
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/dataV3/notesRate/v1
   name: "Pugongying note performance metrics by creator id"
@@ -8564,10 +8385,9 @@ endpoints:
       advertiseSwitch: ALL
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-datav3-notesrate-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-kol-get-similar-kol-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-datav3-notesrate-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-kol-get-similar-kol-v1
   capability: xiaohongshu-pugongying.creator.similar
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/kol/get_similar_kol/v1
   name: "Similar Pugongying creators by creator id"
@@ -8596,10 +8416,9 @@ endpoints:
       pageNum: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-kol-get-similar-kol-v1.json
-- id: justoneapi.x.xiaohongshu-pgysolar-note-noteid-detail-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-kol-get-similar-kol-v1.json
+- id: justoneapi.xiaohongshu-pgysolar-note-noteid-detail-v1
   capability: xiaohongshu-pugongying.note.detail
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/api/solar/note/noteId/detail/v1
   name: "Pugongying note details by note id"
@@ -8622,10 +8441,9 @@ endpoints:
       noteId: 6a5d8a97000000000402b432
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgysolar-note-noteid-detail-v1.json
-- id: justoneapi.x.xiaohongshu-pgy-get-kol-note-list-v1
+  example_response: examples/justoneapi.xiaohongshu-pgysolar-note-noteid-detail-v1.json
+- id: justoneapi.xiaohongshu-pgy-get-kol-note-list-v1
   capability: xiaohongshu-pugongying.creator.notes
-  platform: xiaohongshu-pugongying
   method: GET
   path: /api/xiaohongshu-pgy/get-kol-note-list/v1
   name: "Pugongying creator notes by creator id"
@@ -8677,10 +8495,9 @@ endpoints:
       noteType: _4
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.xiaohongshu-pgy-get-kol-note-list-v1.json
-- id: justoneapi.x.youku-get-user-detail-v1
+  example_response: examples/justoneapi.xiaohongshu-pgy-get-kol-note-list-v1.json
+- id: justoneapi.youku-get-user-detail-v1
   capability: youku.user.profile
-  platform: youku
   method: GET
   path: /api/youku/get-user-detail/v1
   name: "Youku user profile by user id"
@@ -8698,10 +8515,9 @@ endpoints:
       uid: UMTMxODA2NjMwMzI=
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youku-get-user-detail-v1.json
-- id: justoneapi.x.youku-get-video-detail-v1
+  example_response: examples/justoneapi.youku-get-user-detail-v1.json
+- id: justoneapi.youku-get-video-detail-v1
   capability: youku.video.detail
-  platform: youku
   method: GET
   path: /api/youku/get-video-detail/v1
   name: "Youku video details by video id"
@@ -8719,10 +8535,9 @@ endpoints:
       videoId: XNjUwMTA4MDEyOA==
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youku-get-video-detail-v1.json
-- id: justoneapi.x.youku-search-video-v1
+  example_response: examples/justoneapi.youku-get-video-detail-v1.json
+- id: justoneapi.youku-search-video-v1
   capability: youku.search.videos
-  platform: youku
   method: GET
   path: /api/youku/search-video/v1
   name: "Search Youku videos by keyword"
@@ -8746,11 +8561,10 @@ endpoints:
       page: '1'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youku-search-video-v1.json
+  example_response: examples/justoneapi.youku-search-video-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.youtube-get-channel-videos-v1
+- id: justoneapi.youtube-get-channel-videos-v1
   capability: youtube.channel.videos
-  platform: youtube
   method: GET
   path: /api/youtube/get-channel-videos/v1
   name: "YouTube channel videos by channel id"
@@ -8774,8 +8588,8 @@ endpoints:
       cursor: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youtube-get-channel-videos-v1.json
-- id: justoneapi.x.youtube-get-video-captions-v1
+  example_response: examples/justoneapi.youtube-get-channel-videos-v1.json
+- id: justoneapi.youtube-get-video-captions-v1
   added: '2026-07-28'
   platform: youtube
   method: GET
@@ -8811,9 +8625,8 @@ endpoints:
       format: srt
   unverified: upstream scrape fails (code 301 COLLECT FAILED) on every attempt — 6 passes on 2026-07-28, up to 6 retries each, the last two converting 1 endpoint apiece (convergence). Provider-s
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.youtube-get-video-comment-v1
+- id: justoneapi.youtube-get-video-comment-v1
   capability: youtube.video.comments
-  platform: youtube
   method: GET
   path: /api/youtube/get-video-comment/v1
   name: "YouTube video comments by video id"
@@ -8858,11 +8671,10 @@ endpoints:
       sortBy: newest
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youtube-get-video-comment-v1.json
+  example_response: examples/justoneapi.youtube-get-video-comment-v1.json
 # note: the call succeeds (code 0) but returned an EMPTY payload for this test target — route and credential are proven, the example shows no response shape
-- id: justoneapi.x.youtube-get-video-sub-comment-v1
+- id: justoneapi.youtube-get-video-sub-comment-v1
   capability: youtube.comment.replies
-  platform: youtube
   method: GET
   path: /api/youtube/get-video-sub-comment/v1
   name: "YouTube comment replies by reply cursor"
@@ -8892,10 +8704,9 @@ endpoints:
       countryCode: US
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youtube-get-video-sub-comment-v1.json
-- id: justoneapi.x.youtube-search-v1
+  example_response: examples/justoneapi.youtube-get-video-sub-comment-v1.json
+- id: justoneapi.youtube-search-v1
   capability: youtube.search.videos
-  platform: youtube
   method: GET
   path: /api/youtube/search/v1
   name: "Search YouTube by keyword"
@@ -8973,10 +8784,9 @@ endpoints:
       keyword: coffee
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.youtube-search-v1.json
-- id: justoneapi.x.zhihu-get-answer-comments-v1
+  example_response: examples/justoneapi.youtube-search-v1.json
+- id: justoneapi.zhihu-get-answer-comments-v1
   capability: zhihu.answer.comments
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-answer-comments/v1
   name: "Zhihu answer comments by answer id"
@@ -9009,10 +8819,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-answer-comments-v1.json
-- id: justoneapi.x.zhihu-get-answer-list-v1
+  example_response: examples/justoneapi.zhihu-get-answer-comments-v1.json
+- id: justoneapi.zhihu-get-answer-list-v1
   capability: zhihu.question.answers
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-answer-list/v1
   name: "Zhihu question answers by question id"
@@ -9056,10 +8865,9 @@ endpoints:
       order: _updated
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-answer-list-v1.json
-- id: justoneapi.x.zhihu-get-column-article-detail-v1
+  example_response: examples/justoneapi.zhihu-get-answer-list-v1.json
+- id: justoneapi.zhihu-get-column-article-detail-v1
   capability: zhihu.article.detail
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-column-article-detail/v1
   name: "Zhihu column article details by article id"
@@ -9077,10 +8885,9 @@ endpoints:
       id: '2065109283218502614'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-column-article-detail-v1.json
-- id: justoneapi.x.zhihu-get-column-article-list-v1
+  example_response: examples/justoneapi.zhihu-get-column-article-detail-v1.json
+- id: justoneapi.zhihu-get-column-article-list-v1
   capability: zhihu.column.articles
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-column-article-list/v1
   name: "Zhihu column articles by column id"
@@ -9104,10 +8911,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-column-article-list-v1.json
-- id: justoneapi.x.zhihu-get-comment-replies-v1
+  example_response: examples/justoneapi.zhihu-get-column-article-list-v1.json
+- id: justoneapi.zhihu-get-comment-replies-v1
   capability: zhihu.comment.replies
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-comment-replies/v1
   name: "Zhihu comment replies by comment id"
@@ -9140,10 +8946,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-comment-replies-v1.json
-- id: justoneapi.x.zhihu-get-user-articles-v1
+  example_response: examples/justoneapi.zhihu-get-comment-replies-v1.json
+- id: justoneapi.zhihu-get-user-articles-v1
   capability: zhihu.user.articles
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-articles/v1
   name: "Zhihu user articles by profile URL token"
@@ -9176,10 +8981,9 @@ endpoints:
       sortType: created
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-articles-v1.json
-- id: justoneapi.x.zhihu-get-user-follow-collections-v1
+  example_response: examples/justoneapi.zhihu-get-user-articles-v1.json
+- id: justoneapi.zhihu-get-user-follow-collections-v1
   capability: zhihu.user.followed_collections
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-follow-collections/v1
   name: "Zhihu collections a user follows by profile URL token"
@@ -9203,10 +9007,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-follow-collections-v1.json
-- id: justoneapi.x.zhihu-get-user-follow-columns-v1
+  example_response: examples/justoneapi.zhihu-get-user-follow-collections-v1.json
+- id: justoneapi.zhihu-get-user-follow-columns-v1
   capability: zhihu.user.followed_columns
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-follow-columns/v1
   name: "Zhihu columns a user follows by profile URL token"
@@ -9230,10 +9033,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-follow-columns-v1.json
-- id: justoneapi.x.zhihu-get-user-follow-questions-v1
+  example_response: examples/justoneapi.zhihu-get-user-follow-columns-v1.json
+- id: justoneapi.zhihu-get-user-follow-questions-v1
   capability: zhihu.user.followed_questions
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-follow-questions/v1
   name: "Zhihu questions a user follows by profile URL token"
@@ -9257,10 +9059,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-follow-questions-v1.json
-- id: justoneapi.x.zhihu-get-user-follow-topics-v1
+  example_response: examples/justoneapi.zhihu-get-user-follow-questions-v1.json
+- id: justoneapi.zhihu-get-user-follow-topics-v1
   capability: zhihu.user.followed_topics
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-follow-topics/v1
   name: "Zhihu topics a user follows by profile URL token"
@@ -9284,10 +9085,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-follow-topics-v1.json
-- id: justoneapi.x.zhihu-get-user-followees-v1
+  example_response: examples/justoneapi.zhihu-get-user-follow-topics-v1.json
+- id: justoneapi.zhihu-get-user-followees-v1
   capability: zhihu.user.following
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-followees/v1
   name: "Zhihu accounts a user follows by profile URL token"
@@ -9311,10 +9111,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-followees-v1.json
-- id: justoneapi.x.zhihu-get-user-followers-v1
+  example_response: examples/justoneapi.zhihu-get-user-followees-v1.json
+- id: justoneapi.zhihu-get-user-followers-v1
   capability: zhihu.user.followers
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-followers/v1
   name: "Zhihu user followers by profile URL token"
@@ -9338,8 +9137,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-followers-v1.json
-- id: justoneapi.x.zhihu-get-user-included-articles-v1
+  example_response: examples/justoneapi.zhihu-get-user-followers-v1.json
+- id: justoneapi.zhihu-get-user-included-articles-v1
+  people_data: false
   platform: zhihu
   method: GET
   path: /api/zhihu/get-user-included-articles/v1
@@ -9364,10 +9164,9 @@ endpoints:
       offset: '0'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-included-articles-v1.json
-- id: justoneapi.x.zhihu-get-user-info-v1
+  example_response: examples/justoneapi.zhihu-get-user-included-articles-v1.json
+- id: justoneapi.zhihu-get-user-info-v1
   capability: zhihu.user.profile
-  platform: zhihu
   method: GET
   path: /api/zhihu/get-user-info/v1
   name: "Zhihu user profile by profile URL token"
@@ -9385,10 +9184,9 @@ endpoints:
       userUrlToken: zhang-jia-wei
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-get-user-info-v1.json
-- id: justoneapi.x.zhihu-search-v1
+  example_response: examples/justoneapi.zhihu-get-user-info-v1.json
+- id: justoneapi.zhihu-search-v1
   capability: zhihu.search.content
-  platform: zhihu
   method: GET
   path: /api/zhihu/search/v1
   name: "Search Zhihu by keyword"
@@ -9447,4 +9245,4 @@ endpoints:
       showAllTopics: 'FALSE'
   verified: '2026-07-28'
   added: '2026-07-28'
-  example_response: examples/justoneapi.x.zhihu-search-v1.json
+  example_response: examples/justoneapi.zhihu-search-v1.json

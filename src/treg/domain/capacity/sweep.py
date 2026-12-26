@@ -24,7 +24,7 @@ from ...config import get_settings, platform_setting_name
 from ...models import CapacityPolicy, CapacitySnapshot
 from ...timeutil import utcnow_naive
 from . import collectors
-from .policy import LatestState, ensure_policies, latest_state
+from .policy import _CONCURRENCY, LatestState, ensure_policies, latest_state
 
 STATE_NS = "capacity:state"
 STATE_TTL_S = 24 * 3600  # a published state outlives many sweeps; `latest_state` marks it stale itself
@@ -94,6 +94,17 @@ async def _collect_all(providers: list[str], client: httpx.AsyncClient | None) -
     return dict(rows)
 
 
+async def _read_concurrency(db: AsyncSession, state: LatestState, row: dict, now) -> None:
+    """Put the cap this account reported on its state. A read without one keeps the last reading and
+    its time, so one failed read does not drop the cap to the default."""
+    if row.get("concurrency"):
+        state.concurrency, state.concurrency_at = row["concurrency"], now
+    elif collectors.split_account(state.provider)[0] in _CONCURRENCY:
+        if last := await ratestore.kv_get(db, STATE_NS, state_key(state.provider)):
+            before = LatestState.from_json(last)
+            state.concurrency, state.concurrency_at = before.concurrency, before.concurrency_at
+
+
 async def run_sweep(db: AsyncSession, *, client: httpx.AsyncClient | None = None,
                     only: set[str] | None = None) -> SweepResult:
     """One sweep on an application-owned session. Commits once at the end (a partial sweep
@@ -114,6 +125,7 @@ async def run_sweep(db: AsyncSession, *, client: httpx.AsyncClient | None = None
         db.add(snap)
         snaps.append(snap)
         state = latest_state(policies[provider], snap, now)
+        await _read_concurrency(db, state, rows[provider], now)
         states[provider] = state
         await ratestore.kv_put(db, STATE_NS, state_key(provider), state.to_json(), ttl_s=STATE_TTL_S)
     await db.commit()

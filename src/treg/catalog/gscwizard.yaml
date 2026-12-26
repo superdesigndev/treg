@@ -32,7 +32,6 @@ endpoints:
     added: '2026-11-28'
     kind: account
     capability: account.identity
-    platform: account
     scope: own_account
     method: GET
     path: /account
@@ -46,7 +45,6 @@ endpoints:
   - id: gscwizard.search-console.sites
     added: '2026-11-28'
     capability: search-console.sites
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites
@@ -61,7 +59,6 @@ endpoints:
   - id: gscwizard.search-console.performance
     added: '2026-11-28'
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/summary
@@ -82,7 +79,6 @@ endpoints:
   - id: gscwizard.search-console.performance.top_queries
     added: '2026-11-28'
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/top-queries
@@ -105,7 +101,6 @@ endpoints:
   - id: gscwizard.search-console.performance.top_pages
     added: '2026-11-28'
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/top-pages
@@ -127,7 +122,6 @@ endpoints:
   - id: gscwizard.search-console.performance.by_query
     added: '2026-11-28'
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/query-performance
@@ -151,7 +145,6 @@ endpoints:
   - id: gscwizard.search-console.performance.by_page
     added: '2026-11-28'
     capability: search-console.performance
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/page-performance
@@ -174,7 +167,6 @@ endpoints:
   - id: gscwizard.search-console.ranking_changes
     added: '2026-11-28'
     capability: search-console.ranking_changes
-    platform: search-console
     scope: own_account
     method: GET
     path: /sites/{site}/ranking-changes
@@ -198,7 +190,6 @@ endpoints:
   - id: gscwizard.search-console.content_decay
     added: '2026-11-28'
     capability: search-console.content_decay
-    platform: search-console
     scope: own_account
     method: POST
     path: /tools/find_decaying_content
@@ -225,7 +216,6 @@ endpoints:
   - id: gscwizard.search-console.cannibalization
     added: '2026-11-28'
     capability: search-console.cannibalization
-    platform: search-console
     scope: own_account
     method: POST
     path: /tools/analyze_cannibalization
@@ -247,7 +237,6 @@ endpoints:
   - id: gscwizard.search-console.anomalies
     added: '2026-11-28'
     capability: search-console.anomalies
-    platform: search-console
     scope: own_account
     method: POST
     path: /tools/detect_anomalies
@@ -268,7 +257,6 @@ endpoints:
   - id: gscwizard.search-console.opportunities
     added: '2026-11-28'
     capability: search-console.opportunities
-    platform: search-console
     scope: own_account
     method: POST
     path: /tools/score_opportunities
@@ -290,7 +278,6 @@ endpoints:
   - id: gscwizard.google-analytics.report
     added: '2026-11-28'
     capability: google-analytics.report
-    platform: google-analytics
     scope: own_account
     method: GET
     path: /sites/{site}/ga4/overview
@@ -314,7 +301,6 @@ endpoints:
   - id: gscwizard.bing.webmaster.traffic
     added: '2026-11-28'
     capability: bing.webmaster.traffic
-    platform: bing
     scope: own_account
     method: POST
     path: /tools/get_bing_traffic_stats

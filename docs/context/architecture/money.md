@@ -25,6 +25,8 @@ sources:
   - tests/test_topup_reconcile.py
   - src/treg/application/autotopup_watch.py
   - tests/test_autotopup_watch.py
+  - src/treg/application/autotopup_notice.py
+  - tests/test_autotopup_notice.py
   - tests/test_member_spend_cap.py
   - src/treg/alembic/versions/0102_member_daily_spend_cap.py
   - frontend/src/state/billing.js
@@ -35,11 +37,11 @@ sources:
   - src/treg/application/call/idempotency.py
   - src/treg/application/call/intake.py
   - src/treg/application/call/resolve.py
-  - src/treg/application/call/octen.py
   - src/treg/application/call/service.py
   - src/treg/application/call/async_bridge.py
   - src/treg/application/call/route.py
   - src/treg/application/call/reserve.py
+  - src/treg/application/call/trial.py
   - src/treg/infra/empty_balance.py
   - tests/test_empty_balance_mark.py
   - src/treg/application/allowance_backpressure.py
@@ -55,9 +57,11 @@ sources:
   - src/treg/alembic/versions/0019_async_poll_failures.py
   - src/treg/application/referrals.py
   - src/treg/domain/governance/budgets.py
+  - src/treg/domain/governance/trial_usage.py
   - src/treg/infra/__init__.py
   - src/treg/infra/money_admission.py
   - src/treg/alembic/versions/0109_callcharge.py
+  - src/treg/alembic/versions/0144_trialusage.py
   - src/treg/alembic/versions/0110_hold_allowance.py
   - src/treg/alembic/versions/0111_callcharge_overrun.py
   - src/treg/infra/money_session.py
@@ -67,6 +71,11 @@ sources:
   - src/treg/application/key_spend_rollup.py
   - src/treg/alembic/versions/0070_api_key_spend_rollup.py
   - tests/test_key_spend_rollup.py
+  - src/treg/domain/money/tag_rollup.py
+  - src/treg/application/tag_spend_rollup.py
+  - src/treg/alembic/versions/0141_tagspend_day_rollup.py
+  - tests/test_tag_spend_rollup.py
+  - tests/test_tag_spend_rollup_postgres.py
   - src/treg/domain/referrals.py
   - src/treg/api.py
   - src/treg/application/signup.py
@@ -76,6 +85,7 @@ sources:
   - src/treg/routers/admin.py
   - src/treg/routers/billing.py
   - src/treg/routers/call.py
+  - src/treg/application/call/run.py
   - src/treg/routers/orgs.py
   - src/treg/routers/referrals.py
   - tests/test_call_architecture.py
@@ -93,6 +103,8 @@ related:
   - architecture/proxy-model.md
   - architecture/data-model.md
   - architecture/ads-conversions.md
+  - src/treg/application/promo_campaigns.py
+  - tests/test_promo_campaigns.py
 ---
 
 # Money
@@ -103,12 +115,14 @@ team's prepaid balance. Two wallets of treg's spend run through this machinery, 
 bills the app owner per use, so even a call on the team's own connection spends treg's credits
 (`MarketplaceCall.billed_oauth`; detection and rates in [auth-secrets](auth-secrets.md)). Both run
 the same reserve, relay, settle path, share the fail-closed daily cap, and are told apart in ledger
-meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered.
+meta by `tier: platform` vs `tier: oauth`. A team's own key on any other provider is never metered;
+when it fails a catalog call, the own-key fallback ([proxy-model](proxy-model.md), "Own-key
+fallback") sends the call once more as an ordinary tier-4 child, metered like any other.
 
 An endpoint declared `platform_auth: anonymous` is also unmetered: after the own-key tiers miss,
 `_anonymous_offer` relays its verified public route with no credential and creates no reserve,
 settle or release entry. These calls still pass authorization and any per-member daily call cap
-(default unlimited). The public-demo team cannot use the real anonymous fallback.
+(default unlimited).
 
 On an oauth-billed provider a **`free` catalog price is a bug, never a fact**: the upstream charges
 whatever the route costs. The estimator falls through to the provider rate rather than reserve
@@ -123,8 +137,9 @@ authorize or verify a payment, then asks the ledger to stage the credit and owns
 ## Units: integer micro-USD, everywhere
 
 1 micro = 1e-6 USD. A catalog call can cost a fraction of a cent, so **cents cannot represent one
-call** and floats drift when summed. The only float is the margin *rate*, turned into an integer
-immediately (`with_margin`). Stripe speaks integer cents (1 cent = 10,000 micro); every crossing goes
+call** and floats drift when summed. The only float is the margin *rate*: `margin_ratio` reads it
+as the decimal it is configured as (0.1 is one tenth) and returns `1 + rate` as an integer fraction,
+so `with_margin` multiplies and rounds up in integers and no amount passes through a float. Stripe speaks integer cents (1 cent = 10,000 micro); every crossing goes
 through `micro_to_cents` / `cents_to_micro` in `application/billing.py`. Every `*_micro` value has a
 display-only `*_usd` twin: **never compute against the USD field.**
 
@@ -150,10 +165,12 @@ admitted. The balance gate of `reserve` and the daily figure count such a charge
 before it is applied (`_charge_parts`). A charge can also land after its team was deleted.
 It is then nobody's (`allowance.team_exists`): the charge writer neither queues it nor
 writes its paid-question mark, and a fold drops one already queued (`Folded.orphaned`, logged)
-instead of writing a ledger entry for a team that is not there. The fold's check share-locks the
-team row (after the blocks, the order a deletion takes them), so a deletion in progress either
-waits for the fold's rows and deletes them or makes the fold find no team: `ledgerentry` and
-`tagspend` have no foreign key to stop such rows ([data-model](data-model.md)). A team's deletion also
+instead of writing a ledger entry for a team that is not there. The fold's check holds the
+team's guard shared (`infra/team_guard.py`, after the blocks, the order a deletion takes them), so
+a deletion in progress either waits for the fold's rows and deletes them or makes the fold find no
+team: `ledgerentry` and `tagspend` have no foreign key to stop such rows
+([data-model](data-model.md)). The guard is an advisory lock, not a lock on the team row, so it
+writes no MultiXact beside the team's balance writes. A team's deletion also
 retires its counter in the shared store, which admits calls by the team's number alone. If
 the deletion then does not commit, the hold is still there and the store will take nothing
 more for it. A refill that sees a counter of a later epoch than the hold adds nothing to it
@@ -346,7 +363,7 @@ in-flight mark and queued charge where it would read a hold ("Idempotency and re
 `money_allowance_routed_all_orgs` turns it on for every team on the allowance. The routed call at the root
 decides once (`route._allow_children`) and hands the answer to every routed descendant on its
 `CallContext`; a hub step's routed call never does. A child whose reference is the root's plus
-routed segments only (`rN`, a check `v`, an upgrade `u`) is then judged by the direct-call rules
+routed segments only (`rN`, a check `v` or `vN`, an upgrade `u`) is then judged by the direct-call rules
 less the deferred settle (`reserve._allowance_skip`), so a tagged parent's children, an async
 child, a poll, an overflow rung keep their holds. An eligible child takes like a direct call; at
 its settle (`_platform_settle`) a child that bills nothing gives its take back at once, and a
@@ -366,19 +383,30 @@ allowance hold, unspent and uncharged, until the hold is closed.
 
 **Tagged calls.** Off by default: `money_allowance_tagged_org_ids` lists the teams, or
 `money_allowance_tagged_all_orgs` turns it on for every team on the allowance
-(`allowance.tagged_listed`). A call tagged by `X-Treg-Meta` is then judged like an untagged one
-when no tag budget limits any of its tags: the pre-flight pass
+(`allowance.tagged_listed`). A call tagged by `X-Treg-Meta` or a pinned token is then judged like an
+untagged one when no tag budget counts its calls: the pre-flight pass
 (`reserve._enforce_tag_budgets`, run by `intake.prepare_call_intake` before the idempotency
 replay) resolves each declared dimension's budget as it always does and reports whether any
-resolved row caps spend or counts calls (`daily_cap_micro`, `monthly_cap_micro`, `calls_per_day`
-of 0 or more). A registry row (`auto`) and a row with no limit do not; a tag on an undeclared key
-never has a budget. The answer rides on the call's `CallMeta.tag_limited`, which is True until that
-pass says otherwise, so a call that never ran it keeps its hold, and every pass writes its own
-answer, so a routed child's pass replaces what its parent's found. A limited call keeps its own hold
-(`tag_budget`), because its caps read the tag rows the hold writes at reserve; with the switch off
-every tagged call does (`tagged`). A pinned token's call keeps its hold too (`pinned`). When the
-audit row is gone, a pinned reader finds a call by the tags on its `reserve` entry or, for an
-allowance call, on its `settle` entry. A tagged call that took carries its tags on its charge
+resolved row caps spend (`daily_cap_micro`, `monthly_cap_micro`) and whether any counts calls
+(`calls_per_day` of 0 or more). A registry row (`auto`) and a row with no limit do neither; a tag on
+an undeclared key never has a budget. The answers ride on the call's `CallMeta.tag_limited` and
+`CallMeta.tag_counted`, both True until that pass says otherwise, so a call that never ran it keeps
+its hold, and every pass writes its own answers, so a routed child's pass replaces what its
+parent's found. A call whose tag counts calls keeps its own hold (`tag_budget`), so the count is
+read against the tag rows every admitted call has written; with the switch off every tagged call
+does (`tagged`). A spend-capped call takes: the spend pass runs first in a short session of its
+own, outside money admission (`reserve._check_tag_spend`), against the same figure a hold would
+reserve. That pass holds a pool connection, so at most `_TAG_SPEND_SLOTS` run at once per process,
+each statement capped at `_TAG_SPEND_STATEMENT_TIMEOUT_MS`; a call finding no free slot, or whose
+read cannot finish, never waits: it keeps its own hold (`tag_spend_busy`), whose reserve runs the
+same pass inside money admission. A spend-capped routed child keeps its hold (`tag_budget`) even when
+its root lets children take: a child's take is charged only when its parent closes, so a later
+sibling's spend pass would not count it, while a hold is counted at once. A take in flight is not yet in any tag figure, so calls of one tag running together may
+pass its spend cap by up to their sum, which team backpressure bounds; the caps stay advisory, as
+`_enforce_tag_budgets` says. When the audit row is gone, a pinned reader finds a call by the tags
+on its `reserve` entry or, for an allowance call, on its queued charge or its `settle` entry. An
+unbilled allowance call has neither, so once its audit row is shed a pinned reader does not find
+it (404) and feedback cannot verify it: never another pin's call, only this one's unbilled one. A tagged call that took carries its tags on its charge
 (`MarketplaceCall.allowance_tags` into `CallCharge.meta["tags"]`), and the fold writes its
 `TagSpend` rows with its `settle` entry, settled at what the blocks gave, stamped with the fold's
 instant, the entry's meta naming the tags as a reserve entry's does. Per-tag spend, call counts
@@ -390,10 +418,10 @@ rows will carry the fold's later instant, and read it in the same statement as t
 fold committing in between cannot hide it from both.
 
 Every listed team's call that keeps its own hold is counted by why, on its own logger
-(`treg.allowance_skips`). The reason is what `_allowance_skip` named (`tagged`, `tag_budget`, `pinned`, `async`,
+(`treg.allowance_skips`). The reason is what `_allowance_skip` named (`tagged`, `tag_budget`, `async`,
 `member_spend_cap`, ...; a routed child its root lets take is counted under these too), with any other child call named by its own suffix (`child_call:routed` for a
 routed child `:rN`, `child_call:overflow`, `child_call:hub_step` for `:sN`, `child_call:other` for
-polls and verifications), `in_flight_unmarked`, or `take_refused` when an eligible call's take
+polls and verifications), `tag_spend_busy`, `in_flight_unmarked`, or `take_refused` when an eligible call's take
 returned it to the exact path. A take that ran the team's refill itself, and whose refill money
 admission turned away, is counted as `refill_admission_busy` instead: the team's money queue was
 too busy for the refill, not its balance too short, and the exact path it falls back to waits in
@@ -440,9 +468,10 @@ past the bound do not make every new team scan them.
 
 `application/call/allowance.py` is the whole runtime:
 
-- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; the
-  others retry the take for a bounded time. Anything else (the store cannot answer, the wait
-  ran out, the refill failed) returns the call to the exact path, which is always correct.
+- **take.** `store.allowance_take`. On a miss, one process takes a short lease and refills; every
+  call retries the take for a bounded time, the one that ran the refill too, since the others
+  may take what it added first. Anything else (the store cannot answer, the wait ran out, the
+  refill failed) returns the call to the exact path, which is always correct.
 - **A busy team is refilled before a call has to wait.** A take that leaves the counter within
   half its lifetime of the deadline, or under a quarter of a chunk, answers its epoch negated:
   the call has its money, and that one caller (the store asks one at a time, and again only
@@ -473,7 +502,10 @@ past the bound do not make every new team scan them.
   lapsed counter at once each time the lifetime ran out, the ones that did not get the lease
   left for the exact path, and the refill then queued behind them on the money admission lease:
   the exact path serves one call at a time, so the team stayed there.
-- **refill.** Under the money admission lease, like a reserve: reap stale holds, then
+- **refill.** Under the money admission lease, like a reserve but with a `priority` turn (§ Money
+  admission): calls wait on a refill, so the team's own exact-path traffic must not shut it out
+  until its deadline lapses. A frozen counter's refill, which folds the whole queue under the
+  lease, waits in line. Then: reap stale holds, then
   `refill_allowance_in_transaction` brings the counter up to `money_allowance_chunk_micro`
   (or further, for a team that spends faster: the next bullet);
   after the commit, `store.allowance_add`. A refill does not fold: calls wait on it, and the
@@ -548,8 +580,9 @@ past the bound do not make every new team scan them.
   fails proves nothing about whether it landed, so then the money stays in the hold for the
   idle sweep. The call then tries once more; the counter is frozen by the drop, so the next call on
   the allowance refills it from the balance, the queue folded first (the refill's own drain,
-  `_drain`, keeps its order). Auto top-up reads the balance too, so for a team with sized refills it
-  fires while the hold still carries up to that share of the team's money. A counter lost with
+  `_drain`, keeps its order). Auto top-up adds the hold back before it compares
+  (`allowance.unspent`), so the share of the team's money a refill moved into the hold does not
+  fire it. A counter lost with
   the store leaves its money in the hold while the team keeps calling, out of every call's
   reach (the growth limits count it, so refills stay at the chunk while it is past them), and
   the idle sweep returns it once the team stops: with the default settings about five to six
@@ -602,21 +635,31 @@ past the bound do not make every new team scan them.
   while it waited changes nothing, and a charge written late freezes when it lands. The
   writer freezes the same way for a charge its own hold no longer backs, whatever it cost: that
   charge too comes out of the balance. It learns which in the transaction that writes the
-  rows, reading the teams' hold rows under a key-share lock first (`allowance.holds_behind`), so
-  a close that deletes the hold waits for the write and applies the charge to its own hold, or
-  is done and the charge is known to owe the balance. A fold and a refill only update the row
-  and take the lock an update takes (NO KEY UPDATE), which that key-share lock does not
-  conflict with: PostgreSQL lets a later sharer pass a waiting exclusive lock, so a fold asking
-  for the full row lock under a steady stream of charge writes would wait for a gap between
-  them, holding its connection, and every charge write would wait for each fold. What the
-  write reads is the hold's creation instant, which no update changes. On SQLite, which has no row locks and begins a
-  transaction only at its first write, the rows are inserted first and the holds read under
-  the write lock that took. The write runs in a money session, so a writer that stalls
-  holding hold rows is ended like any stalled money transaction; and a team's deletion locks
-  the allowance hold before it deletes the team's queued charges, the writer's order
-  (`teams.lock_allowance_holds`). The writer writes one team per transaction, so it never
-  holds two teams' hold rows and no order between them exists for a deletion of several teams
-  to contradict; and it freezes a team's counter as soon as that team's rows are committed,
+  rows, holding the team's hold guard shared as its first statement and then reading the hold
+  row plainly (`allowance.holds_behind`; `HOLD_GUARD` in `infra/team_guard.py`,
+  an advisory lock keyed by the team's id). Everything that may delete the hold takes that guard exclusive
+  before it locks the hold row or claims a queued charge: a full close
+  (`close_allowance_in_transaction` with no amount), the idle sweep's close, and a team's
+  deletion (`teams.lock_allowance_holds`). So a close waits for the write and applies the
+  charge to its own hold, or is done and the charge is known to owe the balance. A close that
+  returns only an amount keeps the hold and takes no guard. The writer holds nothing before
+  the guard and waits on nothing a deleter has locked while it holds it, so neither can wait
+  for the other in a cycle. The guard replaces a key-share lock on the hold row: beside the
+  updates every fold and refill makes to that row, it made PostgreSQL write a MultiXact per
+  charge write, and on PostgreSQL 16 the MultiXact SLRUs are shared by the whole server
+  ([data-model](data-model.md), "Call-path tables have no foreign key to `org`"). The row lock
+  went in a release of its own, after every closer took the guard: a writer that reads plainly
+  does not wait for a close that holds only the row lock. A fold and a refill only update the
+  row and take the lock an update takes (NO KEY UPDATE); they take no guard, so they neither
+  wait for charge writers nor are waited for. Under a steady stream of
+  charge writes a fold that had to wait for writers would wait for a gap between them, holding
+  its connection. What the write reads is the hold's creation instant, which no update changes.
+  On SQLite, which has no row or advisory locks and begins a transaction only at its first
+  write, the rows are inserted first and the holds read under the write lock that took. The
+  write runs in a money session, so a writer that stalls holding the guard is ended like any
+  stalled money transaction. The writer writes one team per transaction, so it never holds two
+  teams' guards and no order between them exists for a deletion of several teams to
+  contradict; and it freezes a team's counter as soon as that team's rows are committed,
   not when the whole batch is. A team whose write or freeze fails does not stop the others in
   the batch from being written. A freeze
   that does not reach the store leaves that team's rows unconfirmed, to be gone through again. A
@@ -917,7 +960,7 @@ letting a reserve spend a refund that a queued overrun already owes, or refusing
 fold was counted in both. A charge queued after the read is one the reserve was ahead of.
 
 **Block consumption order** follows `_KIND_ORDER`: the free kinds (promotional, referral, bonus)
-first, then `earned`, then purchased, oldest first within a kind. Promo
+first, then `campaign`, then `earned`, then purchased, oldest first within a kind. Promo
 credit is marketing spend and never refundable; purchased credit is a refundable, disputable
 liability, so spending promo first keeps the refundable pool small.
 
@@ -931,7 +974,9 @@ rest cannot cover the charge; the call is refused with 402 `free_credit_excludes
 upstream request and with nothing held. The flag is stored on the hold, so every settle path (the
 call, the async worker, a batch close) draws only purchased blocks in `_consume_blocks`; an overrun
 past them is a recorded `block_shortfall_micro`, never taken from free credit. A $0 call passes the
-gate.
+gate. One exception counts as purchased here: a `campaign` block whose promo campaign has
+`video_allowed` set, read when the credit is spent, not when it was granted ([promo
+campaigns](#promo-campaigns)).
 
 **Margin is applied inside the module** (`with_margin`) at reserve and settle, and the rate in force
 is recorded on every entry, so a rate change cannot rewrite what a call cost.
@@ -1005,16 +1050,18 @@ admit wraps the session; nothing inside calls `admit` again. It changes no commi
   and cleanup must run. One caller opts out: work that can simply come back later (the allowance
   fold loop) passes `refuse_on_timeout` and gets `AdmissionTimeout` at its own `max_wait_s`
   before the database, counted as `rejected`.
-- **Priority.** A waiter passing `priority` (only the allowance fold of a queue that has waited
-  too long, § Allowance) does not queue behind its process's local waiters, and once it finds the
-  lease busy it claims the next turn: a second key beside the lease (`…:claim`, token-owned,
-  expiring with the waiter's budget). Every acquisition asks for the lease `unless` another
-  token holds that claim (`kv.acquire_lease(unless=…)`, one script), so every other waiter of
-  the team, in any process, is turned away until the claimant has the lease; it gives the claim
-  back at once on entry, and on timeout, cancellation or a store fault (the TTL bounds one not
-  given back). Their own budgets keep running meanwhile, so a reserve behind it can shed load
-  as above. A process still running without `unless` ignores claims: priority is then lost, not
-  isolation.
+- **Priority.** A waiter passing `priority` (the allowance fold of a queue that has waited too
+  long, and an allowance refill other than a frozen counter's, § Allowance) does not queue behind
+  its process's local waiters, and once it finds the lease busy it claims the next turn: a second
+  key beside the lease (`…:claim`, token-owned, expiring with the waiter's budget). Every
+  acquisition asks for the lease `unless` another token holds that claim
+  (`kv.acquire_lease(unless=…)`, one script), so every other waiter of the team, in any process,
+  is turned away until the claimant has the lease; it gives the claim back at once on entry, and
+  on timeout, cancellation or a store fault (the TTL bounds one not given back). Their own budgets
+  keep running meanwhile, so a reserve behind it can shed load as above. A refill and a fold of
+  one team never claim at once: both hold the team's allowance lease first (§ Allowance), where a
+  starved fold's own claim orders them. A process still running without `unless` ignores claims:
+  priority is then lost, not isolation.
 - **Wait bounds.** Non-reserve operations wait `max(money_admission_wait_s, 2 * lease)` (a dead
   holder keeps its lease for one TTL), but never more than half of `hold_grace_s`, and never past
   the reaper age of the oldest affected hold: the call records a monotonic `reserved_at` before
@@ -1061,7 +1108,9 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   balance plus the allowance hold, less the queued charges) is below N, or the team has no
   allowance to ask. A refusal that proves no shortfall (the counter may hold the money behind a
   busy lease, the store did not answer, the give-back failed) writes no mark. The mark also
-  carries the balance that refusal showed, for the body.
+  carries the balance that refusal showed, for the body, and, when that refusal set
+  `autotopup_held`, the free balance and the team's money with every open hold added back. A
+  mark without them says nothing about a refill.
 - **A credit beside the write.** A credit can commit between that confirmation and the write,
   and its clear then finds nothing to clear. So after the write the reserve reads
   `credit_bound` once more (`allowance_runtime.still_short`) and deletes the mark it just wrote
@@ -1086,6 +1135,29 @@ is the mark's lifetime in seconds, 0 = off, 10 at most.
   The call record is written as before (`refused_by: balance`), so Activity and the refusal
   counts do not change; only the money work is skipped. A refusal from the mark does not ask
   for an auto top-up; the one refusal per lifetime that reaches the database does.
+- **The balance it reports.** `balance_micro` is the balance the team is shown everywhere else
+  (`allowance.spendable`). The reserve reads the balance column, which is that figure unless
+  part of the team's money is in its allowance hold: a call that keeps its own hold (a routed
+  child, an asynchronous or tagged call) leaves the hold where it is when the team cannot
+  pay, or when the money could not be moved (the team's lease is busy, the counter holds
+  less than the difference, the give-back failed). Every refusal of `onto_balance_or_short`
+  then carries the shown figure (`Onto.shown_micro`, from `shown_when_short`): one read of
+  the counter with no session held, then `spendable` on a session of its own only when the
+  counter offers something. On the confirmed-short road nothing is read unless `credit_bound`
+  is above the free balance, so a team with nothing in its hold costs no read more than
+  before. The second attempt (`retry_short` false) asks `shown_when_short` the same way. The
+  hub price refusal (`hub/runner.py` `_reserve_price`) reports the same figure.
+- **The way to recover.** `recovery` in the body (`balance_recovery`) names the next step. For
+  a team with a saved card whose auto top-up is off by its own choice (no
+  `autotopup_disabled_reason`): `action` `enable_autotopup`, `needs` `team_admin`,
+  `topup_url` and `how` (`AUTOTOPUP_HOW`), with no command. Turning it on takes an admin
+  (`POST /billing/autotopup`) and the cardholder's consent, which the CLI asks for at a
+  terminal only, so an agent cannot do it alone and is not handed a step that would fail.
+  Every other team: `action` `topup` with `treg topup`. The `auto top-up:` line of `message`
+  says the same and holds no link, so the MCP surface keeps it. Both are read from the
+  caller's snapshot (`OrgSnapshot.card_on_file`, `autotopup_disabled_reason`, copied from the
+  team row the request's sign-in already loaded), so a refusal, from the mark or the
+  database, reads nothing for it. The hub price refusal carries the same `recovery`.
 - **`Retry-After`.** The 402 `insufficient_balance` of a metered call (`_platform_reserve`:
   direct calls, routed children, overflow rungs, hub steps) carries `Retry-After` on both
   roads, mark on or off: the mark's lifetime, never less than
@@ -1163,16 +1235,41 @@ it is on only while a trigger is set and the shared store is configured.
   list for its share as one self-expiring text (`infra/team_backpressure.py`,
   `treg:team-backpressure:v1:<index>/<count>`, `:all` for a pass over every team), replacing the
   last; an unchanged list is written again only after a third of `money_backpressure_mark_ttl_s`.
-  A pass that stopped early (its share's lease lost) publishes nothing.
+  A pass that stopped early (its share's lease lost) publishes nothing, and so does a pass whose
+  process has neither backlog trigger set (`fold_lists_enabled`): it would otherwise publish an
+  empty list over one another process published.
+- **Or the admission queue itself.** A team can jam its money admission queue with no backlog in
+  the charge queue: its refills (`call/allowance._refill`) are turned away by its own traffic, the
+  counter's deadline passes, every take is refused, and each call then waits for the queue alone
+  as an exact-path reserve, which queues no charge. So every reserve the queue turns away, the
+  call's (`reserve.reserve_admission`) or its refill's, also counts in a self-expiring window of
+  `money_backpressure_admission_window_s` for its team
+  (`team_backpressure.note_admission_timeout`, `treg:team-backpressure-admission-timeouts:v1:<org>`).
+  The count is written by a background task, at most `_PENDING_MAX` at once, so the refusal is
+  returned and the refill's money released without waiting on the store; a count past the bound
+  is dropped, not queued.
+  From `money_backpressure_admission_timeouts` on, each one writes the team's own mark
+  (`treg:team-backpressure-admission:v1:<org>`, living `money_backpressure_mark_ttl_s`). A store
+  that cannot count the timeout may write the mark, as `take` spends a budget it cannot check.
+  A team marked this way and named by no fold list gets
+  `money_backpressure_admission_max_in_flight` places (unset: `money_backpressure_max_in_flight`):
+  the mark only has to keep the team's admission queue short enough for its refill to get in,
+  so it may allow more than a fold backlog does.
 - **The call reads it once per process per refresh.** A request process reads every share's key in
   one round trip at most every `money_backpressure_refresh_s`, joined by all its calls; a team not
-  on the list costs nothing more per call.
+  on the list costs nothing more per call. With the admission trigger set, the same read also
+  fetches up to `_MAX_TEAMS` marks: the asking team's, every team's the last read found marked
+  (looked up again until its mark is gone, so a marked team whose calls are all still running
+  stays throttled), and the teams whose calls asked since they were last looked up, oldest
+  first; a full read leaves the rest at the front for the next. A mark thus reaches every
+  process serving the team within one refresh.
 - **The gate.** A metered call of a listed team, after its dependency session ended and before
   `_platform_reserve` (`reserve.backpressure_admit`, from `_execute_call`), takes one of
   `money_backpressure_max_in_flight` places shared by every process (the provider concurrency
   lease on `treg:team-backpressure-slots:v1:<org>`, renewed, released when `execute_call` ends,
   freed by expiry if its process dies). With every place taken the call is refused at once: 429
-  `team_backpressure` (blame `treg`, `refused_by: cap`) with `max_in_flight`, `retry_after_s` and
+  `team_backpressure` (blame `treg`, `refused_by: cap`, and `failure_kind: team_backpressure` on
+  `tool_called`, which tells it from an admission timeout) with `max_in_flight`, `retry_after_s` and
   a `Retry-After` between `money_admission_retry_after_s` and twice it. No allowance take, hold,
   admission lease, session or upstream request starts, and no org/endpoint quota unit is used:
   that admission comes after the reserve. Routed children, hub steps and retries of the same
@@ -1185,7 +1282,9 @@ it is on only while a trigger is set and the shared store is configured.
   all that apply.
 - **It ends with its cause.** A pass that finds the team's oldest charge below the thresholds
   leaves it off the list (an empty list deletes the key), and every process lets the team through
-  within one refresh. Refused calls write nothing, so they never keep a team listed. A fold that
+  within one refresh. An admission mark expires `money_backpressure_mark_ttl_s` after the last
+  timeout past the count. Refused calls reach neither the fold nor the admission queue and write
+  nothing, so they never keep a team listed or marked. A fold that
   stops publishing (worker down) lets its list expire after `money_backpressure_mark_ttl_s`.
 - **A store that cannot answer throttles nobody.** An unreadable list reads as empty until the
   next refresh; a place that cannot be taken lets the call through; a list that cannot be written
@@ -1193,8 +1292,10 @@ it is on only while a trigger is set and the shared store is configured.
 
 `team_backpressure rejected` (one line per process every 5 s, with the count suppressed) names
 the team and its limit. Settings: `TREG_MONEY_BACKPRESSURE_OLDEST_S`,
-`TREG_MONEY_BACKPRESSURE_LEASE_HELD_SKIPS` (both unset = off), `…_MAX_IN_FLIGHT` (10),
-`…_MARK_TTL_S` (15), `…_REFRESH_S` (2).
+`TREG_MONEY_BACKPRESSURE_LEASE_HELD_SKIPS`, `TREG_MONEY_BACKPRESSURE_ADMISSION_TIMEOUTS` (all
+unset = off), `…_ADMISSION_WINDOW_S` (10), `…_ADMISSION_MAX_IN_FLIGHT` (unset), `…_MAX_IN_FLIGHT`
+(10), `…_MARK_TTL_S` (15),
+`…_REFRESH_S` (2).
 
 ## Signup credit eligibility
 
@@ -1217,6 +1318,24 @@ Before claiming, the `signup_credit` decision point ([policy extensions](policy-
 `defer`, which writes nothing and leaves the user eligible. Without an extension, or when one is slow
 or failing, it grants.
 
+**What the user is told.** `promotions.signup_credit_state` reads, and decides nothing: `granted`
+(the claim row of the user's inbox is theirs), `withheld` (the claim is gone without such a row, or
+the user still holds it while already owning a team, the point where it would have paid: a
+deferral or a failed grant) or `pending` (the first proof or the first team can still pay it).
+It answers nothing for a demo user, where `promo_grant_micro` is zero, and for an account with no
+claim row that was created before the claim table's first row (`_first_claim_at`, read once per
+process): revision `0071` seeded only users verified at that time, so the table cannot say what an
+older account was given. It is read where it is shown and nowhere else: the `GET /auth/me` route
+(`auth.signup_credit_of`, outside `current_identity`, which every MCP call resolves), the
+team-creation answer and `billing.balance_of`, each as `signup_credit`. The balance answer acts on
+`withheld` only for an owner of the team, where the credit would have paid: it reports
+`promo_grant_micro` as 0 and, while the team's spendable balance is zero, adds
+`signup_credit_note` (`SIGNUP_CREDIT_WITHHELD_NOTE`: no credit was added, top up or write in),
+which the `treg balance` view prints and the MCP `balance` tool returns as `hint`. The note never
+says why: the reason is the abuse policy's. The dashboard swaps its free-credit line for that note
+on Getting started and Tools while `signupCreditHeld` holds (the state is `withheld` and the
+balance it loaded for the active team is zero), and on the first-run welcome of a new team.
+
 Eligibility lives on the user, so team deletion, leaving and ownership changes cannot restore it;
 revision `0033` defaults historical users to ineligible and new users start eligible. The inbox is
 `promotions.promo_inbox(email)`: lowercased, trailing domain dots and `+tag` dropped for every
@@ -1227,30 +1346,70 @@ deletion does not free an inbox. This stops one mailbox verifying many accounts,
 many real mailboxes. Revision `0071` seeds the table from every verified, no-longer-eligible user and
 is a rollback floor: dropping it would reopen a gift to every alias of an already-gifted inbox.
 
+## Promo campaigns
+
+A promo link `/?promo=<code>` (`application/promo_campaigns.py`, `PromoCampaign`) changes what the
+signup claim above pays; it never changes who may claim. The landing page parks the code in the
+`treg_promo` cookie (30 days, last link wins) and, for a signed-out visitor while the campaign still
+has a spot, shows a bar offering the amount to new accounts and a badge under the sign-in dialog's
+subtitle. A plain `/` visit with the cookie still parked shows the same offer without renewing the
+cookie. Every team-creation door passes the cookie to `signup.create_org` and then drops it, so a
+later account on that browser needs the link again. `create_org` reports a campaign grant as
+`campaign_credit_micro` in its reply, which the first-run welcome shows. In `_grant_signup_promo`, only after the claim succeeded, `promotions.
+take_campaign_spot` runs one conditional UPDATE that adds 1 to `claimed` while the campaign is
+`active`, `claimed < cap` and `ends_at` has not passed, returning the spot's number and the amount.
+A campaign with `tiers` (up to `MAX_CAMPAIGN_TIERS`, each `{spots, amount_micro}`) prices a spot by
+its number: the tiers cover the first spots in order, and `amount_micro` pays every spot after them;
+a campaign without tiers pays `amount_micro` for every spot. The landing offer shows the amount the
+next spot would pay. A spot pays its amount
+as one block of kind `campaign` carrying `campaign_id`, in place of `promo_grant_micro`, with
+`source=campaign` in the grant meta; no spot pays the ordinary gift. The spot, the claim and the grant
+commit together, so a refused, deferred or failed claim takes no spot, and concurrent signups never
+take more than `cap`. A team made before its owner's inbox is proven is funded later by
+`grant_signup_promo_on_proof`, which has no cookie and pays the ordinary gift.
+
+`campaign` credit is free credit and never counts as a payment: every "has this team paid" check
+(referral qualification, call admission, lifecycle email, the partner offer) still reads
+`kind == "purchased"`, and the lifecycle email's free-credit check counts it as free credit. Its
+campaign's `video_allowed` is the one difference: it is read live by the purchased-only gate and
+draw, so switching it off also stops credit already granted from paying for a purchased-only
+platform. It burns after the other free kinds, so ordinary calls spend credit that can never pay for
+video before the credit that may. `CreditBlock.campaign_id` has no foreign key; the gate reads the
+campaign's switch live through it. A deployment whose signup gift is zero still pays campaigns: the
+claim runs when the gift is above zero or the code names a campaign with a spot left.
+
+Staff create, change and list campaigns through `/admin/promo-campaigns` (superadmin). Amount, cap,
+tiers, end date, `video_allowed`, `active` and the note can change at any time; `claimed` cannot be
+set. A new amount or new tiers apply to spots taken from then on; granted blocks keep theirs. Tiers
+always count from the first spot, so spots already taken count toward the first tier. One campaign may give at
+most `MAX_CAMPAIGN_AMOUNT_MICRO`. The listing counts the teams still holding a campaign block and their
+unspent credit; a deleted team's block goes with it, so that count can be below `claimed`.
+
 ## Deferred asynchronous settlement
 
-`domain/money/settlement.py` is the single data-derived calculation seam. Reserve freezes a basis
-with `when: response|terminal` and `amount.kind: table|usage|observed|terminal_presence`;
-`settle(basis, evidence)` returns integer micro-USD and never writes the ledger. Provider differences
-stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the field's declared range
-(always positive): an out-of-range value prices at the fallback.
+Reserve freezes a basis with `when: response|terminal` and `amount.kind: usage|observed`, and the
+row's terms ride along (`cost.persisted`), so the worker settles a terminal answer
+(`cost.settle_terminal`) by the rules and rates the call was resolved with. Provider differences stay
+in the catalog. A `times` multiplier is bounded by the field's declared range
+(`settlement.bounded_multiplier`).
 
-- An async row settles at the terminal answer when its price is a table, a `usage` meter, or a plain
-  `per_call` price (`observed`, fixed price as fallback). A provider that bills on submission has
+- An async row settles at the terminal answer. A provider that bills on submission has
   its reported charge frozen into the basis (`submission_charge_micro`), used when the terminal
   answer reports none, `billed_failure` included.
-- Async `per_success` rows without a table settle on the submission response unless they declare
-  `settle: terminal_presence` (catalog.md). An optional `presence.request_field` marks a supplied
-  billable input at submission. A missing or malformed terminal result settles the reserve; a
-  confirmed terminal failure releases.
+- A missing or malformed terminal result settles the reserve; a confirmed terminal failure releases.
+- `reported_charge_list_share` (`TREG_REPORTED_CHARGE_LIST_SHARE`, empty by default) is for an
+  account whose provider reports less than its list price: a reported settle on treg's key bills the
+  charge divided by the share. `price()` folds it into the frozen `reported_micro`, so a later edit
+  never re-prices a call or task in flight. An endpoint id wins over its provider; give 1 to a row
+  whose charge is already at list. A misspelled id is not refused and leaves that row on the
+  provider's share.
 - `terminal_on_submission` with a success word already present is not deferred.
-- `settle: usage` reserves what the rate-card table says THIS request costs and settles the reported
+- `settle.usage` reserves what the rate-card table says THIS request costs and settles the reported
   figure, which may exceed the reserve: the ledger takes the difference, the next reserve is the
   gate, and `reconcile.async_task_settlement` lists every `overrun` and every
   `absorbed_shortfalls` settle (`block_shortfall_micro > 0`). The next reserve gates only calls in
   sequence; calls in flight together all passed the balance gate already. So a row whose reported
-  figure can exceed the estimate declares its worst case (`cost.worst_case`, `settle.worst_case` in
-  v2; `Pricing.worst_case_micro`, `MarketplaceCall.worst_case_micro`), and `_platform_reserve` holds
+  figure can exceed the estimate declares its worst case (`settle.worst_case`; `Pricing.worst_case_micro`, `MarketplaceCall.worst_case_micro`), and `_platform_reserve` holds
   the higher of the estimate and the worst case, through the tag, member and daily-cap gates as
   well. The settle is unchanged and the unused part of the hold goes back. The estimate stays the
   basis's `reserve_micro`: a success with no usage figure settles
@@ -1258,7 +1417,7 @@ stay in catalog YAML. `table_amount_micro` bounds a `times` multiplier by the fi
   The validator warns on a usage row with no worst case. The unit's
   micro-USD worth is frozen as `amount.unit_micro` at reserve, so a later rate edit never re-prices a
   task in flight; a non-USD basis without a frozen rate settles at the reserve.
-  A row may declare `cost.non_deferred_charge: {path, value}` for data present in a 2xx
+  A row may declare `settle.usage.submission: {path, value}` for data present in a 2xx
   submission. A truthy response path settles that frozen charge immediately when no task starts;
   for a deferred usage task it is frozen in `submission_charge_micro` and added to an observed
   terminal meter. An unobserved terminal meter still settles at the reserve, which already
@@ -1316,17 +1475,31 @@ parent has nothing to decide for it, and a keyed root is then marked in flight, 
 stale idempotency claim reads while no child holds anything. For an org listed in
 `holdless_free_org_ids` (default `[]`: none), or every org with `holdless_free_all_orgs` except
 `holdless_free_excluded_org_ids` (the excluded list wins), with no `Idempotency-Key` (its $0
-hold is what a stale claim reads while the call runs) and with no caller tags (`X-Treg-Meta`
-or a pin), `_platform_reserve(allow_holdless=True)` sets `mk.holdless` instead of reserving: no Hold,
-LedgerEntry or TagSpend, no money admission, no balance-row lock. Only the platform daily-cap and
+hold is what a stale claim reads while the call runs) and with tags that need no hold
+(`_holdless_tags`: none, or tags, sent or pinned, that no tag budget limits, `meta.tag_limited`
+false), `_platform_reserve(allow_holdless=True)` sets `mk.holdless` instead of reserving: no Hold or
+LedgerEntry, no money admission, no balance-row lock. Only the platform daily-cap and
 member-limit reads run, so a team past its cap, or a member past their limit, is still refused.
 The member read never reaps stale holds (that writes, and only money admission may): an expired
-hold can keep a member refused until their next paid reserve reaps it. `_platform_settle` then writes nothing; a computed
-charge is logged and absorbed. A tagged call keeps its $0 hold because its settled tag rows count
-toward `calls_per_day`. Overflow children always reserve, since their aggregator spend is recorded
-in the settle transaction; `_child` never inherits the parent's flags. Cancellation of a holdless
+hold can keep a member refused until their next paid reserve reaps it. `_platform_settle` then
+writes no money; a computed charge is logged and absorbed. A tagged holdless call that settles
+billable writes its tag rows ($0, settled) in a short session of its own
+(`money.record_free_tag_calls_in_transaction`), so `usage/by-tag` still counts it; a row lost
+there is logged (`holdless_tag_rows_lost`) and costs one call in that count, never money. A tag
+budget that counts calls (`calls_per_day`) or caps spend keeps the call's $0 hold, since the cap
+reads the tag rows the hold writes at reserve. A pinned token's reads find a holdless call whose
+audit row was shed by those tag rows (`money.holdless_calls`). A `calls_per_day` added mid-day
+still counts that day's earlier holdless calls, whose rows were written at settle. Overflow children always reserve, since the aggregator's fee is charged
+through the child's own hold; `_child` never inherits the parent's flags. Cancellation of a holdless
 parent releases nothing unless `mk.overflow_hold_possible` (set before the child reserve starts),
 in which case it releases only `{call_ref}:overflow`.
+
+A sponsored call ([policy-extensions.md](policy-extensions.md)) is holdless by construction and
+never reaches `_platform_reserve`: no Hold, LedgerEntry, money admission, daily-cap or member-limit
+read, and no tag rows (it carries no tags). `_platform_settle` writes no money and keeps the charge a
+paid call would have paid in `mk.sponsored_charge_micro` plus the raw provider cost (before margin)
+in `mk.sponsored_cost_micro`, which decide the sponsor's outcome and `cost_micro` argument.
+`tool_called` reports `sponsored_charge_micro` separately from the team's `charged_micro`.
 
 The audit row froze the reserve as `cost_charged_micro` at submission, so displays must not read it
 alone. `application.asynctasks.views_for` joins the org's tasks, loads archived terminal JSON,
@@ -1358,7 +1531,14 @@ told to retry.
 The Stripe SDK is synchronous, so `infra/stripe.py` runs every call on a worker thread, and converts
 results to plain dicts (`StripeObject.to_dict()`): SDK objects no longer subclass dict, and test fakes
 return dicts through the same funnel, so a consumer written against the object API passes tests and
-breaks prod or vice versa. Keep every consumer dict-style.
+breaks prod or vice versa. Keep every consumer dict-style. Every request has an explicit timeout
+(`TIMEOUT_S`), set on the SDK's default client and on the preview-version client alike, so a
+slow Stripe ends a call at that bound instead of at the SDK's default.
+
+A billing function that reads before a Stripe or email request commits first, so the request
+waits with no database connection open: `get_or_create_customer`, `create_topup_checkout`,
+`create_setup_checkout`, `create_portal_session`, and `_credit` before its receipt. The commit is `commit`, not `rollback`, where the rows read are used afterwards.
+`tests/test_billing.py` samples the connections held at each of these requests.
 
 **Idempotency on `topup` is enforced by the database.** `stripe_payment_intent` is UNIQUE, and `topup`
 flushes its INSERT inside a SAVEPOINT before the balance moves: the loser of a race rolls back only
@@ -1497,6 +1677,9 @@ failure to that Slack incoming webhook (`infra/slack.py`).
 top-up, capped at `topup_default_cap_usd`; auto refills are skipped so the ladder cannot ratchet on
 its own. `POST /billing/topup` with no amount uses it. The auto-top-up threshold is validated
 separately (`validate_threshold_usd`): it is not a charge, so the top-up minimum must not apply to it.
+The refill amount is a charge and is held to it (`validate_topup_usd`): the dashboard's auto top-up
+form reads the minimum from `GET /billing` (`topup.min_usd`, `autoAmountErr`) and shows a refusal
+beside its fields (`autoErr`).
 
 **A saved card arms a consented policy from either webhook.** Consent is recorded first
 (`set_autotopup` to `no_card`) and the top-up Checkout saves the card; `_set_default_pm` (from
@@ -1515,6 +1698,26 @@ with auto top-up on, the committed path reloads the Org on its own session once 
 released and hands it to `maybe_schedule_autotopup`; a team without it pays no read, and a failed
 read is logged without failing the call.
 
+- The threshold is compared with the team's money no call has spent yet (`billing._refill_balance`,
+  `allowance.unspent`): the balance with the allowance hold and every open call hold added back,
+  less the queued charges. A hold is money set aside, and what its call does not cost comes back,
+  so a hold alone never charges the card. A call refused for balance asks with `refused`, and then
+  the figure is what that call could reach (`allowance.unheld_free`): every hold is out of its
+  reach, the allowance hold included, whatever it still carries, so a team whose money sits in
+  holds is still refilled. The reserve asks only once the counter's money could not be put back
+  on the balance (`onto_balance_or_short`): a call the give-back then serves charges nothing. A
+  refused ask that arrives while the team's check is running is kept (`_refused_pending`) and the task runs once more for it. `maybe_schedule_autotopup` keeps its
+  in-memory test on the balance column, which only decides whether a task starts; a team found
+  above its threshold starts no other check for `_ABOVE_THRESHOLD_WAIT_S` (`_above_until`, per
+  process), except for a refused call.
+- One declined payment counts once toward the failure limit. The charge path and Stripe's
+  `payment_intent.payment_failed` event both report it, and Stripe delivers an event at least
+  once; `_record_failure` claims the invoice's attempt key (or the PaymentIntent id, for a payment
+  with no invoice) in `ratestore` (`autotopup_decline`), in the transaction that adds to the
+  count, and a second report of the same payment adds nothing. An unconfirmed result carries no
+  claim: each lookup that stays incomplete counts. Nor does a failed invoice found still open
+  by a later attempt: an earlier attempt could not void it, and each such sighting counts, so the
+  limit is still reached while Stripe refuses the void.
 - The stamp is a compare-and-set on `autotopup_last_attempt_at`: `_lock` is per process, so only the
   first process to match the value it read proceeds and the rest return `cooldown` before any Stripe
   call. Without it, losers got 409s that counted as failures and switched auto top-up off while the
@@ -1539,16 +1742,55 @@ in the last hour and the hour before, and names the guard `attempt_auto_topup` w
 per hour, monthly cap, or none). A team counts as new while the hour before stayed under the
 reporting floor. Each line carries the team, its owner's email, that setting with the team's
 own numbers, the hour's settled spend, and refusals times the hour's mean settled price, an upper
-bound because agents retry. A team is posted to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts
-being refused (under the floor the hour before) and, while it stays refused, once a day at `--digest-hour`.
+bound because agents retry. Only a team whose auto top-up is held against its wish is posted (a
+declined card, a limit, or treg switching it off): one that switched it off itself, or never turned it
+on and pays by hand, chose that and appears only in the JSON report (`chosen_by_team`). A posted team
+goes to `TREG_OPS_SLACK_WEBHOOK_URL` on the hour it starts being refused (under the floor the hour
+before) and, while it stays refused, once a day at `--digest-hour`.
 It pages the candidates by id and reads the replica when one is configured, one short transaction
 per team under a statement timeout, and changes no setting; the counts inherit the audit table's loss. A team above its
 threshold but below one call's price (`above_threshold`) is refused without a refill and is not
 reported.
 
+The same run then emails each posted team's owner (`autotopup_notice.email_owners`,
+`email.send_autotopup_blocked`): the setting that holds the refill, with the team's own numbers
+(`detail`), the one change that lets it run, and a link to billing. When treg switched auto top-up off,
+the email says why in plain words (`email._off_reason`) and never the stored
+`autotopup_disabled_reason` code, which only the Slack line keeps. No email for `chosen_by_team`
+or for a refill that no setting holds (`refill_due`). One per team at most every `SPACING_S` (48 h),
+and at most `MAX_UNANSWERED` (5) while `Blocked.choices` stays the same: a digest of what only the
+team sets (its auto top-up settings, its saved card, its latest manual top-up, never an automatic
+one, which goes on while a refill rate holds the team). A changed digest starts the count again;
+the spacing still holds. The mark is a `ratestore` row (`autotopup_blocked_email`, keyed by team,
+kept a year), read and written in short sessions around the send and written only after Resend
+accepts it, so a failed send counts for nothing. Off while `TREG_AUTOTOPUP_BLOCKED_EMAIL_FROM` is
+empty; `TREG_AUTOTOPUP_BLOCKED_EMAIL_REPLY_TO` sets Resend's `reply_to` (`_send` adds it only when
+given) and `TREG_AUTOTOPUP_BLOCKED_RESEND_API_KEY` the key, since a Resend key sends only from the
+domains it is allowed for; the shared `TREG_RESEND_API_KEY` is used only for a From on `treg.to`
+itself, and a From elsewhere without its own key sends nothing. An email error is caught after the
+Slack post and reported on stderr; it never fails the run.
+
 The 402 carries `autotopup_enabled` and an `auto top-up:` line: off gives the command that turns it
 on; on gives amount, threshold, charges per hour, monthly cap and the flags that raise the refill
-rate, because a team out of money with auto top-up on is being held by the cooldown or cap. The org
+rate, because a team out of money with auto top-up on is being held by the cooldown or cap. A team
+with auto top-up off and no Stripe customer, which has never started a payment, gets a `first top-up:`
+line naming `treg topup` instead, because auto top-up needs a card it does not have; the call path
+reads no ledger for it. When auto top-up is on and no refill can follow the refusal, the body also
+carries `autotopup_held`: `above_threshold` (the balance is not below the threshold, only this call
+needs more: top up by hand or raise the threshold) or `waiting` (the wait between two charges is not
+over; an attempt under `_REFILL_RUNNING_S` old may still be adding money and does not count). Both are
+said only of a shortfall the database confirmed (`Onto.short`): money behind a busy lease may pay for the
+next try. `retry_can_pass` beside it is true when the balance with every open hold added back covers the
+call, so it can pass once calls now running end; only when it is false does the text say not to retry.
+That figure (`allowance.whole_money`) sums every open hold of the team, so it is read only when
+`autotopup_held` is about to be set, on its own session with no row lock. A failed charge is named only to a caller `_sees_billing` admits, the
+gate of `GET /billing`; everyone else gets one text for a wait after a failed charge and after a paid
+one. A reached monthly limit is not reported: the month's spend is a ledger read, which a refusal does not
+make. After card declines switched auto top-up off, the same callers read what the email and the
+Billing tab say (`email.autotopup_declined_text`, `disabled_message` in `GET /billing`): update the card,
+with no command, because the one that turns auto top-up on would arm the declined card again. A caller
+without that access reads one line, that a team admin can manage it, whether auto top-up was never on or
+was switched off. The org
 fields are read **before** the reservation transaction, whose rollback cannot be a source afterwards.
 The MCP path scrubs the payment link from the body (ChatGPT digital-goods rule); the auto top-up line
 survives because it names a CLI command, not a URL.
@@ -1645,7 +1887,15 @@ answer refuses the call. When none applies, the prepaid balance bounds spend, an
 it at the team's per-hour limit, up to its monthly cap if it set one. An endpoint with an unknown price never reaches this path (`platform_eligible` requires a
 computable `usd`, see [catalog](catalog.md)).
 
-`budget_policy._effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
+A limit that cannot be read (this ceiling, the member spend limit, a tag budget, a trial
+allowance) is refused as treg's own 503 (`*_unavailable`, jittered `Retry-After`), recorded
+`refused_by=capacity` and logged as `limit_check_unavailable` with its check and cause, so it never
+counts as a team reaching its cap. Failing open would admit nothing: these checks run on the
+session the hold is then written on, so a database that cannot answer them cannot take the hold
+either. A holdless $0 call (`_holdless_reserve`) is the exception: it spends nothing, so it is
+admitted and logged as `limit_check_unavailable_admitted`.
+
+`budget_policy.effective_daily_cap` is the team's `Org.daily_cap_micro` when set, else the
 deployment's `platform_daily_cap_usd` (0 = no limit, the shipped default). The team sets any figure
 through `PATCH /orgs/{id}/settings` (0 = follow the default) and reads it with `GET`
 (`platform_default_micro` beside it). Nothing is clamped.
@@ -1672,7 +1922,7 @@ writes one `MemberSpend` row in the balance transaction. The row follows its hol
 estimate in flight, consumed figure at settle (restamped to settle time), deleted on release. The
 check reads `ledger.member_spent_since` (one indexed aggregate) and compares it with the charged
 estimate. The refusal carries `resets_at` (the next 00:00 UTC) and a matching `Retry-After`, so an
-agent waits instead of retrying. It is fail-closed (`member_spend_cap_unavailable`) and soft like the tag caps: concurrent
+agent waits instead of retrying. It is fail-closed (a 503 `member_spend_cap_unavailable`) and soft like the tag caps: concurrent
 calls can overshoot by their estimates, and the org balance and platform daily cap stay the hard
 gates. An unlimited member writes no rows, so spend made before a limit applied does not count
 against it. Own-key calls never reach it. The hub seller's price hold is not attributed to a member;
@@ -1697,6 +1947,9 @@ Read-only, query-time, no scheduler:
 
 - **`price_drift`**: estimate RESERVED against cost REPORTED on the same `CallRecord`, per endpoint. A
   silent provider re-price turns margin negative with nothing on fire; this is what notices.
+  A row declaring `provider_cost` is billed at its own price, so only a cost above that price counts
+  as drift. Where `reported_charge_list_share` is set, `provider_spend` shows what the reported
+  charge billed, not the invoice amount.
 - **`provider_spend`** reads the **ledger**, not audit rows, because it is the number held next to an
   invoice and audit rows may be missing.
 - **`repeat_rate`**: how much of the bill was the same query twice.
@@ -1717,7 +1970,7 @@ per-key lines plus that line equal the ledger.
 attributed, + tool + UTC day: `spent_micro`, `charges`, where `charges` counts settle entries, not
 calls). The fold:
 
-- walks the ledger in `(created_at, id)` order from `ApiKeySpendCursor` (ledger ids are random), with
+- walks the ledger in `(created_at, id)` order from `ApiKeySpendCursor` (a ledger id only breaks a tie inside one `created_at`: random, or time-ordered to the millisecond under `time_ordered_ids`, never a sequence), with
   the watermark as the scan's lower bound (`created_at >= watermark AND (created_at > watermark OR
   id > watermark_id)`), never inside one OR the planner cannot bound;
 - leaves entries younger than a few minutes, because the audit row naming the key is queued after
@@ -1725,12 +1978,24 @@ calls). The fold:
 - reads small batches, each one transaction under the cursor row lock, so overlapping runs never fold
   an entry twice;
 - starts 31 UTC days back, capped per run (`--max-rows`); until caught up once, pages say history is
-  being prepared.
+  being prepared;
+- looks the keys up (`call_ref IN (...)`, a random read per ref over `callrecord`) on the read
+  session, the replica when one is configured (with none, the batch's own session), once the
+  replica has replayed the primary's WAL to its insert position, read after the batch's ledger
+  entries (waiting up to ten seconds): the insert position because audit rows commit with
+  `synchronous_commit = off`, so the primary shows a row before its WAL is flushed. The batch
+  reads its entries and that position before it locks the cursor, because the lock writes WAL of
+  its own, which an idle primary may not flush while the batch holds it; under the lock it
+  checks no other run moved the cursor in between, and reads again if one did. Short of it the run stops before folding the batch (`replica_behind` in its
+  output) and the recount pauses the same way, keeping its place. An idle primary moves no WAL,
+  so a caught-up replica always passes.
 
 Once a UTC day, the last two complete days are recounted per team from the ledger and REPLACE that
 team's rows (late settles and late audit rows); a difference is logged. The recount is a lease on the
 cursor row: a run finding a live lease skips, each team is replaced in one transaction that re-checks
-the lease and records progress, and `--max-recount-seconds` bounds one run.
+the lease and records progress, and `--max-recount-seconds` bounds one run. A day whose calls
+`callrecord` no longer holds whole, or whose day before it does not, is left as it was folded: a
+recount would find no key for its charges ([data-model](data-model.md), "`callrecord` can begin later").
 
 ## Call settlement and provider evidence
 
@@ -1741,16 +2006,12 @@ Two pure functions hold the arithmetic: `resolve.price_call` (estimate, units, f
 `settle.decide_settle` (charge or release, and how much); the replay engine calls the same two
 ([replay](replay.md)).
 
-Settlement prefers response evidence through `_observed_cost_micro` and falls back to the estimate
-only when evidence is unavailable; **the estimate is never a substitute for an available
-response-derived charge.** Generic evidence is declared on the catalog row (`reported_charge`, charge
-headers, `settle: usage | count | quantity | modifiers | base | terminal_presence`, an `expect` rule,
-a declared `miss`; [catalog](catalog.md#request--and-response-derived-billing-declarations)).
-Provider-specific readers in `settle.py` and `resolve.py` (row counts, result presence, credit fields
-in the body) exist only where the generic declarations cannot express the provider's bill; each such
-row's cost `note` states the rule. Their shared rules:
+**The estimate is never a substitute for an available response-derived charge.** What a row's answers
+say about their cost is declared on the catalog row
+([catalog](catalog.md#request--and-response-derived-billing-declarations)), with a plugin where the
+declarations cannot express the provider's bill. The shared rules:
 
-- A response-derived row count is capped at the hold. An empty list is free where the provider bills
+- An empty list is free where the provider bills
   per returned row; a documented minimum (one credit on an empty page) is honoured.
 - Missing, malformed, negative or non-finite evidence keeps the frozen estimate for reconciliation;
   it never settles as free and never as the ceiling.
@@ -1762,20 +2023,9 @@ row's cost `note` states the rule. Their shared rules:
   evidence.
 - BYOK calls never enter this path.
 
-**Sizing the hold.** Without `cost.reserve`, the row-count signal (`resolve._LIMIT_PARAMS` /
-`_body_limit`) reads the caller's page-size fields in query or body (including camelCase spellings and
-a nested `pagination`), or for providers that bill per listed item the length of the target array;
-with no signal it is a 20-row page. A cap key only belongs there if the provider honours it as the
-spend cap; otherwise the reservation follows a cap the bill ignores. A `per_result` cost
-whose unit is an input entity (`resolve._ENTITY_UNITS`) is counted by `_entity_count` (repeated or
-comma-separated query values, a body array including a JSON-RPC `params`, one per task object, else
-one; capped at 10,000, not the page max), because on those providers nothing reports a cost
-afterwards: the reserve IS the charge, and a wrong count is a wrong bill. A row declaring
-`cost.reserve` skips that inference and its counted settle is capped at the hold.
-
 `_platform_settle` uses its own short session and never turns a served response into a 500. A pool
 timeout, a PostgreSQL deadlock (`DBAPIError` with `orig.sqlstate == "40P01"`, never message
-matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction, including overflow spend, in a fresh
+matching) or a refused connection (`DB_BUSY_ERRORS`) gets one retry of the whole settlement/release transaction in a fresh
 session. A second failure leaves the hold to the reaper and preserves the upstream response. No
 upstream retry or extra ledger operation is introduced.
 
@@ -1791,32 +2041,49 @@ upstream retry or extra ledger operation is introduced.
 - **A platform-tier 4xx that `signatures.classify` reads as OUR account running dry** releases as
   `capacity_<kind>`, whatever its status; otherwise the caller would pay for treg's exhausted account,
   and pay twice once overflow serves it (`tests/test_capacity_overflow.py`).
-- **HTTP 200 alone does not prove a billable success.** `settle.py` checks the catalog's `expect`
-  rule first, then the routing adapter, else the estimate; a value in `expect.misses` settles at zero
-  but stops the hit verdict calling a free miss a failure. `store.py` inherits provider-file `expect`
-  rules onto endpoints. An undecidable rule does not imply a free call.
+- **An answer withheld for the people opt-out** (enforce mode, [suppression](suppression.md#enforce-mode)):
+  451 `opted_out_answer`, 502 `suppression_answer_unreadable` or 503 `suppression_answer_timeout`
+  is a `CallFailure` raised before the settle, so the hold is released once and treg absorbs what
+  the provider charged its key. A team past its hourly count of such withheld answers on treg's key is
+  paused for an hour (429, before any hold). An answer with rows removed settles from the provider's
+  own bytes, at the normal price. On overflow the aggregator's answer is checked before the child's
+  settle: withheld, the child hold is released and the aggregator's spend is still recorded once
+  (the budget claim's close); cut, the child settles from the aggregator's own bytes. A routed call
+  that ends on an `opted_out_answer` releases every child hold it kept open, an overflow child's
+  included (in enforce mode an upgrade's holds wait there too), so nothing is charged. In enforce
+  mode a child's async task waits there too (`asynctasks.JobHold`): its finished poll does not
+  settle it; the routed call settles it when it answers and releases it when it fails. An async
+  job's result withheld on a poll or by the worker releases the task's hold (`async_task_opted_out`)
+  once, under the task row's lock; a job already settled (at submission, or before the person was
+  listed) stays charged, since there is no refund entry, and the 451 says so. A hub script whose output names a listed person releases its price hold;
+  its steps stay charged.
+- **HTTP 200 alone does not prove a billable success.** The row's `expect`, `error` and `miss` rules
+  judge the answer first, and `bill` says what each outcome costs. An undecidable rule does not
+  imply a free call.
 
-## Rows in the v2 spelling
+## The order of a bill
 
-A row in the v2 spelling (architecture/catalog-schema.md) is priced and settled by
-`application/call/cost.py` through the same two seams. `price_call` returns its hold and its cost
+A row ([catalog-schema](catalog-schema.md)) is priced and settled by
+`application/call/cost.py` through those two seams. `price_call` returns its hold and its cost
 terms, frozen at resolve (`Pricing.terms`, carried as `MarketplaceCall.cost_terms`: the unit price,
 the reported unit's rate, the plugin rates and the row's outcome and bill rules), and
-`decide_settle` follows the v2 settlement order; no provider-specific settlement rule reads a v2
-row.
+`decide_settle` follows the settlement order below; no provider-specific rule sits in this code.
 
 - **The hold.** `price` gives the price of `per` units in its `currency` at the rate frozen at
   resolve: `value`, or the first `table` row whose `when` holds on the request (input defaults
   applied, values coerced by their declared type), times a bounded `times` field, else the
   `fallback`; `rates` prices plugin quantities only, so the schema requires a `reserve.plugin` beside
   it and refuses `bill.miss` in units. `reserve` gives the units: `rows` (the caller's integer from 1 to `max`, else
-  its default; with no default treg's key refuses a request without it, and with `platform_max`
+  its default; with no default treg's key refuses a request without it, or with its body field also
+  spelled in another case, as it does for required `entities`, and with `platform_max`
   treg's key refuses a count above it while a team's own key keeps `max`; when the parameter is a
   `query.` path, treg's key also refuses a body that carries its name, as a JSON object's top-level
   key or a form field, since a provider that reads the body would bill a count the hold never saw),
   `entities` (list items,
   comma-separated query values and scalars, added up, from one to `max`; treg's key refuses a
-  request naming more than `max` before any hold, `catalog_parameter_invalid` 400), or a `plugin` quantity
+  request naming more than `max` before any hold, `catalog_parameter_invalid` 400, and with
+  `required: true` also one in which it can count none or finds something else where the row declares
+  a list, so a batch it cannot read is never held as one), or a `plugin` quantity
   priced at the frozen rates and capped at `max` (treg's key refuses a request the plugin prices
   above `max` before any hold, `catalog_parameter_invalid` 400, so an uncapped `settle.reported`
   cannot pass the hold's ceiling), or `money` (a request parameter naming a spend cap in USD that
@@ -1832,13 +2099,15 @@ row.
   does treg's key on a row whose price, reported charge or usage meter is in a credit or meter
   fx.yaml has no rate for (`require_rates`), whatever eligibility decided. `round:
   up` bills whole `per` blocks, in the hold and in a count. Amounts round up to whole micro-USD.
-- **The request it can price.** On every tier, before anything is held, `price_call` refuses with
+- **The request it can price.** On treg's key, before anything is held, `require_request` refuses with
   `catalog_parameter_invalid` (400) a query or path parameter sent more than once when its declared
   type is not an array (an undeclared one is not judged), and a `reserve.rows` count the request
   carries that is not a whole number from 1 to `max` (a JSON integer or ASCII digits; an absent one
-  takes the default). The refusal names the parameter, never its value.
-- **The order.** No answer, a 3xx and a 5xx release. A 4xx releases unless `settle.reported` reads
-  a charge above zero and the status is not one of `_NOT_THE_CALLERS_FAULT`; then that is the bill.
+  takes the default). The refusal names the parameter, never its value. A team's own key is not held
+  to it: the provider judges that request.
+- **The order.** No answer, a 3xx and a 5xx release. A 4xx releases unless `settle.reported`
+  (without `ok_only`) reads a charge above zero and the status is not one of
+  `_NOT_THE_CALLERS_FAULT`; then that is the bill.
   On a 2xx, `bill.free_when` makes the call free; a readable `settle.reported` (after `scale`,
   zero included) is the charge, uncapped, and with `missing: 0` an absent figure (header or path
   missing, or null) is a charge of 0. An archive hit carries no provider header: it reads the
@@ -1847,37 +2116,40 @@ row.
   the row's header (one older than the column, or recorded while the row read no header) leaves
   the figure unknown, and `missing` does not apply. A path figure reads the stored body;
   otherwise the outcome picks `bill.error` or `bill.miss`
-  (free by default, `charged`, or a number of units at the unit price capped at the hold) and a hit
-  is charged. A free outcome with no settle evidence observes a charge of 0, as a row in today's
-  spelling records a free miss, so the call record and the stats fallback read it alike. A charged
-  answer costs its `count` (non-null items; `response` itself counts a bare top-level array) or
+  (free by default, `charged`, a number of units at the unit price capped at the hold, or for a miss
+  `metered`: what the `settle.usage` meter reads, 0 when the answer has none; ranking and the shown
+  price still treat such a miss as free) and a hit
+  is charged. A free outcome with no settle evidence observes a charge of 0, so the call record and the stats fallback read it alike. A charged
+  answer costs its `count` (non-null items; `response` itself counts a bare top-level array; beside
+  `settle.reported` it bills an answer that reports no charge) or
   `plugin` quantity, plus `price.base` (a plugin on a row with a base may return `{units: n, base:
   k}` to bill the base k times; a plain number bills it once), capped at the row's declared
   maximum, not at the hold: `reserve.rows.max` or a declared `reserve.entities.max` units at the
   unit price, or a reserve plugin's `max`; capped at the hold when the row declares none (no
   `reserve`, or `reserve.entities` without `max`); its `usage` meters, which may exceed the
-  estimate, and are held up to a declared `settle.worst_case`; or the hold when there is no `settle` or no evidence. A `count` path is unreadable, so the hold, when it does not select a list: for a path
+  estimate, and are held up to a declared `settle.worst_case` (with `missing: 0` beside a single
+  `path`, an answer without the meter bills 0 instead of the hold); the first of its `settle.tiers`
+  whose `when` holds on the answer, each a price at most `price.value`; or the hold when there is no `settle` or no evidence. A `count` path is unreadable, so the hold, when it does not select a list: for a path
   with `*` or a filter, when any list one of its `*` or filter steps iterates is missing or not a
   list (an empty one counts 0). With `settle.hold_within_units: N` beside a count or plugin, a
   bill that comes within N units (at the unit price) of the hold, or passes it, is the hold when
   the answer counts at least one unit: a provider that stops a run at the caller's cap may bill an
   event it never returned. An answer that counts none bills what it reads, the base alone. An answer that
   would be billed is released when it carries a capacity signature.
-- **The frozen basis** keeps the vocabulary both spellings share, so either settles through the
-  same ledger code: a usage settle freezes its meters as today's `usage` basis, every other v2
-  settle is `observed` with the hold as its fallback. An async v2 row's terms ride its persisted
+- **The frozen basis**: a usage settle freezes its meters, every other
+  settle is `observed` with the hold as its fallback. An async row's terms ride its persisted
   basis (`cost.persisted`); the worker settles a terminal answer through `cost.settle_terminal`: a
   `billed_failure` by its `settle` form, a `success` by the order from `free_when` on. An async
   row's `settle.reported` is the charge the provider reported on the submission, when it billed the
-  task (DataForSEO's task_post); the terminal answer's own figure is never read, as a row in today's
-  spelling settles an `observed` basis. Without a submission figure the outcome and `bill` decide.
+  task (DataForSEO's task_post); the terminal answer's own figure is never read. Without a submission figure the outcome and `bill` decide.
   This refines the settlement order for async rows: step 3 reads the submission's report, so a
   provider that reports its charge only on the terminal answer needs its own declared change.
 - The served `cost` of a `rates` row carries the reserve `max` as its `fallback`, the most one
-  call is held at, so eligibility on treg's key reads a price for it.
+  call is held at, so eligibility on treg's key reads a price for it; `price.display` gives the
+  unit price every page shows instead.
 - `MarketplaceCall.unit_micro` is one `price.value` (a table's fallback) and
-  `reported_charge_unit_micro` one frozen credit, as for a row in today's spelling; quotes, the
-  access check and the arena price a v2 row through `cost.price` as well.
+  `reported_charge_unit_micro` one frozen credit; quotes, the
+  access check and the arena price a row through `cost.price` as well.
 
 ## Pricing a cached hit
 
@@ -1885,7 +2157,9 @@ A hit from the archive settles through the same hold as a live call. Per team an
 (`ArchiveKeyOrg`, written inside the settle transaction) a team's first billed call pays full price
 whether the vendor or the archive answered; from its second, a hit settles at
 `archive_hit_repeat_price_percent` of the RAW amount (floor division), then margin. Another team's
-first hit is full price. The settle meta says `cached: true` and `cache_price_percent`. Own-key hits
+first hit is full price. Only an endpoint on the serving allowlist is marked, since no other
+endpoint can hit (and a call whose recording was shed, for row retention); the price reads only
+whether a mark exists. The settle meta says `cached: true` and `cache_price_percent`. Own-key hits
 are never metered. No new entry kind: the hold settles for less and the rest is released.
 Detail in [archive](archive.md#pricing-a-hit).
 
@@ -1910,14 +2184,31 @@ edits fx.yaml monthly, because a rate card that moves on its own under an agent 
 `price_drift` never sees these providers (they report no charge); a test fires if an observed-cost
 parser is ever added for one, because drift would then police a price treg set.
 
-**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day by
-`_enforce_trial_allowance` (successful platform calls with a non-free catalog cost only, fail-closed,
-429 `trial_allowance_reached` with a connect-your-own-key hint). Free tools, failed calls and own-key
-calls never burn it; another org's usage never touches this org's pool. A hot pool is the buy signal
-for the provider's commercial tier. The count reads the team's whole audit day, so a team found at
-its allowance is remembered per process until 00:00 UTC, keyed with the team's creation time,
-and refused without counting again (a day's count only grows). Its `used_today` is then a lower
-bound, as the audit lag already made it.
+**Trial pools** (`kind: treg_trial`): $0 on treg's free-tier key, capped per team per UTC day
+(fail-closed, 429 `trial_allowance_reached` with a connect-your-own-key hint). A platform call with
+a non-free catalog cost takes a place in the team's day (`application.call.trial.take_place`) before
+any reserve path, hold, allowance counter or holdless, and before a byte goes upstream: one
+conditional upsert of the team's `trialusage` row for the provider and day
+(`domain.governance.trial_usage.take`), whose conflict WHERE is the check and whose SET is the
+count, so calls sent together cannot each read a figure under the allowance and together exceed it.
+PostgreSQL locks the conflicting row even when that WHERE refuses, so the counter's database work is
+bounded: a team already at its allowance is refused by a plain read and takes no lock; in each
+process one take or return at a time per team and provider checks out a connection, the rest wait
+in memory (a take for a short budget, a return until its turn, since it must land); and each statement waits for the row at most its lock timeout. Either budget
+spent refuses the call 503 `trial_allowance_unavailable`, taking no place.
+The place is kept only when the provider answered 2xx (`trial.keeps_place`); a refusal or any error after the
+take, any other status, a call that never reached the provider and an archive hit give it back
+(`trial.finish_place`, once, from the settle or the cancel path). The take and the return each run
+in a task of their own that outlives a cancelled request, so a cancel can neither strand a place the
+take committed nor return one twice. A place carries the time it was taken, and its return applies only to
+a team created before then, so a late return never reaches a later team given the same id. A cancel keeps it only once the transport started writing the request to
+the provider (`CallContext.dispatched`, set by the relay's `ON_WRITE` on httpcore's
+`send_request_headers` trace), since the provider may have spent the credit; a cancel while the
+request waits for a connection, or for an archive answer, gives it back. A crash in between, or a return that
+fails, leaves the place taken until 00:00 UTC, on the side of the shared vendor quota. Free tools
+and own-key calls never take one; another org's usage never touches this org's pool, and an
+overflow child served through an aggregator takes none. `used_today` counts calls still in flight.
+A hot pool is the buy signal for the provider's commercial tier.
 
 ## Idempotency and retries
 
@@ -1938,9 +2229,13 @@ still pay the provider twice.
   key order and whitespace do not make a retry a different request; a body over
   `_CANONICAL_MAX_BYTES`, or one whose parse could merge two requests, keeps its raw bytes.
 - Metered successes keep status, body, charge and call id for 24 hours.
-  `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK too. Uncharged
-  failures (including every routed failure), other BYOK calls and owned free polls release the label
-  at once.
+  `response_retention: forbidden` keeps a body-free 410 receipt instead, for BYOK and for an own
+  tool whose provider forbids it ([catalog](catalog.md)). Uncharged
+  failures (including every routed failure and a 2xx that fails the endpoint's `expect` rule and
+  whose settlement committed at zero with no provider-reported or billable cost), other BYOK calls
+  and owned free polls release the label at once. A 2xx failing `expect` that was charged, whose
+  provider reported a cost the team's balance did not cover, or whose settlement is unconfirmed, is
+  kept, so a retry cannot pay the provider twice.
 - Replays return `X-Treg-Idempotent-Replay: true`, `X-Treg-Cost-Micro: 0` and the first figure in
   `X-Treg-Original-Cost-Micro`; MCP returns `replayed: true`.
 - Refusal and cancellation cleanup return an acquired label, except a cancelled call whose
@@ -1955,7 +2250,7 @@ still pay the provider twice.
   The ledger read is bounded to the owner's lifetime, except by exact id (the `call_id` index):
   the owner's own entries, its queued charges', its async tasks' and those of every id a routed
   child of it could carry (`_routed_child_ids`: `rN` below its plan's widest possible size, `v`,
-  `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
+  `v2` to `v4`, `u`, and their attempts) are read past it, since a fold delayed by a backlog (which deletes the
   queued row it settles) or a task's worker can settle later.
 - An allowance call has no hold to show it is still running, so a stale claim also asks the shared
   store for the owner's in-flight mark (`kv.call_in_flight`, `IN_FLIGHT_MARK_MS`): a mark, or a
@@ -1974,8 +2269,8 @@ still pay the provider twice.
   store that restarted gets them back within one period), and clears one only once its charge
   is known written, even after the call has answered or been cancelled.
   A process that dies leaves it to expire before the claim reads stale.
-- A reserve admission 429 never reaches `_store_idempotent`; `_stamp_call_exit` releases its pending
-  claim (both MCP surfaces too). If that cleanup fails twice, the row stays pending until the
+- A reserve admission 429 never reaches `_store_idempotent`; `run_call`'s exit record releases its pending
+  claim (including MCP calls). If that cleanup fails twice, the row stays pending until the
   stale-claim resolver stores 410 `idempotency_outcome_unknown` when no money evidence exists.
 
 ## Tag-based billing - a builder reselling treg to their own users
@@ -2009,10 +2304,12 @@ the allowance: the fold of its charge, settled at once; "Allowance"), each carry
 total, across dimensions double-counts, so every report names its key). `amount_micro` tracks the
 hold: estimate in flight, consumed figure at settle, deleted on release. Hence two deliberately
 separate reads: `tag_spent_since` (cap, counts in-flight work and errs toward refusing) and
-`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read sums a
-window of up to a month inside the reserve's money session, under the team's money admission
-lease; a heap fetch per row of a busy tag's month holds the lease long enough to turn every other
-reserve of the team into `money_admission_timeout`. `ix_tagspend_org_dim_val_created_amount`
+`tag_invoice_since` (invoice, settled rows only). Do not deduplicate them. The cap read runs
+inside the reserve's money session, under the team's money admission lease; a read that grows with
+a busy tag's month holds the lease long enough to turn every other reserve of the team into
+`money_admission_timeout`, and re-summing the month on every capped call was among the database's
+costliest statements. So the monthly window's closed days come from the rollup below, and the
+`TagSpend` part of the read is today plus what the rollup has not reached. `ix_tagspend_org_dim_val_created_amount`
 carries `amount_micro` and `settled`, so the `TagSpend` sums of both reads can be index-only
 scans. That covers only the `TagSpend` half of the cap read (its queued `CallCharge` sum is a
 separate aggregate), and it skips only heap pages vacuum has marked all-visible, so recently
@@ -2024,6 +2321,59 @@ older `ix_tagspend_org_dim_val_created`, the same key without the included colum
 `TagSpend` read filters on a leading part of `(org_id, dim, val, created_at)`, the rest go by
 `hold_id`. The settle update rewrites an included column, so it cannot be a HOT update; it rarely
 was one before the column was included either.
+
+**Tag spend rollup** (`domain/money/tag_rollup.py`, filled by `application/tag_spend_rollup.py`,
+the `treg-worker tagspend rollup` cron). `TagSpendDay` holds, per tag value and closed UTC day, the
+sum and count of its **settled** `TagSpend` rows; `TagSpendRollupCursor` (one row) says the days in
+`[first_day, next_day)` are rolled up completely and no other day is. It is a cache of rows that no
+longer change, not a second authority: a settled row is stamped with its settle (or fold) instant,
+so nothing settled is written into a day that has ended, and an open hold's row is never rolled up.
+`tag_spent_since` reads the cursor, then in one statement: `TagSpend` before the rolled days, the
+rolled days from `TagSpendDay`, every **open hold's** row dated in the rolled days (correlated per
+hold of the team on `hold_id`, since an unsettled row lives exactly as long as its hold, and every
+close goes through `_claim_hold` with its tag rows), `TagSpend` from `next_day` on, and the queued
+charges. The per-hold lookup filters only on `hold_id` and tests the tag, the open state and the
+rolled days in `SUM(...) FILTER (...)` on purpose, so PostgreSQL can only find a hold's rows through
+`ix_tagspend_hold_id`, a few rows each. With `org_id` in its `WHERE`, or as a join or `IN`, a large
+table's statistics make scanning the tag's rolled days look cheaper, and the planner did that once
+per open hold (the team's allowance hold included), so the read grew with the month and the team's
+concurrency until the spend pass's statement timeout cut it; with the date range there, it can AND
+the hold's rows with every team's rows of those days, once per hold. A run that rolls a day
+up between the cursor read and the statement leaves that day read from `TagSpend`, counted once. A
+window starting mid-day takes only whole days from the rollup. With no cursor, or a window the
+rollup does not reach (the daily cap: today is never rolled up), the read is the plain `TagSpend`
+sum. Invoices and `tag_calls_since` do not read the rollup.
+
+A day is rolled up only once no row stamped in it can still commit. **Stamping rule**: a settled
+tag row's stamp is taken inside the transaction that writes it, after that transaction's first
+statement (`settle` and `settle_to` claim the hold first, a fold locks the team first), so it is
+never earlier than the transaction's start (`test_tag_spend_rollup_postgres.py` pins it for
+`settle`). A new writer of settled rows must keep it. Each run takes one instant `t0` from the
+database's clock and decides both halves with it; the cron host's own clock decides nothing. A day
+is closed once it ended `SKEW` (ten minutes, an allowance for an app host's clock against the
+database's) before `t0`, so a transaction that begins after `t0` stamps at or after the end of every
+closed day. The worker then waits up to `WAIT_S` until every client transaction of the database
+that began before `t0` has ended (`pg_stat_activity`), and rolls nothing on this run while one is
+still open (`waiting` in its output, and a warning). PostgreSQL shows another role's session to a
+role without `pg_read_all_stats` with its type and transaction start NULL; such a session counts as
+open, so the worker's role must see every session (superuser or `pg_read_all_stats`) or it never
+rolls a day. A long transaction anywhere on the database therefore only delays the rollup; the cap
+meanwhile reads those days from `TagSpend`.
+
+The worker then reads the day in hour slices over `TagSpend.created_at`, each its own short read,
+and replaces the day's rows and moves the cursor in one transaction holding the cursor row, so
+overlapping runs never write a day twice and a reader sees a day wholly on one side. The
+transaction takes the rollup rows first and the team rows last, the order a team's deletion takes
+them in: it deletes and inserts the day's rows, then locks the teams they name `FOR KEY SHARE`
+(which a balance update does not wait for) and deletes the rows of any team already gone. A
+deletion that took a team's rollup rows first makes the replace wait for it; one that comes later
+waits on the key-share lock, and its pass after the team row (`ORG_ROWS_WITHOUT_FOREIGN_KEY`) takes
+the rows it could not see. The recheck compares without locking and replaces the same way. The
+first run starts at the first day of the current month; `--max-days` caps one run and the next
+resumes. Once a UTC day, after catching up, the last two rolled days are
+summed again and replaced where they differ, with a `tagspend rollup recheck differs` warning: a net
+for a row stamped against the rule. If the cron stops, the cap reads the days after the cursor from
+`TagSpend` and only slows down; nothing it counts goes missing.
 
 **Tag caps are SOFT and must never be sold as hard.** A per-tag total is an aggregate, so concurrent
 calls can each read a compliant figure; overshoot is bounded by concurrency times the estimate, which
@@ -2063,6 +2413,8 @@ implemented, so the per-referrer cap does not bound platform-wide exposure.
   rows remain terminal and neither enabling nor revoking triggers grants or a sweep. Evaluate eligibility
   against scarce payment instruments, not freely created accounts. The Stripe fingerprint is optional
   and lives only on `Referral`; refusals stay recorded (`capped`, `rejected`).
+- `share_offer` (team MCP's out-of-credit offer) repeats the owned-team and lifetime-cap gates so it
+  never promises a reward `qualify` would refuse; a change to either gate changes both.
 - `lock_referrer` serializes qualification and affiliate operations with a no-op user update on
   PostgreSQL and SQLite. Qualification reloads the pending row after locking. PostgreSQL additionally
   takes a transaction advisory lock derived from the card fingerprint so different referrers cannot
@@ -2103,7 +2455,8 @@ a balance, hold or ledger row; both are allowlisted on their own (`capacity_exha
 the actual estimate with margin before opening its transaction. Direct calls set it only from
 `X-Treg-Route-Max-Cost`; routed children (including a Route-Verify check) always inherit their
 route's remainder. A refusal is a 402 `route_max_cost` that moves no money. The route first drops
-a candidate whose bare plan price (`cost_at`, rows rounded up to the cost's `per` block) exceeds
+a candidate whose bare plan price (`quote_child` for mapped price tables, else `cost_at` with rows
+rounded up to the cost's `per` block) exceeds
 what is left; that price can be an upper bound, so margin is not added there. A child it admits
 is checked again at its reserve on the adapted request's own price with margin, and that
 refusal's skip in `_treg.tried` names the hold and the remainder. Overflow inherits the
@@ -2115,7 +2468,9 @@ ceiling it moves no money.
 
 With a `ceiling_param` declared (AGENTS.md non-negotiable 4), the appended USD figure is the largest
 provider charge that still settles within the ceiling after `with_margin` (which rounds up); at margin
-0 it is the ceiling. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
+0 it is the ceiling. A row whose rule says `value: hold` sends the raw amount its hold covers even
+when the caller sent no ceiling, so where the provider enforces it the settle cannot exceed the
+hold; the reserve, the settle and the release are unchanged. The provider's refusal of a dearer source is a non-2xx uncharged relay, which a
 routed waterfall treats as a failed attempt. For every other provider the ceiling is a
 pre-reservation guard only: provider-reported settlement can still exceed the estimate it checked.
 
@@ -2124,14 +2479,20 @@ pre-reservation guard only: provider-reported settlement can still exceed the es
 The overflow child (`application.call.overflow`) is an ordinary metered cycle on its own hold
 (`{call_ref}:overflow`): reserve at the route's aggregator price, settle with `observed_override` =
 the aggregator's in-band charge (0% markup), and `cost_source: "aggregator"` + `served_via` in the
-ledger meta. `OverflowSpend` (per aggregator per UTC day) is updated in the same settle transaction;
-it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+ledger meta. `OverflowSpend` (per aggregator per UTC day) is corrected in a transaction of its own after
+the settle, so a wait for that shared row holds no team's money lease or balance row; it is accounting for `TREG_OVERFLOW_DAILY_BUDGET_USD`, not a balance. Shadow mode places no hold.
+In a routed call the overflow child is a routed child like any other: its settle is deferred
+(`DeferredSettle`, at the aggregator's charge, with `cost_source: "aggregator"` and `served_via`
+in its meta) and the router settles or releases it with the rest (`close_deferred`), so a routed
+call that fails or ends on an `opted_out_answer` charges nothing for it. The budget claim's
+correction does not wait for that close: treg paid the aggregator either way. `route._unbill`
+releases a child's `{call_ref}:overflow` hold with the child's own.
 Skip-direct places no parent hold and leaves `payer_org_id` empty; child cancellation requires the
 authenticated caller and releases under that org.
 
 The relay price is disclosed wherever a price is read: `X-Treg-Served-Via: overflow:<aggregator>`
-with the child's charge on `/call/`, `served_via` plus a `hint` in the MCP `call` result on both
-surfaces (MCP clients never see headers), and `overflow_price_usd` / `overflow_price_unit` /
+with the child's charge on `/call/`, `served_via` plus a `hint` in the MCP `call` result
+(MCP clients never see headers), and `overflow_price_usd` / `overflow_price_unit` /
 `overflow_via` on catalog detail when the deployment can relay, so a catalog-free endpoint is never
 silently a paid one. Not disclosed up front: *when* a free endpoint is diverted (the route enables
 whenever the aggregator price is at most `FREE_ROUTE_MAX_USD`); the caller learns it from the answer.
@@ -2177,6 +2538,9 @@ An authorized, explicitly free final result GET, or a free `utility` reference l
 ownership rule, has no body-evidence consumers and streams unbuffered
 (`MarketplaceCall.streamable_free_result`), closing its settlement with an explicit zero before
 returning the stream (a no-op for a holdless call, above). It is not stored for idempotent replay. MIME type never decides billability.
+In the people opt-out's enforce mode a people row's is read whole up to the 8 MiB buffer and
+checked instead of streamed ([suppression](suppression.md#enforce-mode)), still settled at zero
+and kept nowhere.
 
 A metered 2xx on a `spooled_response` endpoint settles in `_spool_response` from the paths its row
 reads before headers go out, so `X-Treg-Cost-Micro` stays exact. A completed answer whose evidence is
@@ -2186,7 +2550,7 @@ generation.
 
 ## Apify dataset-row settlement
 
-Every metered Apify row is in the v2 spelling, with the provider's `defaults:`. On the platform key a
+On the platform key a
 call requires `maxTotalChargeUsd` (above 0, at most $1), the spend cap Apify enforces; `maxItems`
 does not bind actors whose own input sets the row count. Only the run options `maxTotalChargeUsd`,
 `maxItems`, `memory` and `timeout` are accepted, each once and in plain ASCII, because a dataset-view

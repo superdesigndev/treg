@@ -46,12 +46,13 @@ proposed_capabilities:
   companies.products.detail: "Get one company product by ID"
   companies.products.feed: "Browse the latest products across all companies"
   companies.launch_posts: "Latest startup-platform launch and hiring posts"
+proposed_people_data:
+  companies.funding: false
 
 endpoints:
   - id: predictleads.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{id_or_domain}
@@ -75,7 +76,6 @@ endpoints:
   - id: predictleads.companies.discover
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/companies
@@ -104,7 +104,6 @@ endpoints:
   - id: predictleads.companies.similar
     domain: companies
     capability: companies.similar
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/similar_companies
@@ -130,7 +129,6 @@ endpoints:
   - id: predictleads.companies.job_openings
     domain: companies
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/job_openings
@@ -168,7 +166,6 @@ endpoints:
   - id: predictleads.jobs.detail
     domain: companies
     capability: companies.jobs.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /job_openings/{id}
@@ -187,9 +184,9 @@ endpoints:
     docs_url: https://docs.predictleads.com/v3/api_endpoints/job_openings_dataset/retrieve_a_single_job_opening_by_id
 
   - id: predictleads.jobs.discover
+    people_data: true
     domain: companies
     capability: companies.jobs.search
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/job_openings
@@ -218,7 +215,6 @@ endpoints:
   - id: predictleads.companies.technology_detections
     domain: companies
     capability: companies.tech_stack
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/technology_detections
@@ -248,7 +244,6 @@ endpoints:
   - id: predictleads.technologies.users
     domain: companies
     capability: companies.tech_stack.users
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/technologies/{technology_id_or_fuzzy_name}/technology_detections
@@ -278,7 +273,6 @@ endpoints:
   - id: predictleads.technologies.list
     domain: companies
     capability: companies.technologies.list
-    platform: companies
     scope: any_account
     method: GET
     path: /technologies
@@ -303,7 +297,6 @@ endpoints:
   - id: predictleads.technologies.detail
     domain: companies
     capability: companies.technologies.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /technologies/{id_or_fuzzy_name}
@@ -326,7 +319,6 @@ endpoints:
     added: '2026-08-20'
     domain: companies
     capability: companies.tech_stack.detection
-    platform: companies
     scope: any_account
     method: GET
     path: /extended_technology_detections/{id}
@@ -345,7 +337,6 @@ endpoints:
   - id: predictleads.companies.news_events
     domain: companies
     capability: companies.news
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/news_events
@@ -377,7 +368,6 @@ endpoints:
   - id: predictleads.news.detail
     domain: companies
     capability: companies.news.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /news_events/{id}
@@ -398,7 +388,6 @@ endpoints:
   - id: predictleads.news.discover
     domain: companies
     capability: companies.news.feed
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/news_events
@@ -424,7 +413,6 @@ endpoints:
   - id: predictleads.companies.financing_events
     domain: companies
     capability: companies.funding
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/financing_events
@@ -452,7 +440,6 @@ endpoints:
   - id: predictleads.financing.discover
     domain: companies
     capability: companies.funding.feed
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/financing_events
@@ -477,7 +464,6 @@ endpoints:
   - id: predictleads.companies.sec_filings
     domain: companies
     capability: companies.sec_filings
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/sec_filings
@@ -506,7 +492,6 @@ endpoints:
   - id: predictleads.sec_filings.detail
     domain: companies
     capability: companies.sec_filings.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /sec_filings/{id}
@@ -527,7 +512,6 @@ endpoints:
   - id: predictleads.companies.connections
     domain: companies
     capability: companies.connections
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/connections
@@ -556,7 +540,6 @@ endpoints:
   - id: predictleads.portfolio_companies
     domain: companies
     capability: companies.investors.portfolio
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/portfolio_companies/connections
@@ -583,12 +566,11 @@ endpoints:
   - id: predictleads.companies.website_evolution
     domain: companies
     capability: companies.website_evolution
-    platform: companies
     scope: any_account
     method: GET
-    path: /companies/{company_id_or_domain}/website_evolution
+    path: /companies/{company_id_or_domain}/subpages
     name: "How a company's website changed"
-    summary: "Returns a list of company's Website Evolution."
+    summary: "Subpages found on a company's website, each with a category and the dates it was first and last seen."
     input:
       pathParams:
         company_id_or_domain: {type: string, required: true, note: "company domain or PredictLeads company UUID", example: "stripe.com"}
@@ -607,12 +589,11 @@ endpoints:
     verified: '2026-08-20'
     added: '2026-08-20'
     example_response: examples/predictleads.companies.website_evolution.json
-    docs_url: https://docs.predictleads.com/v3/api_endpoints/website_evolution_dataset/retrieve_company_s_website_evolution
+    docs_url: https://docs.predictleads.com/schemas/open_api_schema.json
 
   - id: predictleads.companies.github_repositories
     domain: companies
     capability: companies.repositories
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/github_repositories
@@ -640,7 +621,6 @@ endpoints:
   - id: predictleads.companies.products
     domain: companies
     capability: companies.products
-    platform: companies
     scope: any_account
     method: GET
     path: /companies/{company_id_or_domain}/products
@@ -670,7 +650,6 @@ endpoints:
   - id: predictleads.products.detail
     domain: companies
     capability: companies.products.detail
-    platform: companies
     scope: any_account
     method: GET
     path: /products/{id}
@@ -691,7 +670,6 @@ endpoints:
   - id: predictleads.products.discover
     domain: companies
     capability: companies.products.feed
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/products
@@ -716,7 +694,6 @@ endpoints:
   - id: predictleads.startup_platform_posts
     domain: companies
     capability: companies.launch_posts
-    platform: companies
     scope: any_account
     method: GET
     path: /discover/startup_platform_posts
@@ -743,7 +720,6 @@ endpoints:
     kind: account
     domain: other
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /api_subscription

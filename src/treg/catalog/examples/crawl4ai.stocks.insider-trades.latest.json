@@ -1,0 +1,131 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 0,
+      "from_cache": true,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": [
+        "module: SEC Form 4: 3 trades from 3 filings down to 2026-12-22, 4 read from the SEC now"
+      ]
+    },
+    "recipe": "sec-edgar-insider-latest",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "hit",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AQYWYgZgvas8zz9tPCRdaMxluklHRSVJoIJNhvJ-MeD7J8twJTzWajkTS1cGeoFo1EbWpFEyivsVugcUUUxeVBlcyPXuUf_nIXbqzmbcCmXelDlm73Lv1kHjfHhf0Z5yVR-U8pYySBJb90_hl6J9z5Phsban-TG_dcNnEMG8qT1cYF9BBDr38mvO6_KGrzVNhOMfzEmwCNn5cITAp6xnAUGmMCAD93EdfbDfN_MF_LaAHnUbewYuKYEpw03vEYm7f_HUIN1HMMisMNao_A2fV-3uhQ",
+  "request_id": "req_5ec04e081efc252a",
+  "rows": [
+    {
+      "id": "0000000000-26-000071/nonDerivativeTransaction/1",
+      "accession_number": "0000000000-26-000071",
+      "form": "4",
+      "filed": "2026-12-22",
+      "original_filed": null,
+      "issuer_cik": "0001499849",
+      "issuer": "BrasilAgro - Brazilian Agricultural Real Estate Co",
+      "ticker": "LND",
+      "owners": [
+        {
+          "cik": "0000000000",
+          "director": true,
+          "name": "Example Insider",
+          "officer": false,
+          "officer_title": null,
+          "other": false,
+          "ten_percent_owner": false
+        }
+      ],
+      "plan_10b5_1": false,
+      "security": "American Depositary Receipts (ADR)",
+      "derivative": false,
+      "date": "2026-12-22",
+      "code": "P",
+      "acquired_disposed": "A",
+      "shares": 15189,
+      "price": 2.8257,
+      "shares_after": 828965,
+      "underlying_security": null,
+      "underlying_shares": null,
+      "exercise_price": null,
+      "exercise_date": null,
+      "expiration_date": null,
+      "footnote_ids": [],
+      "direct_or_indirect": "D",
+      "nature_of_ownership": null,
+      "transaction_total_value": null,
+      "value_owned_following_transaction": null,
+      "legacy_transaction_value": null,
+      "document_url": "https://www.sec.gov/Archives/edgar/data/1499849/000000000026000071/section16.xml"
+    },
+    {
+      "id": "0000000000-26-000069/nonDerivativeTransaction/1",
+      "accession_number": "0000000000-26-000069",
+      "form": "4",
+      "filed": "2026-12-22",
+      "original_filed": null,
+      "issuer_cik": "0001034957",
+      "issuer": "CRESUD INC",
+      "ticker": "CRESY",
+      "owners": [
+        {
+          "cik": "0000000000",
+          "director": true,
+          "name": "Example Insider",
+          "officer": false,
+          "officer_title": null,
+          "other": false,
+          "ten_percent_owner": false
+        }
+      ],
+      "plan_10b5_1": false,
+      "security": "American Depositary Shares (ADS)",
+      "derivative": false,
+      "date": "2026-12-18",
+      "code": "P",
+      "acquired_disposed": "A",
+      "shares": 11700,
+      "price": 8.51,
+      "shares_after": 1275773,
+      "underlying_security": null,
+      "underlying_shares": null,
+      "exercise_price": null,
+      "exercise_date": null,
+      "expiration_date": null,
+      "footnote_ids": [],
+      "direct_or_indirect": "D",
+      "nature_of_ownership": null,
+      "transaction_total_value": null,
+      "value_owned_following_transaction": null,
+      "legacy_transaction_value": null,
+      "document_url": "https://www.sec.gov/Archives/edgar/data/1034957/000000000026000069/section16.xml"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 1,
+  "tool": "sec-edgar-insider-latest",
+  "usage": {
+    "credits": 0.64
+  }
+}

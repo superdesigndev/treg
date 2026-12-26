@@ -49,6 +49,34 @@ class Answer:
     body: object
 
 
+def at(document: object, *steps: str | int) -> object:
+    """The value under `document` at `steps` (object keys and list indexes), or None."""
+    for step in steps:
+        if isinstance(document, dict) and isinstance(step, str):
+            document = document.get(step)
+        elif isinstance(document, list) and isinstance(step, int) and step < len(document):
+            document = document[step]
+        else:
+            return None
+    return document
+
+
+def blank(value: object) -> bool:
+    """No text and no items: null, an empty string or an empty list."""
+    return value is None or value == "" or value == []
+
+
+def rows_billed(rows: object, asked: object) -> int | None:
+    """How many listed `rows` a call pays for: never more than the count the request names. None
+    without a list, so the hold decides; an absent or unreadable count sets no limit."""
+    if not isinstance(rows, list):
+        return None
+    found = sum(row is not None for row in rows)
+    if isinstance(asked, str) and asked.isascii() and asked.isdigit():
+        asked = int(asked)
+    return min(found, asked) if isinstance(asked, int) and not isinstance(asked, bool) and asked > 0 else found
+
+
 def call(name: str, provider: str, *args: object) -> object:
     """A plugin's result, or None when it raises: a raising plugin is a bug, read as missing
     evidence by its hook. Only the exception's type is logged, never its message."""

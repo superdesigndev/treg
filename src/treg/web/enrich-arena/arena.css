@@ -236,6 +236,8 @@ dialog form>.primary { width:100%; margin-top:5px; }
 .auth-error { color:#9A5A43; font-size:12px; margin:12px 0; }
 .arena-login form>.primary { margin-top:4px; }
 .arena-login .arena-auth-options { margin-top:10px; }
+.arena-login .arena-change { border:0; padding:0; background:transparent; font-size:12px; text-decoration:underline; text-underline-offset:3px; }
+.arena-login .arena-resend { width:100%; margin-top:10px; }
 .arena-login .arena-auth-options>button { width:100%; }
 .arena-login .arena-auth-divider { display:flex; align-items:center; gap:12px; margin:22px 0 14px; color:var(--muted); font-size:11px; white-space:nowrap; }
 .arena-login .arena-auth-divider::before,.arena-login .arena-auth-divider::after { content:""; height:1px; flex:1; background:var(--line); }
@@ -543,8 +545,6 @@ dialog form>.primary { width:100%; margin-top:5px; }
   .setup-dialog .agent-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
 .setup-dialog.setup-try-dialog { width:min(94vw,680px); }
-.setup-dialog .wc-wait { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
-.setup-dialog .wc-waitdot { width:8px; height:8px; border-radius:50%; background:var(--teal); flex:none; }
 .setup-dialog .try-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .setup-dialog .try-card { text-align:left; padding:14px 16px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--ink); }
 .setup-dialog .try-card:hover,.setup-dialog .prov-chip:hover { border-color:var(--ink); }

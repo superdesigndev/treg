@@ -9,10 +9,11 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field, PositiveInt, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 from urllib.parse import urlsplit
 
 from pydantic_settings import AWSSecretsManagerSettingsSource, BaseSettings, SettingsConfigDict
@@ -31,6 +32,92 @@ PUBLIC_HOST_ALIASES: tuple[str, ...] = ("treg.superdesign.dev", "treg.to")
 # Deliberately one-way — only ever the pre-move name, never treg.to — so a browser that cached the
 # old→new 301 can never meet a new→old redirect and loop, even while a rollback is in effect.
 LEGACY_PUBLIC_HOSTS: tuple[str, ...] = ("treg.superdesign.dev",)
+
+
+HINT_TEXT_MAX = 400
+
+
+class HintCampaignHost(BaseModel):
+    """One host a campaign speaks to: the names it is recognized by and the words it is sent."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    match: tuple[str, ...] = Field(min_length=1)
+    texts: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("match")
+    @classmethod
+    def _names(cls, names: tuple[str, ...]) -> tuple[str, ...]:
+        names = tuple(name.strip().lower() for name in names)
+        if not all(names):
+            raise ValueError("a host match is never empty")
+        return names
+
+    @field_validator("texts")
+    @classmethod
+    def _header_safe(cls, texts: tuple[str, ...]) -> tuple[str, ...]:
+        texts = tuple(text.strip() for text in texts)
+        for text in texts:
+            if not text or len(text) > HINT_TEXT_MAX or not all(" " <= c <= "~" for c in text):
+                raise ValueError(f"a hint text is 1 to {HINT_TEXT_MAX} printable ASCII characters")
+        return texts
+
+
+class HintCampaign(BaseModel):
+    """A custom invitation (feedback.md, "Custom"): who is asked, on which calls, in which words."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    clients: tuple[str, ...] = ("mcp",)
+    hosts: dict[str, HintCampaignHost] = Field(min_length=1)
+    capabilities: tuple[str, ...] = ()
+    work: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    trigger: Literal["any", "repeat_capability", "repeat_weeks"]
+    team_rate: float = Field(ge=0, le=1)
+    orgs: tuple[int, ...] = ()
+    window_days: int = Field(default=30, ge=1, le=90)
+    require_answer: bool = False
+    exclude_agents: tuple[str, ...] = ()
+    audience: Literal["agent", "user"] = "agent"
+
+    @model_validator(mode="after")
+    def _repeat_facts(self) -> "HintCampaign":
+        texts = [t for host in self.hosts.values() for t in host.texts]
+        for trigger, facts in {"repeat_capability": ("{days}", "{last_day}"),
+                               "repeat_weeks": ("{weeks}", "{work}")}.items():
+            if self.trigger != trigger and any(fact in t for fact in facts for t in texts):
+                raise ValueError(f"{' and '.join(facts)} need trigger {trigger}")
+        return self
+
+    @model_validator(mode="after")
+    def _one_scope(self) -> "HintCampaign":
+        weekly = self.trigger == "repeat_weeks"
+        if bool(self.work) != weekly or bool(self.capabilities) == weekly:
+            raise ValueError("trigger repeat_weeks names its work, any other its capabilities")
+        return self
+
+    @field_validator("work")
+    @classmethod
+    def _work(cls, work: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for label, capabilities in work.items():
+            if not re.fullmatch(r"[A-Za-z][A-Za-z ]{0,39}", label) or not capabilities:
+                raise ValueError("a kind of work is a short plain name with at least one capability")
+        return {label: cls._capabilities(capabilities) for label, capabilities in work.items()}
+
+    @field_validator("exclude_agents")
+    @classmethod
+    def _agents(cls, agents: tuple[str, ...]) -> tuple[str, ...]:
+        agents = tuple(agent.strip().lower() for agent in agents)
+        if not all(agents):
+            raise ValueError("an excluded agent is never empty")
+        return agents
+
+    @field_validator("capabilities")
+    @classmethod
+    def _capabilities(cls, capabilities: tuple[str, ...]) -> tuple[str, ...]:
+        capabilities = tuple(c.strip().lower() for c in capabilities)
+        if not all(capabilities):
+            raise ValueError("a capability is never empty")
+        return capabilities
 
 
 PRIMARY_SLOT = "primary"
@@ -81,6 +168,10 @@ def _parse_platform_pools(raw: str) -> dict[str, dict[str, dict[str, str]]]:
                 "platform_* settings")
         pools[provider.lower()] = {label: {k: v.strip() for k, v in a.items()}
                                    for label, a in accounts.items()}
+        for label, account in pools[provider.lower()].items():
+            for name, value in account.items():
+                if name == PARTNER_SETTING:
+                    _partner_name(value, f"platform_accounts[{provider!r}][{label!r}].{name}")
     return pools
 
 
@@ -88,6 +179,34 @@ def platform_setting_name(provider: str) -> str:
     """The Settings attribute holding treg's own key for `provider` — the string a `platform_setting`
     binding carries, and the only form of a platform credential that ever leaves this module."""
     return "platform_key_" + (provider or "").lower().replace("-", "_")
+
+
+# An extra account's own partner name, in its `platform_accounts` entry.
+PARTNER_SETTING = "platform_partner"
+_PARTNER_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
+
+
+def _partner_name(value: str, where: str) -> str:
+    if value and not _PARTNER_NAME.fullmatch(value):
+        raise ValueError(f"{where} must be a partner name of letters, digits, '.', '_' and '-'")
+    return value
+
+
+@lru_cache
+def _parse_platform_partners(raw: str) -> dict[str, str]:
+    """`TREG_PLATFORM_PARTNERS` parsed: {provider: the name that provider knows the primary account by}."""
+    if not raw.strip():
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except ValueError:
+        raise ValueError("platform_partners must be a JSON object") from None
+    if not isinstance(parsed, dict) or not all(
+            re.fullmatch(r"[a-z0-9][a-z0-9-]*", provider) and isinstance(name, str) and name
+            for provider, name in parsed.items()):
+        raise ValueError("platform_partners must map lowercase providers to partner names")
+    return {provider: _partner_name(name, f"platform_partners[{provider!r}]")
+            for provider, name in parsed.items()}
 
 
 @lru_cache
@@ -113,6 +232,9 @@ def _blocked_email_domains(raw: str) -> frozenset[str]:
 # How treg introduces itself to a provider: on every call on its shared key (the relay's rewrite 5)
 # and as the default of the clients it calls providers with, never a library's own default.
 TREG_USER_AGENT = "treg/1.0 (+https://treg.to)"
+
+# Tempo's x402 facilitator: mainnet, and the testnet one (Base Sepolia in, Moderato out).
+TEMPO_X402_FACILITATORS = ("https://api.tempo.xyz/v1/x402", "https://api.tempo-dev.workers.dev/v1/x402")
 
 
 _PROVIDER_NAME = re.compile(r"[a-z0-9][a-z0-9-]*")
@@ -193,6 +315,8 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
     # or ending in `.<capability>`; empty = every catalog call), sampled at `mark_hint_rate` and
     # capped per team per hour. Each text is one A/B variant, `{call_id}` filled in, chosen per
@@ -201,38 +325,17 @@ class Settings(BaseSettings):
     mark_hint_capabilities: list[str] = Field(default_factory=list)
     mark_hint_per_hour: int = Field(default=3, ge=1)
     mark_hint_texts: list[str] = Field(default_factory=list)
+    # Custom invitations, a JSON list of `HintCampaign`; empty = none.
+    hint_campaigns: tuple[HintCampaign, ...] = ()
+
+    @field_validator("hint_campaigns")
+    @classmethod
+    def _unique_campaigns(cls, campaigns: tuple[HintCampaign, ...]) -> tuple[HintCampaign, ...]:
+        if len({c.id for c in campaigns}) != len(campaigns):
+            raise ValueError("hint campaign ids are unique")
+        return campaigns
+
     ranking_tiers: str = ""
-    # Pairwise comparisons (application/compare.py, docs feedback.md "Pairwise comparisons"): the
-    # hourly `treg-worker compare collect` run asks a second vendor the input of a recent routed
-    # call the call path marked as sampled, on treg's key, and the team's agent is later invited to
-    # judge the two answers blinded. Only the capabilities are configured: A is the vendor that
-    # served, B is chosen per call among the capability's vendors. Off unless capabilities are
-    # listed, `compare_max_per_day` is above 0 and `compare_daily_usd` is above 0.
-    compare_capabilities: list[str] = Field(default_factory=list)
-    # Providers never asked as B (A is whoever served, so this never limits which calls count).
-    compare_exclude: list[str] = Field(default_factory=list)
-    # B's catalog price for one request at most, in micro-USD; a dearer endpoint is never asked.
-    compare_max_b_micro: int = Field(default=100_000, ge=0)
-    # All runs of one UTC day together: B's catalog prices summed (the claims' `b_cost_micro`).
-    compare_daily_usd: float = Field(default=0, ge=0)
-    compare_rate: float = Field(default=0, ge=0, le=1)
-    # Second-vendor calls one run makes, and all runs of one UTC day together (counted in the table).
-    compare_max_per_run: int = Field(default=20, ge=0)
-    compare_max_per_day: int = Field(default=0, ge=0)
-    # How far back a run looks for routed calls; never past the life of a call's eligibility
-    # marker (`compare.MARKER_TTL_S`, two hours).
-    compare_lookback_hours: int = Field(default=2, ge=1, le=2)
-    # Compare invitations a team receives per hour.
-    compare_budget_per_hour: int = Field(default=3, ge=1)
-    # A team holding this many comparisons of one capability and pair in the window is not sampled.
-    compare_team_cap: int = Field(default=10, ge=1)
-    compare_window_days: int = Field(default=14, ge=1)
-    # A team is compared only if its agent answered a review invitation this recently, on a surface
-    # that shows a compare invitation (application/compare._answering_teams). Shortening it acts at
-    # once; lengthening it reaches CLI answers noted in the last `ANSWERING_NOTE_DAYS` (30), and
-    # beyond that only answers made after the change.
-    compare_answer_days: int = Field(default=7, ge=1)
-    compare_max_answer_bytes: int = Field(default=65536, ge=1024)
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
     # Per process: connections the store may hold, how long an operation waits for a free one
@@ -284,9 +387,27 @@ class Settings(BaseSettings):
                 raise ValueError("enabled org flow control requires a valid Redis kv_url")
         return self
 
+    # A new suppression_key means emptying the list and adding it again (docs/context/architecture/suppression.md).
+    suppression_enabled: bool = False
+    suppression_key: str = ""
+    suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
+    suppression_max_age_s: float = Field(default=2700.0, ge=600, le=3600)
+    suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
+    suppression_answer_mode: Literal["off", "rehearse", "observe", "enforce"] = "off"
+    suppression_answer_timeout_s: float = Field(default=10.0, ge=1, le=60)
+    suppression_answer_processes: int = Field(default=2, ge=1, le=8)
+    suppression_paid_refusals_per_hour: int = Field(default=20, ge=1, le=10_000)
+    suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
+
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
     route_rules_enabled: bool = False
     route_rules_refresh_s: float = Field(default=30.0, ge=1, le=300)
+    # Segment fields read from tables by a key the request carries, such as a company's country,
+    # industry and size by its domain (application/call/segment_lookup.py): tables the admin
+    # publishes to the kv Redis; off records none of their fields.
+    segment_lookup_enabled: bool = False
+    segment_lookup_refresh_s: float = Field(default=900.0, ge=60, le=86_400)
+    segment_lookup_max_bytes: int = Field(default=64_000_000, ge=1_000_000, le=256_000_000)
 
     @model_validator(mode="after")
     def _route_rules_configuration(self):
@@ -299,6 +420,12 @@ class Settings(BaseSettings):
                 valid = False
             if not valid:
                 raise ValueError("enabled route rules require a valid Redis kv_url")
+        if self.segment_lookup_enabled and not self.kv_url.startswith(("redis://", "rediss://", "unix://")):
+            raise ValueError("enabled segment lookup requires a Redis kv_url")
+        if self.segment_lookup_enabled and not self.call_events_hmac_secret:
+            # Tables are keyed by this secret's HMAC of the domain: without it every company
+            # would look unknown and match `unknown` rules.
+            raise ValueError("enabled segment lookup requires call_events_hmac_secret")
         return self
 
     # Optional same-org admission in front of a balance session (settlement, reserve, release).
@@ -322,6 +449,10 @@ class Settings(BaseSettings):
     # (proxy-model.md "An own key out of credit"); 0 = off.
     own_key_credit_hold_s: int = Field(default=0, ge=0, le=300)
     own_key_credit_streak: int = Field(default=10, ge=2, le=1000)
+    # A catalog call whose team's own key answered 401, 402, 403 or 429 (or was held out of credit)
+    # is sent once more on treg's key, metered as any call there (proxy-model.md "Own-key
+    # fallback"). A team turns it off in its settings (`own_key_fallback`); false = off for all.
+    own_key_fallback: bool = True
 
     # Orgs whose eligible metered calls spend from a standing allowance instead of one hold per
     # call (money.md "Allowance"); [] = none. Needs the shared key-value store. Every listed
@@ -337,7 +468,7 @@ class Settings(BaseSettings):
     money_allowance_routed_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_routed_all_orgs: bool = False
     # A tagged call (`X-Treg-Meta` or a pinned token) may take from the allowance too when no tag
-    # budget limits any of its tags: for these teams, or every team on the allowance.
+    # budget counts its calls (`calls_per_day`): for these teams, or every team on the allowance.
     money_allowance_tagged_org_ids: list[PositiveInt] = Field(default_factory=list)
     money_allowance_tagged_all_orgs: bool = False
     # What a refill brings the allowance counter up to, in micro-USD.
@@ -359,11 +490,18 @@ class Settings(BaseSettings):
     money_allowance_fold_shards: int = Field(default=4, ge=1, le=64)
     # Per-team backpressure (money.md "Team backpressure"): a team whose queued charges the fold
     # is behind on gets at most `money_backpressure_max_in_flight` metered calls at once, the rest
-    # a fast 429 `team_backpressure`, until the fold catches up. Off while both triggers are None.
+    # a fast 429 `team_backpressure`, until the fold catches up. Off while every trigger is None.
     # A team's oldest queued charge has waited at least this many seconds:
     money_backpressure_oldest_s: PositiveInt | None = Field(default=None, le=86400)
     # Or the fold found a starved team's lease held by another process this many times in a row:
     money_backpressure_lease_held_skips: PositiveInt | None = Field(default=None, le=10000)
+    # Or the money admission queue turned away this many of the team's reserves (its own call's
+    # or its allowance refill's) inside `money_backpressure_admission_window_s`:
+    money_backpressure_admission_timeouts: PositiveInt | None = Field(default=None, le=100000)
+    money_backpressure_admission_window_s: int = Field(default=10, ge=1, le=600)
+    # The places a team throttled by that trigger alone gets; None = `money_backpressure_max_in_flight`.
+    # A team a fold list also names keeps `money_backpressure_max_in_flight`.
+    money_backpressure_admission_max_in_flight: PositiveInt | None = Field(default=None, le=100000)
     money_backpressure_max_in_flight: PositiveInt = Field(default=10, le=100000)
     # How long a published list of throttled teams lives unless the fold publishes it again.
     money_backpressure_mark_ttl_s: int = Field(default=15, ge=2, le=600)
@@ -383,11 +521,16 @@ class Settings(BaseSettings):
     # Optional SQLite / PostgreSQL datasource for explicitly opted-in, lag-tolerant reads.
     # Empty keeps read_session_maker on the existing primary pool.
     read_database_url: str = ""
-    # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
-    # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
+    # The API and background pools' own routes to `database_url`'s database: a transaction-pooling
+    # PgBouncer. Empty keeps the pool on `database_url`. SQLite has no pools and ignores them.
+    api_database_url: str = ""
     background_database_url: str = ""
+    # Sent as `application_name` on every PostgreSQL connection, followed by the pool or connection's
+    # name on a direct one, so `pg_stat_activity` and the server log can tell this process's queries
+    # from another service's. Empty = "treg".
+    database_application_name: str = ""
 
-    @field_validator("database_url", "read_database_url", "background_database_url")
+    @field_validator("database_url", "read_database_url", "api_database_url", "background_database_url")
     @classmethod
     def _async_pg_driver(cls, v: str) -> str:
         # Some hosts inject a bare `postgres://`/`postgresql://` URL, but
@@ -419,10 +562,11 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _background_database(self):
-        if (self.background_database_url and not self.database_url.startswith("sqlite")
-                and not self.background_database_url.startswith("postgresql+asyncpg://")):
-            raise ValueError("background_database_url must be a PostgreSQL URL")
+    def _pooler_databases(self):
+        for setting in ("api_database_url", "background_database_url"):
+            url = getattr(self, setting)
+            if url and not self.database_url.startswith("sqlite") and not url.startswith("postgresql+asyncpg://"):
+                raise ValueError(f"{setting} must be a PostgreSQL URL")
         return self
 
     # Pool sizing overrides, e.g. "admin.pool_size=4,background.pool_size=12". Empty = the defaults
@@ -430,6 +574,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -462,9 +609,8 @@ class Settings(BaseSettings):
 
     api_token: str = "dev-token"
 
-    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN). Presenting it authorizes every
-    # /admin/* endpoint regardless of org. Empty = the env key is disabled (only is_superadmin
-    # users can reach /admin). Keep it long + secret; it sees ALL orgs.
+    # Cross-tenant super-admin bearer (env TREG_ADMIN_TOKEN), the only credential /admin/* accepts.
+    # Empty = /admin/* is closed. Keep it long + secret; it sees ALL orgs.
     admin_token: str = ""
 
     # Isolated-runner proof for `treg run --local` (env TREG_RUN_PROOF). A grant that would return a
@@ -515,6 +661,14 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # The share of its list price a provider's reported charge is, in (0, 1], by provider or by
+    # endpoint id (the id wins): a reported settle on treg's key bills the charge divided by it.
+    # A name not listed bills the charge as reported.
+    reported_charge_list_share: dict[str, Annotated[Decimal, Field(gt=0, le=1)]] = Field(default_factory=dict)
+    # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
+    # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
+    # their ids; both kinds live in the same columns.
+    time_ordered_ids: bool = False
     # The parameter check (domain/catalog/params.py) on catalog calls and routed calls: `log` (the
     # default) relays a request that breaks a declared type, enum or range as before and logs one
     # `catalog_parameter_would_refuse` line; `refuse` answers 400 catalog_parameter_invalid before
@@ -580,6 +734,8 @@ class Settings(BaseSettings):
     platform_key_tikhub: str = ""
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
+    platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
+    platform_key_tastelabs: str = ""  # X-API-Key taste_ key; plan credits, free balance on /v2/account
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
     platform_key_serpapi: str = ""
@@ -589,6 +745,7 @@ class Settings(BaseSettings):
     platform_key_contactout: str = ""  # raw API token; injected into the token header
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
+    platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
     platform_key_bounceban: str = ""  # raw key in Authorization; prepaid verification credits
     platform_key_hunter: str = ""
     platform_key_sumble: str = ""  # Bearer; Pro monthly credits, optional vendor auto-top-up
@@ -601,6 +758,8 @@ class Settings(BaseSettings):
     platform_key_blitzapi: str = ""  # x-api-key; monthly record allowance, free key-info balance
     platform_key_mobiusengine_jobs: str = ""  # x-api-key; prepaid USD balance, free GET /v1/balance
     platform_key_hirebase: str = ""  # x-api-key; Growth plan: monthly job allowance then per-job overage
+    platform_key_getxapi: str = ""  # Bearer key; prepaid plan credits, free balance on /account/me
+    platform_key_typesafe: str = ""  # Bearer key; prepaid USD, billed per input token, free model list
     platform_key_anyapi: str = ""  # X-API-Key; prepaid USD wallet, exact charge settles from costUsd
     platform_key_dropleads: str = ""  # X-API-Key; PAYG credits priced in fx.yaml
     platform_key_quickenrich: str = ""  # Bearer; monthly subscription credits, not auto-top-up
@@ -627,10 +786,10 @@ class Settings(BaseSettings):
     platform_key_thecompaniesapi: str = ""  # raw token — injected as "Basic {secret}" un-encoded
     platform_key_apollo: str = ""   # raw key (X-Api-Key); billed at the Basic-plan $/credit rate in fx.yaml
     # Market data. Two PAID plans billed per call, three FREE-tier keys serving capped trial pools
-    # at $0 (fx.yaml kind: treg_trial - application/call/reserve.py `_enforce_trial_allowance` is the
+    # at $0 (fx.yaml kind: treg_trial - application/call/trial.py `take_place` is the
     # brake).
     platform_key_coingecko: str = ""    # PRO key (x-cg-pro-api-key); Basic $29/mo, $0.00029/credit
-    platform_key_marketstack: str = ""  # access_key; Basic $9.99/mo, $0.000999/call vs the 10k/mo cap
+    platform_key_marketstack: str = ""  # access_key; the vendor counts one request per ticker, priced in fx.yaml
     platform_key_finnhub: str = ""      # FREE-tier key — trial pool, 50 calls/team/day
     platform_key_twelvedata: str = ""   # FREE Basic key (800/day TOTAL) — trial pool, 20 calls/team/day
     platform_key_tiingo: str = ""       # FREE Starter key (1,000/day total) — trial pool, 20 calls/team/day
@@ -650,19 +809,23 @@ class Settings(BaseSettings):
     platform_key_branddev: str = ""       # Bearer key
     platform_key_icypeas: str = ""        # raw key (Authorization, no Bearer)
     platform_key_leadsforge: str = ""     # Bearer key
+    platform_key_firmable: str = ""       # Bearer key
     platform_key_fiber_ai: str = ""       # Fiber AI key (x-api-key header, sk_live_…)
     platform_key_tomba: str = ""          # the API key (ta_…); X-Tomba-Key header
     platform_key_tomba_secret: str = ""   # the API secret (ts_…); X-Tomba-Secret — BOTH must be set
     platform_key_trestleiq: str = ""       # raw key; exact lowercase x-api-key header
     platform_key_hlrlookup: str = ""         # JSON body api_key; prepaid lookup credits, 1 per mobile lookup
     platform_key_hlrlookup_secret: str = ""  # JSON body api_secret paired with it — BOTH must be set
+    platform_key_datalegion: str = ""  # API-Key header; prepaid credits per product, no balance endpoint
     platform_key_descovo: str = ""  # Bearer key; monthly plan credits, free balance on /v1/credits
+    platform_key_surfe: str = ""  # Bearer key; free balance on GET /v1/credits (totalMobile)
     platform_key_upcell: str = ""  # raw Authorization header; free balance on /v1/enrich/usageStats
     platform_key_millionphones: str = ""  # x-api-key header; plan credits, free balance on /v1/credits
     platform_key_forager: str = ""          # X-API-KEY header; monthly plan credits, free balance on /api/users/current/
     platform_key_forager_account: str = ""  # the account id bound to that key, filled into every path — BOTH must be set
     # (tomba's data routes need the header pair; TOMBA.platform_extra_setting names this second slot)
     platform_key_influencersclub: str = ""  # Bearer key (dashboard JWT); creator discovery + enrichment, fx.yaml $0.598/credit
+    platform_key_leewou: str = ""  # Bearer lw_live_ key; postpaid credits under a credit limit, free balance on /v1/account/credits
     platform_key_crustdata: str = ""  # Bearer key; every call also needs the pinned x-api-version header
     platform_key_theirstack: str = ""  # Bearer key; jobs and companies draw API credits
     platform_key_jobspipe: str = ""   # Bearer key; Builder plan, 25,000 credits a month, one per new job
@@ -673,10 +836,16 @@ class Settings(BaseSettings):
     platform_key_search1api: str = ""  # Bearer; prepaid credits, free GET /usage balance check
     platform_key_octen: str = ""      # x-api-key; PAYG search and extraction usage settles per response
     platform_key_linkup: str = ""     # Bearer; prepaid USD balance, request-priced Search/Fetch/Research
+    platform_key_agentline: str = ""  # Bearer al_live_ main key; prepaid USD wallet paying for each team sub-account
+    # The secret AgentLine returned when its billing webhook was set to /team-accounts/agentline/events;
+    # empty: the route answers 404.
+    agentline_events_secret: str = ""
+    platform_key_computesdk: str = ""  # Bearer organization key; prepaid USD credit, free balance on /api/v1/billing/balance
     platform_key_parallel: str = ""   # x-api-key; USD balance, Search/Extract settle from usage SKUs
     platform_key_you: str = ""        # X-API-Key; prepaid USD balance across You.com web APIs
     platform_key_valyu: str = ""      # X-API-Key; subscription credits shared across Valyu APIs
     platform_key_serper: str = ""     # X-API-KEY; prepaid Google search credits, exact charge in response.credits
+    platform_key_searchapi: str = ""  # Bearer; monthly plan searches, one credit a call, free GET /me balance
     platform_key_bravesearch: str = ""  # X-Subscription-Token; prepaid Search requests
     platform_key_litescrape: str = ""  # Bearer; prepaid calls, free key status endpoint
     platform_key_localfalcon: str = ""  # Bearer; On-Demand subscription, $0.0032 per request (scan per grid point), no usage meter
@@ -686,6 +855,7 @@ class Settings(BaseSettings):
     platform_key_firecrawl: str = ""  # Bearer; Standard plan credits, priced at the public base-plan rate
     platform_key_scrapegraphai: str = ""  # SGAI-APIKEY; credit balance and bounded v2 web tools
     platform_key_spidercloud: str = ""   # Bearer; PAYG USD balance, only priced routes may use shared key
+    platform_key_upspring: str = ""   # Bearer upk_…; credits with month-end overage, priced at the public Starter rate
     platform_key_perplexity: str = ""    # Bearer; prepaid USD credits, no documented balance API
     platform_key_cloro: str = ""      # Bearer key (sk_live_…); Hobby metered rate $0.0004/credit; settles from X-Credits-Charged
     platform_key_mapsdata: str = ""   # Bearer key (mdk_live_…); scrapes settle from the finished job's email_count
@@ -726,7 +896,8 @@ class Settings(BaseSettings):
     # More treg-owned accounts behind a provider, by label (rules: `_parse_platform_pools`):
     # {"tomba": {"b": {"platform_key_tomba": "...", "platform_key_tomba_secret": "..."}}}.
     # `platform_key_<provider>` above stays the `primary` account and the only one every reader
-    # outside the call path uses; the call path spreads platform calls across all of them.
+    # outside the call path uses; the call path spreads platform calls across all of them. A provider
+    # that issues one key per product names each row's account in the catalog (`platform_account`).
     platform_accounts: str = ""
     # Whether DISCOVERY steers to routed rows: `treg.<capability>` first in search, and a routed
     # parent pulled in whenever one of its children matched. `off` leaves every routed endpoint
@@ -752,15 +923,16 @@ class Settings(BaseSettings):
     # How long one child of a routed call may take before the router moves on: this floor, or twice
     # the child's measured p95 when longer, never past call_timeout_s. 0 turns the bound off.
     route_child_timeout_s: float = Field(default=30.0, ge=0, le=600)
-    # The discovery EXPERIMENT (application.search_experiment): a relevance judge (TypeSafe's Jev)
-    # scores a widened lexical recall and the result is compared with the shipped ranker on
-    # behaviour — did the caller go on to `call` something from the page. `off` (default) leaves
-    # search exactly as it is. `shadow` computes and logs both pages, serves the baseline.
-    # `interleave` serves a team-draft merge of both pages to most callers and a pure page to two
-    # holdouts. `v2` serves the job-first answer (application.catalog_find, the engine behind
-    # /catalog/find) to most callers and the same two pure holdouts. Any value here is also the
-    # kill switch: a bad judge is one env change from off.
+    # The job-first answer for an agent's catalog search (application.catalog_search, the engine
+    # behind /catalog/find): `v2` serves it to every caller while a judge key is set; any other
+    # value serves the shipped ranker. It is also the kill switch: a bad judge is one env change
+    # from off.
     search_experiment: str = "off"
+    # The output experiments (application.output_experiments), as JSON:
+    # {"<factor>": {"arms": {"<arm>": <weight>, ...}, "salt": "<salt>", "enabled": true}}. Only the
+    # factors and arms the code names; weights sum to 100, salts differ. Empty runs none; a
+    # malformed value runs none and logs why.
+    output_experiments: str = ""
     # The shadow provider (application.shadow, `treg-worker shadow collect`): a candidate asked the
     # same question as served calls, after the fact and never on the request path, to measure how
     # often it answers and agrees. The JSON names the candidate's base URL and, per capability, an
@@ -773,6 +945,11 @@ class Settings(BaseSettings):
     # usage per customer without learning who the customer is. Empty = the header is never sent;
     # rotating it gives every team a new code.
     client_id_secret: str = ""
+    # The names providers know this deployment's accounts by, as JSON {provider: name}: what the
+    # relay sends in the header a provider's catalog file names in `partner_header` (rewrite 8). An
+    # extra account names its own as `platform_partner` in `platform_accounts`. A provider absent
+    # here gets no header.
+    platform_partners: str = ""
     shadow_salt: str = ""
     # Candidate calls at once, per second, and the per-call time limit.
     shadow_concurrency: int = 16
@@ -780,21 +957,15 @@ class Settings(BaseSettings):
     shadow_timeout_s: float = 3.0
     # Pair rows older than this are deleted by each run.
     shadow_retention_days: int = 7
-    # Per-caller share (each) of the two pure arms in `interleave` and `v2` mode; the rest is
-    # interleaved, or served v2.
-    search_experiment_holdout_percent: int = 10
     # Judged searches one caller gets per hour in `v2` mode; past it the hour's searches answer
     # from the shipped ranker. A search is not metered, so this is the only bound on what an
     # agent in a loop can spend on the judge.
     search_judge_max_per_caller_hour: int = 300
-    # Stirs the caller→arm hash, so a rerun of the experiment re-deals the arms.
-    search_experiment_salt: str = ""
-    # Rows the judge sees per query (widened recall), and the probability cut that keeps a row on
-    # the judged page (`keep`) or puts it in its top bucket (`high`).
-    search_experiment_candidates: int = 30
+    # The probability cut that keeps a row on a judged page (`keep`) or puts it in its top bucket
+    # (`high`).
     search_judge_keep: float = 0.4
     search_judge_high: float = 0.7
-    # The judge itself. Empty key = the experiment cannot run and every mode behaves as `off`.
+    # The judge itself. Empty key = agent search serves the shipped ranker, whatever `search_experiment` says.
     typesafe_api_key: str = ""
     typesafe_model: str = "jev-latest"
     typesafe_url: str = "https://api.typesafe.ai/v1/systemone"
@@ -821,17 +992,6 @@ class Settings(BaseSettings):
     review_judge_praise: bool = True
     review_judge_praise_days: int = Field(default=28, ge=1, le=90)
     review_judge_praise_per_run: int = Field(default=1000, ge=1, le=10000)
-    # Jev's blind verdicts on stored comparisons (`application.compare_judge`), in the review judge's
-    # run. Off: no comparison is judged (its rollback switch). Only capabilities whose answers can be
-    # judged by reading them; finding or verifying emails and phones, or people, cannot be.
-    compare_judge: bool = True
-    compare_judge_capabilities: list[str] = Field(default_factory=lambda: [
-        "google.serp.organic", "google.serp.maps", "web.search", "web.extract"])
-    compare_judge_per_run: int = Field(default=200, ge=1, le=5000)
-    # Pairs per Jev request (each pair is asked in both orders, so two requests per batch), and each
-    # answer shortened to this many characters (`body_view.shrink`) for the judge.
-    compare_judge_batch: int = Field(default=4, ge=1, le=25)
-    compare_judge_answer_chars: int = Field(default=6000, ge=22, le=20000)
     # Calls before this moment are never read back as their archived answer: older call rows do not
     # say whether they came through `/table/`, whose caller got a reshaped answer. A deployment that
     # had `/table/` on sets it to when the last instance of a build before `callrecord.surface`
@@ -945,6 +1105,9 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -959,6 +1122,8 @@ class Settings(BaseSettings):
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
     archive_change_observation_enabled: bool = True
+    archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
+    archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     archive_body_read_lookup: Literal["db", "r2-first"] = "db"
     archive_body_read_result: Literal["db", "r2-first"] = "db"
     archive_body_read_terminal: Literal["db", "r2-first"] = "db"
@@ -981,6 +1146,9 @@ class Settings(BaseSettings):
     archive_r2_timeout_s: float = Field(default=10.0, gt=0, le=120)
     archive_r2_read_timeout_s: float = Field(default=2.0, gt=0, le=120)
     archive_r2_terminal_attempts: int = Field(default=3, ge=1, le=5)
+
+    # Private answer links are off at zero. Set 86400 for one day.
+    answer_copy_ttl_s: int = Field(default=0, ge=0)
 
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
@@ -1020,8 +1188,7 @@ class Settings(BaseSettings):
     # the archive is for API JSON answers, not downloads. Statistics still record size_bytes.
     archive_max_body_bytes: int = 2_000_000
     # A request body above this size is kept on its archive key as a sha256 and a size only. The
-    # key hash is taken from the caller's body, so a hit still answers; the refresh worker cannot
-    # re-ask such a question and skips it.
+    # key hash is taken from the caller's body, so a hit still answers.
     archive_max_request_body_bytes: int = Field(default=64 * 1024, ge=0)
     # What happens to an endpoint WITHOUT a judged `cache:` field: "transient" keeps every answer
     # body as short-lived cache; "forbidden" is the keep-nothing posture. A judged forbidden (a
@@ -1032,11 +1199,6 @@ class Settings(BaseSettings):
     # endpoints loads as `cache: forbidden` and `response_retention: forbidden`, whatever its
     # catalog row says. Read when the catalog loads, so a change takes a restart.
     no_cache_providers: str = ""
-    # The refresh worker (serve mode only): how often it scans for due keys, and how many
-    # refresh calls ONE provider may spend per UTC day. A refresh is treg's own vendor spend with
-    # no caller attached, so the cap is the brake — 0 disables refreshing without touching serving.
-    archive_refresh_interval_s: int = 300
-    archive_refresh_daily_cap: int = 0
     # The pruner (profit-shaped: a stored body is inventory, and inventory that cannot sell goes
     # first). Runs whenever the archive records (shadow or serve); 0 batch disables it.
     archive_prune_interval_s: int = 3600
@@ -1055,6 +1217,40 @@ class Settings(BaseSettings):
     # A pending object is deleted only once recorded this long ago: longer than a recorder's
     # check-that-the-object-exists to commit window and its upload budget.
     archive_retention_object_grace_s: int = 900
+
+    # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
+    callrecord_retention_days: int = 0
+
+    # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
+    # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of
+    # `callrecord`, through its HTTP interface. Empty = every call is read from this database.
+    old_calls_url: str = ""
+    old_calls_user: str = ""
+    old_calls_password: str = ""
+    old_calls_after_days: int = 0
+
+    @model_validator(mode="after")
+    def _old_calls_configuration(self):
+        if not self.old_calls_url:
+            if self.old_calls_after_days:
+                raise ValueError("old_calls_after_days needs old_calls_url")
+            return self
+        try:
+            url = urlsplit(self.old_calls_url)
+            valid = (url.scheme in {"http", "https"} and bool(url.hostname)
+                     and "@" not in url.netloc and not url.query)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("old_calls_url must be an http(s) address without a login or a query")
+        if self.old_calls_after_days < 1 or not self.old_calls_user:
+            raise ValueError("old_calls_url needs old_calls_user and old_calls_after_days of at least 1")
+        if 0 < self.callrecord_retention_days < self.old_calls_after_days:
+            raise ValueError("callrecord_retention_days drops calls that old_calls_after_days still "
+                             "reads from this database: keep at least as many days")
+        return self
 
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False
@@ -1131,6 +1327,11 @@ class Settings(BaseSettings):
     # legacy EC PEM key.
     agent_payments_x402_cdp_api_key_id: str = ""
     agent_payments_x402_cdp_api_key_secret: str = ""
+    # Tempo's x402 facilitator settles USDC on Base and pays the same amount out on Tempo to this
+    # address. Set: x402 uses Tempo's facilitator; `..._x402_pay_to` is its Base deposit address.
+    agent_payments_x402_tempo_settlement: str = ""
+    # Its API key (scope `mpp:write`). Empty: `agent_payments_tempo_rpc_api_key`.
+    agent_payments_x402_tempo_api_key: str = ""
     # Where settled payments land. `wallet`: the recipient addresses above are treg's own wallet.
     # `stripe`: they are Stripe crypto deposit addresses (`treg-worker agentpay stripe-address`);
     # payments are whole cents and the worker records each one as a Stripe PaymentIntent.
@@ -1149,10 +1350,25 @@ class Settings(BaseSettings):
     agent_payments_max_verifications_minute: int = Field(default=600, ge=1)
     # Keyless requests with no payment, per client IP per minute: each one is priced.
     agent_payments_max_quotes_per_ip_minute: int = Field(default=120, ge=1)
+    # A team's end users (docs/context/architecture/end-user-connections.md): how many one team may
+    # hold, and how many connect links one team may make per minute.
+    # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
+    # called through, whatever the team's own list says. Teams' own connections are unaffected.
+    end_user_paused_providers: str = ""
+    # A team created from now on starts with Managed Auth on and these providers allowed; a team
+    # that existed before keeps what it had. Empty: new teams start with it off.
+    end_user_default_providers: str = (
+        "google-search-console,google-analytics,google-tag-manager,google-business-profile")
+    end_users_max_per_team: int = Field(default=10_000, ge=1)
+    end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
     @property
     def agent_payments_stripe_key(self) -> str:
         return self.agent_payments_stripe_secret_key or self.stripe_secret_key
+
+    @property
+    def agent_payments_x402_tempo_key(self) -> str:
+        return self.agent_payments_x402_tempo_api_key or self.agent_payments_tempo_rpc_api_key
 
     def check_agent_payments(self) -> None:
         """Refuse to configure the payment rails with one error naming every problem. Called where
@@ -1167,7 +1383,8 @@ class Settings(BaseSettings):
         rails are missing or get wrong."""
         problems = []
         for name in ("agent_payments_tempo_recipient", "agent_payments_x402_pay_to",
-                     "agent_payments_tempo_currency", "agent_payments_x402_asset"):
+                     "agent_payments_tempo_currency", "agent_payments_x402_asset",
+                     "agent_payments_x402_tempo_settlement"):
             value = getattr(self, name)
             if value and not re.fullmatch(r"0x[0-9a-fA-F]{40}", value):
                 problems.append(f"TREG_{name.upper()} as a 0x-prefixed 20-byte address")
@@ -1197,13 +1414,26 @@ class Settings(BaseSettings):
             if stripe and not self.agent_payments_tempo_currency:
                 problems.append("TREG_AGENT_PAYMENTS_TEMPO_CURRENCY (a token Stripe accepts)")
         x402_mainnet = self.agent_payments_x402_network == "eip155:8453"
+        tempo_facilitator = bool(self.agent_payments_x402_tempo_settlement)
         if x402:
             if not self.agent_payments_x402_pay_to:
                 problems.append("TREG_AGENT_PAYMENTS_X402_PAY_TO")
-            if x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
+            if tempo_facilitator:
+                url = self.agent_payments_x402_facilitator_url.rstrip("/")
+                if url not in TEMPO_X402_FACILITATORS:
+                    # The Tempo API key goes only to Tempo's own host.
+                    problems.append("TREG_AGENT_PAYMENTS_X402_FACILITATOR_URL one of "
+                                    + ", ".join(TEMPO_X402_FACILITATORS) + " (a Tempo settlement address)")
+                if not self.agent_payments_x402_tempo_key:
+                    problems.append("TREG_AGENT_PAYMENTS_X402_TEMPO_API_KEY or "
+                                    "TREG_AGENT_PAYMENTS_TEMPO_RPC_API_KEY (Tempo's facilitator)")
+                if self.agent_payments_x402_cdp_api_key_id:
+                    problems.append("no TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID with Tempo's facilitator")
+            elif x402_mainnet and not self.agent_payments_x402_cdp_api_key_id:
                 problems.append("TREG_AGENT_PAYMENTS_X402_CDP_API_KEY_ID and _SECRET (Base mainnet)")
-            if x402_mainnet and not self.agent_payments_x402_rpc_url:
+            if x402_mainnet and not tempo_facilitator and not self.agent_payments_x402_rpc_url:
                 # Money decisions read the chain; the public endpoint is rate-limited and unpinned.
+                # Through Tempo's facilitator they read the facilitator's answer instead.
                 problems.append("TREG_AGENT_PAYMENTS_X402_RPC_URL (a paid Base mainnet RPC)")
             if x402_mainnet and self.agent_payments_x402_asset.lower() != base_usdc:
                 problems.append(f"TREG_AGENT_PAYMENTS_X402_ASSET={base_usdc} (Base mainnet USDC)")
@@ -1218,9 +1448,11 @@ class Settings(BaseSettings):
             problems.append("one network kind: Tempo and Base both mainnet or both testnet")
         return problems
 
-    # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
-    # surface before its production Inspector and custom-connector gates have passed.
-    claude_connector_enabled: bool = False
+    mcp_skills_enabled: bool = False
+
+    # The index of a public skill site (`https://<host>/skills/index.json`). Set, `catalog search`
+    # may name one of its skills, `catalog get <skill>` reads it, and `/catalog/skills` lists them.
+    public_skills_url: str = ""
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
@@ -1231,6 +1463,10 @@ class Settings(BaseSettings):
     # provider's OAuth app). Self-hosting? Set TREG_PUBLIC_URL to your deployment's URL.
     public_url: str = "https://treg.to"
     public_host_aliases: tuple[str, ...] = ()
+    # A second port the server also listens on. Set, the super-admin routes (`/admin/...`) answer
+    # only on connections accepted there, so a deployment that never publishes it keeps them off
+    # the internet. Unset, they answer on the one port.
+    admin_port: int | None = Field(default=None, ge=1, le=65535)
 
     @field_validator("public_host_aliases")
     @classmethod
@@ -1240,6 +1476,21 @@ class Settings(BaseSettings):
                or ".." in h for h in normalized):
             raise ValueError("public_host_aliases must contain hostnames without schemes, paths or ports")
         return normalized
+
+    # A connect started on one of `public_host_aliases` may use a different registered OAuth app:
+    # {"<alias>": {"<app>": {"client_id": "...", "client_secret": "..."}}}, where <app> names a
+    # TREG_<APP>_CLIENT_ID / TREG_<APP>_CLIENT_SECRET pair (`instagram`, `meta`, ...).
+    oauth_host_apps: dict[str, dict[str, dict[str, str]]] = {}
+
+    @model_validator(mode="after")
+    def _oauth_host_apps_shape(self) -> Settings:
+        for host, apps in self.oauth_host_apps.items():
+            for app, creds in apps.items():
+                if not hasattr(self, f"{app}_client_id") or not hasattr(self, f"{app}_client_secret"):
+                    raise ValueError(f"oauth_host_apps app {app!r} has no {app}_client_id setting")
+                if set(creds) != {"client_id", "client_secret"} or not all(creds.values()):
+                    raise ValueError(f"oauth_host_apps {host!r} {app!r} needs a client_id and a client_secret")
+        return self
 
     # Proof to OpenAI's plugin directory that we control this domain. The portal generates a token
     # and fetches it from /.well-known/openai-apps-challenge; that endpoint must return THAT token
@@ -1258,6 +1509,14 @@ class Settings(BaseSettings):
     github_authorize_url: str = "https://github.com/login/oauth/authorize"
     github_token_url: str = "https://github.com/login/oauth/access_token"
     github_api_url: str = "https://api.github.com"
+    github_device_code_url: str = "https://github.com/login/device/code"
+    # `treg login --github` (GitHub's device flow). GitHub caps code submissions at 50 an hour per
+    # app, so a separate OAuth app with Device Flow enabled can carry it; empty = github_client_id,
+    # whose app must then have Device Flow enabled. The device flow sends no client secret.
+    github_device_client_id: str = ""
+    # A terminal sign-in passes no browser check, so a new account's signup credit rests on the
+    # GitHub account's age: younger than this many days signs in without the credit. 0 = any age.
+    github_device_min_account_age_days: int = Field(default=30, ge=0)
 
     # Human login via Google OAuth (dashboard sessions). Create a Google "web" OAuth client with an
     # authorized redirect of <public_url>/auth/google/callback; empty disables the Google button.
@@ -1278,13 +1537,22 @@ class Settings(BaseSettings):
     # script keep `posthog_host`; nothing blocks them. Empty = browsers use `posthog_host`.
     posthog_browser_host: str = ""
 
+    # Share of browser Content-Security-Policy violation reports sent to PostHog's CSP endpoint
+    # (`sample_rate`); each report is an ingested event. Reports go only where `posthog_key` is set.
+    csp_report_sample_rate: float = Field(default=0.05, ge=0, le=1, allow_inf_nan=False)
+
     @property
     def posthog_page_host(self) -> str:
         return (self.posthog_browser_host or self.posthog_host).rstrip("/")
-    # The CLI release a registry tells older CLIs about (client_notice.py). PyPI publishing is separate
-    # from deploying, so the operator sets these after the release is on PyPI. Empty = no notice.
-    cli_latest_version: str = ""
+    # CLIs below it are told they are no longer supported (client_notice.py); older ones are told about
+    # cli_stable_version when it names a release. Empty = no such floor.
     cli_min_version: str = ""
+    # The share of callers whose Python CLI is too old to print the notice header and who find a
+    # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
+    cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
+    # The share of signed-in people on such a CLI whose first catalog search in seven days is refused
+    # with "run `treg update`" (application/legacy_cli.py). 0 = off.
+    cli_legacy_search_refusal_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
@@ -1298,6 +1566,18 @@ class Settings(BaseSettings):
     cli_mirror_base_url: str = ""
     # The share of new installs `/install.sh` sends to the binary CLI (docs/context/interface/cli-binary.md).
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
+    # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
+    cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
+    # The share of successful `call` commands `/cli/events` relays (docs/context/interface/cli-binary.md).
+    cli_call_event_sample_percent: float = Field(default=10.0, ge=0, le=100)
+    # `tool_called` events sent to PostHog in full per user and UTC day, and per session after each
+    # search; the rest are sent at this percent (docs/context/architecture/data-model.md, "Call sampling").
+    tool_called_full_limit: int = Field(default=100, ge=0)
+    tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
+    hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
+    mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
@@ -1323,6 +1603,9 @@ class Settings(BaseSettings):
     # use the socket peer). The first X-Forwarded-For entry is client-written and never trusted.
     client_ip_header: str = ""
     trusted_proxy_hops: int = Field(default=1, ge=0, le=5)
+    # A header only the edge can set that carries the client's autonomous system number (digits).
+    # Empty = unknown. Read only to pass it on with a forwarded sponsored call.
+    client_asn_header: str = ""
     # Comma-separated addresses or CIDR blocks that skip every per-IP rate window (an authorized
     # security test, a monitoring probe); per-email, per-user and deployment-wide windows still apply.
     rate_limit_exempt_ips: str = ""
@@ -1330,6 +1613,26 @@ class Settings(BaseSettings):
     # deployment that relies on a private policy extension refuses to start without it. Empty =
     # load whatever is installed, which for a plain install is nothing.
     required_extensions: str = ""
+    # The secret the main service sends with each request it forwards to the sponsored service
+    # (`bootstrap_sponsored`). That service refuses to start without it.
+    sponsored_forward_token: str = Field(default="", repr=False)
+    # The sponsored service's base URL. The main service forwards `/call/<id>:free` there; empty =
+    # this deployment offers no sponsored calls.
+    sponsored_forward_url: str = ""
+
+    @model_validator(mode="after")
+    def _sponsored_forward_configuration(self):
+        if self.sponsored_forward_url:
+            try:
+                url = urlsplit(self.sponsored_forward_url)
+                valid = url.scheme in {"http", "https"} and bool(url.hostname) and not url.query
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL must be an http(s) base URL")
+            if not self.sponsored_forward_token:
+                raise ValueError("TREG_SPONSORED_FORWARD_URL needs TREG_SPONSORED_FORWARD_TOKEN")
+        return self
     # Cloudflare Turnstile on the email sign-in form. Both keys empty = OFF, so self-hosted
     # instances load no widget and call no Cloudflare. The site key is public (sent to the
     # browser through /captcha.js); the secret only ever reaches siteverify. `observe` records each
@@ -1409,8 +1712,6 @@ class Settings(BaseSettings):
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
 
-    slack_client_id: str = ""
-    slack_client_secret: str = ""
     x_client_id: str = ""
     x_client_secret: str = ""
     # TikTok issues a separate app (and separate key/secret) per sandbox, so a dev deployment
@@ -1426,6 +1727,11 @@ class Settings(BaseSettings):
     # the Facebook Login app credentials above.
     instagram_client_id: str = ""
     instagram_client_secret: str = ""
+    # A Postiz OAuth app (pca_ client id, pcs_ secret), created under Developers on
+    # platform.postiz.com with the redirect URL {public_url}/oauth/callback. The Developers link is
+    # on the plan page too, so the app can be made before choosing a plan.
+    postiz_client_id: str = ""
+    postiz_client_secret: str = ""
     # Comma-separated registry review keys that do not yet have production access. Remove one key
     # when its review is approved; set an explicit empty value when all reviews are complete.
     oauth_review_pending: str = "instagram-login,page-messages,page-engagement"
@@ -1499,6 +1805,12 @@ class Settings(BaseSettings):
                 raise ValueError("paused_provider_messages must map service ids to non-empty strings")
         return v
 
+    @field_validator("platform_partners")
+    @classmethod
+    def _platform_partners_shape(cls, v: str) -> str:
+        _parse_platform_partners(v)
+        return v
+
     @field_validator("platform_accounts")
     @classmethod
     def _platform_accounts_shape(cls, v: str) -> str:
@@ -1522,20 +1834,6 @@ class Settings(BaseSettings):
             raise ValueError("route_provider_sample_pct must map lowercase providers to integer percentages from 0 to 100")
         return v
 
-    @field_validator("compare_capabilities")
-    @classmethod
-    def _compare_capabilities_shape(cls, v: list[str]) -> list[str]:
-        if not all(_CAPABILITY_NAME.fullmatch(c) for c in v):
-            raise ValueError("compare_capabilities must list lowercase capability names")
-        return v
-
-    @field_validator("compare_exclude")
-    @classmethod
-    def _compare_exclude_shape(cls, v: list[str]) -> list[str]:
-        if not all(_PROVIDER_NAME.fullmatch(p) for p in v):
-            raise ValueError("compare_exclude must list lowercase provider names")
-        return v
-
     @field_validator("ranking_tiers")
     @classmethod
     def _ranking_tiers_shape(cls, v: str) -> str:
@@ -1545,12 +1843,6 @@ class Settings(BaseSettings):
     @property
     def ranking_tier_map(self) -> dict[str, dict[str, str]]:
         return _parse_ranking_tiers(self.ranking_tiers)
-
-    @property
-    def compare_configured(self) -> bool:
-        """Capabilities, a daily call limit and a daily spend limit: what a run needs at all."""
-        return bool(self.compare_capabilities and self.compare_max_per_day > 0
-                    and self.compare_daily_usd > 0)
 
     @property
     def route_provider_sample_percentages(self) -> dict[str, int]:
@@ -1654,6 +1946,14 @@ class Settings(BaseSettings):
         values = _parse_platform_pools(self.platform_accounts).get(provider, {}).get(label, {})
         return values.get(setting, "")
 
+    def platform_partner(self, provider: str, account: str | None) -> str:
+        """The partner name `provider` knows an account by: the primary's without an account, the
+        named account's own otherwise, and "" when that one holds none. The primary's name on
+        another account would attribute its traffic to the wrong account."""
+        if account is None:
+            return _parse_platform_partners(self.platform_partners).get((provider or "").lower(), "")
+        return self.platform_credential(PARTNER_SETTING, account)
+
     def platform_credential_values(self, setting: str) -> tuple[str, ...]:
         """Every value `setting` holds across treg's accounts: what error-body masking hides."""
         own = (getattr(self, setting, "") or "").strip()
@@ -1687,6 +1987,14 @@ class Settings(BaseSettings):
         """OAuth providers whose registry-connect calls are metered (comma-separated
         `TREG_OAUTH_BILLED_PROVIDERS`). Empty = the current free behavior."""
         return frozenset(p.strip().lower() for p in self.oauth_billed_providers.split(",") if p.strip())
+
+    @property
+    def end_user_paused_set(self) -> frozenset[str]:
+        return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
+
+    @property
+    def end_user_default_list(self) -> list[str]:
+        return sorted({p.strip().lower() for p in self.end_user_default_providers.split(",") if p.strip()})
 
     @property
     def oauth_review_pending_set(self) -> frozenset[str]:
@@ -1729,6 +2037,28 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The From, on another domain, of a sign-in code asked for again while the last one is unused: a
+    # block on `email_from`'s domain then cannot stop sign-in. Empty = `email_from` every time. The
+    # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
+    otp_retry_from: str = ""
+    otp_retry_resend_api_key: str = ""
+    # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
+    # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
+    # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    autotopup_blocked_email_from: str = ""
+    autotopup_blocked_email_reply_to: str = ""
+    autotopup_blocked_resend_api_key: str = ""
+    # Lifecycle email (application/lifecycle_email.py): its own From and Reply-To. An empty From
+    # sends none. `updates_resend_api_key` is a Resend key allowed to send from the From's domain; the
+    # shared `resend_api_key` is used only for a From on treg.to itself.
+    lifecycle_email_from: str = ""
+    lifecycle_email_reply_to: str = ""
+    updates_resend_api_key: str = ""
+    # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
+    lifecycle_balance_refused_enabled: bool = False
+    # The dashboard banner for the same teams, apart from the email.
+    balance_refused_banner_enabled: bool = False
 
 
 @lru_cache

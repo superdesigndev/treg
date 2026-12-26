@@ -1,0 +1,109 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 6372,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 12,
+      "partial": false,
+      "warnings": [
+        "module: tenderned-tenders: list page 0 of 216 notices, 0 rows so far"
+      ]
+    },
+    "recipe": "tenderned-tenders",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://www.tenderned.nl/…"
+        },
+        "… 11 more item(s) truncated"
+      ],
+      "units": 13
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.ATxk1eDdnElDO-ThREkRnhY2YYKEqmusFIKfnq5q9zKw2CvOvVn6y-_-IPVvYDQbv8nyU49b1TrDMbXZHBdu5MDvrrczqLqckaLUg0_HnL3axycezc_CRBhg-mFWh0erMTrzUNKzkZJk_RCooLmzGynGtzpslQIiKjErhbQlxZA1F6r0jnvaUmuvoMZSQG2JRJbaPKfvEnxYmXJ5MxqFWCUCZAl7zn4Y7alMFolUuaCzs0_ghdrxMI651dqivn9byuqniLp6dVIhMVZxI1qSZHllVeKbHwOhYgrY",
+  "request_id": "req_7386f5c997007ec8",
+  "rows": [
+    {
+      "source_id": "455225",
+      "source": "tenderned",
+      "title": "DAS Schoonmaakdiensten",
+      "description": "Welkom op het DAS voor schoonmaakdiensten voor Vereniging voor Protestants-Christelijk Basisonderwijs te Vroomshoop. Via dit DAS worden op rechtmatige wijze schoonmaakdiensten ingekocht. Hiermee wordt beoogd een diversiteit aan aanbieders aan te spreken en de vraag en aanbod op zo'n goed mogelijke wijze bij elkaar te brengen. \n\nDit DAS wordt gepubliceerd op grond van de aanbestedingswet 2012, en valt hiermee onder de Europese richtlijn 2014/24/EU. De omvang van de opdracht is financieel niet uit… [701 chars total]",
+      "language": "nl",
+      "buyer": "Vereniging voor Protestants-Christelijk Basisonderwijs te Vroomshoop",
+      "country": "NL",
+      "place": null,
+      "status": "open",
+      "notice_type": "Aankondiging opdracht",
+      "published": "2026-12-23",
+      "deadline": "2029-07-31T10:00:00+02:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "90919300"
+      ],
+      "category_scheme": "cpv",
+      "category": "Schoonmaken van scholen",
+      "procedure_id": "632036",
+      "ted_id": "895768-2026",
+      "url": "https://www.tenderned.nl/aankondigingen/overzicht/455225"
+    },
+    {
+      "source_id": "455003",
+      "source": "tenderned",
+      "title": "Schoonmaakdienstverlening",
+      "description": "De aan te besteden opdracht betreft het verzorgen van de schoonmaakdienstverlening voor de verschillende locaties van Opdrachtgever. De schoonmaakdienstverlener levert een belangrijke \nbijdrage aan het primaire proces door het bieden van een schone, gastvrije, veilige en prettige leer- en werkomgeving. Hierbij wordt uitgegaan van professionaliteit, flexibiliteit en klantgerichte dienstverlening door de schoonmaakdienstverlener. De omvang van de uit te besteden opdracht betreft 12 locaties met ee… [843 chars total]",
+      "language": "nl",
+      "buyer": "Stichting ROC Summa College",
+      "country": "NL",
+      "place": "Zuidoost-Noord-Brabant, Noordoost-Noord-Brabant",
+      "status": "open",
+      "notice_type": "Aankondiging opdracht",
+      "published": "2026-12-23",
+      "deadline": "2027-02-22T23:59:00+01:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "90900000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Schoonmaak- en afvalverwijderingsdiensten",
+      "procedure_id": "632880",
+      "ted_id": "895120-2026",
+      "url": "https://www.tenderned.nl/aankondigingen/overzicht/455003"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 6374,
+  "tool": "tenderned-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

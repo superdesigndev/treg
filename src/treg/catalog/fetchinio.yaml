@@ -9,6 +9,8 @@ limits: >-
 pricing_url: https://fetchin.io/pricing/credits
 proposed_capabilities:
   linkedin.post.engagement: List a post's comments and reactions together
+proposed_people_data:
+  linkedin.post.engagement: true
 
 # Fetchin bills one credit for a successful page and also for a 404; every other failure is free.
 # treg reserves the documented call price but releases rejected responses without provider-reported
@@ -17,7 +19,6 @@ proposed_capabilities:
 endpoints:
   - id: fetchinio.linkedin.user.profile
     capability: linkedin.user.profile
-    platform: linkedin
     domain: contacts
     scope: any_account
     method: GET
@@ -30,26 +31,36 @@ endpoints:
         profileUrlOrUrn: {type: string, required: true, example: williamhgates, note: "Profile URL, public identifier or profile URN."}
       note: "This curated tool returns the standard one-credit profile. fullProfile=true is available through a team's raw BYOK tool but is not served on treg's shared key because its actual charge can be one or two credits without per-call charge evidence."
     test_request: {queryParams: {profileUrlOrUrn: williamhgates}}
-    cost: &one_credit
-      type: per_call
-      value: 0.0015
+    price:
+      value: '0.0015'
       currency: USD
       per: 1
       unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
       source: observed
       source_url: https://fetchin.io/pricing/credits
       checked: '2026-09-24'
       confidence: verified
-      note: "One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost."
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.firstName, op: absent}, {path: response.firstName, op: empty}]}
+        - {any: [{path: response.lastName, op: absent}, {path: response.lastName, op: empty}]}
+    miss:
+      status: [404]
+      ok_when:
+        - {any: [{path: response.firstName, op: absent}, {path: response.firstName, op: empty}]}
+        - {any: [{path: response.lastName, op: absent}, {path: response.lastName, op: empty}]}
+      means: The professional profile was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.user.profile.json
-    miss: {status: 404, means: "The professional profile was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-profile
 
   - id: fetchinio.linkedin.company.profile
     capability: linkedin.company.profile
-    platform: linkedin
     domain: companies
     scope: any_account
     method: GET
@@ -61,16 +72,33 @@ endpoints:
       queryParams:
         companyUrlOrUrn: {type: string, required: true, example: microsoft, note: "Company URL, public identifier or company URN."}
     test_request: {queryParams: {companyUrlOrUrn: microsoft}}
-    cost: *one_credit
+    price:
+      value: '0.0015'
+      currency: USD
+      per: 1
+      unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.name, op: absent}, {path: response.name, op: empty}]}
+    miss:
+      status: [404]
+      ok_when: {path: response.name, op: absent}
+      means: The company was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.company.profile.json
-    miss: {status: 404, means: "The company was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-company
 
   - id: fetchinio.linkedin.user.posts
     capability: linkedin.user.posts
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -86,16 +114,33 @@ endpoints:
         includeReposts: {type: boolean, required: false, default: false, note: "When true, also return plain reposts (postType repost, original under resharedPost) and collaborative posts. When false or omitted, Fetchin leaves those items out of posts but still counts them in pageSize and hasMore. The price does not change. Accepts true, false, 1, or 0."}
       note: "Cursor-paginated. Keep paging while hasMore is true. When includeReposts is false or omitted, a short or empty posts list can have hasMore true because Fetchin counted filtered plain reposts and collaborative posts. The deprecated start offset is intentionally excluded because this endpoint rejects non-zero offsets."
     test_request: {queryParams: {profileUrlOrUrn: satyanadella, count: 1}}
-    cost: *one_credit
+    price:
+      value: '0.0015'
+      currency: USD
+      per: 1
+      unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.posts, op: absent}, {path: response.posts, op: empty}]}
+    miss:
+      status: [404]
+      ok_when: [{path: response.posts, op: present}, {path: response.posts, op: empty}]
+      means: The professional profile was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.user.posts.json
-    miss: {status: 404, means: "The professional profile was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-posts
 
   - id: fetchinio.linkedin.user.reactions
     capability: linkedin.user.reactions
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -110,16 +155,28 @@ endpoints:
         paginationToken: {type: string, required: false, note: "Pass the token from the previous response unchanged."}
       note: "Cursor-paginated. Keep paging while hasMore is true. The deprecated start offset is intentionally excluded because this endpoint rejects non-zero offsets."
     test_request: {queryParams: {profileUrlOrUrn: williamhgates, count: 1}}
-    cost: *one_credit
+    price:
+      value: '0.0015'
+      currency: USD
+      per: 1
+      unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    miss:
+      status: [404]
+      means: The professional profile was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.user.reactions.json
-    miss: {status: 404, means: "The professional profile was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-profile-reactions
 
   - id: fetchinio.linkedin.post.comments
     capability: linkedin.post.comments
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -135,16 +192,33 @@ endpoints:
         paginationToken: {type: string, required: false, note: "Pass the token from the previous response unchanged when present."}
       note: "Advance start by the number of comments returned and preserve paginationToken when the response supplies one. Keep paging while hasMore is true."
     test_request: {queryParams: {postUrlOrUrn: "urn:li:activity:7508596155145043968", count: 1}}
-    cost: *one_credit
+    price:
+      value: '0.0015'
+      currency: USD
+      per: 1
+      unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.comments, op: absent}, {path: response.comments, op: empty}]}
+    miss:
+      status: [404]
+      ok_when: [{path: response.comments, op: present}, {path: response.comments, op: empty}]
+      means: The post was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.post.comments.json
-    miss: {status: 404, means: "The post was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-post-comments
 
   - id: fetchinio.linkedin.post.reactions
     capability: linkedin.post.reactions
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -159,16 +233,33 @@ endpoints:
         start: {type: integer, required: false, default: 0, min: 0}
       note: "Offset-paginated. Advance start by the number of reactions returned while hasMore is true."
     test_request: {queryParams: {postUrlOrUrn: "urn:li:activity:7508596155145043968", count: 1}}
-    cost: *one_credit
+    price:
+      value: '0.0015'
+      currency: USD
+      per: 1
+      unit: call
+      note: One credit per successful call. Fetchin also bills one credit for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {any: [{path: response.reactions, op: absent}, {path: response.reactions, op: empty}]}
+    miss:
+      status: [404]
+      ok_when: [{path: response.reactions, op: present}, {path: response.reactions, op: empty}]
+      means: The post was not found; Fetchin bills one credit for this result.
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.post.reactions.json
-    miss: {status: 404, means: "The post was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-post-reactions
 
   - id: fetchinio.linkedin.post.engagement
     capability: linkedin.post.engagement
-    platform: linkedin
     domain: content
     scope: any_account
     method: GET
@@ -186,12 +277,20 @@ endpoints:
         reactionStart: {type: integer, required: false, default: 0, min: 0}
       note: "Returns both datasets atomically. The call consumes two credits and two rate-limit units."
     test_request: {queryParams: {postUrlOrUrn: "urn:li:activity:7508596155145043968", commentCount: 1, reactionCount: 1}}
-    cost:
-      <<: *one_credit
-      value: 0.003
-      note: "Two credits per successful call. Fetchin bills one credit, not two, for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost."
+    price:
+      value: '0.003'
+      currency: USD
+      per: 1
+      unit: call
+      note: Two credits per successful call. Fetchin bills one credit, not two, for a 404; without provider-reported charge evidence treg releases rejected responses and absorbs that upstream cost.
+    provenance:
+      source: observed
+      source_url: https://fetchin.io/pricing/credits
+      checked: '2026-09-24'
+      confidence: verified
+    bill: {miss: charged, error: charged}
+    miss: {status: [404], means: The post was not found; Fetchin bills one credit for this result.}
     verified: '2026-09-24'
     added: '2026-09-24'
     example_response: examples/fetchinio.linkedin.post.engagement.json
-    miss: {status: 404, means: "The post was not found; Fetchin bills one credit for this result."}
     docs_url: https://docs.fetchin.io/api-reference/endpoint/get-post-engagement

@@ -131,10 +131,10 @@ async def test_a_settle_that_claimed_its_hold_before_the_deletion_leaves_no_ledg
     assert left == (0 if sweep else 1)
 
 
-async def _deletion_done_or_waiting(deletion: asyncio.Task, pid: int) -> None:
+async def _done_or_waiting(task: asyncio.Task, pid: int) -> None:
     async with session_maker() as db:
         for _ in range(200):
-            if deletion.done():
+            if task.done():
                 return
             waiting = (await db.execute(text(
                 "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = :pid"),
@@ -142,7 +142,7 @@ async def _deletion_done_or_waiting(deletion: asyncio.Task, pid: int) -> None:
             if waiting:
                 return
             await asyncio.sleep(0.02)
-    raise AssertionError("the deletion neither ended nor waited")
+    raise AssertionError("the session neither ended nor waited")
 
 
 @pytest.mark.parametrize("amount, team_lock", [(0, True), (1_000, True), (0, False)],
@@ -189,7 +189,6 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
         await db.commit()
 
     fold_session = session_maker()
-    folded = asyncio.Event()
     statements: list[str] = []
 
     def seen(conn, cursor, statement, *args):
@@ -198,28 +197,30 @@ async def test_a_charge_queued_after_the_deletion_read_the_queue_leaves_nothing_
 
     engine = session_maker.kw["bind"].sync_engine
     event.listen(engine, "before_cursor_execute", seen)
-    (await fold_session.connection()).info["fold"] = True
+    connection = await fold_session.connection()
+    fold_pid = (await connection.execute(text("SELECT pg_backend_pid()"))).scalar_one()
+    connection.info["fold"] = True
 
     async def fold() -> None:
         await allowance.fold_charges_in_transaction(fold_session, org_id)
         await fold_session.flush()
-        folded.set()
 
     folding = asyncio.create_task(fold())
-    await asyncio.sleep(0.2)  # a paid charge waits here on the blocks the deletion deleted
+    # Written, or, for a paid charge, waiting on the blocks the deletion deleted.
+    await _done_or_waiting(folding, fold_pid)
     await blocker.commit()
     await blocker.close()
-    await _deletion_done_or_waiting(deletion, await pid)
+    await _done_or_waiting(deletion, await pid)
     await asyncio.wait_for(folding, 10)
     await fold_session.commit()
     await fold_session.close()
     await asyncio.wait_for(deletion, 10)
     event.remove(engine, "before_cursor_execute", seen)
     if team_lock:
-        # The fold shares the team row with balance writes (FOR NO KEY UPDATE) instead of
-        # queueing behind them.
-        on_team = [s for s in statements if "FROM org" in s and " FOR " in s]
-        assert on_team and all(s.rstrip().endswith("FOR KEY SHARE") for s in on_team), on_team
+        # The fold takes the team's guard and no lock on the team row: a row lock there beside
+        # the balance writes would make PostgreSQL write a MultiXact.
+        assert any("pg_advisory_xact_lock_shared" in s for s in statements), statements
+        assert not [s for s in statements if "FROM org" in s and " FOR " in s], statements
 
     async with session_maker() as db:
         left = [(await db.execute(select(func.count()).select_from(model)
@@ -233,3 +234,144 @@ async def money_grant(db, org_id: int) -> None:
 
     await money.grant(db, org_id, amount_micro=1_000_000)
     await db.commit()
+
+
+def _audit_row(org_id: int) -> tuple:
+    from treg.models import CallRecord
+
+    return (CallRecord, {"org_id": org_id, "user_email": "race@example.com", "tool_name": "t",
+                         "method": "POST", "path": "/call/t", "status_code": 200})
+
+
+async def _call_records(org_id: int) -> int:
+    from treg.models import CallRecord
+
+    async with session_maker() as db:
+        return (await db.execute(select(func.count()).select_from(CallRecord)
+                                 .where(CallRecord.org_id == org_id))).scalar_one()
+
+
+async def test_an_audit_batch_leaves_out_a_team_being_deleted_and_keeps_the_others(postgres):
+    from treg import audit
+    from treg.infra import team_guard
+
+    deleted, other = await _team(), await _team()
+    deletion = session_maker()
+    await team_guard.exclusive(deletion, deleted, guard=team_guard.AUDIT_GUARD)
+    try:
+        assert await asyncio.wait_for(
+            audit._write_batch([_audit_row(deleted), _audit_row(other)]), 5)
+    finally:
+        await deletion.rollback()
+        await deletion.close()
+    assert (await _call_records(deleted), await _call_records(other)) == (0, 1)
+
+
+async def test_an_audit_batch_leaves_out_a_team_that_is_gone(postgres):
+    from treg import audit
+
+    there = await _team()
+    assert await audit._write_batch([_audit_row(there), _audit_row(there + 10_000)])
+    assert (await _call_records(there), await _call_records(there + 10_000)) == (1, 0)
+
+
+def _correction(org_id: int, call_ref: str) -> tuple:
+    from treg import audit
+
+    return (audit._AsyncHitUpdate, {"call_id": call_ref, "endpoint_id": "t", "org_id": org_id,
+                                    "hit": True, "verdict": "ok", "charged_micro": None})
+
+
+async def _recorded_call(org_id: int) -> str:
+    from treg.models import CallRecord
+
+    call_ref = uuid4().hex
+    async with session_maker() as db:
+        db.add(CallRecord(org_id=org_id, user_email="race@example.com", tool_name="t",
+                          method="POST", path="/call/t", status_code=202, call_ref=call_ref,
+                          endpoint_id="t"))
+        await db.commit()
+    return call_ref
+
+
+async def test_a_batch_that_got_in_first_commits_before_the_deletion_walks(postgres, monkeypatch):
+    """A new row and a correction to an existing one, in one batch that holds the audit guard:
+    the deletion waits for it before locking any row, then takes both rows."""
+    from treg import audit
+
+    org_id = await _team()
+    call_ref = await _recorded_call(org_id)
+    flushed, go_on = asyncio.Event(), asyncio.Event()
+    mark_dirty = audit.mark_dirty
+
+    async def paused(session, dirty):
+        await session.flush()
+        flushed.set()
+        await go_on.wait()
+        await mark_dirty(session, dirty)
+
+    monkeypatch.setattr(audit, "mark_dirty", paused)
+    batch = asyncio.create_task(audit._write_batch([_correction(org_id, call_ref),
+                                                    _audit_row(org_id)]))
+    await asyncio.wait_for(flushed.wait(), 5)
+
+    async def delete_team() -> None:
+        async with session_maker() as db:
+            pid.set_result((await db.execute(text("SELECT pg_backend_pid()"))).scalar_one())
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            await db.commit()
+
+    pid: asyncio.Future = asyncio.get_running_loop().create_future()
+    deletion = asyncio.create_task(delete_team())
+    await _waiting_on_a_lock(await pid)
+    go_on.set()
+    assert await asyncio.wait_for(batch, 10)
+    await asyncio.wait_for(deletion, 10)
+    assert await _call_records(org_id) == 0
+
+
+async def test_a_batch_after_the_deletion_started_waits_on_nothing_and_writes_nothing(postgres):
+    """The deletion has walked `callrecord`, locking the team's rows, and has not committed; a
+    batch with a correction to one of them and a new row neither waits nor writes."""
+    from treg import audit
+
+    org_id = await _team()
+    call_ref = await _recorded_call(org_id)
+    deletion = session_maker()
+    try:
+        await teams.cascade_delete_org(await deletion.get(Org, org_id), deletion)
+        await deletion.flush()
+        assert await asyncio.wait_for(audit._write_batch(
+            [_correction(org_id, call_ref), _audit_row(org_id)]), 5)
+        await deletion.commit()
+    finally:
+        await deletion.close()
+    assert await _call_records(org_id) == 0
+
+
+async def test_a_single_audit_row_waits_for_a_deletion_and_finds_no_team(postgres):
+    """The synchronous writers (`/agents/checkin`, a local run's grant) ask the audit guard first."""
+    from treg.infra import team_guard
+
+    org_id = await _team()
+    async with session_maker() as db:
+        assert await team_guard.share_if_there(db, org_id, guard=team_guard.AUDIT_GUARD)
+
+    async def delete_team() -> None:
+        async with session_maker() as db:
+            await teams.cascade_delete_org(await db.get(Org, org_id), db)
+            started.set()
+            await go_on.wait()
+            await db.commit()
+
+    started, go_on = asyncio.Event(), asyncio.Event()
+    deletion = asyncio.create_task(delete_team())
+    await asyncio.wait_for(started.wait(), 5)
+    async with session_maker() as db:
+        writer = asyncio.create_task(
+            team_guard.share_if_there(db, org_id, guard=team_guard.AUDIT_GUARD))
+        await asyncio.sleep(0.2)
+        assert not writer.done(), "the writer waits for the deletion's guard"
+        go_on.set()
+        assert await asyncio.wait_for(writer, 5) is False
+    await deletion

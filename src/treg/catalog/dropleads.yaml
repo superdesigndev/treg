@@ -9,10 +9,11 @@ limits: 'Live account headers observed 60 requests/minute on prime.dropleads.io 
 pricing_url: https://dropleads.io/pricing
 proposed_capabilities:
   people.enrich.verified: Enrich one person and require verified email data
+proposed_people_data:
+  people.enrich.verified: true
 endpoints:
   - id: dropleads.people.email.find
     capability: people.email.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -30,17 +31,23 @@ endpoints:
       note: Provide first_name and last_name plus either company_domain or company_name.
     test_request:
       body: {first_name: Jane, last_name: Doe, company_domain: example.test}
-    cost: &email_find_cost
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit when an email is found; a not_found response is free. The response-reported credits_charged is authoritative.
+    provenance:
       source: docs
       source_url: https://dropleads.readme.io/reference/email-finder
       checked: '2026-09-15'
       confidence: documented
-      note: One credit when an email is found; a not_found response is free. The response-reported credits_charged is authoritative.
+    settle: {reported: {path: response.credits_charged, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.email, op: absent}
+    miss: {when: {path: response.email, op: absent}}
     docs_url: https://dropleads.readme.io/reference/email-finder
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -48,7 +55,6 @@ endpoints:
 
   - id: dropleads.people.phone.find
     capability: people.phone.find
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -62,17 +68,23 @@ endpoints:
         linkedin_url: {type: string, required: true, example: https://www.linkedin.com/in/example}
     test_request:
       body: {linkedin_url: https://www.linkedin.com/in/treg-nonexistent-20260915}
-    cost:
-      type: per_success
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: Three credits when a mobile is found; a miss is free. The response-reported credits_charged is authoritative.
+    provenance:
       source: docs
       source_url: https://dropleads.readme.io/reference/mobile-finder
       checked: '2026-09-15'
       confidence: documented
-      note: Three credits when a mobile is found; a miss is free. The response-reported credits_charged is authoritative.
+    settle: {reported: {path: response.credits_charged, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.mobile_number, op: absent}
+    miss: {when: {path: response.mobile_number, op: absent}}
     docs_url: https://dropleads.readme.io/reference/mobile-finder
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -80,7 +92,6 @@ endpoints:
 
   - id: dropleads.people.email.verify
     capability: people.email.verify
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -94,17 +105,21 @@ endpoints:
         email: {type: string, required: true, example: hello@example.com}
     test_request:
       body: {email: nobody-treg-20260915@example.test}
-    cost:
-      type: per_call
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: call
+      note: Reserves 0.1 credit. Dropleads reports the exact credits_charged, including zero for an uncharged catch-all result.
+    provenance:
       source: observed
       source_url: https://dropleads.readme.io/reference/email-verifier
       checked: '2026-09-15'
       confidence: verified
-      note: Reserves 0.1 credit. Dropleads reports the exact credits_charged, including zero for an uncharged catch-all result.
+    settle: {reported: {path: response.credits_charged, unit: credit}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.status, op: absent}}
     docs_url: https://dropleads.readme.io/reference/email-verifier
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -112,7 +127,6 @@ endpoints:
 
   - id: dropleads.people.search
     capability: people.search
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -147,13 +161,14 @@ endpoints:
           note: page starts at 1; limit is clamped by Dropleads to 50.
     test_request:
       body: {filters: {companyDomains: [example.test]}, pagination: {page: 1, limit: 1}}
-    cost: &free_cost
-      type: free
-      value: 0
+    price:
+      value: '0'
       currency: USD
       per: 1
       unit: call
       note: Searching and counting do not consume credits; only returned-data actions are metered.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data.leads, op: present}, {path: response.data.leads, op: empty}]}
     docs_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-search
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -161,7 +176,6 @@ endpoints:
 
   - id: dropleads.people.search.count
     capability: people.search.count
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
@@ -174,7 +188,14 @@ endpoints:
         filters: *people_filters
     test_request:
       body: {filters: {companyDomains: [example.test]}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Searching and counting do not consume credits; only returned-data actions are metered.
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: {path: response.count, op: equals, value: 0}}
     docs_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-count
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -182,16 +203,11 @@ endpoints:
 
   - id: dropleads.people.enrich.verified
     capability: people.enrich.verified
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
     path: /api/v2/prime-db/leads/enrich
     name: Enrich a person with verified email
-    miss:
-      status: 400
-      when: "error_code == 'ENRICHMENT_FAILED'"
-      means: "no email that passes the asked email_verification_type for this person (400 ENRICHMENT_FAILED) — a normal, free outcome, not a bad request; valid_only misses more often than valid_and_catchall. Other 400 bodies stay real request errors."
     summary: Enrich one person and return an email with Dropleads verification metadata.
     input: &verified_person_input
       bodyType: json
@@ -212,33 +228,33 @@ endpoints:
       note: Supply at least one documented identity. valid_only excludes catch-all addresses.
     test_request:
       body: {name: Jane Doe, organization_name: Example, domain: example.com, email_verification_type: valid_and_catchall}
-    cost: &person_enrich_cost
-      type: per_success
-      value: 0.2
+    price:
+      value: '0.2'
       currency: credit
       per: 1
       unit: call
+      note: 0.2 credit for a returned verified lead; a miss is free. credits_consumed is authoritative.
+    provenance:
       source: docs
       source_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-enrich
       checked: '2026-09-15'
       confidence: documented
-      note: 0.2 credit for a returned verified lead; a miss is free. credits_consumed is authoritative.
+    settle: {reported: {path: response.credits_consumed, unit: credit, ok_only: true}}
+    miss:
+      status: [400]
+      when: {path: response.error_code, op: equals, value: ENRICHMENT_FAILED}
+      means: no email that passes the asked email_verification_type for this person (400 ENRICHMENT_FAILED) — a normal, free outcome, not a bad request; valid_only misses more often than valid_and_catchall. Other 400 bodies stay real request errors.
     docs_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-enrich
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/dropleads.people.enrich.verified.json
   - id: dropleads.people.enrich
     capability: people.enrich
-    platform: people
     scope: any_account
     domain: contacts
     method: POST
     path: /api/v2/prime-db/leads/simple-enrich
     name: Enrich a person
-    miss:
-      status: 400
-      when: "error == 'Person not found. Try providing more information like LinkedIn URL or company name.'"
-      means: "nobody matched the identity (400 with this exact error) — a normal, free outcome, not a bad request. Other 400 bodies stay real request errors."
     summary: Enrich one person without requiring a verified email result.
     input:
       <<: *verified_person_input
@@ -253,18 +269,36 @@ endpoints:
         linkedin_url: {type: string, required: false, example: https://www.linkedin.com/in/example}
     test_request:
       body: {name: Jane Doe, organization_name: Example, domain: example.com}
-    cost:
-      <<: *person_enrich_cost
-      source: observed
-      confidence: verified
+    price:
+      value: '0.2'
+      currency: credit
+      per: 1
+      unit: call
       note: 0.2 credit for a returned person; a miss is free. credits_consumed is authoritative.
+    provenance:
+      source: observed
+      source_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-enrich
+      checked: '2026-09-15'
+      confidence: verified
+    settle: {reported: {path: response.credits_consumed, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.person, op: absent}
+    miss:
+      status: [400]
+      when:
+        path: response.error
+        op: equals
+        value: Person not found. Try providing more information like LinkedIn URL or company name.
+      ok_when: {path: response.person, op: absent}
+      means: nobody matched the identity (400 with this exact error) — a normal, free outcome, not a bad request. Other 400 bodies stay real request errors.
     docs_url: https://dropleads.readme.io/reference/post_api-v2-prime-db-leads-simple-enrich
     verified: '2026-09-15'
     added: '2026-09-15'
     example_response: examples/dropleads.people.enrich.json
   - id: dropleads.companies.search
     capability: companies.search
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -289,21 +323,26 @@ endpoints:
           type: object
           required: false
           default: {page: 1, limit: 20}
+          properties: {page: {type: integer, min: 1}, limit: {type: integer, min: 1, max: 50}}
           example: {page: 1, limit: 10}
           note: page starts at 1; limit is at most 50.
     test_request:
       body: {filters: {companyDomains: [example.test]}, pagination: {page: 1, limit: 1}}
-    cost: &company_cost
-      type: per_result
-      value: 0.1
+    price:
+      value: '0.1'
       currency: credit
       per: 1
       unit: record
+      note: 0.1 credit per returned company. credits.creditsDeducted is authoritative; empty results are free.
+    provenance:
       source: docs
       source_url: https://dropleads.readme.io/reference/post_api-v1-companies-search
       checked: '2026-09-15'
       confidence: documented
-      note: 0.1 credit per returned company. credits.creditsDeducted is authoritative; empty results are free.
+    reserve: {rows: {param: body.pagination.limit, default: {value: 20, source: docs}, max: 50}}
+    settle: {reported: {path: response.credits.creditsDeducted, unit: credit, ok_only: true}}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data.companies, op: present}, {path: response.data.companies, op: empty}]}
     docs_url: https://dropleads.readme.io/reference/post_api-v1-companies-search
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -311,7 +350,6 @@ endpoints:
 
   - id: dropleads.companies.search.count
     capability: companies.search.count
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -324,7 +362,12 @@ endpoints:
         filters: *company_filters
     test_request:
       body: {filters: {companyDomains: [example.test]}}
-    cost: *free_cost
+    price:
+      value: '0'
+      currency: USD
+      per: 1
+      unit: call
+      note: Searching and counting do not consume credits; only returned-data actions are metered.
     docs_url: https://dropleads.readme.io/reference/post_api-v1-companies-count
     verified: '2026-09-15'
     added: '2026-09-15'
@@ -332,7 +375,6 @@ endpoints:
 
   - id: dropleads.companies.enrich
     capability: companies.enrich
-    platform: companies
     scope: any_account
     domain: companies
     method: POST
@@ -355,10 +397,21 @@ endpoints:
       note: Supply domains and/or companyNames; the combined maximum is 50.
     test_request:
       body: {domains: [example.test]}
-    cost:
-      <<: *company_cost
+    price:
+      value: '0.1'
+      currency: credit
+      per: 1
       unit: record
       note: 0.1 credit per returned company. credits.creditsDeducted is authoritative; the combined input maximum is 50.
+    provenance:
+      source: docs
+      source_url: https://dropleads.readme.io/reference/post_api-v1-companies-search
+      checked: '2026-09-15'
+      confidence: documented
+    reserve: {entities: {from: [body.domains, body.companyNames], max: 50}}
+    settle: {reported: {path: response.credits.creditsDeducted, unit: credit, ok_only: true}}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data.companies, op: present}, {path: response.data.companies, op: empty}]}
     docs_url: https://dropleads.readme.io/reference/post_api-v1-companies-enrich
     verified: '2026-09-15'
     added: '2026-09-15'
