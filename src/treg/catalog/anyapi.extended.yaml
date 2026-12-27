@@ -43,15 +43,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00112'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00112 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.ad_details
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/ad-details
   test_request:
     body:
@@ -113,15 +113,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.ad_transcript
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/ad-transcript
   test_request:
     body:
@@ -205,15 +205,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00065'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.018 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.016 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.ads_search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/ads-search
   test_request:
     body:
@@ -334,15 +334,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00077'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.company_ads
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   bill:
     error: charged
     miss: charged
@@ -381,15 +381,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00039'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.event_details
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/event-details
   test_request:
     body:
@@ -613,15 +613,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.marketplace
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/marketplace
   test_request:
     body:
@@ -764,15 +764,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00118'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.photos
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/photos
   test_request:
     body:
@@ -806,15 +806,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0067 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00315 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.post_comments
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/post-comments
   test_request:
     body:
@@ -877,15 +877,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.profile
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/profile
   test_request:
     body:
@@ -914,15 +914,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.profile_events
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/profile-events
   test_request:
     body:
@@ -985,15 +985,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00097'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.004 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 9 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00264 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.search_companies
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/search-companies
   test_request:
     body:
@@ -1083,15 +1083,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.06606'
+    value: '0.0104'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0661 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.1037 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/facebook.search_posts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/facebook/search-posts
   test_request:
     body:
@@ -1182,15 +1182,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00198'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00198 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00198 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/google.images
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/google/images
   test_request:
     body:
@@ -1251,15 +1251,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00099'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00099 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00099 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/google.patents
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/google/patents
   test_request:
     body:
@@ -1341,15 +1341,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0018'
+    value: '0.0015'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0072 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0096 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/google.search_100
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/google/search-100
   note: "When an organic item's link is a google.com/goto URL, the token is not the destination, and the row has no other URL field. Title and snippet still describe the page."
   test_request:
@@ -1399,15 +1399,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00099'
+    value: '0.00085'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00099 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00099 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/google.videos
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/google/videos
   test_request:
     body:
@@ -1469,15 +1469,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0638'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0638 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0696 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/google_shopping.search
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/google-shopping/search
   test_request:
     body:
@@ -1547,15 +1547,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0946'
+    value: '0.00325'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0991 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.109 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/maps.contacts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/maps/contacts
   test_request:
     body:
@@ -1623,15 +1623,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00054'
     currency: USD
     unit: call
-    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 11 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.basic_profile
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/basic-profile
   test_request:
     body:
@@ -1666,15 +1666,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0011'
+    value: '0.00105'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.comment_replies
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/comment-replies
   test_request:
     body:
@@ -1701,15 +1701,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.embed
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/embed
   test_request:
     body:
@@ -1741,15 +1741,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00297'
+    value: '0.0011'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0385 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.hashtag_analytics
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/hashtag-analytics
   test_request:
     body:
@@ -1780,15 +1780,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0024'
+    value: '0.00188'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: One source serves this, at up to $0.00188 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.hashtag_recent_posts
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/hashtag-recent-posts
   test_request:
     body:
@@ -1852,15 +1852,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.0011'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.highlight_detail
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/highlight-detail
   test_request:
     body:
@@ -1898,15 +1898,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00105'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.location_posts
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/location-posts
   test_request:
     body:
@@ -1930,15 +1930,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.media_transcript
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/media-transcript
   test_request:
     body:
@@ -1964,15 +1964,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0024'
+    value: '0.00105'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0024 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.post_likers
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/post-likers
   test_request:
     body:
@@ -1998,15 +1998,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00021'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 15 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.profile
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/profile
   test_request:
     body:
@@ -2032,15 +2032,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00721'
+    value: '0.00134'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00721 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 9 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00786 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.profile_contact
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/profile-contact
   test_request:
     body:
@@ -2121,15 +2121,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0036'
+    value: '0.0011'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0418 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.search
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/search
   test_request:
     body:
@@ -2154,14 +2154,14 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0024'
+    value: '0.0011'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0024 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.search_locations
-    checked: '2026-12-20'
+    checked: '2026-12-27'
     confidence: documented
   docs_url: https://getanyapi.com/api/instagram/search-locations
   test_request:
@@ -2192,15 +2192,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.search_profiles
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/search-profiles
   test_request:
     body:
@@ -2226,15 +2226,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00175'
+    value: '0.00173'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.027 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00173 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.similar_profiles
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/similar-profiles
   test_request:
     body:
@@ -2260,15 +2260,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0022'
+    value: '0.00215'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.stories_full
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/stories-full
   test_request:
     body:
@@ -2332,15 +2332,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0024'
+    value: '0.00187'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.018 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0024 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.tagged_posts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/tagged-posts
   test_request:
     body:
@@ -2431,15 +2431,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0011'
+    value: '0.00105'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/instagram.user_reposts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/instagram/user-reposts
   test_request:
     body:
@@ -2565,15 +2565,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00108'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00112 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.ads_search
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/ads-search
   test_request:
     body:
@@ -2633,15 +2633,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00253'
+    value: '0.00025'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 9 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.company
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/company
   test_request:
     body:
@@ -2736,15 +2736,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00044'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 10 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00242 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.company_posts_thin
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/company-posts-thin
   test_request:
     body:
@@ -2770,15 +2770,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00092'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.company_thin
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/company-thin
   test_request:
     body:
@@ -2804,15 +2804,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00052'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00253 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.post
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/post
   test_request:
     body:
@@ -2900,15 +2900,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0084'
+    value: '0.0025'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.22 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.24 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.post_reactions
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/post-reactions
   test_request:
     body:
@@ -3065,15 +3065,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0274'
+    value: '0.004'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.194 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.212 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.profile_posts_thin
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/profile-posts-thin
   test_request:
     body:
@@ -3112,15 +3112,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.041'
+    value: '0.005'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0891 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0246 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.search_companies
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/search-companies
   test_request:
     body:
@@ -3493,15 +3493,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.036'
+    value: '0.032'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.036 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/linkedin.search_profiles_thin
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/linkedin/search-profiles-thin
   test_request:
     body:
@@ -3527,15 +3527,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00215'
+    value: '0.00034'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00225 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00224 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.post
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/post
   test_request:
     body:
@@ -3565,15 +3565,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00118'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.post_comments
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/post-comments
   test_request:
     body:
@@ -3695,15 +3695,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00035'
     currency: USD
     unit: call
     note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/search
   test_request:
     body:
@@ -3728,15 +3728,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.0003'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.subreddit_details
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/subreddit-details
   test_request:
     body:
@@ -3798,15 +3798,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00029'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.subreddit_posts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/subreddit-posts
   test_request:
     body:
@@ -3850,15 +3850,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00034'
     currency: USD
     unit: call
-    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.subreddit_search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/subreddit-search
   test_request:
     body:
@@ -3946,15 +3946,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.0006'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.user_comments
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/user-comments
   test_request:
     body:
@@ -3993,15 +3993,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.0008'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/reddit.user_posts
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/reddit/user-posts
   test_request:
     body:
@@ -4074,15 +4074,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00075'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.ad_library_search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/ad-library-search
   note: '`period`, `orderBy`, `limit`, `objective` and `industry` are not fields of this endpoint: `anyapi.tiktok.top_ads_search` takes the first four and `anyapi.tiktok.trending_hashtags` takes `industry`.'
   test_request:
@@ -4184,15 +4184,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.018'
+    value: '0.016'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0312 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.02862 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.audience_demographics
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/audience-demographics
   test_request:
     body:
@@ -4227,15 +4227,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0009'
+    value: '0.00025'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.comment_replies
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/comment-replies
   test_request:
     body:
@@ -4266,15 +4266,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0008'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.followers
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/followers
   test_request:
     body:
@@ -4304,15 +4304,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00064'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.following
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/following
   test_request:
     body:
@@ -4349,15 +4349,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0036'
+    value: '0.00089'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0066 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0072 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.hashtag_videos
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/hashtag-videos
   test_request:
     body:
@@ -4384,15 +4384,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.live
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/live
   test_request:
     body:
@@ -4523,15 +4523,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.0012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.search_hashtag
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/search-hashtag
   test_request:
     body:
@@ -4556,15 +4556,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0009'
+    value: '0.0006'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.song
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/song
   test_request:
     body:
@@ -4594,15 +4594,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0009'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.song_videos
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/song-videos
   test_request:
     body:
@@ -4745,15 +4745,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.0008'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.trending_feed
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/trending-feed
   test_request:
     body:
@@ -4884,15 +4884,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 11 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.video
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/video
   test_request:
     body:
@@ -4917,15 +4917,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok.video_download
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok/video-download
   test_request:
     body:
@@ -5078,15 +5078,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00095'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok_shop.product
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok-shop/product
   test_request:
     body:
@@ -5182,15 +5182,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00095'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0015 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0015 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok_shop.search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok-shop/search
   test_request:
     body:
@@ -5227,15 +5227,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00092'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/tiktok_shop.search_suggestions
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/tiktok-shop/search-suggestions
   test_request:
     body:
@@ -5555,15 +5555,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00174'
+    value: '0.0013'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00174 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0016 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/web.screenshot
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/web/screenshot
   test_request:
     body:
@@ -5589,15 +5589,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00042'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00075 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00361 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.article
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/article
   test_request:
     body:
@@ -5703,15 +5703,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00045'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00075 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00049 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.followers
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/followers
   test_request:
     body:
@@ -5750,15 +5750,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00041'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.following
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/following
   test_request:
     body:
@@ -5826,15 +5826,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00049'
     currency: USD
     unit: call
     note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0021 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.search_users
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/search-users
   test_request:
     body:
@@ -5860,15 +5860,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00375'
+    value: '0.00209'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.00375 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0021 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.thread
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/thread
   test_request:
     body:
@@ -5901,15 +5901,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00075 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 6 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00046 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.trends
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/trends
   test_request:
     body:
@@ -5936,15 +5936,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00075'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 13 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/twitter.tweet
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/twitter/tweet
   test_request:
     body:
@@ -6007,15 +6007,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 4 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 11 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.channel
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/channel
   test_request:
     body:
@@ -6049,15 +6049,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00115'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.channel_community_posts
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/channel-community-posts
   test_request:
     body:
@@ -6253,15 +6253,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00066'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 7 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.channel_shorts
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/channel-shorts
   test_request:
     body:
@@ -6303,15 +6303,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00025'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 12 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.channel_videos
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/channel-videos
   test_request:
     body:
@@ -6370,15 +6370,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00115'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.community_post
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/community-post
   test_request:
     body:
@@ -6452,15 +6452,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00025'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 11 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.search
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/search
   test_request:
     body:
@@ -6495,15 +6495,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00115'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.search_hashtag
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/search-hashtag
   test_request:
     body:
@@ -6549,15 +6549,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00064'
     currency: USD
     unit: call
-    note: One source serves this, at up to $0.0012 a call. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 9 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
     source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.search_shorts
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/search-shorts
   test_request:
     body:
@@ -6609,15 +6609,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.0012'
+    value: '0.00012'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0012 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 8 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.video
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/video
   test_request:
     body:
@@ -6651,15 +6651,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00025'
     currency: USD
     unit: call
-    note: 3 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0036 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 12 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0032 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.video_comments
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/video-comments
   test_request:
     body:
@@ -6725,15 +6725,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.002'
+    value: '0.00032'
     currency: USD
     unit: call
-    note: 5 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.011 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 11 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.0096 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.video_transcript
-    checked: '2026-10-02'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/video-transcript
   test_request:
     body:
@@ -6771,15 +6771,15 @@ endpoints:
     bodyType: json
     queryArrayEncoding: comma
   price:
-    value: '0.00308'
+    value: '0.00154'
     currency: USD
     unit: call
-    note: 2 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00308 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
+    note: 9 sources serve this, cheapest first; a failed attempt retries on the next, up to $0.00267 at the dearest. The charge follows the answer's `costUsd`, not the listed price. Send X-Treg-Route-Max-Cost to refuse any source dearer than your ceiling. A not-found or empty answer is billed too, at its own `costUsd`.
   provenance:
-    source: observed
+    source: rate_card_api
     source_url: https://api.getanyapi.com/v1/apis/youtube.video_transcript_full
-    checked: '2026-09-11'
-    confidence: verified
+    checked: '2026-12-27'
+    confidence: documented
   docs_url: https://getanyapi.com/api/youtube/video-transcript-full
   test_request:
     body:
