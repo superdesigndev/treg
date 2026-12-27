@@ -3,29 +3,29 @@
     "first_name": "[redacted]",
     "last_name": "[redacted]",
     "email": "[redacted]",
-    "plan_name": "Free",
-    "plan_level": 0,
-    "reset_date": "2026-08-28",
-    "team_id": 0,
+    "plan_name": "PLAN",
+    "plan_level": 100,
+    "reset_date": "2026-01-01",
+    "team_id": 100,
     "requests": {
       "credits": {
-        "used": 2.7,
-        "available": 50.0,
-        "remaining": 47.3
+        "used": 100.0,
+        "available": 100.0,
+        "remaining": 100.0
       },
       "searches": {
-        "used": 2,
-        "available": 50
+        "used": 100,
+        "available": 100
       },
       "verifications": {
-        "used": 5,
+        "used": 100,
         "available": 100
       }
     },
     "calls": {
       "_deprecation_notice": "Sums the searches and the verifications, giving an unprecise look of the available requests",
-      "used": 27,
-      "available": 75
+      "used": 100,
+      "available": 100
     }
   }
 }

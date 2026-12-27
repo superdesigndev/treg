@@ -35,7 +35,6 @@ endpoints:
   - id: slack.slack.channels.list
     added: '2026-07-28'
     capability: slack.channels.list
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.list
@@ -49,15 +48,18 @@ endpoints:
         cursor: {type: string, required: false, note: "response_metadata.next_cursor from the previous page"}
         team_id: {type: string, required: false, note: "required only when the token belongs to an org-wide app"}
       note: "the bot only sees private channels it has been /invite-d to, regardless of scopes"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with your workspace; Slack rate-tiers apply (Tier 2, ~20 requests/minute)'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (Tier 2, ~20 requests/minute)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/conversations.list
 
   - id: slack.slack.message.send
     added: '2026-07-28'
     kind: action
     capability: slack.message.send
-    platform: slack
     scope: own_account
     method: POST
     path: /chat.postMessage
@@ -67,21 +69,24 @@ endpoints:
       body:
         channel: {type: string, required: true, note: "channel ID (C…) is safest; a channel name also works", example: "C0123456789"}
         text: {type: string, required: false, note: "required unless blocks or attachments are supplied; also used as the notification/fallback text when they are", example: "Deploy finished."}
-        blocks: {type: array, required: false, note: "Block Kit layout; supplying it makes `text` the fallback rather than the body"}
+        blocks: {type: array, items: {type: object}, required: false, note: "Block Kit layout; supplying it makes `text` the fallback rather than the body"}
         thread_ts: {type: string, required: false, note: "`ts` of the parent message — makes this a threaded reply", example: "1700000000.000100"}
         reply_broadcast: {type: boolean, required: false, note: "with thread_ts, also surfaces the reply in the channel"}
         unfurl_links: {type: boolean, required: false}
         unfurl_media: {type: boolean, required: false}
       bodyType: json
       note: "chat:write posts to channels the bot is in; chat:write.public covers any public channel without joining. Private channels always require an /invite. Response returns the new message's `ts`, which is what thread_ts and reactions.add take"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with your workspace; Slack rate-tiers apply (~1 message/second per channel)}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (~1 message/second per channel)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/chat.postMessage
 
   - id: slack.slack.messages.history
     added: '2026-07-28'
     capability: slack.messages.history
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.history
@@ -96,14 +101,17 @@ endpoints:
         inclusive: {type: boolean, required: false, note: "include messages sitting exactly on the oldest/latest bounds"}
         cursor: {type: string, required: false, note: "response_metadata.next_cursor from the previous page"}
       note: "returns top-level messages only — thread replies come from conversations.replies. Message authors arrive as user IDs (U…); resolve them with users.info or users.list"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with your workspace; Slack rate-tiers apply — 1 request/minute for non-Marketplace apps created after 2025-05-29}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply — 1 request/minute for non-Marketplace apps created after 2025-05-29
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/conversations.history
 
   - id: slack.slack.thread.replies
     added: '2026-07-28'
     capability: slack.thread.replies
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.replies
@@ -119,14 +127,17 @@ endpoints:
         inclusive: {type: boolean, required: false}
         cursor: {type: string, required: false}
       note: "the parent message is returned as the first item, so a thread with N replies comes back as N+1 messages"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with your workspace; Slack rate-tiers apply — 1 request/minute for non-Marketplace apps created after 2025-05-29}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply — 1 request/minute for non-Marketplace apps created after 2025-05-29
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/conversations.replies
 
   - id: slack.slack.channel.info
     added: '2026-07-28'
     capability: slack.channel.info
-    platform: slack
     scope: own_account
     method: GET
     path: /conversations.info
@@ -138,14 +149,17 @@ endpoints:
         include_num_members: {type: boolean, required: false, note: "adds num_members to the channel object"}
         include_locale: {type: boolean, required: false}
       note: "answers channel_not_found for a private channel the bot has not been invited to — the same error as a genuinely missing channel"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with your workspace; Slack rate-tiers apply (Tier 3, ~50 requests/minute)'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (Tier 3, ~50 requests/minute)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/conversations.info
 
   - id: slack.slack.users.list
     added: '2026-07-28'
     capability: slack.users.list
-    platform: slack
     scope: own_account
     method: GET
     path: /users.list
@@ -158,14 +172,17 @@ endpoints:
         include_locale: {type: boolean, required: false}
         team_id: {type: string, required: false, note: "required only when the token belongs to an org-wide app"}
       note: "includes deactivated members (`deleted: true`) and bots (`is_bot: true`) — filter client-side. Email addresses are omitted: users:read.email is not in treg's manifest"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with your workspace; Slack rate-tiers apply (Tier 2, ~20 requests/minute)'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (Tier 2, ~20 requests/minute)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/users.list
 
   - id: slack.slack.user.profile
     added: '2026-07-28'
     capability: slack.user.profile
-    platform: slack
     scope: own_account
     method: GET
     path: /users.info
@@ -176,15 +193,18 @@ endpoints:
         user: {type: string, required: true, note: "user ID (U…) as it appears on a message", example: "U0123456789"}
         include_locale: {type: boolean, required: false}
       note: "the one-shot way to turn the user IDs in conversations.history output into names, without paging all of users.list"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with your workspace; Slack rate-tiers apply (Tier 4, ~100 requests/minute)'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (Tier 4, ~100 requests/minute)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/users.info
 
   - id: slack.slack.reaction.add
     added: '2026-07-28'
     kind: action
     capability: slack.reaction.add
-    platform: slack
     scope: own_account
     method: POST
     path: /reactions.add
@@ -197,15 +217,18 @@ endpoints:
         name: {type: string, required: true, note: "emoji name WITHOUT colons", example: "white_check_mark"}
       bodyType: json
       note: "reacting twice with the same emoji fails with already_reacted rather than being a no-op"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'included with your workspace; Slack rate-tiers apply (Tier 3, ~50 requests/minute)'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; Slack rate-tiers apply (Tier 3, ~50 requests/minute)
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/reactions.add
 
   - id: slack.account.identity
     added: '2026-07-28'
     kind: utility
     capability: account.identity
-    platform: account
     scope: own_account
     method: GET
     path: /auth.test
@@ -213,6 +236,10 @@ endpoints:
     summary: "Check which Slack workspace and bot identity the token belongs to"
     input:
       note: "takes no parameters. Returns team, team_id, user, user_id and url — this is what treg's connection label is built from, and the cheapest way to tell a live token from a revoked one"
-    expect: {json_path: ok, equals: true}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: included with your workspace; requires no scopes and is not rate-tiered like the data methods}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: included with your workspace; requires no scopes and is not rate-tiered like the data methods
+    expect: {path: response.ok, op: equals, value: true}
     docs_url: https://docs.slack.dev/reference/methods/auth.test

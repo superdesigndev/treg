@@ -12,6 +12,7 @@ from sqlalchemy import update
 from sqlmodel import select
 
 from ...domain.catalog.routing.paths import email_domain
+from ...domain.identity.access import lock_first_team
 from ...infra.db import session_maker
 from ...models import Membership, Org, User
 from .. import signup
@@ -58,24 +59,28 @@ def team_names(email: str) -> list[str]:
     return [n for n in (_company(email), f"{first}'s team" if first else "") if n] + ["My team"]
 
 
-async def _create_team(user: User, **cookies: str) -> dict:
+async def _create_team(user: User, *, first_team_only: bool, **cookies: str) -> dict:
     """The first team, under the first of `team_names` the registry accepts."""
     names = team_names(user.email)
     for name in names:
         try:
-            return await signup.create_org(user=user, name=name, **cookies)
+            return await signup.create_org(user=user, name=name, first_team_only=first_team_only, **cookies)
         except signup.SignupError as exc:
             if exc.kind not in ("reserved_name", "slug_conflict") or name == names[-1]:
                 raise
     raise AssertionError("unreachable")
 
 
-async def first_team(user: User, *, ad_cookie: str, utm_cookie: str, referral_cookie: str) -> dict:
+async def first_team(user: User, *, ad_cookie: str, utm_cookie: str, referral_cookie: str,
+                     affiliate_cookie: str = "", ref_code: str = "", client_country: str = "",
+                     promo_cookie: str = "", first_team_only: bool = False) -> dict:
     """The dashboard's first team for a new account. Claims the account's one first run by flipping
     `onboarded`, so a second tab makes no second team; a failed create hands the claim back.
     `created` is false when there was nothing to make: the account was already onboarded or already
     in a team it named."""
     async with session_maker() as db:
+        if first_team_only:
+            await lock_first_team(db, user.id)
         claimed = await db.execute(update(User).where(
             User.id == user.id, User.onboarded == False).values(onboarded=True))  # noqa: E712
         if claimed.rowcount != 1 or await _named_team(db, user.email):
@@ -83,7 +88,10 @@ async def first_team(user: User, *, ad_cookie: str, utm_cookie: str, referral_co
             return {"created": False}
         await db.commit()
     try:
-        team = await _create_team(user, ad_cookie=ad_cookie, utm_cookie=utm_cookie, referral_cookie=referral_cookie)
+        team = await _create_team(user, first_team_only=first_team_only, ad_cookie=ad_cookie, utm_cookie=utm_cookie,
+                                  referral_cookie=referral_cookie, affiliate_cookie=affiliate_cookie,
+                                  ref_code=ref_code, client_country=client_country,
+                                  promo_cookie=promo_cookie)
     except BaseException:
         async with session_maker() as db:
             await db.execute(update(User).where(User.id == user.id).values(onboarded=False))

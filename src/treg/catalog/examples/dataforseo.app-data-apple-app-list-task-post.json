@@ -1,0 +1,37 @@
+{
+  "version": "0.1.20260717",
+  "status_code": 20000,
+  "status_message": "Ok.",
+  "time": "0.0518 sec.",
+  "cost": 0.0024,
+  "tasks_count": 1,
+  "tasks_error": 0,
+  "tasks": [
+    {
+      "id": "07281334-2171-0422-0000-0ab38f861e3a",
+      "status_code": 20100,
+      "status_message": "Task Created.",
+      "time": "0.0037 sec.",
+      "cost": 0.0024,
+      "result_count": 0,
+      "path": [
+        "v3",
+        "… 4 more item(s) truncated"
+      ],
+      "data": {
+        "api": "app_data",
+        "function": "app_list",
+        "se": "apple",
+        "app_collection": "top_free_ios",
+        "location_code": 2840,
+        "language_code": "en",
+        "depth": 100,
+        "app_category": "games",
+        "se_type": "app_list",
+        "device": "desktop",
+        "os": "windows"
+      },
+      "result": null
+    }
+  ]
+}

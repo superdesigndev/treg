@@ -48,6 +48,9 @@ async def local_redis(monkeypatch):
     assert all([await store.ping() for store in stores])
     monkeypatch.setattr(get_settings(), "kv_url", url)
     monkeypatch.setattr(kv, "store", lambda: stores[0])
+    from treg.infra import money_admission
+
+    monkeypatch.setattr(money_admission, "_store_down_until", 0.0)
     yield stores
     for store in stores:
         await store.aclose()
@@ -186,7 +189,7 @@ async def test_reserve_wait_timeout_never_checks_out_postgres(local_postgres, lo
     async with session_maker() as db:
         org = await db.get(Org, org_id)
         db.expunge(org)
-    caller = SimpleNamespace(org=org, org_id=org_id)
+    caller = SimpleNamespace(org=org, org_id=org_id, role="owner")
     monkeypatch.setattr(get_settings(), "money_admission_enabled", True)
     monkeypatch.setattr(get_settings(), "money_admission_wait_s", 0.03)
     pooled = create_async_engine(local_postgres.url, pool_size=1, max_overflow=0)
@@ -368,7 +371,8 @@ async def test_redis_unavailable_falls_back_without_duplicate_settlement(
         assert sorted(results) == [0] * len(calls) + [70] * len(calls)
         await _accounting(org, calls)
         rows = admission.snapshot()
-        assert sum(row["fallback_kv_unavailable"] for row in rows) == 8
+        assert sum(row["fallback_kv_unavailable"] + row["fallback_kv_store_down"]
+                   for row in rows) == 8
     finally:
         await offline.aclose()
 

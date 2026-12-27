@@ -1,0 +1,42 @@
+{
+  "search_metadata": {
+    "id": "search_d97LXP4moru7VR7mMk03EOrl",
+    "status": "Success",
+    "created_at": "2026-12-13T23:59:41Z",
+    "request_time_taken": 1.87,
+    "parsing_time_taken": 0.05,
+    "total_time_taken": 1.93,
+    "request_url": "https://www.youtube.com/watch?v=0e3GPea1Tyg",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_d97LXP4moru7VR7mMk03EOrl.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_d97LXP4moru7VR7mMk03EOrl"
+  },
+  "search_parameters": {
+    "engine": "youtube_transcripts",
+    "video_id": "0e3GPea1Tyg",
+    "lang": "en"
+  },
+  "transcripts": [
+    {
+      "text": "​​​ ​- [Mr. Beast] I've ​ ​​ ​​ ​recreated every single set​ ​​",
+      "start": 0.133,
+      "duration": 0.0
+    },
+    {
+      "text": "​​​ ​- [Mr. Beast] I've ​ ​​ ​​ ​recreated every single set​ ​​",
+      "start": 0.133,
+      "duration": 1.801
+    },
+    "… 1580 more item(s) truncated"
+  ],
+  "available_languages": [
+    {
+      "name": "Arabic",
+      "lang": "ar"
+    },
+    {
+      "name": "Chinese (Simplified)",
+      "lang": "zh-Hans"
+    },
+    "… 16 more item(s) truncated"
+  ]
+}

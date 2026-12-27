@@ -2,24 +2,23 @@
   "items": [
     {
       "id": "Africa",
-      "parentId": null,
       "name": "Africa",
-      "countries": [
+      "countryCodes": [
         "AO",
         "BF",
-        "... 58 more items truncated"
+        "… 58 more item(s) truncated"
       ]
     },
     {
       "id": "Africa/Eastern Africa",
-      "parentId": "Africa",
       "name": "Eastern Africa",
-      "countries": [
+      "parentId": "Africa",
+      "countryCodes": [
         "BI",
         "DJ",
-        "... 17 more items truncated"
+        "… 17 more item(s) truncated"
       ]
     },
-    "... 26 more items truncated"
+    "… 26 more item(s) truncated"
   ]
 }

@@ -16,27 +16,24 @@ from pydantic import ValidationError
 from .common import UNREAD_SPEC_WORDS
 
 VIOLATIONS_FILE = Path(__file__).with_name("violations.yaml")
-SECTIONS = ("endpoint_keys", "cost_keys", "unread_input_words", "rejected", "legacy_holds")
+SECTIONS = ("endpoint_keys", "unread_input_words", "rejected", "legacy_holds")
 
 
 @dataclass(frozen=True)
 class Violations:
     endpoint_keys: Mapping[str, str] = field(default_factory=dict)
-    cost_keys: Mapping[str, str] = field(default_factory=dict)
     unread_input_words: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
     rejected: Mapping[tuple[str, str], str] = field(default_factory=dict)
-    legacy_holds: frozenset[str] = frozenset()
 
 
 def parse(doc: Mapping[str, Any]) -> Violations:
-    if unknown := sorted(set(doc) - set(SECTIONS)):
+    # A base branch from before the section was dropped still writes an empty one.
+    if unknown := sorted(k for k in set(doc) - set(SECTIONS) if doc[k]):
         raise ValueError(f"violations.yaml: unknown section {', '.join(unknown)}")
     return Violations(
         endpoint_keys={str(k): str(v["provider"]) for k, v in (doc.get("endpoint_keys") or {}).items()},
-        cost_keys={str(k): str(v["provider"]) for k, v in (doc.get("cost_keys") or {}).items()},
         unread_input_words={str(k): tuple(v) for k, v in (doc.get("unread_input_words") or {}).items()},
         rejected={(str(e["at"]), str(e["path"])): str(e["reason"]) for e in doc.get("rejected") or ()},
-        legacy_holds=frozenset(str(k) for k in doc.get("legacy_holds") or ()),
     )
 
 
@@ -44,10 +41,8 @@ def entries(doc: Mapping[str, Any]) -> set[tuple[str, ...]]:
     """Every entry as a comparable tuple, for the base-branch comparison."""
     v = parse(doc)
     return ({("endpoint_keys", k, p) for k, p in v.endpoint_keys.items()}
-            | {("cost_keys", k, p) for k, p in v.cost_keys.items()}
             | {("unread_input_words", at, w) for at, words in v.unread_input_words.items() for w in words}
-            | {("rejected", at, path) for at, path in v.rejected}
-            | {("legacy_holds", at) for at in v.legacy_holds})
+            | {("rejected", at, path) for at, path in v.rejected})
 
 
 @lru_cache(maxsize=1)
@@ -114,42 +109,29 @@ def audit(uses: Iterable[Use], headers: Iterable[tuple[str, Mapping[str, Any]]],
     v = v or load()
     errors: list[str] = []
     key_users: dict[str, set[str]] = {}
-    cost_users: dict[str, set[str]] = {}
     words_at: dict[str, set[str]] = {}
-    holds: set[str] = set()
     for use in uses:
         for key in use.row:
             key_users.setdefault(key, set()).add(use.provider)
-        cost = use.row.get("cost")
-        for key in cost if isinstance(cost, Mapping) else ():
-            cost_users.setdefault(key, set()).add(use.provider)
         if words := input_words(use.row.get("input")):
             words_at[use.at] = words
-        rows = (use.row.get("reserve") or {}).get("rows") if isinstance(use.row.get("reserve"), Mapping) else None
-        if isinstance(rows, Mapping) and rows.get("param") is None:
-            holds.add(use.at)
     for name, header in headers:
         if words := set(_spec_words(header.get("queryParams"))):
             words_at[name] = words
-    for section, listed, users in (("endpoint_keys", v.endpoint_keys, key_users),
-                                   ("cost_keys", v.cost_keys, cost_users)):
-        for key, provider in listed.items():
-            if extra := sorted(users.get(key, set()) - {provider}):
-                errors.append(f"{key}: a single-provider key of {provider} is also used by "
-                              f"{', '.join(extra)}; provider-named keys are never added to")
-            if provider not in users.get(key, set()):
-                errors.append(f"violations.yaml: {section}.{key} is no longer used by {provider}; remove it")
+    for key, provider in v.endpoint_keys.items():
+        users = key_users.get(key, set())
+        if extra := sorted(users - {provider}):
+            errors.append(f"{key}: a single-provider key of {provider} is also used by "
+                          f"{', '.join(extra)}; provider-named keys are never added to")
+        if provider not in users:
+            errors.append(f"violations.yaml: endpoint_keys.{key} is no longer used by {provider}; remove it")
     for at in sorted(words_at.keys() | v.unread_input_words.keys()):
         used, allowed = words_at.get(at, set()), set(v.unread_input_words.get(at, ()))
         if extra := sorted(used - allowed):
             errors.append(f"{at}: input uses {', '.join(extra)}, JSON Schema words nothing reads; "
-                          "drop them, or say it with note, min, max, minItems or maxItems")
+                          "drop them, or say it with note, type, enum or a range key")
         if stale := sorted(allowed - used):
             errors.append(f"violations.yaml: unread_input_words.{at} no longer uses {', '.join(stale)}; remove it")
     for at, path in sorted(set(v.rejected) - rejected_hits):
         errors.append(f"violations.yaml: rejected {at} {path} parses now; remove it")
-    for at in sorted(holds - v.legacy_holds):
-        errors.append(f"{at}: reserve.rows without param is a frozen legacy hold and must be listed")
-    for at in sorted(v.legacy_holds - holds):
-        errors.append(f"violations.yaml: legacy_holds.{at} is no longer a legacy hold; remove it")
     return errors

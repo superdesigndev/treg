@@ -13,6 +13,7 @@ from sqlmodel import select
 from ..config import get_settings
 from ..domain import web_arena_scores as scores
 from ..domain.catalog import store as catalog_store
+from ..domain.catalog.stats import call_band
 from ..infra.db import session_maker
 from ..models import WebArenaPublication, WebArenaRun
 from ..timeutil import utcnow_naive as now
@@ -26,6 +27,14 @@ async def published(kind: str) -> dict:
         row = (await db.execute(select(WebArenaPublication).where(WebArenaPublication.kind == kind)
              .order_by(WebArenaPublication.created_at.desc()).limit(1))).scalar_one_or_none()
     return row.payload if row else {"status": "warming", "task_results": {}}
+
+
+def banded(doc: dict) -> dict:
+    """Totals as the public page gets them: call counts as lower bounds, whatever was saved."""
+    return doc | {"task_results": {
+        task: [row | {key: call_band(row[key]) for key in ("runs", "hit_samples", "time_samples") if key in row}
+               for row in rows]
+        for task, rows in doc["task_results"].items()}}
 
 
 async def _live_rows(observed_since: datetime | None = None):
@@ -67,7 +76,9 @@ async def live_now() -> dict:
                 "stale": True}
     doc = summarize_live(readable, catalog_store.load(), traffic, observed_since=observed_since)
     saved_tasks = snapshot.get("task_results", {}) if snapshot.get("status") == "live" else {}
-    stale_tasks = sorted(set(saved_tasks) - set(doc["task_results"]))
+    current = {row.task for row in readable} | {
+        task for task, providers in traffic.items() if any(p["runs"] for p in providers.values())}
+    stale_tasks = sorted(set(saved_tasks) - current)
     for task in stale_tasks:
         doc["task_results"][task] = saved_tasks[task]
     return {**doc, "source": "Readable Battle totals; older local runs could not be read.",

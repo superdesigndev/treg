@@ -303,7 +303,8 @@ async def test_a_blocked_tag_is_refused_before_any_cached_answer(clients: AsyncC
     assert "X-Treg-Idempotent-Replay" not in again.headers
 
 
-async def test_a_spend_cap_refuses_and_names_its_dimension(clients: AsyncClient, platform_on):
+async def test_a_spend_cap_refuses_and_names_its_dimension(clients: AsyncClient, platform_on,
+                                                            posthog_events):
     org_id = await _org_id(clients)
     await _set_budget(clients, org_id, "customer", "cust_A", daily_cap_micro=EP_MICRO)
     first = await clients.get(f"/call/{EP}?aweme_id=7", headers={"X-Treg-Meta": "customer=cust_A"})
@@ -314,6 +315,9 @@ async def test_a_spend_cap_refuses_and_names_its_dimension(clients: AsyncClient,
     assert d["error"] == "tag_spend_cap_reached"
     assert (d["dim"], d["val"]) == ("customer", "cust_A")
     assert d["cap_micro"] == EP_MICRO
+    # the product event keeps the dashboards' `cap` and names which cap
+    refused = [e["properties"] for e in await posthog_events() if e["properties"]["status_code"] == 429]
+    assert [(p["refused_by"], p["failure_kind"]) for p in refused] == [("cap", "tag_spend_cap_reached")]
 
 
 async def test_a_tag_refusal_leaks_nothing_about_the_team(clients: AsyncClient, platform_on):
@@ -684,8 +688,11 @@ async def test_a_provider_credential_refusal_is_never_billed(clients: AsyncClien
     for status in (401, 402, 403, 407, 408, 429):
         monkeypatch.setattr(call_service, "relay", _fake_relay(status, b'{"message":"out of credits"}'))
         r = await clients.get(f"/call/{EP}?aweme_id=7", headers={"X-Treg-Meta": "customer=cust_A"})
-        assert r.status_code == status, r.text
-        assert r.headers.get("X-Treg-Cost-Micro") == "0", f"{status} was billed"
+        if status == 402:  # treg's own account out: its typed refusal, uncharged
+            assert r.status_code == 503, r.text
+        else:
+            assert r.status_code == status, r.text
+            assert r.headers.get("X-Treg-Cost-Micro") == "0", f"{status} was billed"
 
     assert (await clients.get(f"/orgs/{org_id}/balance")).json()["balance_micro"] == before
     async with session_maker() as db:

@@ -21,13 +21,13 @@ from __future__ import annotations
 from datetime import date
 
 CHECKED = "2026-11-03"  # the day a record was read, unless the record names its own "checked"
-CORRECTIONS = "jason@treg.to"
+CORRECTIONS = "dev@treg.to"
 
 NOT_PUBLISHED = "Not published"
 
 # True once treg.to takes x402 or MPP payments. The x402 row then shows on every page; until then it
 # shows only on pages whose record fills it (the products where it is a real difference).
-TREG_X402 = False
+TREG_X402 = True
 OPTIONAL_ROWS = frozenset() if TREG_X402 else frozenset({"x402"})
 
 # The rows of the side-by-side table, in order, under their group headings.
@@ -36,7 +36,7 @@ ROWS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
         ("how_pay", "How you pay"),
         ("free_start", "Free start"),
         ("fees", "Fees"),
-        ("x402", "x402 or stablecoin pay per call"),
+        ("x402", "Pay per call with a wallet (x402 or MPP)"),
     )),
     ("What your agent can use", (
         ("catalog", "Size, in their words"),
@@ -66,7 +66,8 @@ TREG_CELLS: dict[str, str] = {
     "fees": "0% markup, a commitment in the terms. No top-up fee. Calls on your own keys, tools and "
             "connected accounts are never metered, except X through treg's own X app, which X bills "
             "per use.",
-    "x402": "Yes." if TREG_X402 else "Not yet. Top-ups are by card today.",
+    "x402": ("Yes: x402 (USDC on Base) or MPP (Tempo), with no account. The smallest payment is $0.01, "
+             "and what a call does not use stays as the wallet's credit.") if TREG_X402 else "Not yet.",
     "catalog": "{ENDPOINTS} tools across {PROVIDERS} providers, plus the tools your team registers.",
     "data": "Yes: SEO and SERP data, backlinks, people and company enrichment, social profiles and "
             "posts, ad libraries, web search and scraping, image, video and voice generation.",
@@ -149,8 +150,8 @@ COMPETITORS: dict[str, dict] = {
             "You want a run history that keeps no tool inputs or outputs.",
         ],
         "fit_treg": [
-            "You want the provider's price with 0% markup, a commitment in the terms, and no top-up "
-            "fee.",
+            "You want the provider's price with 0% markup and no top-up fee, or an agent that pays "
+            "per call with a wallet and no account.",
             "You hold keys for some providers and want treg to use them first and never meter those "
             "calls, beside the shared catalog.",
             "Your agent works in your Google Analytics, Search Console, Google Ads or Meta Ads "
@@ -296,6 +297,7 @@ COMPETITORS: dict[str, dict] = {
             free_start="Free plan: 1,000 credits a month, no card. Alexandria needs an account.",
             fees="Tools run at their listed price in credits. A markup is not published. Credits roll "
                  "over only on Scale and Enterprise.",
+            x402=NOT_PUBLISHED,
             catalog="430 providers and 2,462 capabilities, plus 113M+ indexed sources.",
             data="Public records and government (the largest group), company, retail, finance, real "
                  "estate, health, research, places and more, plus the live web.",
@@ -453,7 +455,6 @@ COMPETITORS: dict[str, dict] = {
              "its calibration."),
             ("Pay for results.", "Empty responses and failed prechecks are free, and verified fields are "
              "billed only when verification passes."),
-            ("x402 and MPP.", "An agent with no account can pay per call."),
             ("Language models on the same key.", "110+ LLMs on the same balance as its data tools."),
         ],
         "different": [
@@ -469,7 +470,8 @@ COMPETITORS: dict[str, dict] = {
         ],
         "both": "If your agent needs one schema for commerce or social data, AIsa does that work for you. "
                 "If it needs a vendor's full response, your own keys or your own accounts, treg fits. Both "
-                "are remote MCP servers.",
+                "are remote MCP servers, and an agent with no account can pay either one per call with x402 "
+                "or MPP.",
         "faq": [
             ("Is there an AIsa alternative for AI agents?",
                  "Yes. treg is an AIsa alternative that gives agents paid data tools from a prepaid "
@@ -575,7 +577,7 @@ COMPETITORS: dict[str, dict] = {
         "better": [
             ("Reselling.", "Per-customer balances, a configurable markup, an embedded billing widget and "
              "payouts."),
-            ("Agent payments.", "x402, MPP and a USDC wallet on Base let an agent pay with no account."),
+            ("A wallet for the agent.", "Pay With Locus gives an agent its own USDC wallet on Base."),
             ("Agent scoping.", "A maximum per call and a shared budget per run, set on each agent "
              "connection, checked before the provider is called."),
             ("Webhooks.", "Signed, retried webhooks for charges, top-ups, refunds and low balance."),
@@ -643,7 +645,7 @@ COMPETITORS: dict[str, dict] = {
         "logo": "/media/compare/logos/monid.svg",
         "logo_fills": True,
         "title": "treg vs Monid: two tool catalogs for AI agents",
-        "checked": "2026-11-06",
+        "checked": "2026-12-08",
         "description": "Monid and treg both sell agents paid tools from a prepaid balance. treg adds "
                        "0% markup on every tool and unmetered connected apps.",
         "sub": "0% markup on every tool, and connected apps never metered. Like Monid, treg sells "
@@ -678,8 +680,9 @@ COMPETITORS: dict[str, dict] = {
             free_start="$1 to start.",
             fees="0 Markup on most endpoints: the provider's standard rate, with no platform fee. "
                  "Endpoints without the label may include a platform fee.",
-            x402="Yes: USDC on Base or Monad.",
-            catalog="2,900+ tools across 90+ providers.",
+            x402="Yes: USDC on Base or Monad. Each run is one payment of at least $0.01. Search and inspect "
+                 "still need a Monid API key.",
+            catalog="4,300+ tools across 111+ providers.",
             data="Yes: sales intelligence, media generation, voice, web search and scraping, social and "
                  "marketplace data, SEO, people and brand data, DeFi.",
             own_accounts=NOT_PUBLISHED,
@@ -699,8 +702,7 @@ COMPETITORS: dict[str, dict] = {
         "better": [
             ("Open connectors.", "Monid's connector definitions and engine are MIT-licensed, with a large "
              "community on GitHub."),
-            ("x402.", "An agent can pay a run in USDC on Base or Monad, with no Monid balance needed for "
-             "that run."),
+            ("x402 on Monad too.", "An agent can pay a run in USDC on Base or on Monad."),
             ("Agent email and phone.", "Tools that let an agent send email or make a phone call."),
             ("Embedding.", "\"Sign in with Monid\" for your users' own workspaces, or your own proxy for "
              "billing control."),
@@ -715,11 +717,11 @@ COMPETITORS: dict[str, dict] = {
              "commitment in treg's terms. No top-up fee."),
             ("Your own keys, on the hosted service.", "Register your key for a provider and treg uses it "
              "first, every time, and never meters the call."),
-            ("A large catalog, plus your own tools.", "{ENDPOINTS} tools across {PROVIDERS} providers "
-             "(Monid lists 2,900+ across 90+), and your team's own APIs, CLIs and skills behind the same "
+            ("More providers, plus your own tools.", "{ENDPOINTS} tools across {PROVIDERS} providers "
+             "(Monid lists 4,300+ across 111+), and your team's own APIs, CLIs and skills behind the same "
              "token."),
-            ("Controls for each member.", "Owner, admin, member and viewer roles, tool access per member "
-             "and daily call caps per member, on top of team spend caps."),
+            ("A wallet goes further.", "Pay with x402 or MPP and what a call does not use stays as the "
+             "wallet's credit for its next calls. Catalog search needs no key."),
         ],
         "both": "Both are remote MCP servers with an API, a CLI and an agent skill. Search both for the "
                 "tools you need, and compare the price of the calls you will make.",
@@ -795,7 +797,7 @@ COMPETITORS: dict[str, dict] = {
         "fit_them": [
             "Your agent mostly reads social, search and web data, and you want failover across "
                 "sources built in.",
-            "You want agents to pay per call with x402 or MPP, with no account.",
+            "You want every endpoint payable per call with x402 or MPP, with no account.",
             "You want typed TypeScript or Python SDKs, an n8n node or LangChain tools.",
             "You want a USD spend limit, an expiry and an access level on each key you hand out.",
             "You want to choose, skip or prefer faster sources on each request.",
@@ -860,9 +862,9 @@ COMPETITORS: dict[str, dict] = {
             ("One schema per job.",
                  "Every source behind an endpoint returns the same normalized JSON, so code does not "
                  "change when the source does."),
-            ("Pay with x402 or MPP.",
-                 "Agents can pay each call inline in USDC on Base or on Tempo, with no account and no "
-                 "key."),
+            ("x402 and MPP on every endpoint.",
+                 "Every AnyAPI endpoint takes an inline payment in USDC on Base or on Tempo, with no "
+                 "account and no key."),
             ("Budgets on every key.",
                  "Each key can carry its own USD limit with a daily, weekly, monthly or lifetime "
                  "window, an expiry and an access level."),
@@ -997,6 +999,7 @@ COMPETITORS: dict[str, dict] = {
             "fees": "The terms say a call costs the provider's price multiplied by FetchAPI's markup "
                     "in force at the time; its llms.txt says calls are charged at the provider's cost. "
                     "The markup rate is not published. Failed calls are free.",
+            "x402": NOT_PUBLISHED,
             "catalog": "388 working endpoints, tested daily, from dozens of providers (catalog page).",
             "data": "Yes: X, TikTok, Instagram, YouTube and Reddit data, company and funding data, "
                     "SEO, web traffic, sports odds and prediction markets.",
@@ -1121,8 +1124,8 @@ COMPETITORS: dict[str, dict] = {
         "title": "treg vs APIHub: an APIHub alternative for AI agents",
         "description": "APIHub sells APIs to agents for USDC credits. treg bills paid tools from one "
                        "balance at 0% markup. Fees, MCP, keys and caps compared.",
-        "sub": "Card top-ups at 0% markup, and your own keys win. APIHub sells listed APIs to agents "
-               "for USDC credits or x402.",
+        "sub": "0% markup, your own keys first, and wallet pay with no account. APIHub lets any "
+               "developer sell an API to agents.",
         "their_words": "The API marketplace built for agents.",
         "tldr": "Like OpenRouter for models, APIHub and treg both give an agent one API key, one "
                 "prepaid balance and one MCP server for many paid APIs. treg bills each call at the "
@@ -1137,7 +1140,7 @@ COMPETITORS: dict[str, dict] = {
             "code": "Hosted; CLI on npm",
         },
         "fit_them": [
-            "Your agent holds a wallet and you want it to sign up and pay in USDC with no human "
+            "Your agent holds a wallet and you want it to sign up for an account with no human "
                 "step.",
             "You want to call x402 services from one prepaid balance, with no wallet in the agent.",
             "You want to sell your own API to agents, priced per endpoint, and keep 90%.",
@@ -1185,9 +1188,9 @@ COMPETITORS: dict[str, dict] = {
                     "published.",
         },
         "better": [
-            ("x402 and USDC on Base.",
-                 "An agent can buy credits in USDC or pay per request with x402, and call external "
-                 "x402 services from its credits with no wallet of its own."),
+            ("Outside x402 services.",
+                 "An agent can call external x402 services from its APIHub credits, with no wallet "
+                 "of its own."),
             ("Wallet sign-up.",
                  "An autonomous agent can register by signing a challenge with its EVM wallet, with no "
                  "email and no approval."),
@@ -1217,8 +1220,8 @@ COMPETITORS: dict[str, dict] = {
                  "Owner, admin, member and viewer roles with tool access per member. The code is on "
                  "GitHub, and you can self-host for your team."),
         ],
-        "both": "An agent can hold both. A team could keep APIHub for x402 services, wallet-paid calls "
-                "or to sell its own API, and use treg for the tools it calls often, its own keys, its "
+        "both": "An agent can hold both. A team could keep APIHub for external x402 services or to sell "
+                "its own API, and use treg for the tools it calls often, its own keys, its "
                 "connected accounts and one team balance.",
         "faq": [
             ("Is there an APIHub alternative for AI agents?",
@@ -1239,8 +1242,8 @@ COMPETITORS: dict[str, dict] = {
                  "call and sells through APIHub, while treg relays each provider's own API at the "
                  "provider's own rate. treg returns the provider's own answer, unchanged."),
             ("Can I use APIHub and treg together?",
-                 "Yes. An agent can hold both APIHub and treg. A team could keep APIHub for x402 "
-                 "services, wallet-paid calls or to sell its own API, and use treg for the tools it "
+                 "Yes. An agent can hold both APIHub and treg. A team could keep APIHub for external "
+                 "x402 services or to sell its own API, and use treg for the tools it "
                  "calls often, its own keys, its connected accounts and one team balance."),
             ("How does treg pricing work compared with APIHub?",
                  "treg bills each call at the provider's own rate from a prepaid balance, with 0% "
@@ -1315,6 +1318,7 @@ COMPETITORS: dict[str, dict] = {
                        "need a card even on the free plan.",
             fees="Each provider sets its prices. Rapid keeps a flat 25% marketplace fee on all "
                  "payments through the hub, from the provider's payout.",
+            x402=NOT_PUBLISHED,
             catalog="Tens of thousands of APIs (home page).",
             data="Yes: APIs from thousands of providers, in many categories.",
             own_accounts="Some APIs, such as Slack, take a token from your own account at the provider.",
@@ -1477,8 +1481,8 @@ COMPETITORS: dict[str, dict] = {
             ("The size of the store.", "109,000+ Actors, built by Apify and other developers. If a site "
              "has no API, there may be an Actor for it, or you can build one with the open-source "
              "Crawlee."),
-            ("Pay with no account.", "An agent can pay with x402 or MPP and get a prepaid token with a "
-             "fixed spend cap, from $1."),
+            ("A prepaid token by wallet.", "An agent can pay with x402 or MPP on Base, Solana and more, "
+             "and get a token with a fixed spend cap, from $1."),
             ("Free usage every month.", "$5 of usage renews each month, with no card."),
             ("Sell your own tools.", "Developers publish Actors to Apify Store and keep 80% of the "
              "revenue."),
@@ -1595,6 +1599,7 @@ COMPETITORS: dict[str, dict] = {
             free_start="Hobby plan, no card, with $2 of Instant Tools credit.",
             fees="Own-app calls $0.0003 each after 100K; managed-app calls $0.0005 to $0.01. Instant Tools "
                  "at 0% markup plus the tool-call charge.",
+            x402=NOT_PUBLISHED,
             catalog="1,500+ apps (home page); 1,000+ toolkits (GitHub README).",
             data="Some, through Instant Tools (off by default): search, scraping and maps from Serper, "
                  "Tavily, SerpApi, Firecrawl, Exa and others. SEO metrics, enrichment and ad data are not "
@@ -1718,6 +1723,7 @@ COMPETITORS: dict[str, dict] = {
                     "(annual). Each successful MCP tool call is 2 tasks.",
             free_start="Free plan: 100 tasks a month, about 50 MCP tool calls.",
             fees="Failed calls use no tasks. Pay-per-task overage at 1.25x to 2.5x the base rate.",
+            x402=NOT_PUBLISHED,
             catalog="9,000+ apps and tens of thousands of actions.",
             data="Not published. Actions run in apps you connect with your own accounts.",
             own_accounts="Yes, the core of the product: apps connected to your Zapier account.",
@@ -1841,6 +1847,7 @@ COMPETITORS: dict[str, dict] = {
                     "credits, then $2 per user and $0.012 per credit. One credit is 30 seconds of compute.",
             free_start="Free for development and personal MCP use, no card. Production needs a paid plan.",
             fees="MCP tool calls use credits; there is no separate MCP fee.",
+            x402=NOT_PUBLISHED,
             catalog="10,000+ tools and triggers across 3,000+ APIs.",
             data="Not published. Tools act in accounts your users connect.",
             own_accounts="Yes, the core of the product: each end user's own accounts, through managed OAuth "
@@ -1965,6 +1972,7 @@ COMPETITORS: dict[str, dict] = {
                     "5 August 2026.",
             free_start="Free, with no account needed to browse.",
             fees="None. Smithery no longer proxies or bills calls; you pay each vendor.",
+            x402=NOT_PUBLISHED,
             catalog="214 servers on the directory today.",
             data="No. You connect to each vendor's server with your own account.",
             own_accounts="Through each vendor's own server.",
@@ -2084,6 +2092,7 @@ COMPETITORS: dict[str, dict] = {
                     "annual bundles of tool calls.",
             free_start="Free plan, no card, with 2,000 tool calls a month.",
             fees="One rate for every tool call on Team: $0.01. Discounted rates on Enterprise.",
+            x402=NOT_PUBLISHED,
             catalog="8,000+ tools (home page); 7,500+ tools across 81 MCP servers (docs).",
             data="Not published. Its SerpApi and Firecrawl toolkits ask for your own API key.",
             own_accounts="Yes, the core of the product: each user's own accounts, with delegated "
@@ -2227,6 +2236,7 @@ COMPETITORS: dict[str, dict] = {
             free_start="Free plan with hard caps each month: 10 connections, 10 compute hours and 10 GB.",
             fees="Billed by connection, compute time (each run rounded up to 1 second) and data sent. "
                  "No per-call fee.",
+            x402=NOT_PUBLISHED,
             catalog="1,000+ APIs, with 10,000+ pre-built tools, triggers and syncs.",
             data="Not published. Calls run on the accounts your users connect.",
             own_accounts="Yes, the core of the product: each end user's own accounts, through "
@@ -2365,6 +2375,7 @@ COMPETITORS: dict[str, dict] = {
                     "each). Launch from $167 a month and Growth from $446 a month on the plan cards.",
             free_start="Free plan: 500 Actions and 100 Data Credits a month, up to 200 rows a table.",
             fees="Top-ups on Launch and Growth cost 30% more. No charge when an enrichment finds nothing.",
+            x402=NOT_PUBLISHED,
             catalog="150+ to 200+ data and AI vendors, depending on the page.",
             data="Yes: people and company enrichment, emails, phones and AI research, on Clay's accounts.",
             own_accounts="CRM and data warehouse sync, an email sequencer and ad audiences.",
@@ -2442,136 +2453,6 @@ COMPETITORS: dict[str, dict] = {
             ("Actions and Data Credits", "https://university.clay.com/docs/credits"),
             ("Clay MCP", "https://www.clay.com/guides/clay-mcp"),
             ("Waterfall enrichment", "https://www.clay.com/waterfall-enrichment"),
-        ],
-    },
-    "apollo": {
-        "name": "Apollo.io",
-        "short": "Apollo",
-        "site": "https://www.apollo.io",
-        "group": "gtm",
-        "mono": "#1E3A8A",
-        "logo": "/logos/apollo.svg",
-        "logo_fills": True,
-        "title": "treg vs Apollo.io: Apollo MCP, API and pricing compared",
-        "description": "Apollo MCP and API reach Apollo's own 240M+ contacts. treg gives an agent "
-                       "Apollo and other people data providers per call, no seats.",
-        "sub": "Apollo and many other data providers on one token, with no seats. Apollo.io adds its "
-               "own database, outreach and a CRM.",
-        "their_words": "Grow revenue with one connected GTM system.",
-        "tldr": "Both give you people and company data, and Apollo's API is in the treg catalog. treg "
-                "is like OpenRouter for tools: one API key and one balance for many paid APIs. treg "
-                "lets your agent call Apollo beside many other people and company data providers, plus "
-                "SEO, social and ad tools, through one token, per call at the provider's rate with 0% "
-                "markup and no seats. Apollo is a full sales platform: its own contact database, "
-                "sequences, a dialer and a CRM, on per-seat plans with credits. Keep Apollo for your "
-                "reps, connect your Apollo key to treg, and treg never meters your agent's calls on it.",
-        "spec": {"billing": "Per seat, with credits", "start": "Free plan, no time limit",
-                 "keys": "Your Apollo account", "code": "Hosted only"},
-        "fit_them": [
-            "Your reps need sequences, a dialer, call recording and a CRM.",
-            "You want 240M+ contacts and 30M+ companies with rich filters in one product.",
-            "You want a first-party MCP server with about 60 actions, including writes.",
-            "You want a free plan with no time limit, and many API endpoints that use no credits.",
-        ],
-        "fit_treg": [
-            "Your agent checks several people and company data providers through one token.",
-            "You want no seats: each call billed at the provider's rate, with 0% markup.",
-            "You want SEO, social, ad library and generation tools beside the people data.",
-            "You already have an Apollo key and want your agent to use it, never metered, beside every "
-            "other provider.",
-            "You want a team daily spend cap and a per-call cost ceiling on your agent's calls.",
-        ],
-        "cells": _c(
-            how_pay="Per-seat plans with credits that reset each cycle. Apollo's own article (17 September "
-                    "2026) lists Basic $49, Professional $79 and Organization $119 per user a month, billed "
-                    "annually.",
-            free_start="A free plan with no time limit. Search and enrichment by MCP or CLI need a work email.",
-            fees="Enrichment costs 1 to 9 credits a person (+8 with a mobile number). Many other API endpoints "
-                 "use no credits.",
-            catalog="240M+ contacts and 30M+ companies in its own database.",
-            data="Its own people and company data, plus waterfall email and phone from other vendors, in "
-                 "credits.",
-            own_accounts="Mailboxes for sequences; free plans connect Gmail only.",
-            actions="About 60 MCP actions, including CRM records, lists, sequences and one-off email.",
-            answer="Apollo's own API response.",
-            mcp="A first-party remote MCP server with OAuth or an API key.",
-            api_cli="A REST API with an OpenAPI spec, and a CLI.",
-            own_keys="Not applicable: you use your Apollo account.",
-            open_source="No. The CLI's source is on GitHub.",
-            price_before="Credit costs per endpoint are published in the API docs.",
-            caps="Per-user credit caps set by admins.",
-            logs="API usage and credit usage stats.",
-            team="Seat-based teams; SSO on Custom plans.",
-        ),
-        "treg_cells": {
-            "catalog": "{ENDPOINTS} tools across {PROVIDERS} providers, including Apollo's people search and "
-                       "enrichment and many other people and company data providers.",
-        },
-        "better": [
-            ("Its own database.", "240M+ contacts and 30M+ companies, searchable with rich filters."),
-            ("Outreach built in.", "Sequences, a dialer, call recording, tasks and deals, in the same system "
-             "as the data."),
-            ("Writes by MCP.", "About 60 actions, including CRM records, lists, sequences and one-off email."),
-            ("Free endpoints.", "Many Apollo API endpoints use no credits."),
-            ("An interface for reps.", "A polished app for people who never touch an agent."),
-        ],
-        "different": [
-            ("Many providers, one token.", "Apollo is one of many people and company data providers among "
-             "{ENDPOINTS} tools across {PROVIDERS} providers. Routed tools try the next provider when one "
-             "misses an email or phone, and say so."),
-            ("No seats, 0% markup.", "A prepaid balance billed per call at the provider's rate. 0% markup is "
-             "a commitment in the terms, with no top-up fee."),
-            ("More than sales data.", "SEO, social, ad libraries, web scraping and generation sit beside the "
-             "people data."),
-            ("Your Apollo key, never metered.", "Connect your own Apollo key, and your agent's Apollo calls use "
-             "your Apollo credits, with no charge from treg."),
-            ("Dollar limits, prices first.", "A team daily spend cap, a per-call cost ceiling and per-member "
-             "call caps, and each tool's price with its source and checked date before the call."),
-        ],
-        "both": "Apollo's API is in the treg catalog. Keep Apollo for your reps' sequences and CRM, connect your "
-                "Apollo key to treg, and let your agent use it beside the other data providers.",
-        "faq": [
-            ("Is there an Apollo.io alternative for AI agents?",
-                 "It depends: treg gives your agent Apollo.io's people search and enrichment beside "
-                 "many other people and company data providers through one token, while Apollo.io is a "
-                 "full sales platform. Apollo.io has its own database of 240M+ contacts and 30M+ "
-                 "companies, sequences, a dialer and a CRM for reps."),
-            ("How much does Apollo.io cost?",
-                 "Apollo.io pricing is a free plan plus per-seat paid plans, while treg has no seats "
-                 "and bills each call at the provider's rate with 0% markup. Apollo's own article of "
-                 "17 September 2026 lists Basic at $49, Professional at $79 and Organization at $119 "
-                 "per user a month, billed annually."),
-            ("Does Apollo.io have an MCP server?",
-                 "Yes. Apollo.io has a first-party remote MCP server with OAuth or an API key, and "
-                 "treg is a remote MCP server with OAuth or a token header. The Apollo.io server lists "
-                 "about 60 actions, including CRM records, lists, sequences and one-off email. Free "
-                 "Apollo.io accounts on a personal email cannot search or enrich by MCP."),
-            ("Does Apollo.io have an API?",
-                 "Yes. Apollo.io has a REST API with an OpenAPI spec and a CLI, and Apollo.io's API is "
-                 "also in the treg catalog. On 3 November 2026 the Apollo.io pricing page said API "
-                 "access is on Custom plans, while Apollo's docs published rate limits for Free "
-                 "through Organization, so check with Apollo.io."),
-            ("Apollo.io vs treg: which is cheaper for an AI agent?",
-                 "It depends on the call: Apollo.io charges 1 to 9 credits to enrich a person, plus 8 "
-                 "when a mobile number comes back, while treg bills each call at the provider's rate "
-                 "and shows the price before you run it. Many other Apollo.io API endpoints use no "
-                 "credits, and Apollo.io credits do not roll over."),
-            ("Can I use Apollo.io and treg together?",
-                 "Yes. Apollo.io's API is in the treg catalog: keep Apollo.io for your reps' sequences "
-                 "and CRM, and connect your Apollo key to treg. Your agent's Apollo calls then use "
-                 "your Apollo credits, with no charge from treg, beside the other data providers."),
-            ("Does treg try another provider when Apollo.io misses an email?",
-                 "Yes, on routed tools. treg's routed tools try the next people data provider when one "
-                 "misses an email or phone, and say so in the answer. Apollo.io adds waterfall email "
-                 "and phone from other vendors, billed in Apollo credits."),
-        ],
-        "sources": [
-            ("Apollo home page", "https://www.apollo.io"),
-            ("Apollo pricing", "https://www.apollo.io/pricing"),
-            ("Apollo plan details, by Apollo", "https://www.apollo.io/insights/more-information-on-what-they-are-paying-for-in-apollo-plan-detailsusage-walkthrough"),
-            ("API pricing", "https://docs.apollo.io/docs/api-pricing.md"),
-            ("Apollo MCP", "https://docs.apollo.io/docs/apollo-mcp.md"),
-            ("Rate limits", "https://docs.apollo.io/reference/rate-limits.md"),
         ],
     },
     "openrouter": {
@@ -2698,12 +2579,12 @@ COMPETITORS: dict[str, dict] = {
 
 # The day the pages' copy last changed (titles, FAQ, layout). Move it with every copy change and
 # set it to the launch day when a change ships; facts keep their own `checked` day.
-UPDATED = "2026-11-06"
+UPDATED = "2026-12-08"
 
 # The comparisons a site footer names, by search demand; the hand-written footers (landing, rankings,
 # showcase, grokbot, people-search, gtm-engineering, aeo) list the same ones
 # (test_footers_name_the_same_comparisons).
-FOOTER = ("clay", "apollo", "composio", "zapier", "apify", "openrouter")
+FOOTER = ("clay", "composio", "zapier", "apify", "openrouter")
 
 
 def modified(key: str | None = None) -> str:

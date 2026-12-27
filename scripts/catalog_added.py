@@ -6,10 +6,10 @@
     uv run python scripts/catalog_added.py --base origin/main # fail if an existing date changed
 
 `added` is the UTC day a tool first became available on main (docs/context/architecture/catalog.md).
-It never changes afterwards. `--base` compares every tool id across the whole catalog with the same
-id on the base branch, so a row that moves between files keeps its date. CI runs it on every pull
-request (.github/workflows/catalog-added.yml); a deliberate change passes only with the
-`added-date-change` label, or `--allow-change` when running it by hand.
+It never changes afterwards. `--base` compares every tool across the whole catalog with the same
+tool on the base branch, so a row that moves between files or is renamed keeps its date. CI runs it
+on every pull request (.github/workflows/catalog-added.yml); a deliberate change passes only with
+the `added-date-change` label, or `--allow-change` when running it by hand.
 
 This helper never touches an existing date. It inserts one line per row as text, next to
 `verified:` when the row has one and after `id:` otherwise, so hand-written comments and layout
@@ -21,6 +21,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -114,10 +115,19 @@ def base_texts(base: str, directory: Path | None = None) -> dict[str, str]:
     return {n: git("show", f"{base}:{prefix}/{n}") for n in names}
 
 
+def id_today(directory: Path | None = None) -> Callable[[str], str]:
+    """An id on the base branch -> the same tool's id here: a rename leaves the old id in
+    id_aliases.yaml."""
+    path = (directory or CATALOG) / "id_aliases.yaml"
+    renamed = (yaml.safe_load(path.read_text()) or {}).get("aliases") or {} if path.is_file() else {}
+    return lambda row_id: renamed.get(row_id, row_id)
+
+
 def changed_dates(base: str, directory: Path | None = None) -> list[str]:
-    """One line per tool whose `added` differs from the same id on `base`."""
+    """One line per tool whose `added` differs from the same tool's on `base`."""
     directory = directory or CATALOG
-    before = _dates(base_texts(base, directory))
+    today = id_today(directory)
+    before = {today(row_id): found for row_id, found in _dates(base_texts(base, directory)).items()}
     after = _dates({p.name: p.read_text() for p in sorted(directory.glob("*.yaml"))})
     out = []
     for row_id, (old_file, was) in sorted(before.items()):

@@ -114,6 +114,16 @@ def _emit(event: str, fields: dict) -> None:
         pass
 
 
+def child_attempt(*, org_id: int | None, call_ref: str, parent_ref: str, step: str | None,
+                  endpoint_id: str, provider: str | None, credential_tier: str | None,
+                  status: int, upstream_ms: int | None, duration_ms: int | None) -> None:
+    """One `call_child` line per child attempt the caller chose to record; never a root."""
+    _emit("call_child", {"org_id": org_id, "call_ref": call_ref, "parent_ref": parent_ref,
+                         "step": step, "endpoint_id": endpoint_id, "provider": provider,
+                         "credential_tier": credential_tier, "status": status,
+                         "upstream_ms": upstream_ms, "duration_ms": duration_ms})
+
+
 def emit_snapshot() -> None:
     try:
         _emit("org_traffic_top", {**counters.snapshot(), "window_end_unix_s": time.time()})
@@ -147,11 +157,23 @@ def stop_reporting() -> None:
         _timer = None
 
 
+def of(scope: dict) -> Observation | None:
+    """The observation of the request `scope` belongs to, if it is observed."""
+    try:
+        return scope.get("state", {}).get("org_traffic")
+    except Exception:  # noqa: BLE001 - telemetry must never fail a request
+        return None
+
+
 def identify(scope: dict, org_id: int, *, enter: bool = False,
              api_key_id: int | None = None) -> None:
+    identify_on(of(scope), org_id, enter=enter, api_key_id=api_key_id)
+
+
+def identify_on(observation: Observation | None, org_id: int, *, enter: bool = False,
+                api_key_id: int | None = None) -> None:
     """Called only with trusted Caller IDs. Never derive identity from a header or URL."""
     try:
-        observation = scope.get("state", {}).get("org_traffic")
         if observation is not None:
             observation.org_id = org_id
             observation.api_key_id = api_key_id
@@ -162,12 +184,15 @@ def identify(scope: dict, org_id: int, *, enter: bool = False,
         pass
 
 
-def describe(scope: dict, *, tool_name: str | None, endpoint_id: str | None,
-             replay_of: str | None, provider: str | None = None,
-             credential_tier: str | None = None, refused_by: str | None = None) -> None:
+def describe(scope: dict, **resolved) -> None:
+    describe_on(of(scope), **resolved)
+
+
+def describe_on(observation: Observation | None, *, tool_name: str | None, endpoint_id: str | None,
+                replay_of: str | None, provider: str | None = None,
+                credential_tier: str | None = None, refused_by: str | None = None) -> None:
     """Copy already-resolved application metadata without inspecting request bytes or ORM objects."""
     try:
-        observation = scope.get("state", {}).get("org_traffic")
         if observation is not None:
             observation.tool_name = tool_name
             observation.endpoint_id = endpoint_id
@@ -271,6 +296,16 @@ class RequestLogMiddleware:
                                        failure_kind=state.get("call_failure_kind"))
             except Exception:  # noqa: BLE001 - telemetry must never fail a request
                 pass
+
+
+def adapter_call(surface: str, method: str) -> Observation:
+    """The observation of an adapter's root call that runs in process, with no HTTP request of its
+    own: the adapter's one log, which the caller finishes."""
+    adapter = _adapter.get()
+    if adapter is not None:
+        adapter["forwarded"] = True
+    return Observation(surface, adapter["name"] if adapter else None,
+                       method=method if method in _HTTP_METHODS else None)
 
 
 def mcp_adapter(name: str):

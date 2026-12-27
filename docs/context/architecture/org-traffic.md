@@ -3,14 +3,17 @@ title: Process-local organization traffic logs
 status: shipped
 sources:
   - src/treg/infra/org_traffic.py
+  - src/treg/infra/request_cpu.py
   - src/treg/infra/structured_logging.py
   - src/treg/bootstrap.py
   - src/treg/routers/call.py
   - src/treg/routers/table.py
   - src/treg/mcp.py
+  - src/treg/mcp_calls.py
   - src/treg/application/call/types.py
   - src/treg/application/call/service.py
   - tests/test_org_traffic.py
+  - tests/test_request_cpu.py
   - tests/test_org_concurrency.py
 related:
   - architecture/org-flow-control.md
@@ -20,18 +23,21 @@ related:
 
 # Organization traffic logs
 
-`org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`,
-`/catalog/call/` and `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
-summary per window. The Uvicorn access log cannot replace it: it has no resolved Caller and never
-sees MCP, whose adapters reach these routes through an in-process HTTP client.
+`org_traffic.RequestLogMiddleware` emits one application-owned `request` JSON line per `/call/`
+or `/table/` root, and each all/dataplane worker emits an `org_traffic_top`
+summary per window. MCP's call tools and a hub tool's check run take the call road without a
+request to these routes, so `mcp_calls` emits the same line through `org_traffic.adapter_call`, with
+`surface` `call` and `adapter` the MCP tool (null for a check run). The Uvicorn access log cannot replace either: it has no
+resolved Caller and never sees an MCP call.
 
 ## Logging setup
 
-`structured_logging.get_logger` gives the named `treg.org_traffic`, `treg.org_flow_control` and
-`treg.capacity_events` loggers a plain stderr handler only when they have none, so MCP's root
-console formatter neither wraps nor duplicates them. Levels stay inherited and root logging is
-untouched, which means root handlers, filters and formatting do not apply to these streams:
-customize them on the named loggers, and keep each JSON record on one physical line.
+`structured_logging.get_logger` gives the named `treg.org_traffic`, `treg.org_flow_control`,
+`treg.capacity_events` and `treg.call_errors` ([call events](call-events.md#failed-calls))
+loggers a plain stderr handler only when they have none, so MCP's root console formatter neither
+wraps nor duplicates them. Levels stay inherited and root logging is untouched, which means root
+handlers, filters and formatting do not apply to these streams: customize them on the named
+loggers, and keep each JSON record on one physical line.
 
 ## What a request line may carry
 
@@ -48,12 +54,49 @@ bodies or exception text, and never add counter dimensions from these fields.
 
 `mcp_adapter` labels `_call_impl` and `_call_media_impl`; the underlying HTTP root owns the single
 request line and counter. Adapter preflight exits and eager MCP 401 challenges log a null org and
-are not aggregated. Children (routing, verification, overflow, hub steps) never count as roots;
+are not aggregated. A sponsored forward refused by the main service supplies its `failure_kind`
+to the MCP request line without a caller lookup. Children (routing, verification, overflow, hub
+steps) never count as roots;
 direct `/hub/run`, provider-resource, arena and background work are out of scope.
+
+## CPU by kind of request
+
+With `TREG_REQUEST_CPU_LOG` on (off by default), each web worker writes one `request_cpu` line a
+minute. It answers which requests use the event loop's one core, which no per-process figure can.
+
+- `kinds` maps a kind to `[requests ended, CPU ms]`: `call`, `call routed` (`treg.*`), `table`,
+  `mcp <tool or method>`, else the route template. Names come from fixed sets, never from a request.
+- `infra.request_cpu` wraps every task on the loop and charges each step to the request whose context
+  the task inherited, so children and work left running behind an answer count as that request's.
+  Work still running a full window after its request ended is `background`, as are the server's own
+  workers. A request the app sends itself in process (MCP) is part of the outer one.
+- `loop_ms` is all CPU of the loop's thread; `outside_tasks_ms` is the part no task ran: socket reads
+  and TLS, HTTP parsing, database rows decoded as they arrive. `process_ms` adds the other threads.
+- A request that spans two windows is counted where it ended; its CPU stays where it was used.
+
+## Failed child attempts
+
+A child attempt has no request line of its own, so a vendor failing only behind a route would be
+invisible to anything that reads these logs. `service._audit` therefore emits one `call_child`
+line for a catalog child (any `call_ref` with a step: `:rN`, `:v`, `:v2`, `:pN`, `:sN`, `:sN.M` for a
+`for_each` item) whose request left for the vendor and was not refused by treg, and that got 5xx,
+401, 402, 403, 418 or 429. "Left" is `CallContext.reached_provider`, set by the relay's `ON_SEND`,
+except after an `httpx.PoolTimeout`: `ON_SEND` fires before httpx takes a connection-pool slot,
+so a pool timeout never left. A failure before sending (an SSRF block, a failed injection or token
+refresh, an exhausted local pool) is treg's own and emits nothing. A timeout after sending is the
+vendor's and is logged; its `upstream_ms` is null, or only the part measured before the timeout
+(the headers, when the body read timed out), so the whole wait is `duration_ms`. Successes,
+misses and other 4xx emit nothing, which keeps the
+volume to the failures. The line carries `org_id`, `call_ref`, `parent_ref`, `step`,
+`endpoint_id`, `provider`, `credential_tier`, `status`, `upstream_ms` and `duration_ms`, all
+scalars `_audit` already holds, under the same never-add list as request lines.
+It adds nothing to the window counters and is not a root. Overflow children are not audited this
+way and emit none.
 
 ## Window semantics
 
-`run_call_surface` registers the arrival right after caller resolution, before
+`routers.call.enter_call` (from `run_call_surface`, and before a `/tasks/` poll) registers the
+arrival right after caller resolution, before
 [Org admission](org-flow-control.md), so `requests` includes guard rejections and excludes
 authentication time. In-flight and latency end when the root ASGI call returns or raises, after
 body transmission, upstream close and awaited financial cleanup. The middleware adds no awaits,
