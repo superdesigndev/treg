@@ -253,7 +253,11 @@ def search(body: dict, *, query: str, days: int | None, sort: str, connected: Ca
 
 
 BRIEF_FIELDS = ("id", "kind", "name", "capability", "added", "daily_free", "call_template")
-BRIEF_COST_FIELDS = ("type", "usd", "per", "unit", "varies")
+# Every field `cost_usd` reads a dollar price from, and the terms that change what a call costs.
+BRIEF_COST_FIELDS = ("type", "usd", "usd_min", "per", "unit", "varies", "rate_usd", "rate_usd_min", "rate_unit",
+                     "display_usd", "display_unit", "display_prefix", "display_suffix",
+                     "trial_calls_per_team_day", "call_fee", "bills_miss")
+NATIVE_COST_FIELDS = ("value", "currency", "table", "fallback")
 
 
 def brief_search(body: dict) -> dict:
@@ -263,7 +267,8 @@ def brief_search(body: dict) -> dict:
         if not out.get("name") and row.get("summary"):
             out["name"] = row["summary"]
         if isinstance(cost := row.get("cost"), dict):
-            out["cost"] = {k: cost[k] for k in BRIEF_COST_FIELDS if k in cost}
+            kept = BRIEF_COST_FIELDS + (NATIVE_COST_FIELDS if cost.get("usd") is None else ())
+            out["cost"] = {k: cost[k] for k in kept if k in cost}
         return out
     return body | {"results": [brief(row) for row in body.get("results", [])]}
 

@@ -454,3 +454,17 @@ async def test_both_halves_of_an_unknown_id_name_one_code_and_one_search(clients
     page, detail = decode(env["text"]), env["data"]["detail"]
     assert page["error"] == detail["code"] == "unknown_endpoint"
     assert page["help"] == ["treg catalog search 'such tool'"] and page["help"][0] in detail["hint"]
+
+
+def test_a_brief_search_row_reads_as_the_same_price():
+    from treg.domain.catalog import store as catalog_store
+    from treg.routers.views import catalog as catalog_views
+    cat = catalog_store.load()
+    rows = [catalog_store.endpoint_view(ep, ep["provider"], cat) for ep in cat.by_id.values()]
+    brief = catalog_views.brief_search({"results": rows})["results"]
+    misread = [row["id"] for row, short in zip(rows, brief, strict=True)
+               if catalog_views.cost_usd(row.get("cost")) != catalog_views.cost_usd(short.get("cost"))]
+    assert misread == []
+    terms = {row["id"]: row.get("cost") for row in brief}
+    assert terms["finnhub.quote"]["trial_calls_per_team_day"]
+    assert terms["minimax.video-gen.h3.generate"]["display_unit"] == "second"
