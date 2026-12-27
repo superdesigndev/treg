@@ -7,11 +7,15 @@ Soft by design (best-effort audit → fails open), so these tests seed records d
 from __future__ import annotations
 
 from datetime import date, timedelta
+from unittest.mock import Mock
 
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlmodel import select
 
 from treg import audit
+from treg.application.call import authorize
+from treg.domain.governance import usage as usage_policy
 from treg.domain.governance.usage import count_today
 from treg.timeutil import utcnow_naive as _utcnow_naive
 from treg.infra.db import session_maker
@@ -130,6 +134,58 @@ async def test_counter_agrees_with_the_journal_after_real_calls(clients: AsyncCl
         journal = await count_today(s, org_id, "tim@superdesign.dev")
     today = _utcnow_naive().date()
     assert await _counter(org_id, "tim@superdesign.dev") == (journal, today) == (4, today)
+
+
+async def test_call_gate_takes_the_slot_on_an_autocommit_connection(clients: AsyncClient, monkeypatch):
+    """The member's row is a lock each of their calls waits on; taken inside a multi-statement
+    transaction it stays locked until this process sends COMMIT, and a busy member's calls queue."""
+    await _mk_echo_tool(clients)
+    await _set_cap(5)
+    seen: list[str | None] = []
+    take = usage_policy.take_daily_slot
+
+    async def spy(db, *args, **kwargs):
+        seen.append(db.sync_connection.get_execution_options().get("isolation_level")
+                    if isinstance(db, AsyncConnection) else None)
+        return await take(db, *args, **kwargs)
+
+    monkeypatch.setattr(usage_policy, "take_daily_slot", spy)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+    assert seen == ["AUTOCOMMIT"]
+
+
+async def test_unmetered_member_takes_no_slot_connection(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(-1)
+
+    factory = Mock(side_effect=OSError("must not be opened"))
+    monkeypatch.setattr(authorize, "autocommit_connection", factory)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+    factory.assert_not_called()
+
+
+async def test_slot_connection_failure_fails_open(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(0)
+
+    def unavailable():
+        raise OSError("pool unavailable")
+
+    monkeypatch.setattr(authorize, "autocommit_connection", unavailable)
+    assert (await clients.get("/call/echo/anything")).status_code == 200
+
+
+async def test_refusal_stands_when_the_count_for_its_message_cannot_be_read(clients: AsyncClient, monkeypatch):
+    await _mk_echo_tool(clients)
+    await _set_cap(0)
+
+    def unreadable(*_args, **_kwargs):
+        raise OSError("connection lost")
+
+    monkeypatch.setattr(usage_policy, "select", unreadable)
+    r = await clients.get("/call/echo/anything")
+    assert r.status_code == 429
+    assert "daily usage limit reached" in r.text
 
 
 async def _get_org_id(email: str = "tim@superdesign.dev") -> int:

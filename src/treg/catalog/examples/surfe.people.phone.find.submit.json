@@ -1,0 +1,5 @@
+{
+  "message": "Your enrichment has started ✨, estimated time: 2 seconds.",
+  "enrichmentID": "00000000-0000-4000-8000-000000000004",
+  "enrichmentCallbackURL": "https://api.surfe.com/v2/people/enrich/00000000-0000-4000-8000-000000000004"
+}

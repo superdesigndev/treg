@@ -7,7 +7,7 @@ from __future__ import annotations
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from ..domain.identity.access import Caller, _role_at_least
+from ..domain.identity.access import Caller, role_at_least
 from ..models import CapabilityPin
 from . import billing, connect
 from .call.access import catalog_endpoint_access
@@ -38,7 +38,7 @@ async def endpoint_access(db: AsyncSession, caller: Caller, endpoint_id: str) ->
 
 async def autotopup(caller: Caller) -> dict | None:
     """The policy `GET /billing` shows an admin, when billing is configured."""
-    if caller.org is None or not _role_at_least(caller.role, "admin"):
+    if caller.org is None or not role_at_least(caller.role, "admin"):
         return None
     state = await billing.get_billing_state(caller.org_id)
     return state.get("autotopup") if state.get("configured") else None

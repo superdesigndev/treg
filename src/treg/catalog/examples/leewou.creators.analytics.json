@@ -1,0 +1,444 @@
+{
+  "format": "summary",
+  "overview": {
+    "handle": "@redbul…",
+    "platform": "instagr…",
+    "name": "Red Bul…",
+    "url": "https:/…",
+    "verified": true,
+    "account_type": "busines…",
+    "language": "English",
+    "location": "Austria",
+    "bio": "watch t…",
+    "followers": 34741643,
+    "posts": 11723,
+    "avg_likes": 90428,
+    "avg_comments": 409,
+    "avg_views": 4946051,
+    "avg_shares": 3876,
+    "views_per_follower": 0.14,
+    "engagement_rate_pct": 0.26,
+    "engagement_vs_similar_creators": {
+      "median": 0.44,
+      "better_than_pct": 38
+    },
+    "posts_hidden_likes_pct": 0,
+    "audience_credibility_pct": 76.5,
+    "content_mix_pct": {
+      "reels": 88,
+      "carousel": 10,
+      "image": 2
+    },
+    "posts_per_week": 13.4,
+    "growth": {
+      "period": "2026-05…",
+      "followers_change_pct": 6.1,
+      "followers_change_last_month_pct": 1.7,
+      "avg_likes_change_pct": -3.5
+    },
+    "pricing": {
+      "currency": "USD",
+      "estimate_per_post": {
+        "reels": "28.8k–4…",
+        "story": "16.8k–2…",
+        "static_post": "24k–36k",
+        "carousel": "26.4k–3…"
+      },
+      "drivers": {
+        "engagement": "Low",
+        "follower_level": "Celebri…",
+        "audience_location": "Tier 1",
+        "audience_credibility": "Medium-…"
+      }
+    },
+    "interests": [
+      "Televis…",
+      "Music",
+      "… 6 mor…"
+    ],
+    "data_updated": "2026-11…"
+  },
+  "audience": {
+    "basis": "followe…",
+    "credibility_pct": 76.5,
+    "credibility_vs_similar": {
+      "better_than_pct": 53
+    },
+    "follower_types_pct": {
+      "real_people": 59.5,
+      "mass_followers": 26.6,
+      "suspicious": 9.3,
+      "influencers": 4.6
+    },
+    "countries_pct": {
+      "United States": 19.3,
+      "Brazil": 9.9,
+      "Italy": 5.8,
+      "United Kingdom": 4.4,
+      "France": 4,
+      "India": 3.6,
+      "Spain": 3.2,
+      "Germany": 3,
+      "Canada": 2.9,
+      "Mexico": 2.8
+    },
+    "states_pct": {
+      "California": 3.7,
+      "Florida": 2.1,
+      "New York": 1.5,
+      "Texas": 1.1,
+      "Colorado": 0.9,
+      "Washington": 0.6
+    },
+    "cities_pct": {
+      "São Paulo": 1.1,
+      "Los Angeles": 1,
+      "New York City": 1,
+      "Greater London": 0.6,
+      "Santiago": 0.6,
+      "Rio de Janeiro": 0.6,
+      "Mexico City": 0.6
+    },
+    "gender_pct": {
+      "male": 85.3,
+      "female": 14.7
+    },
+    "age_pct": {
+      "13-17": 4,
+      "18-24": 30.3,
+      "25-34": 42.7,
+      "35-44": 17.5,
+      "45-64": 5.5
+    },
+    "age_by_gender_pct": {
+      "13-17": "F 1 / M…",
+      "18-24": "F 4.9 /…",
+      "25-34": "F 6.3 /…",
+      "35-44": "F 2 / M…",
+      "45-64": "F 0.5 /…"
+    },
+    "languages_pct": {
+      "English": 45.7,
+      "Spanish": 15.2,
+      "Portuguese": 10,
+      "French": 4.6,
+      "Italian": 4.4,
+      "Russian": 3.5,
+      "German": 3.1,
+      "Arabic": 2.3
+    },
+    "ethnicities_pct": {
+      "White / Caucasian": 69.3,
+      "Hispanic": 16.9,
+      "Asian": 8,
+      "African American": 5.9
+    },
+    "interests_pct": {
+      "Cars & Motorbikes": 42.1,
+      "Sports": 40.6,
+      "Camera & Photography": 36.5,
+      "Travel, Tourism & Aviation": 32.1,
+      "Friends, Family & Relationships": 30.3,
+      "Clothes, Shoes, Handbags & Accessories": 28.3,
+      "Restaurants, Food & Grocery": 27.1,
+      "Television & Film": 22.9,
+      "Music": 20.7,
+      "Electronics & Computers": 20.4,
+      "Pets": 19.9,
+      "Toys, Children & Baby": 19.4,
+      "Fitness & Yoga": 18.8,
+      "Art & Design": 18.3,
+      "Coffee, Tea & Beverages": 17.5
+    },
+    "reachability_pct": {
+      "follows <500 accounts": 37.1,
+      "follows 1500+ accounts": 26.6,
+      "follows 500-1000 accounts": 24.3,
+      "follows 1000-1500 accounts": 11.9
+    },
+    "notable_share_pct": 13.5
+  },
+  "engagers": {
+    "basis": "likers",
+    "credibility_pct": 89.6,
+    "credibility_vs_similar": {
+      "better_than_pct": 66
+    },
+    "follower_types_pct": {
+      "real_people": 73.8,
+      "mass_followers": 12.3,
+      "suspicious": 7,
+      "influencers": 6.9
+    },
+    "countries_pct": {
+      "United States": 25,
+      "Brazil": 11.5,
+      "Mexico": 6.6,
+      "India": 6.3,
+      "Italy": 3.7,
+      "Colombia": 3.4
+    },
+    "states_pct": {
+      "California": 4.4,
+      "Florida": 2.1,
+      "Texas": 1.8,
+      "New York": 1.7
+    },
+    "cities_pct": {
+      "São Paulo": 2.1,
+      "Mexico City": 1.6,
+      "Los Angeles": 1.4,
+      "New York City": 1,
+      "Rio de Janeiro": 1,
+      "Santiago": 0.7
+    },
+    "gender_pct": {
+      "male": 77.8,
+      "female": 22.2
+    },
+    "age_pct": {
+      "13-17": 6.7,
+      "18-24": 37.3,
+      "25-34": 40.4,
+      "35-44": 12.5,
+      "45-64": 3.1
+    },
+    "age_by_gender_pct": {
+      "13-17": "F 2.3 /…",
+      "18-24": "F 9.6 /…",
+      "25-34": "F 8.1 /…",
+      "35-44": "F 1.9 /…",
+      "45-64": "F 0.3 /…"
+    },
+    "languages_pct": {
+      "English": 48.4,
+      "Spanish": 20,
+      "Portuguese": 11.7,
+      "French": 3.2,
+      "Italian": 2.9
+    },
+    "ethnicities_pct": {
+      "White / Caucasian": 55.4,
+      "Hispanic": 23.9,
+      "Asian": 16.6,
+      "African American": 4.2
+    },
+    "interests_pct": {
+      "Sports": 37.7,
+      "Camera & Photography": 34.5,
+      "Cars & Motorbikes": 34.2,
+      "Friends, Family & Relationships": 32.2,
+      "Travel, Tourism & Aviation": 29.6,
+      "Television & Film": 24.8,
+      "Restaurants, Food & Grocery": 24.4,
+      "Clothes, Shoes, Handbags & Accessories": 24.3
+    },
+    "notable_share_pct": 13.8,
+    "engagers_not_following_pct": 89.4
+  },
+  "content": {
+    "top_posts": [
+      {
+        "date": "2026-11…",
+        "type": "video",
+        "url": "https:/…",
+        "caption": "“yeah w…",
+        "likes": 4004024,
+        "comments": 8778,
+        "views": 73128654,
+        "shares": 447837,
+        "mentions": [
+          "@fredfu…",
+          "@daniro…",
+          "… 1 mor…"
+        ]
+      },
+      {
+        "date": "2026-10…",
+        "type": "video",
+        "url": "https:/…",
+        "caption": "it’s wo…",
+        "likes": 2427530,
+        "comments": 5874,
+        "views": 70123453,
+        "shares": 132773,
+        "mentions": [
+          "@redbul…"
+        ]
+      },
+      "… 2 mor…"
+    ],
+    "recent_posts": [
+      {
+        "date": "2026-11…",
+        "type": "video",
+        "url": "https:/…",
+        "caption": "yes he …",
+        "likes": 16538,
+        "comments": 71,
+        "views": 1381369,
+        "shares": 187,
+        "mentions": [
+          "@samkel…"
+        ]
+      },
+      {
+        "date": "2026-11…",
+        "type": "image",
+        "url": "https:/…",
+        "caption": "and tha…",
+        "likes": 53131,
+        "comments": 220,
+        "mentions": [
+          "@ryo_ko…"
+        ]
+      },
+      "… 2 mor…"
+    ],
+    "top_hashtags_pct": {
+      "#givesyouwiiings": 98,
+      "#redbull": 97.4,
+      "#energydrink": 92.1,
+      "#redbullcliffdiving": 7.9,
+      "#f1": 6.6,
+      "#mtb": 6.6,
+      "#climbing": 6.6,
+      "#motorsports": 6.6,
+      "#wintersports": 5.9,
+      "#bridgebars": 5.3
+    },
+    "top_mentions_pct": {
+      "@prada": 11,
+      "@thomas_ocr": 9,
+      "@diego_poncelet": 6.9,
+      "@oakleymeta": 6.2,
+      "@redbullusa": 6.2,
+      "@mollycarlson1": 6.2,
+      "@fredfugen": 4.8,
+      "@daniroman_": 4.8,
+      "@redbullcliffdiving": 4.8,
+      "@redbullmotorsports": 4.1
+    },
+    "topics": [
+      "redbull",
+      "extreme…",
+      "… 10 mo…"
+    ]
+  },
+  "sponsored": {
+    "sponsored_posts_found": 9,
+    "brands_tagged": [
+      "@eeroet…",
+      "@kaller…",
+      "… 8 mor…"
+    ],
+    "posts": [
+      {
+        "date": "2021-02…",
+        "type": "video",
+        "url": "https:/…",
+        "caption": "watchin…",
+        "likes": 623824,
+        "comments": 2673,
+        "views": 9003377,
+        "mentions": [
+          "@mattjo…",
+          "@forduk"
+        ]
+      },
+      {
+        "date": "2020-12…",
+        "type": "video",
+        "url": "https:/…",
+        "caption": "@eeroet…",
+        "likes": 190586,
+        "comments": 916,
+        "mentions": [
+          "@eeroet…",
+          "@kaller…"
+        ]
+      },
+      "… 4 mor…"
+    ]
+  },
+  "brands": {
+    "creator_brand_affinity": [
+      "ESPN",
+      "Philips",
+      "… 8 mor…"
+    ],
+    "audience_brand_affinity": [
+      "GoPro",
+      "Apple",
+      "… 13 mo…"
+    ],
+    "engagers_brand_affinity": [
+      "GoPro",
+      "Apple",
+      "… 8 mor…"
+    ],
+    "note": "Brands …"
+  },
+  "similar": {
+    "similar_content": [
+      "@redbul…",
+      "@redbul…",
+      "… 8 mor…"
+    ],
+    "similar_audience": [
+      "@monste…",
+      "@gopro …",
+      "… 8 mor…"
+    ]
+  },
+  "notable_followers": {
+    "share_of_followers_pct": 13.5,
+    "followers": [
+      "@neymar…",
+      "@433 (7…",
+      "… 10 mo…"
+    ],
+    "engagers": [
+      "@nhoooy…",
+      "@jesssi…",
+      "… 6 mor…"
+    ]
+  },
+  "growth": {
+    "summary": {
+      "period": "2026-05…",
+      "followers_change_pct": 6.1,
+      "followers_change_last_month_pct": 1.7,
+      "avg_likes_change_pct": -3.5
+    },
+    "monthly": [
+      {
+        "month": "2026-05",
+        "followers": 32736909,
+        "following": 2128,
+        "avg_likes": 93722
+      },
+      {
+        "month": "2026-06",
+        "followers": 32890339,
+        "following": 2132,
+        "avg_likes": 89542
+      },
+      "… 5 mor…"
+    ]
+  },
+  "contacts": {
+    "links": [
+      {
+        "type": "threads",
+        "value": "https:/…"
+      },
+      {
+        "type": "youtube",
+        "value": "https:/…"
+      },
+      "… 1 mor…"
+    ],
+    "email": "Not inc…"
+  }
+}

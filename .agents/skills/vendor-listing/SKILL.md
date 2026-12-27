@@ -58,7 +58,6 @@ The pull request changes only these files:
 - `src/treg/web/logos/<service>.svg`: the logo
 - `src/treg/catalog/<service>.yaml`: the catalog file
 - `src/treg/catalog/fx.yaml`: only when prices are in credits
-- the copies `scripts/build_plugin.py` regenerates
 
 ### 1. Check eligibility
 
@@ -107,6 +106,24 @@ providers doing that job.
    finding many (Amazon has `amazon.search.products`, so categories are `amazon.search.categories`).
    Prefer the actions the catalog uses most: `detail` for one item by id, `list` for a fixed list,
    `search` for a query.
+4. Set `people_data: true` on the row (or `proposed_people_data` next to a new capability) where
+   people write their contact details on purpose: profiles, bios, about and contact pages, business
+   fields, enrichment, email and phone finders, LinkedIn tools, direct messages, marketplace
+   listings, job ads, event pages, tools that read any URL the caller gives, and contact lists. Set
+   `false` where an email or phone would only appear by accident: lists or details of posts,
+   videos, reels, comments, reviews, notes, hashtags, content search results, ids, stats, QR codes
+   and analytics, even when each item repeats the author's bio; and tools that only act as the
+   caller's own team (posts, replies, moderates its own content). The opt-out list holds only
+   emails, phones and LinkedIn profiles. This label turns on the
+   people opt-out check: a person who asked not to be looked up is refused on every labelled tool.
+   The validator names the rows that must decide; the rule is in
+   `docs/context/architecture/catalog-schema.md`. It reads input names, and (once maintainers add
+   examples) the example answer, so label a tool whose answer lists people even when its inputs do
+   not. Add `linkedin: true` to any parameter that can take a LinkedIn profile as a bare handle or
+   slug when the row's platform is not `linkedin` (a generic `handle`, `username` or `profile`, or a
+   `platform` switch that includes LinkedIn): the opt-out check reads a bare value as LinkedIn only
+   on LinkedIn tools or on a parameter marked so. The validator fails a parameter whose note says it
+   takes a LinkedIn slug, public identifier, username or handle and is not marked.
 
 ### 4. Registry entry and logo
 
@@ -166,7 +183,12 @@ Run, fix, and run again until both pass:
 ```bash
 uv run --frozen python scripts/catalog_added.py                         # writes `added:` dates
 uv run --frozen python scripts/catalog_validate.py --base origin/main   # must exit 0
+uv run --frozen python -m pytest -q tests/test_suppression_catalog_coverage.py  # the opt-out check
 ```
+
+The last one puts a made-up person in each identity input of every labelled tool and in its example
+answer, and fails when the opt-out check would let that person through. Fix the label or the
+`linkedin: true` mark it names; do not add your rows to its exception lists.
 
 Read every warning printed for your endpoints. Fix it, or be able to say why it stays. Messages
 that name `cost.*` refer to the view treg derives from your `price`, `reserve` and `settle`.
@@ -194,7 +216,6 @@ that name `cost.*` refer to the view treg derives from your `price`, `reserve` a
 5. Run the remaining checks:
 
    ```bash
-   uv run --frozen python scripts/build_plugin.py        # commit every file it changes
    uv run --with pytest-xdist pytest -n auto -q          # must pass
    ```
 

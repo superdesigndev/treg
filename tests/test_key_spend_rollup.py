@@ -9,13 +9,16 @@ daily recount replaces what the fold got wrong instead of adding to it.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import func, select
+import pytest
+from sqlalchemy import delete, func, select
 
 from treg import crypto
 from treg.application import key_spend_rollup as rollup
+from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.models import ApiKeySpendCursor, ApiKeySpendDay, CallRecord, LedgerEntry, Org
 
@@ -190,6 +193,53 @@ async def _three_teams(clients) -> list[int]:
     return orgs
 
 
+def _whole_from(monkeypatch, day: datetime) -> None:
+    async def whole_from(db):
+        return day
+    monkeypatch.setattr(rollup, "whole_from", whole_from)
+
+
+async def test_the_recount_leaves_the_days_alone_whose_calls_are_gone(clients, monkeypatch):
+    """Each day's charges were folded while their calls were there. Then `callrecord` begins later, as
+    after retention or the swap of alembic 0169: a recount would book them to no key, for good."""
+    org_id, _ = await _orgs(clients)
+    await _add(_record(org_id, "first", 1, datetime(2026, 10, 6, 22)))
+    for day in (5, 6, 7, 8):
+        at = datetime(2026, 10, day, 23, 50)
+        settled = at + timedelta(minutes=20)   # after midnight, on the next day
+        await _add(_record(org_id, f"c{day}", 1, at), _entry(org_id, f"c{day}", -5, settled))
+    await rollup.refresh(session_maker, now=datetime(2026, 10, 9, 0, 1))   # folded, not yet recounted
+    before = await _rows(org_id)
+    assert before == {(f"2026-10-0{day}", 1, "exa.search"): (5, 1) for day in (6, 7, 8)}
+    async with session_maker() as db:
+        await db.execute(delete(CallRecord).where(CallRecord.call_ref.in_(["c5", "c6"])))
+        await db.commit()
+    _whole_from(monkeypatch, datetime(2026, 10, 7))
+    # The 7th is whole now, so the charges of the 8th can be recounted: here one the fold had passed.
+    await _add(_entry(org_id, "c7", -2, datetime(2026, 10, 8, 0, 5)))
+    result = await rollup.refresh(session_maker, now=NOW)
+    assert result["recounted"] == 1
+    after = await _rows(org_id)
+    assert after[("2026-10-07", 1, "exa.search")] == (5, 1)
+    assert after[("2026-10-08", 1, "exa.search")] == (7, 2)
+    assert not [row for row in after if row[1] == rollup.NOT_ATTRIBUTED]
+
+
+async def test_a_plain_table_is_recounted_however_late_it_begins(clients, monkeypatch):
+    """The audit row of a team's first call was lost. Nothing was left out of the table since, so the
+    late first row is no reason to leave a day alone."""
+    org_id, _ = await _orgs(clients)
+    monkeypatch.setattr(get_settings(), "callrecord_retention_days", 1)   # a plain table drops nothing
+    async with session_maker() as db:
+        (await db.get(Org, org_id)).first_call_at = datetime(2026, 10, 6, 22)
+        await db.commit()
+    await _add(_record(org_id, "one", 7, datetime(2026, 10, 7, 1)), _entry(org_id, "one", -5, datetime(2026, 10, 7, 23)))
+    await rollup.refresh(session_maker, now=datetime(2026, 10, 8, 0, 1))
+    await _add(_entry(org_id, "one", -2, datetime(2026, 10, 7, 22)))   # behind the fold
+    assert (await rollup.refresh(session_maker, now=datetime(2026, 10, 8, 12)))["recounted"] == 1
+    assert await _rows(org_id) == {("2026-10-07", 7, "exa.search"): (7, 2)}
+
+
 async def test_an_overlapping_run_never_starts_the_same_recount(clients, monkeypatch):
     orgs = await _three_teams(clients)
     next_day = datetime(2026, 10, 9, 1)
@@ -277,3 +327,171 @@ async def test_the_watermark_bound_selects_exactly_the_entries_after_it(clients)
             want = (await db.execute(ids(old))).scalars().all()
             got = (await db.execute(ids(rollup._after(at, entry_id)))).scalars().all()
             assert got == want
+
+
+async def test_a_replica_short_of_the_batch_stops_the_fold_and_resumes_once_replayed(clients, monkeypatch):
+    """The keys are read on the replica only once it has replayed the primary's WAL to where it
+    was when the batch was read. Short of it, the run stops, folds nothing and keeps its place;
+    once it has replayed, with no further write on the primary, the next run folds the same
+    entries (an idle primary never reads as a lagging replica)."""
+    from contextlib import asynccontextmanager
+
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    replayed, asked = False, []
+
+    async def primary_lsn(db):
+        return 0x16B3748
+
+    async def replica_replayed(db, lsn):
+        asked.append(lsn)
+        return replayed
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_replayed", replica_replayed)
+    monkeypatch.setattr(rollup, "MAX_REPLAY_WAIT", 0.0)
+    stopped = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
+    assert stopped["replica_behind"] and not stopped["caught_up"] and stopped["rows"] == 0
+    assert asked == [0x16B3748] and await _rows(org_id) == {}
+
+    replayed = True
+    resumed = await rollup.refresh(session_maker, now=NOW, read_session_factory=replica)
+    assert not resumed["replica_behind"] and resumed["caught_up"]
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_a_batch_reads_its_entries_then_the_wal_position_then_locks(clients, monkeypatch):
+    """The position is read after the batch's ledger entries, so the replica must hold every
+    audit row committed before they were read, and before the cursor lock, whose own WAL an idle
+    primary may not flush while the batch holds it."""
+    from contextlib import asynccontextmanager
+
+    from sqlalchemy import event
+
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    order: list[str] = []
+    real_cursor = rollup._cursor
+
+    async def primary_lsn(db):
+        order.append("lsn")
+        return 0x16B3748
+
+    async def cursor(db, at):
+        order.append("lock")
+        return await real_cursor(db, at)
+
+    def statement(conn, cursor_, sql, params, context, executemany):
+        if "FROM ledgerentry" in sql:
+            order.append("entries")
+
+    @asynccontextmanager
+    async def replica():
+        async with session_maker() as db:
+            yield db
+    monkeypatch.setattr(rollup, "_primary_lsn", primary_lsn)
+    monkeypatch.setattr(rollup, "_cursor", cursor)
+    monkeypatch.setattr(rollup, "_replayed", lambda db, lsn: asyncio.sleep(0, True))
+    engine = session_maker.kw["bind"].sync_engine
+    event.listen(engine, "before_cursor_execute", statement)
+    try:
+        result = await rollup.refresh(session_maker, now=NOW, batch_rows=1, read_session_factory=replica)
+    finally:
+        event.remove(engine, "before_cursor_execute", statement)
+    assert result["rows"] == 1 and result["caught_up"]
+    assert order[:6] == ["entries", "lsn", "lock"] * 2      # two batches
+
+
+async def test_a_batch_whose_cursor_moved_before_its_lock_reads_again(clients, monkeypatch):
+    """Another run may fold between a batch's read and its lock; the batch then reads again from
+    the moved watermark instead of folding the same entries twice."""
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    real_cursor = rollup._cursor
+    raced = False
+
+    async def cursor(db, at):
+        nonlocal raced
+        if not raced:
+            raced = True
+            await rollup.refresh(session_maker, now=NOW, read_session_factory=session_maker)
+        return await real_cursor(db, at)
+    monkeypatch.setattr(rollup, "_cursor", cursor)
+    result = await rollup.refresh(session_maker, now=NOW, read_session_factory=session_maker)
+    assert raced and result["rows"] == 0 and result["caught_up"]
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_with_no_replica_a_batch_reads_its_keys_on_its_own_session(clients):
+    """No replica configured: the read session is the primary's pool. The fold reads the keys on
+    the batch's own session, so a one-connection pool never waits on itself."""
+    from contextlib import asynccontextmanager
+
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 1, day), _entry(org_id, "c1", -1_000, day))
+    open_now, most = 0, 0
+
+    @asynccontextmanager
+    async def one_pool():
+        nonlocal open_now, most
+        open_now += 1
+        most = max(most, open_now)
+        try:
+            async with session_maker() as db:
+                yield db
+        finally:
+            open_now -= 1
+    result = await rollup.refresh(one_pool, now=NOW, read_session_factory=one_pool)
+    assert result["caught_up"] and most == 1
+    assert await _rows(org_id) == {("2026-10-05", 1, "exa.search"): (1_000, 1)}
+
+
+async def test_the_replay_check_runs_its_sql_on_postgres(clients):
+    """No mocks: the WAL position is read as a native pg_lsn and bound back the same way, and a
+    run reading its keys through a separate session keys the charge. A caught-up reader (here the
+    primary itself) passes at once."""
+    from contextlib import asynccontextmanager
+
+    async with session_maker() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("requires PostgreSQL (TREG_TEST_DB_URL)")
+        lsn = await rollup._primary_lsn(db)
+        assert isinstance(lsn, int) and await rollup._replayed(db, lsn)
+    org_id, _ = await _orgs(clients)
+    day = datetime(2026, 10, 5, 9)
+    await _add(_record(org_id, "c1", 19, day), _entry(org_id, "c1", -123, day))
+
+    @asynccontextmanager
+    async def reader():
+        async with session_maker() as db:
+            yield db
+    result = await rollup.refresh(session_maker, now=NOW, read_session_factory=reader)
+    assert result["caught_up"] and not result["replica_behind"]
+    assert await _rows(org_id) == {("2026-10-05", 19, "exa.search"): (123, 1)}
+
+
+@pytest.mark.parametrize("rows_first", [None, 1])
+async def test_a_new_history_begins_where_the_keys_of_its_charges_are_known(clients, monkeypatch, rows_first):
+    """`callrecord` is whole from the 6th: a charge of the 6th can be of a call it does not hold. Also when
+    it is replaced while the first build is under way."""
+    org_id, _ = await _orgs(clients)
+    await _add(_record(org_id, "c5", 1, datetime(2026, 10, 5, 9)), _entry(org_id, "c5", -3, datetime(2026, 10, 5, 9)),
+               _entry(org_id, "gone", -9, datetime(2026, 10, 6, 1)),
+               _record(org_id, "c7", 1, datetime(2026, 10, 7, 9)), _entry(org_id, "c7", -5, datetime(2026, 10, 7, 9)))
+    if rows_first:
+        assert not (await rollup.refresh(session_maker, now=NOW, max_rows=rows_first))["caught_up"]
+    _whole_from(monkeypatch, datetime(2026, 10, 6))
+    assert (await rollup.refresh(session_maker, now=NOW))["caught_up"]
+    async with session_maker() as db:
+        begins = (await db.get(ApiKeySpendCursor, rollup.CURSOR_ID)).history_from
+    assert begins == "2026-10-07"
+    assert {key: row for key, row in (await _rows(org_id)).items() if key[0] >= begins} \
+        == {("2026-10-07", 1, "exa.search"): (5, 1)}

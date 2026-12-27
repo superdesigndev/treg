@@ -15,24 +15,24 @@ proposed_capabilities:
   image-gen.image-01.from_text: "Generate images with MiniMax image-01"
   voice-gen.speech-2-8-hd.generate: "MiniMax Speech 2.8 HD"
   voice-gen.speech-2-8-turbo.generate: "MiniMax Speech 2.8 Turbo"
-async:
-  id_from: task_id
-  poll:
-    endpoint: minimax.video-gen.task.status
-    param: {in: queryParams, name: task_id}
-  status:
-    path: status
-    success: [Success]
-    failure: [Fail]
-  result:
-    fetch: minimax.video-gen.result.retrieve
-    fetch_param: {in: queryParams, name: file_id, value_from: file_id}
-    ttl_note: "9h"
-  interval: 10
+defaults:
+  async:
+    id_from: task_id
+    poll:
+      endpoint: minimax.video-gen.task.status
+      param: {in: queryParams, name: task_id}
+    status:
+      path: status
+      success: [Success]
+      failure: [Fail]
+    result:
+      fetch: minimax.video-gen.result.retrieve
+      fetch_param: {in: queryParams, name: file_id, value_from: file_id}
+      ttl_note: "9h"
+    interval: 10
 endpoints:
   - id: minimax.video-gen.from_text
     capability: video-gen.hailuo.from_text
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -54,23 +54,48 @@ endpoints:
       body: {model: MiniMax-Hailuo-2.3, prompt: "A paper boat drifts across a quiet pond at sunrise.", duration: 6, resolution: 768P}
     # MiniMax answers HTTP 200 with the error in the envelope (`base_resp.status_code` 2013 = invalid
     # params). This rule makes such an answer a failure: the hold is released and no task is deferred.
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 768P, body.duration: 6}, value: 0.28}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 768P, body.duration: 10}, value: 0.56}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 1080P, body.duration: 6}, value: 0.49}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 768P, body.duration: 6}, value: 0.28}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 768P, body.duration: 10}, value: 0.56}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 1080P, body.duration: 6}, value: 0.49}
-      fallback: {value: 0.56, note: "The highest documented Hailuo text-to-video combination is a 10-second 768P video; unmatched combinations reserve this explicit upper bound."}
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.28'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.56'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 1080P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.49'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.28'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.56'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 1080P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.49'
+      fallback:
+        value: '0.56'
+        note: The highest documented Hailuo text-to-video combination is a 10-second 768P video; unmatched combinations reserve this explicit upper bound.
       currency: USD
-      settle: table
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#video
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
     verified: 2026-09-02
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.from_text.json
@@ -78,7 +103,6 @@ endpoints:
 
   - id: minimax.video-gen.from_image
     capability: video-gen.hailuo.from_image
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -96,29 +120,74 @@ endpoints:
       bodyType: json
     test_request:
       body: {model: MiniMax-Hailuo-02, first_frame_image: "https://picsum.photos/seed/treg-aigc/512/512", prompt: "The camera slowly pulls back.", duration: 6, resolution: 512P}
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost: &hailuo_cost
-      type: per_success
+    price:
       table:
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 512P, body.duration: 6}, value: 0.10}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 512P, body.duration: 10}, value: 0.15}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 768P, body.duration: 6}, value: 0.28}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 768P, body.duration: 10}, value: 0.56}
-        - {when: {body.model: MiniMax-Hailuo-02, body.resolution: 1080P, body.duration: 6}, value: 0.49}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 768P, body.duration: 6}, value: 0.28}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 768P, body.duration: 10}, value: 0.56}
-        - {when: {body.model: MiniMax-Hailuo-2.3, body.resolution: 1080P, body.duration: 6}, value: 0.49}
-        - {when: {body.model: MiniMax-Hailuo-2.3-Fast, body.resolution: 768P, body.duration: 6}, value: 0.19}
-        - {when: {body.model: MiniMax-Hailuo-2.3-Fast, body.resolution: 768P, body.duration: 10}, value: 0.32}
-        - {when: {body.model: MiniMax-Hailuo-2.3-Fast, body.resolution: 1080P, body.duration: 6}, value: 0.33}
-      fallback: {value: 0.56, note: "The highest documented Hailuo combination is a 10-second 768P video; unmatched combinations reserve this explicit upper bound."}
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 512P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.1'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 512P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.15'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.28'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.56'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-02}
+            - {path: body.resolution, op: equals, value: 1080P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.49'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.28'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.56'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3}
+            - {path: body.resolution, op: equals, value: 1080P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.49'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3-Fast}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.19'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3-Fast}
+            - {path: body.resolution, op: equals, value: 768P}
+            - {path: body.duration, op: equals, value: 10}
+          value: '0.32'
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-Hailuo-2.3-Fast}
+            - {path: body.resolution, op: equals, value: 1080P}
+            - {path: body.duration, op: equals, value: 6}
+          value: '0.33'
+      fallback:
+        value: '0.56'
+        note: The highest documented Hailuo combination is a 10-second 768P video; unmatched combinations reserve this explicit upper bound.
       currency: USD
-      settle: table
+      note: MiniMax charges only successful Hailuo video generations.
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#video
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
-      note: "MiniMax charges only successful Hailuo video generations."
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
     verified: 2026-09-01
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.from_image.json
@@ -127,7 +196,6 @@ endpoints:
   - id: minimax.video-gen.task.status
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v1/query/video_generation
@@ -137,12 +205,12 @@ endpoints:
       requires: {kind: "poll:minimax.video-gen.task.status", param: task_id}
       produces:
         - {kind: "fetch:minimax.video-gen.result.retrieve", path: file_id}
-    async: false
     input:
       queryParams:
         task_id: {type: string, required: true, example: "106916112212032"}
     test_request: {queryParams: {task_id: "437021055357229"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Task status checks are free."}
+    price: {value: '0', currency: USD, unit: call, note: Task status checks are free.}
+    async: null
     verified: 2026-09-01
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.task.status.json
@@ -151,7 +219,6 @@ endpoints:
   - id: minimax.video-gen.result.retrieve
     kind: utility
     capability: video-gen.result.retrieve
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v1/files/retrieve
@@ -159,12 +226,12 @@ endpoints:
     summary: "Exchange a successful video task's file ID for its temporary download URL."
     resource_ownership:
       requires: {kind: "fetch:minimax.video-gen.result.retrieve", param: file_id}
-    async: false
     input:
       queryParams:
         file_id: {type: string, required: true, example: "176844028768320"}
     test_request: {queryParams: {file_id: "437019583025452"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Generated file metadata retrieval is free."}
+    price: {value: '0', currency: USD, unit: call, note: Generated file metadata retrieval is free.}
+    async: null
     verified: 2026-09-01
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.result.retrieve.json
@@ -172,7 +239,6 @@ endpoints:
 
   - id: minimax.video-gen.h3.generate
     capability: video-gen.h3.generate
-    platform: video-gen
     domain: models
     scope: any_account
     method: POST
@@ -214,22 +280,42 @@ endpoints:
         resolution: 480P
         duration: 5
         ratio: "16:9"
-    cost:
-      type: per_success
+    price:
       table:
-        - {when: {body.model: MiniMax-H3, body.resolution: 768P}, value: 0.08, times: body.duration}
-        - {when: {body.model: MiniMax-H3, body.resolution: 2K}, value: 0.13, times: body.duration}
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-H3}
+            - {path: body.resolution, op: equals, value: 768P}
+          value: '0.08'
+          times: body.duration
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-H3}
+            - {path: body.resolution, op: equals, value: 2K}
+          value: '0.13'
+          times: body.duration
         # H3-Max accepts 5-15 s (H3 4-15 s): `times_min` keeps the displayed floor honest ($0.25).
-        - {when: {body.model: MiniMax-H3-Max, body.resolution: 480P}, value: 0.05, times: body.duration, times_min: 5}
-        - {when: {body.model: MiniMax-H3-Max, body.resolution: 768P}, value: 0.08, times: body.duration, times_min: 5}
-      fallback: {value: 1.96, note: "Fifteen seconds of 2K output at the highest documented per-second rate ($1.95), rounded up a cent to clear float comparison."}
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-H3-Max}
+            - {path: body.resolution, op: equals, value: 480P}
+          value: '0.05'
+          times: body.duration
+          times_min: 5
+        - when:
+            - {path: body.model, op: equals, value: MiniMax-H3-Max}
+            - {path: body.resolution, op: equals, value: 768P}
+          value: '0.08'
+          times: body.duration
+          times_min: 5
+      fallback:
+        value: '1.96'
+        note: Fifteen seconds of 2K output at the highest documented per-second rate ($1.95), rounded up a cent to clear float comparison.
       currency: USD
-      settle: table
+      display: {unit: second, value: '0.05', variable: true}
+      note: Billed per second of output video; only successful generations are charged.
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#video
-      checked: 2026-09-02
+      checked: '2026-09-02'
       confidence: documented
-      note: "Billed per second of output video; only successful generations are charged."
     verified: 2026-09-02
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.h3.generate.json
@@ -237,7 +323,6 @@ endpoints:
   - id: minimax.video-gen.v2.task.status
     kind: utility
     capability: video-gen.task.status
-    platform: video-gen
     scope: any_account
     method: GET
     path: /v2/query/video_generation/{task_id}
@@ -245,12 +330,12 @@ endpoints:
     summary: "Read a v2 (H3 family) video task's status; a succeeded task carries its time-limited download URL at task.content.url."
     resource_ownership:
       requires: {kind: "poll:minimax.video-gen.v2.task.status", param: task_id}
-    async: false
     input:
       pathParams:
         task_id: {type: string, required: true, example: "312409584736256"}
     test_request: {pathParams: {task_id: "312409584736256"}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Task status checks are free."}
+    price: {value: '0', currency: USD, unit: call, note: Task status checks are free.}
+    async: null
     verified: 2026-09-02
     added: '2026-09-04'
     example_response: examples/minimax.video-gen.v2.task.status.json
@@ -259,14 +344,12 @@ endpoints:
   - id: minimax.image-gen.from_text
     added: '2026-09-04'
     capability: image-gen.image-01.from_text
-    platform: image-gen
     domain: models
     scope: any_account
     method: POST
     path: /v1/image_generation
     name: "MiniMax: image-01"
     summary: "Generate one or more images synchronously from a text prompt."
-    async: false
     platform_request:
       body.model: image-01
     input:
@@ -281,32 +364,31 @@ endpoints:
       body: {model: image-01, prompt: "A clean editorial illustration of a paper airplane.", aspect_ratio: "1:1", response_format: url, n: 1}
     # Image generation uses the same HTTP-200 error envelope as video submission. Without this,
     # invalid params such as a missing prompt or n=10 settle at the table/fallback price.
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost:
-      type: per_success
-      table:
-        - {when: {body.model: image-01}, value: 0.0035, times: body.n}
-      fallback: {value: 0.0315, note: "Nine image-01 outputs at the documented per-image rate are the explicit request maximum."}
+    price:
+      table: [{when: [{path: body.model, op: equals, value: image-01}], value: '0.0035', times: body.n}]
+      fallback:
+        value: '0.0315'
+        note: Nine image-01 outputs at the documented per-image rate are the explicit request maximum.
       currency: USD
-      settle: table
+      note: Price is per generated image.
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#image
-      checked: 2026-09-01
+      checked: '2026-09-01'
       confidence: documented
-      note: "Price is per generated image."
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
+    async: null
     docs_url: https://platform.minimax.io/docs/api-reference/image-generation-t2i
 
   - id: minimax.voice-gen.speech-2-8-hd
     added: '2026-09-17'
     capability: voice-gen.speech-2-8-hd.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
     path: /v1/t2a_v2
     name: "MiniMax: Speech 2.8 HD"
     summary: "Generate high-definition speech from up to 10,000 characters of text."
-    async: false
     platform_request:
       body.model: speech-2.8-hd
       body.stream: false
@@ -402,33 +484,34 @@ endpoints:
         output_format: url
         voice_setting: {voice_id: English_expressive_narrator, speed: 1, vol: 1, pitch: 0}
         audio_setting: {sample_rate: 32000, bitrate: 128000, format: mp3, channel: 1}
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost:
-      type: per_success
-      value: 1.00
+    price:
+      value: '1.0'
       currency: USD
       per: 10000
       unit: character
       display: {unit: characters, grouped: true}
+      note: MiniMax bills synchronous Speech 2.8 HD by input characters at $100 per million ($1 per 10,000). Failed requests are not charged.
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#audio
-      checked: 2026-09-18
+      checked: '2026-09-18'
       confidence: documented
-      note: "MiniMax bills synchronous Speech 2.8 HD by input characters at $100 per million ($1 per 10,000). Failed requests are not charged."
+    reserve: {plugin: minimax.text_characters, max: '1'}
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
+    async: null
+    example_response: examples/minimax.voice-gen.speech-2-8-hd.json
     skipped: "Not live-called: synthesis spends real MiniMax credits, and no explicit paid verification was authorized for this change."
     docs_url: https://platform.minimax.io/docs/api-reference/speech-t2a-http
 
   - id: minimax.voice-gen.speech-2-8-turbo
     added: '2026-09-17'
     capability: voice-gen.speech-2-8-turbo.generate
-    platform: voice-gen
     domain: models
     scope: any_account
     method: POST
     path: /v1/t2a_v2
     name: "MiniMax: Speech 2.8 Turbo"
     summary: "Generate fast, cost-efficient speech from up to 10,000 characters of text."
-    async: false
     platform_request:
       body.model: speech-2.8-turbo
       body.stream: false
@@ -524,32 +607,33 @@ endpoints:
         output_format: url
         voice_setting: {voice_id: English_expressive_narrator, speed: 1, vol: 1, pitch: 0}
         audio_setting: {sample_rate: 32000, bitrate: 128000, format: mp3, channel: 1}
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost:
-      type: per_success
-      value: 0.60
+    price:
+      value: '0.6'
       currency: USD
       per: 10000
       unit: character
       display: {unit: characters, grouped: true}
+      note: MiniMax bills synchronous Speech 2.8 Turbo by input characters at $60 per million ($0.60 per 10,000). Failed requests are not charged.
+    provenance:
       source: docs
       source_url: https://platform.minimax.io/docs/guides/pricing-paygo#audio
-      checked: 2026-09-18
+      checked: '2026-09-18'
       confidence: documented
-      note: "MiniMax bills synchronous Speech 2.8 Turbo by input characters at $60 per million ($0.60 per 10,000). Failed requests are not charged."
+    reserve: {plugin: minimax.text_characters, max: '0.6'}
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
+    async: null
+    example_response: examples/minimax.voice-gen.speech-2-8-turbo.json
     skipped: "Not live-called: synthesis spends real MiniMax credits, and no explicit paid verification was authorized for this change."
     docs_url: https://platform.minimax.io/docs/api-reference/speech-t2a-http
 
   - id: minimax.voice-gen.voices.list
     kind: utility
     capability: voice-gen.voices.list
-    platform: voice-gen
     scope: any_account
     method: POST
     path: /v1/get_voice
     name: "List available voices"
     summary: "List the current MiniMax system voices and their voice IDs."
-    async: false
     platform_request:
       body.voice_type: system
     input:
@@ -557,8 +641,9 @@ endpoints:
         voice_type: {type: string, required: true, enum: [system], example: system, note: "This catalog action intentionally exposes system voices only, so account-specific cloned or generated voices never cross team boundaries on treg's shared MiniMax connection."}
       bodyType: json
     test_request: {body: {voice_type: system}}
-    expect: {json_path: base_resp.status_code, equals: 0}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "Voice discovery is a free account-management read."}
+    price: {value: '0', currency: USD, unit: call, note: Voice discovery is a free account-management read.}
+    expect: {path: response.base_resp.status_code, op: equals, value: 0}
+    async: null
     verified: 2026-09-18
     added: '2026-09-17'
     example_response: examples/minimax.voice-gen.voices.list.json

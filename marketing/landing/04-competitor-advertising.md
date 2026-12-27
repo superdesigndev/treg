@@ -4,8 +4,6 @@ slug: /use-cases/competitor-ad-research-for-ai-agents/
 seo_title: "Ad Library API: Meta, Google, TikTok, LinkedIn Ads | treg.to"        # 52
 meta_description: "Ad library API for AI agents: pull competitors' live ads from Meta, Google, TikTok and LinkedIn through one key. Calls from $0.00188. $1.00 free."  # 145
 h1: "Ad Library API: Meta, Google, TikTok, LinkedIn Ads"
-hub_title: "Competitor ads"
-hub_blurb: "Competitors' live ads out of the Meta, Google, TikTok and LinkedIn ad libraries."
 price_old: "$447/mo"
 price_old_label: "Optmyzr + Revealbot + Adalysis"
 price_new: "$0.0075"

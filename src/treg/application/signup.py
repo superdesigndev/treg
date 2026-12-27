@@ -4,25 +4,38 @@ import logging
 import re
 import secrets
 import time
+from dataclasses import dataclass
 from datetime import timedelta
 from urllib.parse import quote, unquote
 
+from pydantic import BaseModel
 from sqlalchemy import delete, inspect as sa_inspect, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
-from .. import adsconv, analytics, crypto, policy, ratestore
+from .. import adsconv, analytics, crypto, oauth_providers, policy, ratestore
 from . import affiliates
+from ..client_identity import _norm_client
 from ..config import get_settings
 from ..domain import money as ledger
 from ..domain import referrals
-from ..domain.governance.teams import _make_org_membership, _slugify, reserved_reason
-from ..domain.identity.access import _email_domain, _is_blocked_email, _is_machine_email, _norm_email
-from ..domain.identity.promotions import claim_signup_promo, promo_inbox, signup_promo_email
+from ..domain.governance import budgets, teams
+from ..domain.governance.teams import make_org_membership, slugify, reserved_reason
+from ..domain.identity import api_keys as managed_keys
+from ..domain.identity.access import email_domain, is_blocked_email
+from ..domain.identity.emails import is_machine_email, norm_email
+from ..domain.identity.promotions import (
+    claim_signup_promo,
+    open_campaign,
+    promo_inbox,
+    signup_credit_state,
+    signup_promo_email,
+    take_campaign_spot,
+)
 from ..infra import dub
 from ..infra.db import session_maker
-from ..models import AdClickStash, Membership, Org, User
+from ..models import AdClickStash, EnterpriseSSO, Membership, Org, User
 from ..timeutil import utcnow_naive as _utcnow_naive
 
 
@@ -56,26 +69,26 @@ class UnverifiedExistingUserError(Exception):
 
 
 def blocked_email(email: str, door: str) -> bool:
-    """The blocklist DECISION for the identity doors, over the pure classifier `_is_blocked_email`:
+    """The blocklist DECISION for the identity doors, over the pure classifier `is_blocked_email`:
     True means refuse. One structured line per block, so a burst of refusals is countable from the
     logs — the refusal itself tells the caller nothing, so the log is the only detection. Fails OPEN:
     a classifier error is logged and the door stays open, because a misconfiguration must never break
     a real sign-in. `door` names the endpoint for the log only; it never reaches the caller."""
     log = logging.getLogger("treg.auth")
     try:
-        if not _is_blocked_email(email):
+        if not is_blocked_email(email):
             return False
     except Exception as exc:  # noqa: BLE001 - fail open, by design
         log.error("event=blocklist_error door=%s error=%s", door, exc)
         return False
-    log.warning("event=signup_blocked_domain door=%s domain=%s", door, _email_domain(email))
+    log.warning("event=signup_blocked_domain door=%s domain=%s", door, email_domain(email))
     return True
 
 
 async def find_or_create_user(
     db: AsyncSession, email: str, *, door: str = "login",
     created: set[int] | None = None, verified: bool = False, promo_eligible: bool = True,
-    proven: set[int] | None = None, reject_unverified_existing: bool = False,
+    proven: set[int] | None = None, reject_unverified_existing: bool = False, signup_source: str = "",
 ) -> User:
     """Find a user by email, else register them — the user ONLY, **no auto personal org**. The shared
     core of every identity door (GitHub / Google / email OTP). A brand-new user therefore lands with
@@ -86,13 +99,14 @@ async def find_or_create_user(
     for the first time (see `grant_signup_promo_on_proof`). promo_eligible=False creates the user
     without a signup-credit claim and withdraws the claim of an unverified user this call proves
     for the first time, the moment that claim would pay out; a verified user is never touched. SSO
-    can refuse to link an existing account that has not proved its email. Caller commits."""
-    email = _norm_email(email)
+    can refuse to link an existing account that has not proved its email. `signup_source` is kept
+    only on a user this call creates. Caller commits."""
+    email = norm_email(email)
     # Machine identities (agents, the published demo token) are minted by an admin and act ONLY by
     # their token. This is the single choke point every identity door shares, so blocking here means
     # no door — GitHub, Google, email OTP, invite sign-in — can hand a human an agent's identity.
     # (The domains are unroutable, so a code could never be delivered anyway; this makes it explicit.)
-    if _is_machine_email(email):
+    if is_machine_email(email):
         raise MachineIdentityError
     # Same choke point for the domain blocklist, and BEFORE the lookup on purpose: a blocked domain
     # gets no session whether or not it already has a row (sign-in, not just sign-up).
@@ -100,7 +114,7 @@ async def find_or_create_user(
         raise BlockedEmailError
     user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
     if user is None:
-        user = User(email=email, signup_promo_available=promo_eligible)
+        user = User(email=email, signup_promo_available=promo_eligible, signup_source=signup_source)
         db.add(user)
         try:
             await db.flush()  # surfaces the unique-email violation on a concurrent first-login race
@@ -130,17 +144,20 @@ async def find_or_create_user(
 
 def track_signup(
     user: User, created: set[int], method: str, entry_surface: str, *, captcha: str = "",
-    client: str = "browser",
+    client: str = "browser", source: str = "",
 ) -> None:
     """Call only after commit. Existing users (including a concurrent signup's loser) emit nothing.
     `captcha` is the Turnstile outcome of the code request, when the deployment checks one.
     `client` is `cli` (the terminal's email door), `cli_browser` (a browser sign-in that completes a
-    `treg login`) or `browser`."""
+    `treg login`), `cli_github` (`treg login --github`) or `browser`. `source` is the tool that
+    started the signup, when it named itself (`treg login --github --source last30days`)."""
     if user.id in created:
         properties = {"signup_method": method, "entry_surface": analytics.funnel_surface(entry_surface),
                       "client": client}
         if captcha:
             properties["captcha"] = captcha
+        if source:
+            properties["source"] = source
         analytics.capture(user.email, "signup_completed", properties)
 
 
@@ -156,7 +173,7 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
         org = (await db.execute(
             select(Org).join(Membership, Membership.org_id == Org.id)
             .where(Membership.user_id == user_id, Membership.role == "owner",
-                   Org.demo.is_(False), Org.public_demo.is_(False), Org.suspended.is_(False))
+                   Org.demo.is_(False), Org.suspended.is_(False))
             .order_by(Org.created_at, Org.id).limit(1)
         )).scalar_one_or_none()
         if org is not None:
@@ -164,32 +181,50 @@ async def grant_signup_promo_on_proof(user_id: int) -> None:
             await _grant_signup_promo(db, org, user_id=user_id, conversion=False)
 
 
-async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conversion: bool = True) -> None:
+async def _grant_signup_promo(db: AsyncSession, org: Org, *, user_id: int, conversion: bool = True,
+                              promo_code: str = "") -> int:
     """Queue team attribution and grant at most once to its verified creator.
 
     The user claim, money block, balance and ledger entry share one transaction. A
     failed grant rolls the claim back too; the already-created team remains usable.
     Unverified and legacy accounts get no automatic credit. Ads remain per-team and
     independent of eligibility. Demo teams never receive real funding or conversions.
+
+    `promo_code` (the `/?promo=` link) changes only what the claim pays: a spot of a live campaign
+    pays the campaign's amount as `campaign` credit in place of the gift; with no spot to take, the
+    gift is paid as usual. The spot is taken in the same transaction, after the claim succeeded, so
+    a refused or failed claim never uses one. Returns the campaign amount paid, else 0, so the
+    first-run welcome can say what the link gave.
     """
-    if org is None or org.id is None or org.demo or org.public_demo:
-        return
+    if org is None or org.id is None or org.demo:
+        return 0
     org_id = org.id
     amount = get_settings().promo_grant_micro
+    campaign_micro = 0
     try:
-        claimed = amount > 0 and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
+        pays = amount > 0 or (bool(promo_code) and await open_campaign(db, promo_code) is not None)
+        claimed = pays and await _policy_grants(db, org_id, user_id) and await claim_signup_promo(db, user_id)
         try:
             if conversion:
                 await adsconv.queue(db, org, adsconv.ACTION_SIGNUP)
         except Exception as exc:  # noqa: BLE001 - marketing cannot take away the signup benefit
             logging.getLogger("treg").warning("ad conversion queue failed for org %s: %s", org_id, exc)
         if claimed:
-            await ledger.grant(db, org_id, amount_micro=amount, once=False,
-                               meta={"source": "signup", "user_id": user_id})
+            spot = await take_campaign_spot(db, promo_code) if promo_code else None
+            if spot is not None:
+                await ledger.grant(db, org_id, amount_micro=spot.amount_micro, kind="campaign", once=False,
+                                   campaign_id=spot.id,
+                                   meta={"source": "campaign", "user_id": user_id, "campaign_id": spot.id})
+                campaign_micro = spot.amount_micro
+            elif amount > 0:
+                await ledger.grant(db, org_id, amount_micro=amount, once=False,
+                                   meta={"source": "signup", "user_id": user_id})
         await db.commit()
+        return campaign_micro
     except Exception as exc:  # noqa: BLE001 - team creation already committed
         await db.rollback()
         logging.getLogger("treg").warning("promo grant failed for org %s: %s", org_id, exc)
+        return 0
 
 
 async def _policy_grants(db: AsyncSession, org_id: int, user_id: int) -> bool:
@@ -345,6 +380,15 @@ def _utm_attribution_from(raw_cookie: str) -> dict[str, str]:
     return {key: value for key, value in zip(_UTM_FIELDS, parts) if value}
 
 
+def _default_managed_auth(org: Org) -> None:
+    """A new team starts with Managed Auth on for the default providers
+    (`end_user_default_providers`); an admin can still turn it, or each provider, off."""
+    defaults = [p for p in get_settings().end_user_default_list
+                if (provider := oauth_providers.get(p)) is not None and provider.auth_kind == "oauth"]
+    org.end_users_enabled = bool(defaults)
+    org.end_user_providers = defaults or None
+
+
 def _stamp_utm(org: Org, raw_cookie: str) -> None:
     """Persist the first-touch source on a brand-new team. Independent of the Google-Ads `treg_ad`
     path: a sponsor link or a newsletter has no click id, and this is what lets us count its
@@ -398,10 +442,12 @@ async def _partner_code(db: AsyncSession, code: str) -> str:
 
 async def create_org(
     *, user: User, name: str, ad_cookie: str, utm_cookie: str, referral_cookie: str,
-    affiliate_cookie: str = "", ref_code: str = "", client_country: str = "",
+    first_team_only: bool = False,
+    affiliate_cookie: str = "", ref_code: str = "", client_country: str = "", promo_cookie: str = "",
 ) -> dict:
     """`ref_code` is a Dub partner's code typed at a CLI or agent signup; a Dub link click
-    (`affiliate_cookie`) wins over it. The friend referral comes only from `referral_cookie`."""
+    (`affiliate_cookie`) wins over it. The friend referral comes only from `referral_cookie`.
+    `promo_cookie` is the promo campaign code from a `/?promo=` link."""
     async with session_maker() as db:
         # Previously registered identities may still hold tokens, so check this door too.
         if blocked_email(user.email, "create_org"):
@@ -413,23 +459,26 @@ async def create_org(
         partner_code = await _partner_code(db, ref_code)
         if await affiliates.brought_before(db, user) or await affiliates.existing_customer(db, user):
             affiliate_cookie = partner_code = ""
-        for _ in range(3):  # a concurrent create can claim the slug before commit; retry a fresh lookup
-            org, token = await _make_org_membership(
-                db, user, name=name, slug_base=_slugify(name), role="owner",
-            )
-            if gclid:
-                org.ad_gclid = gclid
-                org.ad_click_id_type = click_field
-                org.ad_landing = landing or None
-                # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
-                org.ad_click_at = _utcnow_naive()
-                db.add(org)
-                await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
-            _stamp_utm(org, utm_cookie)
-            db.add(org)
-            affiliate = affiliates.stage_lead(db, org=org, user=user, click_id=affiliate_cookie,
-                                              partner_code=partner_code, country=client_country)
+        # The slug is chosen before the user lock, so a concurrent create can claim it before this
+        # insert flushes or commits; either fails on the unique index and retries a fresh lookup.
+        for _ in range(3):
             try:
+                org, token = await make_org_membership(
+                    db, user, name=name, slug_base=slugify(name), role="owner", first_team_only=first_team_only,
+                )
+                _default_managed_auth(org)
+                if gclid:
+                    org.ad_gclid = gclid
+                    org.ad_click_id_type = click_field
+                    org.ad_landing = landing or None
+                    # asyncpg rejects aware datetimes for this TIMESTAMP WITHOUT TIME ZONE column.
+                    org.ad_click_at = _utcnow_naive()
+                    db.add(org)
+                    await _forget_ad_click(db, user.email)  # inside the loop: a rollback undoes it
+                _stamp_utm(org, utm_cookie)
+                db.add(org)
+                affiliate = affiliates.stage_lead(db, org=org, user=user, click_id=affiliate_cookie,
+                                                  partner_code=partner_code, country=client_country)
                 await db.commit()
                 break
             except IntegrityError:
@@ -445,7 +494,79 @@ async def create_org(
             "role": "owner",
             "token": token,
         }
-        await _grant_signup_promo(db, org, user_id=user.id)
+        if campaign_micro := await _grant_signup_promo(db, org, user_id=user.id, promo_code=promo_cookie):
+            response["campaign_credit_micro"] = campaign_micro
+        if signup_credit := await signup_credit_state(db, user.id):
+            response["signup_credit"] = signup_credit
         if not affiliate:
             await _redeem_referral(db, referral_cookie, user, org)
         return response
+
+
+class AgentIn(BaseModel):
+    name: str
+    role: str = "member"
+    daily_call_cap: int = -1
+    daily_spend_cap_micro: int | None = None
+    tool_access: list[str] | None = None
+    project_access: list | None = None
+    local_run_enabled: bool = True
+    promoted_member: str | None = None
+    promoted_client: str | None = None
+    pinned_tags: dict | None = None
+
+
+@dataclass(frozen=True)
+class IssuedAgentKey:
+    org: Org
+    user: User
+    membership: Membership
+    token: str
+    key_id: int
+
+
+async def issue_agent_key(
+    db: AsyncSession, org_id: int, shown: str, body: AgentIn, *, actor_email: str,
+) -> IssuedAgentKey:
+    org = await db.get(Org, org_id, populate_existing=True)
+    if org is None:
+        raise teams.AgentConflict("team no longer exists")
+    try:
+        user, membership, is_new = await teams.agent_membership(db, org, shown, created_by=actor_email)
+        sent = body.model_fields_set
+
+        def _keep(field: str, current):
+            return getattr(body, field) if is_new or field in sent else current
+
+        membership.role = _keep("role", membership.role)
+        membership.daily_call_cap = _keep("daily_call_cap", membership.daily_call_cap)
+        membership.daily_spend_cap_micro = _keep("daily_spend_cap_micro", membership.daily_spend_cap_micro)
+        membership.tool_access = _keep("tool_access", membership.tool_access)
+        membership.project_access = _keep("project_access", membership.project_access)
+        membership.local_run_enabled = _keep("local_run_enabled", membership.local_run_enabled)
+        if is_new or "promoted_member" in sent or "promoted_client" in sent:
+            member = norm_email(body.promoted_member or "")
+            client = _norm_client(body.promoted_client or "")
+            membership.promoted_from = f"{member}|{client}" if member and client else ""
+        pins = _keep("pinned_tags", membership.pinned_tags)
+        if pins:
+            if len(pins) > budgets.META_MAX_KEYS:
+                raise budgets.BudgetPolicyError(422, f"a token may be pinned to at most {budgets.META_MAX_KEYS} tags")
+            pins = dict(budgets.validate_tag_pair(k, v) for k, v in pins.items())
+        membership.pinned_tags = pins or None
+        enterprise = await db.get(EnterpriseSSO, org_id)
+        token, key = await managed_keys.rotate_agent_key(
+            db, membership, user, actor_email=actor_email,
+            sso_org_id=org_id if enterprise is not None and enterprise.enforced else None,
+        )
+        await db.commit()
+    except budgets.BudgetPolicyError:
+        await db.rollback()
+        raise
+    except managed_keys.RotationConflict as exc:
+        await db.rollback()
+        raise teams.AgentConflict("another rotation already replaced this agent key") from exc
+    except IntegrityError as exc:
+        await db.rollback()
+        raise teams.AgentConflict("another request already created or rotated this agent") from exc
+    return IssuedAgentKey(org, user, membership, token, key.id)

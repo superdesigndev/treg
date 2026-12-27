@@ -1,7 +1,9 @@
 """Tool, project, and upstream deny policy shared by call, run, and resource surfaces."""
 
 from collections.abc import Iterable
-from urllib.parse import urlsplit
+from dataclasses import dataclass
+import re
+from urllib.parse import unquote, urlsplit
 
 from sqlalchemy import or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,12 +39,20 @@ def _tool_allowed(caller: Caller, tool_name: str) -> bool:
     return access is None or tool_name in access
 
 
-def _require_tool_access(caller: Caller, tool_name: str) -> None:
+def require_tool_access(caller: Caller, tool_name: str) -> None:
     """Gate any use of a tool (proxy call + both run tiers) on the member's tool ACL."""
     if not _tool_allowed(caller, tool_name):
         raise AccessPolicyError(
             f"you don't have access to the tool {tool_name!r} in this team — an admin can grant it "
             "(dashboard → Team, or `treg org access <you> --tools …`)")
+
+
+def require_end_user(caller: Caller) -> None:
+    """Whether the caller may act for the team's end users.
+
+    A pinned key may be handed to one customer's machine, so it cannot act for any end user."""
+    if caller.membership.pinned_tags:
+        raise AccessPolicyError("a key with pinned tags cannot act for end users; use a team key on your server")
 
 
 def _project_allowed(caller: Caller, tool: Tool) -> bool:
@@ -60,19 +70,25 @@ def _project_allowed(caller: Caller, tool: Tool) -> bool:
 
 def usable_tools(caller: Caller, tools) -> list[Tool]:
     """The team's tools this caller may use: what `/tools` lists and bare `treg` names."""
-    return [t for t in tools if _tool_usable(caller, t)]
+    return [t for t in tools if tool_usable(caller, t)]
 
 
-def _tool_usable(caller: Caller, tool: Tool) -> bool:
+async def usable_tools_of(db: AsyncSession, caller: Caller) -> list[Tool]:
+    """The caller's team's tools it may use, read: what `/tools` and MCP's `my_tools` list."""
+    rows = (await db.execute(select(Tool).where(Tool.org_id == caller.org_id))).scalars().all()
+    return usable_tools(caller, rows)
+
+
+def tool_usable(caller: Caller, tool: Tool) -> bool:
     """The two ACL axes compose as AND: the project scope AND the per-tool list must both allow it.
     `project_access=[X]` with `tool_access=NULL` therefore means "every tool in project X, including
     ones added later" — the composition that makes the coarse dial useful on its own."""
     return _tool_allowed(caller, tool.name) and _project_allowed(caller, tool)
 
 
-def _require_tool_use(caller: Caller, tool: Tool) -> None:
+def require_tool_use(caller: Caller, tool: Tool) -> None:
     """Gate any use of a tool (proxy call + both run tiers) on BOTH ACL axes."""
-    _require_tool_access(caller, tool.name)
+    require_tool_access(caller, tool.name)
     if not _project_allowed(caller, tool):
         raise AccessPolicyError(
             f"the tool {tool.name!r} belongs to a project you're not scoped to — an admin can grant it "
@@ -103,8 +119,37 @@ def method_overrides(
         part.strip().upper() for value in values for part in value.split(",") if part.strip()))
 
 
-def _deny_match(rules: list[DenyRule], host: str, path: str, method: str,
-                overrides: Iterable[str] = ()) -> DenyRule | None:
+def canonical_path(path: str) -> str:
+    """The path as an upstream may route it: every percent-escape decoded (twice-encoded ones
+    included), `\\` read as `/`, and a run of slashes read as one. Policy matches this spelling
+    so another spelling of the same route cannot dodge it; the request itself is relayed as sent."""
+    for _ in range(3):
+        decoded = unquote(path)
+        if decoded == path:
+            break
+        path = decoded
+    return re.sub(r"/{2,}", "/", path.replace("\\", "/")) or "/"
+
+
+def has_dot_segment(path: str) -> bool:
+    """Whether any spelling of `path` holds a `.` or `..` segment, which an upstream resolves to
+    another path than the one policy was checked against."""
+    return any(segment in (".", "..") for segment in canonical_path(path).split("/"))
+
+
+@dataclass(frozen=True)
+class DenyRuleView:
+    """A `DenyRule` as the call path reads it, kept apart from its session."""
+    user_id: int | None
+    project_id: int | None
+    host: str
+    path_prefix: str
+    method: str
+    note: str
+
+
+def deny_match(rules: Iterable[DenyRule | DenyRuleView], host: str, path: str, method: str,
+                overrides: Iterable[str] = ()) -> DenyRule | DenyRuleView | None:
     """The FIRST rule that matches — pure, so it unit-tests without a DB (like `localrun.check_deny`).
 
     An empty field on a rule means "any", so `{method: "DELETE"}` blocks every delete and
@@ -115,14 +160,14 @@ def _deny_match(rules: list[DenyRule], host: str, path: str, method: str,
     """
     host = host.lower()
     methods = {m.upper() for m in (method, *overrides)}
-    path = path or "/"
+    path = canonical_path(path or "/")
     for r in rules:
         if r.host and r.host.lower() != host:
             continue
         if r.method and r.method.upper() not in methods:
             continue
         if r.path_prefix:
-            p = (r.path_prefix if r.path_prefix.startswith("/") else "/" + r.path_prefix).rstrip("/")
+            p = canonical_path("/" + r.path_prefix).rstrip("/")
             # Anchored at a segment boundary: `/v1/charges` must NOT match `/v1/chargesX`.
             if not (path == p or path.startswith(p + "/")):
                 continue
@@ -130,12 +175,19 @@ def _deny_match(rules: list[DenyRule], host: str, path: str, method: str,
     return None
 
 
-async def _org_deny_rules(caller: Caller, db: AsyncSession) -> list[DenyRule]:
+async def org_deny_rules(caller: Caller, db: AsyncSession) -> list[DenyRule]:
     """This caller's applicable rules: the org-wide ones plus the ones aimed at them specifically."""
     return list((await db.execute(select(DenyRule).where(
         DenyRule.org_id == caller.org_id,
         or_(DenyRule.user_id.is_(None), DenyRule.user_id == caller.membership.user_id),
     ))).scalars().all())
+
+
+async def caller_deny_rules(caller: Caller, db: AsyncSession) -> tuple[DenyRuleView, ...]:
+    """`org_deny_rules`, detached from the session, for a caller's facts kept between calls."""
+    return tuple(DenyRuleView(user_id=r.user_id, project_id=r.project_id, host=r.host,
+                              path_prefix=r.path_prefix, method=r.method, note=r.note)
+                 for r in await org_deny_rules(caller, db))
 
 
 async def enforce_deny(
@@ -150,15 +202,20 @@ async def enforce_deny(
     `tool_project_id` = the project of the tool this call goes through (every enforcement point has
     resolved a Tool by then). A project-scoped rule (`project_id` set) fires only on that project's
     tools; an org-wide-tool call (`tool_project_id` None) is never caught by one."""
-    rules = [r for r in await _org_deny_rules(caller, db)
-             if r.project_id is None or r.project_id == tool_project_id]
+    check_deny(await org_deny_rules(caller, db), url, method, tool_project_id, overrides=overrides)
+
+
+def check_deny(rules: Iterable[DenyRule | DenyRuleView], url: str, method: str,
+               tool_project_id: int | None = None, *, overrides: tuple[str, ...] = ()) -> None:
+    """`enforce_deny` over rules already read."""
+    rules = [r for r in rules if r.project_id is None or r.project_id == tool_project_id]
     if not rules:
-        return  # the common path costs one indexed query and nothing else
+        return
     try:
         parts = urlsplit(url)
     except ValueError:
         return
-    rule = _deny_match(rules, parts.netloc, parts.path, method, overrides)
+    rule = deny_match(rules, parts.netloc, parts.path, method, overrides)
     if rule is None:
         return
     why = f" ({rule.note})" if rule.note else ""

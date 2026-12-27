@@ -1,13 +1,8 @@
-"""The tool hub use cases: publish a tool, find the version that serves an id.
-
-Phase 1 of the hub (`.arcterm` plan): a tool is validated and STORED here,
-nothing runs yet. The check run that turns `unchecked` into `live` arrives with the runner, so
-every row this phase writes stays `unchecked` and the call road answers 501 for it — the honest
-shape until the runner exists (CLAUDE.md: never document, or serve, what is not built).
-"""
+"""Publish Hub tools, check their examples and select the version to serve."""
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,6 +13,7 @@ from ...config import get_settings
 from ...domain.catalog import store as catalog_store
 from ...domain.hub import (ManifestError, fees_label, price_label, seeded_observed, stored_pricing, validate, validate_check,
                            validate_readme)
+from ...domain.identity.access import Caller
 from ...models import HubListing, HubTool, Org, Tool
 
 HUB_ID_MIN_PARTS = 2
@@ -183,7 +179,7 @@ async def publish(
     hub_ids = {
         tid for (tid,) in (await db.execute(select(HubTool.tool_id).distinct())).all()
     }
-    v = validate(manifest, catalog_ids=set(catalog_store.load().by_id), capabilities=set(catalog_store.load().capabilities),
+    v = validate(manifest, catalog_ids=catalog_store.load().by_id, capabilities=set(catalog_store.load().capabilities),
                  own_tools=own_tools, hub_ids=hub_ids)
     if v.kind == "script":
         if not isinstance(script, str) or not script.strip():
@@ -215,38 +211,28 @@ async def publish(
     return Published(tool_id=tool_id, version=version, status=row.status, kind=v.kind)
 
 
-async def run_check(db: AsyncSession, row: HubTool, *, maker_headers: dict[str, str], app: Any) -> dict[str, Any]:
-    """The check run: `check.json`'s sample inputs, run
-    ONCE for real as the maker over the real call road (`POST /call/<id>@<version>` in-process
-    with the maker's own identity headers), charged to the maker's balance at the normal step
-    prices, seller price not charged. Pass ⇒ `live`; fail ⇒ `failed`, with the reason on the row.
-    `app` is the running application (the router passes `request.app`), so this layer never
-    imports the HTTP entry point. Returns the verdict dict, also stored as `check_result`. Does not commit."""
-    import httpx
+# A check run's one call: `/call/<rest>` with `inputs` as its JSON body, as the maker, answered
+# with its status, body and headers.
+CheckCall = Callable[[str, dict[str, Any]], Awaitable[tuple[int, Any, dict[str, str]]]]
 
-    from ...application.hub import runner as hub_runner
 
-    headers = {k: v for k, v in maker_headers.items() if k.lower() in ("x-treg-token", "x-treg-org", "cookie")}
-    headers["X-Treg-Client"] = "hub-check"
-    headers[hub_runner.RUN_MAX_COST_HEADER] = "5.00"
+async def run_check(db: AsyncSession, row: HubTool, *, call: CheckCall) -> dict[str, Any]:
+    """The check run: `check.json`'s sample inputs, run ONCE for real as the maker over the real
+    call road (`call`, each case a `/call/<id>@<version>`), charged to the maker's balance at the
+    normal step prices, seller price not charged. Pass ⇒ `live`; fail ⇒ `failed`, with the reason
+    on the row. Returns the verdict dict, also stored as `check_result`. Does not commit."""
     try:
         from .health import verdict_from
         cases = row.check.get("cases") or [row.check]
         verdict: dict[str, Any] = {}
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://treg.internal",
-                                     headers=headers, timeout=200.0) as client:
-            for i, case in enumerate(cases):
-                r = await client.post(f"/call/{row.tool_id}@{row.version}", json=case.get("inputs", {}))
-                try:
-                    body = r.json()
-                except ValueError:
-                    body = {"text": r.text[:600]}
-                v = verdict_from(row, r.status_code, body, dict(r.headers), check=case)
-                if i == 0:
-                    verdict = v                   # the first case's run is the one the reviewer compares
-                if v["status"] != "passed":
-                    verdict = {**v, **({"case": i + 1} if len(cases) > 1 else {})}
-                    break
+        for i, case in enumerate(cases):
+            status, body, headers = await call(f"{row.tool_id}@{row.version}", case.get("inputs", {}))
+            v = verdict_from(row, status, body, headers, check=case)
+            if i == 0:
+                verdict = v                   # the first case's run is the one the reviewer compares
+            if v["status"] != "passed":
+                verdict = {**v, **({"case": i + 1} if len(cases) > 1 else {})}
+                break
         if verdict.get("status") == "passed" and len(cases) > 1:
             verdict["cases"] = len(cases)
         row.status = "live" if verdict["status"] == "passed" else "failed"
@@ -386,7 +372,7 @@ async def transient(db: AsyncSession, *, org: Org, maker_email: str,
     folder from the maker's machine. Version 0 marks it in every trace."""
     own_tools = {name for (name,) in (await db.execute(select(Tool.name).where(Tool.org_id == org.id))).all()}
     hub_ids = {tid for (tid,) in (await db.execute(select(HubTool.tool_id).distinct())).all()}
-    v = validate(manifest, catalog_ids=set(catalog_store.load().by_id), capabilities=set(catalog_store.load().capabilities), own_tools=own_tools, hub_ids=hub_ids)
+    v = validate(manifest, catalog_ids=catalog_store.load().by_id, capabilities=set(catalog_store.load().capabilities), own_tools=own_tools, hub_ids=hub_ids)
     if v.kind == "script" and not (isinstance(script, str) and script.strip()):
         raise ManifestError("script", "the manifest names run.js; send its contents as `script`")
     output_fields = (v.output["fields"] if v.kind == "script" else list(v.output))
@@ -426,9 +412,9 @@ async def set_price(db: AsyncSession, *, org_id: int, tool_id: str, price_usd: f
         # unlisted it (unlisting must not be a way round the review); check it now so the maker
         # hears a bad number at once, not from the reviewer.
         if row.kind == "script":
-            hub_manifest._money_micro("max_price_usd", price_usd, allow_zero=False)
+            hub_manifest.money_micro("max_price_usd", price_usd, allow_zero=False)
         else:
-            hub_manifest._validate_price(price_usd)
+            hub_manifest.validate_price(price_usd)
         lst.pending_pricing, lst.update_reason = {"price_usd": float(price_usd)}, ""
         db.add(lst)
         return row
@@ -438,12 +424,12 @@ async def set_price(db: AsyncSession, *, org_id: int, tool_id: str, price_usd: f
 async def _apply_price(db: AsyncSession, row: HubTool, price_usd: float) -> HubTool:
     from ...domain.hub import manifest as hub_manifest
     if row.kind == "script":
-        micro = hub_manifest._money_micro("max_price_usd", price_usd, allow_zero=False)
+        micro = hub_manifest.money_micro("max_price_usd", price_usd, allow_zero=False)
         row.manifest = {**{k: v for k, v in row.manifest.items() if k != "price_usd"},
                         "pricing": {"mode": "charge", "max_price_usd": micro / 1_000_000}}
         db.add(row)
         return row
-    micro = hub_manifest._validate_price(price_usd)
+    micro = hub_manifest.validate_price(price_usd)
     row.price_micro = micro
     row.manifest = {**row.manifest, "price_usd": micro / 1_000_000,
                     "pricing": {"mode": "per_call", "price_usd": micro / 1_000_000}}
@@ -836,3 +822,38 @@ async def own_tool_urls(db: AsyncSession, row: HubTool) -> list[dict[str, str]]:
         Tool.org_id == row.org_id, Tool.name.in_(names)))).all()
     return [{"name": n, "base_url": b} for n, b in rows]
 
+
+async def mine(db: AsyncSession, caller: Caller) -> list[dict]:
+    """Every version of the caller's team's tools, newest first, each with its derived health and
+    the tool's last-30-day numbers (runs by others, earned)."""
+    from datetime import timedelta
+    from sqlalchemy import func
+    from . import health as hub_health
+    from ...models import HubRun
+    from ...timeutil import utcnow_naive
+    rows = (await db.execute(
+        select(HubTool).where(HubTool.org_id == caller.org_id)
+        .order_by(HubTool.tool_id, HubTool.version.desc()))).scalars().all()
+    since = utcnow_naive() - timedelta(days=30)
+    stats = {tid: {"runs_30d": int(n), "earned_30d_micro": int(e or 0)} for tid, n, e in (await db.execute(
+        select(HubRun.tool_id, func.count(HubRun.id), func.coalesce(func.sum(HubRun.price_micro), 0))
+        .where(HubRun.maker_org_id == caller.org_id, HubRun.caller_org_id != caller.org_id,
+               HubRun.version > 0, HubRun.started_at >= since).group_by(HubRun.tool_id))).all()}
+    newest: dict[str, dict] = {}
+    for r in rows:
+        newest.setdefault(r.tool_id, r.manifest)
+    # The price range belongs to the version callers get (the newest live one), not to a version
+    # waiting for review.
+    serving: dict[str, dict] = {}
+    for r in rows:
+        if r.status == "live":
+            serving.setdefault(r.tool_id, r.manifest)
+    ranges = await price_ranges(db, serving)
+    listings = await listings_of(db, list(newest))
+    out = []
+    for r in rows:
+        h = await hub_health.health_of(db, r.tool_id, r.version, r.check_result)
+        out.append({**view(r, listings.get(r.tool_id)), "health": h.state, "fails_in_a_row": h.fails_in_a_row,
+                    "last_run_at": h.last_run_at, **with_range(r.manifest, ranges.get(r.tool_id)),
+                    **stats.get(r.tool_id, {"runs_30d": 0, "earned_30d_micro": 0})})
+    return out

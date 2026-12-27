@@ -134,7 +134,7 @@ def test_the_budget_reports_what_a_process_retains_while_idle():
 
     budget = db.connection_budget(workers=3)
     floor = sum(db.POOL_SPECS[name]["pool_size"] for name in ("api", "admin", "background")
-                if not (name == "background" and db._background_url))
+                if name not in db._pooler_urls)
     assert budget["retained_per_process"] == floor
     assert budget["retained_per_instance"] == floor * 3
     assert budget["retained_per_instance"] <= budget["per_instance"]

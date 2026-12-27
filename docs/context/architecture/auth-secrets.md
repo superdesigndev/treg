@@ -59,17 +59,27 @@ only as SHA-256 hashes plus a safe prefix. A signed identity key has no stored h
 
 - Authentication loads the key first and the live membership second, so disable and revoke take
   effect without touching role, access, cap or billing data. Revoke is permanent.
-- Rotation uses a conditional row update as its cross-process claim, then revokes the old row and
-  links it to one new row; a competing request gets 409 rather than a second replacement. Revoked
-  rows, key events and Activity snapshots stay for audit; none holds a complete secret.
-- The signed Default key rotates in place: its row carries `default_generation`, the token the
-  signed `kg` claim, so rotating invalidates only that team's Default key. Default keys cannot be
-  revoked (disable is the temporary stop, rotate the replacement). Their `scp=team` signed `org`
-  is authoritative, so a conflicting `X-Treg-Org` cannot redirect one team's key to another. Org-less
-  `scp=bootstrap` login tokens are seven-day onboarding credentials, not managed keys.
+- Rotation claims the exact state read. A concurrent disable that wins the update makes rotation
+  return 409. Hash-backed rotation revokes the old row and links it to one replacement. Only an
+  active Additional key can rotate. Admins can rotate a disabled Agent key through either route,
+  which records `rotated` on the old key and `enabled` on the active replacement.
+- A signed Default key carries its membership's `default_generation` as `kg`. New rows start at
+  a random positive 30-bit value, so each membership gets a fresh starting generation even if
+  the team reuses a slug. Rotation increments it in place. Older keys without `kg` match only
+  generation zero. `live_default_key` resolves the signed team by its current or previous slug
+  only, even for an all-digit slug. Authentication never creates a missing Default row.
+- On both account and team routes, `_membership_default` checks key state before
+  `live_default_key` compares generations. A disabled key returns 401 `disabled key` even
+  for an older generation. A missing membership or row, a revoked key or a stale generation
+  on an active key returns 401 `revoked key`. Neither refusal updates `last_used_at`.
+- Only the assigned person can rotate a Default key. Rotation preserves disablement and signs
+  nothing while disabled. The previous generation stays invalid after an admin or owner signs
+  in as a person and enables the key. Bootstrap and MCP OAuth bridge tokens cannot act for the account.
 - `last_used_at` is approximate. Authentication commits its read before `api_keys.touch()` schedules
-  a best-effort, windowed background update, so requests sharing a key never serialize on a row
-  write.
+  a best-effort background update. Rotation clears it atomically with the generation change.
+  Both the throttle and the update use the key id and generation captured at authentication,
+  including when a key rotates itself. `GET /auth/me` also records managed key use. Browser
+  sessions, bootstrap tokens and MCP OAuth bridge tokens leave last use untouched.
 - Every response returning a complete caller credential uses `Cache-Control: no-store`. Owners and
   admins manage other humans' keys except rotation, which only the assigned human may do; admins
   manage agent keys.
@@ -104,7 +114,8 @@ excluded from secret-evidence scrubbing.
 
 ## Encryption (`infra/credential_cipher.py`, `crypto.py`)
 
-Stored credentials (`Secret.value`, `PendingOAuth.client_secret`) go through `credential_cipher`.
+Stored credentials (`Secret.value`, `PendingOAuth.client_secret`, `TeamAccount.sealed_key`) go through
+`credential_cipher`.
 Without KMS settings it is Fernet with `TREG_SECRET_KEY`, as before; unset, an ephemeral key is used,
 so secrets do not survive a restart (`verify_db` refuses that on a real database). Caller tokens are
 stored only as SHA-256 hashes. Values are never returned to clients, with one exception below.
@@ -141,7 +152,8 @@ Fernet token and still opens locally, so the two formats coexist until every row
   (all of them without KMS) under the first key with a compare-and-set write. Demo
   seeds are not rotated; they stop opening once the old key is dropped.
   Without `TREG_SESSION_SECRET` the session signature falls back to the whole setting, so a
-  rotation signs everyone out; set a session secret first.
+  rotation signs everyone out; set a session secret first. Rotating the session secret also voids
+  every lifecycle email unsubscribe link already sent (`session.derived_key`).
 
 ## OAuth freshness (`domain/connections/refresh.py`)
 
@@ -160,14 +172,17 @@ passes in, and ends its read transaction before either.
 - The adapter updates both `access_token` and `token` so either `secret_field` stays fresh, stamps a
   fallback `expires_at` when the provider omits `expires_in` (else every call refreshes), and treats
   a naive ISO `expiry` as UTC.
+- **Early renewal.** Instagram renews only a token that still works, so an `ig_refresh_token` grant is
+  renewed 30 days before it expires. A failed early try keeps the stored token and waits an hour.
 - **Dialect snapshots.** The blob records the grant's `client_id_param` (TikTok reads `client_key`)
   and `token_endpoint_auth_method` (X and Pinterest demand HTTP Basic) at mint time, so a refresh
   months later speaks the dialect the grant was minted with. A legacy blob without the method tries
   body auth, then one Basic retry on a 4xx, and stamps whichever worked.
 - **treg's own apps.** The blob also snapshots `client_secret` and `token_uri`, and a team member can
   rewrite the blob, so neither is trusted for treg's apps: when the `Secret` row's provider is a
-  registry provider and the blob's `client_id` is the one this deployment configures for that
-  profile, `oauth_providers.platform_refresh_blob` substitutes the current env secret and the
+  registry provider and the blob's `client_id` is one this deployment configures for that
+  profile (its own pair or a `TREG_OAUTH_HOST_APPS` app), `oauth_providers.platform_refresh_blob`
+  substitutes that app's current env secret and the
   profile's own `token_uri`, without writing them back. Any other blob, including one that merely
   names treg's `client_id`, refreshes with only what it stores. Rotating a treg app secret is an env
   change plus a deploy on every service that refreshes.
@@ -176,14 +191,18 @@ passes in, and ends its read transaction before either.
 call whose user or Page token is not paired with `appsecret_proof` = HMAC-SHA256(app secret, token)
 (400, code 100). Profiles on that app declare `appsecret_proof=True` (`facebook`, `meta-ads`,
 Instagram's `facebook-page`), and `oauth_providers.appsecret_proof` computes one only when the
-token's blob names the `client_id` this deployment configures for that profile and the request goes
+token's blob names a `client_id` this deployment configures for that profile (including a
+`TREG_OAUTH_HOST_APPS` app, proved with that app's secret) and the request goes
 to the profile's own API or discovery host. Every request sending such a token carries it: the relay
 and health probe (`connection_appsecret_proof`, over the token the binding injects, so a Page call
 is proved with the Page token) and the picker, Page-token lookup and resource setup in
 `application/connect.py`. Token exchange and refresh send the app secret itself and need no proof. A
 team's own Meta app never gets one computed with treg's secret.
 
-**Connect flow.** `consent_url` defaults to `access_type=offline` + `prompt=consent` so a refresh
+**Connect flow.** A registry connect started on a `public_host_aliases` host that `TREG_OAUTH_HOST_APPS`
+maps uses that host's app (`oauth_providers.credentials(profile, host)`, host from
+`trusted_public_base`); the pending row keeps the chosen client, so the shared callback exchanges
+with it. `consent_url` defaults to `access_type=offline` + `prompt=consent` so a refresh
 token comes back; a provider's `auth_params` replaces those defaults entirely (LinkedIn, X, TikTok and
 Meta reject `access_type`). PKCE where required; TikTok's hex challenge (`pkce_loopback_hex`) applies
 only when `public_url` is localhost, because TikTok treats a localhost redirect as a desktop app.
@@ -239,7 +258,12 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
 - **Discovery** may walk a second listing (`discover_extra_path`): Meta's Business Manager owns
   assets on an agency member's behalf, so `/me/accounts` returns `[]` for Pages they manage daily.
   A failing extra listing reads as "no extra assets". YouTube's `quotaExceeded` maps to the stable
-  `youtube_quota_exceeded` code.
+  `youtube_quota_exceeded` code. Listings come one page at a time; a row's `discover_paging`
+  says how to ask for the next one, up to a page cap. `google` follows `nextPageToken` (Analytics,
+  Business Profile, Tag Manager); `graph` follows Meta's `paging.next` in the main listing, the
+  Business walk with its nested owned and client Pages, and the Page token lookup. A Graph link is
+  followed only on the discovery host, with the token it carries removed and the call signed again.
+  `discover_page_size` asks for a bigger page (`pageSize` or `limit`) where the API takes one.
 - **`platform_billed`** marks providers whose upstream bills the app owner per use, whoever's token
   made the call (X). Gated on `TREG_OAUTH_BILLED_PROVIDERS`; a registry connect is then metered
   through `_billed_marketplace` (`application/call/resolve.py`) on the platform reserve/settle path
@@ -250,6 +274,9 @@ Google Ads developer token, Meta App Review), which treg has already cleared. Ea
   since a registry connect's member is never the app owner. A BYO connect is never metered: the
   callback stamps `secret.provider` only in registry mode, and that attribution is the whole
   detection.
+- **End users.** A team's own customers can connect through the registry apps, and a call acts as
+  one of them with `X-Treg-End-User`; their connections carry `secret.end_user_id` and never serve
+  a team call. See [end-user-connections](end-user-connections.md).
 - **Connecting persists the provider's `base_url` and `host` on the team's tool.** Changing the
   registry's base URL affects new connections and direct catalog calls only; a host migration must
   find provider-created tools through their connection binding and leave manually registered tools
@@ -311,10 +338,16 @@ breaks, but nothing schedules it by default. Bump the version in all four places
 
 A provider's platform key is `TREG_PLATFORM_KEY_<PROVIDER>`; a paired half has its own setting.
 `TREG_PLATFORM_ACCOUNTS` adds labelled accounts behind a provider, and a malformed value refuses to
-start. Values live only in the process's settings (the environment, or the Secrets Manager secret
+start. It holds only credentials: which account serves which endpoint is the catalog row's
+`platform_account`. Values live only in the process's settings (the environment, or the Secrets Manager secret
 `TREG_AWS_SECRET_ID` names, see [deploy](../ops/deploy.md)): a binding names a setting and account label, never a
 value, and the async worker builds the same bindings as the call path, so keys never reach task
 records, logs or archive evidence ([proxy model](proxy-model.md)).
+
+A provider with `team_accounts` injects instead the calling team's own sub-account key, sealed in
+`TeamAccount` and held per call like any credential ([team accounts](team-accounts.md)). Both
+re-seal jobs (`reencrypt-credentials`, `rotate-fernet`) cover those keys too, through the table's
+own writer.
 
 ## Credential health (`health.py`)
 
@@ -362,9 +395,10 @@ member call cannot read someone else's key.
 
 A tool's `base_url` is checked against the internal-address block-list (including numeric IP
 encodings) at registration, and the proxy re-resolves the host at call time
-(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`), so DNS rebinding does not
-bypass it. The health probe and the OAuth token endpoint (refresh and code exchange) get the same
-resolve check before sending; a token answer without `access_token` is reported without its body,
+(`infra.upstream.ssrf.host_is_public_async`, off the event loop, gated by `proxy_ssrf_check`) and
+connects only to an address that lookup accepted (proxy-model.md "Call-time SSRF guard"), so DNS
+rebinding does not bypass it. The health probe and the OAuth token endpoint (refresh and code
+exchange) get the same resolve check before sending, on the same pinned client; a token answer without `access_token` is reported without its body,
 naming only a standard OAuth error code (`invalid_grant`) when the answer carries one.
 `routers.resources._require_public_base_url` also rejects a `base_url` pointing back at
 treg itself, so a team uses treg's tools by id instead of proxying treg through treg.

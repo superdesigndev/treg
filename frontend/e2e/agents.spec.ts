@@ -43,13 +43,14 @@ for (const action of ['create', 'rotate', 'keyAction'] as const) {
       await page.getByText('All tools', { exact: true }).first().click()
     }
 
-    const path = action === 'keyAction' ? `/orgs/${first.org_id}/api-keys/${old.api_key_id}/rotate` : `/orgs/${first.org_id}/agents`
+    const path = action !== 'create' ? `/orgs/${first.org_id}/api-keys/${old.api_key_id}/rotate` : `/orgs/${first.org_id}/agents`
     let release!: () => void, committed!: () => void, result: any, postCount = 0
     const gate = new Promise<void>(resolve => { release = resolve })
     const wrote = new Promise<void>(resolve => { committed = resolve })
     await page.route(`**${path}`, async route => {
       if (route.request().method() !== 'POST') return route.fallback()
       postCount++
+      if (action !== 'create') expect(route.request().postData()).toBeNull()
       const response = await route.fetch() // server commits before navigation; delay only delivery
       expect(response.ok()).toBe(true)
       result = await response.json()
@@ -93,3 +94,38 @@ for (const action of ['create', 'rotate', 'keyAction'] as const) {
     expect(postCount).toBe(1)
   })
 }
+
+test('Setup binds the key before confirmation and a conflict requires another confirmation', async ({ page }) => {
+  await signIn(page, 'setup-rotation')
+  const [team] = await (await page.request.get('/orgs')).json()
+  const api = '/orgs/' + team.org_id
+  const agent = await (await page.request.post(api + '/agents', {
+    headers: { 'X-Treg-Org': team.slug }, data: { name: 'setup-bot' },
+  })).json()
+  const rotate = api + '/api-keys/' + agent.api_key_id + '/rotate'
+  let posts = 0
+  await page.route('**' + rotate, async route => {
+    expect(route.request().postData()).toBeNull()
+    posts++
+    if (posts === 1) await route.fulfill({ status: 409, json: { detail: 'Key changed' } })
+    else await route.continue()
+  })
+  await page.goto('/app#orgs/members')
+  const setup = page.getByRole('row').filter({ hasText: 'setup-bot' }).getByRole('button', { name: 'Setup', exact: true })
+  await setup.click()
+  const quick = page.getByRole('button', { name: /Rotate & fill real token/ })
+  await quick.click()
+  const confirm = page.getByRole('dialog').getByRole('button', { name: 'Rotate token' })
+  await expect(confirm).toBeVisible()
+  expect(posts).toBe(0)
+  await confirm.click()
+  await expect(page.getByText(/Nothing changed. Key changed/)).toBeVisible()
+  await page.getByRole('button', { name: 'Dismiss', exact: true }).click()
+  await setup.click()
+  await quick.click()
+  await expect(confirm).toBeVisible()
+  expect(posts).toBe(1)
+  await confirm.click()
+  await expect(page.getByText(/Token for setup-bot/)).toBeVisible()
+  expect(posts).toBe(2)
+})

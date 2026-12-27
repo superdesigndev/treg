@@ -28,7 +28,7 @@ async def _publish(clients, gate, monkeypatch, *, limit=None, rate=None, pause_u
     return org_id, store
 
 
-@pytest.mark.parametrize("path", ["/call/", "/catalog/call/", "/table/"])
+@pytest.mark.parametrize("path", ["/call/", "/table/"])
 async def test_a_paused_org_is_refused_before_its_body_money_admission_or_provider(
     clients, platform_on, gate, monkeypatch, path,
 ):
@@ -45,7 +45,7 @@ async def test_a_paused_org_is_refused_before_its_body_money_admission_or_provid
 
 
 @pytest.mark.parametrize("path,limit", [
-    ("/call/", None), ("/call/", 3), ("/catalog/call/", 3), ("/table/", 3),
+    ("/call/", None), ("/call/", 3), ("/table/", 3),
 ])
 async def test_a_rate_limited_org_is_refused_before_its_body_money_or_provider(
     clients, platform_on, gate, monkeypatch, path, limit,
@@ -110,8 +110,8 @@ async def test_pause_applies_to_every_api_key_for_the_org(clients, platform_on, 
 @pytest.mark.parametrize("path,tool,args,refusal", [
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "rate"),
     ("/mcp/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "pause"),
-    ("/mcp/v2/", "catalog_call_read", {"endpoint_id": "tikhub.tiktok.video.comments"}, "rate"),
-    ("/mcp/v2/", "catalog_call_write", {"endpoint_id": "dataforseo.web.page.audit"}, "rate"),
+    ("/mcp/v2/", "call", {"endpoint_id": "tikhub.tiktok.video.comments"}, "rate"),
+    ("/mcp/v2/", "call", {"endpoint_id": "dataforseo.web.page.audit"}, "rate"),
     ("/mcp/", "call_media", {
         "endpoint_id": "fishaudio.tts.s2-1-pro", "body": {"text": "test"},
     }, "rate"),

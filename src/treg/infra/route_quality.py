@@ -12,6 +12,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 
+from ..domain.catalog import store as catalog_store
 from ..domain.catalog.routing import quality
 
 log = logging.getLogger("treg.route_quality")
@@ -50,7 +51,7 @@ class RouteQualityCache:
     async def _refresh(self, capability: str) -> quality.Snapshot | None:
         try:
             body = await self._fetch(capability)
-            value = quality.parse(json.loads(body)) if body else None
+            value = quality.parse(json.loads(body), catalog_store.load().id_of) if body else None
         except Exception as exc:  # noqa: BLE001 - no data is the safe answer; keys stay out of logs
             log.warning("event=route_quality_unavailable capability=%s error=%s", capability, type(exc).__name__)
             value = self._cache.get(capability, (0.0, None))[1]

@@ -1,0 +1,44 @@
+{
+  "account": {
+    "kind": "REDACTED",
+    "team_name": null,
+    "plan": "REDACTED",
+    "agent_trial": null
+  },
+  "credits": {
+    "balance": 100,
+    "get_more_url": "https://engine.tastelabs.com/app/billing"
+  },
+  "costs": {
+    "extract_website": 20,
+    "extract_brand_kit": 20,
+    "extract_brand_asset": 20,
+    "extract_photography": 20,
+    "search": 1,
+    "verify_brand_adherence": {
+      "fast": 10,
+      "full": 30
+    }
+  },
+  "last_30_days": {
+    "period_start": "2026-01-01",
+    "period_end": "2026-01-01",
+    "credits_spent": 100,
+    "runs": 100,
+    "by_tool": {
+      "search": {
+        "runs": 100,
+        "credits": 100
+      },
+      "extract_website": {
+        "runs": 100,
+        "credits": 100
+      },
+      "verify_brand_adherence": {
+        "runs": 100,
+        "credits": 100
+      }
+    },
+    "last_run_at": "2026-01-01T00:00:00Z"
+  }
+}

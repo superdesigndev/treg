@@ -1,8 +1,8 @@
 {
   "userId": "00000000-0000-0000-0000-000000000000",
   "credits": {
-    "used": 47,
-    "total": 500
+    "used": 100,
+    "total": 100
   },
   "capabilities": {
     "lists": false,

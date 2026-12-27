@@ -250,7 +250,6 @@ async def test_each_web_role_owns_diagnostics_without_analytics(trace, monkeypat
     monkeypatch.setattr(bootstrap.kv, "configured", lambda: False)
     monkeypatch.setattr(bootstrap.kv, "close", nothing)
     monkeypatch.setattr(bootstrap.adsconv, "enabled", lambda: False)
-    monkeypatch.setattr(bootstrap.archive, "worker_enabled", lambda: False)
     monkeypatch.setattr(bootstrap.archive, "prune_enabled", lambda: False)
     monkeypatch.setattr(bootstrap.find_index, "enabled", lambda: False)
     monkeypatch.setattr(bootstrap.httpx, "AsyncClient", lambda **kw: SimpleNamespace(aclose=nothing))

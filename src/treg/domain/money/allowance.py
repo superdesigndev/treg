@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import select
 
 from ...config import get_settings
+from ...infra import team_guard
 from ...infra.money_trace import mark_money, money_stage
 from ...models import CallCharge, Hold, LedgerEntry, Org, TagSpend
 from . import (
@@ -122,11 +123,9 @@ async def _lock_allowance(db: AsyncSession, org_id: int, *, keeps: bool = False)
     settle uses, and what makes two folds of one team run one after the other.
 
     `keeps` is for an operation that only updates the row (a fold, a refill): it asks for the
-    lock an update takes (NO KEY UPDATE), which the charge writer's key-share lock does not
-    conflict with. PostgreSQL lets a later sharer pass a waiting exclusive lock, so under a
-    steady stream of charge writes a fold asking for the full row lock would wait for a gap
-    between them, holding its connection. An operation that may delete the row asks for the
-    full lock and waits for the writes in progress."""
+    lock an update takes (NO KEY UPDATE). An operation that may delete the row asks for the full
+    lock and takes the hold guard first (`_guard_hold`). Neither waits for a charge writer,
+    which locks no hold row."""
     with money_stage(db, "lock_allowance"):
         return (await db.execute(
             select(Hold).where(Hold.id == allowance_id(org_id)).with_for_update(key_share=keeps)
@@ -217,21 +216,22 @@ async def _apply_charges(db: AsyncSession, org_id: int, hold: Hold | None, claim
         hold.amount_micro -= covered
     # The daily counter holds what settled today plus holds opened today, so the covered part
     # leaves it only when this hold was counted today.
-    counted = covered if hold is not None and hold.created_at >= _day_start() else 0
+    counted = covered if hold is not None and hold.created_at >= _day_start(folded_at) else 0
     if covered != consumed or consumed != counted:
-        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted)
+        await _add_balance(db, org_id, covered - consumed, spent_delta_micro=consumed - counted,
+                           at=folded_at)
     return Folded(len(charges), charged, consumed, orphaned)
 
 
 async def _lock_team(db: AsyncSession, org_id: int) -> bool:
     """Whether there is still a team to charge, holding it until this transaction ends. A fold
     may write no balance or block change and still write the team's settle entries and tag rows;
-    the share lock is what makes a deletion of the team wait for those rows (PostgreSQL's DELETE
-    conflicts with it) and then take them, or makes this fold wait for the deletion and find no
-    team. One lock per fold, not per row."""
+    the team's guard, held shared, is what makes a deletion of the team wait for those rows and
+    then take them, or makes this fold wait for the deletion and find no team. One lock per fold,
+    not per row, and none on the team row itself."""
     with money_stage(db, "lock_team"):
-        return (await db.execute(select(Org.id).where(Org.id == org_id)
-                                 .with_for_update(read=True, key_share=True))).first() is not None
+        await team_guard.share(db, org_id)
+        return await team_exists(db, org_id)
 
 
 async def team_exists(db: AsyncSession, org_id: int) -> bool:
@@ -246,19 +246,34 @@ def hold_created_at(epoch: int | None) -> datetime | None:
 
 
 async def holds_behind(db: AsyncSession, org_ids: Sequence[int]) -> dict[int, int]:
-    """The epoch of each team's allowance hold, for teams that have one, under a key-share lock
-    on the hold rows. For the transaction that queues charges: a close that deletes the hold
-    waits for it, so a charge found to have its own hold here is still applied to that hold,
-    and one found without it is known to owe the balance. A fold or a refill only updates the
-    row and neither waits for this lock nor is waited for: the epoch read here is the row's
-    creation instant, which no update changes."""
+    """The epoch of each team's allowance hold, for teams that have one, read under each team's
+    hold guard held shared. For the transaction that queues charges, as its first statement: a
+    close that deletes the hold takes the guard exclusive first (`_guard_hold`), so it waits for
+    this transaction and a charge found to have its own hold here is still applied to that hold,
+    or it has committed and one found without it is known to owe the balance.
+
+    No lock on the hold row: a fold or a refill only updates it, takes no guard, and neither
+    waits for this transaction nor is waited for. A row lock here, beside those updates, made
+    PostgreSQL write a MultiXact per charge write. The epoch read is the row's creation
+    instant, which no update changes."""
     if not org_ids:
         return {}
     with money_stage(db, "lock_allowance"):
+        for org_id in sorted(set(org_ids)):
+            await team_guard.share(db, org_id, guard=team_guard.HOLD_GUARD)
         rows = (await db.execute(
-            select(Hold).where(Hold.id.in_([allowance_id(org_id) for org_id in org_ids]))
-            .order_by(Hold.id).with_for_update(read=True, key_share=True))).scalars().all()
-    return {hold.org_id: _epoch(hold) for hold in rows}
+            select(Hold.org_id, Hold.created_at)
+            .where(Hold.id.in_([allowance_id(org_id) for org_id in org_ids])))).all()
+    return {row.org_id: _epoch_of(row.created_at) for row in rows}
+
+
+async def _guard_hold(db: AsyncSession, org_id: int) -> None:
+    """Wait for every charge write of the team in progress and keep new ones out until this
+    transaction ends: for an operation that may delete the team's allowance hold, before it
+    locks the hold row or claims a queued charge. A writer holding the guard waits on neither,
+    so it cannot be waiting for this transaction."""
+    with money_stage(db, "lock_allowance"):
+        await team_guard.exclusive(db, org_id, guard=team_guard.HOLD_GUARD)
 
 
 async def has_allowance(db: AsyncSession, org_id: int) -> bool:
@@ -404,6 +419,20 @@ async def credit_bound(db: AsyncSession, org_id: int) -> int:
     return max(0, int(bound or 0))
 
 
+async def unspent(db: AsyncSession, org_id: int) -> int:
+    """The team's money no call has spent yet: `credit_bound` plus its open call holds, in one
+    statement. A hold is money set aside, not money spent: its call may settle for less, or for
+    nothing. Not a balance to spend against: the holds are out of every other call's reach."""
+    from_hold, outright = _charge_parts(org_id)
+    queued = func.coalesce(select(func.sum(from_hold + outright)).where(
+        CallCharge.org_id == org_id).scalar_subquery(), 0)
+    held = func.coalesce(select(func.sum(Hold.amount_micro)).where(
+        Hold.org_id == org_id).scalar_subquery(), 0)
+    found = (await db.execute(
+        select(Org.balance_micro + held - queued).where(Org.id == org_id))).scalar()
+    return max(0, int(found or 0))
+
+
 async def committed_today(db: AsyncSession, org_id: int) -> int:
     """The most a team can turn out to have spent today from what is already committed: the
     number a daily cap is checked against. One statement.
@@ -537,7 +566,9 @@ async def refill_allowance_in_transaction(
     add += grow
     debited, counted = False, {}
     if hold is not None and add:
-        counted = _spent_today_values(add) if hold.created_at >= _day_start() else {}
+        debited_at = _now()
+        if hold.created_at >= _day_start(debited_at):
+            counted = _spent_today_values(add, debited_at)
         with money_stage(db, "reserve_balance"):
             debited = (await db.execute(
                 update(Org).where(Org.id == org_id, Org.balance_micro >= add)
@@ -551,11 +582,11 @@ async def refill_allowance_in_transaction(
         )).scalar() or 0)
     if debited and free < 0:
         # Undo the debit as it was made: the growth alone when that leaves the rest covered,
-        # all of it otherwise. The day's counter is taken back from the day the debit counted
-        # it on, whatever the clock says now: a midnight between the two must not open the new
-        # day below zero.
+        # all of it otherwise. The day's counter is taken back as of the debit's own
+        # instant, whatever the clock says now: a midnight between the two must not open the new
+        # day below zero, and a debit the counter left out has nothing to take back.
         back = grow if 0 < grow and free + grow >= 0 else add
-        uncounted = {"spent_today_micro": Org.spent_today_micro - back} if counted else {}
+        uncounted = _spent_today_values(-back, debited_at) if counted else {}
         with money_stage(db, "update_balance"):
             await db.execute(update(Org).where(Org.id == org_id).values(
                 balance_micro=Org.balance_micro + back, **uncounted))
@@ -613,6 +644,8 @@ async def close_allowance_in_transaction(
     way to stop new spending while calls already admitted finish against what is left.
     """
     mark_money(db, "close_allowance", org_id=org_id)
+    if release_micro is None:
+        await _guard_hold(db, org_id)
     hold = await _lock_allowance(db, org_id)
     if epoch is not None and hold is not None and _epoch(hold) != epoch:
         release_micro = 0
@@ -629,6 +662,7 @@ async def close_stale_allowance_in_transaction(
     the allowance can still be running.
     """
     mark_money(db, "close_allowance", org_id=org_id)
+    await _guard_hold(db, org_id)
     hold = await _lock_allowance(db, org_id)
     if hold is None or (hold.heartbeat_at or hold.created_at) >= stale_before:
         return None
@@ -706,13 +740,6 @@ async def queued_teams(db: AsyncSession, queued_before: datetime, *, limit: int 
     return [(row[0], row[1]) for row in rows]
 
 
-async def orgs_with_queued_charges(db: AsyncSession, queued_before: datetime, *,
-                                   limit: int = 500, shard: Shard | None = None) -> list[int]:
-    """The team numbers of `queued_teams`' first page."""
-    return [org_id for org_id, _ in await queued_teams(
-        db, queued_before, limit=limit, shard=shard)]
-
-
 async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
                  release_micro: int | None) -> Closed:
     folded = await _apply_charges(db, org_id, hold, await _claim_all_charges(db, org_id))
@@ -722,8 +749,9 @@ async def _close(db: AsyncSession, org_id: int, hold: Hold | None, reason: str,
         max(0, int(release_micro)), hold.amount_micro)
     if released:
         hold.amount_micro -= released
-        counted = -released if hold.created_at >= _day_start() else 0
-        await _add_balance(db, org_id, released, spent_delta_micro=counted)
+        released_at = _now()
+        counted = -released if hold.created_at >= _day_start(released_at) else 0
+        await _add_balance(db, org_id, released, spent_delta_micro=counted, at=released_at)
         await _entry(db, org_id=org_id, kind="release", amount_micro=released, call_id=hold.id,
                      meta={"allowance": True, "reason": reason, "hold_micro": hold.amount_micro})
     remaining = hold.amount_micro

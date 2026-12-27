@@ -7,9 +7,7 @@
     "next_cursor": "eyJwIjoiMjAyNi0xMS0xMyAwNjowMDowMCIsImsiOiI1NjU2NzA0OTA5MDQwNzgwMjI2IiwidiI6MiwidyI6IjIwMjYtMTEtMTQgMDA6MDk6MDAifQ",
     "next_delta_cursor": null,
     "credits_charged": 1,
-    "jobs_already_paid": 1,
-    "credits_remaining": 565,
-    "credits_allowance": 1000
+    "jobs_already_paid": 1
   },
   "data": [
     {

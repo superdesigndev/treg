@@ -20,7 +20,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from treg import crypto
-from treg.domain.identity import session as sess
+from treg.domain.identity import api_keys, session as sess
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
@@ -254,7 +254,9 @@ async def test_cli_social_callback_storage_failure_uses_the_browser_error_page(l
 
 
 async def test_no_session_no_token_is_401(gc):
-    assert (await gc.get("/auth/me")).status_code == 401
+    for headers in ({}, {"X-Treg-Token": "unknown"}, {"Cookie": f"treg_session={sess.make_session(1, ttl=-1)}"}):
+        refused = await gc.get("/auth/me", headers=headers)
+        assert refused.status_code == 401 and refused.json() == {"detail": "no session"}
     assert (await gc.get("/tools")).status_code == 401
 
 
@@ -298,14 +300,11 @@ async def test_browser_session_securely_exchanges_for_the_selected_default(gc):
     assert (await gc.get("/tools", headers={"X-Treg-Token": token})).status_code == 200
 
 
-async def test_session_superadmin_reaches_admin(gc):
+async def test_a_superadmin_users_session_and_token_never_reach_admin(gc):
     uid, _, _ = await _seed(email="root@x.dev", superadmin=True)
     gc.cookies.set("treg_session", sess.make_session(uid))
-    assert (await gc.get("/admin/stats")).status_code == 200
-    # a non-superadmin session is refused
-    uid2, _, _ = await _seed(email="plain@x.dev", superadmin=False)
-    gc.cookies.set("treg_session", sess.make_session(uid2))
-    assert (await gc.get("/admin/stats")).status_code == 403
+    assert (await gc.get("/admin/stats")).status_code == 401
+    assert (await gc.get("/admin/stats", headers={"X-Treg-Token": "tok-root@x.dev"})).status_code == 403
 
 
 async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
@@ -320,6 +319,7 @@ async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
     # Supplying a team header cannot turn this onboarding token into a team credential.
     ok = await clients.get("/tools", headers={"X-Treg-Token": tok, "X-Treg-Org": slug})
     assert ok.status_code == 403 and "temporary login token" in ok.json()["detail"]
+    assert "`treg login`" in ok.json()["detail"]
     exchange = await clients.get(
         "/auth/cli-token", headers={"X-Treg-Token": tok, "X-Treg-Org": slug},
     )
@@ -355,6 +355,32 @@ async def test_cli_token_bakes_the_active_org_and_works_as_a_BARE_bearer(clients
     )
 
 
+async def test_team_key_with_its_own_team_header_reads_the_team_by_slug_once(clients):
+    """A team-scoped key that also sends its own team as X-Treg-Org names one team twice; the
+    request resolves it with one read of the team row, not one per mention."""
+    from sqlalchemy import event
+
+    from treg.infra.db import _engine
+
+    slug = (await clients.get("/orgs")).json()[0]["slug"]
+    baked = (await clients.get("/auth/cli-token", headers={"X-Treg-Org": slug})).json()["token"]
+    slug_reads = []
+
+    def capture(conn, cursor, statement, parameters, context, executemany):
+        flat = " ".join(statement.split())
+        if " FROM org WHERE org.slug = " in flat:
+            slug_reads.append(flat)
+
+    engine = _engine.sync_engine
+    event.listen(engine, "before_cursor_execute", capture)
+    try:
+        ok = await clients.get("/tools", headers={"X-Treg-Token": baked, "X-Treg-Org": slug})
+    finally:
+        event.remove(engine, "before_cursor_execute", capture)
+    assert ok.status_code == 200, ok.text
+    assert len(slug_reads) == 1
+
+
 async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
     """GET /orgs must mark active the org baked into a team-pinned identity token — that flag is how
     `treg login --token` lands on the right team. Before this, no org was marked active for such a
@@ -369,14 +395,17 @@ async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
         s.add(second)
         await s.flush()
         s.add(Membership(user_id=u.id, org_id=first.id, role="owner", token_hash=crypto.hash_token("t1")))
-        s.add(Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2")))
+        membership = Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2"))
+        s.add(membership)
+        await s.flush()
+        default = await api_keys.ensure_default_key(s, membership, u)
         await s.commit()
         uid = u.id
-    pinned = sess.make_identity(uid, org="second-team")
+    pinned = sess.make_identity(uid, org="second-team", key_generation=default.default_generation)
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned})
     assert r.status_code == 200, r.text
     assert [o["slug"] for o in r.json() if o["active"]] == ["second-team"], r.json()
-    # X-Treg-Org still wins over the claim — the same precedence require_member applies
+    # An unscoped key can still select the active entry in the switcher.
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned, "X-Treg-Org": "first-team"})
     assert [o["slug"] for o in r.json() if o["active"]] == ["first-team"], r.json()
 
@@ -509,6 +538,21 @@ async def test_a_new_social_address_passes_the_check_with_credit(login, social_w
     assert finished.headers["location"] == "/app"
     assert balance == get_settings().promo_grant_micro > 0
     assert [f["response"] for f in social_widget["forms"]] == ["real-token"]
+
+
+async def test_oauth_signups_stamp_person_email_in_posthog(login, posthog_events):
+    provider, client = login
+    r = await _through_provider(client, provider)
+    assert r.status_code == 302
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    expected = _EMAILS[provider]
+    assert signups[0]["distinct_id"] == expected
+    props = signups[0]["properties"]
+    assert props["signup_method"] == provider
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": expected}
 
 
 @pytest.mark.parametrize("token,answer", [

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import time
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -246,6 +247,33 @@ def test_a_registry_without_views_gets_its_json_printed(tmp_path, go_bin, fake):
     assert fake.seen[-1].headers["x-treg-view"] == "1"
 
 
+@pytest.mark.parametrize(("argv", "words"), [(["catalog", "search", "--free"], ""),
+                                             (["catalog", "search", "google", "serp", "--free"], "google serp")],
+                         ids=["no words", "words"])
+def test_catalog_search_free_asks_for_the_filter(tmp_path, go_bin, fake, argv, words):
+    """`--free` is the Go CLI's own (the Python CLI has no filter): words optional, the filter
+    sent instead of the agent engine, and the registry's text printed as it came."""
+    envelope = {"data": {"results": []}, "text": "daily_free_only: true\n"}
+    fake.route("/catalog/search", Canned(200, {"X-Treg-View": "1"}, json.dumps(envelope).encode()))
+    go = run([str(go_bin), *argv], home=_home_dir(tmp_path, "go", fake.url))
+    assert go.code == 0 and go.text == "daily_free_only: true\n", go
+    sent = parse_qs(urlsplit(fake.seen[-1].path).query, keep_blank_values=True)
+    assert sent == {"q": [words], "limit": ["25"], "free": ["1"]}
+
+
+@pytest.mark.parametrize("words", [["tiktok", "comments", "--limit", "3"], ["--new"], [], ["x", "--sort", "old"], ["--help"]],
+                         ids=lambda words: " ".join(words) or "no words")
+@pytest.mark.parametrize("json_flag", [False, True], ids=["text", "json"])
+def test_search_is_catalog_search(tmp_path, live, team, go_bin, words, json_flag):
+    home = tmp_path / "go"
+    write_config(home, base_url=live.url, **_signed_in(team))
+    flag = ["--json"] if json_flag else []
+    full, short = (run([str(go_bin), *flag, *command, *words], home=home, env=NO_PROXY)
+                   for command in (["catalog", "search"], ["search"]))
+    assert (short.code, short.out) == (full.code, full.out)
+    assert short.err.replace("treg search --help", "treg catalog --help") == full.err
+
+
 # ---- balance and feedback ----------------------------------------------------------------------
 
 @pytest.mark.parametrize("argv", [["balance"], ["balance", "--limit", "1"], ["--json", "balance"]], ids=" ".join)
@@ -276,3 +304,17 @@ def test_feedback_get(tmp_path, live, team, go_bin):
     assert same_stdout(py, go) and py.code == go.code == 1
     py, go = _pair(tmp_path, live.url, go_bin, ["feedback", "get", "abc"], config=_signed_in(team))
     assert py.code == go.code == 2
+
+
+@pytest.mark.parametrize("mode", ["text", "json"])
+def test_catalog_search_identifies_the_output_it_prints(tmp_path, go_bin, fake, mode):
+    envelope = {"data": {"results": []}, "text": "no results\n"}
+    fake.route("/catalog/search", Canned(200, {"X-Treg-View": "1"}, json.dumps(envelope).encode()))
+    flags = ["--json"] if mode == "json" else []
+    go = run([str(go_bin), *flags, "catalog", "search", "email"], home=_home_dir(tmp_path, "go", fake.url))
+    assert go.code == 0
+    assert fake.seen[-1].headers["x-treg-catalog-output"] == mode
+    if mode == "json":
+        assert json.loads(go.out) == envelope["data"]
+    else:
+        assert go.text == envelope["text"]

@@ -7,7 +7,7 @@ import time
 import httpx
 
 from ..config import get_settings
-from ..domain.connections.refresh import _DEFAULT_TOKEN_URI
+from ..domain.connections.refresh import DEFAULT_TOKEN_URI
 from .upstream.ssrf import url_host_is_public
 
 
@@ -23,6 +23,14 @@ def no_access_token_error(answer: object) -> ValueError:
     if code in _OAUTH_ERROR_CODES:
         return ValueError(f"token endpoint answer had no access_token: {code}")
     return ValueError("token endpoint answer had no access_token")
+
+
+def require_success(response: httpx.Response) -> None:
+    """`raise_for_status` with no URL in the error: some token endpoints take credentials in the query."""
+    try:
+        response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        raise ValueError(f"token endpoint answered {exc.response.status_code}") from None
 
 
 async def require_public_token_uri(url: str) -> None:
@@ -42,7 +50,7 @@ class HTTPXOAuthRefreshPort:
         # TikTok's token endpoint reads `client_key`; the blob records that at exchange time so a
         # refresh months later still speaks the dialect the grant was minted with.
         cid_param = blob.get("client_id_param") or "client_id"
-        token_uri = blob.get("token_uri", _DEFAULT_TOKEN_URI)
+        token_uri = blob.get("token_uri", DEFAULT_TOKEN_URI)
         grant_type = blob.get("refresh_grant_type") or "refresh_token"
         refresh_param = blob.get("refresh_token_param") or "refresh_token"
         include_client = blob.get("refresh_include_client", True)
@@ -72,7 +80,7 @@ class HTTPXOAuthRefreshPort:
             retry = await _post(basic=True)
             if retry.is_success:
                 resp, tried_basic = retry, True
-        resp.raise_for_status()
+        require_success(resp)
         tok = resp.json()
         access = tok.get("access_token")
         if not access:

@@ -1,0 +1,73 @@
+{
+  "id": "032f4c02-5cc3-4f42-921e-ab98f525e40a",
+  "media_types": [
+    "website"
+  ],
+  "returned_media_type": "website",
+  "granularity": null,
+  "depth": "fast",
+  "results": [
+    {
+      "media_type": "website",
+      "url": "https://depot.dev/",
+      "brand_name": "depot",
+      "identity_paragraph": "A developer-tool aesthetic that treats the terminal as its native habitat: deep mauve-black surfaces fade into soft radial glows, with a grass-green accent reserved for speed metrics and success states — performance made visible. The voice is technical, confident, and direct, leaning on code-centric demos and animated comparison bars rather than marketing warmth. Violet accents handle announcements and navigation hovers; noise-grain texture and frosted floating glass add atmospheric depth. Stric… [644 chars total]",
+      "match": "strong",
+      "reason": null,
+      "badge": null,
+      "tags": [
+        "Angular/Sharp",
+        "Authoritative",
+        "… 32 more item(s) truncated"
+      ],
+      "palette": {
+        "luminance": "dark",
+        "temperature": "cool",
+        "saturation": "saturated",
+        "themes": [],
+        "aesthetic_codes": [
+          "institutional"
+        ],
+        "effects": [
+          "gradient",
+          "translucent"
+        ],
+        "primary": [
+          "#04040B",
+          "#EEEEF0",
+          "… 1 more item(s) truncated"
+        ],
+        "secondary": [
+          "#46A758",
+          "#6E56CF",
+          "… 1 more item(s) truncated"
+        ]
+      },
+      "typography": {
+        "family_strategy": "single-typeface",
+        "hierarchy": "three-tier",
+        "character": [
+          "geometric"
+        ]
+      },
+      "screenshot_url": "https://example.com/signed-link",
+      "full_page_screenshot_url": "https://example.com/signed-link",
+      "id": "https://depot.dev/"
+    }
+  ],
+  "discovery": null,
+  "query_tags": {
+    "industry": [
+      "developer_tools"
+    ],
+    "page_type": [
+      "landing_page"
+    ],
+    "hue": [],
+    "aesthetic": [
+      "institutional"
+    ],
+    "style": "Cold/Dark"
+  },
+  "session_id": "REDACTED"
+}

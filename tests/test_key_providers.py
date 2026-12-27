@@ -47,6 +47,52 @@ async def test_octen_key_uses_unbilled_validation_probe(clients, monkeypatch):
     assert response.json()["health"] == "unknown"
 
 
+async def test_datalegion_key_uses_free_validate_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("POST", "/utility/validate")
+        assert json.loads(request.content) == {"full_name": "Jane Roe"}
+        if request.headers["api-key"] != "own-key":
+            return httpx.Response(401, json={"error": "unauthorized", "message": "Invalid API key."})
+        return httpx.Response(200, json={"valid": True, "errors": [], "warnings": []})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "datalegion", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "datalegion", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
+async def test_getxapi_key_uses_free_account_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/account/me")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"error": "Invalid API key"})
+        return httpx.Response(200, json={"credits_remaining": 1, "balance_total": 1})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "getxapi", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "getxapi", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
+async def test_typesafe_key_uses_free_models_probe(clients, monkeypatch):
+    def probe(request):
+        assert (request.method, request.url.path) == ("GET", "/v1/models")
+        if request.headers["authorization"] != "Bearer own-key":
+            return httpx.Response(401, json={"detail": {"error_type": "authentication_error"}})
+        return httpx.Response(200, json={"models": [{"name": "jev-latest"}]})
+
+    async with AsyncClient(transport=httpx.MockTransport(probe)) as upstream:
+        monkeypatch.setattr(app.state, "http", upstream)
+        bad = await clients.post("/connections/token", json={"provider": "typesafe", "token": "bad-key"})
+        assert bad.status_code == 422 and "rejected" in bad.text
+        good = await clients.post("/connections/token", json={"provider": "typesafe", "token": "own-key"})
+        assert good.status_code == 200, good.text
+
+
 async def test_adyntel_connect_collects_both_credentials_before_provisioning(clients, monkeypatch):
     def probe(request):
         assert request.method == "POST"
@@ -542,10 +588,8 @@ async def test_a_public_provider_this_server_has_not_enabled_says_so_and_offers_
 async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_not_served(
         clients, monkeypatch, fd_public):
     """"Not enabled" is said only when the provider is not allow-listed. Allow-listed, a row that is
-    not a verified free anonymous row, or a demo team, is refused for that reason instead."""
-    from types import SimpleNamespace
+    not a verified free anonymous row is refused for that reason instead."""
     from treg.application.call.access import _missing_access
-    from treg.application.call.resolve import _marketplace_no_credential
     from treg.config import get_settings
     monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
     monkeypatch.setattr(get_settings(), "platform_key_financialdatasets", "")
@@ -558,14 +602,20 @@ async def test_an_allow_listed_public_provider_names_the_real_reason_a_tool_is_n
 
     from treg.domain.catalog import store as catalog_store
     tickers = catalog_store.load().by_id["financialdatasets.prices.tickers"]
-    demo = SimpleNamespace(demo=False, slug="team", public_demo=True)
-    refused = _marketplace_no_credential("financialdatasets", tickers["id"], fd_public, tickers, demo)
-    assert "the public demo team does not call it" in refused.detail and "has not enabled" not in refused.detail
-    preview = _missing_access(tickers, fd_public, fd_public, (), "financialdatasets", org=demo)
-    assert "the public demo team does not call it" in preview["detail"], preview
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets",
-                                                org=demo)["detail"]
+    assert "has not enabled" in _missing_access(tickers, fd_public, fd_public, (), "financialdatasets")["detail"]
+
+
+async def test_a_row_treg_cannot_serve_says_why_where_it_asks_for_a_key(clients):
+    """`platform_blocked` is the reason treg's key cannot serve a row; the caller reads it in the
+    access preview and in the refusal, beside the way to connect a key."""
+    from treg.domain.catalog import store as catalog_store
+    ep_id = "lusha.contacts-signals"
+    reason = catalog_store.load().by_id[ep_id]["platform_blocked"]
+    access = await clients.get(f"/catalog/endpoints/{ep_id}/access")
+    assert f"treg's own key cannot serve it: {reason}" in access.json()["detail"], access.json()
+    r = await clients.post(f"/call/{ep_id}", json={"ids": ["1"]})
+    assert r.status_code == 404 and reason in r.json()["detail"], r.text
 
 
 async def test_a_routed_tool_with_a_keyless_child_is_quoted_and_listed_as_needing_no_key(clients, monkeypatch, fd_public):
@@ -687,35 +737,11 @@ def test_a_public_provider_not_enabled_is_logged_as_treg_side(monkeypatch):
     from treg.domain.catalog import store as catalog_store
     monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
         P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "")
     ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
     monkeypatch.setitem(ep, "platform_auth", "anonymous")
     monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
-    assert exc.log_kind == "platform_key_missing", exc.log_kind
-
-
-def test_a_demo_teams_refusal_lists_no_keyless_alternative_it_cannot_call_and_logs_policy(monkeypatch):
-    """The public demo team is refused keyless tools: its refusal neither offers one as callable
-    nor blames a provider account it does not need."""
-    import dataclasses
-    from types import SimpleNamespace
-    from treg.application.call import resolve as R
-    from treg.config import get_settings
-    from treg.domain.catalog import store as catalog_store
-    monkeypatch.setitem(P.REGISTRY, "financialdatasets", dataclasses.replace(
-        P.REGISTRY["financialdatasets"], auth_kind="public"))
-    monkeypatch.setattr(get_settings(), "platform_providers", "financialdatasets")
-    demo = SimpleNamespace(public_demo=True, id=1)
-    ep = catalog_store.load().by_id["financialdatasets.prices.snapshot"]
-    monkeypatch.setitem(ep, "platform_auth", "anonymous")
-    monkeypatch.setitem(ep, "cost", {"type": "free", "value": 0, "currency": "USD", "unit": "call"})
-    exc = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
-    assert exc.log_kind == "admission_denied", exc.log_kind
-    assert "callable now, no key needed" not in str(exc.detail), exc.detail
-    # not enabled on this server: the message says so first, and the log names the same reason
     monkeypatch.setattr(get_settings(), "platform_providers", "")
-    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep, demo)
+    off = R._marketplace_no_credential("financialdatasets", ep["id"], P.REGISTRY["financialdatasets"], ep)
     assert "has not enabled" in str(off.detail) and off.log_kind == "platform_key_missing", (off.log_kind, off.detail)
 
 
@@ -731,27 +757,15 @@ async def test_connecting_a_public_provider_not_enabled_says_so(clients, monkeyp
     assert r.status_code == 422 and "call its catalog tools directly" in r.text
 
 
-@pytest.mark.parametrize("public_demo", [False, True])
-async def test_a_demo_teams_key_provider_refusal_offers_no_keyless_tool_it_is_refused(
-    clients, monkeypatch, public_demo,
-):
-    """Greenhouse and Ashby serve companies.jobs keyless, but not to a public demo team, so a
-    refusal for a missing Hirebase key must not offer them to one."""
+async def test_a_key_provider_refusal_offers_enabled_keyless_alternatives(clients, monkeypatch):
     from treg.config import get_settings
-    from treg.infra.db import session_maker
-    from treg.models import Org
 
     monkeypatch.setenv("TREG_PLATFORM_PROVIDERS", "greenhouse,ashby")
     get_settings.cache_clear()
-    async with session_maker() as db:
-        org = await db.get(Org, (await clients.get("/orgs")).json()[0]["org_id"])
-        org.public_demo = public_demo
-        await db.commit()
     r = await clients.get("/call/hirebase.companies.jobs?company_slug=stripe")
     get_settings.cache_clear()
     assert r.status_code == 404 and "no hirebase credential" in r.text, r.text
-    offered = "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"]
-    assert offered is not public_demo, r.text
+    assert "greenhouse.companies.jobs  free  (callable now, no key needed)" in r.json()["detail"], r.text
 
 
 async def test_a_paused_public_provider_s_key_paste_says_it_is_paused(clients, monkeypatch):
@@ -772,15 +786,16 @@ async def test_the_routed_access_preview_tries_each_child_s_own_test_identity(mo
     sample = {"ats": "board-system", "board": "acme"}
     route = {"id": "treg.x", "capability": "x.y", "routed_children": ["board.list"], "test_request": {"body": {}}}
 
-    async def fake_plan(ep, identity, caller, options):
+    async def fake_plan(ep, identity, caller, options, *, credentials=None):
         hit = identity == sample
         cand = SimpleNamespace(tier="anonymous", endpoint={"id": "board.list", "provider": "board"}, price_micro=0,
-                               variant=("ats", "board"), view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
+                               exhausted=False, variant=("ats", "board"),
+                               view=lambda: {"endpoint_id": "board.list", "tier": "anonymous"})
         return SimpleNamespace(candidates=[cand] if hit else [], dropped=[], variant=("ats", "board"))
     monkeypatch.setattr(A, "build_plan", fake_plan)
     catalog = SimpleNamespace(contracts={"x.y": SimpleNamespace(identity=[["ats", "board"]])},
                               adapters={"board.list": SimpleNamespace(test_identity=sample)})
-    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog)
+    out = await A._routed_access(route, SimpleNamespace(org_id=1, org=None), catalog, db=None, credentials=None)
     assert out["tier"] == "routed" and "board.list" in out["detail"], out
 
 
@@ -793,13 +808,15 @@ async def test_the_access_preview_finds_a_team_tool_on_a_row_s_own_host(clients)
     assert out["tier"] == "tool", out
 
 
-async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients):
+async def test_the_access_preview_keeps_a_provider_without_second_hosts_on_its_main_host(clients, monkeypatch):
     """A `host` on a provider that approves no second host does not move the call (resolve keeps it on
     the main host), so the preview must not move either: a tool on that host is not what serves it."""
+    monkeypatch.setitem(P.REGISTRY, "google-analytics",
+                        dataclasses.replace(P.REGISTRY["google-analytics"], catalog_targets=()))
     sid = (await clients.post("/secrets", json={"name": "ga-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "my-ga-admin", "base_url": "https://analyticsadmin.googleapis.com",
                                                "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/google-analytics.x.analyticsadmin-accountsummaries-list/access")).json()
+    out = (await clients.get("/catalog/endpoints/google-analytics.analyticsadmin-accountsummaries-list/access")).json()
     assert out["tier"] != "tool", out
 
 
@@ -807,10 +824,10 @@ async def test_the_access_preview_probes_a_second_host_row_at_that_host_s_own_ba
     """A row on another approved host is called at that host's base URL (its own path), so a team
     tool registered there must be what the preview finds."""
     from treg.domain.catalog import store as catalog_store
-    row = catalog_store.load().by_id["diffbot.x.extract-analyze"]
+    row = catalog_store.load().by_id["diffbot.extract-analyze"]
     base = P.REGISTRY["diffbot"].profile_for_catalog_host(row["host"]).base_url.rstrip("/")
     base += "/" + row["path"].lstrip("/").split("/")[0]  # a tool on the row's first path segment there
     sid = (await clients.post("/secrets", json={"name": "db-key", "value": "v"})).json()["id"]
     assert (await clients.post("/tools", json={"name": "our-db", "base_url": base, "secret_id": sid})).status_code == 200
-    out = (await clients.get("/catalog/endpoints/diffbot.x.extract-analyze/access")).json()
+    out = (await clients.get("/catalog/endpoints/diffbot.extract-analyze/access")).json()
     assert out["tier"] == "tool", (base, out)

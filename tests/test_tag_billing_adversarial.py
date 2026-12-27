@@ -25,7 +25,7 @@ from treg.routers import call as call_routes
 from treg.config import get_settings
 from treg.infra.db import session_maker
 from treg.domain.governance import budgets as budget_policy
-from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagSpend, User
+from treg.models import CreditBlock, Hold, LedgerEntry, Membership, Org, TagBudget, TagSpend, User
 
 
 EP = "tikhub.tiktok.video.comments"
@@ -91,7 +91,7 @@ async def test_attack_1_all_ingress_paths_reject_storage_key_delimiters(
     # before either TagSpend or the scoped idempotency key can receive them.
     for value in ("a，b", "a．b", "e\u0301"):
         with pytest.raises(budget_policy.BudgetPolicyError) as exc:
-            budget_policy._validate_tag_pair("customer", value)
+            budget_policy.validate_tag_pair("customer", value)
         assert exc.value.status_code == 422
 
     meta = call_routes._parse_call_meta(_request_with_meta("customer=safe_value"))
@@ -350,7 +350,7 @@ async def test_review_pin_bypass_matrix_never_attributes_a_different_value(
         successes += response.status_code == 200
     # Exercise a non-ASCII lookalike through the shared pin/header validator.
     with pytest.raises(budget_policy.BudgetPolicyError) as exc:
-        budget_policy._validate_tag_pair("customer", "cust_\u00c0")
+        budget_policy.validate_tag_pair("customer", "cust_\u00c0")
     assert exc.value.status_code == 422
     async with session_maker() as db:
         refused = (await db.execute(select(TagSpend).where(
@@ -367,13 +367,13 @@ async def test_review_distinct_memberships_never_share_idempotent_bodies(
     clients: AsyncClient, platform_on, monkeypatch,
 ):
     org_id = await _org_id(clients)
-    token_a = await _mint_membership(f"a-{uuid.uuid4().hex}@example.com", org_id)
-    token_b = await _mint_membership(f"b-{uuid.uuid4().hex}@example.com", org_id)
+    email_a, email_b = f"a-{uuid.uuid4().hex}@example.com", f"b-{uuid.uuid4().hex}@example.com"
+    token_a = await _mint_membership(email_a, org_id)
+    token_b = await _mint_membership(email_b, org_id)
 
     async def relay_by_token(request, upstream_url, tool, secrets, client, drop_params=None,
                              force_identity=False):
-        body = next(
-            value for name, value in request.raw_headers if name.lower() == b"x-treg-token")
+        body = next(value for name, value in request.raw_headers if name.lower() == b"x-member")
 
         async def stream():
             yield body
@@ -386,12 +386,14 @@ async def test_review_distinct_memberships_never_share_idempotent_bodies(
 
     monkeypatch.setattr(call_service, "relay", relay_by_token)
     common = {"X-Treg-Meta": "customer=same", "Idempotency-Key": "same-key"}
-    first_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_a})
-    first_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_b})
-    replay_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_a})
-    replay_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**common, "X-Treg-Token": token_b})
-    assert first_a.content == replay_a.content == token_a.encode()
-    assert first_b.content == replay_b.content == token_b.encode()
+    as_a = {**common, "X-Treg-Token": token_a, "X-Member": email_a}
+    as_b = {**common, "X-Treg-Token": token_b, "X-Member": email_b}
+    first_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers=as_a)
+    first_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers=as_b)
+    replay_a = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**as_a, "X-Member": "replayed"})
+    replay_b = await clients.get(f"/call/{EP}?aweme_id=idem", headers={**as_b, "X-Member": "replayed"})
+    assert first_a.content == replay_a.content == email_a.encode()
+    assert first_b.content == replay_b.content == email_b.encode()
     assert first_a.content != first_b.content
 
 
@@ -539,3 +541,39 @@ def test_review_local_proxy_keeps_meta_but_replaces_identity():
     assert grouped["x-treg-token"] == ["real-token"]
     assert grouped["x-treg-org"] == ["real-org"]
     assert grouped["x-custom"] == ["kept"]
+
+
+async def test_attack_5_two_first_calls_racing_to_register_a_tag_value_both_get_its_row(
+    clients: AsyncClient, monkeypatch: pytest.MonkeyPatch,
+):
+    org_id = await _org_id(clients)
+    async with session_maker() as winner:
+        first = await budget_policy.tag_budget(winner, org_id, "customer", "raced", create=True)
+        assert first.created
+        await winner.commit()
+        winner_id = first.row.id
+
+    async with session_maker() as loser:
+        real_execute = loser.execute
+        missed = False
+
+        async def miss_once(statement, *args, **kwargs):
+            nonlocal missed
+            result = await real_execute(statement, *args, **kwargs)
+            if not missed:
+                missed = True  # the loser looked before the winner committed
+                return type("Empty", (), {"scalar_one_or_none": lambda self: None})()
+            return result
+
+        monkeypatch.setattr(loser, "execute", miss_once)
+        second = await budget_policy.tag_budget(loser, org_id, "customer", "raced", create=True)
+        assert missed
+        assert not second.created
+        assert second.row.id == winner_id
+        await loser.commit()
+
+    async with session_maker() as db:
+        rows = (await db.execute(select(TagBudget).where(
+            TagBudget.org_id == org_id, TagBudget.dim == "customer",
+            TagBudget.val == "raced"))).scalars().all()
+        assert [row.id for row in rows] == [winner_id]

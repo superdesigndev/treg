@@ -600,13 +600,15 @@ async def _test_request(clients: AsyncClient, endpoint: str, *, headers=None, **
 async def test_a_providers_own_account_answer_on_tregs_key_is_the_typed_refusal(
         clients: AsyncClient, monkeypatch, endpoint, out, mistake):
     """On treg's key the provider's answer for treg's account (empty, unpaid, deactivated) is the
-    typed 503, uncharged, and a strike; the caller's own mistake is relayed as sent, no strike."""
+    typed 503, uncharged, and a strike; the caller's own mistake is relayed without a strike."""
     provider = endpoint.split(".")[0]
     _on_tregs_key(monkeypatch, provider)
     try:
         monkeypatch.setattr(call_service, "relay", _fake_relay(*mistake))
         r = await _test_request(clients, endpoint)
-        assert (r.status_code, r.content) == mistake, r.text
+        status, sent = mistake
+        shown = sent.replace(b'"cost":0,', b"") if provider == "dataforseo" else sent
+        assert (r.status_code, r.content) == (status, shown), r.text
         assert await _lock(provider) is None
 
         monkeypatch.setattr(call_service, "relay", _fake_relay(*out))
@@ -622,7 +624,7 @@ async def test_a_providers_own_account_answer_on_tregs_key_is_the_typed_refusal(
 
 @pytest.mark.parametrize("endpoint, out, _mistake", _ACCOUNT_OUT)
 async def test_the_same_answer_on_a_teams_own_key_is_relayed_as_sent(
-        clients: AsyncClient, monkeypatch, endpoint, out, _mistake):
+        clients: AsyncClient, monkeypatch, endpoint, out, _mistake, no_own_key_fallback):
     """The team's own key wins over treg's, and its account is the team's business."""
     provider = endpoint.split(".")[0]
     _on_tregs_key(monkeypatch, provider)
