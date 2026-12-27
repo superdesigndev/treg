@@ -180,6 +180,7 @@ async def _with_webhook(client, email, url):
         await db.commit()
     return r
 
+
 _ads_seen: list[dict] = []
 _ads = FastAPI()
 
