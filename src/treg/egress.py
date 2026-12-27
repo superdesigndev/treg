@@ -72,7 +72,10 @@ def nft_ruleset(ips: list[str], user_uid: int) -> str:
     """Linux nftables: an output chain scoping the treg-run uid's egress to the allow-listed IPs on 443
     (+ DNS + loopback for local resolvers), dropping the rest via owner-match `skuid`. Generated here;
     verified on a Linux host (this module's tests cover the string shape only)."""
-    v4 = ", ".join(ip for ip in ips if ":" not in ip) or "127.0.0.1"
+    v4 = ", ".join(ip for ip in ips if ":" not in ip)
+    v6 = ", ".join(ip for ip in ips if ":" in ip)
+    allow = (f"    ip daddr {{ {v4} }} tcp dport 443 accept\n" if v4 else "") + \
+            (f"    ip6 daddr {{ {v6} }} tcp dport 443 accept\n" if v6 else "")
     return (
         "table inet treg_run_egress {\n"
         "  chain output {\n"
@@ -80,7 +83,7 @@ def nft_ruleset(ips: list[str], user_uid: int) -> str:
         f"    meta skuid != {user_uid} accept\n"          # only filter the treg-run uid
         "    oifname \"lo\" accept\n"                       # loopback (local DNS resolvers)
         "    udp dport 53 accept\n    tcp dport 53 accept\n"  # DNS
-        f"    ip daddr {{ {v4} }} tcp dport 443 accept\n"   # the allow-listed vendor/registry hosts
+        f"{allow}"                                          # the allow-listed vendor/registry hosts
         f"    meta skuid {user_uid} drop\n"                 # everything else from this uid: dropped
         "  }\n}\n"
     )
