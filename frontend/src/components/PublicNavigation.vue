@@ -9,7 +9,7 @@ export default { components: { BrandMark }, setup: useDashboard }
       <a class="brand" href="/"><BrandMark/>treg</a>
       <nav class="pubnav-links">
         <a href="/catalog" aria-current="page">Catalog</a>
-        <a href="/tutorial">Tutorial</a>
+        <a href="https://docs.treg.to">Docs</a>
         <a href="/docs">API</a>
         <a class="hidem" href="https://github.com/superdesigndev/treg" target="_blank" rel="noopener">GitHub ↗</a>
         <a @click="openSignin()">Sign in</a>
