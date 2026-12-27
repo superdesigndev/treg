@@ -3,7 +3,7 @@
     "status": "active",
     "start_date": "[redacted]",
     "expiraton_date": "[redacted]",
-    "units_limit": 0,
-    "units_left": 0
+    "units_limit": 100,
+    "units_left": 100
   }
 }

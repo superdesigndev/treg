@@ -19,6 +19,7 @@ from treg.domain.catalog import store as catalog_store
 from treg.infra.db import session_maker
 from treg.models import Hold, LedgerEntry, Secret, Tool
 
+from test_call_events import _flushed, events_on  # noqa: F401
 from test_marketplace_call import _balance, platform_on  # noqa: F401
 from test_route_verify_phone import FIND, _quickenrich, _tomba
 
@@ -98,6 +99,17 @@ async def test_no_number_of_this_person_is_a_miss(clients: AsyncClient, name_on,
     assert d["_treg"]["verification"]["verdict"] == "mismatch"
 
 
+@pytest.mark.parametrize("ceiling", ["0.08", "1"])
+async def test_a_rejected_national_number_stays_rejected_with_its_country_code(clients, name_on, monkeypatch, ceiling):
+    r, seen = await _ask(clients, monkeypatch, {
+        "quickenrich": [_quickenrich("(415) 555-0142", "FR")], "tomba": [_tomba("+14155550142")],
+        "trestle": [_trestle(False), (503, {})]},
+        **{"X-Treg-Route-Exclude": "dropleads", "X-Treg-Route-Max-Cost": ceiling})
+    assert r.json()["_treg"]["outcome"] == "miss" and r.json()["output"]["phone"] is None
+    assert r.json()["_treg"]["verification"]["verdict"] == "mismatch"
+    assert seen == ["quickenrich", "trestle", "tomba"]
+
+
 async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, monkeypatch):
     r, seen = await _ask(clients, monkeypatch, {
         "quickenrich": [_quickenrich("4155550142", "US")], "tomba": [_tomba("+14155550199")],
@@ -110,6 +122,19 @@ async def test_a_missing_name_is_looked_up_once(clients: AsyncClient, name_on, m
     async with session_maker() as db:
         settled = {e.call_id for e in (await db.execute(select(LedgerEntry))).scalars() if e.kind == "settle"}
     assert {f"{call_id}:n:r0", f"{call_id}:v", f"{call_id}:v2"} < settled
+
+
+async def test_the_name_lookup_event_is_a_child_of_the_find(clients: AsyncClient, name_on, events_on, monkeypatch):
+    r, _ = await _ask(clients, monkeypatch, {
+        "quickenrich": [_quickenrich("4155550142", "US")], "dropleads": [PERSON], "trestle": [_trestle(True)]}, body=URL)
+    call_id = r.headers["X-Treg-Call-Id"]
+    events = {e["call_ref"]: e for e in await _flushed(events_on)}
+    lookup, attempt = events[f"{call_id}:n"], events[f"{call_id}:n:r0"]
+    assert lookup["endpoint_id"] == "treg.people.enrich" and lookup["credential_tier"] == "routed"
+    assert lookup["parent_ref"] == call_id and lookup["step"] == "n"
+    assert lookup.get("waterfall_position") is None
+    assert attempt["parent_ref"] == f"{call_id}:n" and attempt["step"] == "r0"
+    assert [ref for ref, e in events.items() if e.get("parent_ref") is None] == [call_id], "the caller made one call"
 
 
 @pytest.mark.parametrize("person", [{"name": "Jon"}, {"name": "Jon S."}, {"first_name": "Mary Ann"}, {"last_name": "De La Cruz"},
@@ -223,6 +248,23 @@ async def test_a_number_outside_the_us_plan_is_not_checked(clients: AsyncClient,
     assert seen == ["quickenrich"] and d["output"]["phone"] == "+447540822872"
     assert d["_treg"]["verification"]["reason"] == "not_us_number"
     assert d["_treg"]["advice"] == catalog_store.load().contracts["people.phone.find"].check_name.skip_advice
+
+
+async def test_a_us_number_without_its_country_code_is_checked(clients: AsyncClient, name_on, monkeypatch):
+    """The provider's country is the employer's: a bare 10-digit number on the US plan is still a +1 number."""
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich("(415) 555-0142", "FR")],
+                                                "tomba": [_tomba("+14155550199")], "trestle": [_trestle(False), _trestle(True)]})
+    d = r.json()
+    assert seen == ["quickenrich", "trestle", "tomba", "trestle"]
+    first, _ = d["_treg"]["tried"]
+    assert first["outcome"] == "miss" and first["verification"]["verdict"] == "mismatch"
+    assert d["output"]["phone"] == "+14155550199" and d["_treg"]["verification"]["verdict"] == "match"
+
+
+@pytest.mark.parametrize("phone", ["07540822872", "1555550142"])
+async def test_a_national_number_off_the_us_plan_is_not_checked(clients: AsyncClient, name_on, monkeypatch, phone):
+    r, seen = await _ask(clients, monkeypatch, {"quickenrich": [_quickenrich(phone, "GB")]}, body=URL)
+    assert seen == ["quickenrich"] and r.json()["_treg"]["verification"]["reason"] == "not_us_number"
 
 
 async def test_no_verdict_keeps_the_hit(clients: AsyncClient, name_on, monkeypatch):

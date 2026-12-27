@@ -9,10 +9,11 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from decimal import Decimal
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import AliasChoices, Field, PositiveInt, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, PositiveInt, field_validator, model_validator
 from urllib.parse import urlsplit
 
 from pydantic_settings import AWSSecretsManagerSettingsSource, BaseSettings, SettingsConfigDict
@@ -31,6 +32,92 @@ PUBLIC_HOST_ALIASES: tuple[str, ...] = ("treg.superdesign.dev", "treg.to")
 # Deliberately one-way — only ever the pre-move name, never treg.to — so a browser that cached the
 # old→new 301 can never meet a new→old redirect and loop, even while a rollback is in effect.
 LEGACY_PUBLIC_HOSTS: tuple[str, ...] = ("treg.superdesign.dev",)
+
+
+HINT_TEXT_MAX = 400
+
+
+class HintCampaignHost(BaseModel):
+    """One host a campaign speaks to: the names it is recognized by and the words it is sent."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    match: tuple[str, ...] = Field(min_length=1)
+    texts: tuple[str, ...] = Field(min_length=1)
+
+    @field_validator("match")
+    @classmethod
+    def _names(cls, names: tuple[str, ...]) -> tuple[str, ...]:
+        names = tuple(name.strip().lower() for name in names)
+        if not all(names):
+            raise ValueError("a host match is never empty")
+        return names
+
+    @field_validator("texts")
+    @classmethod
+    def _header_safe(cls, texts: tuple[str, ...]) -> tuple[str, ...]:
+        texts = tuple(text.strip() for text in texts)
+        for text in texts:
+            if not text or len(text) > HINT_TEXT_MAX or not all(" " <= c <= "~" for c in text):
+                raise ValueError(f"a hint text is 1 to {HINT_TEXT_MAX} printable ASCII characters")
+        return texts
+
+
+class HintCampaign(BaseModel):
+    """A custom invitation (feedback.md, "Custom"): who is asked, on which calls, in which words."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9-]{0,39}$")
+    clients: tuple[str, ...] = ("mcp",)
+    hosts: dict[str, HintCampaignHost] = Field(min_length=1)
+    capabilities: tuple[str, ...] = ()
+    work: dict[str, tuple[str, ...]] = Field(default_factory=dict)
+    trigger: Literal["any", "repeat_capability", "repeat_weeks"]
+    team_rate: float = Field(ge=0, le=1)
+    orgs: tuple[int, ...] = ()
+    window_days: int = Field(default=30, ge=1, le=90)
+    require_answer: bool = False
+    exclude_agents: tuple[str, ...] = ()
+    audience: Literal["agent", "user"] = "agent"
+
+    @model_validator(mode="after")
+    def _repeat_facts(self) -> "HintCampaign":
+        texts = [t for host in self.hosts.values() for t in host.texts]
+        for trigger, facts in {"repeat_capability": ("{days}", "{last_day}"),
+                               "repeat_weeks": ("{weeks}", "{work}")}.items():
+            if self.trigger != trigger and any(fact in t for fact in facts for t in texts):
+                raise ValueError(f"{' and '.join(facts)} need trigger {trigger}")
+        return self
+
+    @model_validator(mode="after")
+    def _one_scope(self) -> "HintCampaign":
+        weekly = self.trigger == "repeat_weeks"
+        if bool(self.work) != weekly or bool(self.capabilities) == weekly:
+            raise ValueError("trigger repeat_weeks names its work, any other its capabilities")
+        return self
+
+    @field_validator("work")
+    @classmethod
+    def _work(cls, work: dict[str, tuple[str, ...]]) -> dict[str, tuple[str, ...]]:
+        for label, capabilities in work.items():
+            if not re.fullmatch(r"[A-Za-z][A-Za-z ]{0,39}", label) or not capabilities:
+                raise ValueError("a kind of work is a short plain name with at least one capability")
+        return {label: cls._capabilities(capabilities) for label, capabilities in work.items()}
+
+    @field_validator("exclude_agents")
+    @classmethod
+    def _agents(cls, agents: tuple[str, ...]) -> tuple[str, ...]:
+        agents = tuple(agent.strip().lower() for agent in agents)
+        if not all(agents):
+            raise ValueError("an excluded agent is never empty")
+        return agents
+
+    @field_validator("capabilities")
+    @classmethod
+    def _capabilities(cls, capabilities: tuple[str, ...]) -> tuple[str, ...]:
+        capabilities = tuple(c.strip().lower() for c in capabilities)
+        if not all(capabilities):
+            raise ValueError("a capability is never empty")
+        return capabilities
 
 
 PRIMARY_SLOT = "primary"
@@ -228,6 +315,8 @@ class Settings(BaseSettings):
     # The share of team-MCP credentials whose `call` tool shows `prior` (a review of the caller's
     # previous call, sent along with the next one). 0 = nobody, the tool as before.
     mcp_prior_review_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_rate: float = Field(default=0, ge=0, le=1)
+    mcp_email_deadline_s: float = Field(default=55.0, ge=1.0, le=60.0)
     # The mark invitation: after a call on one of these capabilities (an endpoint id equal to one,
     # or ending in `.<capability>`; empty = every catalog call), sampled at `mark_hint_rate` and
     # capped per team per hour. Each text is one A/B variant, `{call_id}` filled in, chosen per
@@ -236,6 +325,16 @@ class Settings(BaseSettings):
     mark_hint_capabilities: list[str] = Field(default_factory=list)
     mark_hint_per_hour: int = Field(default=3, ge=1)
     mark_hint_texts: list[str] = Field(default_factory=list)
+    # Custom invitations, a JSON list of `HintCampaign`; empty = none.
+    hint_campaigns: tuple[HintCampaign, ...] = ()
+
+    @field_validator("hint_campaigns")
+    @classmethod
+    def _unique_campaigns(cls, campaigns: tuple[HintCampaign, ...]) -> tuple[HintCampaign, ...]:
+        if len({c.id for c in campaigns}) != len(campaigns):
+            raise ValueError("hint campaign ids are unique")
+        return campaigns
+
     ranking_tiers: str = ""
     # The shared key-value store (Redis protocol). Empty = an in-process fallback; see infra/kv.py.
     kv_url: str = ""
@@ -294,7 +393,10 @@ class Settings(BaseSettings):
     suppression_refresh_s: float = Field(default=60.0, ge=5, le=600)
     suppression_max_age_s: float = Field(default=2700.0, ge=600, le=3600)
     suppression_request_max_bytes: int = Field(default=8_388_608, ge=1_048_576, le=33_554_432)
-    suppression_answer_mode: Literal["off", "rehearse", "observe"] = "off"
+    suppression_answer_mode: Literal["off", "rehearse", "observe", "enforce"] = "off"
+    suppression_answer_timeout_s: float = Field(default=10.0, ge=1, le=60)
+    suppression_answer_processes: int = Field(default=2, ge=1, le=8)
+    suppression_paid_refusals_per_hour: int = Field(default=20, ge=1, le=10_000)
     suppression_rehearse_percent: int = Field(default=1, ge=0, le=100)
 
     # Published route rules (docs/context/architecture/route-rules.md); off keeps the YAML order.
@@ -419,14 +521,16 @@ class Settings(BaseSettings):
     # Optional SQLite / PostgreSQL datasource for explicitly opted-in, lag-tolerant reads.
     # Empty keeps read_session_maker on the existing primary pool.
     read_database_url: str = ""
-    # The background pool's own route to `database_url`'s database: a transaction-pooling PgBouncer.
-    # Empty keeps it on `database_url`. SQLite has no pools and ignores it.
+    # The API and background pools' own routes to `database_url`'s database: a transaction-pooling
+    # PgBouncer. Empty keeps the pool on `database_url`. SQLite has no pools and ignores them.
+    api_database_url: str = ""
     background_database_url: str = ""
-    # Sent as `application_name` on every PostgreSQL connection, so `pg_stat_activity` and the
-    # server log can tell this process's queries from another service's. Empty = none sent.
+    # Sent as `application_name` on every PostgreSQL connection, followed by the pool or connection's
+    # name on a direct one, so `pg_stat_activity` and the server log can tell this process's queries
+    # from another service's. Empty = "treg".
     database_application_name: str = ""
 
-    @field_validator("database_url", "read_database_url", "background_database_url")
+    @field_validator("database_url", "read_database_url", "api_database_url", "background_database_url")
     @classmethod
     def _async_pg_driver(cls, v: str) -> str:
         # Some hosts inject a bare `postgres://`/`postgresql://` URL, but
@@ -458,10 +562,11 @@ class Settings(BaseSettings):
         return v
 
     @model_validator(mode="after")
-    def _background_database(self):
-        if (self.background_database_url and not self.database_url.startswith("sqlite")
-                and not self.background_database_url.startswith("postgresql+asyncpg://")):
-            raise ValueError("background_database_url must be a PostgreSQL URL")
+    def _pooler_databases(self):
+        for setting in ("api_database_url", "background_database_url"):
+            url = getattr(self, setting)
+            if url and not self.database_url.startswith("sqlite") and not url.startswith("postgresql+asyncpg://"):
+                raise ValueError(f"{setting} must be a PostgreSQL URL")
         return self
 
     # Pool sizing overrides, e.g. "admin.pool_size=4,background.pool_size=12". Empty = the defaults
@@ -469,6 +574,9 @@ class Settings(BaseSettings):
     # too small and real traffic gets 503s, too large and the bulkhead is decorative, and neither is
     # visible from a test. A wrong number must be a dashboard edit, not a deploy.
     db_pool_overrides: str = ""
+    # Seconds a direct primary pool keeps connections beyond its recent peak use before closing
+    # them (`infra.db.trim_idle_connections`). 0 keeps them open.
+    db_pool_idle_s: float = Field(default=15.0, ge=0)
 
     # `python -m treg upgrade` on PostgreSQL (docs/context/ops/deploy.md "PostgreSQL lock
     # queueing"). The lock wait stays above PostgreSQL's default `deadlock_timeout` (1 s): that is
@@ -553,6 +661,10 @@ class Settings(BaseSettings):
     # provider's own charge from (domain/catalog/reported_charge.py), after settlement and outcome;
     # a call sending X-Treg-Keep-Reported-Charge keeps it. The archive keeps the answer whole.
     strip_reported_charge: bool = False
+    # The share of its list price a provider's reported charge is, in (0, 1], by provider or by
+    # endpoint id (the id wins): a reported settle on treg's key bills the charge divided by it.
+    # A name not listed bills the charge as reported.
+    reported_charge_list_share: dict[str, Annotated[Decimal, Field(gt=0, le=1)]] = Field(default_factory=dict)
     # On, new ledger entry ids, credit block ids and call ids are RFC 9562 version 7 (time-ordered)
     # instead of version 4 (random), still 32 hex characters (ids.py). Rows written before keep
     # their ids; both kinds live in the same columns.
@@ -622,6 +734,8 @@ class Settings(BaseSettings):
     platform_key_tikhub: str = ""
     platform_key_dataforseo: str = ""
     platform_key_scrapecreators: str = ""
+    platform_key_virloai: str = ""  # Bearer virlo_tkn_ key; prepaid credits at $0.01, free balance on /v1/account/balance
+    platform_key_tastelabs: str = ""  # X-API-Key taste_ key; plan credits, free balance on /v2/account
     platform_key_brightdata: str = ""
     platform_key_justoneapi: str = ""
     platform_key_serpapi: str = ""
@@ -629,7 +743,6 @@ class Settings(BaseSettings):
     platform_key_seranking: str = ""
     platform_key_trykitt: str = ""  # x-api-key; credits.jobCredits reports USD
     platform_key_contactout: str = ""  # raw API token; injected into the token header
-    platform_key_contactout_hashed: str = ""  # raw API token; ContactOut's hashed emails, its own account
     platform_key_millionverifier: str = ""  # raw key; injected as ?api=…
     platform_key_orbisearch: str = ""  # X-API-Key; prepaid validation and enrichment credits
     platform_key_airscale: str = ""  # Bearer; monthly plan credits, charged per found contact, free POST /credits
@@ -696,6 +809,7 @@ class Settings(BaseSettings):
     platform_key_branddev: str = ""       # Bearer key
     platform_key_icypeas: str = ""        # raw key (Authorization, no Bearer)
     platform_key_leadsforge: str = ""     # Bearer key
+    platform_key_firmable: str = ""       # Bearer key
     platform_key_fiber_ai: str = ""       # Fiber AI key (x-api-key header, sk_live_…)
     platform_key_tomba: str = ""          # the API key (ta_…); X-Tomba-Key header
     platform_key_tomba_secret: str = ""   # the API secret (ts_…); X-Tomba-Secret — BOTH must be set
@@ -722,10 +836,16 @@ class Settings(BaseSettings):
     platform_key_search1api: str = ""  # Bearer; prepaid credits, free GET /usage balance check
     platform_key_octen: str = ""      # x-api-key; PAYG search and extraction usage settles per response
     platform_key_linkup: str = ""     # Bearer; prepaid USD balance, request-priced Search/Fetch/Research
+    platform_key_agentline: str = ""  # Bearer al_live_ main key; prepaid USD wallet paying for each team sub-account
+    # The secret AgentLine returned when its billing webhook was set to /team-accounts/agentline/events;
+    # empty: the route answers 404.
+    agentline_events_secret: str = ""
+    platform_key_computesdk: str = ""  # Bearer organization key; prepaid USD credit, free balance on /api/v1/billing/balance
     platform_key_parallel: str = ""   # x-api-key; USD balance, Search/Extract settle from usage SKUs
     platform_key_you: str = ""        # X-API-Key; prepaid USD balance across You.com web APIs
     platform_key_valyu: str = ""      # X-API-Key; subscription credits shared across Valyu APIs
     platform_key_serper: str = ""     # X-API-KEY; prepaid Google search credits, exact charge in response.credits
+    platform_key_searchapi: str = ""  # Bearer; monthly plan searches, one credit a call, free GET /me balance
     platform_key_bravesearch: str = ""  # X-Subscription-Token; prepaid Search requests
     platform_key_litescrape: str = ""  # Bearer; prepaid calls, free key status endpoint
     platform_key_localfalcon: str = ""  # Bearer; On-Demand subscription, $0.0032 per request (scan per grid point), no usage meter
@@ -735,6 +855,7 @@ class Settings(BaseSettings):
     platform_key_firecrawl: str = ""  # Bearer; Standard plan credits, priced at the public base-plan rate
     platform_key_scrapegraphai: str = ""  # SGAI-APIKEY; credit balance and bounded v2 web tools
     platform_key_spidercloud: str = ""   # Bearer; PAYG USD balance, only priced routes may use shared key
+    platform_key_theswarm: str = ""   # x-api-key; partner plan credits with overage at $0.10; network mapper needs partner permission
     platform_key_upspring: str = ""   # Bearer upk_…; credits with month-end overage, priced at the public Starter rate
     platform_key_perplexity: str = ""    # Bearer; prepaid USD credits, no documented balance API
     platform_key_cloro: str = ""      # Bearer key (sk_live_…); Hobby metered rate $0.0004/credit; settles from X-Credits-Charged
@@ -803,15 +924,16 @@ class Settings(BaseSettings):
     # How long one child of a routed call may take before the router moves on: this floor, or twice
     # the child's measured p95 when longer, never past call_timeout_s. 0 turns the bound off.
     route_child_timeout_s: float = Field(default=30.0, ge=0, le=600)
-    # The discovery EXPERIMENT (application.search_experiment): a relevance judge (TypeSafe's Jev)
-    # scores a widened lexical recall and the result is compared with the shipped ranker on
-    # behaviour — did the caller go on to `call` something from the page. `off` (default) leaves
-    # search exactly as it is. `shadow` computes and logs both pages, serves the baseline.
-    # `interleave` serves a team-draft merge of both pages to most callers and a pure page to two
-    # holdouts. `v2` serves the job-first answer (application.catalog_find, the engine behind
-    # /catalog/find) to most callers and the same two pure holdouts. Any value here is also the
-    # kill switch: a bad judge is one env change from off.
+    # The job-first answer for an agent's catalog search (application.catalog_search, the engine
+    # behind /catalog/find): `v2` serves it to every caller while a judge key is set; any other
+    # value serves the shipped ranker. It is also the kill switch: a bad judge is one env change
+    # from off.
     search_experiment: str = "off"
+    # The output experiments (application.output_experiments), as JSON:
+    # {"<factor>": {"arms": {"<arm>": <weight>, ...}, "salt": "<salt>", "enabled": true}}. Only the
+    # factors and arms the code names; weights sum to 100, salts differ. Empty runs none; a
+    # malformed value runs none and logs why.
+    output_experiments: str = ""
     # The shadow provider (application.shadow, `treg-worker shadow collect`): a candidate asked the
     # same question as served calls, after the fact and never on the request path, to measure how
     # often it answers and agrees. The JSON names the candidate's base URL and, per capability, an
@@ -836,26 +958,24 @@ class Settings(BaseSettings):
     shadow_timeout_s: float = 3.0
     # Pair rows older than this are deleted by each run.
     shadow_retention_days: int = 7
-    # Per-caller share (each) of the two pure arms in `interleave` and `v2` mode; the rest is
-    # interleaved, or served v2.
-    search_experiment_holdout_percent: int = 10
     # Judged searches one caller gets per hour in `v2` mode; past it the hour's searches answer
     # from the shipped ranker. A search is not metered, so this is the only bound on what an
     # agent in a loop can spend on the judge.
     search_judge_max_per_caller_hour: int = 300
-    # Stirs the caller→arm hash, so a rerun of the experiment re-deals the arms.
-    search_experiment_salt: str = ""
-    # Rows the judge sees per query (widened recall), and the probability cut that keeps a row on
-    # the judged page (`keep`) or puts it in its top bucket (`high`).
-    search_experiment_candidates: int = 30
+    # The probability cut that keeps a row on a judged page (`keep`) or puts it in its top bucket
+    # (`high`).
     search_judge_keep: float = 0.4
     search_judge_high: float = 0.7
-    # The judge itself. Empty key = the experiment cannot run and every mode behaves as `off`.
+    # The judge itself. Empty key = agent search serves the shipped ranker, whatever `search_experiment` says.
     typesafe_api_key: str = ""
     typesafe_model: str = "jev-latest"
     typesafe_url: str = "https://api.typesafe.ai/v1/systemone"
     # Past this the search answers from the baseline alone; the row records `judge_error=timeout`.
     typesafe_timeout_s: float = 2.5
+    # How long the shared store (`kv_url`) keeps one search judgement for every process (infra/judge.py).
+    # A new answer behind an unchanged model name shows only once the kept one expires. 0 turns the
+    # sharing off, leaving each process its own memory; so does no `kv_url`.
+    search_judge_shared_ttl_s: int = Field(default=86_400, ge=0, le=604_800)
     # Review judging (application.review_judge): reviews per Jev request, and how long one request may
     # take. It runs from a cron, so its wait is not a caller's.
     review_judge_batch: int = Field(default=25, ge=1, le=100)
@@ -990,6 +1110,14 @@ class Settings(BaseSettings):
     autotopup_default_per_hour: int = 5
     autotopup_max_attempts: int = 3
 
+    # One `request_cpu` line per web worker and minute: the event loop's CPU by kind of request
+    # (infra/request_cpu.py). It times every step of every task, so it is off until someone asks.
+    request_cpu_log: bool = False
+    # Sample the stacks of one web worker of the fleet, to say which code uses its event loop's CPU
+    # (infra/stack_sample.py): a UTC start time such as 2030-01-31T15:00:00Z. Empty is off. Needs `kv_url`.
+    stack_sample_at: str = ""
+    stack_sample_s: int = 3600   # how long; more than an hour is cut to one hour
+    stack_sample_hz: int = 50    # samples per second of CPU; more than 100 is cut to 100
     # Call-time SSRF guard on the proxy: resolve the upstream host and refuse an internal target. On by
     # default; the test suite disables it (its upstream is an in-process ASGI transport, not real DNS).
     proxy_ssrf_check: bool = True
@@ -1004,6 +1132,8 @@ class Settings(BaseSettings):
     archive_mode: str = "off"
     archive_body_write: Literal["db", "both", "r2"] = "db"
     archive_change_observation_enabled: bool = True
+    archive_change_observation_percent: float = Field(default=10.0, ge=0, le=100)
+    archive_body_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     archive_body_read_lookup: Literal["db", "r2-first"] = "db"
     archive_body_read_result: Literal["db", "r2-first"] = "db"
     archive_body_read_terminal: Literal["db", "r2-first"] = "db"
@@ -1026,6 +1156,9 @@ class Settings(BaseSettings):
     archive_r2_timeout_s: float = Field(default=10.0, gt=0, le=120)
     archive_r2_read_timeout_s: float = Field(default=2.0, gt=0, le=120)
     archive_r2_terminal_attempts: int = Field(default=3, ge=1, le=5)
+
+    # Private answer links are off at zero. Set 86400 for one day.
+    answer_copy_ttl_s: int = Field(default=0, ge=0)
 
     # Where `treg host` bodies go (application/media.py): "db" keeps them in the media row; "r2"
     # writes new uploads to the archive's bucket above (archive_object_store_*), and startup refuses
@@ -1094,6 +1227,40 @@ class Settings(BaseSettings):
     # A pending object is deleted only once recorded this long ago: longer than a recorder's
     # check-that-the-object-exists to commit window and its upload budget.
     archive_retention_object_grace_s: int = 900
+
+    # Call record retention (PostgreSQL, docs/context/architecture/data-model.md): a week partition
+    # of `callrecord` whose rows are all older than this many days is dropped. 0 keeps every week. Not
+    # available yet once `callrecord` is partitioned: the upkeep refuses it.
+    callrecord_retention_days: int = 0
+
+    # Old call records (docs/context/architecture/old-calls.md): calls made before UTC midnight
+    # `old_calls_after_days` days ago are read from a ClickHouse table with the columns of
+    # `callrecord`, through its HTTP interface. Empty = every call is read from this database.
+    old_calls_url: str = ""
+    old_calls_user: str = ""
+    old_calls_password: str = ""
+    old_calls_after_days: int = 0
+
+    @model_validator(mode="after")
+    def _old_calls_configuration(self):
+        if not self.old_calls_url:
+            if self.old_calls_after_days:
+                raise ValueError("old_calls_after_days needs old_calls_url")
+            return self
+        try:
+            url = urlsplit(self.old_calls_url)
+            valid = (url.scheme in {"http", "https"} and bool(url.hostname)
+                     and "@" not in url.netloc and not url.query)
+        except ValueError:
+            valid = False
+        if not valid:
+            raise ValueError("old_calls_url must be an http(s) address without a login or a query")
+        if self.old_calls_after_days < 1 or not self.old_calls_user:
+            raise ValueError("old_calls_url needs old_calls_user and old_calls_after_days of at least 1")
+        if 0 < self.callrecord_retention_days < self.old_calls_after_days:
+            raise ValueError("callrecord_retention_days drops calls that old_calls_after_days still "
+                             "reads from this database: keep at least as many days")
+        return self
 
     # The tool hub (docs/context/architecture/hub.md): tools a maker publishes, made of other tools.
     hub_enabled: bool = False
@@ -1198,6 +1365,10 @@ class Settings(BaseSettings):
     # `end_user_paused_providers`: comma-separated provider ids no team's end users may connect or be
     # called through, whatever the team's own list says. Teams' own connections are unaffected.
     end_user_paused_providers: str = ""
+    # A team created from now on starts with Managed Auth on and these providers allowed; a team
+    # that existed before keeps what it had. Empty: new teams start with it off.
+    end_user_default_providers: str = (
+        "google-search-console,google-analytics,google-tag-manager,google-business-profile")
     end_users_max_per_team: int = Field(default=10_000, ge=1)
     end_user_links_per_team_minute: int = Field(default=60, ge=1)
 
@@ -1287,10 +1458,11 @@ class Settings(BaseSettings):
             problems.append("one network kind: Tempo and Base both mainnet or both testnet")
         return problems
 
-    # Additive Claude directory MCP. Default OFF so deploying code cannot publish a new connector
-    # surface before its production Inspector and custom-connector gates have passed.
-    claude_connector_enabled: bool = False
     mcp_skills_enabled: bool = False
+
+    # The index of a public skill site (`https://<host>/skills/index.json`). Set, `catalog search`
+    # may name one of its skills, `catalog get <skill>` reads it, and `/catalog/skills` lists them.
+    public_skills_url: str = ""
 
     # Browser-only OAuth/MCP test harness. It handles real grants and therefore belongs on local
     # and staging deployments, not on the public product surface. Explicitly enable it where an
@@ -1382,13 +1554,15 @@ class Settings(BaseSettings):
     @property
     def posthog_page_host(self) -> str:
         return (self.posthog_browser_host or self.posthog_host).rstrip("/")
-    # The CLI release a registry tells older CLIs about (client_notice.py). PyPI publishing is separate
-    # from deploying, so the operator sets these after the release is on PyPI. Empty = no notice.
-    cli_latest_version: str = ""
+    # CLIs below it are told they are no longer supported (client_notice.py); older ones are told about
+    # cli_stable_version when it names a release. Empty = no such floor.
     cli_min_version: str = ""
     # The share of callers whose Python CLI is too old to print the notice header and who find a
     # `treg update` row at the end of their search results instead (client_notice.legacy_search_row).
     cli_legacy_search_notice_percent: int = Field(default=0, ge=0, le=100)
+    # The share of signed-in people on such a CLI whose first catalog search in seven days is refused
+    # with "run `treg update`" (application/legacy_cli.py). 0 = off.
+    cli_legacy_search_refusal_percent: int = Field(default=0, ge=0, le=100)
     # The binary CLI's release channels (application/cli_releases.py). `/cli/latest` answers the stable
     # channel with cli_stable_version and the beta channel with cli_beta_version; an empty one is
     # answered from the newest matching GitHub release of cli_release_repo. Archives are fetched from
@@ -1404,6 +1578,16 @@ class Settings(BaseSettings):
     cli_binary_install_percent: int = Field(default=0, ge=0, le=100)
     # The share of Python CLIs `/install.sh` moves to the binary when it runs over one (`treg update`).
     cli_binary_migrate_percent: int = Field(default=0, ge=0, le=100)
+    # The share of successful `call` commands `/cli/events` relays (docs/context/interface/cli-binary.md).
+    cli_call_event_sample_percent: float = Field(default=10.0, ge=0, le=100)
+    # `tool_called` events sent to PostHog in full per user and UTC day, and per session after each
+    # search; the rest are sent at this percent (docs/context/architecture/data-model.md, "Call sampling").
+    tool_called_full_limit: int = Field(default=100, ge=0)
+    tool_called_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of routine review and feedback `hint_attached` and rendered `mcp_hint_rendered` events sent.
+    hint_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
+    # The share of successful `mcp_balance_called` events sent; refusals and errors stay in full.
+    mcp_balance_event_sample_percent: float = Field(default=1.0, ge=0, le=100)
     # Call events (call_events.py, docs/context/architecture/call-events.md): one structured,
     # pseudonymous event per catalog call, POSTed in batches to an HTTP stream (a Cloudflare
     # Pipelines stream writing an Iceberg table). OFF unless the URL and the HMAC secret are both
@@ -1538,8 +1722,6 @@ class Settings(BaseSettings):
     linkedin_client_id: str = ""
     linkedin_client_secret: str = ""
 
-    slack_client_id: str = ""
-    slack_client_secret: str = ""
     x_client_id: str = ""
     x_client_secret: str = ""
     # TikTok issues a separate app (and separate key/secret) per sandbox, so a dev deployment
@@ -1821,6 +2003,10 @@ class Settings(BaseSettings):
         return frozenset(p.strip().lower() for p in self.end_user_paused_providers.split(",") if p.strip())
 
     @property
+    def end_user_default_list(self) -> list[str]:
+        return sorted({p.strip().lower() for p in self.end_user_default_providers.split(",") if p.strip()})
+
+    @property
     def oauth_review_pending_set(self) -> frozenset[str]:
         """Provider-registry review keys awaiting production access."""
         return frozenset(
@@ -1861,6 +2047,11 @@ class Settings(BaseSettings):
     # be a Resend-verified domain.
     resend_api_key: str = ""
     email_from: str = "treg <no-reply@treg.to>"
+    # The From, on another domain, of a sign-in code asked for again while the last one is unused: a
+    # block on `email_from`'s domain then cannot stop sign-in. Empty = `email_from` every time. The
+    # key is read only with a From; empty = `resend_api_key`, which must be allowed that domain.
+    otp_retry_from: str = ""
+    otp_retry_resend_api_key: str = ""
     # The owner email of `treg-worker billing autotopup-blocked` (application/autotopup_notice.py):
     # its own From, Reply-To and Resend key. An empty From sends no such email. Resend refuses a key
     # for a domain it is not allowed to send from, so a From outside treg.to needs its own key; the
@@ -1874,6 +2065,10 @@ class Settings(BaseSettings):
     lifecycle_email_from: str = ""
     lifecycle_email_reply_to: str = ""
     updates_resend_api_key: str = ""
+    # `treg-worker lifecycle balance-refused` sends only while this is true as well; its dry run always counts.
+    lifecycle_balance_refused_enabled: bool = False
+    # The dashboard banner for the same teams, apart from the email.
+    balance_refused_banner_enabled: bool = False
 
 
 @lru_cache

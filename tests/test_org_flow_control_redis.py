@@ -251,3 +251,19 @@ async def test_bad_publication_retains_concurrency_but_read_outage_allows(
         assert await store._client.zcard(slot.key) == 1
     finally:
         await slot.finish()
+
+
+async def test_route_rules_read_whole_up_to_their_own_cap(redis_store, monkeypatch):
+    store, org_id, key = redis_store
+    rules_key = f"treg:route-rules:test:{uuid4().hex}"
+    monkeypatch.setattr(kv, "ROUTE_RULES_KEY", rules_key)
+    try:
+        for size in (32769, 100_000, 262144):
+            await store._client.set(rules_key, "x" * size)
+            assert await store.read_route_rules() == "x" * size
+        await store._client.set(rules_key, "x" * 262145)
+        assert await store.read_route_rules() is kv.FlowControlReadFailure.INVALID
+        await store._client.set(key, "x" * 32769)
+        assert await store.read_org_flow_control(org_id) is kv.FlowControlReadFailure.INVALID
+    finally:
+        await store._client.delete(rules_key)

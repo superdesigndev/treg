@@ -7,7 +7,7 @@ import time
 import httpx
 
 from ..config import get_settings
-from ..domain.connections.refresh import _DEFAULT_TOKEN_URI
+from ..domain.connections.refresh import DEFAULT_TOKEN_URI
 from .upstream.ssrf import url_host_is_public
 
 
@@ -50,7 +50,7 @@ class HTTPXOAuthRefreshPort:
         # TikTok's token endpoint reads `client_key`; the blob records that at exchange time so a
         # refresh months later still speaks the dialect the grant was minted with.
         cid_param = blob.get("client_id_param") or "client_id"
-        token_uri = blob.get("token_uri", _DEFAULT_TOKEN_URI)
+        token_uri = blob.get("token_uri", DEFAULT_TOKEN_URI)
         grant_type = blob.get("refresh_grant_type") or "refresh_token"
         refresh_param = blob.get("refresh_token_param") or "refresh_token"
         include_client = blob.get("refresh_include_client", True)

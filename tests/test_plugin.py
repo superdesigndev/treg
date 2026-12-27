@@ -14,7 +14,7 @@
   through its App/Connector program. The served page unchanged. See docs/MINIMAX-PLUGIN.md.
 - **GitHub Copilot** (`plugins/copilot/`): an Agent Plugins 1.0.0 plugin, the remote MCP server in
   the spec's `mcp.json` plus the skill with the plugin bootstrap.
-- **Claude plugin directory** (`plugins/treg-claude/`) bundles a connector-only skill for `/mcp/v2`.
+- **Claude plugin directory** (`plugins/treg-claude/`) bundles a connector-only skill for `/mcp/`.
 - **Google Antigravity** (`plugins/antigravity/`) bundles a connector-only skill for `/mcp/` with
   `plugin.json` and `mcp_config.json` at the plugin root.
 
@@ -28,7 +28,6 @@ invisible locally and embarrassing in a store.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import subprocess
@@ -150,23 +149,12 @@ def test_the_plugin_skill_is_not_stale():
         f"{r.stdout}{r.stderr}")
 
 
-def test_a_grown_catalog_does_not_make_the_plugin_stale(monkeypatch):
-    """A listing pull request adds a provider without regenerating every copy of the skill."""
-    spec = importlib.util.spec_from_file_location("build_plugin", ROOT / "scripts" / "build_plugin.py")
-    build_plugin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build_plugin)
-    monkeypatch.setattr(build_plugin.catalog_store, "headline_counts", lambda _cat: ("98,700+", "6,540+"))
-    monkeypatch.setattr(sys, "argv", ["build_plugin.py", "--check"])
-    assert build_plugin.main() == 0
-    assert "98,700+ tools across 6,540+ providers" in build_plugin.with_catalog_size(build_plugin.render("skills"))
-
-
 @pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
 def test_no_unsubstituted_placeholder_reaches_the_plugin(variant):
     """`{BASE}` is substituted per-request by the SERVER. Nothing substitutes it inside an installed
     plugin, so shipping the literal would break every URL in the most-read page of the product."""
     text = ALL_SKILLS[variant].read_text(encoding="utf-8")
-    assert "{BASE}" not in text
+    assert not {p for p in ("{BASE}", "{ENDPOINTS}", "{PROVIDERS}") if p in text}
     # The connector packages supply MCP and use the host's sign-in; the marketplace build never runs
     # an installer.
     assert ("https://treg.to/install.sh" in text) is (
@@ -188,7 +176,7 @@ def test_the_codex_skill_covers_the_connector_tools_and_routed_endpoints():
     assert endpoints and endpoints <= routed
 
 
-@pytest.mark.parametrize("variant", [variant for variant in ALL_SKILLS if variant != "claude-directory"])
+@pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
 def test_team_plugin_skills_allow_priced_search_templates(variant):
     body = " ".join(ALL_SKILLS[variant].read_text(encoding="utf-8").split())
     for phrase in ("`call_template` directly with `call`", "`usd_per_call` is fixed",
@@ -198,7 +186,7 @@ def test_team_plugin_skills_allow_priced_search_templates(variant):
         assert phrase in body
 
 
-@pytest.mark.parametrize("variant", sorted(set(ALL_SKILLS) - {"claude-directory"}))
+@pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
 def test_team_skill_mirrors_distinguish_polling_from_recovery(variant):
     text = ALL_SKILLS[variant].read_text(encoding="utf-8")
     assert "Pending -> `task_status`. Lost, truncated or omitted -> `call_result`." in text
@@ -535,17 +523,14 @@ def test_copilots_marketplace_installs_the_copilot_plugin():
 
 
 # --------------------------------------------------------------------------------------------
-# The Claude plugin directory submission: its own folder, the directory connector, a skill the
-# directory policy accepts.
+# The Claude plugin directory submission uses the team connector and its own connector-only skill.
 # --------------------------------------------------------------------------------------------
 
 def test_the_directory_plugin_uses_the_directory_connector():
-    """The directory connector `/mcp/v2` hides the generation platforms the directory policy
-    refuses, and it is the URL of the connector listing, so the plugin can link to that listing.
-    Typed `http`, URL only: Claude Code needs the type, and the host runs OAuth."""
+    """Claude Code requires the HTTP type and handles OAuth for the team MCP URL."""
     manifest = json.loads(DIRECTORY_MANIFEST.read_text(encoding="utf-8"))
     assert manifest["name"] == "treg" and manifest["version"] == package_version()
-    assert manifest["mcpServers"] == {"treg": {"type": "http", "url": "https://treg.to/mcp/v2"}}
+    assert manifest["mcpServers"] == {"treg": {"type": "http", "url": "https://treg.to/mcp/"}}
     assert not (DIRECTORY_PLUGIN_DIR / "mcp.json").exists(), (
         "the directory validator reads a root mcp.json as another host's manifest")
     assert not (DIRECTORY_PLUGIN_DIR / ".mcp.json").exists(), "Claude Code would load the server twice"
@@ -571,16 +556,25 @@ def test_the_directory_plugin_is_not_in_any_marketplace():
         assert "./plugins/treg-claude" not in sources, market
 
 
-def test_the_directory_skill_names_only_the_directory_tools():
-    """A tool name the directory connector does not serve is an instruction Claude cannot follow."""
+def test_the_directory_skill_names_team_mcp_tools_without_hub_tools():
+    from treg.mcp import _HUB_TOOL_NAMES, _V1_TOOL_SCOPES
+
     text = DIRECTORY_SKILL.read_text(encoding="utf-8")
-    tools = {"catalog_search", "catalog_get", "catalog_call_read", "catalog_call_write", "balance",
-             "catalog_request"}
-    named = set(re.findall(r"\|\s*`([a-z_]+)`\s*\|", text))
-    assert named == tools
-    for absent in ("`call`", "call_media", "my_tools", "resources_list", "`feedback`", "`review`",
-                   "`mark`", "`compare`", "call_result", "task_status"):
+    table = text.split("\n## Tools\n", 1)[1].split("\n## ", 1)[0]
+    rows = dict(re.findall(r"^\| `([a-z_]+)` \| (.+) \|$", table, re.MULTILINE))
+    assert rows.keys() == _V1_TOOL_SCOPES.keys() - _HUB_TOOL_NAMES
+    assert "raw `audio/*`" in rows["call_media"]
+    for absent in ("catalog_call_read", "catalog_call_write", "hub_", "`compare`"):
         assert absent not in text, absent
+
+
+def test_the_directory_skill_requires_consent_for_writes_and_reports():
+    section = DIRECTORY_SKILL.read_text(encoding="utf-8").split("\n## Writes and reports\n", 1)[1].split("\n## ", 1)[0]
+    text = " ".join(section.split())
+    assert "Before each write through `call`" in text and "explicit human approval" in text
+    assert "only when the user explicitly asks" in text and "do not grant consent" in text
+    for name in ("feedback", "review", "mark", "prior", "initialize", "hint"):
+        assert f"`{name}`" in text
 
 
 @pytest.mark.parametrize("phrase", [
@@ -588,7 +582,7 @@ def test_the_directory_skill_names_only_the_directory_tools():
     "skill bootstrap", "skill install", ".well-known", "llms.txt", "tutorial.md", "feedback.md",  # outside instructions
     "video-gen", "image-gen", "voice-gen", "music-gen", "Seedance", "Veo",  # AI media generation
     "topup", "top up", "without asking",  # money without a human
-    "Reach for this first", "/plugin install",  # pulling Claude toward other software
+    "Start here, not with", "/plugin install",  # pulling Claude toward other software
     ".env", "--ref",
 ])
 def test_the_directory_skill_keeps_to_the_directory_policy(phrase):

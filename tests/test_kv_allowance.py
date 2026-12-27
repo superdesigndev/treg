@@ -27,7 +27,7 @@ real_redis = pytest.mark.skipif(
 
 
 @pytest.fixture
-async def counter():
+async def counter(redis_stall_proof):
     store = kv.RedisStore(os.environ['TREG_TEST_KV_URL'])
     org_id = time.time_ns() % 2_000_000_000
     try:
@@ -464,7 +464,7 @@ async def _counts(store, org_id):
 
 async def test_a_store_fault_reads_as_unavailable_and_takes_nothing(monkeypatch):
     faults = []
-    monkeypatch.setattr(kv, '_note_fault', faults.append)
+    monkeypatch.setattr(kv, '_note_fault', lambda exc, **context: faults.append(context))
 
     async def broken(*args):
         raise ConnectionError('down')
@@ -482,6 +482,10 @@ async def test_a_store_fault_reads_as_unavailable_and_takes_nothing(monkeypatch)
     assert await store.allowance_take_up_to(5, 7, 100) is None
     assert await store.allowance_freeze(5) is None
     assert len(faults) == 9
+    assert {fault['op'] for fault in faults} == {
+        '_allowance_eval', 'allowance_state', 'allowance_state_and_pace',
+    }
+    assert all(fault['timeout_s'] == kv._TIMEOUT_S for fault in faults)
 
 
 async def test_arguments_that_are_not_plain_amounts_never_reach_the_script():

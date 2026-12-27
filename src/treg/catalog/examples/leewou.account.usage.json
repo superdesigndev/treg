@@ -1,18 +1,18 @@
 {
   "charged": true,
-  "balance": 880,
-  "reserved": 0,
+  "balance": 100,
+  "reserved": 100,
   "plan": null,
   "grants": [
     {
-      "source": "free",
-      "credits": 1000,
-      "remaining": 880,
-      "expires_at": "2027-12-01T00:00:00.000Z"
+      "source": "PLAN",
+      "credits": 100,
+      "remaining": 100,
+      "expires_at": "2026-01-01T00:00:00Z"
     }
   ],
-  "period_start": "2026-12-01T00:00:00.000Z",
-  "period_end": "2027-01-01T00:00:00.000Z",
-  "requests": 23,
-  "billable_requests": 12
+  "period_start": "2026-01-01T00:00:00Z",
+  "period_end": "2026-01-01T00:00:00Z",
+  "requests": 100,
+  "billable_requests": 100
 }

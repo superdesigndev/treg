@@ -347,8 +347,8 @@ first, Monid second) when treg's direct account is out. It is a credential rung
 the aggregator's real price with no markup, disclosed through `X-Treg-Cost-Micro` and
 `X-Treg-Served-Via`.
 
-- **`OverflowRoute`**: one row per `(endpoint_id, aggregator)` with a derived `enabled` and
-  `disabled_reason`. Worker-owned; the call path reads it through `routes_view.py`.
+- **`OverflowRoute`**: one row per tool and aggregator, under the id the tool had when first synced
+  (a rename leaves it there), with a derived `enabled` and `disabled_reason`. Worker-owned; the call path reads it through `routes_view.py`.
   `overflow sync` and `overflow verify` are the only writers.
 - **`routes.py` `eligible`** holds every rule: platform-eligible, not an async job (its task would
   live on the aggregator's account, where neither the caller nor the settlement worker can poll it;

@@ -1,0 +1,84 @@
+{
+  "linkedin": "cliff-obrecht-79ba9920",
+  "country": "AU",
+  "name": "Cliff Obrecht",
+  "urn": "ACoAA-redacted",
+  "month_joined": 3,
+  "seniority": "Owner / Founder",
+  "headline": "Founder and COO at Canva. Come join us! lifeatcanva.com/jobs",
+  "id": "fp000002158223",
+  "experience": [
+    {
+      "company": "Canva",
+      "positions": [
+        {
+          "date_range": "Mar 2012 - Present",
+          "location": "Sydney, San Fransisco",
+          "position": "Co - Founder & COO"
+        }
+      ]
+    },
+    {
+      "company": "Fusion Books",
+      "positions": [
+        {
+          "date_range": "Jan 2008 - Jan 2013",
+          "location": "Surry Hills, Sydney",
+          "position": "Managing Director"
+        }
+      ]
+    }
+  ],
+  "department": "General Management",
+  "location": [
+    "Sydney, NSW"
+  ],
+  "social_media": {
+    "facebook": {
+      "handle": "cliff.obrecht"
+    },
+    "github": null,
+    "linkedin": {
+      "connections": null,
+      "followers": 54903,
+      "handle": "cliff-obrecht-79ba9920"
+    },
+    "pinterest": null,
+    "twitter": {
+      "handle": "cliffobrecht"
+    },
+    "youtube": null
+  },
+  "slug": "cliffc1515e77d807592",
+  "time_in_current_role": "Mar 2012 - Present",
+  "last_name": "Obrecht",
+  "phones": [
+    "+61 400 000 000",
+    "+61 400 000 000",
+    "+61 400 000 000"
+  ],
+  "emails": {
+    "work": "name@example.com"
+  },
+  "first_name": "Cliff",
+  "skills": [
+    "E-commerce",
+    "Online Advertising",
+    "… 13 more item(s) truncated"
+  ],
+  "position": "Co - Founder & COO",
+  "year_joined": 2012,
+  "current_company": {
+    "id": "f000000687155",
+    "industry": [
+      "Computer software",
+      "Design services (creative and digital)"
+    ],
+    "linkedin": "canva",
+    "logo": true,
+    "name": "Canva",
+    "size": "10,001+",
+    "website": "https://www.canva.com"
+  },
+  "secondary_position": []
+}

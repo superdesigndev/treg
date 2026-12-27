@@ -1,0 +1,74 @@
+provider: narev
+source:
+  docs: https://www.narev.ai/docs/pricing-api/reference/overview
+  openapi: https://api.narev.ai/openapi.json
+  curated: '2026-12-16'
+limits: "The public API allows 30 requests per minute without a key."
+pricing_url: https://www.narev.ai/docs/pricing-api/reference/authentication
+proposed_capabilities:
+  ai-models.pricing.search: "Search AI model prices across inference providers"
+  ai-models.model.list: "List AI models with context windows, modalities, and supported capabilities"
+  ai-models.provider.list: "List AI inference providers with API URLs, documentation, and data policies"
+defaults:
+  price: {value: '0', currency: USD, unit: call}
+  provenance: {source: docs, source_url: 'https://www.narev.ai/docs/pricing-api/reference/authentication', checked: '2026-12-16', confidence: documented}
+
+endpoints:
+  - id: narev.ai-models.pricing.search
+    verified: '2026-12-16'
+    added: '2026-12-21'
+    example_response: examples/narev.ai-models.pricing.search.json
+    capability: ai-models.pricing.search
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/prices/search
+    name: "Search AI model prices"
+    summary: "Find prices for a model across inference providers, including input, output, and cache rates."
+    note: "A row with null pricing has no published rate in this response."
+    input:
+      queryParams:
+        q: {type: string, required: false, example: deepseek, note: "Search text matched against model IDs."}
+        provider_id: {type: string, required: false, example: deepseek}
+        model_id: {type: string, required: false, example: deepseek-v4-pro}
+        sort_by: {type: string, required: false, enum: [model_id, provider_id], example: model_id}
+        order: {type: string, required: false, enum: [asc, desc], default: asc, example: asc}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        page_size: {type: integer, required: false, min: 1, default: 100, example: 10}
+    test_request: {queryParams: {model_id: deepseek-v4-pro, provider_id: deepseek, page_size: 1}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.narev.ai/docs/pricing-api/reference/v1/prices/search
+
+  - id: narev.ai-models.model.list
+    verified: '2026-12-16'
+    added: '2026-12-21'
+    example_response: examples/narev.ai-models.model.list.json
+    capability: ai-models.model.list
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/reference/models
+    name: "List AI models and capabilities"
+    summary: "List model IDs, provider IDs, context windows, input and output modalities, and supported capabilities."
+    input:
+      queryParams:
+        provider_id: {type: string, required: false, example: deepseek, note: "One provider ID or a comma-separated list."}
+        page: {type: integer, required: false, min: 1, default: 1, example: 1}
+        page_size: {type: integer, required: false, min: 1, default: 100, example: 10}
+    test_request: {queryParams: {provider_id: deepseek, page_size: 1}}
+    miss: {when: {path: response.data, op: empty}}
+    docs_url: https://www.narev.ai/docs/pricing-api/reference/v1/reference/models
+
+  - id: narev.ai-models.provider.list
+    verified: '2026-12-16'
+    added: '2026-12-21'
+    example_response: examples/narev.ai-models.provider.list.json
+    capability: ai-models.provider.list
+    platform_auth: anonymous
+    scope: any_account
+    method: GET
+    path: /v1/reference/providers
+    name: "List AI inference providers"
+    summary: "List inference providers with their IDs, API URLs, documentation, and data-policy flags."
+    test_request: {queryParams: {}}
+    docs_url: https://www.narev.ai/docs/pricing-api/reference/v1/reference/providers

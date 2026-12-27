@@ -14,6 +14,14 @@ export function parseTabHash(hash){ const m=/^#?(activity|orgs)(?:\/([a-z-]+))?(
   return { view:m[1], tab, key:/^\d+$/.test(key||'') ? key : '' };
 }
 
+export function recoveryTarget(path){
+  if(['/app#billing','/app#usage','/app#customers','/app#orgs','/app#activity'].includes(path)) return path;
+  const match=/^\/app#(orgs|activity)\/([a-z-]+)(\?key=\d+)?$/.exec(path);
+  if(!match || !Object.values(TAB_SLUGS[match[1]]).includes(match[2])) return null;
+  if(match[3] && match[2]!=='calls') return null;
+  return path;
+}
+
 export default {
 switchTo(o){ this.switchOrg(o); },
 // dropdown "Switch" button - just switch, stay where you are

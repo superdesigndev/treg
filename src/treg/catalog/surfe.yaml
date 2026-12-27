@@ -21,7 +21,6 @@ endpoints:
     terminal_example_response: examples/surfe.people.phone.find.result.json
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: POST
     path: /v2/people/enrich
@@ -64,7 +63,6 @@ endpoints:
     kind: utility
     domain: contacts
     capability: people.phone.find
-    platform: people
     scope: any_account
     method: GET
     path: /v2/people/enrich/{id}

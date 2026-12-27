@@ -1,0 +1,98 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "data_as_of": "2026-12-24",
+      "elapsed_ms": 8,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 0,
+      "partial": false,
+      "warnings": []
+    },
+    "recipe": "sam-tenders",
+    "usage": {
+      "boxes": [
+        "gate"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        }
+      ],
+      "units": 1
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AdzMIVznsQkfeET9ls4CQzPenyQ6vlyo5ewU7LAud-DLbIF0MDBdhkBmjutKHzsRoSTjsY1MGyZKcaRWt-xsKcgbmzCqKcbc0S9d0h8nKvMOi4V6uLXg9piHcxE17CNHaf1yWSkfEjrL1ChKOcp7t7b3AWiLQNu4gf4dgKY3NFC8CGZh6OggOFGwEdrXg1f3dj_2fA0L3fYOSPvQngXpOvtlHxyjfINQZM8CwgYhi46Tndf4h8S_744WsaG3asLmRB2eiDe7S85x-uVCQjnXcC1y0DFNmGDdXoUy_6pHFdf3rlnv5ez-E37HYHEQR_VjPYEaVe7NuHwVMw",
+  "request_id": "req_4aa81db56a603789",
+  "rows": [
+    {
+      "source_id": "0e12d06c6a504430a6c5f13d9118e748",
+      "source": "sam",
+      "title": "Hematology reagents and Preventive and Corrective maintenance services in support of Naval Hospital Naples, Italy",
+      "description": "This is a combined synopsis/solicitation for commercial services prepared in accordance with Federal Acquisition Regulation (FAR) Part 12, as implemented under the Revolutionary FAR Overhaul (RFO). This announcement constitutes the only solicitation. Only one offer is being requested and a separate written solicitation will not be issued. Solicitation HT940627QE020 is issued as a Request for Quotation (RFQ) for reagents and maintenance services on two government owned Sysmex XN-1000 Hematology a… [3207 chars total]",
+      "language": "en",
+      "buyer": "DEPT OF DEFENSE; DEFENSE HEALTH AGENCY (DHA); DEFENSE HEALTH AGENCY",
+      "country": "US",
+      "place": "Naples, ITA",
+      "status": "open",
+      "notice_type": "Combined Synopsis/Solicitation",
+      "published": "2026-12-23",
+      "deadline": "2026-12-28T12:00:00-05:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "325413"
+      ],
+      "category_scheme": "naics",
+      "category": null,
+      "procedure_id": "HT940627QE020",
+      "ted_id": null,
+      "url": "https://sam.gov/workspace/contract/opp/0e12d06c6a504430a6c5f13d9118e748/view"
+    },
+    {
+      "source_id": "102f9ab3adf9498a8b9ed8a9249596cf",
+      "source": "sam",
+      "title": "III Corps Command Maintenance Evaluation and Training",
+      "description": "SOURCES SOUGHT NOTICE THIS IS A Sources Sought Notice ONLY. The U.S. Government desires to procure on a small business set-aside basis, provided 2 or more qualified small businesses respond to this sources sought notice with information sufficient to support a set-aside. Be advised that the U.S. Government will not be able to set aside this requirement if 2 or more small businesses do not respond with information to support the set-aside. We encourage all small businesses, in all socioeconomic c… [4042 chars total]",
+      "language": "en",
+      "buyer": "DEPT OF DEFENSE; DEPT OF THE ARMY; 0418 AQ HQ CONTRACTING SUP",
+      "country": "US",
+      "place": "Fort Hood, TX",
+      "status": "open",
+      "notice_type": "Sources Sought",
+      "published": "2026-12-23",
+      "deadline": "2027-01-07T16:00:00-06:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "541614"
+      ],
+      "category_scheme": "naics",
+      "category": null,
+      "procedure_id": "W56ZLW-27-0003",
+      "ted_id": null,
+      "url": "https://sam.gov/workspace/contract/opp/102f9ab3adf9498a8b9ed8a9249596cf/view"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 10,
+  "tool": "sam-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

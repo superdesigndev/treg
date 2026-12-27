@@ -14,7 +14,7 @@ from starlette.requests import Request
 
 from tests.conftest import verified_identity
 from tests.test_mcp import _call_tool, mcp_session
-from tests.test_mcp_directory import _call_tool as _call_directory_tool, paired_mcp_session
+from tests.test_mcp_directory import _call_tool as _call_alias_tool, paired_mcp_session
 from treg import api, crypto, mcp, oauth_providers
 from treg.application.call.resolve import QueryValues, _resolve_call, resolve_marketplace_target
 from treg.application.call.types import ResolutionFailed
@@ -409,7 +409,7 @@ async def test_expired_non_refreshable_standard_oauth_tool_stays_unmarked(client
             _assert_own_key(row)
 
 
-async def test_oauth_scope_and_org_isolation_and_directory_search(clients):
+async def test_oauth_scope_and_org_isolation_via_alias(clients):
     user, org_id = await _org_and_user(clients)
     gsc = oauth_providers.REGISTRY[_GSC]
     await _add_connected_tool(org_id, name=_GSC, base_url=gsc.base_url, provider=_GSC)
@@ -421,14 +421,12 @@ async def test_oauth_scope_and_org_isolation_and_directory_search(clients):
         db.add(Membership(user_id=user.id, org_id=other_id, role="owner", token_hash=""))
         await db.commit()
 
-    def grant(team_id, scope, version="v1"):
+    def grant(team_id, scope):
         return mcp_oauth.make_access_token(
             user_id=user.id, org_id=team_id, token_version=user.token_version,
-            scope=scope, audience=mcp_oauth.mcp_resource_url(version),
+            scope=scope, audience=mcp_oauth.mcp_resource_url(),
         )
 
-    v2_tools = {tool.name: tool for tool in await mcp.directory_mcp.list_tools()}
-    assert "own_key" not in str(v2_tools["catalog_search"].output_schema)
     t = "treg:catalog treg:read"
     args = {"query": "google search console", "limit": 3}
     async with paired_mcp_session() as client:
@@ -438,8 +436,9 @@ async def test_oauth_scope_and_org_isolation_and_directory_search(clients):
         assert any(row.get("own_key") for row in legacy["results"])
         no_scope = await _call_tool(client, "catalog_search", args, grant(org_id, "treg:catalog treg:call"))
         other_team = await _call_tool(client, "catalog_search", args, grant(other_id, t))
-        directory = await _call_directory_tool(client, "catalog_search", args, grant(org_id, t, "v2"))
-    for out in (no_scope, other_team, directory):
+        alias = await _call_alias_tool(client, "catalog_search", args, grant(org_id, t))
+        assert any(row.get("own_key") for row in alias["results"])
+    for out in (no_scope, other_team):
         assert out["results"] and all("own_key" not in row for row in out["results"])
 
 

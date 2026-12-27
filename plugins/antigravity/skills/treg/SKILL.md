@@ -20,7 +20,7 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
 | `catalog_search` | find tools by the job you need done |
 | `catalog_get` | inspect a tool's inputs, price, observed reliability and other providers for the job |
 | `call` | use a catalog tool or one of your own tools from `my_tools` |
-| `call_media` | get native MCP audio from an audio-producing tool |
+| `call_media` | send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
 | `task_status` | poll an async task once by its submission's call ID |
 | `call_result` | read a past call's result by `call_id`, or list recent calls |
 | `balance` | check the team's prepaid balance and holds |
@@ -47,8 +47,9 @@ provider call, run `catalog_get` with `endpoint_id: "treg.web.search"`.
    price and recency. For your own tools, use `my_tools` and follow the provider's documentation.
 4. Use the call template to put URL parameters in `query` and the payload in `body` when both are
    needed. For a routed list, send `output.next_cursor` as `cursor` with the same body. A null cursor
-   ends pagination. Verify found email addresses with `X-Treg-Route-Verify: true` on the routed find,
-   or call `treg.people.email.verify` on the address. Count verification in the budget.
+   ends pagination. The routed email find with no suffix checks most addresses itself and needs no
+   `X-Treg-Route-Verify`. When an answer has no `valid` verdict in
+   `_treg.verification`, call `treg.people.email.verify` on the address. Count verification in the budget.
 5. Search for `video-gen`, `image-gen`, `voice-gen` or `music-gen` tools as needed.
    Pending -> `task_status`. Lost, truncated or omitted -> `call_result`.
    Follow `async_task.hint`. For a catalog poll, wait the indicated interval and pass the

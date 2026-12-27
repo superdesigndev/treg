@@ -20,7 +20,7 @@ from sqlmodel import select
 from treg.api import app
 from treg.application import signup
 from treg.config import get_settings
-from treg.domain.identity.access import _is_blocked_email
+from treg.domain.identity.access import is_blocked_email
 from treg.infra.db import reset_db, session_maker
 from treg.models import Org, User
 from conftest import email_code
@@ -70,7 +70,7 @@ def test_nothing_is_blocked_with_no_setting_at_all(ops):
     ops("")
     assert get_settings().blocked_email_domain_set == frozenset()
     for email in ("a@farm-a.example", "a@mail.farm-a.example", "a@anything.test", "a@company.dev"):
-        assert not _is_blocked_email(email), email
+        assert not is_blocked_email(email), email
 
 
 def test_ops_tier_parses_case_whitespace_and_leading_marks(ops):
@@ -97,15 +97,15 @@ def test_ops_tier_parses_case_whitespace_and_leading_marks(ops):
 ])
 def test_a_listed_domain_blocks_itself_and_its_subdomains_only(ops, email, blocked):
     ops()
-    assert _is_blocked_email(email) is blocked
+    assert is_blocked_email(email) is blocked
 
 
 def test_a_bare_public_suffix_can_never_be_an_entry(ops):
     """`com` in the dashboard field must not refuse every address on earth."""
     ops("com, net, , @, .")
     assert get_settings().blocked_email_domain_set == frozenset()
-    assert not _is_blocked_email("a@company.com")
-    assert not _is_blocked_email("a@id")                      # the walk never tests the last label alone
+    assert not is_blocked_email("a@company.com")
+    assert not is_blocked_email("a@id")                      # the walk never tests the last label alone
 
 
 def test_the_decision_logs_one_countable_line_per_block(ops, caplog):
@@ -120,7 +120,7 @@ def test_the_decision_logs_one_countable_line_per_block(ops, caplog):
 def test_the_decision_fails_open_on_a_classifier_error(monkeypatch, caplog):
     def boom(email):
         raise RuntimeError("bad blocklist")
-    monkeypatch.setattr(signup, "_is_blocked_email", boom)
+    monkeypatch.setattr(signup, "is_blocked_email", boom)
     with caplog.at_level(logging.ERROR, logger="treg.auth"):
         assert not signup.blocked_email("a@farm-a.example", "otp_start")   # the door stays open
     assert any("blocklist_error" in r.getMessage() for r in caplog.records)

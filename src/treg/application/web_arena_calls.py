@@ -12,6 +12,7 @@ from datetime import datetime, timedelta
 
 from sqlalchemy import delete, select
 
+from ..domain.catalog import store as catalog_store
 from ..infra.db import session_maker
 from ..models import (CallRecord, WebArenaCallCursor, WebArenaCallDayStat,
                       WebArenaSeedDayStat, WebArenaSeedProgress)
@@ -218,7 +219,7 @@ async def collect(session_factory=session_maker, *, max_rows: int = 50_000,
                   batch_rows: int = BATCH_ROWS) -> dict:
     """Process recent audit records under a locked cursor; stop before young inserts."""
     at = now()
-    accepted = endpoint_tasks()
+    accepted = set(catalog_store.load().recorded_as(endpoint_tasks()))
     consumed = 0
     caught_up = False
     while consumed < max_rows and not caught_up:
@@ -314,9 +315,10 @@ async def snapshot(session_factory=session_maker) -> dict[str, dict[str, dict]]:
     since = (now() - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%d")
     async with session_factory() as db:
         rows = (await db.execute(select(WebArenaCallDayStat).where(WebArenaCallDayStat.day >= since))).scalars().all()
+    cat = catalog_store.load()
     buckets: dict[str, list[dict]] = defaultdict(list)
     for row in rows:
-        buckets[row.endpoint_id].append(_bucket_from(row))
+        buckets[cat.id_of(row.endpoint_id)].append(_bucket_from(row))
     return summarize(buckets)
 
 

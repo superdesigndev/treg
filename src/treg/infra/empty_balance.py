@@ -30,10 +30,15 @@ _clears: set[asyncio.Task] = set()
 
 
 class Mark(NamedTuple):
-    """A reserve of `required_micro` was refused; the refusal showed `balance_micro`."""
+    """A reserve of `required_micro` was refused; the refusal showed `balance_micro`. `free_micro`
+    is the balance without what the team's allowance offers, the figure auto top-up compares, and
+    `whole_micro` the team's money with every open hold added back: both or neither, and only from
+    a refusal that said no refill comes."""
 
     required_micro: int
     balance_micro: int
+    free_micro: int | None = None
+    whole_micro: int | None = None
 
 
 def ttl_s() -> int:
@@ -75,20 +80,25 @@ async def read(org_id: int) -> Read:
             text = await kv.store().get_text(_key(org_id))
         if not text:
             return Read(None)
-        required, balance = (int(part) for part in text.split(":"))
+        required, balance, *rest = (int(part) for part in text.split(":"))
     except Exception:  # noqa: BLE001 - an unread mark is a missing one
         return Read(None, answered=False)
-    return Read(Mark(required, balance) if required > 0 else None)
+    return Read(Mark(required, balance, *rest) if required > 0 else None)
 
 
-async def remember(org_id: int, required_micro: int, balance_micro: int) -> None:
+async def remember(org_id: int, required_micro: int, balance_micro: int,
+                   free_micro: int | None = None, whole_micro: int | None = None) -> None:
     """Write the team's mark for `money_empty_mark_ttl_s`. Only a refusal the database decided
     writes it, so a mark is never renewed by the refusals it answers."""
     ttl = ttl_s()
     if ttl <= 0 or required_micro <= 0:
         return
+    parts = [required_micro, balance_micro]
+    if free_micro is not None and whole_micro is not None:
+        parts += [free_micro, whole_micro]
+    text = ":".join(str(int(part)) for part in parts)
     try:
-        await kv.store().set_text(_key(org_id), f"{int(required_micro)}:{int(balance_micro)}", ttl)
+        await kv.store().set_text(_key(org_id), text, ttl)
     except Exception:  # noqa: BLE001 - the call is refused as it was; the next refusal writes it
         pass
 

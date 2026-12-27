@@ -38,7 +38,6 @@ endpoints:
   - id: pdl.people.enrich
     domain: contacts
     capability: people.enrich
-    platform: people
     scope: any_account
     method: GET
     path: /person/enrich
@@ -65,20 +64,25 @@ endpoints:
       note: "PDL's minimum-input rule, verbatim: profile OR email OR phone OR email_hash OR lid OR ((first_name AND last_name, or name) AND (locality OR region OR company OR school OR location OR postal_code)). A bare name is never enough on its own"
     test_request:
       queryParams: {email: "sean@peopledatalabs.com"}
-    cost:
-      type: per_success
-      value: 0.28
+    price:
+      value: '0.28'
       currency: USD
       per: 1
       unit: call
+      note: Person Base costs $0.28 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404. Price this endpoint directly because other PDL products can have different credit rates.
+    provenance:
       source: observed
       source_url: https://www.peopledatalabs.com/pricing
       checked: '2026-10-21'
       confidence: verified
-      note: 'Person Base costs $0.28 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404. Price this endpoint directly because other PDL products can have different credit rates.'
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.likelihood, op: absent}
     miss:
-      status: 404
-      means: "no person matched (or none above min_likelihood) — an expected outcome (and free, per the cost note), not an API failure; do not retry the same identifiers"
+      status: [404]
+      ok_when: {path: response.likelihood, op: absent}
+      means: no person matched (or none above min_likelihood) — an expected outcome (and free, per the cost note), not an API failure; do not retry the same identifiers
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.people.enrich.json
@@ -87,7 +91,6 @@ endpoints:
   - id: pdl.people.search
     domain: contacts
     capability: people.search
-    platform: people
     scope: any_account
     method: GET
     path: /person/search
@@ -105,17 +108,20 @@ endpoints:
       note: "exactly one of sql | query. GET caps `size` at 100, POST at 1000 — the only real difference between the two methods. Always set an explicit small size while iterating: you pay per record, so a size=100 call is a 100-credit call. Rate limit 10 req/min"
     test_request:
       queryParams: {sql: "SELECT * FROM person WHERE location_country='united states'", size: 1}
-    cost:
-      type: per_result
-      value: 0.28
+    price:
+      value: '0.28'
       currency: USD
       per: 1
       unit: record
+      note: Configured price is $0.28 per returned profile. PDL spends 1 Person Search credit per profile; search uses a separate meter from Person Enrichment.
+    provenance:
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
       confidence: documented
-      note: 'Configured price is $0.28 per returned profile. PDL spends 1 Person Search credit per profile; search uses a separate meter from Person Enrichment.'
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.people.search.json
@@ -124,7 +130,6 @@ endpoints:
   - id: pdl.companies.enrich
     domain: companies
     capability: companies.enrich
-    platform: companies
     scope: any_account
     method: GET
     path: /company/enrich
@@ -147,17 +152,25 @@ endpoints:
       note: "at least one of pdl_id | name | website | ticker | profile (pdl_id overrides the rest); website gives the highest match rate. The other fields only disambiguate"
     test_request:
       queryParams: {website: "peopledatalabs.com"}
-    cost:
-      type: per_success
-      value: 0.10
+    price:
+      value: '0.1'
       currency: USD
       per: 1
       unit: call
+      note: Company Base costs $0.10 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404.
+    provenance:
       source: observed
       source_url: https://www.peopledatalabs.com/pricing
       checked: '2026-10-21'
       confidence: verified
-      note: 'Company Base costs $0.10 per credit on this plan; PDL spends 1 credit per HTTP 200 match and none on a 404.'
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.likelihood, op: absent}
+    miss:
+      status: [404]
+      ok_when: {path: response.likelihood, op: absent}
+      means: No company matched; a miss is free.
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.companies.enrich.json
@@ -166,7 +179,6 @@ endpoints:
   - id: pdl.companies.search
     domain: companies
     capability: companies.search
-    platform: companies
     scope: any_account
     method: GET
     path: /company/search
@@ -183,18 +195,22 @@ endpoints:
       note: "exactly one of sql | query. Unlike person search, company search caps `size` at 100 on BOTH methods, and the spec does not offer scroll_token here. Rate limit 10 req/min"
     test_request:
       queryParams: {sql: "SELECT * FROM company WHERE name='people data labs'", size: 1}
-    cost:
-      type: per_result
-      value: 0.10
+    price:
+      value: '0.1'
       currency: USD
       per: 1
       unit: record
-      bills_miss: true
+      note: Configured price is $0.10 per returned profile. PDL spends 1 Company Search credit per profile; search uses a separate meter from Company Enrichment.
+    provenance:
       source: docs
       source_url: https://support.peopledatalabs.com/hc/en-us/articles/25794271805211-Pricing-credits
       checked: '2026-10-21'
       confidence: documented
-      note: 'Configured price is $0.10 per returned profile. PDL spends 1 Company Search credit per profile; search uses a separate meter from Company Enrichment.'
+    reserve: {rows: {param: query.size, default: {value: 1, source: docs}, max: 100}}
+    settle: {count: {path: response.data}}
+    bill: {miss: charged, error: charged}
+    error: {when: {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}}
+    miss: {when: [{path: response.data, op: present}, {path: response.data, op: empty}]}
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.companies.search.json
@@ -205,7 +221,6 @@ endpoints:
     status_note: "Hidden from treg's PDL catalog; definition retained for later review."
     kind: utility
     capability: account.usage
-    platform: account
     scope: own_account
     method: GET
     path: /autocomplete
@@ -221,7 +236,11 @@ endpoints:
       note: "doubles as the free key-health check (it is the registry's probe) and as the way to discover the exact filter values the search endpoints expect. Rate-limited to 60/min and 1,000/day, and a zero-result call still counts against that daily cap"
     test_request:
       queryParams: {field: "title", text: "data", size: 5}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: 'free — PDL states all active keys have free access to Autocomplete, and a live call 2026-07-31 returned no x-call-credits-spent header at all, only the rate-limit ones. Rate-limited to 60/min and 1,000/day. The Cleaner APIs (/company/clean, /location/clean, /school/clean) are likewise free, 10,000/month'}
+    price:
+      value: '0'
+      currency: USD
+      unit: call
+      note: free — PDL states all active keys have free access to Autocomplete, and a live call 2026-07-31 returned no x-call-credits-spent header at all, only the rate-limit ones. Rate-limited to 60/min and 1,000/day. The Cleaner APIs (/company/clean, /location/clean, /school/clean) are likewise free, 10,000/month
     verified: 2026-07-31
     added: '2026-07-28'
     example_response: examples/pdl.account.usage.json

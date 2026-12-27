@@ -16,7 +16,7 @@ settings and wait for sign-in.
 | `catalog_search` | Find tools by task, such as "work email" or "backlinks for a domain". |
 | `catalog_get` | Read a tool's inputs, pricing, call template, and alternatives with measured reliability and speed. |
 | `call` | Run a catalog tool by endpoint ID or one of the team's own tools by `<tool-name>/<path>`. |
-| `call_media` | Get native MCP audio from an audio-producing tool, such as text-to-speech. |
+| `call_media` | Send `body` for raw `audio/*` responses only. Use `call` for JSON, including audio URLs and base64 audio. |
 | `task_status` | Poll an async task once by its submission's call ID. |
 | `call_result` | List recent calls or read a stored response by call ID. |
 | `resources_list` | List durable provider resources the team created on treg's credentials, such as voices. |
@@ -60,6 +60,10 @@ interval and pass the submission's `call_id` to `task_status`. If it returns `fe
 pass the decoded JSON as arguments to `call`. Follow the recovery hint for a stored answer,
 which can name a routed child. For own-key tasks, use the result URL or the original
 `poll_call`. The provider bills these checks and treg keeps no terminal snapshot.
+
+When `downloads` is present, give the user the relevant `url` before `expires_at`.
+Anyone with the link can fetch it without a token. A marker in JSON names the file by
+its index in `downloads`. Large audio may arrive as a link alone.
 
 If a response timed out, dropped, or was truncated, check `call_result` first. Pass the `call_id`
 if you have it. Otherwise omit it to list recent calls and find the matching entry with

@@ -3,7 +3,6 @@
   function fallback(reason, error) {
     const host = document.querySelector('.gateway-sculpture');
     if (host) host.dataset.modelState = 'fallback';
-    window.tregOpening?.release();
     console.warn(`3D gateway ${reason}; showing the treg mark.`, error ?? '');
   }
   // Ask before downloading three: on a CPU-emulated GPU the build holds the main thread for seconds
