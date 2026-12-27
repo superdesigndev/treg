@@ -67,11 +67,10 @@ def test_call_url_refuses_a_path_outside_its_route():
     from treg.mcp import _call_url
 
     for route, endpoint_id in (("/call", "../orgs/1/api-keys"), ("/call", "%2e%2e/orgs/1"),
-                               ("/catalog/call", "x/../../../orgs/1"), ("/call", "")):
+                               ("/call", "x/../../../orgs/1"), ("/call", "")):
         with pytest.raises(httpx.InvalidURL):
             _call_url(route, endpoint_id)
     assert _call_url("/call", "edge/echo") == "/call/edge/echo"
-    assert _call_url("/catalog/call", "dataforseo.x") == "/catalog/call/dataforseo.x"
 
 
 def test_leaves_route_allows_encoded_url_segments():

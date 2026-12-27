@@ -246,6 +246,22 @@ async def test_a_transaction_the_rollups_role_cannot_see_counts_as_open(postgres
             await db.commit()
 
 
+async def test_a_session_that_hides_its_activity_counts_as_open(postgres):
+    """With `track_activities` off, an open transaction shows no start."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    engine = create_async_engine(session_maker.kw["bind"].url,
+                                 connect_args={"server_settings": {"track_activities": "off"}})
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT 1"))
+            t0 = await rollup.database_now(session_maker)
+            assert await rollup.open_writers(session_maker, t0, wait_s=0) == 1
+            await conn.rollback()
+    finally:
+        await engine.dispose()
+
+
 async def test_the_cap_read_finds_open_holds_by_hold_id_not_by_the_tags_rolled_days(postgres):
     """Each open hold of the team is one lookup of its own rows by `hold_id`. On a large table the
     statistics undercount distinct `hold_id`s and overcount how selective one tag's rolled days are,

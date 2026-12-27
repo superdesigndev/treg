@@ -51,12 +51,14 @@ platforms:
   snapchat: {label: "Snapchat", category: "Social", summary: "Public profiles, Spotlight videos and comments from Snapchat."}
   twitch: {label: "Twitch", category: "Social", summary: "Streamer profiles, videos, clips and schedules from Twitch."}
   bluesky: {label: "Bluesky", category: "Social", summary: "Public profiles and posts from Bluesky."}
+  mastodon: {label: "Mastodon", category: "Social", summary: "Public profiles, posts and hashtags from Mastodon servers."}
   truthsocial: {label: "Truth Social", category: "Social", summary: "Public profiles and posts from Truth Social."}
   rumble: {label: "Rumble", category: "Social", summary: "Videos, channels, comments and transcripts from Rumble."}
   kick: {label: "Kick", category: "Social", summary: "Clips and streamer content from Kick."}
   spotify: {label: "Spotify", category: "Social", summary: "Public artists, albums, tracks, podcasts and search from Spotify."}
   apple-music: {label: "Apple Music", category: "Social", summary: "Public artists, albums, tracks and search from Apple Music."}
   soundcloud: {label: "SoundCloud", category: "Social", summary: "Artists, tracks and uploads from SoundCloud."}
+  shortform: {label: "Short-form video trends", category: "Social", summary: "What is trending across TikTok, Instagram Reels and YouTube Shorts: topics, formats, sounds, hooks and hashtags, plus video and creator search."}
   linkinbio: {label: "Link-in-bio pages (Linktree, Komi, Link.me, Pillar…)", category: "Social", summary: "The links a creator lists on their link-in-bio page, across Linktree-style services."}
   postiz: {label: "Postiz", category: "Social", summary: "Schedule and publish posts to your own social channels from one Postiz workspace, and read their analytics."}
 
@@ -117,6 +119,9 @@ platforms:
   slack: {label: "Slack", category: "Community", featured: 1, summary: "Read channels and post messages in your own Slack workspace via your bot token."}
   telegram: {label: "Telegram", category: "Community", featured: 2, summary: "Channel and chat data from Telegram."}
 
+  # --- Communication: phone numbers, calls and text messages ----------------------------------
+  telephony: {label: "Phone calls & SMS", category: "Communication", featured: 1, summary: "Give an AI agent its own phone number, then have it place and answer calls and send texts."}
+
   # --- Advertising: own-account ad platforms ---------------------------------------------------
   microsoft-ads: {label: "Microsoft Advertising (Bing Ads)", category: "Advertising", summary: "Your Microsoft Advertising campaigns, spend and performance on the Bing network."}
   tiktok-ads: {label: "TikTok Ads", category: "Advertising", summary: "Your TikTok Ads campaigns and reporting, plus TikTok's public ad library."}
@@ -136,9 +141,11 @@ platforms:
   duckduckgo: {label: "DuckDuckGo Search Results (SERP)", category: "SEO/AEO", summary: "Organic results from DuckDuckGo."}
   yelp: {label: "Yelp", category: "Reviews & Apps", summary: "Business listings and reviews from Yelp."}
   places: {label: "Places (local search)", category: "Reviews & Apps", summary: "Restaurants, cafes and other local places: search, details and review-based scores."}
+  nextdoor: {label: "Nextdoor", category: "Reviews & Apps", summary: "Local businesses and US city and neighborhood facts from Nextdoor."}
   # --- Sites served by ready-made scrapers (Crawl4AI recipes) ----------------------------------
   airbnb: {label: "Airbnb", category: "Reviews & Apps", summary: "Listings, prices and ratings from Airbnb."}
   booking: {label: "Booking.com", category: "Reviews & Apps", summary: "Hotels, prices and ratings from Booking.com."}
+  travel: {label: "Travel", category: "Reviews & Apps", summary: "Trip planning: flights with fares, and hotels and vacation rentals with nightly prices."}
   glassdoor: {label: "Glassdoor", category: "Reviews & Apps", summary: "Job listings and company reviews from Glassdoor."}
   zillow: {label: "Zillow", category: "E-commerce", summary: "Homes, prices and listing facts from Zillow."}
   etsy: {label: "Etsy", category: "E-commerce", summary: "Products and shops from Etsy search."}
@@ -152,6 +159,9 @@ platforms:
   producthunt: {label: "Product Hunt", category: "Community", summary: "Products and daily launches from Product Hunt."}
   stackoverflow: {label: "Stack Overflow", category: "Developer", summary: "Questions by tag from Stack Overflow."}
   packages: {label: "Package registries", category: "Developer", summary: "Package facts from npm, PyPI and crates.io."}
+  domains: {label: "Domains & DNS", category: "Developer", summary: "DNS records, mail security, registration records and availability of domain names."}
+  sandboxes: {label: "Cloud sandboxes", category: "Developer", summary: "Give an AI agent its own computer in the cloud: start one, run commands, move files in and out, open what it serves, and shut it down."}
+  ai-models: {label: "AI model pricing and metadata", category: "Developer", summary: "Compare AI model prices across providers and look up model and provider metadata."}
   medium: {label: "Medium", category: "Research & public data", summary: "Posts of a Medium tag, author or publication."}
   substack: {label: "Substack", category: "Research & public data", summary: "Latest posts of a Substack publication."}
   wikipedia: {label: "Wikipedia", category: "Research & public data", summary: "Article summaries, sections and search from Wikipedia."}
@@ -163,6 +173,8 @@ platforms:
   stocks: {label: "Stock Market Data", category: "Market data", featured: 2, summary: "End-of-day and intraday stock prices, tickers, splits and dividends across global exchanges."}
   markets: {label: "Other market data", category: "Market data", summary: "Foreign exchange, commodities, movers and prediction markets."}
   research: {label: "Academic literature", category: "Research & public data", summary: "Search scholarly papers and preprints across academic sources."}
+  procurement: {label: "Public tenders & contracts", category: "Research & public data", summary: "Government tenders and contract awards from official procurement portals."}
+  trademarks: {label: "Trademarks", category: "Research & public data", summary: "Official trademark records: status, owners, dates and classes."}
   health: {label: "Health & biomedical", category: "Research & public data", summary: "Clinical studies, medicine labels and public health statistics."}
   economics: {label: "Economic indicators", category: "Research & public data", summary: "Official labor and development statistics."}
 
@@ -242,6 +254,8 @@ capabilities:
   web.crawl.results: "List the pages produced by a website crawl"
   web.search.news: "Search recent news articles by topic"
   web.search.publications: "Search research papers and publications"
+  web.search.images: "Find images across the web"
+  web.places.search: "Find geographic places by query and location"
   web.answer: "Answer a question from live web research, with cited sources"
   web.answer.research: "Research a question across multiple web sources"
   web.answer.status: "Check a web research task"
@@ -318,6 +332,7 @@ capabilities:
   companies.similar: "Find companies similar to a seed company or domain"
   companies.search.count: "Count the companies a search would return, before paying for rows"
   companies.tech_stack: "Get the technologies a company uses"
+  companies.tech_stack.taxonomy: "Look up exact technology names in a provider's tech-detection taxonomy"
   companies.products: "List the products and services a company sells"
   companies.funding.feed: "Browse the latest funding rounds across all companies"
   people.search.count: "Count the people a search would return, before paying for rows"
@@ -389,10 +404,12 @@ capabilities:
   companies.domain.find: "Find a company's website domain from its name"
   companies.jobs.search: "Search indexed job listings across companies"
   companies.jobs.search.count: "Count job postings that match a search"
+  companies.jobs.new: "New job postings for a saved search since the last check"
   companies.jobs.detail: "Get one job posting by ID"
   jobs.salary.benchmark: "Salary range for a job title in a place, from posted pay"
   companies.news: "Recent news & signals about a company"
   companies.reviews: "Read employee reviews of a company"
+  companies.brand.styleguide: "Extract a site's design system — colors, type scale, spacing, components"
   google-play.search.apps: "Search apps by keyword"
   google.domain.ad_history: "Ads a domain has run over time"
   google.domain.competitors: "Find a domain's keyword competitors"
@@ -879,6 +896,29 @@ capabilities:
   youtube.video.captions: "Get a video's captions"
   youtube.video.related: "List videos related to a video"
   youtube.video.streams: "Get a video's playable stream URLs"
+  shortform.search.videos: "Search short-form videos on TikTok, Reels and Shorts by topic, look, views, virality, region and date"
+  shortform.videos.top: "List the most-viewed short-form videos of the last day or two"
+  shortform.trends.topics: "List today's trending topics in a region: shows, celebrities, memes, sports and news"
+  shortform.trends.topics.emerging: "List today's new or rising topics in a region, by momentum"
+  shortform.trends.topics.history: "List a region's trending topics over a date range"
+  shortform.trends.formats: "List the video formats creators are copying right now"
+  shortform.format.detail: "Get one video format trend with all its example videos and its 30-day history"
+  shortform.hashtags.stats: "Rank hashtags by video count or views over a date range"
+  shortform.hashtag.performance: "Get a hashtag's video count, total and average views, likes and comments"
+  shortform.trends.sounds: "List the sounds used in the most new short-form videos"
+  shortform.trends.sounds.breakout: "List sounds whose use jumped this week from a small base"
+  shortform.search.sounds: "Search sounds by title"
+  shortform.sound.detail: "Get a sound's details, usage stats and recording artist"
+  shortform.sound.videos: "List the videos that use a sound"
+  shortform.sound.history: "Get a sound's daily usage over time"
+  shortform.creator.sounds: "List the sounds a creator or artist owns, with how much each is used"
+  shortform.trends.hooks: "List the best-performing video hooks (opening lines) of the last week or month"
+  shortform.search.hooks: "Search video hooks (opening lines) by phrase"
+  shortform.hooks.templates: "Browse fill-in-the-blank hook templates by category or psychology"
+  shortform.hooks.types: "List hook types with how well each performs"
+  youtube.hashtag.videos: "List YouTube Shorts under a hashtag"
+  meta-ads.library.ad.detail: "Get one Meta Ad Library ad by its id"
+  meta-ads.library.advertisers.search: "Find advertisers (Facebook pages) in the Meta Ad Library by name"
 
   zhihu.answer.comments: "List an answer's comments"
   zhihu.article.detail: "Get an article's content & stats"
@@ -1751,3 +1791,29 @@ capability_people_data:
   youtube.post.detail: false
   zhihu.article.detail: false
   zhihu.question.answers: false
+  shortform.search.videos: false
+  shortform.videos.top: false
+  shortform.trends.topics: false
+  shortform.trends.topics.emerging: false
+  shortform.trends.topics.history: false
+  shortform.trends.formats: false
+  shortform.format.detail: false
+  shortform.hashtags.stats: false
+  shortform.hashtag.performance: false
+  shortform.trends.sounds: false
+  shortform.trends.sounds.breakout: false
+  shortform.search.sounds: false
+  shortform.sound.detail: false
+  shortform.sound.videos: false
+  shortform.sound.history: false
+  shortform.creator.sounds: false
+  shortform.trends.hooks: false
+  shortform.search.hooks: false
+  shortform.hooks.templates: false
+  shortform.hooks.types: false
+  youtube.hashtag.videos: false
+  meta-ads.library.ad.detail: false
+  meta-ads.library.advertisers.search: false
+  youtube.video.detail: false
+  meta-ads.library.search: false
+  meta-ads.library.advertiser: false

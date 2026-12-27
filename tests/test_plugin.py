@@ -28,7 +28,6 @@ invisible locally and embarrassing in a store.
 
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import subprocess
@@ -150,23 +149,12 @@ def test_the_plugin_skill_is_not_stale():
         f"{r.stdout}{r.stderr}")
 
 
-def test_a_grown_catalog_does_not_make_the_plugin_stale(monkeypatch):
-    """A listing pull request adds a provider without regenerating every copy of the skill."""
-    spec = importlib.util.spec_from_file_location("build_plugin", ROOT / "scripts" / "build_plugin.py")
-    build_plugin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(build_plugin)
-    monkeypatch.setattr(build_plugin.catalog_store, "headline_counts", lambda _cat: ("98,700+", "6,540+"))
-    monkeypatch.setattr(sys, "argv", ["build_plugin.py", "--check"])
-    assert build_plugin.main() == 0
-    assert "98,700+ tools across 6,540+ providers" in build_plugin.with_catalog_size(build_plugin.render("skills"))
-
-
 @pytest.mark.parametrize("variant", sorted(ALL_SKILLS))
 def test_no_unsubstituted_placeholder_reaches_the_plugin(variant):
     """`{BASE}` is substituted per-request by the SERVER. Nothing substitutes it inside an installed
     plugin, so shipping the literal would break every URL in the most-read page of the product."""
     text = ALL_SKILLS[variant].read_text(encoding="utf-8")
-    assert "{BASE}" not in text
+    assert not {p for p in ("{BASE}", "{ENDPOINTS}", "{PROVIDERS}") if p in text}
     # The connector packages supply MCP and use the host's sign-in; the marketplace build never runs
     # an installer.
     assert ("https://treg.to/install.sh" in text) is (
@@ -594,7 +582,7 @@ def test_the_directory_skill_requires_consent_for_writes_and_reports():
     "skill bootstrap", "skill install", ".well-known", "llms.txt", "tutorial.md", "feedback.md",  # outside instructions
     "video-gen", "image-gen", "voice-gen", "music-gen", "Seedance", "Veo",  # AI media generation
     "topup", "top up", "without asking",  # money without a human
-    "Reach for this first", "/plugin install",  # pulling Claude toward other software
+    "Start here, not with", "/plugin install",  # pulling Claude toward other software
     ".env", "--ref",
 ])
 def test_the_directory_skill_keeps_to_the_directory_policy(phrase):

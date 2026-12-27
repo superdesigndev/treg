@@ -42,6 +42,7 @@ FACTS_MAX_TEAMS = 4096
 class TeamFacts:
     owner_email: str | None
     has_paid: bool
+    owner_source: str = ""
 
 
 # Paid teams only, by (id, created at) since SQLite gives a deleted team's id out again, as
@@ -68,15 +69,17 @@ async def _team_facts(db: AsyncSession, org_id: int, created_at: datetime | None
 
 
 async def _read_team_facts(db: AsyncSession, org_id: int) -> TeamFacts:
-    owner_email = (select(User.email).join(Membership, Membership.user_id == User.id)
+    first_owner = (select(User.email, User.signup_source).join(Membership, Membership.user_id == User.id)
                    .where(Membership.org_id == org_id, Membership.role == "owner")
-                   .order_by(Membership.id).limit(1).scalar_subquery())
+                   .order_by(Membership.id).limit(1).subquery())
+    owner_email = select(first_owner.c.email).scalar_subquery()
+    owner_source = select(first_owner.c.signup_source).scalar_subquery()
     # A top-up Stripe refunded is revoked (money.md "revoke"); only one never revoked counts as paid.
     kept_purchase = exists().where(
         CreditBlock.org_id == org_id, CreditBlock.kind == "purchased",
         not_(exists().where(and_(LedgerEntry.block_id == CreditBlock.id, LedgerEntry.kind == "revoke"))))
-    owner, paid = (await db.execute(select(owner_email, kept_purchase))).one()
-    return TeamFacts(owner_email=owner, has_paid=bool(paid))
+    owner, source, paid = (await db.execute(select(owner_email, owner_source, kept_purchase))).one()
+    return TeamFacts(owner_email=owner, has_paid=bool(paid), owner_source=source or "")
 
 
 def reset() -> None:

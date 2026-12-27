@@ -12,7 +12,6 @@ endpoints:
   - id: scrubby.people.email.verify
     domain: contacts
     capability: people.email.verify
-    platform: people
     scope: any_account
     method: POST
     path: /validate_email
@@ -27,17 +26,23 @@ endpoints:
     # Scrubby also reads `Authorization: Api-Key <key>` beside the injected x-api-key. On treg's key
     # only treg's key may reach it: a caller's own empty account would read as treg's.
     platform_request: {headers.authorization: null}
-    cost:
-      type: per_success
-      value: 1
+    price:
+      value: '1'
       currency: credit
       per: 1
       unit: call
+      note: One credit for a fresh verification. The response's credits_used is authoritative, including zero for a cached retry within 24 hours.
+    provenance:
       source: observed
       source_url: https://scrubby.io/pricing/
       checked: '2026-09-16'
       confidence: verified
-      note: One credit for a fresh verification. The response's credits_used is authoritative, including zero for a cached retry within 24 hours.
+    settle: {reported: {path: response.credits_used, unit: credit, ok_only: true}}
+    error:
+      when:
+        - {any: [{path: response.error, op: present}, {path: response.errors, op: present}]}
+        - {path: response.result, op: absent}
+    miss: {when: {path: response.result, op: absent}}
     verified: '2026-09-16'
     added: '2026-09-16'
     example_response: examples/scrubby.people.email.verify.json

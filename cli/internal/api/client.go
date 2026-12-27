@@ -27,7 +27,7 @@ import (
 const NoticeHeader = "X-Treg-Client-Notice"
 
 // Hints are the invitations this binary shows.
-const Hints = "review,mark,feedback"
+const Hints = "review,mark,feedback,notice"
 
 // Request is one registry request. Path is relative to the registry, e.g. "/call/stripe/v1/charges".
 type Request struct {

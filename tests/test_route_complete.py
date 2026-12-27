@@ -164,7 +164,7 @@ async def test_the_api_names_the_complete_fields_and_the_cli_what_counts_as_noth
     r = await clients.get("/catalog/endpoints/treg.linkedin.user.profile")
     assert r.status_code == 200, r.text
     routing = r.json()["routing"]
-    assert "routing.contract.complete" in routing["headers"]["X-Treg-Route-Complete"]
+    assert "full_name, headline, location" in routing["headers"]["X-Treg-Route-Complete"]
     assert routing["contract"]["complete"] == ["full_name", "headline", "location"]
 
     _stub_catalog_client(monkeypatch, {"/catalog/endpoints/treg.linkedin.user.profile": _CatalogResp(r.json())})

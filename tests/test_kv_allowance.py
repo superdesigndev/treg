@@ -27,7 +27,7 @@ real_redis = pytest.mark.skipif(
 
 
 @pytest.fixture
-async def counter():
+async def counter(redis_stall_proof):
     store = kv.RedisStore(os.environ['TREG_TEST_KV_URL'])
     org_id = time.time_ns() % 2_000_000_000
     try:

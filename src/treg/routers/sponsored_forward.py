@@ -27,10 +27,10 @@ _POOL_S = 2.0
 RETRY_AFTER_S = 5
 # The request never reached the sponsored service, so nothing ran.
 _NOT_SENT = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
-INTERRUPTED = ("The sponsored service stopped answering after the call reached it, so the call may still "
+INTERRUPTED = ("The free call service stopped answering after the call reached it, so the call may still "
                f"have run. Try again in {RETRY_AFTER_S} s.")
-MISCONFIGURED_FORWARD = ("Sponsored calls are unavailable: this deployment's forward to its sponsored service is "
-                         "misconfigured. Call the endpoint without :free to pay its normal price.")
+MISCONFIGURED_FORWARD = ("Free calls are unavailable: this deployment's forward to its sponsored service is "
+                         "misconfigured. Paid call: the same id without `:free`.")
 FORWARDED_HERE = ("A main service does not serve forwarded calls: TREG_SPONSORED_FORWARD_URL points at a main "
                   "service instead of the sponsored service.")
 UNRECOGNIZED = (f"This path spells its {PREFIX} prefix with an encoded character, and a call variant is "
@@ -162,12 +162,12 @@ class SponsoredForwardMiddleware:
                                  Refused(400, "unknown_call_variant", call_variant.unknown(rest), rest))
         if variant is None:
             return await self.app(scope, receive, send)
-        if call_variant.is_route(variant):
+        if daily_free.as_route(unquote(endpoint_id), variant):
             return await self._route(scope, receive, send, endpoint_id, variant, rest)
         await _forward(scope, receive, send, endpoint_id)
 
     async def _route(self, scope, receive, send, endpoint_id: str, variant: str, rest: str):
-        """A route variant stays on the paid path: the endpoint id alone, and `X-Treg-Route`."""
+        """A variant that stays on the paid path: the endpoint id alone, and `X-Treg-Route`."""
         name = call_variant.ROUTE_HEADER.encode()
         sent = [value.decode("latin-1") for key, value in scope["headers"] if key.lower() == name]
         if conflict := next((c for v in sent if (c := call_variant.route_conflict(v, variant))), None):

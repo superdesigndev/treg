@@ -2,35 +2,35 @@
   "matches": [
     {
       "person": {
-        "legion_id": "sandbox_person_001",
-        "full_name": "jane sandbox",
+        "legion_id": "5a4d1b0c-7e57-5e57-8e57-da7a1e910001",
+        "full_name": "jane legion",
         "first_name": "jane",
         "middle_name": "marie",
         "middle_initial": "m",
-        "last_name": "sandbox",
-        "last_initial": "s",
-        "suffix": "jr",
+        "last_name": "legion",
+        "last_initial": "l",
+        "suffix": null,
         "prefix": "ms",
         "headline": {
-          "cleaned": "senior software engineer at sandbox corp",
+          "cleaned": "test record, not a real person",
           "raw": [
-            "Senior Software Engineer at Sandbox Corp"
+            "Test record, not a real person"
           ]
         },
         "summary": {
-          "cleaned": "experienced engineer building developer tools.",
+          "cleaned": "test record, not a real person",
           "raw": [
-            "Experienced engineer building developer tools."
+            "Test record, not a real person"
           ]
         },
         "job_title": "senior software engineer",
-        "company_legion_id": "sandbox_company_001",
-        "company_name": "sandbox corp",
-        "company_domain": "sandboxcorp.example.com",
+        "company_legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
+        "company_name": "data legion",
+        "company_domain": "datalegion.ai",
         "company_industry": "software development",
-        "company_size": "51-200",
-        "company_linkedin_url": "https://linkedin.com/company/sandboxcorp",
-        "company_linkedin_id": "98765432",
+        "company_size": "1-10",
+        "company_linkedin_url": "https://www.linkedin.com/company/data-legion",
+        "company_linkedin_id": "108994047",
         "seniority_level": "senior",
         "job_function": "engineering",
         "expense_category": "research_and_development",
@@ -39,8 +39,8 @@
         "years_of_experience": 12,
         "avg_tenure_months": 28.0,
         "highest_degree_level": "bachelors",
-        "linkedin_url": "https://linkedin.com/in/janesandbox",
-        "linkedin_id": "123456789",
+        "linkedin_url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+        "linkedin_id": null,
         "linkedin_followers": 500,
         "linkedin_connections": 500,
         "experience": [
@@ -57,27 +57,27 @@
             "is_decision_maker": false,
             "is_platform_worker": false,
             "organization": {
-              "legion_id": "sandbox_company_001",
+              "legion_id": "c5bb3f2c-e20d-5ee9-aa8a-0e880f751c01",
               "name": {
-                "cleaned": "sandbox corp",
+                "cleaned": "data legion",
                 "raw": [
-                  "Sandbox Corp"
+                  "Data Legion"
                 ]
               },
-              "website": "sandboxcorp.example.com",
-              "linkedin_url": "https://linkedin.com/company/sandboxcorp",
-              "linkedin_id": "98765432",
+              "website": "datalegion.ai",
+              "linkedin_url": "https://www.linkedin.com/company/data-legion",
+              "linkedin_id": "108994047",
               "industry": "software development",
-              "size": "51-200"
+              "size": "1-10"
             },
             "start_date": "2021-03",
             "end_date": null,
             "current": true,
             "tenure_months": 66,
             "description": {
-              "cleaned": "senior software engineer at sandbox corp",
+              "cleaned": "test record, not a real person",
               "raw": [
-                "Senior Software Engineer at Sandbox Corp"
+                "Test record, not a real person"
               ]
             }
           },
@@ -150,48 +150,67 @@
           }
         ],
         "skills": [
-          {},
-          {},
+          {
+            "cleaned": "python",
+            "raw": [
+              "Python",
+              "python3"
+            ]
+          },
+          {
+            "cleaned": "typescript",
+            "raw": [
+              "TypeScript"
+            ]
+          },
           "… 1 more item(s) truncated"
         ],
         "languages": [
-          {}
+          {
+            "cleaned": "english",
+            "raw": [
+              "English"
+            ],
+            "proficiency": "native"
+          }
         ],
         "certifications": [
-          {}
+          {
+            "name": {
+              "cleaned": "sandbox certified practitioner",
+              "raw": [
+                "Sandbox Certified Practitioner"
+              ]
+            },
+            "institution": {
+              "cleaned": "sandbox institute",
+              "raw": [
+                "Sandbox Institute"
+              ]
+            },
+            "credential_id": "SBX-0001",
+            "issue_date": "2023-04",
+            "expiration_date": "2027-04"
+          }
         ],
         "socials": [
           {
             "network": "linkedin",
-            "url": "https://linkedin.com/in/janesandbox",
-            "username": "janesandbox",
-            "id": "700000000",
+            "url": "https://www.linkedin.com/in/jane-legion-linkedin-test",
+            "username": "jane-legion-linkedin-test",
+            "id": null,
             "current": true,
             "num_sources": 3,
             "confidence": "high",
             "last_seen": "2026-09-20"
-          },
-          {
-            "network": "github",
-            "url": "https://github.com/janesandbox",
-            "username": "janesandbox",
-            "id": "700000001",
-            "current": true,
-            "num_sources": 3,
-            "confidence": "moderate",
-            "last_seen": "2026-09-20"
           }
         ],
-        "npi": "9000000015",
-        "npi_last_updated": "2026-07-13",
-        "npi_primary_taxonomy_code": "207QA0505X",
-        "npi_enumeration_date": "2006-05-23",
-        "npi_taxonomies": [
-          {}
-        ],
-        "npi_credentials": [
-          "MD"
-        ],
+        "npi": null,
+        "npi_last_updated": null,
+        "npi_primary_taxonomy_code": null,
+        "npi_enumeration_date": null,
+        "npi_taxonomies": [],
+        "npi_credentials": [],
         "num_sources": 5,
         "last_seen": "2026-01-15",
         "current_jobs_last_confirmed": "2026-09-20",
@@ -200,7 +219,7 @@
       },
       "match_metadata": {
         "matched_on": [
-          "email"
+          "linkedin_url"
         ],
         "match_type": "exact",
         "match_confidence": "high"

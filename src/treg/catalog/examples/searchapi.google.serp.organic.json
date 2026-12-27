@@ -1,0 +1,191 @@
+{
+  "search_metadata": {
+    "id": "search_mpO7djkNqosZAa26dvAPE9xq",
+    "status": "Success",
+    "created_at": "2026-12-13T23:58:15Z",
+    "request_time_taken": 3.8,
+    "parsing_time_taken": 0.66,
+    "total_time_taken": 4.46,
+    "request_url": "https://www.google.com/search?q=chatgpt&oq=chatgpt&gl=us&hl=en",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_mpO7djkNqosZAa26dvAPE9xq.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_mpO7djkNqosZAa26dvAPE9xq"
+  },
+  "search_parameters": {
+    "engine": "google",
+    "q": "chatgpt",
+    "device": "desktop",
+    "hl": "en",
+    "gl": "us"
+  },
+  "search_information": {
+    "query_displayed": "chatgpt",
+    "total_results": 92,
+    "time_taken_displayed": 0.25,
+    "detected_location": "Unknown",
+    "has_no_results_for": false
+  },
+  "ai_overview": {
+    "page_token": "L2FzeW5jL2ZvbHNyY2g_aGxceDNkZW5ceDI2cHdzXHgzZDBceDI2Z2xceDNkdXNceDI2eXZceDNkM1x4MjZjc1x4M2QwXHgyNmVpXHgzZEdURWZhOUQzRXRHRzl1O…"
+  },
+  "ads": [
+    {
+      "position": 1,
+      "block_position": "top",
+      "title": "ChatGPT: smart and simple AI - ChatGPT: AI made simple",
+      "source": "ChatGPT",
+      "domain": "chatgpt.com",
+      "displayed_link": "https://www.chatgpt.com",
+      "tracking_link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjJuMeXy9GYAxVTlYMHHX4VB5oYACICCAEQABoCZWY&co=1&gclid=EAIaIQobChMIybjHl8vRmAMVU5WDB…",
+      "snippet": "Try the official ChatGPT and see what AI can do. Available for everyone. Discover a world of possibilities with ChatGPT. Easy…",
+      "sitelinks": {
+        "expanded": [
+          {
+            "title": "ChatGPT: AI at your fingertips",
+            "link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjJuMeXy9GYAxVTlYMHHX4VB5oYACICCAEQBBoCZWY&co=1&gclid=EAIaIQobChMIybjHl8vRmAMVU5WDB…",
+            "tracking_link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjJuMeXy9GYAxVTlYMHHX4VB5oYACICCAEQBBoCZWY&co=1&gclid=EAIaIQobChMIybjHl8vRmAMVU5WDB…"
+          },
+          {
+            "title": "Sign up for ChatGPT today",
+            "link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjJuMeXy9GYAxVTlYMHHX4VB5oYACICCAEQBRoCZWY&co=1&gclid=EAIaIQobChMIybjHl8vRmAMVU5WDB…",
+            "tracking_link": "https://www.google.com/aclk?sa=L&ai=DChsSEwjJuMeXy9GYAxVTlYMHHX4VB5oYACICCAEQBRoCZWY&co=1&gclid=EAIaIQobChMIybjHl8vRmAMVU5WDB…"
+          },
+          "… 3 more item(s) truncated"
+        ]
+      },
+      "badge": "1M+ visits in past month",
+      "favicon": "data:image/webp;base64,UklGRmQBAABXRUJQVlA4WAoAAAAQAAAAGAAAGAAAQUxQSBgBAAARgEPbtmnnxKxs27Zt26pt27btdLZt23Yqu/ox+oiYAPhX0V3654…",
+      "advertiser_info_token": "QVdKNDdCMHZLMU1HMVI5YndJV1BQMzlLVmVLcnFkM182SG5SWnBKc1RwUm9UcEZUQThIbG1MWW1SV1M0OVRiTGpBeDZEQzc5T1ByUU9VblVMNmZHTHlIVDJmQlpqO…"
+    }
+  ],
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "What is ChatGPT? Get Started Now",
+      "link": "https://www.google.com/goto?url=CAESZwHEIkXXav-J24fEBUpfVVNwcJlW-_CsCjkZwDRaFpJND9Kv9S6R51GMa27JgB3W5nWSScgJ08HgKKQGby7wODMem…",
+      "link_token": "OarcA6X4JV_HGEk6olnjO5SxSAMuGWY-kIUWnPF6IOuCUtr_N3xlubQCrTnuqshMxn5BFg0S5U9ITZ16Il1vduFwN5qNgXFyCtuZi2G-X-gpf4XSv-mYy3MwqKb9e…",
+      "source": "YouTube · Doc Williams",
+      "displayed_link": "8.9K+ views  ·  4 years ago",
+      "snippet": "ChatGPT Explained. Tools for Building a Successful Business. What is ChatGPT? Using the Right AI for the Job? ChatGPT Browser…",
+      "snippet_highlighted_words": [
+        "ChatGPT Explained"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAh0lEQVR4AWP4//8/RXgwGMBgzA/EU4H4DBA/B+JPQPwfB/4EVXMGqoc…",
+      "video": {
+        "link": "https://encrypted-vtbn0.gstatic.com/video?q=tbn:ANd9GcS7VF2tXR6ICKPQAkdyA1jQsoZ0t45SK0Zm0g",
+        "length": "6:49",
+        "key_moments": [
+          {
+            "time": "00:00",
+            "seconds": 0,
+            "title": "What is ChatGPT?",
+            "link": "https://www.google.com/goto?url=CAESawHEIkXXGlVOf-Cv7ggeod5_1g2iVz42x2An6cr5F7EJsWG8SfncBGsgGvr71DY28XH7dNSq_FBM3u7jjXZyrEmgo…",
+            "link_token": "YagdVw7cqZCResQgDDc9TAmXbSEo0HlFnORctPGw5uD621RWv5Kc10M1FIc818XmyYvh7mPN-8SlZlP9iFB4D0AtcWt4rLBuB6TMqRzJSDNQo7WVhZv0NCBAwy1zE…"
+          },
+          {
+            "time": "00:47",
+            "seconds": 47,
+            "title": "How to get started",
+            "link": "https://www.google.com/goto?url=CAESbAHEIkXXrhkCXvYSmomFGlqjx6jsPpalRe3y9XWfMyXhNMUDwWljJWyy6JaXmciERULsktb9VIaXlqjr-dImggck7…",
+            "link_token": "uaaBRTxT5pouYTXlTqWqF84mZJr7wVbjgTWt0xYNpNQcPxy-I9IotUmIIxgCfhSo8ZhEzfLJIktVbOKIFXtKQobS2H1W7mMr5eQX86DN6qHiOACV9E0IFJOYh_NMz…"
+          },
+          "… 7 more item(s) truncated"
+        ]
+      },
+      "thumbnail": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Oj…"
+    },
+    {
+      "position": 2,
+      "title": "What is ChatGPT and how to use it?",
+      "link": "https://www.youtube.com/watch?v=WMICDzs1Yjw",
+      "source": "YouTube · Hadiqa Maqsood",
+      "domain": "www.youtube.com",
+      "displayed_link": "790+ views  ·  3 years ago",
+      "snippet": "The benefits of this AI tool are boundless but this is a video to introduce you to what chatgpt is and how can you use it.",
+      "snippet_highlighted_words": [
+        "chatgpt"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAh0lEQVR4AWP4//8/RXgwGMBgzA/EU4H4DBA/B+JPQPwfB/4EVXMGqoc…",
+      "video": {
+        "link": "https://encrypted-vtbn0.gstatic.com/video?q=tbn:ANd9GcTBJxeetzH2LujHuWhc86Wz4QK6xRDTFv3MbA",
+        "length": "2:48"
+      },
+      "thumbnail": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Oj…"
+    },
+    "… 5 more item(s) truncated"
+  ],
+  "inline_images": {
+    "images": [
+      {
+        "title": "ChatGPT Made Simple Ep 1: Get Started Right",
+        "source": {
+          "name": "YouTube",
+          "link": "https://www.youtube.com/watch?v=Pes2KzWi0WY"
+        },
+        "original": {
+          "link": "https://i.ytimg.com/vi/Pes2KzWi0WY/maxresdefault.jpg",
+          "height": 720,
+          "width": 1280,
+          "size": "211KB"
+        },
+        "thumbnail": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Oj…"
+      },
+      {
+        "title": "How Does ChatGPT Work? A Simple Explanation for Beginners",
+        "source": {
+          "name": "YouTube",
+          "link": "https://www.youtube.com/watch?v=gXlQncoZEhI"
+        },
+        "original": {
+          "link": "https://i.ytimg.com/vi/gXlQncoZEhI/sddefault.jpg",
+          "height": 480,
+          "width": 640,
+          "size": "72KB"
+        },
+        "thumbnail": "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAkGBwgHBgkIBwgKCgkLDRYPDQwMDRsUFRAWIB0iIiAdHx8kKDQsJCYxJx8fLT0tMTU3Oj…"
+      },
+      "… 1 more item(s) truncated"
+    ]
+  },
+  "perspectives": [
+    {
+      "position": 1,
+      "title": "Beware: ChatGPT 6.3 can now mimic the entire drawing process from a single image",
+      "link": "https://www.google.com/goto?url=CAESmAEBxCJF12FNX8eEIKt66A6z8ieRzZiqxxx5B7AkaPxe65JYv1RrQ6nQc3F-CXDMxViP8RzI7Pe5wuhhsboHoVFbq…",
+      "link_token": "tjTRxaP-0Kpv9bAfrcFsAskiZC8AG5cOgsw48Wv71XppLCzUMcxmWkKkcIDHm2DalhsKxV1zJdb2Z68HIL9oPaZFpuB9N-nCAKVLIhWfh1Q5VtQ5mIoIi-yvUdHy3…",
+      "author": "r/antiai",
+      "source": "Reddit",
+      "date": "1 day ago",
+      "iso_date": "2026-12-12T18:02:46Z",
+      "reactions": "1.3K+ comments",
+      "thumbnail": "data:image/webp;base64,UklGRg4FAABXRUJQVlA4TAIFAAAvy4AuAHXQ2rY9iST98PkJczjHs+7ubrS7QIImPe7T7kkorgG6p4Qruag1AnwJ3di2XVvRvC9/B6…"
+    },
+    {
+      "position": 2,
+      "title": "im convinced Claude and ChatGPT are actively conspiring against xQc at this point because this exchange was insane LMFAO gene…",
+      "link": "https://www.google.com/goto?url=CAESpAEBxCJF1x8a0n0WHchkr4DNO3mHQKSLuqnpthb_9mbshTbO6_v28DYetdbzcO64SW9NZDNzIG57kmLkwP_pdWjUp…",
+      "link_token": "yVtQEot8smiKFJHerE4lHX9E9-oQ2BQrldQaZcusvB4lUI5ZNjPI42tJh9aLRprL5coFkcF_ygfk8N7T9vo9UtcyqPilgQkINhlp4la_sCzhec1C5Sf_OQMuVk8Kz…",
+      "author": "peteyburn",
+      "source": "X",
+      "date": "23 hours ago",
+      "iso_date": "2026-12-13T01:25:53Z",
+      "reactions": "5.8K+ likes",
+      "thumbnail": "data:image/webp;base64,UklGRsIIAABXRUJQVlA4ILYIAACwMACdASq3AKgAPyGIulYtKTmyptZLOzAkCWRudz2dFM1la0uXB9+55zzIB0twVz1+nT7s7HMdb9…"
+    },
+    "… 26 more item(s) truncated"
+  ],
+  "related_searches": [
+    {
+      "query": "ChatGPT app",
+      "link": "https://www.google.com/search?sca_esv=e742c7cdb244b111&hl=en&pws=0&gl=us&sxsrf=AKL5yDi-AAg2fVaX3wN233qVlGJPgBTvvQ:17972062973…"
+    },
+    {
+      "query": "ChatGPT login",
+      "link": "https://www.google.com/search?sca_esv=e742c7cdb244b111&hl=en&pws=0&gl=us&sxsrf=AKL5yDi-AAg2fVaX3wN233qVlGJPgBTvvQ:17972062973…"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.google.com/search?q=chatgpt&oq=chatgpt&gl=us&hl=en&start=10"
+  }
+}

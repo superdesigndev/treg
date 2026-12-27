@@ -1,0 +1,83 @@
+{
+  "data": [
+    {
+      "id": "7667651354835373333",
+      "platform": "tiktok",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [
+        "sabrinacarpenter",
+        "espresso",
+        "… 3 more item(s) truncated"
+      ],
+      "published_at": "2026-07-28T18:43:29.000Z",
+      "duration_seconds": 23,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-alisg-p-0037/oAM7YTeL8YDIigLNpMQCrMAgPeAeYffRJLRQFG~tplv-tiktokx-shrink-aq:360:360:q75.jpeg?dr=11731&refresh_token=v3_3b8b7ddf&x-expires=1798102800&x-signature=NEzUr1sHnW%2FpXuxjzFXGH0qOfZ8%3D&t=bacd0480&ps=d97f9a4f&shp=d05b14bd&shcp=0e6dc556&idc=useast5&biz_tag=tt_video&s=SEARCH&sc=feed_cover",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false
+      },
+      "stats": {
+        "views": 17245,
+        "likes": 368,
+        "comments": 5,
+        "shares": 43,
+        "saves": 59
+      },
+      "sound": {
+        "id": "7364498342501435408",
+        "title": "Espresso",
+        "artist": "Sabrina Carpenter"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false,
+        "is_ad": false,
+        "region": "BR"
+      }
+    },
+    {
+      "id": "7373695244233149739",
+      "platform": "tiktok",
+      "url": "REDACTED",
+      "caption": "REDACTED",
+      "hashtags": [],
+      "published_at": "2024-05-27T15:03:36.000Z",
+      "duration_seconds": 272,
+      "thumbnail_url": "https://p19-common-sign.tiktokcdn-us.com/tos-useast5-p-0068-tx/5f633a5d0ee248899adff3b015affe81_1716822218~tplv-tiktokx-shrink-aq:360:360:q75.jpeg?dr=11731&refresh_token=v3_1895c43e&x-expires=1798102800&x-signature=%2FL8oJmhzWqRBOAy9K%2BY8Nk4MFHk%3D&t=bacd0480&ps=d97f9a4f&shp=d05b14bd&shcp=0e6dc556&idc=useast5&sc=feed_cover&biz_tag=tt_video&s=SEARCH",
+      "author": {
+        "id": "100",
+        "handle": "REDACTED",
+        "display_name": "REDACTED",
+        "avatar_url": "REDACTED",
+        "verified": false
+      },
+      "stats": {
+        "views": 3175882,
+        "likes": 101903,
+        "comments": 794,
+        "shares": 9160,
+        "saves": 15746
+      },
+      "sound": {
+        "id": "7031101555747080194",
+        "title": "Storytelling",
+        "artist": "Adriel"
+      },
+      "platform_data": {
+        "is_duet": false,
+        "is_stitch": false,
+        "is_ad": false,
+        "region": "US"
+      }
+    },
+    "… 18 more item(s) truncated"
+  ],
+  "pagination": {
+    "next_cursor": "gGG9AQIb1cxRKEcvGRHmMLdCAFnHWwsbqs65OlJKd9tk1C3dX2eFK6xgHmGk5eyCXCKr7j3j6NBvv9Vc0mh8w_hrIH7vgF5A0WpaR85QHUFe10cL_bmx7y5ZOBuQgFdZ4o35XVeEVdcjbhPOqqRVIGsK6aJTfPBDJ3s6GbUfXK47YhNoc1QJpe04uDZvis6X4eADtePnefG-03cAFk_rIkd5gMp970Z00jctpyjemNVN838XInTc6CV-XhgzynhxsC5NyXrDSKFVA876y3w5_wB3EguuSSFYL_iY5e2cuHiTShOhuwnW-3FOVhmJy2faQuyYP_8E63vrpRhkf6xADXGHrec74ZaDO1cU4wG5PuaC",
+    "has_more": true
+  }
+}

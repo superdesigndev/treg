@@ -1,0 +1,108 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 3048,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: ted-tenders: 100 notices read, 100 rows so far, 1824 from here on"
+      ]
+    },
+    "recipe": "ted-tenders",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "attempts": 1,
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://api.ted.europa.eu/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.Ad6SdL8eAQmC8IcHn1RRRftpHq5CUC4R5SDwOgnGK1Sok9j4qo3jJj9rPMvRR6cu22kZbAWecKYfCaMh3jW_mkqN9qxrNyQ0TTt0jUog03cIRl7v61WQA3lnoQXVyIrBoCrPltVwd5ni40l0hX2gL146xSC_1W4_8Iy1Z6xoCiiWxJKAt1yVaH4fZVtiB1hC4bwYt3LaKPZYr3QIEWNgBO90lCQx9sX5LFnUsccwuvVo_5JCGeaI93TjHeoc8yCO-FRu",
+  "request_id": "req_d1cd202fb449e2e3",
+  "rows": [
+    {
+      "source_id": "899458-2026",
+      "source": "ted",
+      "title": "Wartung und Pflege von drei datenbankbasierten Webanwendungen",
+      "description": "Auftragsgegenstand ist die Wartung und Pflege von drei datenbankbasierten Webanwendungen wie in den Vergabeunterlagen beschrieben.",
+      "language": "de",
+      "buyer": "Bundesamt für Verbraucherschutz und Lebensmittelsicherheit (BVL)",
+      "country": "DE",
+      "place": "DE911, DE300",
+      "status": "open",
+      "notice_type": "cn-standard",
+      "published": "2026-12-23",
+      "deadline": "2027-01-26T12:00:00+01:00",
+      "value": null,
+      "currency": null,
+      "value_kind": null,
+      "winners": null,
+      "category_codes": [
+        "72267000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Software maintenance and repair services",
+      "procedure_id": "ef650f17-a132-42a9-aaf4-43906b19d53c",
+      "ted_id": "899458-2026",
+      "url": "https://ted.europa.eu/en/notice/-/detail/899458-2026"
+    },
+    {
+      "source_id": "899439-2026",
+      "source": "ted",
+      "title": "FORNITURA DI SISTEMA AUTOMATIZZATO PER COLORAZIONI ICH E ISH – SISTEMA AUTOMATIZZATO PER PREPARAZIONI LIBRARY NGS PER ILLUMINA E SOFTWARE DI ANALISI – SISTEMA DI TRACCIABILITÀ PROCEDURALE COMPATIBILE",
+      "description": "FORNITURA DI SISTEMA AUTOMATIZZATO PER COLORAZIONI ICH E ISH – SISTEMA AUTOMATIZZATO PER PREPARAZIONI LIBRARY NGS PER ILLUMINA E SOFTWARE DI ANALISI – SISTEMA DI TRACCIABILITÀ PROCEDURALE COMPATIBILE CON GESTIONALE WINSAP",
+      "language": "it",
+      "buyer": "I.F.O.",
+      "country": "IT",
+      "place": "ITI43",
+      "status": "open",
+      "notice_type": "cn-standard",
+      "published": "2026-12-23",
+      "deadline": "2027-01-30T18:00:00+01:00",
+      "value": 1380000,
+      "currency": "EUR",
+      "value_kind": "estimated",
+      "winners": null,
+      "category_codes": [
+        "33696000"
+      ],
+      "category_scheme": "cpv",
+      "category": "Reagents and contrast media",
+      "procedure_id": "fa820d85-a663-4f63-8c2f-c0e63ad63b1d",
+      "ted_id": "899439-2026",
+      "url": "https://ted.europa.eu/en/notice/-/detail/899439-2026"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 3050,
+  "tool": "ted-tenders",
+  "usage": {
+    "credits": 0.64
+  }
+}

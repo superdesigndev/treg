@@ -78,7 +78,7 @@ def wire(value: object) -> str:
     return str(value)
 
 
-def _read(kind: str, value: object, text: bool) -> tuple[bool, object]:
+def read_as(kind: str, value: object, text: bool) -> tuple[bool, object]:
     """(fits, the value as that type). `text` reads a query, path or form string by the type."""
     if text and isinstance(value, str):
         if kind == "string":
@@ -196,7 +196,7 @@ def check(spec: Mapping | None, value: object, *, text: bool = False,
         kind, read = "array", value
     else:
         for kind in kinds:
-            fits, read = _read(kind, value, text)
+            fits, read = read_as(kind, value, text)
             if fits:
                 break
         else:
@@ -219,7 +219,7 @@ _BOUNDS = {"min": ("integer", "number"), "max": ("integer", "number"), "minLengt
 def holds(kind: str, entry: object) -> bool:
     """A value the catalog writes (an enum entry, a pinned value) is a value of the type as
     written, with no reading of a string."""
-    return _read(kind, entry, False)[0] and not (kind != "string" and isinstance(entry, str))
+    return read_as(kind, entry, False)[0] and not (kind != "string" and isinstance(entry, str))
 
 
 def declaration_errors(spec: object, at: str) -> list[str]:

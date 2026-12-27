@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 
 from ..application import referrals
 from ..config import get_settings
-from ..domain.identity.access import require_identity
+from ..domain.identity.access import require_person
 from ..models import User
 
 
@@ -13,7 +13,7 @@ app = APIRouter()
 
 @app.get("/referrals")
 async def my_referrals(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """This person's referral link and everyone who has used it.
 
@@ -27,7 +27,7 @@ async def my_referrals(
 
 @app.post("/referrals/code")
 async def mint_referral_code(
-    user: User = Depends(require_identity),
+    user: User = Depends(require_person),
 ) -> dict:
     """Mint this person's referral code, or return the one they already have.
 

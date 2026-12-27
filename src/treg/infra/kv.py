@@ -50,6 +50,22 @@ for i = 1, #KEYS do
 end
 return 0
 """
+# `count_call_events`: add each key's uses and read the totals, in one round trip. The first ARGV[1]
+# keys are users; the rest are sessions, which start at ARGV[3] uses when they have no count yet.
+_COUNT_CALL_EVENTS = """
+local totals = {}
+for i = 1, #KEYS do
+    local uses = ARGV[4 + i]
+    if i <= tonumber(ARGV[1]) then
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+        redis.call('EXPIRE', KEYS[i], ARGV[2], 'NX')
+    else
+        redis.call('SET', KEYS[i], ARGV[3], 'EX', ARGV[4], 'NX')
+        totals[i] = redis.call('INCRBY', KEYS[i], uses)
+    end
+end
+return totals
+"""
 _READ_ORG_FLOW_CONTROL = """
 local kind = redis.call('TYPE', KEYS[1]).ok
 if kind == 'none' then return false end
@@ -465,6 +481,14 @@ class Store(Protocol):
         under one timeout: the 0-based index of the budget used, None when every one is spent
         OR the store cannot answer (spent, never free, as for `take`)."""
 
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        """Add each key's uses and return every key's total, as one store operation. A session with
+        no count starts at `session_start`. None when the store cannot answer."""
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        """Set one session's count back to zero for `ttl_s`."""
+
     async def ping(self) -> bool: ...
 
     async def read_org_flow_control(self, org_id: int) -> FlowControlReadResult:
@@ -564,12 +588,15 @@ class Store(Protocol):
         no change when a newer epoch is already stored. None when the store cannot answer."""
 
     async def note_route_health(self, endpoint_id: str, bucket: int, *, failed: bool, slow: bool,
-                                ttl_s: int) -> None:
-        """Count one routed child's answer in its time bucket. Best-effort: a fault loses it."""
+                                ttl_s: int, team: int | None = None) -> None:
+        """Count one routed child's answer in its time bucket. Best-effort: a fault loses it.
+        With `team`, a failure is kept under that team instead of in the failed count."""
 
-    async def read_route_health(self, endpoint_ids: list[str],
-                                buckets: list[int]) -> dict[str, tuple[int, int, int]] | None:
-        """Per endpoint, (calls, failed, slow) summed over `buckets`; None when the store cannot answer."""
+    async def read_route_health(self, endpoint_ids: list[str], buckets: list[int],
+                                shared_by: int = 2) -> dict[str, tuple[int, int, int]] | None:
+        """Per endpoint, (calls, failed, slow) summed over `buckets`; None when the store cannot
+        answer. Failures kept under a team join the failed count only when at least `shared_by`
+        teams have one in `buckets`."""
 
     async def set_flag(self, key: str, ttl_s: int) -> bool:
         """Set a flag for `ttl_s`; False when the store cannot answer."""
@@ -604,6 +631,10 @@ class Store(Protocol):
     async def clear_calls_in_flight(self, call_refs: list[str]) -> None:
         """`clear_call_in_flight` of each, in one round trip. Best-effort."""
 
+    async def take_text(self, key: str) -> str | None:
+        """Read a text value and remove it in one step, so one reader gets it; None when absent or the
+        store cannot answer."""
+
     async def get_text(self, key: str) -> str | None:
         """The text value, or None when it is missing, expired or the store cannot answer."""
 
@@ -618,7 +649,7 @@ class LocalStore:
 
     def __init__(self) -> None:
         self._windows: dict[str, tuple[float, int]] = {}
-        self._health: dict[tuple[str, int], tuple[float, list[int]]] = {}
+        self._health: dict[tuple[str, int], tuple[float, list]] = {}
         self._values: dict[str, tuple[float, int]] = {}
         self._texts: dict[str, tuple[float, str]] = {}
 
@@ -677,6 +708,11 @@ class LocalStore:
         for call_ref in call_refs:
             await self.clear_call_in_flight(call_ref)
 
+    async def take_text(self, key: str) -> str | None:
+        value = await self.get_text(key)
+        self._texts.pop(key, None)
+        return value
+
     async def get_text(self, key: str) -> str | None:
         expires, value = self._texts.get(key, (0.0, ""))
         return value if expires > time.monotonic() else None
@@ -685,15 +721,27 @@ class LocalStore:
         return [await self.get_text(key) for key in keys]
 
     async def use(self, key: str, ttl_s: int) -> int:
+        return self._add(key, 1, ttl_s)
+
+    def _add(self, key: str, uses: int, ttl_s: int, *, start: int = 0) -> int:
         now = time.monotonic()
         expires, count = self._windows.get(key, (0.0, 0))
         if expires <= now:
             if len(self._windows) >= _LOCAL_MAX_KEYS:
                 self._evict(now)
-            expires, count = now + ttl_s, 0
-        count += 1
+            expires, count = now + ttl_s, start
+        count += uses
         self._windows[key] = (expires, count)
         return count
+
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int]:
+        return ({key: self._add(key, uses, user_ttl_s) for key, uses in users.items()}
+                | {key: self._add(key, uses, session_ttl_s, start=session_start) for key, uses in sessions.items()})
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        self._windows.pop(session, None)
+        self._add(session, 0, ttl_s)
 
     async def take(self, key: str, limit: int, ttl_s: int) -> bool:
         return await self.use(key, ttl_s) <= limit
@@ -738,30 +786,35 @@ class LocalStore:
         self._values.clear()
 
     async def note_route_health(self, endpoint_id: str, bucket: int, *, failed: bool, slow: bool,
-                                ttl_s: int) -> None:
+                                ttl_s: int, team: int | None = None) -> None:
         now = time.monotonic()
         key = (endpoint_id, bucket)
         if key not in self._health and len(self._health) >= _LOCAL_MAX_KEYS:
             self._health = {k: v for k, v in self._health.items() if v[0] > now}
             if len(self._health) >= _LOCAL_MAX_KEYS:
                 self._health.clear()
-        expires, counts = self._health.get(key, (now + ttl_s, [0, 0, 0]))
+        expires, counts = self._health.get(key, (now + ttl_s, [0, 0, 0, {}]))
         counts[0] += 1
-        counts[1] += int(failed)
+        if failed and team is not None:
+            counts[3][team] = counts[3].get(team, 0) + 1
+        else:
+            counts[1] += int(failed)
         counts[2] += int(slow)
         self._health[key] = (expires, counts)
 
-    async def read_route_health(self, endpoint_ids: list[str],
-                                buckets: list[int]) -> dict[str, tuple[int, int, int]] | None:
+    async def read_route_health(self, endpoint_ids: list[str], buckets: list[int],
+                                shared_by: int = 2) -> dict[str, tuple[int, int, int]] | None:
         now = time.monotonic()
         out = {}
         for endpoint_id in endpoint_ids:
-            total = [0, 0, 0]
+            total, teams = [0, 0, 0], {}
             for bucket in buckets:
-                expires, counts = self._health.get((endpoint_id, bucket), (0.0, [0, 0, 0]))
+                expires, counts = self._health.get((endpoint_id, bucket), (0.0, [0, 0, 0, {}]))
                 if expires > now:
-                    total = [a + b for a, b in zip(total, counts)]
-            out[endpoint_id] = (total[0], total[1], total[2])
+                    total = [a + b for a, b in zip(total, counts[:3])]
+                    for team, n in counts[3].items():
+                        teams[team] = teams.get(team, 0) + n
+            out[endpoint_id] = (total[0], total[1] + _shared(teams, shared_by), total[2])
         return out
 
     async def acquire_slot(self, key: str, token: str, ttl_ms: int, limit: int) -> AcquireResult:
@@ -931,6 +984,30 @@ class RedisStore:
             _note_fault(exc, op="take_first", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
             return None
 
+    async def count_call_events(self, users: dict[str, int], sessions: dict[str, int], *, user_ttl_s: int,
+                                session_start: int, session_ttl_s: int) -> dict[str, int] | None:
+        keys = [*users, *sessions]
+        if not keys:
+            return {}
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                totals = await self._client.eval(
+                    _COUNT_CALL_EVENTS, len(keys), *keys, len(users), user_ttl_s, session_start,
+                    session_ttl_s, *users.values(), *sessions.values())
+            return dict(zip(keys, map(int, totals), strict=True))
+        except Exception as exc:  # noqa: BLE001 - the caller decides what an unanswered count means
+            _note_fault(exc, op="count_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+
+    async def restart_call_events(self, session: str, ttl_s: int) -> None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                await self._client.set(session, 0, ex=ttl_s)
+        except Exception as exc:  # noqa: BLE001 - the session keeps the count it had
+            _note_fault(exc, op="restart_call_events", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
     async def set_flag(self, key: str, ttl_s: int) -> bool:
         started = _clock()
         try:
@@ -1026,6 +1103,18 @@ class RedisStore:
                 await self._client.delete(*(_in_flight_key(call_ref) for call_ref in call_refs))
         except Exception as exc:  # noqa: BLE001 - the marks expire on their own
             _note_fault(exc, op="clear_calls_in_flight", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+
+    async def take_text(self, key: str) -> str | None:
+        started = _clock()
+        try:
+            async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
+                value = await self._client.getdel(key)
+        except Exception as exc:  # noqa: BLE001 - an unread value is a missing one
+            _note_fault(exc, op="take_text", timeout_s=_OPTIONAL_TIMEOUT_S, started=started)
+            return None
+        if value is None:
+            return None
+        return value.decode() if isinstance(value, bytes) else str(value)
 
     async def get_text(self, key: str) -> str | None:
         started = _clock()
@@ -1208,14 +1297,14 @@ class RedisStore:
             _ALLOWANCE_RETIRE, org_id, epoch, epoch + 1, ttl_ms, _new_counts())
 
     async def note_route_health(self, endpoint_id: str, bucket: int, *, failed: bool, slow: bool,
-                                ttl_s: int) -> None:
+                                ttl_s: int, team: int | None = None) -> None:
         key = _route_health_key(endpoint_id, bucket)
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 async with self._client.pipeline(transaction=False) as pipe:
                     pipe.hincrby(key, "n", 1)
                     if failed:
-                        pipe.hincrby(key, "f", 1)
+                        pipe.hincrby(key, "f" if team is None else f"{_TEAM_FIELD}{team}", 1)
                     if slow:
                         pipe.hincrby(key, "s", 1)
                     pipe.expire(key, ttl_s, nx=True)
@@ -1223,27 +1312,32 @@ class RedisStore:
         except Exception:  # noqa: BLE001 - health is advisory; a lost count only delays a verdict
             return
 
-    async def read_route_health(self, endpoint_ids: list[str],
-                                buckets: list[int]) -> dict[str, tuple[int, int, int]] | None:
+    async def read_route_health(self, endpoint_ids: list[str], buckets: list[int],
+                                shared_by: int = 2) -> dict[str, tuple[int, int, int]] | None:
         try:
             async with asyncio.timeout(_OPTIONAL_TIMEOUT_S):
                 async with self._client.pipeline(transaction=False) as pipe:
                     for endpoint_id in endpoint_ids:
                         for bucket in buckets:
-                            pipe.hmget(_route_health_key(endpoint_id, bucket), "n", "f", "s")
+                            pipe.hgetall(_route_health_key(endpoint_id, bucket))
                     rows = await pipe.execute()
         except Exception:  # noqa: BLE001 - an unreadable store reads as no evidence
             return None
         out = {}
         for i, endpoint_id in enumerate(endpoint_ids):
-            total = [0, 0, 0]
+            total, teams = {"n": 0, "f": 0, "s": 0}, {}
             for row in rows[i * len(buckets):(i + 1) * len(buckets)]:
-                for j, value in enumerate(row or ()):
+                for field, value in (row or {}).items():
+                    field = field.decode() if isinstance(field, bytes) else str(field)
                     try:
-                        total[j] += max(0, int(value or 0))
+                        count = max(0, int(value or 0))
                     except (TypeError, ValueError):
                         continue
-            out[endpoint_id] = (total[0], total[1], total[2])
+                    if field in total:
+                        total[field] += count
+                    elif field.startswith(_TEAM_FIELD):
+                        teams[field] = teams.get(field, 0) + count
+            out[endpoint_id] = (total["n"], total["f"] + _shared(teams, shared_by), total["s"])
         return out
 
     async def ping(self) -> bool:
@@ -1456,6 +1550,14 @@ def _new_counts() -> int:
 
 def _allowance_key(org_id: int) -> str:
     return f"treg:money-allowance:v1:{org_id}"
+
+
+_TEAM_FIELD = "t:"
+
+
+def _shared(teams: dict, shared_by: int) -> int:
+    """Failures kept per team, counted only when at least `shared_by` teams have one."""
+    return sum(teams.values()) if len(teams) >= max(1, shared_by) else 0
 
 
 def _route_health_key(endpoint_id: str, bucket: int) -> str:
