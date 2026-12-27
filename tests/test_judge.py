@@ -281,8 +281,8 @@ async def test_a_failed_or_partial_answer_is_not_shared(shared, judge):
     assert shared._texts == {}
 
 
-@pytest.mark.parametrize("entry", ["", "not json", "[]", "[[0.1],{}]", '[[0.1,NaN],{"plat":{"choice":"none","confidence":1}}]',
-                                   '[[0.1,0.2],{"plat":{"choice":"gone","confidence":1}}]'])
+@pytest.mark.parametrize("entry", ["", "not json", "[]", "[[0.1],{}]", '[[0.1,NaN],{"plat":{"choice":"none","confidence":1,"probabilities":{}}}]',
+                                   '[[0.1,0.2],{"plat":{"choice":"gone","confidence":1,"probabilities":{}}}]'])
 async def test_an_unreadable_entry_is_a_miss_and_is_replaced(shared, entry):
     judge = _Judge()
     await judge()
@@ -292,6 +292,14 @@ async def test_an_unreadable_entry_is_a_miss_and_is_replaced(shared, entry):
     assert (await judge()).probs == [0.123456789, 0.93] and judge.asked == 2
     await _next_process()
     assert (await judge()).cached and judge.asked == 2
+
+
+async def test_stored_numbers_kept_as_text_are_read_as_numbers():
+    asked = {"name": {"type": "noul"}, "plat": PLAT}
+    entry = json.dumps([["0.1"], {"name": "0.5", "plat": {"choice": "people", "confidence": "0.9",
+                                                          "probabilities": {"people": "0.9"}}}])
+    assert judge_infra._whole(entry, 1, asked) == (
+        [0.1], {"name": 0.5, "plat": {"choice": "people", "confidence": 0.9, "probabilities": {"people": 0.9}}})
 
 
 async def test_a_hanging_store_costs_one_bounded_read_and_serves_again_once_it_recovers(shared, monkeypatch):

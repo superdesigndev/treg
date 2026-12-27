@@ -174,14 +174,16 @@ def _whole(text: str, candidates: int, extra: dict[str, dict]) -> tuple[list[flo
         probs, extras = json.loads(text)
         if len(probs) != candidates or extras.keys() != extra.keys():
             return None
+        read: dict[str, float | dict] = {}
         for k, question in extra.items():
             if question.get("type") != "choice":
-                p(extras[k])
+                read[k] = p(extras[k])
             elif extras[k]["choice"] in question["criteria"]:
-                p(extras[k]["confidence"])
+                read[k] = {"choice": extras[k]["choice"], "confidence": p(extras[k]["confidence"]),
+                           "probabilities": {o: p(v) for o, v in extras[k]["probabilities"].items()}}
             else:
                 return None
-        return [p(v) for v in probs], extras
+        return [p(v) for v in probs], read
     except Exception:  # noqa: BLE001 - an entry that cannot be read is a missing one
         return None
 

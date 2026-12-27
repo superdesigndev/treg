@@ -78,6 +78,10 @@ so an answer is at most that plus the hour old.
   shared (`_whole`, checked before the write and after the read).
 - The read has the store's short optional timeout, the write runs in its own task. An unanswered
   read is a miss; no state is kept about the store, so the next search asks it again.
+- The judge can answer the same request differently, so an unlucky answer stays until it expires. To
+  clear stored answers, delete the `treg:search-judge:v1:*` keys, or raise the version in
+  `_shared_key`; each process's memory still holds its own for up to an hour, or until a restart.
+  Setting the life to 0 stops reading and writing them but does not delete them.
 - No lock: processes asking the same new query at once each ask the judge, and the last write stays.
 
 A question names its candidate by its key in the state (`job people.email.find`), never by position:
