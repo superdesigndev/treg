@@ -1057,7 +1057,9 @@ Unlike active commands, `treg-worker compare collect` remains a compatibility no
   the exception below the line (a timeout: look for a lock, a slow disk or a missing index on
   `callrecord (endpoint_id, created_at)`) and repair that cause. Nothing needs a restart or a
   deleted marker: tries go on at most 30 minutes apart, and the first slice that is saved ends the
-  state. `repair_stuck` in the output counts such days and `repair_oldest_s` is the age of the oldest
+  state. A migration that alters `endpointstatdirty` runs between two runs of this job, with its
+  schedule paused: a slice can hold the table for its whole timeout, longer than the migration waits
+  for its lock. `repair_stuck` in the output counts such days and `repair_oldest_s` is the age of the oldest
   open correction. Writers older than the summary schema must be retired
   before a historical correction, or their unmarked changes need another one. `repair_pending > 0`
   on active buckets is normal.

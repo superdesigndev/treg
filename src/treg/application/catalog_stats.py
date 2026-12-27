@@ -42,7 +42,7 @@ from collections import deque
 from dataclasses import asdict, fields
 from datetime import datetime, timedelta
 
-from sqlalchemy import delete, func, literal, select, tuple_
+from sqlalchemy import delete, func, literal, select, text, tuple_
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -144,6 +144,15 @@ def _new_scan(marker: EndpointStatDirty, cursor_id: int) -> dict:
             "after": [datetime.fromisoformat(marker.day).isoformat(), 0], "tally": asdict(stats.Tally())}
 
 
+async def _stop_at_limit(db: AsyncSession) -> None:
+    """Make this transaction's slice reads walk an index in order. PostgreSQL's statistics lag behind
+    the newest ids; expecting few rows there it reads every match and sorts, and only then applies
+    the LIMIT that is to bound the read."""
+    if db.get_bind().dialect.name == "postgresql":
+        await db.execute(text("SELECT set_config('enable_sort', 'off', true), "
+                              "set_config('enable_bitmapscan', 'off', true)"))
+
+
 def _can_resume(scan: dict | None, marker: EndpointStatDirty, cursor_id: int) -> bool:
     """A saved scan is good while nothing replaced the day since it started (that moves the marker's
     `queued_at`), the fold cursor was not set back below it, and a tally still has the same fields."""
@@ -172,39 +181,43 @@ async def _repair_slice(session_factory, endpoint_id: str, day: str, at: datetim
         last_ok = scan["tally"]["last_ok"]
         tally = stats.Tally(**{**scan["tally"], "last_ok": last_ok and datetime.fromisoformat(last_ok)})
         start = datetime.fromisoformat(day)
+        end = start + timedelta(days=1)
         empty_fails = catalog_store.empty_is_failure(endpoint_id)
         hit_from = results.hit_source(endpoint_id)
 
         async def fold(limit_to_id: int, *where, order_by) -> list:
-            # LIMIT counts every row it reads: a refused or not yet folded row is left out here and
-            # not in SQL, where a long run of them would make one slice as slow as a whole day.
+            # LIMIT counts every row it reads: a refused or not yet folded row, or one of another
+            # day, is left out here and not in SQL, where a long run of them would make one slice as
+            # slow as a whole day.
             # Source rows are not locked: audit owns their corrections and must not wait for a scan.
             rows = (await db.execute(select(
                 CallRecord.id, CallRecord.created_at, CallRecord.status_code, CallRecord.duration_ms,
                 CallRecord.hit, CallRecord.cost_observed_micro, CallRecord.refused_by,
                 CallRecord.verdict, CallRecord.outcome,
-            ).where(CallRecord.endpoint_id == endpoint_id, CallRecord.created_at >= start,
-                    CallRecord.created_at < start + timedelta(days=1), *where)
+            ).where(CallRecord.endpoint_id == endpoint_id, *where)
              .order_by(*order_by).limit(SLICE_ROWS))).all()
             for row_id, created_at, status_code, duration_ms, hit, cost, refused_by, verdict, outcome in rows:
-                if row_id <= limit_to_id:
+                if row_id <= limit_to_id and start <= created_at < end:
                     tally.fold(status_code=status_code, created_at=created_at, duration_ms=duration_ms,
                                hit=hit, cost_observed_micro=cost, refused_by=refused_by, verdict=verdict,
                                empty_fails=empty_fails, outcome=outcome, hit_from=hit_from)
             return rows
 
+        await _stop_at_limit(db)
         more = False
         if after is not None:
             after_at, after_id = datetime.fromisoformat(after[0]), after[1]
             rows = await fold(
-                upto, tuple_(CallRecord.created_at, CallRecord.id) > tuple_(
+                upto, CallRecord.created_at >= start, CallRecord.created_at < end, tuple_(CallRecord.created_at, CallRecord.id) > tuple_(
                     literal(after_at, CallRecord.created_at.type), literal(after_id, CallRecord.id.type)),
                 order_by=(CallRecord.created_at, CallRecord.id))
             more = len(rows) == SLICE_ROWS
             after = [rows[-1].created_at.isoformat(), rows[-1].id] if more else None
         if not more and upto < state.cursor_id:
-            # The append pass counted these into the day while the scan ran.
-            rows = await fold(state.cursor_id, CallRecord.id > upto, CallRecord.id <= state.cursor_id,
+            # The append pass counted these into the day while the scan ran. The time bound only spares
+            # the partitions of earlier weeks: inside a partition it leaves out no row.
+            week = start - timedelta(days=start.weekday())
+            rows = await fold(state.cursor_id, CallRecord.created_at >= week, CallRecord.id > upto, CallRecord.id <= state.cursor_id,
                               order_by=(CallRecord.id,))
             more = len(rows) == SLICE_ROWS
             upto = rows[-1].id if more else state.cursor_id

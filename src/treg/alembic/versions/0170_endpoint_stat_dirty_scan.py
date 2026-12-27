@@ -9,7 +9,8 @@ Create Date: 2026-12-27
 row saved nothing (docs/context/architecture/data-model.md, `EndpointStatDirty`).
 
 Additive: a constant default and a nullable column, so no rewrite, no backfill and no index. The
-table holds one row per corrected endpoint-day that waits for its recount.
+table holds one row per corrected endpoint-day that waits for its recount. Run it between two runs of
+`catalog stats`: a recount can hold the table longer than this revision waits for its lock.
 
 Rollback: the previous release runs unchanged beside both columns: its inserts get the default and
 its recount reads the whole day. Roll the application back and leave them in place. `downgrade` drops

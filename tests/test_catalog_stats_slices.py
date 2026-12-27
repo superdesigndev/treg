@@ -459,8 +459,8 @@ async def _explain(statement: str, parameters, *, generic: bool) -> list[dict]:
     values = ", ".join(str(value) if isinstance(value, int) else f"'{value}'" for value in parameters)
     async with session_maker() as db:
         await db.execute(text(f"SET LOCAL plan_cache_mode = force_{'generic' if generic else 'custom'}_plan"))
-        for other in ("seqscan", "bitmapscan"):     # cheaper only because the test's table is small
-            await db.execute(text(f"SET LOCAL enable_{other} = off"))
+        await catalog_stats._stop_at_limit(db)
+        await db.execute(text("SET LOCAL enable_seqscan = off"))    # cheaper only on a small table
         raw = (await db.connection()).sync_connection.connection.driver_connection
         await raw.execute(f"PREPARE slice AS {statement}")
         plan = await raw.fetchval(f"EXPLAIN (ANALYZE, FORMAT JSON) EXECUTE slice ({values})")
@@ -476,7 +476,7 @@ async def _explain(statement: str, parameters, *, generic: bool) -> list[dict]:
 
 async def test_days_on_both_sides_of_a_week_border(migrated):
     """Partitions begin on Monday at midnight, so a day is in one of them, and a slice reads only it
-    through the endpoint's own index."""
+    through the endpoint's own index. The last read goes on into the weeks after it."""
     await _upgrade_to("head")
     sunday, monday = date(2026, 10, 11), date(2026, 10, 12)
     await partitions.ensure([sunday, monday])
@@ -508,9 +508,65 @@ async def test_days_on_both_sides_of_a_week_border(migrated):
         week = f"callrecord_w{day - timedelta(days=day.weekday()):%Y%m%d}"
         for (statement, parameters), column in zip(reads, ("created_at", "created_at", "id"), strict=True):
             for generic in (False, True):
-                scan, = await _explain(statement, parameters, generic=generic)
-                assert scan["Relation Name"] == week
-                assert scan["Index Name"] == f"{week}_endpoint_id_{column}_idx"
+                scans = await _explain(statement, parameters, generic=generic)
+                tables = {scan["Relation Name"] for scan in scans}
+                assert min(tables) == week and (column == "id" or tables == {week})
+                assert all(scan["Index Name"] == f"{scan['Relation Name']}_endpoint_id_{column}_idx"
+                           for scan in scans)
+
+
+async def test_an_old_position_with_many_later_rows_finishes_in_slices(clients):
+    """Calls of other days that came after the scan began take their place in the slices too."""
+    ids = await _insert(*[_row(at=MIDNIGHT + timedelta(minutes=n)) for n in range(6)])
+    await _fold()
+    await _correct(ids)
+    assert await _slice() is False
+    await _insert(*[_row(at=MIDNIGHT + timedelta(days=1, minutes=n)) for n in range(21)],
+                  _row(at=MIDNIGHT + timedelta(hours=23)),
+                  *[_row(at=MIDNIGHT - timedelta(minutes=n + 1)) for n in range(9)])
+    await _fold()
+    with _slice_reads() as reads:
+        assert await _finish() == 8
+    assert len(reads) == 9      # the rest of the day, then 31 later calls
+    assert (await _bucket()).n == 7 and _evidence(await _bucket()) == await _whole_recount()
+
+
+async def test_a_slice_reads_at_most_its_limit_when_the_statistics_are_old(migrated):
+    """The planner has not seen the later calls, some of them in the next week."""
+    await _upgrade_to("head")
+    sunday = date(2026, 10, 11)
+    await partitions.ensure([sunday, date(2026, 10, 12)])
+    start = datetime(2026, 10, 11)
+    ids = await _insert(*[_row(at=start + timedelta(minutes=n)) for n in range(6)])
+
+    async def later(endpoint: str, count: int, since: datetime) -> None:
+        async with session_maker() as db:
+            await db.execute(text(
+                "INSERT INTO callrecord (org_id, user_email, tool_name, method, path, status_code, kind, "
+                "client, call_ref, budget_dim, budget_val, created_at, cached, endpoint_id) "
+                "SELECT 1, 'synthetic@example.test', 'x', 'POST', '/', 200, 'call', '', "
+                ":endpoint || n, '', '', CAST(:start AS timestamp) + n * interval '1 minute', false, "
+                ":endpoint || CASE WHEN :endpoint = 'other' THEN n % 50 || '' ELSE '' END "
+                "FROM generate_series(1, :count) AS n"), {"endpoint": endpoint, "start": since, "count": count})
+            await db.commit()
+
+    await later("other", 5000, start)
+    async with session_maker() as db:
+        await db.execute(text("ANALYZE callrecord"))
+        await db.commit()
+    await _fold()
+    await _correct(ids)
+    assert await _slice(day=str(sunday)) is False
+    await later(BUSY, 3000, start + timedelta(hours=23, minutes=50))
+    await _fold()
+    with _slice_reads() as reads:
+        while (await _marker(day=str(sunday))).scan["after"] is not None:
+            assert await _slice(day=str(sunday)) is False
+    for statement, parameters in (reads[0], reads[-1]):
+        for generic in (False, True):
+            scans = await _explain(statement, parameters, generic=generic)
+            read = sum(scan["Actual Rows"] + scan.get("Rows Removed by Filter", 0) for scan in scans)
+            assert read <= catalog_stats.SLICE_ROWS + len(scans) + 1    # each index is one row ahead
 
 
 async def test_the_columns_are_added_beside_the_previous_release_and_taken_away(migrated):
