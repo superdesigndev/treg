@@ -33,6 +33,7 @@ from treg.infra import db
 from treg.models import CallRecord, CallUsageCursor, Org
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
+from tests.test_call_record_partitions import add_later_team_tables
 
 swap = import_module("treg.alembic.versions.0169_call_record_swap")
 INT4_MAX = 2_147_483_647
@@ -932,6 +933,9 @@ async def test_a_catch_up_batch_lets_an_open_team_deletion_finish_first(before_s
         loop.call_soon_threadsafe(copying.set)
         real_batch(*args)
 
+    async with db.session_maker() as session:
+        await add_later_team_tables(session)
+        await session.commit()
     async with db.session_maker() as session:
         await cascade_delete_org(await session.get(Org, gone_id), session)
         # As if it began after the swap's wait for older transactions: only the lock is left.

@@ -22,7 +22,7 @@ from treg.application import evidence_retention, key_spend_rollup
 from treg.config import get_settings
 from treg.domain.governance.teams import cascade_delete_org
 from treg.infra import db
-from treg.models import ApiKeySpendDay, CallRecord, LedgerEntry, Membership, Org, User
+from treg.models import ApiKeySpendDay, CallRecord, EndpointRefusalHour, LedgerEntry, Membership, Org, User
 from treg.timeutil import utcnow_naive
 from tests.test_alembic_baseline import _drop_everything, _upgrade_to
 
@@ -43,6 +43,11 @@ async def _scalar(sql: str, **params):
         return (await session.execute(text(sql), params)).scalar()
 
 
+async def add_later_team_tables(session) -> None:
+    """The team tables newer than this schema, which today's team deletion also clears."""
+    await (await session.connection()).run_sync(EndpointRefusalHour.__table__.create)
+
+
 @pytest.fixture
 async def before_swap(monkeypatch):
     """A database at 0168 (before the swap) with one team and 40 calls, one per hour, the newest a minute old."""
@@ -53,6 +58,7 @@ async def before_swap(monkeypatch):
     try:
         await _upgrade_to("0168")   # team deletion and erasure write `callrecordremoval`
         async with db.session_maker() as session:
+            await add_later_team_tables(session)
             session.add(org := Org(name="swap", slug="swap"))
             await session.flush()
             org_id = org.id
