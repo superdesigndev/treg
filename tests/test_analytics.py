@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 
 import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import FastAPI, HTTPException
@@ -21,6 +23,7 @@ from treg import analytics
 from treg.application.call.types import CallFailure
 from treg.bootstrap_handlers import _pool_saturated
 from treg.config import get_settings
+from treg.infra import kv
 from treg.routers.call import _translate_call_failure
 
 
@@ -92,6 +95,144 @@ async def test_every_event_carries_build_and_archive_config(enabled, posts, monk
     assert second["properties"]["build"] == "caller-wins"  # an explicit value is never overwritten
 
 
+async def test_grouped_and_lifecycle_events_keep_person_processing_while_system_events_do_not(
+    enabled, posts,
+):
+    from treg.application import signup
+    from treg.models import User
+
+    analytics.capture("a@b.c", "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    analytics.capture("anonymous", "tool_called", {"provider": "tikhub"})
+    analytics.capture("org:11", "topup_completed", {"amount_usd": 10}, groups={"team": "acme"})
+    signup.track_signup(User(id=7, email="new@b.c"), {7}, method="email", entry_surface="site", client="cli")
+    await analytics.drain()
+
+    by_event = [(e["event"], e["distinct_id"], e["properties"]) for e in posts[0]]
+    assert by_event[0][:2] == ("tool_called", "a@b.c")
+    assert by_event[0][2]["$process_person_profile"] is True
+    assert by_event[0][2]["$geoip_disable"] is True
+    assert by_event[0][2]["$set"] == {"email": "a@b.c"}
+
+    assert by_event[1][:2] == ("tool_called", "anonymous")
+    assert by_event[1][2]["$process_person_profile"] is False
+    assert by_event[1][2]["$geoip_disable"] is True
+    assert "$set" not in by_event[1][2]
+
+    assert by_event[2][:2] == ("topup_completed", "org:11")
+    assert by_event[2][2]["$process_person_profile"] is True
+    assert by_event[2][2]["$geoip_disable"] is True
+    assert "$set" not in by_event[2][2]
+
+    assert by_event[3][:2] == ("signup_completed", "new@b.c")
+    assert by_event[3][2]["$process_person_profile"] is True
+    assert by_event[3][2]["$geoip_disable"] is True
+    assert by_event[3][2]["$set"] == {"email": "new@b.c"}
+
+
+async def test_personless_server_events_never_share_an_id_with_person_processed_ones(enabled, posts):
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "db_pool_gauge", {"api_peak": 1})
+    analytics.capture(analytics.SERVER_DISTINCT_ID, "hint_attached", {"kind": "review"}, groups={"team": "acme"})
+    analytics.capture_fault(RuntimeError("boom"), component="scheduler")
+    await analytics.drain()
+
+    by_event = {e["event"]: (e["distinct_id"], e["properties"]["$process_person_profile"]) for e in posts[0]}
+    assert by_event["hint_attached"] == ("treg-server", True)
+    assert by_event["$exception"][0] == "treg-server"
+    personless_id, processed = by_event["db_pool_gauge"]
+    assert processed is False
+    assert personless_id not in {"treg-server", "archive"}
+
+
+async def test_person_email_set_rules_normalize_and_exclude_non_human_or_personless(enabled, posts):
+    caller_set = {"plan": "pro"}
+    analytics.capture("Alice@Example.COM.", "signup_completed", {"$set": caller_set})
+    analytics.capture("bob@example.com", "topup_started", {"$set": {"email": "override@example.com"}})
+    analytics.capture("carol@example.com", "org_renamed", {"org_id": 1})
+    analytics.capture("dan@example.com", "tool_called", {"provider": "tikhub"})  # ungrouped -> personless
+    analytics.capture(
+        "eve@example.com", "tool_called",
+        {"provider": "tikhub", "$process_person_profile": False}, groups={"team": "acme"},
+    )
+    for non_human in (
+        "agent@agents.treg.local",
+        "0xabc.tempo@payers.treg.local",
+        "alex@demo.treg.local",
+        "demo@public-demo.treg.local",
+        "v1@sandbox.treg.local",
+        "local@localhost",
+        "org:42",
+        "anonymous",
+        "treg-server",
+        "https://user@example.com/path",
+    ):
+        analytics.capture(non_human, "tool_called", {"provider": "tikhub"}, groups={"team": "acme"})
+    await analytics.drain()
+
+    batch = posts[0]
+    assert caller_set == {"plan": "pro"}  # never mutate caller's $set dict
+    assert batch[0]["properties"]["$set"] == {"plan": "pro", "email": "alice@example.com"}
+    assert batch[1]["properties"]["$set"] == {"email": "override@example.com"}
+    assert batch[2]["properties"]["$set"] == {"email": "carol@example.com"}
+    assert batch[3]["properties"]["$process_person_profile"] is False
+    assert "$set" not in batch[3]["properties"]
+    assert batch[4]["properties"]["$process_person_profile"] is False
+    assert "$set" not in batch[4]["properties"]
+    for event in batch[5:]:
+        assert event["properties"]["$process_person_profile"] is True
+        assert "$set" not in event["properties"], event["distinct_id"]
+
+
+async def test_flusher_reuses_one_tcp_connection_across_batches(enabled, monkeypatch):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    import json
+    import threading
+
+    batches: list[int] = []
+    client_ports: set[int] = set()
+
+    class Handler(BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def do_POST(self):
+            payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            batches.append(len(payload["batch"]))
+            client_ports.add(self.client_address[1])
+            self.send_response(200)
+            self.send_header("Content-Length", "2")
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        monkeypatch.setattr(get_settings(), "posthog_host", f"http://127.0.0.1:{server.server_port}", raising=False)
+        monkeypatch.setattr(analytics, "_FLUSH_INTERVAL_S", 0.0)
+        monkeypatch.setenv("NO_PROXY", "*")
+        for i in range(1200):
+            analytics.capture("a@b.c", "tool_called", {"i": i})
+        assert analytics._flusher is not None
+        await analytics._flusher
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+    assert batches == [500, 500, 200]
+    assert len(client_ports) == 1
+
+
+@pytest.mark.parametrize("percent,draw,weight", [
+    (100, 0.999, 1.0), (0, 0.0, None), (10, 0.05, 10.0), (10, 0.1, None), (1, 0.009, 100.0),
+])
+def test_sample_weight_keeps_an_event_with_its_percent_and_weighs_it_back(monkeypatch, percent, draw, weight):
+    monkeypatch.setattr(analytics.random, "random", lambda: draw)
+    assert analytics.sample_weight(percent) == weight
+
+
 def test_build_id_prefers_setting_then_host_commit_then_version(monkeypatch):
     for name in analytics._COMMIT_ENV_NAMES:
         monkeypatch.delenv(name, raising=False)
@@ -124,7 +265,7 @@ async def test_service_started_reports_role_and_archive_settings(enabled, posts,
     analytics.capture_service_started("all")
     await analytics.drain()
     (event,) = posts[0]
-    assert event["event"] == "service_started" and event["distinct_id"] == "treg-server"
+    assert event["event"] == "service_started"
     props = event["properties"]
     assert props["role"] == "all" and props["archive_serve_entries"] == 2
     assert props["archive_mode"] == get_settings().archive_mode
@@ -166,6 +307,16 @@ async def test_post_failure_is_swallowed_and_capture_never_raises(enabled, monke
 
     monkeypatch.setattr(analytics, "_ensure_flusher", _explode)
     analytics.capture("a@b.c", "e")  # must not raise
+    monkeypatch.undo()
+
+    def _bad_tls(**kwargs):
+        raise RuntimeError("broken CA bundle")
+
+    monkeypatch.setattr(get_settings(), "posthog_key", "phc_test_suite", raising=False)
+    monkeypatch.setattr(analytics.httpx, "AsyncClient", _bad_tls)
+    analytics.capture("a@b.c", "e")
+    await analytics.drain()
+    assert analytics._queue == []
 
 
 def _exception_events() -> list[dict]:
@@ -187,6 +338,8 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
         "fault_type": "RuntimeError",
         "fault_occurrences": 1,
         "$lib": "treg-server",
+        "$process_person_profile": False,
+        "$geoip_disable": True,
         "build": analytics.build_id(),
         "archive_config": analytics.archive_config_id(),
     }
@@ -194,15 +347,59 @@ def test_fault_payload_is_secret_minimal_and_truncated(enabled):
     assert "traceback" not in str(event).lower()
 
 
-def test_fault_value_redacts_query_credentials_before_capture(enabled):
-    analytics.capture_fault(RuntimeError(
-        "request failed for https://api.example.com/x?api_key=sk-SECRET&y=1"),
-        component="relay")
+@pytest.mark.parametrize("explicit", [False, True])
+def test_fault_value_redacts_query_credentials_before_capture(enabled, explicit):
+    message = "request failed for https://api.example.com/x?api_key=sk-SECRET&y=1"
+    exc = RuntimeError("original" if explicit else message)
+    analytics.capture_fault(exc, component="relay", value=message if explicit else None)
 
     value = _exception_events()[0]["properties"]["$exception_list"][0]["value"]
     assert value == "request failed for https://api.example.com/x?[redacted]"
     assert "sk-SECRET" not in value
     assert "api_key=" not in value
+
+
+async def test_kv_timeouts_roll_up_by_operation_with_their_own_budget(enabled, monkeypatch):
+    store = kv.RedisStore.__new__(kv.RedisStore)
+    store._client = SimpleNamespace(exists=AsyncMock(side_effect=TimeoutError))
+    ticks = iter([1, 1.25, 2, 3.125, 4, 4.5])
+    monkeypatch.setattr(kv, "_clock", lambda: next(ticks))
+
+    assert await store.has_flag("first") is False
+    assert await store.call_in_flight("second") is None
+    assert await store.has_flag("third") is False
+
+    assert {key: w.pending for key, w in analytics._fault_windows.items()} == {
+        ("TimeoutError", "kv.has_flag"): 1,
+        ("TimeoutError", "kv.call_in_flight"): 0,
+    }
+    first, second = _exception_events()
+    for event, op, budget, elapsed in (
+        (first, "has_flag", kv._OPTIONAL_TIMEOUT_S, 250),
+        (second, "call_in_flight", kv._TIMEOUT_S, 1125),
+    ):
+        props = event["properties"]
+        assert props["component"] == "kv" and props["logger"] == f"kv.{op}"
+        assert props["fault_type"] == "TimeoutError"
+        fields = dict(pair.split("=") for pair in props["$exception_list"][0]["value"].split())
+        assert fields["op"] == op
+        assert float(fields["timeout_s"]) == budget
+        assert float(fields["elapsed_ms"]) == elapsed
+
+
+async def test_kv_failure_keeps_command_and_connection_details_private(enabled, caplog):
+    store = kv.RedisStore.__new__(kv.RedisStore)
+    error = ConnectionError("SET private-key private-value at redis://cache.invalid private-token")
+    store._client = SimpleNamespace(set=AsyncMock(side_effect=error))
+    assert await store.set_text("private-key", "private-value", 60) is False
+
+    props = _exception_events()[0]["properties"]
+    assert props["logger"] == "kv.set_text" and props["fault_type"] == "ConnectionError"
+    value = props["$exception_list"][0]["value"]
+    assert "op=set_text" in value and value in caplog.text
+    assert "ConnectionError" in caplog.text
+    for detail in ("private-key", "private-value", "redis://", "private-token"):
+        assert detail not in caplog.text and detail not in value
 
 
 def _occurrences() -> int:
@@ -225,6 +422,20 @@ def test_a_storm_costs_one_event_per_window_but_reports_every_occurrence(enabled
     analytics._emit_fault_summaries()
     assert len(_exception_events()) == 2
     assert _occurrences() == 100  # ...and nothing was approximated away
+
+
+def test_a_fault_recurring_all_hour_costs_a_dozen_events_and_keeps_its_count(enabled, monkeypatch):
+    now = [100.0]
+    monkeypatch.setattr(analytics.time, "monotonic", lambda: now[0])
+
+    for _ in range(3600):
+        analytics.capture_fault(TimeoutError("op=use timeout_s=1.0"), component="kv")
+        now[0] += 1.0
+        analytics._emit_fault_summaries()
+    analytics._emit_fault_summaries(force=True)
+
+    assert len(_exception_events()) <= 13
+    assert _occurrences() == 3600
 
 
 def test_a_loud_fault_cannot_silence_an_unrelated_one(enabled, monkeypatch):

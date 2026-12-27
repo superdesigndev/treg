@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
@@ -132,6 +133,36 @@ func feedbackError(code, message string, details *ojson.Object) error {
 	return &output.Exit{Code: 1}
 }
 
+// A refusal can echo submitted input. Only recognized reasons get more specific advice.
+func (e *Env) receiptRefusal(status int, detail string) error {
+	code, message := "authentication_required", "Sign in with `treg login`, or check the configured token."
+	if status == 403 {
+		code, message = "access_denied", "Check the active team and your token's permissions."
+	}
+	base := strings.TrimRight(e.Registry(), "/")
+	switch detail {
+	case "disabled key":
+		message = "disabled key. Ask a team admin to enable it at " + base + "/app#orgs/keys"
+	case "revoked key":
+		message = "revoked key. Run `treg login` or get a current key at " + base + "/app#orgs/keys"
+	case "sign in through this team's SSO", "this team requires SSO":
+		message = "Sign in through this team's SSO with `treg login` or visit " + base + "/login"
+	case "org suspended", "team suspended", "account suspended":
+		message = detail + ". Contact your team admin or sign in to another team at " + base + "/login"
+	}
+	return feedbackError(code, message, ojson.Ordered("http_status", status))
+}
+
+func (e *Env) receiptAuthError(r *api.Response) error {
+	if v, ok := r.View(); ok {
+		r = &api.Response{Status: r.Status, Header: r.Header, Body: v.Data}
+	}
+	if failure := tokenRefused(r); failure != nil {
+		return e.receiptRefusal(r.Status, failure.detail)
+	}
+	return e.receiptRefusal(r.Status, responseObject(r).String("detail"))
+}
+
 // submitFeedback sends a feedback submission and prints the receipt. A refusal is mapped to a fixed
 // message by status, because a validation answer can echo the rejected input.
 func (e *Env) submitFeedback(b *ojson.Object) error {
@@ -143,10 +174,8 @@ func (e *Env) submitFeedback(b *ojson.Object) error {
 	if r.Status >= 400 {
 		code, message := "submission_unconfirmed", uncertain
 		switch r.Status {
-		case 401:
-			code, message = "authentication_required", "Sign in with `treg login`, or check the configured token."
-		case 403:
-			code, message = "access_denied", "Check the active team and your token's permissions."
+		case 401, 403:
+			return e.receiptAuthError(r)
 		case 404:
 			code, message = "not_found", "No feedback is available with this ID in the active team. Check the ID and team."
 		case 422:

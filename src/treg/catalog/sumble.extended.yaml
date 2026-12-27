@@ -493,6 +493,7 @@ endpoints:
     BYOK.
   cache: forbidden
 - id: sumble.signals.search
+  people_data: true
   added: '2026-09-10'
   platform: companies
   scope: own_account
@@ -629,6 +630,7 @@ endpoints:
     BYOK.
   cache: forbidden
 - id: sumble.signals.priority
+  people_data: true
   added: '2026-09-10'
   platform: companies
   scope: own_account

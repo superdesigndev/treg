@@ -52,8 +52,8 @@ defaults:
   bill: {miss: free, error: charged}
 endpoints:
   - id: brightdata.web.scrape.structured
+    people_data: true
     capability: web.scrape.structured
-    platform: web
     scope: any_account
     method: POST
     path: /datasets/v3/scrape
@@ -84,7 +84,6 @@ endpoints:
 
   - id: brightdata.web.scrape.job.start
     capability: web.scrape.job.start
-    platform: web
     scope: any_account
     method: POST
     path: /datasets/v3/trigger
@@ -124,7 +123,6 @@ endpoints:
   - id: brightdata.web.scrape.job.status
     kind: utility
     capability: web.scrape.job.status
-    platform: web
     scope: any_account
     method: GET
     path: /datasets/v3/progress/{snapshot_id}
@@ -145,8 +143,8 @@ endpoints:
     docs_url: https://docs.brightdata.com/api-reference/web-scraper-api/management-apis/monitor-progress
 
   - id: brightdata.web.scrape.job.results
+    people_data: true
     capability: web.scrape.job.results
-    platform: web
     scope: any_account
     method: GET
     path: /datasets/v3/snapshot/{snapshot_id}
@@ -176,7 +174,6 @@ endpoints:
 
   - id: brightdata.instagram.user.profile
     capability: instagram.user.profile
-    platform: instagram
     scope: any_account
     method: POST
     path: /datasets/v3/scrape
@@ -206,7 +203,6 @@ endpoints:
 
   - id: brightdata.linkedin.user.profile
     capability: linkedin.user.profile
-    platform: linkedin
     scope: any_account
     method: POST
     path: /datasets/v3/scrape
@@ -237,7 +233,6 @@ endpoints:
   - id: brightdata.account.datasets.list
     kind: account
     capability: account.datasets.list
-    platform: account
     scope: any_account
     method: GET
     path: /datasets/list

@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import select
 
 from treg import audit
-from treg.application.call import resolve as call_resolution
 from treg.application.call import service as call_service
 from treg.application.call.types import UpstreamResponse
 from treg.config import get_settings
@@ -449,13 +447,3 @@ async def test_create_persistence_failure_deletes_the_unmanaged_fish_voice(
         ("POST", "https://api.fish.audio/model"),
         ("DELETE", "https://api.fish.audio/model/orphan-candidate"),
     ]
-
-
-@pytest.mark.parametrize(("text", "expected"), [
-    ("abc", 45),
-    ("漢字", 90),
-    ("🙂", 60),
-])
-def test_tts_estimate_uses_utf8_bytes(text: str, expected: int):
-    cost = {"usd": 15 / 1_000_000, "unit": "utf8_byte"}
-    assert call_resolution._platform_estimate_micro(cost, {}, json.dumps({"text": text}).encode()) == expected

@@ -20,7 +20,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlmodel import select
 
 from treg import crypto
-from treg.domain.identity import session as sess
+from treg.domain.identity import api_keys, session as sess
 from treg.api import app
 from treg.config import get_settings
 from treg.infra.db import reset_db, session_maker
@@ -254,7 +254,9 @@ async def test_cli_social_callback_storage_failure_uses_the_browser_error_page(l
 
 
 async def test_no_session_no_token_is_401(gc):
-    assert (await gc.get("/auth/me")).status_code == 401
+    for headers in ({}, {"X-Treg-Token": "unknown"}, {"Cookie": f"treg_session={sess.make_session(1, ttl=-1)}"}):
+        refused = await gc.get("/auth/me", headers=headers)
+        assert refused.status_code == 401 and refused.json() == {"detail": "no session"}
     assert (await gc.get("/tools")).status_code == 401
 
 
@@ -317,6 +319,7 @@ async def test_cli_token_without_a_team_mints_a_restricted_bootstrap(clients):
     # Supplying a team header cannot turn this onboarding token into a team credential.
     ok = await clients.get("/tools", headers={"X-Treg-Token": tok, "X-Treg-Org": slug})
     assert ok.status_code == 403 and "temporary login token" in ok.json()["detail"]
+    assert "`treg login`" in ok.json()["detail"]
     exchange = await clients.get(
         "/auth/cli-token", headers={"X-Treg-Token": tok, "X-Treg-Org": slug},
     )
@@ -392,14 +395,17 @@ async def test_orgs_marks_the_team_pinned_tokens_org_active(gc):
         s.add(second)
         await s.flush()
         s.add(Membership(user_id=u.id, org_id=first.id, role="owner", token_hash=crypto.hash_token("t1")))
-        s.add(Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2")))
+        membership = Membership(user_id=u.id, org_id=second.id, role="owner", token_hash=crypto.hash_token("t2"))
+        s.add(membership)
+        await s.flush()
+        default = await api_keys.ensure_default_key(s, membership, u)
         await s.commit()
         uid = u.id
-    pinned = sess.make_identity(uid, org="second-team")
+    pinned = sess.make_identity(uid, org="second-team", key_generation=default.default_generation)
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned})
     assert r.status_code == 200, r.text
     assert [o["slug"] for o in r.json() if o["active"]] == ["second-team"], r.json()
-    # X-Treg-Org still wins over the claim — the same precedence require_member applies
+    # An unscoped key can still select the active entry in the switcher.
     r = await gc.get("/orgs", headers={"X-Treg-Token": pinned, "X-Treg-Org": "first-team"})
     assert [o["slug"] for o in r.json() if o["active"]] == ["first-team"], r.json()
 
@@ -532,6 +538,21 @@ async def test_a_new_social_address_passes_the_check_with_credit(login, social_w
     assert finished.headers["location"] == "/app"
     assert balance == get_settings().promo_grant_micro > 0
     assert [f["response"] for f in social_widget["forms"]] == ["real-token"]
+
+
+async def test_oauth_signups_stamp_person_email_in_posthog(login, posthog_events):
+    provider, client = login
+    r = await _through_provider(client, provider)
+    assert r.status_code == 302
+    signups = await posthog_events("signup_completed")
+    assert len(signups) == 1
+    expected = _EMAILS[provider]
+    assert signups[0]["distinct_id"] == expected
+    props = signups[0]["properties"]
+    assert props["signup_method"] == provider
+    assert props["$process_person_profile"] is True
+    assert props["$geoip_disable"] is True
+    assert props["$set"] == {"email": expected}
 
 
 @pytest.mark.parametrize("token,answer", [

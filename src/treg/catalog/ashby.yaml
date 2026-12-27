@@ -19,7 +19,6 @@ endpoints:
     platform_auth: anonymous
     domain: jobs
     capability: companies.jobs
-    platform: companies
     scope: any_account
     method: GET
     path: /posting-api/job-board/{board}

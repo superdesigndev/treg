@@ -7,7 +7,7 @@ from datetime import timedelta
 import json
 import logging
 import re
-from urllib.parse import parse_qsl, urlsplit, urlunsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from sqlalchemy import func, or_
 from sqlalchemy.exc import IntegrityError
@@ -1200,6 +1200,115 @@ def _with_appsecret_proof(provider, client_id: str, token: str, url: str) -> str
     return f"{url}{'&' if '?' in url else '?'}appsecret_proof={proof}" if proof else url
 
 
+DISCOVER_MAX_PAGES = 50
+_GRAPH_NEXT_DROPPED = frozenset({"access_token", "appsecret_proof"})
+
+
+def _with_query(url: str, **params: str) -> str:
+    parts = urlsplit(url)
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in params]
+    return urlunsplit(parts._replace(query=urlencode([*query, *params.items()])))
+
+
+def _json_body(resp) -> dict:
+    try:
+        body = resp.json()
+    except Exception:  # noqa: BLE001
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _first_page_url(provider, url: str) -> str:
+    if not provider.discover_page_size:
+        return url
+    size_param = "limit" if provider.discover_paging == "graph" else "pageSize"
+    return _with_query(url, **{size_param: str(provider.discover_page_size)})
+
+
+def _graph_next_url(provider, holder) -> str:
+    """Meta's `paging.next` carries the user token in its query, so only a link on the discovery
+    host is followed, with that token and any proof removed; the caller signs it again."""
+    paging = holder.get("paging") if isinstance(holder, dict) else None
+    link = paging.get("next") if isinstance(paging, dict) else None
+    if not isinstance(link, str) or not link:
+        return ""
+    parts, base = urlsplit(link), urlsplit(provider.discovery_base)
+    if (parts.scheme, parts.netloc) != (base.scheme, base.netloc):
+        return ""
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if k not in _GRAPH_NEXT_DROPPED]
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
+def _next_page_url(provider, url: str, body: dict) -> str:
+    if provider.discover_paging == "google":
+        token = body.get("nextPageToken")
+        return _with_query(url, pageToken=str(token)) if token else ""
+    if provider.discover_paging == "graph":
+        return _graph_next_url(provider, body)
+    return ""
+
+
+async def _get_every_page(provider, client, url: str, *, sign, headers: dict, key: str):
+    """GET a listing and every page after it, up to DISCOVER_MAX_PAGES. Returns the merged rows
+    with the last response and body; a failed page ends the walk and is the one returned."""
+    rows: list = []
+    page_url = _first_page_url(provider, url)
+    for _page in range(DISCOVER_MAX_PAGES):
+        resp = await client.get(sign(page_url), headers=headers)
+        body = _json_body(resp)
+        if resp.status_code >= 400 or body.get("ok") is False:
+            break
+        rows.extend(body.get(key) or [])
+        page_url = _next_page_url(provider, page_url, body)
+        if not page_url:
+            break
+    return rows, resp, body
+
+
+async def _get_optional_pages(provider, client, url: str, *, sign, headers: dict, key: str) -> list:
+    """An optional listing: any failed page, first or later, ends the walk and keeps the rows
+    the pages before it returned."""
+    rows: list = []
+    page_url = _first_page_url(provider, url)
+    for _page in range(DISCOVER_MAX_PAGES):
+        try:
+            resp = await client.get(sign(page_url), headers=headers)
+        except Exception:  # noqa: BLE001
+            break
+        body = _json_body(resp)
+        if resp.status_code >= 400 or body.get("ok") is False:
+            break
+        rows.extend(body.get(key) or [])
+        page_url = _next_page_url(provider, page_url, body)
+        if not page_url:
+            break
+    return rows
+
+
+async def _nested_list_rows(provider, client, holder, path: str, *, sign, headers: dict) -> list:
+    """Rows at `path` inside one holder (e.g. `owned_pages.data` of a business), following that
+    nested edge's own Graph paging. A failed later page keeps the rows already read."""
+    rows = [item for item in (_dig(holder, path) or []) if isinstance(item, dict)]
+    if provider.discover_paging != "graph" or "." not in path:
+        return rows
+    edge_path, key = path.rsplit(".", 1)
+    page_url = _graph_next_url(provider, _dig(holder, edge_path))
+    for _page in range(DISCOVER_MAX_PAGES):
+        if not page_url:
+            break
+        try:
+            resp = await client.get(sign(page_url), headers=headers)
+        except Exception:  # noqa: BLE001
+            break
+        body = _json_body(resp)
+        if resp.status_code >= 400:
+            break
+        rows.extend(item for item in (body.get(key) or []) if isinstance(item, dict))
+        page_url = _graph_next_url(provider, body)
+    return rows
+
+
 async def list_connection_resources(
     *, secret_id: int, org_id: int, client_factory, end_user: bool = False, picked_grant: str = "",
 ) -> dict:
@@ -1234,13 +1343,13 @@ async def list_connection_resources(
 
     # All provider I/O is outside a database session, including optional enrichment.
     disc_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_path}"
-    resp = await client.get(
-        _with_appsecret_proof(provider, client_id, token, disc_url), headers=disc_headers,
+
+    def sign(url: str) -> str:
+        return _with_appsecret_proof(provider, client_id, token, url)
+
+    rows, resp, body = await _get_every_page(
+        provider, client, disc_url, sign=sign, headers=disc_headers, key=provider.discover_key,
     )
-    try:
-        body = resp.json()
-    except Exception:  # noqa: BLE001
-        body = {}
     if resp.status_code >= 400 or body.get("ok") is False:
         err = body.get("error")
         if provider.service == "youtube" and isinstance(err, dict) and any(
@@ -1258,26 +1367,20 @@ async def list_connection_resources(
             "resource_discovery_failed",
             f"could not list {provider.resource_plural} ({resp.status_code}): {upstream}".strip(),
         )
-    rows = body.get(provider.discover_key) or []
     if provider.discover_nested_key:
         rows = [
             nested for row in rows if isinstance(row, dict)
             for nested in (row.get(provider.discover_nested_key) or [])
         ]
     if provider.discover_extra_path:
-        try:
-            extra_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_extra_path}"
-            extra = await client.get(
-                _with_appsecret_proof(provider, client_id, token, extra_url), headers=disc_headers,
-            )
-            if extra.status_code < 400:
-                for holder in (extra.json().get(provider.discover_key) or []):
-                    for path in provider.discover_extra_list_paths:
-                        rows.extend(
-                            item for item in (_dig(holder, path) or []) if isinstance(item, dict)
-                        )
-        except Exception:  # noqa: BLE001
-            pass
+        extra_url = f"{provider.discovery_base.rstrip('/')}{provider.discover_extra_path}"
+        for holder in await _get_optional_pages(
+            provider, client, extra_url, sign=sign, headers=disc_headers, key=provider.discover_key,
+        ):
+            for path in provider.discover_extra_list_paths:
+                rows.extend(await _nested_list_rows(
+                    provider, client, holder, path, sign=sign, headers=disc_headers,
+                ))
     label_field = provider.discover_label_field or provider.discover_id_field
     resources = [
         {"id": row, "label": row.rsplit("/", 1)[-1], "raw": row}
@@ -1425,35 +1528,38 @@ async def _resolve_resource_call_token(
     root_token = blob.get("access_token") or blob.get("token")
     headers = {"Authorization": f"Bearer {root_token}"}
 
-    async def fetch(path: str, *, required: bool) -> list[dict]:
+    def sign(url: str) -> str:
+        return _with_appsecret_proof(provider, str(blob.get("client_id") or ""), root_token, url)
+
+    async def fetch(path: str) -> list[dict]:
         try:
             url = f"{provider.discovery_base.rstrip('/')}{path}"
-            resp = await client.get(
-                _with_appsecret_proof(provider, str(blob.get("client_id") or ""), root_token, url),
-                headers=headers)
-            body = resp.json()
+            rows, resp, body = await _get_every_page(
+                provider, client, url, sign=sign, headers=headers, key=provider.discover_key,
+            )
         except Exception as exc:
-            if not required:
-                return []
             raise ConnectError(
                 "resource_token_failed", "could not resolve the selected account credential"
             ) from exc
         if resp.status_code >= 400:
-            if not required:
-                return []
             err = body.get("error", {}) if isinstance(body, dict) else {}
             detail = err.get("message", "") if isinstance(err, dict) else ""
             raise ConnectError(
                 "resource_token_failed",
                 f"could not resolve the selected account credential ({resp.status_code}): {detail}".rstrip(": "),
             )
-        return body.get(provider.discover_key) or [] if isinstance(body, dict) else []
+        return rows
 
-    rows = await fetch(provider.resource_token_path, required=True)
+    rows = await fetch(provider.resource_token_path)
     if provider.resource_token_extra_path:
-        for holder in await fetch(provider.resource_token_extra_path, required=False):
+        extra_url = f"{provider.discovery_base.rstrip('/')}{provider.resource_token_extra_path}"
+        for holder in await _get_optional_pages(
+            provider, client, extra_url, sign=sign, headers=headers, key=provider.discover_key,
+        ):
             for path in provider.resource_token_extra_list_paths:
-                rows.extend(n for n in (_dig(holder, path) or []) if isinstance(n, dict))
+                rows.extend(await _nested_list_rows(
+                    provider, client, holder, path, sign=sign, headers=headers,
+                ))
 
     match = next((row for row in rows if isinstance(row, dict)
                   and str(_dig(row, provider.resource_token_id_field)) == resource_ref), None)

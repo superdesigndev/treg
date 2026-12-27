@@ -48,7 +48,7 @@ def test_burst_rolls_up_all_admissions_and_target_entries(telemetry):
     now[0] += 1
     analytics._emit_quota_summary()
     (event,) = quota_events()
-    assert event["distinct_id"] == analytics.SERVER_DISTINCT_ID
+    assert event["distinct_id"] == analytics._PERSONLESS_SERVER_ID
     assert event["properties"] == {
         "admissions": 1000,
         "target_count": 2000,
@@ -58,6 +58,8 @@ def test_burst_rolls_up_all_admissions_and_target_entries(telemetry):
         ],
         "targets_truncated": False,
         "$lib": "treg-server",
+        "$process_person_profile": False,
+        "$geoip_disable": True,
         "build": analytics.build_id(),
         "archive_config": analytics.archive_config_id(),
     }

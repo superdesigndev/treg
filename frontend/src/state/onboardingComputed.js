@@ -10,13 +10,24 @@ welcomeMoreAgents(){ return TregAgentSetup.moreAgents; },
 welcomeAgent(){ return this.welcomeAgents.concat(this.welcomeMoreAgents).find(a=>a.id===this.welcome.agent) || this.welcomeAgents[0]; },
 welcomeIsMore(){ return this.welcomeMoreAgents.some(a=>a.id===this.welcome.agent); },
 welcomeSetupCmd(){ return this.buildAgentPrompt('agent', true); },
-// Getting started copies the prompt whole; an agent with the directive prompt carries the token in it.
-    welcomeSetupCopy(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.myToken) : this.welcomeSetupCmd; },
-welcomeSetupShown(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.myToken, !this.startTokenShow) : this.welcomeSetupCmd; },
-// onboarding modal: the setup line + team/token as ONE copyable block (token masked until shown)
-    welcomeSetupFull(){ return this.welcomeSetupCmd+'\n\nwith team '+(this.activeSlugNow||'<team-slug>')+' token: '+(this.myToken||'<YOUR_TOKEN>'); },
-welcomeSetupMasked(){ const t=this.myToken?(this.startTokenShow?this.myToken:(this.myToken.slice(0,14)+'••••••••••••••••')):'<YOUR_TOKEN>';
-      return this.welcomeSetupCmd+'\n\nwith team '+(this.activeSlugNow||'<team-slug>')+' token: '+t; },
+welcomeKey(){ return this.activeSlugNow && this._myTokenOrg===this.activeSlugNow ? (this.myToken||'') : ''; },
+welcomeSetupFull(){ return TregAgentSetup.setupText(this.welcomeSetupCmd, this.welcomeKey && this.activeSlugNow, this.welcomeKey); },
+welcomeSetupMasked(){ return TregAgentSetup.setupText(this.welcomeSetupCmd, this.welcomeKey && this.activeSlugNow, this.welcomeKey, !this.startTokenShow); },
+welcomeSetupCopy(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.welcomeKey) : this.welcomeSetupFull; },
+welcomeSetupShown(){ return this.welcomeAgent.directiveSetup ? TregAgentSetup.directiveSetupText(this.proxy||location.origin, this.activeSlugNow, this.welcomeKey, !this.startTokenShow) : this.welcomeSetupMasked; },
+// The example's price before it runs: the catalog's until this team's access answers, then the
+// server's own estimate. Null when treg's key does not serve it, so the team's credit is not spent.
+firstCallPriceMicro(){ if(!this.epTryFirst || !this.epTry) return null;
+      const access=this.epTryAccess, usd=(this.epTry.cost||{}).usd;
+      if(access) return access.tier==='platform' && access.estimated_cost_micro!=null ? access.estimated_cost_micro : null;
+      return usd==null ? null : Math.round(usd*1e6); },
+firstCallShort(){ const b=this.billing;
+      return this.firstCallPriceMicro!=null && !!b && b.org_id===this.activeOrgId
+        && !(b.autotopup&&b.autotopup.enabled) && b.balance_micro<this.firstCallPriceMicro; },
+// treg's own refusal of the example: its code and its words, empty for an answer that carries neither.
+firstCallRefusal(){ let d; try{ d=JSON.parse(this.epTryResp).detail; }catch(_){}
+      return typeof d==='string' ? {error:'', reason:d}
+        : {error:(d&&d.error)||'', reason:d&&typeof d.message==='string' ? d.message : ''}; },
 tryExamples(){ return TregAgentSetup.examples; },
 tryOauth(){ return TregAgentSetup.listedOauthGroups(this.providers); }
 }

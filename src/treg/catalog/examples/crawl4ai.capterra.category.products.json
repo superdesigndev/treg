@@ -1,0 +1,89 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 2441,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 1,
+      "partial": false,
+      "warnings": [
+        "module: capterra-category: Capterra counts 2149 products"
+      ]
+    },
+    "recipe": "capterra-category",
+    "usage": {
+      "boxes": [
+        "gate",
+        "crawl"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "private",
+          "call": "scrape",
+          "engine": "fetch",
+          "units": 1,
+          "url": "https://www.capterra.co.uk/…"
+        }
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "next_cursor": "c1.sin.AUmRn9EQmBGvtrdWtW8BUsekCtJaRsL6ZwlzGM_hBMoa_k4dP5OujZSS3_vBQ9Xtkzklh03V1LkFZC3buyLzp7rSe_dco_7kodNYd48i7Euh-fbZ01devmtxalbBTwPTmBZwGcbbafAV9lnZv-Oxl5Ao3jwgEGWi-tKozJa93pVFz-nlHitCph4wM3i5LHkoM7lYD8uCN2y_krwun1w06uVPLyTVmb0",
+  "request_id": "req_6461ac940866916b",
+  "rows": [
+    {
+      "description": "Zoho CRM empowers small to large-sized organisations with a complete customer relationship lifecycle management solution for managing organisation-wide Sales, Marketing, Customer Support & Service and Inventory Management in a single business system.",
+      "features": [
+        "Sales Pipeline Management",
+        "Territory Management",
+        "… 6 more item(s) truncated"
+      ],
+      "image": "https://gdm-catalog-fmapi-prod.imgix.net/ProductLogo/82a342f4-1d08-4265-877a-83f0d7b3858f.png",
+      "name": "Zoho CRM",
+      "position": 1,
+      "product_id": 155928,
+      "rating": 4.3,
+      "review_count": 7005,
+      "slug": "zoho-crm",
+      "sponsored": true,
+      "url": "https://www.capterra.co.uk/software/155928/zoho-crm"
+    },
+    {
+      "description": "Bigin is a simple CRM packed with a sophisticated array of features at an affordable price and is designd to fit your small business like a glove! Here's how we'll help you manage your customers and prospects with ease:\n\n*A 360° view of your clients and prospects - Access all the customer data you need, from their requirements to their contact details—all from a single place. \n*Seamless communication - Reach your contacts via phone, email, social media, WhatsApp, and online meetings.\n*Pipelines … [994 chars total]",
+      "features": [
+        "Sales Pipeline Management",
+        "Quotes/Estimates",
+        "… 5 more item(s) truncated"
+      ],
+      "image": "https://gdm-catalog-fmapi-prod.imgix.net/ProductLogo/174f7c9f-e410-4b75-800e-4eaefb5058f9.png",
+      "name": "Bigin by Zoho CRM",
+      "position": 2,
+      "product_id": 204998,
+      "rating": 4.7,
+      "review_count": 747,
+      "slug": "bigin-by-zoho-crm",
+      "sponsored": true,
+      "url": "https://www.capterra.co.uk/software/204998/bigin-by-zoho-crm"
+    },
+    "… 1 more item(s) truncated"
+  ],
+  "took_ms": 2442,
+  "tool": "capterra-category",
+  "usage": {
+    "credits": 0.64
+  }
+}

@@ -15,11 +15,16 @@ func Data(r *api.Response, v *api.View) *api.Response {
 // ShowView prints the text the registry rendered in place of the body. A refusal then gets the
 // stderr lines and status Show gives it.
 func (p *Printer) ShowView(r *api.Response, v *api.View) error {
-	io.WriteString(p.Out, v.Text)
+	p.WriteView(r, v)
 	if r.Status < 400 {
 		return nil
 	}
 	return p.refused(Data(r, v))
+}
+
+// WriteView prints a view's text where its answer goes.
+func (p *Printer) WriteView(r *api.Response, v *api.View) {
+	io.WriteString(p.answerTo(r), v.Text)
 }
 
 // ShowRaw prints the route's JSON exactly as the registry sent it, then status 1 for a refusal.

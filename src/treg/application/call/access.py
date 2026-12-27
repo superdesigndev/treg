@@ -6,7 +6,6 @@ platform service tiers satisfy an endpoint.
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,7 +15,7 @@ from ... import oauth_providers
 from ...config import get_settings
 from ...domain import money as ledger
 from ...domain.capacity.marks import spends_balance
-from ...domain.catalog import schema, store as catalog_store
+from ...domain.catalog import store as catalog_store
 from ...domain.connections import authorization as connection_authorization
 from ...domain.connections.team_secrets import select_team_secrets
 from ...domain.identity.access import Caller
@@ -29,11 +28,11 @@ from .resolve import (
     _catalog_provider_profile,
     _credential_expired,
     _enforce_catalog_status,
-    _marketplace_pricing,
     _marketplace_secret,
-    _oauth_billed_estimate,
     _oauth_billed_provider,
-    _platform_estimate_micro,
+    _pricing,
+    billed_row,
+    example_estimate_micro,
     _platform_offer,
     _preflight_authorization,
     _provider_tool_grant,
@@ -148,7 +147,7 @@ async def catalog_endpoint_access(
     if cost is not None:
         # The number is the honest per-call price at the DEFAULT page size — a `per_result`
         # endpoint costs more or less depending on how many rows the caller asks for, so it is "~".
-        estimate = _platform_access_estimate(endpoint, service, cost)
+        estimate = example_estimate_micro(endpoint, {}, b"")
         low = cost.get("usd_min")  # a price table: the figure depends on model/resolution/duration
         if isinstance(low, (int, float)) and low < ledger.usd(estimate):
             price = (f"${low:g}-${ledger.usd(estimate):g} by model, resolution and duration (the "
@@ -208,19 +207,6 @@ def _metered_own_key_fallback(endpoint: dict, provider, caller: Caller) -> bool:
         return False
     cost = _platform_offer(endpoint, provider, caller.org)
     return cost is not None and spends_balance(str(cost.get("type") or "per_call"))
-
-
-def _platform_access_estimate(endpoint: dict, service: str, cost: dict) -> int:
-    """Estimate the catalog's runnable example, including provider-specific request pricing."""
-    test_request = endpoint.get("test_request") or {}
-    body_value = test_request.get("body")
-    body = json.dumps(body_value).encode() if body_value is not None else b""
-    query = dict(test_request.get("query") or {})
-    if schema.is_v2(endpoint):
-        return _marketplace_pricing(service, endpoint["id"], cost, {}, b"")[0]
-    # Match the RUN IT example: empty body would fall through to the page-size default (20) and
-    # print a 20× hold next to a 1-target/1-limit example.
-    return _platform_estimate_micro(cost, query, body)
 
 
 async def _routed_access(
@@ -343,11 +329,10 @@ async def _own_key_access(
         if _credential_expired(bound):
             return {"tier": "none", "detail": "a connected credential has expired — reconnect it"}
     billed = _oauth_billed_provider(secrets)
-    if billed and caller.org.public_demo:
-        return _restricted_access()
     note = ""
     if billed:
-        estimate, _, _ = _oauth_billed_estimate(billed, endpoint, endpoint.get("method") or "GET", {}, b"")
+        row = billed_row(billed, endpoint, (endpoint.get("method") or "GET").upper())
+        estimate = _pricing(row, {}).estimate_micro
         price = f"~${ledger.usd(estimate):g}/call: " if estimate else ""
         note = f" — metered from the team balance ({price}{billed.service} bills treg's app per use)"
     return {

@@ -49,7 +49,6 @@ defaults:
 endpoints:
   - id: apify.meta-ads.library.search
     capability: meta-ads.library.search
-    platform: meta-ads
     scope: any_account
     method: POST
     path: /actors/apify~facebook-ads-scraper/run-sync-get-dataset-items
@@ -85,7 +84,6 @@ endpoints:
 
   - id: apify.tiktok-ads.library.search
     capability: tiktok-ads.library.search
-    platform: tiktok-ads
     scope: any_account
     method: POST
     path: /actors/s-r~tiktok-ads-library/run-sync-get-dataset-items
@@ -121,7 +119,6 @@ endpoints:
 
   - id: apify.linkedin.search.jobs
     capability: linkedin.search.jobs
-    platform: linkedin
     scope: any_account
     method: POST
     path: /actors/harvestapi~linkedin-job-search/run-sync-get-dataset-items
@@ -153,7 +150,7 @@ endpoints:
     test_request:
       queryParams: {maxItems: 1, maxTotalChargeUsd: 0.05, timeout: 90}
       body: {jobTitles: ["attorney"], locations: ["Miami, Florida"], maxItems: 1}
-    price: {value: '0.001', base: '0.001', currency: USD, unit: result, note: 'pay-per-event: one job event per job ($0.001) plus one actor-start event per job title x location searched ($0.001, the call_fee, multiplied by call_fee_per; observed 2026-09-26: 3 titles x 1 location billed actor-start 3, 1 title x 2 locations billed 2), flat, no platform usage charge on top. OBSERVED 2026-09-26 on the platform key: 1 job billed chargedEventCounts {job: 1, actor-start: 1}, usageTotalUsd 0.002. Charged per job produced — cap every call with maxTotalChargeUsd'}
+    price: {value: '0.001', base: '0.001', currency: USD, unit: result, note: 'pay-per-event: one job event per job ($0.001) plus one actor-start event per job title x location searched ($0.001 per combination; observed 2026-09-26: 3 titles x 1 location billed actor-start 3, 1 title x 2 locations billed 2), flat, no platform usage charge on top. OBSERVED 2026-09-26 on the platform key: 1 job billed chargedEventCounts {job: 1, actor-start: 1}, usageTotalUsd 0.002. Charged per job produced — cap every call with maxTotalChargeUsd'}
     provenance: {source: observed, source_url: 'https://apify.com/harvestapi/linkedin-job-search', checked: '2026-09-26', confidence: verified}
     settle: {plugin: apify.job_starts, hold_within_units: 2}
     miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
@@ -165,7 +162,6 @@ endpoints:
   - id: apify.web.scrape.job.start
     kind: utility
     capability: web.scrape.job.start
-    platform: web
     scope: any_account
     method: POST
     path: /actors/{actor_id}/runs
@@ -205,7 +201,6 @@ endpoints:
   - id: apify.web.scrape.job.status
     kind: utility
     capability: web.scrape.job.status
-    platform: web
     scope: any_account
     method: GET
     path: /actor-runs/{run_id}
@@ -237,7 +232,6 @@ endpoints:
 
   - id: apify.web.scrape.job.results
     capability: web.scrape.job.results
-    platform: web
     scope: any_account
     method: GET
     path: /datasets/{dataset_id}/items
@@ -290,7 +284,6 @@ endpoints:
   - id: apify.account.usage
     kind: account
     capability: account.usage
-    platform: account
     scope: any_account
     method: GET
     path: /users/me
@@ -312,7 +305,6 @@ endpoints:
 
   - id: apify.lazada.search.products
     capability: lazada.search.products
-    platform: lazada
     scope: any_account
     method: POST
     path: /actors/herus13~lazada-scraper/run-sync-get-dataset-items
@@ -344,7 +336,6 @@ endpoints:
 
   - id: apify.google.serp.maps
     capability: google.serp.maps
-    platform: google
     scope: any_account
     method: POST
     path: /actors/herus13~google-maps-scraper/run-sync-get-dataset-items
@@ -386,7 +377,6 @@ endpoints:
 
   - id: apify.tiktok-shop.search.products
     capability: tiktok-shop.search.products
-    platform: tiktok-shop
     scope: any_account
     method: POST
     path: /actors/herus13~tiktok-shop-scraper/run-sync-get-dataset-items
@@ -420,7 +410,6 @@ endpoints:
 
   - id: apify.weibo.search.posts
     capability: weibo.search.posts
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -455,7 +444,6 @@ endpoints:
 
   - id: apify.weibo.trending.hot_search
     capability: weibo.trending.hot_search
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -486,7 +474,6 @@ endpoints:
 
   - id: apify.weibo.user.posts
     capability: weibo.user.posts
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -518,7 +505,6 @@ endpoints:
 
   - id: apify.weibo.user.profile
     capability: weibo.user.profile
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -549,7 +535,6 @@ endpoints:
 
   - id: apify.weibo.post.detail
     capability: weibo.post.detail
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -581,7 +566,6 @@ endpoints:
 
   - id: apify.weibo.post.comments
     capability: weibo.post.comments
-    platform: weibo
     scope: any_account
     method: POST
     path: /actors/herus13~weibo-scraper/run-sync-get-dataset-items
@@ -612,6 +596,109 @@ endpoints:
     added: '2026-09-26'
     example_response: examples/apify.weibo.post.comments.json
     docs_url: https://apify.com/herus13/weibo-scraper
+
+  - id: apify.g2.product.reviews
+    capability: g2.product.reviews
+    scope: any_account
+    method: POST
+    path: /actors/kaix~g2-scraper/run-sync-get-dataset-items
+    body_allowlist: true
+    name: "G2 reviews of a software product, with sub-ratings"
+    summary: "A software product's G2 reviews, one row each: title, likes, dislikes, problems solved, NPS, the ease-of-use, setup, admin, support and requirements sub-ratings, reviewer segment, industry and country, switching details and dates"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 25}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        products: {type: array, items: {type: string}, required: true, minItems: 1, maxItems: 1, note: "one G2 product URL (https://www.g2.com/products/<slug>/reviews); one per call, because the base carries one product-scraped event", example: ["https://www.g2.com/products/slack/reviews"]}
+        maxReviewsPerProduct: {type: integer, required: false, note: "reviews per product; default 20", example: 25}
+        maxReviews: {type: integer, required: false, note: "reviews across all products; default 100", example: 25}
+        sortBy: {type: string, required: false, enum: [DATE_DESC, DATE_ASC, RATING_DESC, RATING_ASC, HELPFUL_DESC, G2_DEFAULT], note: "default DATE_DESC, newest first", example: "DATE_DESC"}
+        ratings: {type: array, items: {type: string}, required: false, note: "star levels to keep, '1' to '5'; default all", example: ["1", "2"]}
+        companySegment: {type: array, items: {type: string}, required: false, note: "keep reviewers of these company segments"}
+        dateFrom: {type: string, required: false, note: "keep reviews published on or after this date (YYYY-MM-DD)"}
+        dateTo: {type: string, required: false, note: "keep reviews published on or before this date (YYYY-MM-DD)"}
+        includeNonPublic: {type: boolean, required: true, enum: [false], note: "must be false: only the reviews G2 shows publicly", example: false}
+      bodyType: json
+      note: "the response is the dataset items array directly: one row per review, with numeric ids and humanized labels for segment, industry, role and love, hate and switching themes. Reviewer names are anonymized as G2 shows them (Verified User in <industry>). Cap every call with maxTotalChargeUsd."
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.02, timeout: 90}
+      body: {products: ["https://www.g2.com/products/slack/reviews"], maxReviewsPerProduct: 5, maxReviews: 5, sortBy: "DATE_DESC", includeNonPublic: false}
+    price: {value: '0.00005', base: '0.00015', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one review. review-scraped FREE/BRONZE 0.00005 (the value here), SILVER/GOLD 0.00004; per call one apify-actor-start (0.00005) and one product-scraped per product (FREE/BRONZE 0.0001, SILVER/GOLD 0.00008), together the base'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/kaix~g2-scraper', checked: '2026-12-15', confidence: verified}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    verified: 2026-12-15
+    added: '2026-12-15'
+    example_response: examples/apify.g2.product.reviews.json
+    docs_url: https://apify.com/kaix/g2-scraper
+
+  - id: apify.g2.product.reviews.alt
+    capability: g2.product.reviews
+    scope: any_account
+    method: POST
+    path: /actors/azzouzana~g2-scraper/run-sync-get-dataset-items
+    name: "G2 reviews of a software product, at least 50"
+    summary: "A software product's G2 reviews, at least 50 per run, one row each: star rating, title, likes, dislikes, problems solved, NPS, sub-ratings, reviewer name, segment and country, and dates"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 50}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.1}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        productUrl: {type: string, required: true, format: url, note: "the product's G2 reviews URL", example: "https://www.g2.com/products/slack/reviews"}
+        sortOrder: {type: string, required: false, enum: [g2_default, most_recent, most_helpful, highest_rated, lowest_rated], note: "default most_recent", example: "most_recent"}
+        maxItems: {type: integer, required: false, min: 50, note: "reviews to return, at least 50; default 2000. Each one is billed", example: 50}
+        starFilterCondition: {type: string, required: false, enum: [minimum, maximum], note: "with starFilterValue, keep reviews at or above, or at or below, that rating"}
+        starFilterValue: {type: integer, required: false, note: "1 to 5"}
+        lookbackDays: {type: integer, required: false, note: "keep reviews from the last N days"}
+      bodyType: json
+      note: "the response is the dataset items array directly. The actor refuses maxItems below 50 and maxTotalChargeUsd below 0.1. Its reviewUrl field can read 'undefined-review-<id>'; the review id is in reviewId."
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.1, timeout: 90}
+      body: {productUrl: "https://www.g2.com/products/slack/reviews", sortOrder: "most_recent", maxItems: 50}
+    price: {value: '0.0009', base: '0.005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one review: FREE 0.001, BRONZE 0.0009 (the value here), SILVER 0.0008, GOLD 0.0007, plus one apify-actor-start (0.005) per run'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/azzouzana~g2-scraper', checked: '2026-12-15', confidence: verified}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    verified: 2026-12-15
+    added: '2026-12-15'
+    example_response: examples/apify.g2.product.reviews.alt.json
+    docs_url: https://apify.com/azzouzana/g2-scraper
+
+  - id: apify.capterra.product.reviews
+    capability: capterra.product.reviews
+    scope: any_account
+    method: POST
+    path: /actors/azzouzana~capterra-reviews-scraper/run-sync-get-dataset-items
+    name: "Capterra reviews of a software product"
+    summary: "A software product's Capterra reviews, one row each: overall, ease-of-use, support, features and value ratings, recommendation score, pros, cons, comments, reviewer job title, industry, company size and time used, incentive, reasons for choosing or switching, the vendor's response and dates"
+    input:
+      queryParams:
+        maxItems: {type: integer, required: false, note: "optional row cap; pay-per-event actors that take the row count from their own input ignore it, so maxTotalChargeUsd is the spend limit", example: 10}
+        maxTotalChargeUsd: {type: number, required: false, note: "the spend cap Apify enforces on every event this run bills, in dollars. treg's key requires it, above 0 and at most 1, and holds it for the call", example: 0.05}
+        memory: {type: integer, required: false, note: "MB of run memory. treg's key requires 1024, which fixes the actor-start charge; your own key sets any size", example: 1024}
+        timeout: {type: integer, required: false, note: "run timeout in seconds. treg's key requires 90 so the run and its rows arrive before any wait gives up; a larger pull should use your own key and the async web.scrape.job.* pair above", example: 90}
+      body:
+        profileUrls: {type: array, items: {type: string}, required: true, note: "Capterra product pages, one per entry (https://www.capterra.com/p/<id>/<name>)", example: ["https://www.capterra.com/p/135003/Slack"]}
+        sortOrder: {type: string, required: false, enum: [HIGHEST_COMPLETENESS_SCORE, MOST_RECENT, HIGHEST_RATED, LOWEST_RATED], note: "default HIGHEST_COMPLETENESS_SCORE", example: "MOST_RECENT"}
+        maxReviewsPerProfile: {type: integer, required: false, min: 10, note: "reviews per product, at least 10; default 100. Each one is billed", example: 10}
+      bodyType: json
+      note: "the response is the dataset items array directly. Ratings are strings (\"4.0\") and dates are text (\"November 3, 2026\"); sourceSite says whether the review came from Capterra, GetApp or Software Advice."
+    platform_request: {queryParams.memory: 1024, queryParams.timeout: 90}
+    test_request:
+      queryParams: {memory: 1024, maxTotalChargeUsd: 0.03, timeout: 90}
+      body: {profileUrls: ["https://www.capterra.com/p/135003/Slack"], sortOrder: "MOST_RECENT", maxReviewsPerProfile: 10}
+    price: {value: '0.0009', base: '0.005', currency: USD, unit: result, note: 'pay-per-event, TIERED by the caller''s Apify plan; one row = one review: FREE 0.001, BRONZE 0.0009 (the value here), SILVER 0.0008, GOLD 0.0007, plus one apify-actor-start (0.005) per run'}
+    provenance: {source: rate_card_api, source_url: 'https://api.apify.com/v2/acts/azzouzana~capterra-reviews-scraper', checked: '2026-12-15', confidence: verified}
+    miss: {when: [{path: response, op: present}, {path: response, op: empty}]}
+    verified: 2026-12-15
+    added: '2026-12-15'
+    example_response: examples/apify.capterra.product.reviews.json
+    docs_url: https://apify.com/azzouzana/capterra-reviews-scraper
 
 proposed_capabilities:
   lazada.search.products: "Search Lazada products by keyword across Southeast Asia (SG, MY, VN, TH, PH, ID)"

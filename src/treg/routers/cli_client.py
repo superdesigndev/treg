@@ -8,6 +8,7 @@ A registry without a PostHog key accepts and drops them, so a self-hosted CLI se
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import time
@@ -20,6 +21,8 @@ from fastapi.responses import RedirectResponse
 
 from .. import analytics, client_ip
 from ..application import cli_releases
+from ..config import get_settings
+from ..infra import kv
 
 app = APIRouter()
 
@@ -29,6 +32,7 @@ _RATE_WINDOW_S = 60.0
 _RATE_MAX = 30
 _RATE_KEYS = 10_000
 _SKEW = timedelta(days=7)
+_SESSION_TTL_S = 86_400
 
 _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 _VERSION = re.compile(r"^[A-Za-z0-9._+-]{1,40}$")
@@ -78,6 +82,7 @@ _DOWNLOAD = {
 _VOCABULARY: dict[str, dict[str, Any]] = {
     "cli_command_completed": _COMMON | {
         "command": _text(r"[a-z][a-z0-9_]{0,63}"),
+        "alias": _text(r"search"),
         "in_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "missing_command": _text(r"[a-z][a-z0-9_]{0,63}"),
         "unknown_command": _text(r"[a-z][a-z-]{0,23}"),
@@ -108,6 +113,13 @@ _VOCABULARY: dict[str, dict[str, Any]] = {
         "from_version": _VERSION_FIELD,
         "to_version": _VERSION_FIELD,
     },
+    "cli_skills_synced": _COMMON | {
+        "trigger": _text(r"install|update|daily"),
+        "outcome": _text(r"ok|partial|failed"),
+        "reason": _text(r"[a-z_]{1,32}"),
+        "skills": _text(r"[a-z0-9-]{1,64}(,[a-z0-9-]{1,64}){0,31}"),
+        "cli_version": _cli_version,
+    } | {k: _int(0, 10_000) for k in ("installed", "updated", "current", "kept", "backed_up", "failed")},
     "cli_telemetry_cleanup": _COMMON | {
         "cli_version": _cli_version,
         "files": _int(0, 10**9),
@@ -181,8 +193,26 @@ async def cli_events(request: Request) -> Response:
     for raw in events:
         if cleaned := _clean(raw):
             event, distinct_id, props, timestamp, uuid = cleaned
+            if event == "cli_command_completed":
+                routine = (props.get("command") == "call" and props.get("success") is True
+                           and not await _first_success(distinct_id, props.get("session")))
+                weight = (analytics.sample_weight(get_settings().cli_call_event_sample_percent)
+                          if routine else 1.0)
+                if weight is None:
+                    continue
+                props["sample_weight"] = weight
             analytics.relay(distinct_id, event, props, timestamp=timestamp, uuid=uuid)
     return Response(status_code=204)
+
+
+async def _first_success(install: str, session: str | None) -> bool:
+    """Whether this is the session's first successful call, which is always relayed so that every
+    session that reached a working call shows one. True when the store cannot answer."""
+    if not session or not analytics.enabled() or get_settings().cli_call_event_sample_percent >= 100:
+        return False
+    digest = hashlib.sha256(f"{install}\0{session}".encode()).hexdigest()[:24]
+    uses = await kv.store().use(f"treg:cli-events:v1:first-call:{digest}", _SESSION_TTL_S)
+    return uses is None or uses == 1
 
 
 @app.get("/cli/latest")

@@ -1,20 +1,17 @@
 #!/usr/bin/env bash
-# drift.sh [git-range] — map changed source files to the fragment(s) that document them.
-# Project-agnostic: source pathspecs + extensions come from fragments.config. Reads the generated MAP.md.
-# Default range: origin/main..HEAD (everything unpushed).
+# drift.sh [git-range] — list the fragments whose `sources:` name a changed source file.
+# Source pathspecs + extensions come from fragments.config. Default range: origin/main..HEAD.
 set -euo pipefail
 
 RANGE="${1:-origin/main..HEAD}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SKILL_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ROOT="$(cd "$SKILL_DIR/../../.." && pwd)"
-MAP="$SKILL_DIR/MAP.md"
 CONFIG="$SKILL_DIR/fragments.config"
 
-[ -f "$MAP" ] || { echo "MAP.md not found — run build-map.py first" >&2; exit 1; }
-
 # Pull source pathspecs + optional extension filter from the JSON config (python3 is a dependency).
-globs=$(python3 -c "import json;print(' '.join(json.load(open('$CONFIG')).get('source_globs',[])))" 2>/dev/null || true)
+read -ra globs <<< "$(python3 -c "import json;print(' '.join(json.load(open('$CONFIG')).get('source_globs',[])))" 2>/dev/null || true)"
+docs_dir=$(python3 -c "import json;print(json.load(open('$CONFIG')).get('docs_dir','docs/context'))")
 extre=$(python3 -c "import json;e=json.load(open('$CONFIG')).get('source_exts',[]);print('\\.('+'|'.join(e)+')\$' if e else '')" 2>/dev/null || true)
 
 cd "$ROOT"
@@ -46,7 +43,7 @@ if git rev-parse --verify --quiet "${RANGE%%..*}" >/dev/null 2>&1; then
   fi
 fi
 
-changed=$(git diff --name-only "$RANGE" -- $globs 2>/dev/null || true)
+changed=$(git diff --name-only "$RANGE" -- "${globs[@]}" 2>/dev/null || true)
 [ -n "$extre" ] && changed=$(printf '%s\n' "$changed" | grep -E "$extre" || true)
 
 if [ -z "$changed" ]; then
@@ -54,21 +51,22 @@ if [ -z "$changed" ]; then
   exit 0
 fi
 
-echo "Changed sources in $RANGE → fragments to review:"
-gap=()
+index=$(find "$docs_dir" -name '*.md' ! -name README.md | sort | while IFS= read -r md; do
+  awk -v frag="${md#"$docs_dir"/}" '
+    NR == 1 && $0 != "---" { exit }
+    NR > 1 && $0 == "---" { exit }
+    /^[A-Za-z_]+:/ { in_sources = ($1 == "sources:"); next }
+    in_sources && /^[[:space:]]*- / { sub(/^[[:space:]]*- /, ""); sub(/[[:space:]]+$/, ""); print $0 "\t" frag }
+  ' "$md"
+done)
+
+echo "Changed sources in $RANGE → fragments that name them (fix what the change made false):"
+named=0
 while IFS= read -r f; do
   [ -z "$f" ] && continue
-  line=$(grep -F "\`$f\`" "$MAP" | grep ' | ' | head -1 || true)
-  if [ -n "$line" ]; then
-    docs=$(printf '%s' "$line" | sed -E 's/^\| `[^`]+` \| (.*) \|$/\1/')
-    printf '  %-48s → %s\n' "$f" "$docs"
-  else
-    gap+=("$f")
-  fi
+  docs=$(awk -F'\t' -v f="$f" '$1 == f { print $2 }' <<< "$index" | sort -u | paste -sd, - | sed 's/,/, /g')
+  [ -z "$docs" ] && continue
+  printf '  %-48s → %s\n' "$f" "$docs"
+  named=1
 done <<< "$changed"
-
-if [ ${#gap[@]} -gt 0 ]; then
-  echo ""
-  echo "⚠ changed sources with NO fragment (possible doc gap — fold in or write a new fragment):"
-  printf '  %s\n' "${gap[@]}"
-fi
+[ "$named" = 1 ] || echo "  none"

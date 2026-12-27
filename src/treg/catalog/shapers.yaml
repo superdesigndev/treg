@@ -42,7 +42,7 @@ endpoints:
     input:
       note: "Takes no parameters. Returns the public rate card."
     test_request: {queryParams: {}}
-    cost: {type: free, value: 0, currency: USD, unit: call, note: "free public rate card; no credits, no x402"}
+    price: {value: '0', currency: USD, unit: call, note: "free public rate card; no credits, no x402"}
     docs_url: https://mcp.shapers.si/openapi.json
 
   - id: shapers.people.search
@@ -65,17 +65,17 @@ endpoints:
       note: "returns a shortlist of unique mission-fit people with evidence (source, matched projects, signals) and contact where the plan allows. Contact is withheld for unpaid/free callers. Bots and service accounts are filtered server-side. Price does not change with limit."
     test_request:
       body: {input: "Senior Rust engineer for systems and infrastructure. Prefer open-source maintainers.", limit: 1}
-    cost:
-      type: per_success
-      value: 15
+    price:
+      value: '15'
       currency: credit
       per: 1
       unit: call
+      note: "15 company credits per successful shortlist on the X-API-Key path (treg BYOK). Empty/failed runs are not billed. Without a key, a page of up to 5 candidates costs $0.35 USDC via x402 (GET /tools/listing)."
+    provenance:
       source: docs
       source_url: https://shapers.si/pricing
-      checked: '2026-09-03'
+      checked: '2026-12-27'
       confidence: documented
-      note: "15 company credits per successful shortlist on the X-API-Key path (treg BYOK). Empty/failed runs are not billed. Without a key, a page of up to 5 candidates costs $0.35 USDC via x402 (GET /tools/listing)."
     docs_url: https://shapers.si/docs/mcp
 
   - id: shapers.github.user.profile
@@ -95,17 +95,17 @@ endpoints:
       note: "cheapest paid call (2 credits). find_candidates already returns inline profiles; use this for ids outside that shortlist. recent_activities is the current ingestion window, not a full career."
     test_request:
       body: {handle: "torvalds"}
-    cost:
-      type: per_success
-      value: 2
+    price:
+      value: '2'
       currency: credit
       per: 1
       unit: call
+      note: "2 company credits per successful profile on the X-API-Key path. Pay-per-call without a key is $0.10 USDC via x402 (GET /tools/listing)."
+    provenance:
       source: docs
       source_url: https://shapers.si/pricing
-      checked: '2026-09-03'
+      checked: '2026-12-27'
       confidence: documented
-      note: "2 company credits per successful profile on the X-API-Key path. Pay-per-call without a key is $0.10 USDC via x402 (GET /tools/listing)."
     docs_url: https://shapers.si/docs/mcp
 
   - id: shapers.github.repos.similar
@@ -126,15 +126,15 @@ endpoints:
       note: "landscape mapping, not a hiring shortlist. Follow with find_candidates for unique mission fit."
     test_request:
       body: {repo: "karpathy/llm.c", limit: 1}
-    cost:
-      type: per_success
-      value: 3
+    price:
+      value: '3'
       currency: credit
       per: 1
       unit: call
+      note: "3 company credits per successful call on the X-API-Key path. Pay-per-call without a key is $0.10 USDC via x402 (GET /tools/listing)."
+    provenance:
       source: docs
       source_url: https://shapers.si/pricing
-      checked: '2026-09-03'
+      checked: '2026-12-27'
       confidence: documented
-      note: "3 company credits per successful call on the X-API-Key path. Pay-per-call without a key is $0.10 USDC via x402 (GET /tools/listing)."
     docs_url: https://shapers.si/docs/mcp

@@ -1328,10 +1328,8 @@ async def test_the_smaller_page_hint_keeps_the_body_after_a_large_outline(client
 @pytest.mark.parametrize("emoji_count", [30_000, 28_375])
 async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
         clients: AsyncClient, shadow, monkeypatch, emoji_count):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
     from treg.mcp import _CHAT_RESULT_ENVELOPE_BYTES, MCP_RESULT_PAGE_CHARS
 
     source = '{"text":"' + "😀" * emoji_count + '"}'
@@ -1339,22 +1337,13 @@ async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
     call_id = await _record_mcp_result(clients, monkeypatch, source)
     token = clients.headers["X-Treg-Token"]
     result_limits: list[int] = []
-    real_api = mcp._api
+    real_result = call_history.result
 
-    @asynccontextmanager
-    async def recording_api(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                if str(url).endswith("/result"):
-                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", recording_api)
+    monkeypatch.setattr(call_history, "result", recording_result)
     async with mcp_session(clients) as client:
         client.headers["User-Agent"] = "Claude-User"
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
@@ -1369,35 +1358,24 @@ async def test_hosted_chat_outlines_json_paged_only_by_the_byte_budget(
 
 
 async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncClient, shadow, monkeypatch):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
     from treg.mcp import MCP_RESULT_PAGE_CHARS
 
     source = json.dumps({"items": [{"title": f"row-{i}", "body": "x" * 200} for i in range(250)]}, separators=(",", ":"))
     call_id = await _record_mcp_result(clients, monkeypatch, source)
     token = clients.headers["X-Treg-Token"]
-    real_api = mcp._api
+    real_result = call_history.result
     calls = 0
 
-    @asynccontextmanager
     async def failing_second_read(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            raise RuntimeError("transient archive failure")
+        return await real_result(*args, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                nonlocal calls
-                if str(url).endswith("/result"):
-                    calls += 1
-                    if calls == 2:
-                        raise RuntimeError("transient archive failure")
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", failing_second_read)
+    monkeypatch.setattr(call_history, "result", failing_second_read)
     async with mcp_session(clients) as client:
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {"call_id": call_id}}, token)
     rendered = rpc.json()["result"]
@@ -1409,31 +1387,20 @@ async def test_optional_outline_refetch_failure_keeps_first_page(clients: AsyncC
 
 
 async def test_toml_starting_with_bracket_skips_full_outline_read(clients: AsyncClient, shadow, monkeypatch):
-    from contextlib import asynccontextmanager
-
     from test_mcp import _record_mcp_result, _rpc, mcp_session
-    from treg import mcp
+    from treg.application import call_history
 
     source = '[project]\nname = "treg"\ndescription = "' + ("x" * 12_000) + '"\n'
     call_id = await _record_mcp_result(clients, monkeypatch, source, media_type=b"application/toml")
     token = clients.headers["X-Treg-Token"]
     result_limits: list[int] = []
-    real_api = mcp._api
+    real_result = call_history.result
 
-    @asynccontextmanager
-    async def recording_api(*args, **kwargs):
-        async with real_api(*args, **kwargs) as inner:
-            real_get = inner.get
+    async def recording_result(*args, limit=None, **kwargs):
+        result_limits.append(limit)
+        return await real_result(*args, limit=limit, **kwargs)
 
-            async def get(url, *g_args, **g_kwargs):
-                if str(url).endswith("/result"):
-                    result_limits.append(int((g_kwargs.get("params") or {}).get("limit", 0)))
-                return await real_get(url, *g_args, **g_kwargs)
-
-            inner.get = get
-            yield inner
-
-    monkeypatch.setattr(mcp, "_api", recording_api)
+    monkeypatch.setattr(call_history, "result", recording_result)
     async with mcp_session(clients) as client:
         rpc = await _rpc(client, "tools/call", {"name": "call_result", "arguments": {
             "call_id": call_id, "max_chars": 8_000,
@@ -1615,35 +1582,12 @@ async def test_recordings_reach_the_endpoint_totals_in_one_batched_flush(
     assert (st.keys, st.snapshots) == (3, 3)
 
 
-async def test_a_subtraction_before_the_first_flush_is_not_lost(clients: AsyncClient, shadow, monkeypatch):
+@pytest.mark.parametrize("rolled_back_before", [False, True])
+async def test_a_subtraction_before_the_first_flush_is_not_lost(
+        clients: AsyncClient, shadow, monkeypatch, rolled_back_before):
     """Team deletion subtracts from the row directly. The first recording creates the row in its
-    own transaction, so an erase that lands before the flush still has a row to subtract from."""
-    import asyncio
-
-    from sqlalchemy import update
-
-    from tests.test_marketplace_call import _fake_relay
-    from treg.models import ArchiveEndpointStat
-
-    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"n": 1}'))
-    await clients.get(f"/call/{EP}?aweme_id=7")
-    await asyncio.gather(*list(archive._pending))
-    async with session_maker() as s:
-        await s.execute(update(ArchiveEndpointStat).where(ArchiveEndpointStat.endpoint_id == EP)
-                        .values(keys=ArchiveEndpointStat.keys - 1,
-                                snapshots=ArchiveEndpointStat.snapshots - 1))
-        await s.commit()
-    await archive.flush_stats()
-    async with session_maker() as s:
-        st = (await s.execute(select(ArchiveEndpointStat)
-                              .where(ArchiveEndpointStat.endpoint_id == EP))).scalars().one()
-    assert (st.keys, st.snapshots) == (0, 0)
-
-
-async def test_an_uncommitted_stat_row_is_not_trusted_by_the_next_recording(
-        clients: AsyncClient, shadow, monkeypatch):
-    """A recording whose transaction rolls back after creating the row must not mark the endpoint
-    as having one: the next recording creates it again, so an erase still has a row to hit."""
+    own transaction, so an erase that lands before the flush still has a row to subtract from. A
+    recording that rolled back after creating the row must not mark the endpoint as having one."""
     import asyncio
 
     from sqlalchemy import update
@@ -1652,10 +1596,11 @@ async def test_an_uncommitted_stat_row_is_not_trusted_by_the_next_recording(
     from treg.infra.db import background_session_maker
     from treg.models import ArchiveEndpointStat
 
-    async with background_session_maker() as s:
-        await archive._ensure_stat_row(s, endpoint_id=EP, provider="tikhub", pol="forbidden")
-        await s.rollback()
-    assert EP not in archive._stat_rows
+    if rolled_back_before:
+        async with background_session_maker() as s:
+            await archive._ensure_stat_row(s, endpoint_id=EP, provider="tikhub", pol="forbidden")
+            await s.rollback()
+        assert EP not in archive._stat_rows
 
     monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"n": 1}'))
     await clients.get(f"/call/{EP}?aweme_id=7")
@@ -1880,7 +1825,6 @@ async def test_a_late_delta_adds_its_counts_but_not_its_older_fetch(
         assert (st.snapshots, st.newest_fetch, st.policy) == (4, datetime(2026, 1, 1), "forbidden")
 
 
-
 async def test_drain_stops_inside_its_budget_however_many_rows_are_busy(
         clients: AsyncClient, monkeypatch):
     """drain()'s budget bounds the whole pass, not each attempt: with every endpoint's lock wait
@@ -2074,7 +2018,6 @@ async def test_a_flush_cancelled_after_its_commit_does_not_count_it_again(
     assert (await _stat_snapshots())["stats.a"] == (2, 20)
 
 
-
 async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
         clients: AsyncClient, monkeypatch):
     """Shutdown does not give up on a held row at the first lock timeout: drain() retries it
@@ -2101,7 +2044,6 @@ async def test_drain_retries_a_row_released_after_its_first_lock_timeout(
         await draining
     assert (await _stat_snapshots())["stats.b"] == (2, 20)
     assert archive._stat_deltas == {}
-
 
 
 async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
@@ -2134,7 +2076,6 @@ async def test_a_drain_that_runs_out_of_time_leaves_the_timer_to_retry(
     await archive.flush_stats()
     assert (await _stat_snapshots())["stats.b"] == (2, 20)
     assert archive._stat_deltas == {}
-
 
 
 async def test_any_other_flush_failure_keeps_only_what_did_not_land(
@@ -2440,6 +2381,73 @@ async def test_same_key_recordings_allocate_distinct_versions(clients: AsyncClie
     assert [snap.version for snap in snaps] == list(range(1, 13))
 
 
+async def test_a_first_answer_is_one_read_and_one_transaction(clients: AsyncClient, shadow,
+                                                               monkeypatch):
+    """Where `_store_first` cannot write it (tests/test_archive_first_answer.py)."""
+    from sqlalchemy import event
+    from sqlalchemy.engine import Engine
+
+    async def declines(**_):
+        return False
+
+    monkeypatch.setattr(archive, "_store_first", declines)
+    seen = []
+
+    def statement(conn, cursor, sql, *_):
+        seen.append(" ".join(sql.split()[:3]).lower())
+
+    def commit(conn):
+        seen.append("commit")
+
+    archive._stat_rows.add(EP)   # an endpoint's very first answer also makes its stat row
+    event.listen(Engine, "before_cursor_execute", statement)
+    event.listen(Engine, "commit", commit)
+    try:
+        await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                             url="https://api.example/first", caller_body=b"", headers={},
+                             status_code=200, media_type="application/json", body=b'{"v": 1}')
+    finally:
+        event.remove(Engine, "before_cursor_execute", statement)
+        event.remove(Engine, "commit", commit)
+        archive._stat_rows.discard(EP)
+    assert [s for s in seen if s.startswith("select")] == ["select archivekey.id, archivekey.key_hash,"]
+    writes = [s for s in seen if s.startswith(("insert", "update"))]
+    assert writes[:2] == ["insert into archivekey", "insert into archivesnapshot"]
+    assert writes[2:] in ([], ["update archivekey set"])
+    assert seen.count("commit") == 1
+
+
+@pytest.mark.parametrize("believed_absent", [False, True])
+async def test_processes_racing_for_a_first_answer_keep_every_version(clients: AsyncClient, shadow,
+                                                                      monkeypatch, believed_absent):
+    """Each has its own key lock, as processes do, and all may have found no key."""
+    import asyncio as aio
+
+    monkeypatch.setattr(archive, "_get_key_lock", lambda key: aio.Lock())
+    if believed_absent:
+        async def absent(*_):
+            return None
+        monkeypatch.setattr(archive, "_ignored_matches", absent)
+    await aio.gather(*(archive._store(
+        method="GET", endpoint_id=EP, provider="tikhub",
+        url="https://api.example/race", caller_body=b"", headers={}, status_code=200,
+        media_type="application/json", body=b'{"writer": %d}' % i) for i in range(6)))
+    keys, snaps = await _rows()
+    assert len(keys) == 1
+    assert [snap.version for snap in snaps] == list(range(1, 7))
+
+
+async def test_a_first_answer_that_fails_leaves_no_key(clients: AsyncClient, shadow, monkeypatch):
+    async def fails(*_, **__):
+        raise RuntimeError("no stat row")
+    monkeypatch.setattr(archive, "_ensure_stat_row", fails)
+    await archive._store(method="GET", endpoint_id=EP, provider="tikhub",
+                         url="https://api.example/fails", caller_body=b"", headers={},
+                         status_code=200, media_type="application/json", body=b"{}")
+    keys, snaps = await _rows()
+    assert not keys and not snaps
+
+
 # ---- memory-bounded pending work ----------------------------------------------------------------
 # _MAX_PENDING_BYTES caps total body bytes held by pending tasks. Without it, 512 pending tasks ×
 # 8 MB bodies = 4 GB worst case.
@@ -2619,9 +2627,8 @@ async def test_cache_reports_miss_hit_bypass_and_lookup_failure(clients, serve, 
     assert props[1]["cache_window_s"] == 3600
     for p in props:
         assert p["cache_lookup_ms"] >= 0
-        assert p["cache_comparison_mode"] == "json"
-        assert p["cache_ttl_policy"] == "adaptive"
-        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers"))
+        assert not any(k in p for k in ("key_hash", "volatile_paths", "body", "request_headers",
+                                        "cache_comparison_mode", "cache_ttl_policy", "cache_rollout_percent"))
 
 
 @pytest.mark.parametrize("learned,cap,wanted,age,window,outcome", [
@@ -2707,8 +2714,37 @@ async def test_change_observation_is_read_only(clients, shadow, monkeypatch):
     props = [p for name, p in events if name == "archive_change_observed"]
     assert props == [dict(endpoint_id=EP, provider="tikhub", changed_paths=["request_id"],
                           path_count=1, leaf_count=2, sole_path="request_id", truncated=False,
-                          masked_by_ignore=False)]
+                          masked_by_ignore=False, sample_weight=1.0)]
     assert "secret" not in json.dumps(props) and "call_ref" not in props[0]
+
+
+async def test_change_observation_is_sampled_before_any_body_is_read(clients, shadow, monkeypatch):
+    from treg import analytics
+    from tests.test_marketplace_call import _fake_relay
+    events = []
+    monkeypatch.setattr(analytics, "capture", lambda who, name, props, **kw: events.append((name, props)))
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":1}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    monkeypatch.setattr(get_settings(), "archive_change_observation_percent", 10.0)
+
+    async def forbidden(*args):
+        pytest.fail("a sampled-out observation must not read the previous body")
+    with monkeypatch.context() as out:
+        out.setattr(analytics.random, "random", lambda: 0.5)
+        out.setattr(archive, "_read_change_body", forbidden)
+        before = archive.change_outcomes["sampled_out"]
+        monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":2}'))
+        await clients.get(f"/call/{EP}?aweme_id=7")
+        await archive.drain()
+        assert archive.change_outcomes["sampled_out"] == before + 1
+
+    monkeypatch.setattr(analytics.random, "random", lambda: 0.05)
+    monkeypatch.setattr(call_service, "relay", _fake_relay(200, b'{"value":3}'))
+    await clients.get(f"/call/{EP}?aweme_id=7")
+    await archive.drain()
+    observed = [p for name, p in events if name == "archive_change_observed"]
+    assert len(observed) == 1 and observed[0]["sample_weight"] == 10.0
 
 
 @pytest.mark.parametrize("failure", ["missing", "exception", "timeout"])
@@ -2784,7 +2820,6 @@ def test_catalog_preserves_ignore_paths_and_defaults(tmp_path):
     cat = catalog_store.load(directory=tmp_path)
     assert cat.by_id['test.inherit']['cache']['ignore_paths'] == paths
     assert cat.by_id['test.override']['cache'].get('ignore_paths', []) == []
-
 
 
 @pytest.mark.parametrize('old,new,paths,equal', [

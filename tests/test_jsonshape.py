@@ -5,6 +5,7 @@ import pytest
 from treg.jsonshape import (
     MAX_FIELD_LEN,
     MAX_JSON_DEPTH,
+    JSONComplexityError,
     JSONDepthError,
     JSONNumberError,
     build_outline,
@@ -112,6 +113,39 @@ def test_projection_merges_fields_and_distinguishes_null_from_missing():
     assert truncated == []
     assert project_json(value, fields=["author", "author.name", "author.age"]) == (
         {"author": value["author"]}, ["author.age"], [])
+
+
+def test_projection_keeps_nested_row_positions_only_when_requested():
+    value = [{"rows": [{"id": 1, "other": 2}, {"other": 3}, 4, None, [{"id": 5}], {"id": None}]},
+             {"other": True}, False, {"rows": [{"id": 6.5}]}]
+    original = json.dumps(value)
+    fields = ["rows[].id"]
+    projected, missing, truncated = project_json(value, fields=fields, keep_positions=True)
+    assert projected == [
+        {"rows": [{"id": 1}, {}, None, None, [], {"id": None}]}, {}, None, {"rows": [{"id": 6.5}]}]
+    assert missing == truncated == []
+    assert project_json(value, fields=fields) == (
+        [{"rows": [{"id": 1}, {"id": None}]}, {"rows": [{"id": 6.5}]}], [], [])
+    projected[0]["rows"][0]["id"] = 7
+    assert json.dumps(value) == original
+
+
+def test_projection_collapses_unmatched_subarrays_and_keeps_list_positions():
+    value = {"a": [{"b": [{"x": 1}]}, {"b": [{"c": 3}]}]}
+    assert project_json(value, fields=["a[].b[].c"], keep_positions=True) == (
+        {"a": [{}, {"b": [{"c": 3}]}]}, [], [])
+    nested = {"items": [[{"x": 1}], [{"id": 5}, {"x": 2}], []]}
+    assert project_json(nested, fields=["items[][].id"], keep_positions=True) == (
+        {"items": [[], [{"id": 5}, {}], []]}, [], [])
+    assert project_json(nested, fields=["items[][].id"]) == ({"items": [[{"id": 5}]]}, [], [])
+
+
+def test_projection_limits_visited_nodes_including_unmatched_rows():
+    value = [{"x": 1}, {"id": 2}]
+    with pytest.raises(JSONComplexityError):
+        project_json(value, fields=["id"], keep_positions=True, max_nodes=3)
+    assert project_json(value, fields=["id"], keep_positions=True, max_nodes=4) == ([{}, {"id": 2}], [], [])
+    assert project_json(value, fields=["id"]) == ([{"id": 2}], [], [])
 
 
 def test_projection_preserves_source_key_order():

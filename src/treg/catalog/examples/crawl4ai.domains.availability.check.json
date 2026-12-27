@@ -1,0 +1,72 @@
+{
+  "data": {
+    "meta": {
+      "blocked": [],
+      "elapsed_ms": 1069,
+      "from_cache": false,
+      "llm_calls": 0,
+      "pages_fetched": 3,
+      "partial": false,
+      "warnings": [
+        "module: domain-availability: 2 names, 1 asked at a registry"
+      ]
+    },
+    "recipe": "domain-availability",
+    "usage": {
+      "boxes": [
+        "gate",
+        "recipe"
+      ],
+      "cache": "miss",
+      "engine": "recipe",
+      "lines": [
+        {
+          "about": "the call",
+          "boxes": [
+            "gate"
+          ],
+          "cache": "miss",
+          "call": "recipes",
+          "engine": "gate",
+          "units": 1
+        },
+        {
+          "cache": "api",
+          "call": "scrape",
+          "engine": "api",
+          "units": 1,
+          "url": "https://dns.recipe-box.internal/…"
+        },
+        "… 2 more item(s) truncated"
+      ],
+      "units": 2
+    },
+    "version": 1
+  },
+  "request_id": "req_292cb7112c2389ed",
+  "rows": [
+    {
+      "domain": "github.com",
+      "domain_unicode": "github.com",
+      "status": "taken",
+      "note": "It has name servers in DNS, so it is registered.",
+      "checked_by": "dns",
+      "source": null,
+      "checked_at": "2026-12-24T10:42:52Z"
+    },
+    {
+      "domain": "zz9qk7-test-name.org",
+      "domain_unicode": "zz9qk7-test-name.org",
+      "status": "unregistered",
+      "note": "The registry has no registration for it. It can still be a reserved name or cost a premium price: only a registrar can say.",
+      "checked_by": "registry",
+      "source": "rdap.publicinterestregistry.org",
+      "checked_at": "2026-12-24T10:42:53Z"
+    }
+  ],
+  "took_ms": 1072,
+  "tool": "domain-availability",
+  "usage": {
+    "credits": 0.64
+  }
+}

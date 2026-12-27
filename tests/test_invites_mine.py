@@ -254,3 +254,98 @@ async def test_share_invite_landing_is_allowlisted(client):
                            json={"email": "bob@x.io", "landing": "/app/tools/stripe-cli"},
                            headers=_h(org["token"]))
     assert ok.status_code == 200
+
+
+async def test_an_invite_email_is_sent_holding_no_db_connection(client, monkeypatch,
+                                                               connections_held_here):
+    from treg import email as email_mod
+    seen: list[int] = []
+
+    async def _send(*args, **kwargs):
+        seen.append(connections_held_here())
+        return True
+
+    monkeypatch.setattr(email_mod, "send_invite", _send)
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    r = await client.post(f"/orgs/{org['org_id']}/invites",
+                          json={"email": "bob@x.io", "role": "member"}, headers=_h(org["token"]))
+    assert r.status_code == 200, r.text
+    assert seen == [0]
+
+
+# ---- the daily limit: 20 invites per team and per inviting account ----
+
+async def _invite(c, org, email):
+    return await c.post(f"/orgs/{org['org_id']}/invites", json={"email": email, "role": "member"},
+                        headers=_h(org["token"]))
+
+
+async def test_a_team_sends_at_most_20_invites_a_day(client, sent_invites, monkeypatch):
+    import time
+    from types import SimpleNamespace
+    from treg import ratestore
+
+    owner = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(owner))).json()
+    admin = await _otp(client, "ada@x.io")
+    code = (await client.post(f"/orgs/{org['org_id']}/invites", headers=_h(org["token"]),
+                              json={"email": "ada@x.io", "role": "admin"})).json()["code"]
+    joined = await client.post("/invites/accept", json={"code": code, "email": "ada@x.io"}, headers=_h(admin))
+    assert joined.status_code == 200, joined.text
+
+    # Re-inviting one address keeps a single pending invite but sends an email each time.
+    for _ in range(19):
+        assert (await _invite(client, org, "bob@x.io")).status_code == 200
+    refused = await _invite(client, org, "bob@x.io")
+    assert refused.status_code == 429, refused.text
+    assert "20 invites" in refused.json()["detail"]
+    by_admin = await _invite(client, {**org, "token": joined.json()["token"]}, "eve@x.io")
+    assert by_admin.status_code == 429, by_admin.text
+    assert len(sent_invites) == 20
+
+    # The refusal leaves the earlier invite usable and adds none.
+    pending = (await client.get(f"/orgs/{org['org_id']}/invites", headers=_h(org["token"]))).json()
+    assert [i["email"] for i in pending] == ["bob@x.io"]
+    bob = await _otp(client, "bob@x.io")
+    accepted = await client.post("/invites/accept", headers=_h(bob),
+                                 json={"code": sent_invites[-1]["code"], "email": "bob@x.io"})
+    assert accepted.status_code == 200, accepted.text
+
+    monkeypatch.setattr(ratestore, "time", SimpleNamespace(time=lambda: time.time() + 86401))
+    assert (await _invite(client, org, "eve@x.io")).status_code == 200
+
+
+async def test_an_account_shares_its_daily_invites_across_its_teams(client, sent_invites):
+    await _otp(client, "tom@sd.io")
+    first, second = [(await client.post("/orgs", json={"name": n})).json()
+                     for n in ("First", "Second")]
+    for i in range(20):
+        assert (await _invite(client, first if i % 2 else second, f"p{i}@x.io")).status_code == 200
+    for org in (first, second):
+        assert (await _invite(client, org, "late@x.io")).status_code == 429
+    assert len(sent_invites) == 20
+
+    other = await _otp(client, "ann@sd.io")
+    third = (await client.post("/orgs", json={"name": "Third"}, headers=_h(other))).json()
+    assert (await _invite(client, third, "late@x.io")).status_code == 200
+
+
+async def test_concurrent_invites_share_the_last_slot(client, sent_invites):
+    import asyncio
+
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    for i in range(19):
+        assert (await _invite(client, org, f"p{i}@x.io")).status_code == 200
+    answers = await asyncio.gather(*(_invite(client, org, f"racing{i}@x.io") for i in range(4)))
+    assert sorted(r.status_code for r in answers) == [200, 429, 429, 429]
+    assert len(sent_invites) == 20
+
+
+async def test_a_refused_invite_request_costs_no_daily_slot(client, sent_invites):
+    tok = await _otp(client, "tom@sd.io")
+    org = (await client.post("/orgs", json={"name": "Superdesign"}, headers=_h(tok))).json()
+    for _ in range(20):
+        assert (await _invite(client, org, "tom@sd.io")).status_code == 409
+    assert (await _invite(client, org, "bob@x.io")).status_code == 200

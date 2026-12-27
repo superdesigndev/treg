@@ -29,11 +29,6 @@ def invalid_request(query, body):
         return 'invalid_linkedin_handle'
     return None
 
-def response_doc(text):
-    text = re.sub(r'^\[[^\]]*\]\s*', '', text or '')
-    try: return json.loads(text)
-    except ValueError: return None
-
 def body_failure(doc):
     if not isinstance(doc, dict): return None
     # Restrict inspection to explicit error/status fields; arbitrary profile prose is not evidence.
@@ -82,7 +77,7 @@ def error_outcome(row, policy, request=None):
     return None, None
 
 
-RULES_VERSION = "1"
+RULES_VERSION = "2"
 
 
 def input_label(endpoint, adapter, query, body, path=""):
@@ -102,6 +97,7 @@ def input_label(endpoint, adapter, query, body, path=""):
         value = (query.get(target.split(".", 1)[1]) or path_values.get(target.split(".", 1)[1])) if target.startswith("pathParams.") else P.get_path(request, target)
         if value not in (None, "", []):
             values[field] = value
+    values.update(adapter.read_back(request))
     if endpoint["provider"] == "lusha" and isinstance(body, dict) and body.get("contacts"):
         contact = body["contacts"][0]
         if isinstance(contact, dict):

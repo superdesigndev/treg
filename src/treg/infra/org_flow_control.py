@@ -231,7 +231,7 @@ class Reader:
                   if snapshot.rate_limit else None)
 
     async def check(self, org_id: int, call_ref: str | None, refresh_s: float,
-                    default: Snapshot | None = None) -> Snapshot | None:
+                    default: Snapshot | None = None, *, pause: bool = True) -> Snapshot | None:
         entry = self._entry(org_id, call_ref)
         if entry is None:
             return None
@@ -247,7 +247,7 @@ class Reader:
             snapshot = entry.snapshot
             if snapshot is None:
                 return default if entry.missing else None
-            if snapshot is not None and snapshot.pause_until is not None:
+            if pause and snapshot.pause_until is not None:
                 remaining = (snapshot.pause_until - _utcnow()).total_seconds()
                 if remaining > 0:
                     retry = max(1, math.ceil(remaining))
@@ -284,10 +284,11 @@ def default_snapshot(settings) -> Snapshot | None:
     return Snapshot(0, None, "", limit, rate)
 
 
-async def check(org_id: int, call_ref: str | None = None) -> Snapshot | None:
-    """Called once with trusted Caller identity, before root financial/provider work."""
+async def check(org_id: int, call_ref: str | None = None, *, pause: bool = True) -> Snapshot | None:
+    """Called once with trusted Caller identity, before root financial/provider work. Refuses a
+    paused team unless `pause` is False; returns its limits either way."""
     settings = get_settings()
     if not settings.org_flow_control_enabled:
         return
     return await _reader.check(org_id, call_ref, settings.org_flow_control_refresh_s,
-                               default_snapshot(settings))
+                               default_snapshot(settings), pause=pause)
