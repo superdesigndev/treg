@@ -1110,7 +1110,6 @@ class TeamCallOut(_UserNotice, CallOut, total=False):
     reserved_usd: float | None
     async_task: dict[str, Any] | None
     route_variant: str | None       # the order that ran: `pro` (the default), or `flash` (the rules without a variant)
-    referral: dict[str, Any] | None  # out of credit: the link and its terms; the words are user_notice
     projection: dict[str, Any] | None
 
 
@@ -1176,8 +1175,6 @@ class BalanceOut(TypedDict, total=False):
     balance_usd: float | None
     balance_micro: int | None
     holds_micro: int | None
-    user_notice: str | None
-    referral: dict[str, Any] | None  # at no balance: the link and its terms; the words are user_notice
     error: str | None
     detail: str | None
     teams: list[str] | None         # when a person is in several and none is active
@@ -1237,38 +1234,21 @@ def _bearer(ctx: Context) -> str:
     return raw.removeprefix("Bearer ").removeprefix("bearer ").strip()
 
 
-_URL = re.compile(r"https?://[^\s<>\"')]+", re.IGNORECASE)
-_PURCHASE_URL_MARKERS = ("billing", "topup", "top-up", "checkout", "pricing", "stripe")
-
-
-def _allowed_link(url: str) -> bool:
-    """A URL the team MCP surface may show: on treg's own host, and not a page to buy credit."""
-    parts = urlsplit(url)
-    s = get_settings()
-    own = {(urlsplit(s.public_url).hostname or "").lower(), *s.public_host_aliases} - {""}
-    where = f"{parts.path}?{parts.query}#{parts.fragment}".lower()
-    return (parts.hostname or "").lower() in own and not any(m in where for m in _PURCHASE_URL_MARKERS)
-
-
 def _without_purchase_pointers(body: Any) -> Any:
     """Strip anything that points at a payment page out of a relayed 402.
 
     The real body nests everything under `detail` and repeats the top-up URL inside a prose
     `message` ("add funds: https://…/app#billing"), so this walks the structure, drops `topup_url`
-    wherever it appears, and removes every line carrying a URL that is not allowed. The diagnosis
-    survives; the invitation to pay does not. A line whose every URL is on treg's own host and is not
-    a purchase page (`_allowed_link`) stays.
+    wherever it appears, and removes every line carrying any URL, whichever host we run as. The
+    diagnosis survives; the invitation to pay does not.
     """
-    def kept(line: str) -> bool:
-        return all(_allowed_link(u) for u in _URL.findall(line))
-
     def scrub(v: Any) -> Any:
         if isinstance(v, dict):
             return {k: scrub(x) for k, x in v.items() if k != "topup_url"}
         if isinstance(v, list):
             return [scrub(x) for x in v]
-        if isinstance(v, str) and _URL.search(v):
-            return "\n".join(ln for ln in v.splitlines() if kept(ln)).rstrip()
+        if isinstance(v, str) and ("http://" in v or "https://" in v):
+            return "\n".join(ln for ln in v.splitlines() if "http://" not in ln and "https://" not in ln).rstrip()
         return v
 
     return scrub(body)
@@ -1346,46 +1326,6 @@ def _payment_refusal(status: int, headers: Mapping[str, str], body: Any) -> tupl
     if admitted_no:
         return body, "treg won't pay for this call on this team; the body names the way around it"
     return body, None
-
-
-async def _referral_offer(user_id: int, ctx: Context | None, *, token: str, tool: str, opening: str,
-                          team_slug: str | None, call_ref: str | None = None) -> tuple[str, dict] | None:
-    """`user_notice` and the `referral` data for a team out of credit; None for an end user's session,
-    a person a referral would pay nothing, or any lookup failure."""
-    if ctx is not None and _inbound_end_user(ctx) is not None:
-        return None
-    try:
-        from .application import referrals
-
-        offer = await referrals.share_offer(user_id)
-    except Exception:
-        logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
-        return None
-    if offer is None or not _allowed_link(offer["link"]):
-        return None
-    _capture_mcp_event("referral_offer_shown", token, {"surface": "mcp", "tool": tool, "call_ref": call_ref},
-                       team_slug=team_slug)
-    return user_notice.referral(offer, channel="mcp", opening=opening)
-
-
-async def _attach_referral_offer(out: dict[str, Any], status: int, headers: Mapping[str, str],
-                                 grant: "_Grant", ctx: Context | None, *, token: str, tool: str) -> None:
-    if not (status == 402 and is_balance_refusal(headers, out.get("body"))
-            and not _balance_autotopup_on(out.get("body"))):
-        return
-    try:
-        user_id = (await _member(grant)).user.id
-    except Exception:
-        logging.getLogger("treg.mcp").warning("referral offer unavailable", exc_info=True)
-        return
-    if (offer := await _referral_offer(user_id, ctx, token=token, tool=tool, team_slug=grant.team or None,
-                                       opening=user_notice.refusal_opening(out["body"]["detail"]),
-                                       call_ref=out.get("call_id"))) is not None:
-        # The SDK writes the text block in `out`'s order, not the schema's.
-        notice, out["referral"] = offer
-        rest = dict(out)
-        out.clear()
-        out.update(user_notice=notice, **rest)
 
 
 def _query_values(ep: dict | None, name: str, value: Any) -> list[str]:
@@ -4034,7 +3974,6 @@ async def _call_impl(endpoint_id: str, params: dict | list | None = None,
                     "reason": None if rendered else (reason or "error"),
                 }, source="mcp", team_slug=slug, host=None if ctx else ("", ""))
     _call_refusal_guidance(out, reply, ep)
-    await _attach_referral_offer(out, r.status_code, r.headers, grant, ctx, token=token, tool="call")
     recovery = _call_recovery_guidance(out, r, ep, variant=asked_variant)
     if recovery is not None and ep is not None:
         error_code, slot_kind, has_reason = recovery
@@ -5104,8 +5043,6 @@ async def _call_media_impl(
     if response.is_success:
         await _answer_files(metadata, reply, ctx=ctx, token=token)
     _call_refusal_guidance(metadata, reply, ep)
-    await _attach_referral_offer(metadata, response.status_code, response.headers, grant, ctx,
-                                 token=token, tool="call_media")
     metadata["body"] = metadata.pop("body")
     return CallToolResult(
         content=[TextContent(type="text", text=json.dumps(metadata, ensure_ascii=False, default=str))],
@@ -5114,8 +5051,7 @@ async def _call_media_impl(
 
 
 @mcp.tool(
-    description=(f"{user_notice.RULE} "
-                 "Use only for endpoints that return raw `audio/*` bytes directly, such as Fish Audio TTS. "
+    description=("Use only for endpoints that return raw `audio/*` bytes directly, such as Fish Audio TTS. "
                  "Pass the request payload in `body` and any required `headers` for native MCP AudioContent. "
                  "Use `call` for all JSON responses, including image and video generation and audio URLs or base64."),
     annotations=_CALLS,
@@ -5998,8 +5934,7 @@ async def task_status(call_id: str, ctx: Context) -> Annotated[CallToolResult, T
 @mcp.tool(
     description=(
         "The team's prepaid balance in USD, and any spend currently in flight. Check it when a call "
-        "is refused for funds, or before a job that will make many calls. "
-        f"{user_notice.RULE}"
+        "is refused for funds, or before a job that will make many calls."
     ),
     annotations=_READS,
     structured_output=True
@@ -6048,11 +5983,6 @@ async def _balance_impl(ctx: Context) -> BalanceOut:
         }
         if body.get("signup_credit_note"):
             out["hint"] = body["signup_credit_note"]
-        if ((body.get("balance_micro") or 0) <= 0 and not caller.org.autotopup_enabled
-                and (offer := await _referral_offer(caller.user.id, ctx, token=token, tool="balance",
-                                                    opening="Your team's treg balance is $0.",
-                                                    team_slug=slug)) is not None):
-            out["user_notice"], out["referral"] = offer
         usage.outcome = "ok"
         return out
 
